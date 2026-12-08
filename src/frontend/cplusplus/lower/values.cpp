@@ -374,6 +374,9 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
         uint32_t array = cc::ast_builder_string(
             c, ch, bytes.data(), static_cast<uint32_t>(bytes.size()), 1,
             lex::LexTokenString);
+        /* (CodegenReferenceString, codegen-internal.h) */
+        location_reference =
+            (1U << 28) | cc::ast_builder_string_index(c, array);
         return cast(array, ptr_t, cc::AstCastArrayDecay);
     };
     if (which == SourceLocationBuiltin::Object ||
@@ -385,6 +388,7 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
                 e.function == function && same_file(e.file, p.file_name)) {
                 uint32_t var = c_variable(c, e.symbol, impl_t);
                 address_taken(var);
+                location_reference = e.symbol;
                 return address_of(var, t);
             }
         cc::AstQualifiedType cchar_p =
@@ -429,6 +433,7 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
                                  .column = p.column,
                                  .function = function,
                                  .symbol = s});
+        location_reference = s;
         uint32_t var = c_variable(c, s, impl_t);
         address_taken(var);
         return address_of(var, t);

@@ -38,6 +38,13 @@ struct ThreadAccess {
     int model = 0;
 };
 
+/* [ext:clang_source_location] a builtin's value: the reference to its
+   string or object, or (reference 0) its line or column */
+struct SourceLocationValue {
+    uint32_t reference = 0;
+    uint64_t number = 0;
+};
+
 struct FunctionRequest {
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
@@ -81,6 +88,16 @@ struct FunctionRequest {
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
     uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
+    /* the source location builtin of node n, evaluated at the call (at,
+       function) of the default argument it is in (at none: where it is
+       written) */
+    bool (*source_location)(void *context, const SemanticNode &n, TokenIndex at,
+                            EntityIndex function,
+                            SourceLocationValue *out) = nullptr;
+    /* the integer a read of node's glvalue folds to, as the C lowering's
+       data says; false: not folded */
+    bool (*integer_value)(void *context, uint32_t node,
+                          uint64_t *value) = nullptr;
     /* the unwinder's symbols, and whether this target's tables can be
        written (false: no landing pads) */
     bool (*eh_symbols)(void *context, uint32_t *personality,

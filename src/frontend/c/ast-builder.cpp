@@ -1109,6 +1109,15 @@ uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node)
     return c->nodes[node].a;
 }
 
+bool ast_builder_integer_value(cc::Context *c, uint32_t node, uint64_t *value)
+{
+    cc::Value v;
+    if (!cc::eval(c, node, &v) || v.kind != cc::CcValueInteger)
+        return false;
+    *value = static_cast<uint64_t>(v.i);
+    return true;
+}
+
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length)
 {
     uint32_t l = c->nlabel++;

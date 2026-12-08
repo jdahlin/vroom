@@ -239,6 +239,9 @@ bool comparison_of(PreprocessingOpOrPunc op, Compare &c)
     }
 }
 
+/* the integer place of s's bits at at */
+Place atomic_place(Value at, Scalar s);
+
 class Emitter
 {
   public:
@@ -295,6 +298,35 @@ class Emitter
     int64_t late_slot = -1;
     /* in a constructor's mem-initializers */
     bool initializing_members = false;
+    /* [ext:clang_source_location] inside a default argument, the call it
+       belongs to */
+    TokenIndex call_site_at = {};
+    EntityIndex call_site_function = {};
+    class CallSite
+    {
+      public:
+        CallSite(Emitter &e, const SemanticNode &n)
+            : emitter(e), outer_at(e.call_site_at),
+              outer_function(e.call_site_function)
+        {
+            if (n.kind == SemanticNode::Kind::DefaultArgument && !outer_at) {
+                e.call_site_at = n.at;
+                e.call_site_function = n.entity_b();
+            }
+        }
+        CallSite(const CallSite &) = delete;
+        CallSite &operator=(const CallSite &) = delete;
+        ~CallSite()
+        {
+            emitter.call_site_at = outer_at;
+            emitter.call_site_function = outer_function;
+        }
+
+      private:
+        Emitter &emitter;
+        TokenIndex outer_at;
+        EntityIndex outer_function;
+    };
     /* the flags of conditional temporaries, cleared at entry */
     OwnedArray<Value> temporary_flags;
     /* the cleanup of the t at object (an array's every element); false: no
@@ -662,6 +694,29 @@ class Emitter
     QualifiedType atomic_held(uint32_t pointer) const;
     Value atomic_operand(uint32_t item, Scalar to);
     Value atomic_builtin(const SemanticNode &n, Name name, bool &handled);
+    bool va_list_record(QualifiedType t) const;
+    /* a read of a constant variable of a type VIR has no values of, which
+       the C lowering folds, dropping the variable: not built here */
+    bool folded_object(uint32_t index) const;
+    /* whether index reads a member of a constexpr object of static storage
+       duration */
+    bool constexpr_member_read(uint32_t index) const;
+    /* a condition on such a read that the C lowering folds, as clang does,
+       dropping an internal object (elsewhere the object is kept) */
+    bool folded_comparison(uint32_t index, uint64_t &folded) const;
+    /* [ext:gnu_complex] _Complex float or double */
+    bool complex(QualifiedType t) const;
+    bool complex_initialize(const Address &x, QualifiedType t, uint32_t init,
+                            bool &handled);
+    /* [ext:clang_atomic] _Atomic of a scalar of 4 or 8 bytes, held as s */
+    bool atomic_of(QualifiedType t, Scalar &s) const;
+    /* the integer of an atomic's bits, and back */
+    Value atomic_bits(Value v, Scalar s);
+    Value atomic_value(Value v, Scalar s);
+    Value atomic_increment(const SemanticNode &n, Place &p);
+    bool atomic_assignment(const SemanticNode &n, Place &p);
+    Value va_list_address(uint32_t index);
+    bool va_argument(const SemanticNode &n, Address &x);
     Value op(Binary o, Value x, Value y)
     {
         return b->binary(o, x, y, false, false);
@@ -780,7 +835,71 @@ bool Emitter::member_function_pointer(QualifiedType t) const
 bool Emitter::in_memory(QualifiedType t) const
 {
     return record(t).kind == Type::Kind::ClassType ||
-           member_function_pointer(t) || vector(t) || wide(t);
+           member_function_pointer(t) || vector(t) || wide(t) ||
+           va_list_record(t) || complex(t);
+}
+
+bool Emitter::folded_object(uint32_t index) const
+{
+    const SemanticNode &n = node(index);
+    if (n.kind != SemanticNode::Kind::Conversion ||
+        static_cast<ConversionKind>(n.op) != ConversionKind::LvalueToRvalue ||
+        !wide(n.type) || node(n.a).kind != SemanticNode::Kind::Entity)
+        return false;
+    const Entity &x = a.entity_table[node(n.a).entity_a()];
+    return x.kind == Entity::Kind::Variable &&
+           (x.constexpr_ || x.usable == Constness::Constant);
+}
+
+bool Emitter::constexpr_member_read(uint32_t index) const
+{
+    while (node(index).kind == SemanticNode::Kind::Conversion)
+        index = node(index).a;
+    uint32_t base = index;
+    while (node(base).kind == SemanticNode::Kind::Member)
+        base = node(base).a;
+    if (base == index || node(base).kind != SemanticNode::Kind::Entity)
+        return false;
+    const Entity &x = a.entity_table[node(base).entity_a()];
+    return x.kind == Entity::Kind::Variable && !x.automatic && x.constexpr_ &&
+           !x.type.cv().has(cv_volatile);
+}
+
+bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
+{
+    const SemanticNode &n = node(index);
+    Scalar s = Scalar::I64;
+    return n.kind == SemanticNode::Kind::Binary && scalar_of(n.type, s) &&
+           !::codegen::gen::scalar_is_float(s) && s != Scalar::Ptr &&
+           (constexpr_member_read(n.a) || constexpr_member_read(n.b)) &&
+           r.integer_value(r.context, index, &folded);
+}
+
+bool Emitter::complex(QualifiedType t) const
+{
+    const Type &k = record(t);
+    if (k.kind != Type::Kind::Complex || t.cv().has(cv_volatile))
+        return false;
+    Scalar part = Scalar::I64;
+    return scalar_of(k.operand, part) &&
+           (part == Scalar::F32 || part == Scalar::F64);
+}
+
+bool Emitter::atomic_of(QualifiedType t, Scalar &s) const
+{
+    const Type &k = record(t);
+    return k.kind == Type::Kind::Atomic && scalar_of(k.operand, s) &&
+           ::codegen::gen::scalar_size(s) >= 4;
+}
+
+/* [impl.clang] AAPCS64's va_list, a 32-byte structure (x86-64's is an array
+   of one __va_list_tag; Apple's, a pointer, is not built yet) */
+bool Emitter::va_list_record(QualifiedType t) const
+{
+    const Type &k = record(t);
+    return r.target == vir::Target::A64Linux &&
+           k.kind == Type::Kind::Fundamental &&
+           k.fundamental == FundamentalType::BuiltinVaList;
 }
 
 bool Emitter::wide(QualifiedType t) const
@@ -985,6 +1104,12 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
                 return false;
         return true;
     }
+    if (k.kind == Type::Kind::Atomic)
+        return fields_of(k.operand, base, out);
+    /* ([abi:calls] as a structure of its two parts) */
+    if (complex(t))
+        return fields_of(k.operand, base, out) &&
+               fields_of(k.operand, base + a.size_of_type(k.operand), out);
     /* [abi:member-function-pointers] struct { fnptr_t ptr; ptrdiff_t adj; } */
     if (member_function_pointer(t)) {
         out.append({.offset = base, .scalar = Scalar::Ptr});
@@ -1054,6 +1179,14 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         out.scalar = Scalar::Ptr;
         out.passing = {
             .kind = Passing::Kind::Result, .size = size, .align = align};
+        return true;
+    }
+    if (va_list_record(t)) {
+        out.passing.kind = Passing::Kind::Memory;
+        if (result)
+            out.passing.kind = Passing::Kind::Result;
+        out.passing.size = size;
+        out.passing.align = align;
         return true;
     }
     if (is_vector_kind(k.kind))
@@ -3199,7 +3332,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         locals.append(l);
         return true;
     }
-    if (!piece_of(t, s))
+    if (!piece_of(t, s) && !atomic_of(t, s))
         return refuse("a variable that is not a scalar");
     uint32_t size = ::codegen::gen::scalar_size(s);
     uint32_t align = size;
@@ -3493,7 +3626,8 @@ bool Emitter::declared_variable(const SemanticNode &n)
         const SemanticNode &o = node(target);
         /* the temporary bound is extended and the others of the
            initializer are not; a call's result extends none */
-        if ((o.category == ValueCategory::Prvalue && in_memory(o.type)) ||
+        if ((o.category == ValueCategory::Prvalue &&
+             (in_memory(o.type) || record(o.type).kind == Type::Kind::Array)) ||
             o.kind == SemanticNode::Kind::Call) {
             FullExpression initializer(*this);
             extending = target;
@@ -3533,6 +3667,14 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
     Scalar s = Scalar::I64;
     if (!scalar_of(n.type, s))
         return refuse("a condition that is not a scalar");
+    uint64_t folded = 0;
+    if (folded_comparison(index, folded)) {
+        if (folded)
+            b->branch(if_true);
+        else
+            b->branch(if_false);
+        return true;
+    }
     /* (a condition inside an expression is part of that one) */
     if (full_expression) {
         Value part = value(index);
@@ -3647,6 +3789,11 @@ bool Emitter::discard(uint32_t index)
         if (read_form && p.is_volatile && piece_of(n.type, s))
             b->load(p);
         return true;
+    }
+    if (n.kind == SemanticNode::Kind::VaArg) {
+        /* the list moves past it */
+        Address from;
+        return va_argument(n, from);
     }
     if (n.kind == SemanticNode::Kind::Construct) {
         if (!n.a) {
@@ -3883,8 +4030,20 @@ bool Emitter::address_of(uint32_t index, Address &x)
              .align = align_of(record(n.type).operand)};
         return true;
     }
-    case SemanticNode::Kind::DefaultArgument:
+    case SemanticNode::Kind::DefaultArgument: {
+        CallSite site(*this, n);
         return address_of(n.a, x);
+    }
+    case SemanticNode::Kind::ComplexPart: {
+        if (n.op > 1 || !complex(node(n.a).type))
+            return refuse("a part of this complex");
+        if (!address_of(n.a, x))
+            return false;
+        uint64_t at = n.op * a.size_of_type(n.type);
+        x = {.at = b->offset(x.at, static_cast<int64_t>(at)),
+             .align = align_at(x.align, at)};
+        return true;
+    }
     case SemanticNode::Kind::Member:
         return member(n, x);
     case SemanticNode::Kind::MemberPointerAccess: {
@@ -5006,6 +5165,15 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
                  v);
         return true;
     }
+    /* [ext:clang_atomic] initialized as the value type, not atomically */
+    if (atomic_of(t, s))
+        return initialize(x, record(t).operand, init);
+    if (complex(t)) {
+        bool handled = false;
+        bool ok = complex_initialize(x, t, init, handled);
+        if (handled)
+            return ok;
+    }
     if (member_function_pointer(t))
         return initialize_member_function(x, init);
     if (wide(t)) {
@@ -5155,6 +5323,14 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         b->copy(x.at, x.align, from.at, from.align, copy_size(t));
         return true;
     }
+    case SemanticNode::Kind::VaArg: {
+        Address from;
+        if (!va_argument(n, from))
+            return false;
+        if (uint64_t size = copy_size(t))
+            b->copy(x.at, x.align, from.at, from.align, size);
+        return true;
+    }
     case SemanticNode::Kind::InitializerList: {
         /* [except.ctor]/3: the subobjects built are destroyed if a later
            initializer throws */
@@ -5168,8 +5344,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
     case SemanticNode::Kind::DefaultArgument:
-        return initialize(x, t, n.a);
     case SemanticNode::Kind::DefaultMemberInitializer: {
+        CallSite site(*this, n);
         size_t mark = locals.size();
         bool ok = bind_aggregate_this(n) && initialize(x, t, n.a);
         locals.resize(mark);
@@ -5730,8 +5906,16 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         if (i >= parameters.size()) {
             /* [expr.call]/12: through the ellipsis, already promoted */
             Scalar s = Scalar::I64;
-            if (!scalar_of(node(items[i]).type, s))
-                return refused("a variadic argument that is not a scalar");
+            if (!scalar_of(node(items[i]).type, s)) {
+                Argument x;
+                if (!argument_of(node(items[i]).type, false, x) ||
+                    !x.aggregate || x.indirect || folded_object(items[i]))
+                    return refused("a variadic argument that is not a scalar");
+                if (!class_argument(x, items[i], arguments))
+                    return {};
+                signature.parameter(x.passing, true);
+                continue;
+            }
             Value v = value(items[i]);
             if (!v)
                 return {};
@@ -5955,7 +6139,7 @@ Value Emitter::reference(uint32_t index)
        lifetime is the reference's ([class.temporary]/6), the function's
        for a slot */
     Scalar s = Scalar::I64;
-    if (in_memory(o.type)) {
+    if (in_memory(o.type) || record(o.type).kind == Type::Kind::Array) {
         Address x;
         if (!materialize(bound, x))
             return {};
@@ -6005,6 +6189,12 @@ Value Emitter::value(uint32_t index)
     if (!scalar_of(n.type, s))
         return refused("a value that is not a scalar");
     switch (n.kind) {
+    case SemanticNode::Kind::VaArg: {
+        Address from;
+        if (!va_argument(n, from))
+            return {};
+        return b->load({.address = from.at, .scalar = s, .align = from.align});
+    }
     case SemanticNode::Kind::Constant: {
         if (n.evaluation != Constness::Constant)
             return refused("a constant whose value analysis does not know");
@@ -6080,12 +6270,33 @@ Value Emitter::value(uint32_t index)
         return b->convert(array_index, Scalar::I64, s);
     case SemanticNode::Kind::DefaultArgument:
     case SemanticNode::Kind::DefaultMemberInitializer: {
+        CallSite site(*this, n);
         size_t mark = locals.size();
         Value v;
         if (bind_aggregate_this(n))
             v = value(n.a);
         locals.resize(mark);
         return v;
+    }
+    case SemanticNode::Kind::ComplexPart: {
+        Address x;
+        if (n.op > 1 || !complex(node(n.a).type))
+            return refused("a part of this complex");
+        if (!object_bytes(n.a, x))
+            return {};
+        uint64_t at = n.op * a.size_of_type(n.type);
+        return b->load({.address = b->offset(x.at, static_cast<int64_t>(at)),
+                        .scalar = s,
+                        .align = align_at(x.align, at)});
+    }
+    case SemanticNode::Kind::SourceLocation: {
+        SourceLocationValue made;
+        if (!r.source_location(r.context, n, call_site_at, call_site_function,
+                               &made))
+            return refused("SourceLocation");
+        if (!made.reference)
+            return constant(s, made.number);
+        return b->symbol_address(made.reference);
     }
     case SemanticNode::Kind::Allocated:
         if (!allocated)
@@ -6163,8 +6374,10 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
         return words(b->symbol_address(symbol), 0);
     }
     case SemanticNode::Kind::DefaultArgument:
-    case SemanticNode::Kind::DefaultMemberInitializer:
+    case SemanticNode::Kind::DefaultMemberInitializer: {
+        CallSite site(*this, n);
         return initialize_member_function(x, n.a);
+    }
     case SemanticNode::Kind::InitializerList: {
         if (!n.count)
             return words(b->integer(vir::Type::Ptr, 0), 0);
@@ -6371,6 +6584,19 @@ Value Emitter::conversion(const SemanticNode &n)
             read = node(read).b;
         }
         const SemanticNode &object = node(read);
+        if (record(object.type).kind == Type::Kind::Atomic) {
+            Scalar held = Scalar::I64;
+            if (!atomic_of(object.type, held) || held != to)
+                return refused("a read of this atomic");
+            /* (a constexpr one is folded by the C lowering: not here) */
+            if (object.kind == SemanticNode::Kind::Entity &&
+                a.entity_table[object.entity_a()].usable == Constness::Constant)
+                return refused("a read of a constant atomic");
+            Address x;
+            if (!address_of(read, x))
+                return {};
+            return atomic_value(b->atomic_load(atomic_place(x.at, held)), held);
+        }
         /* [dcl.init.list]/5: a std::initializer_list's pointer to its
            backing array */
         if (object.kind == SemanticNode::Kind::CompoundLiteral &&
@@ -6385,19 +6611,6 @@ Value Emitter::conversion(const SemanticNode &n)
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr &&
             !data_member_pointer(n.type))
             return constant(to, n.value);
-        /* (an arithmetic member of an internal constexpr object, which
-           clang folds, dropping the object: not yet) */
-        uint32_t base = read;
-        while (node(base).kind == SemanticNode::Kind::Member)
-            base = node(base).a;
-        if (base != read && node(base).kind == SemanticNode::Kind::Entity &&
-            to != Scalar::Ptr && !data_member_pointer(n.type)) {
-            const Entity &x = a.entity_table[node(base).entity_a()];
-            if (x.kind == Entity::Kind::Variable && !x.automatic &&
-                x.constexpr_ && x.linkage_of_name != Entity::Linkage::External)
-                return refused("a read of a constant object of static "
-                               "storage duration");
-        }
         if (object.kind == SemanticNode::Kind::Entity) {
             const Entity &x = a.entity_table[object.entity_a()];
             if (x.kind == Entity::Kind::Variable &&
@@ -7246,6 +7459,55 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     return b->convert(made, Scalar::I64, to);
 }
 
+/* [ext:gnu_va_arg] the address of the list an expression designates: the
+   object of AAPCS64's structure or x86-64's array, or the pointer to the
+   latter's element that a parameter or an argument is */
+Value Emitter::va_list_address(uint32_t index)
+{
+    const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::Conversion &&
+        static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue &&
+        va_list_record(n.type))
+        return va_list_address(n.a);
+    if (n.category == ValueCategory::Prvalue)
+        return value(index);
+    Address x;
+    if (!address_of(index, x))
+        return {};
+    if (record(n.type).kind == Type::Kind::Pointer)
+        return b->load({.address = x.at, .scalar = Scalar::Ptr, .align = 8});
+    return x.at;
+}
+
+bool Emitter::va_argument(const SemanticNode &n, Address &x)
+{
+    Argument as;
+    if (!argument_of(n.type, false, as) || as.indirect)
+        return refuse("a va_arg of this type");
+    Passing p = as.passing;
+    if (!as.aggregate) {
+        p = {};
+        p.kind = Passing::Kind::Registers;
+        p.pieces = 1;
+        p.size = ::codegen::gen::scalar_size(as.scalar);
+        p.align = static_cast<uint32_t>(p.size);
+        p.classes[0] = vir::VirClassInt;
+        if (as.scalar == Scalar::F32)
+            p.classes[0] = vir::VirClassF32;
+        else if (as.scalar == Scalar::F64)
+            p.classes[0] = vir::VirClassF64;
+    }
+    Value list = va_list_address(n.a);
+    if (!list)
+        return false;
+    Value at = b->next_argument(list, p);
+    if (!at)
+        return refuse("a va_arg on this target");
+    /* (the lists hand out whole words) */
+    x = {.at = at, .align = std::min(p.align, 8U)};
+    return true;
+}
+
 /* [ext:clang_atomic] what builtin()'s own cases leave: the initialization,
    the compare-exchange and atomics of floating types; every access
    sequentially consistent */
@@ -7426,16 +7688,23 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
     if (is("__builtin_va_start") || is("__builtin_va_end")) {
         if (!n.count)
             return {};
-        Value list;
-        if (node(items[0]).category == ValueCategory::Prvalue)
-            list = value(items[0]);
-        else {
-            Address x;
-            if (address_of(items[0], x))
-                list = x.at;
-        }
+        Value list = va_list_address(items[0]);
         if (list && is("__builtin_va_start"))
             b->start_list(list);
+        return {};
+    }
+    if (is("__builtin_va_copy") && n.count == 2) {
+        uint64_t size = 32;
+        if (r.target == vir::Target::X8664linux)
+            size = 24;
+        else if (r.target != vir::Target::A64Linux)
+            return refused("a va_list copy on this target");
+        Value to = va_list_address(items[0]);
+        if (!to)
+            return {};
+        Value from = va_list_address(items[1]);
+        if (from)
+            b->copy(to, 8, from, 8, size);
         return {};
     }
     /* [ext:clang_builtin_functions]; the result an int */
@@ -8173,8 +8442,178 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         CheckedSpan<const uint32_t>(items.data(), n.count), into);
 }
 
+Value Emitter::atomic_bits(Value v, Scalar s)
+{
+    if (s == Scalar::Ptr)
+        return b->difference(v, b->integer(vir::Type::Ptr, 0));
+    if (s == Scalar::F32)
+        return b->bitcast(v, vir::Type::I32);
+    if (s == Scalar::F64)
+        return b->bitcast(v, vir::Type::I64);
+    return v;
+}
+
+Value Emitter::atomic_value(Value v, Scalar s)
+{
+    if (s == Scalar::Ptr)
+        return b->offset(b->integer(vir::Type::Ptr, 0), v);
+    if (::codegen::gen::scalar_is_float(s))
+        return b->bitcast(v, ::codegen::gen::scalar_type(s));
+    return v;
+}
+
+Place atomic_place(Value at, Scalar s)
+{
+    uint32_t size = ::codegen::gen::scalar_size(s);
+    Scalar raw = s;
+    if (s == Scalar::F32)
+        raw = Scalar::I32;
+    else if (s == Scalar::F64 || s == Scalar::Ptr)
+        raw = Scalar::I64;
+    return {.address = at, .scalar = raw, .align = size};
+}
+
+Value Emitter::atomic_increment(const SemanticNode &n, Place &p)
+{
+    QualifiedType held = record(node(n.a).type).operand;
+    Scalar s = Scalar::I64;
+    if (!atomic_of(node(n.a).type, s) || s == Scalar::Bool ||
+        ::codegen::gen::scalar_is_float(s))
+        return refused("an increment of this atomic");
+    uint64_t step = 1;
+    if (s == Scalar::Ptr)
+        step = a.size_of_type(record(held).operand);
+    if (!step)
+        return refused("an increment of this atomic");
+    Address x;
+    if (!address_of(n.a, x))
+        return {};
+    auto k = static_cast<IncrementKind>(n.op);
+    auto by = static_cast<int64_t>(step);
+    if (k == IncrementKind::PreDecrement || k == IncrementKind::PostDecrement)
+        by = -by;
+    Place raw = atomic_place(x.at, s);
+    Value delta = b->integer(::codegen::gen::scalar_type(raw.scalar), by);
+    Value old = b->atomic_add(raw, delta);
+    p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
+    if (k == IncrementKind::PostIncrement || k == IncrementKind::PostDecrement)
+        return atomic_value(old, s);
+    return atomic_value(b->binary(Binary::Add, old, delta, false, false), s);
+}
+
+/* E1 = E2 is an atomic store; E1 += E2 and -= of integers of one width an
+   atomic read-modify-write ([ext:clang_atomic]); the right operand first */
+bool Emitter::atomic_assignment(const SemanticNode &n, Place &p)
+{
+    Scalar s = Scalar::I64, right = Scalar::I64;
+    if (!atomic_of(node(n.a).type, s) || !scalar_of(node(n.b).type, right))
+        return refuse("an assignment to this atomic");
+    auto assigned = preprocessing_op_or_punc_primary(
+        static_cast<PreprocessingOpOrPunc>(n.op));
+    bool plain = assigned == PreprocessingOpOrPunc::Equal;
+    PreprocessingOpOrPunc base = assigned;
+    if (!plain) {
+        Scalar computed = Scalar::I64;
+        if (!compound_operator(assigned, base) ||
+            (base != PreprocessingOpOrPunc::Plus &&
+             base != PreprocessingOpOrPunc::Minus) ||
+            s == Scalar::Ptr || s == Scalar::Bool ||
+            ::codegen::gen::scalar_is_float(s) ||
+            !scalar_of(n.computation, computed) ||
+            ::codegen::gen::scalar_is_float(computed) ||
+            ::codegen::gen::scalar_is_float(right))
+            return refuse("a compound assignment to this atomic");
+    }
+    Value v = value(n.b);
+    if (!v)
+        return false;
+    if (!plain)
+        v = b->convert(v, right, s);
+    Address x;
+    if (!address_of(n.a, x))
+        return false;
+    p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
+    Place raw = atomic_place(x.at, s);
+    if (plain) {
+        b->atomic_store(raw, atomic_bits(v, s));
+        return true;
+    }
+    if (base == PreprocessingOpOrPunc::Minus)
+        v = b->negate(v);
+    b->atomic_add(raw, v);
+    return true;
+}
+
+bool Emitter::complex_initialize(const Address &x, QualifiedType t,
+                                 uint32_t init, bool &handled)
+{
+    const SemanticNode &n = node(init);
+    QualifiedType element = record(t).operand;
+    Scalar s = Scalar::I64;
+    scalar_of(element, s);
+    uint64_t size = a.size_of_type(element);
+    Place real = {.address = x.at, .scalar = s, .align = x.align};
+    auto second = [&]() {
+        return Place{.address = b->offset(x.at, static_cast<int64_t>(size)),
+                     .scalar = s,
+                     .align = align_at(x.align, size)};
+    };
+    handled = true;
+    switch (n.kind) {
+    case SemanticNode::Kind::ComplexValue: {
+        Value re = value(n.a);
+        if (!re)
+            return false;
+        Value im = value(n.b);
+        if (!im)
+            return false;
+        b->store(real, re);
+        b->store(second(), im);
+        return true;
+    }
+    case SemanticNode::Kind::ComplexPart: {
+        /* the conjugate */
+        if (n.op != 2)
+            return refuse("a complex value");
+        Address from;
+        if (!object_bytes(n.a, from))
+            return false;
+        Value re =
+            b->load({.address = from.at, .scalar = s, .align = from.align});
+        Value im =
+            b->load({.address = b->offset(from.at, static_cast<int64_t>(size)),
+                     .scalar = s,
+                     .align = align_at(from.align, size)});
+        b->store(real, re);
+        b->store(second(), b->negate(im));
+        return true;
+    }
+    case SemanticNode::Kind::Zero:
+    case SemanticNode::Kind::Call:
+    case SemanticNode::Kind::Comma:
+    case SemanticNode::Kind::Conditional:
+    case SemanticNode::Kind::DefaultArgument:
+    case SemanticNode::Kind::DefaultMemberInitializer:
+    case SemanticNode::Kind::VaArg:
+        handled = false;
+        return false;
+    case SemanticNode::Kind::Conversion:
+        if (static_cast<ConversionKind>(n.op) ==
+                ConversionKind::LvalueToRvalue &&
+            !node(n.a).type.cv().has(cv_volatile)) {
+            handled = false;
+            return false;
+        }
+        return refuse("a conversion to a complex");
+    default:
+        return refuse("a complex value");
+    }
+}
+
 Value Emitter::increment(const SemanticNode &n, Place &p)
 {
+    if (record(node(n.a).type).kind == Type::Kind::Atomic)
+        return atomic_increment(n, p);
     if (!place(n.a, p))
         return {};
     if (p.scalar == Scalar::Bool)
@@ -8233,6 +8672,11 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         static_cast<PreprocessingOpOrPunc>(n.op));
     if (is_vector_kind(k) && target.cv().has(cv_volatile))
         return refuse("a volatile vector");
+    if (k == Type::Kind::Atomic && !(n.c || n.d))
+        return atomic_assignment(n, p);
+    if (k == Type::Kind::Complex && !(n.c || n.d) &&
+        assigned != PreprocessingOpOrPunc::Equal)
+        return refuse("a compound assignment to a complex");
     if (!(n.c || n.d) && assigned != PreprocessingOpOrPunc::Equal &&
         (wide(target) || wide(n.computation) || wide(node(n.b).type))) {
         if (bits)

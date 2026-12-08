@@ -483,6 +483,14 @@ class CLowering
                                     TypeIndex target, uint32_t *source_info,
                                     uint32_t *target_info, uint32_t *function);
     static uint32_t direct_string(void *self, uint32_t node);
+    static bool direct_integer_value(void *self, uint32_t node,
+                                     uint64_t *value);
+    static bool direct_source_location(void *self, const SemanticNode &n,
+                                       TokenIndex at, EntityIndex function,
+                                       codegen::SourceLocationValue *out);
+    /* the symbol or string the last SourceLocation made, as the code
+       generator's reference */
+    uint32_t location_reference = 0;
     static bool direct_static_initialized(void *self, uint32_t node);
     static uint32_t direct_memset(void *self);
     static bool direct_thread_access(void *self, EntityIndex e,
