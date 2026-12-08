@@ -16,7 +16,7 @@ yes:
 static int jump_with_output(int x)
 {
     int r = -1;
-    asm goto("add %w0, %w1, #1\n\tcbz %w1, %l2" : "=r"(r) : "r"(x)::zero);
+    asm goto("add %w0, %w1, #1\n\tcbz %w1, %l2" : "=&r"(r) : "r"(x)::zero);
     return r;
 zero:
     return r * 100;
@@ -80,5 +80,6 @@ int main()
     F v = twice(F{1, 2, 3, 4}, b);
     printf("%g %g %d %d\n", v[0], v[3], b[1], b[15]);
     int kept = 0;
-    printf("%d %d\n", constraints(2, &kept), kept);
+    int constrained = constraints(2, &kept);
+    printf("%d %d\n", constrained, kept);
 }
