@@ -60,8 +60,7 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
                                      common::intern_ents[y->name].s);
             if (!(y->flags & cc::AstSymbolFlagDefined) || !y->body ||
                 (y->sc != cc::AstStorageStatic &&
-                 !(y->flags & cc::AstSymbolFlagLinkonce) &&
-                 !(WASM(c) && codegen_symbol_is_inline_only(y))))
+                 !(y->flags & cc::AstSymbolFlagLinkonce)))
                 return;
         } else if (y->kind == cc::AstSymbolVariable) {
             bool local_static = y->depth > 0 && y->sc == cc::AstStorageStatic;

@@ -118,14 +118,12 @@ struct Job {
     char sysroot_directories
         [4]
         [4200]; /* Windows: the system directories under it and -resource-dir's include (searchpath.c) */
-    int unicode; /* -municode (Windows: UNICODE) */
-    int wasm_bits,
-        target_linux; /* 64 or 32: wasm64/wasm32-unknown-emscripten (PLAN-wasm.md); lnx: aarch64 Linux */
+    int unicode;      /* -municode (Windows: UNICODE) */
+    int target_linux; /* aarch64 Linux */
     int hosted, no_standard_includes, asm_mode, undefine_predefined,
         raw_assembler,
         language_given; /* raw_asm -1: by the suffix; xlang: -x given */
     int march_has_lse, mcpu_has_lse, lse;
-    int sjlj;
     int optimize, optimization_level, optimize_size,
         optimize_minimum_size, /* -Oz: the loop vectorizer off by default, as clang */
         pie, pic, tls_model, function_data_sections, debug, dwarf_version,
@@ -182,7 +180,6 @@ struct Job {
 extern _Thread_local as::Context *assembler;
 extern _Thread_local obj::ElfObj *object;
 extern _Thread_local uint8_t *object_buffer;
-extern _Thread_local common::Buffer wasm_object;
 
 /* job-buffer.c */
 VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n);

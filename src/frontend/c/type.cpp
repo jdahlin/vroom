@@ -238,7 +238,7 @@ CC_PRIVATE cc::AstQualifiedType type_bitint(cc::Context *c, unsigned bits,
         kind = cc::AstTypeInt128;
     }
     unsigned int selected_2;
-    if (size > 8 && (CC_X86_64(c) || PP_IS_WASM(c->o->target))) {
+    if (size > 8 && CC_X86_64(c)) {
         selected_2 = 8;
     } else {
         selected_2 = size;
@@ -472,8 +472,7 @@ type_vector(cc::Context *c, cc::AstQualifiedType elem, uint32_t size)
 {
     const cc::Ctype *e = AST_TYPE(c, elem);
     cc::Ctype t = {.kind = cc::AstTypeVector,
-                   .align = vector_alignment(size, PP_IS_WASM(c->o->target) ||
-                                                       CC_X86_64(c)),
+                   .align = vector_alignment(size, CC_X86_64(c)),
                    .size = size,
                    .base = AST_QUALIFIED_TYPE_UNQUALIFIED(elem)};
 

@@ -7,7 +7,7 @@
  * offset); a later initializer of the same element wins (codegen_data_relocations_sort).  The bytes then go out as
  * assembler directives in text mode, or as one data item of the object stream (codegen_data_item_append, obj.c) when
  * -c writes the object directly.  Targets differ in the directives and in the section (Mach-O and
- * thread-local layouts, wasm's one section per object); that is decided here, not in the arch
+ * thread-local layouts); that is decided here, not in the arch
  * directories.  Every symbol the initializer names is recorded with note_ref so that lazily emitted
  * statics it points to get emitted too.  Errors (an object too large, a non-constant initializer)
  * longjmp to e->bail and drop this object only.
@@ -53,7 +53,7 @@ static void codegen_data_bits_or(CodegenContext *e, uint64_t off, uint8_t bits)
     e->data.p[off] |= static_cast<char>(bits);
 }
 
-/* an n-byte address (8; 4 for wasm32) */
+/* an n-byte address (8, or 4) */
 static void codegen_data_relocation_add(CodegenContext *e, uint64_t off,
                                         uint32_t ref, int64_t add, int n)
 {
@@ -363,16 +363,6 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
             }
             return;
         case cc::CcValueAddress:
-            if (WASM(c) && cv.label) {
-                /* wasm: a label's address is its number (PLAN-wasm.md W4) */
-                codegen_data_store(
-                    e, off,
-                    static_cast<uint64_t>(cv.label) -
-                        (cv.sublabel ? static_cast<uint64_t>(cv.sublabel) : 0) +
-                        static_cast<uint64_t>(cv.i),
-                    n);
-                return;
-            }
             if (cv.sublabel && (n == 4 || n == 8)) {
                 /* label difference: ref - sub, resolved by the assembler */
                 codegen_data_store(e, off, 0, n);
@@ -395,7 +385,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                                               cv.sublabel - 1));
                 return;
             }
-            if (n != 8 && !(n == 4 && WASM32(c)))
+            if (n != 8)
                 codegen_fatal_report(
                     e, x->loc, "address initializer for a %d-byte object", n);
             if (cv.label)
@@ -414,10 +404,6 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                     CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
                                            codegen_symbol_canonical(c, cv.sym)),
                     static_cast<int64_t>(cv.i), n);
-                if (WASM(c))
-                    wasm_data_ref(e, CODEGEN_REFERENCE_MAKE(
-                                         CodegenReferenceSymbol,
-                                         codegen_symbol_canonical(c, cv.sym)));
             }
             return;
         default:
@@ -515,15 +501,11 @@ static void codegen_data_directives_append(CodegenContext *e, common::Tbuf *b,
 
             const char *selected;
             if (sz == 4) {
-                if (WASM(e->compile_context)) {
-                    selected = "\t.int32\t";
-                } else if (CODEGEN_IS_X64(e->compile_context)) {
+                if (CODEGEN_IS_X64(e->compile_context)) {
                     selected = "\t.long\t";
                 } else {
                     selected = "\t.word\t";
                 }
-            } else if (WASM(e->compile_context)) {
-                selected = "\t.int64\t";
             } else if (CODEGEN_IS_X64(e->compile_context)) {
                 selected = "\t.quad\t";
             } else {
@@ -569,9 +551,8 @@ static void codegen_data_directives_append(CodegenContext *e, common::Tbuf *b,
                 }
                 memcpy(&w, d + o, selected_2);
                 common::vtext_string_append(
-                    b, WASM(e->compile_context)             ? "\t.int64\t"
-                       : CODEGEN_IS_X64(e->compile_context) ? "\t.quad\t"
-                                                            : "\t.xword\t");
+                    b, CODEGEN_IS_X64(e->compile_context) ? "\t.quad\t"
+                                                          : "\t.xword\t");
                 common::vtext_hex_prefixed_append(b, w);
                 common::vtext_char_append(b, '\n');
                 o += 8;
@@ -628,87 +609,6 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     zero = e->relocation_count == 0;
     for (uint64_t i = 0; zero && i < e->data.n; i++)
         zero = !e->data.p[i];
-    if (WASM(c)) {
-        /* one section per object, as clang writes them */
-        bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
-
-        /* _Thread_local: an ordinary object, as LLVM strips TLS from a
-		 * module without shared memory (no -pthread) */
-        common::vtext_string_append(b, "\t.section\t");
-        if (a->section) {
-            common::vtext_string_append(b, c->strs[a->section - 1].s);
-        } else {
-            /* a quoted name: the whole section name in quotes, as clang */
-            bool q = codegen_symbol_name_is_quoted(c, s);
-            size_t at;
-
-            if (q)
-                common::vtext_char_append(b, '"');
-            common::vtext_string_append(b, codegen_type_is_all_const(c, y->ty)
-                                               ? ".rodata."
-                                           : zero ? ".bss."
-                                                  : ".data.");
-            at = b->n;
-            codegen_symbol_name_append(c, b, s);
-            if (q) {
-                memmove(b->p + at, b->p + at + 1, b->n - at - 1);
-                b->n--;
-            }
-        }
-        common::vtext_string_append(b, ",\"\",@\n");
-        if (global) {
-            const char *selected;
-            if ((y->flags & cc::AstSymbolFlagWeak)) {
-                selected = "\t.weak\t";
-            } else {
-                selected = "\t.globl\t";
-            }
-            common::vtext_string_append(b, selected);
-            codegen_symbol_name_append(c, b, s);
-            common::vtext_char_append(b, '\n');
-        }
-        common::vtext_string_append(b, "\t.p2align\t");
-        uint32_t selected_2;
-        if (align) {
-            selected_2 = align;
-        } else {
-            selected_2 = 1;
-        }
-        common::vtext_unsigned_append(
-            b, static_cast<uint64_t>(std::countr_zero(selected_2)));
-        common::vtext_string_append(b, "\n\t.type\t");
-        codegen_symbol_name_append(c, b, s);
-        common::vtext_string_append(b, ",@object\n");
-        codegen_symbol_name_append(c, b, s);
-        common::vtext_string_append(b, ":\n");
-        if (zero && !e->relocation_count) {
-            common::vtext_string_append(b, "\t.zero\t");
-            uint64_t selected_3;
-            if (size) {
-                selected_3 = size;
-            } else {
-                selected_3 = 1;
-            }
-            common::vtext_unsigned_append(b, selected_3);
-            common::vtext_char_append(b, '\n');
-        } else {
-            codegen_data_directives_append(e, b, size);
-        }
-        common::vtext_string_append(b, "\t.size\t");
-        codegen_symbol_name_append(c, b, s);
-        common::vtext_string_append(b, ", ");
-        uint64_t selected_4;
-        if (size) {
-            selected_4 = size;
-        } else {
-            selected_4 = 1;
-        }
-        common::vtext_unsigned_append(b, selected_4);
-        common::vtext_char_append(b, '\n');
-        e->unit->object_total++;
-        codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
-        return;
-    }
     if (CODEGEN_IS_WIN64(c)) {
         /* COFF (clang's sections): .data, .bss, .rdata; thread-locals in .tls$, which the
 		   linker puts between the CRT's __tls_start and __tls_end; no .type or .size.  -c: the
@@ -1087,10 +987,7 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
         start = b->n;
         th = codegen_item_open(e, CodegenItemText);
     }
-    if (WASM(c))
-        common::vtext_format_append(b, "\t.section\t.rodata..L.str.%u,\"\",@\n",
-                                    i);
-    else if (CODEGEN_IS_WIN64(c))
+    if (CODEGEN_IS_WIN64(c))
         common::vtext_string_append(b, "\t.section\t.rdata,\"dr\"\n");
     else if (nul)
         common::vtext_string_append(b, "\t.section\t.rodata,\"a\",@progbits\n");
@@ -1133,7 +1030,7 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
                 selected = "\t.byte\t";
             } else if (s->esz == 2) {
                 selected = "\t.short\t";
-            } else if (WASM(c) || CODEGEN_IS_X64(c)) {
+            } else if (CODEGEN_IS_X64(c)) {
                 selected = "\t.long\t";
             } else {
                 selected = "\t.word\t";
@@ -1143,9 +1040,6 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
             common::vtext_char_append(b, '\n');
         }
     }
-    if (WASM(c))
-        common::vtext_format_append(b, "\t.size\t.L.str.%u, %llu\n", i,
-                                    static_cast<unsigned long long>(n));
     if (th != SIZE_MAX)
         codegen_item_close(e, th);
     codegen_chunk_add(e, (static_cast<uint64_t>(1) << 62) | i, start);

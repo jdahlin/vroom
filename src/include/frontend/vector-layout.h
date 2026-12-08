@@ -5,7 +5,7 @@
  * front end (cc_type_vector) and the C++ front end's analysis, so that both
  * give a vector the same size and alignment.  A vector of `size` bytes is
  * `size` bytes; its alignment is its size, except that arm64 caps it at 16
- * (x86-64 and wasm use the full size).
+ * (x86-64 uses the full size).
  */
 #include <stdbool.h>
 #include <stdint.h>

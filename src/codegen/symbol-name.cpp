@@ -173,8 +173,8 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
     }
     if (CODEGEN_IS_DARWIN(c))
         common::vtext_char_append(b, '_');
-    if ((WASM(c) || CODEGEN_IS_X64(c)) && codegen_symbol_name_is_quoted(c, s)) {
-        /* LLVM's wasm and x86 assemblers require quotes around non-ASCII names. */
+    if (CODEGEN_IS_X64(c) && codegen_symbol_name_is_quoted(c, s)) {
+        /* LLVM's x86 assembler requires quotes around non-ASCII names. */
         common::vtext_char_append(b, '"');
         common::vtext_append(b, common::intern_ents[y->name].s,
                              common::intern_ents[y->name].len);
@@ -195,7 +195,7 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
     }
 }
 
-/* wasm/x86 assembly: non-ASCII names need quotes (asm labels are explicit). */
+/* x86 assembly: non-ASCII names need quotes (asm labels are explicit). */
 VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
 {
     const cc::Sym *y;

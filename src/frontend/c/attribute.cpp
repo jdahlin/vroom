@@ -347,7 +347,7 @@ static const auto attribute_scopes =
 static bool attribute_is_known(cc::Context *c, int scope, const char *s,
                                size_t n)
 {
-    int bit = 1 << (c->o->target == pp::PpWasm32 ? pp::PpWasm64 : c->o->target);
+    int bit = 1 << c->o->target;
     size_t lo = 0, hi = scope < 0 ? sizeof(cc_attribute_gnu_names) /
                                         sizeof(cc_attribute_gnu_names[0])
                                   : sizeof(cc_attribute_c_names) /
@@ -978,7 +978,7 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::CcAttributePreserveMost:
             case cc::CcAttributePreserveAll:
-                if (CC_WIN64(c) || c->o->target == pp::PpWasm64) {
+                if (CC_WIN64(c)) {
                     cc::report_error(
                         c, loc, "'%s' is not supported for this target",
                         cc::attribute_names[static_cast<size_t>(an)]);

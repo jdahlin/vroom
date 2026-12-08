@@ -255,7 +255,7 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
        or D1 symbol (function_definition) */
     if (variant == 1 && x.special != Entity::SpecialMember::None &&
         !x.inline_ && target_id != pp::PpDarwin && target_id != pp::PpWin64 &&
-        !PP_IS_WASM(target_id) && !with_virtual_bases(e)) {
+        !with_virtual_bases(e)) {
         int storage = cc::AstStorageNone;
         uint32_t linkage_flags = 0;
         symbol_linkage(e, storage, linkage_flags);

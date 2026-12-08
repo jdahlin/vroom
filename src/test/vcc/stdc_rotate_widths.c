@@ -1,5 +1,4 @@
 /* vcc-flags: -std=c23 */
-/* vcc-xfail-wasm: TODO.md _BitInt remaining targets: runtime precision not implemented. */
 #define L(x,n) __builtin_stdc_rotate_left(x,n)
 #define R(x,n) __builtin_stdc_rotate_right(x,n)
 typedef unsigned __int128 U128;

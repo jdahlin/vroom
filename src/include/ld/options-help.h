@@ -79,25 +79,7 @@ static inline void linker_options_print()
         "-dynamic\n"
         "  -execute -demangle -platform_version PLATFORM MIN SDK -syslibroot "
         "DIR\n"
-        "  --vroom-stubs\n"
-        "WebAssembly selection\n"
-        "  -mwasm64 (requires WebAssembly support)");
-}
-
-static inline void wasm_linker_options_print()
-{
-    puts(
-        "WebAssembly linker options\n"
-        "  -o FILE -L DIR -lNAME -z stack-size=N -m MACHINE -mllvm OPTION\n"
-        "  --export-table --stack-first --no-growable-memory --growable-table\n"
-        "  --allow-undefined --no-entry --gc-sections --no-gc-sections "
-        "-mwasm64\n"
-        "  -Bstatic --strip-debug --strip-all -Bdynamic --export VALUE\n"
-        "  --export-if-defined VALUE --initial-heap VALUE --initial-memory "
-        "VALUE\n"
-        "  --max-memory VALUE --global-base VALUE --table-base VALUE "
-        "--extra-features\n"
-        "  VALUE --entry VALUE");
+        "  --vroom-stubs\n");
 }
 
 static inline void objcopy_options_print()

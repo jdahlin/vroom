@@ -76,8 +76,6 @@ VPRIV void codegen_musttail_check(CodegenContext *e, uint32_t call,
     uint32_t callee = N(call)->a;
 
     e->current_location = N(call)->loc; /* (the errors' place) */
-    if (WASM(c))
-        codegen_musttail_refuse(e, "WebAssembly");
     if (e->unit->options->instrument &&
         !(codegen_symbol_attributes(c, function) &&
           codegen_symbol_attributes(c, function)->noinstr))

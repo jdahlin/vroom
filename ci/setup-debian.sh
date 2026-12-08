@@ -6,7 +6,6 @@
 # the kernel build and phase 1 need (libclang, bison, flex, libelf ...).
 #
 #   ci/setup-debian.sh          clang, lld, llvm tools, cmake, ninja, qemu, python3, ccache
-#   ci/setup-debian.sh wasm     ... and emsdk (emcc + node) in $EMSDK
 #   ci/setup-debian.sh win64    ... and Wine (Debian's) and the pinned llvm-mingw
 #                               sysroot in work/llvm-mingw (x86-64 only)
 #
@@ -52,27 +51,6 @@ if [ -n "${GITHUB_ENV:-}" ]; then
 	echo "/usr/lib/llvm-$LLVM/bin" >> "$GITHUB_PATH"
 fi
 
-if [ "${1:-}" = wasm ]; then
-	EMSDK=${EMSDK:-/opt/emsdk}
-	[ -d "$EMSDK" ] || git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK"
-	"$EMSDK/emsdk" install ${EMSDK_VERSION:-latest}
-	"$EMSDK/emsdk" activate ${EMSDK_VERSION:-latest}
-	if [ -n "${GITHUB_ENV:-}" ]; then
-		# emcc and node on PATH (emsdk_env.sh's exports, for the later steps).
-		# From sh the script cannot find its own directory: source it from there.
-		cd "$EMSDK"
-		set +u
-		. ./emsdk_env.sh >/dev/null
-		set -u
-		cd - >/dev/null
-		echo "EMSDK=$EMSDK" >> "$GITHUB_ENV"
-		# emsdk 7 sets no EM_CONFIG (the .emscripten next to emsdk is the default)
-		[ -z "${EM_CONFIG:-}" ] || echo "EM_CONFIG=$EM_CONFIG" >> "$GITHUB_ENV"
-		[ -z "${EMSDK_NODE:-}" ] || echo "EMSDK_NODE=$EMSDK_NODE" >> "$GITHUB_ENV"
-		echo "$PATH" | tr : '\n' | grep "^$EMSDK" >> "$GITHUB_PATH"
-	fi
-fi
-
 if [ "${1:-}" = win64 ]; then
 	# Debian 13's Wine (10.0; WineHQ's 11.0 runs on the Mac and the dev
 	# hosts): its 64-bit loader is enough, the test programs are x86-64 only,
@@ -97,7 +75,6 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
 		cat "$0"
 		"$B/clang" --version; "$B/ld.lld" --version; qemu-system-aarch64 --version
 		qemu-x86_64 --version
-		if [ "${1:-}" = wasm ]; then emcc --version; node --version; fi
 		if [ "${1:-}" = win64 ]; then wine --version; grep '^MINGW_' "$(dirname "$0")/../bench/fetch-testsuites.sh"; fi
 	} 2>&1 | sha256sum | cut -c1-16)
 	echo "toolfp=$fp" >> "$GITHUB_OUTPUT"

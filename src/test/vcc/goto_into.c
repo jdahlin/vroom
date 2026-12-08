@@ -1,6 +1,5 @@
 /* goto in every direction: out of loops, back, into loops, if branches,
-   switch bodies and nested compounds (the wasm target has no goto: its
-   dispatch loops, PLAN-wasm.md W4). */
+   switch bodies and nested compounds. */
 #include <stdio.h>
 
 static int into_loop(int n)

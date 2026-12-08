@@ -2,7 +2,7 @@
  * double-unary.c: -(-x) and ~(~x) are x, for 4- and 8-byte integers of one type.
  *
  * em_double_unary(e, n) returns the inner operand node, or 0.  Only at -O1 and up.  Used by the
- * shared walker, arm64's expression code and wasm's emitter, which then generate the operand alone.
+ * shared walker and arm64's expression code, which then generate the operand alone.
  */
 #include "../codegen-internal.h"
 

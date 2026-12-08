@@ -5,7 +5,7 @@
  * increments, inline asm, volatile and atomic accesses, and the builtins that store or trap.  The
  * answer errs towards true (loops, gotos, unknown nodes: yes), so callers use it only to prove that
  * dropping or reordering an expression is safe, never to find dead code from a `false`.  Used by the
- * shared walker, the prepass and the arm64, x86-64 and wasm emitters.
+ * shared walker, the prepass and the arm64 and x86-64 emitters.
  */
 #include "codegen-internal.h"
 

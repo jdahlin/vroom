@@ -7,7 +7,7 @@
  * Only 4- and 8-byte integers, and only at -O1 and up (cc_options.opt, not VCC_NOOPT).  em_bound_constant
  * proves a small expression pure and constant within a budget before asking the constant evaluator,
  * so enumerators and casts of them fold but nothing with a call or a volatile read is traversed.
- * Called by the shared walker (walk/expression.c), arm64's and wasm's emitters.
+ * Called by the shared walker (walk/expression.c), arm64's emitter.
  */
 #include "../codegen-internal.h"
 

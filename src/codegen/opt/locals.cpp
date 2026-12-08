@@ -7,7 +7,7 @@
  * takes the prepass's weighted reference counts (E->lspan, the per-symbol weights) and picks at most
  * `max` candidates that the target accepts (target_ok); equal weights keep symbol order, so the
  * choice is deterministic.  The caller owns the candidate array.  Used by arm64's function
- * generator, x86-64's locals pass, wasm and VIR's memory lowering.
+ * generator, x86-64's locals pass and VIR's memory lowering.
  */
 #include "../codegen-internal.h"
 #include "common/span.h"

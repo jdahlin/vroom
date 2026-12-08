@@ -1,4 +1,3 @@
-/* vcc-xfail-wasm: TODO.md _BitInt remaining targets: wasm runtime ABI not implemented. */
 /* vcc-xfail-host: TODO.md _BitInt remaining targets: Darwin runtime ABI not implemented. */
 #include "bitint.h"
 #define CALLBACK(N) S##N callback##N(S##N a) { return a; }

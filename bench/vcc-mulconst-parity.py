@@ -28,8 +28,7 @@ def main():
                 functions.append(f'int ov_{tag}_{factor}({ty} x,{ty} *p)'
                                  f'{{return __builtin_mul_overflow(x,({ty}){factor},p);}}')
         overflow.write_text('\n'.join(functions) + '\n')
-        for target in ['x86_64-linux-gnu', 'aarch64-linux-gnu',
-                       'wasm32-unknown-emscripten', 'wasm64-unknown-emscripten']:
+        for target in ['x86_64-linux-gnu', 'aarch64-linux-gnu']:
             for level in range(4):
                 for source in [Path(R) / 'src/test/vcc' / args.source, overflow]:
                     # Real noopt policy is the VCC_NOOPT environment, not an

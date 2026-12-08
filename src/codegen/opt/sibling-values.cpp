@@ -9,8 +9,7 @@
  * flow/values.c.  Everything is bounded and fails closed: at most eight preceding declarations or
  * pure local assignments are scanned, with a node budget; an effect, a write to a dependency, an
  * unknown form or a spent budget means "no reuse".  Only plain automatic integers whose address is
- * never taken take part.  -O1 and up.  Called by the shared walker and by arm64's and wasm's
- * emitters.
+ * never taken take part.  -O1 and up.  Called by the shared walker and by arm64's emitter.
  */
 #include <array>
 #include "../codegen-internal.h"

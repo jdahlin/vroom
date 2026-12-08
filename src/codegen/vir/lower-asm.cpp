@@ -667,7 +667,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
     bool bad = false, x64 = CODEGEN_IS_X64(c);
     AsmLetters letters = asm_letters(x64);
 
-    if (WASM(c) || !a->tmpl)
+    if (!a->tmpl)
         return false;
     if (nops + a->nlabel > 255) /* (a descriptor's index is a byte) */
         asm_fail(e, "more than 255 operands and labels");

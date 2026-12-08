@@ -1,4 +1,4 @@
-/* Dense-ID CSR topology, shared by native records and typed wasm events. */
+/* Dense-ID CSR topology, for native records. */
 #include "../codegen-internal.h"
 #include "common/span.h"
 

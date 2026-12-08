@@ -5,8 +5,7 @@
  *   vleb128_unsigned_store(p, v), vleb128_signed_store(p, v)
  *       write the shortest form at p (at most 10 bytes) and return its length
  *   vleb128_unsigned_store_padded(p, v, n), vleb128_signed_store_padded(p, v, n)
- *       write exactly n bytes (a value patched in later: wasm section sizes
- *       are 5 bytes); v must fit in 7 * n bits, as a signed value for the
+ *       write exactly n bytes (a value patched in later); v must fit in 7 * n bits, as a signed value for the
  *       signed form
  *   vleb128_unsigned_load(&p, end, &v), vleb128_signed_load(&p, end, &v)
  *       read one value and advance p past it; false (p at end) when the bytes

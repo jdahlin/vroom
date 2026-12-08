@@ -68,7 +68,7 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.claims_musttail = true;
         b.bit_precise_maximum_width = 8388608;
     }
-    if (co->target == pp::PpWin64 || PP_IS_WASM(co->target))
+    if (co->target == pp::PpWin64)
         b.claims_preserve_most = false;
     b.inline_under_explicit_declaration = co->opt > 0;
     return b;

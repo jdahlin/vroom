@@ -1,7 +1,6 @@
 /* Constructors run before main, by priority: constructor(N) with a lower N
    first, the ones without a priority (65535) last.  vcc dropped the priority
-   (arm64: .init_array.N, wasm: the object's init functions, PLAN-wasm.md W5)
-   and wasm dropped constructors altogether. */
+   (arm64: .init_array.N) */
 #include <stdio.h>
 
 static int order[4], n;

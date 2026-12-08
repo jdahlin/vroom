@@ -123,7 +123,7 @@ static void large_value_ids(RecordSlotValues *s)
         assert(record_slot_value_is_available(a, k + 1, 0, false));
         assert(!record_slot_value_is_available(a, k + 2, 0, false));
     }
-    /* UINT32_MAX is reserved, never a usable wasm local or native value. */
+    /* UINT32_MAX is reserved, never a usable native value. */
     record_slot_value_note(a, true, false, RECORD_SLOT_NO_VALUE, 99, 0, 99);
     assert(!record_slot_value_is_available(a, 99, 0, false));
 }

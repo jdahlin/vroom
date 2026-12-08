@@ -5,7 +5,7 @@
  * Runs once at the end of the TU (cc_translation_unit_run), on the symbol table the parse built anyway: no AST is
  * kept for it and nothing runs unless cc_options.lint is set (only `vpp --lint`, driver/cmdline.cpp).
  * The module is the file's path after its last "src/": the longest directory in the table below
- * decides.  A file outside the table (bin/, test/, tools/, headers/, arch/wasm, a file not under
+ * decides.  A file outside the table (bin/, test/, tools/, headers/, a file not under
  * src/ at all) is not checked: no finding.  Names in headers the file includes are not checked,
  * and neither are declarations without a definition (a prototype of a library function).
  * `main` and names starting with two underscores are exempt.  Each finding is a warning

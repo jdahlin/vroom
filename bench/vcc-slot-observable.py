@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Check stack-cell volatile/atomic accesses by address, including unread stores.
 
-The small straight-line decoders track frame addresses through registers or
-wasm locals. They count accesses to the actual cells, excluding ordinary spills
+The small straight-line decoders track frame addresses through registers. They count accesses to the actual cells, excluding ordinary spills
 and saved registers. --check-mutation compiles a fixture with the unread volatile
 store deleted and requires the contract to reject it at every selected level.
 """
@@ -13,19 +12,19 @@ import re
 import subprocess
 import tempfile
 
-from hostenv import BUILD, R, has_wasm
+from hostenv import BUILD, R
 
 
 def run(cmd):
     subprocess.run([str(x) for x in cmd], check=True, capture_output=True, text=True, timeout=30)
 
 
-def body(text, name, wasm):
+def body(text, name):
     match = re.search(r'^' + name + r':\s*\n', text, re.M)
     if not match:
         raise AssertionError('missing function ' + name)
     tail = text[match.end():]
-    end = re.search(r'^\s*end_function\b' if wasm else r'^\s*\.size\s+' + name + r'\b', tail, re.M)
+    end = re.search(r'^\s*\.size\s+' + name + r'\b', tail, re.M)
     if not end:
         raise AssertionError('missing function end ' + name)
     return tail[:end.start()]
@@ -156,64 +155,8 @@ def native(text, arch):
     return accesses
 
 
-def wasm(text):
-    stack, locals_, accesses = [], {}, []
-
-    def pop():
-        if not stack:
-            raise AssertionError('unsupported wasm stack shape')
-        return stack.pop()
-
-    for line in text.splitlines():
-        fields = line.strip().split()
-        if not fields:
-            continue
-        op = fields[0]
-        arg = fields[1] if len(fields) > 1 else ''
-        if op == 'global.get':
-            stack.append(('frame', 0) if arg == '__stack_pointer' else None)
-        elif op == 'global.set':
-            pop()
-        elif op in ('local.get', 'local.set', 'local.tee'):
-            if op == 'local.get':
-                stack.append(locals_.get(arg))
-            else:
-                value = pop()
-                locals_[arg] = value
-                if op == 'local.tee':
-                    stack.append(value)
-        elif op in ('i32.const', 'i64.const'):
-            try:
-                stack.append(int(arg, 0))
-            except ValueError:
-                stack.append(('observed', 0) if arg == 'observed' else None)
-        elif op in ('i32.add', 'i64.add', 'i32.sub', 'i64.sub'):
-            right, left = pop(), pop()
-            if op.endswith('.sub'):
-                right = -right if isinstance(right, int) else None
-            stack.append(add(left, right))
-        elif re.fullmatch(r'i(?:32|64)\.(?:load|store)', op):
-            store = op.endswith('.store')
-            value = pop() if store else None
-            location = add(pop(), int(arg or '0', 0))
-            if op.startswith('i32.') and isinstance(location, tuple):
-                accesses.append(('store' if store else 'load', location, value))
-            if not store:
-                stack.append(None)
-        elif op == 'drop':
-            pop()
-        elif op in ('i32.wrap_i64', 'i64.extend_i32_u', 'i64.extend_i32_s'):
-            pass
-        elif op in ('block', 'end_block', 'br', 'return', 'end_function') or op.startswith('.'):
-            pass
-        else:
-            raise AssertionError('unsupported wasm operation ' + line)
-    return accesses
-
-
 def check(text, arch):
-    decode = wasm if arch.startswith('wasm') else lambda t: native(t, arch)
-    volatile = decode(body(text, 'volatile_cells', arch.startswith('wasm')))
+    volatile = native(body(text, 'volatile_cells'), arch)
     counts = Counter((kind, location) for kind, location, _ in volatile)
     # Identify the array from its deliberately unread second element. Then
     # inspect the first element and global result separately from compiler
@@ -228,7 +171,7 @@ def check(text, arch):
     assert counts['store', second] == 1, 'volatile cells[1] unread store must survive'
     assert counts['store', ('observed', 0)] == 1, 'missing global volatile result store'
     assert counts['load', ('observed', 0)] == 1, 'missing global volatile result load'
-    atomic = decode(body(text, 'atomic_cells', arch.startswith('wasm')))
+    atomic = native(body(text, 'atomic_cells'), arch)
     atomic_counts = Counter((kind, location) for kind, location, _ in atomic if location[0] == 'frame')
     # Every target implements two atomic stores, two atomic loads and one RMW.
     # Native x86 exchange-store's incidental read is deliberately not counted.
@@ -240,16 +183,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-root', type=Path, default=Path(R))
     parser.add_argument('--vpp', default=str(Path(BUILD) / 'vpp'))
-    parser.add_argument('--target', action='append', choices=['x86_64-linux-gnu', 'aarch64-linux-gnu',
-                        'wasm32-unknown-emscripten', 'wasm64-unknown-emscripten'])
+    parser.add_argument('--target', action='append', choices=['x86_64-linux-gnu', 'aarch64-linux-gnu'])
     parser.add_argument('--check-mutation', action='store_true')
     args = parser.parse_args()
     source = args.source_root / 'src/test/vcc/stack_cells.c'
-    targets = args.target or ['x86_64-linux-gnu', 'aarch64-linux-gnu',
-                             'wasm32-unknown-emscripten', 'wasm64-unknown-emscripten']
-    if not args.target and not has_wasm(args.vpp):
-        targets = [t for t in targets if not t.startswith('wasm')]
-        print('wasm targets left out: vpp is built without WebAssembly (make VCC_WASM=1)', flush=True)
+    targets = args.target or ['x86_64-linux-gnu', 'aarch64-linux-gnu']
     with tempfile.TemporaryDirectory(prefix='vcc-slot-observable-') as tmp:
         directory = Path(tmp)
         mutant = directory / 'mutant.c'
