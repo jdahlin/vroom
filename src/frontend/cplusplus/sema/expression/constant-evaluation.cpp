@@ -7581,9 +7581,23 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     bound.integer = bound.integer / elem_sz;
                 }
             }
-            if (bound.integer < 0 || bound.integer > 65536 || x.b ||
+            if (bound.integer < 0 || bound.integer > 65536 ||
                 (x.a && semantics[x.a].kind != SemanticNode::Kind::Call))
                 return CONST_UNKNOWN;
+            if (x.b) {
+                SemanticNode::Kind bk = semantics[x.b].kind;
+                if (bk != SemanticNode::Kind::Construct &&
+                    bk != SemanticNode::Kind::Zero &&
+                    bk != SemanticNode::Kind::InitializerList)
+                    return CONST_UNKNOWN;
+                if (bk == SemanticNode::Kind::InitializerList &&
+                    semantics[x.b].count >
+                        static_cast<uint64_t>(bound.integer)) {
+                    if (!state.potential)
+                        return CONST_NOT_CONSTANT_RULE;
+                    return CONST_NOT_CONSTANT;
+                }
+            }
             const auto n = static_cast<uint32_t>(bound.integer);
             ConstantEvaluation::Object o;
             o.heap = true;
@@ -7603,11 +7617,45 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             state.objects[place].value.first = elem_base;
             state.objects[place].value.count = n;
             Type::Kind ek = type_table[pointer.operand.unqualified()].kind;
-            if (ek == Type::Kind::ClassType) {
+            if (x.b &&
+                semantics[x.b].kind == SemanticNode::Kind::InitializerList) {
+                uint32_t init_count = semantics[x.b].count;
+                uint32_t zero_node = 0;
+                if (init_count < n) {
+                    ExpressionMeaning zm;
+                    zm.type = pointer.operand;
+                    zm.category = ValueCategory::Prvalue;
+                    zm.evaluation = Constness::Constant;
+                    zero_node =
+                        expression_node(SemanticNode::Kind::Zero, zm, x.at);
+                }
                 for (uint32_t i = 0; i < n; i++) {
+                    uint32_t item = zero_node;
+                    if (i < init_count)
+                        item = semantics.items(semantics[x.b].first)[i];
                     c = evaluate_initialization(
-                        state, pointer.operand, 0, false,
+                        state, pointer.operand, item, false,
                         element_place | (elem_base + i));
+                    if (c != Constness::Constant)
+                        return c;
+                }
+            } else if (x.b || ek == Type::Kind::ClassType) {
+                for (uint32_t i = 0; i < n; i++) {
+                    uint32_t elem_place = element_place | (elem_base + i);
+                    if (x.b &&
+                        semantics[x.b].kind == SemanticNode::Kind::Construct) {
+                        c = evaluate_initialization(state, pointer.operand, 0,
+                                                    false, elem_place);
+                        if (c != Constness::Constant)
+                            return c;
+                        state.allocations.append(elem_place);
+                        ConstantValue stored;
+                        c = evaluate_node(state, x.b, stored);
+                        state.allocations.resize(state.allocations.size() - 1);
+                    } else {
+                        c = evaluate_initialization(state, pointer.operand, x.b,
+                                                    false, elem_place);
+                    }
                     if (c != Constness::Constant)
                         return c;
                 }
