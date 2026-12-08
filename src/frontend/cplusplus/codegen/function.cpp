@@ -108,6 +108,9 @@ struct Address {
 struct Loop {
     Label exit, next;
     uint32_t cleanups = 0;
+    /* ... those live outside what continue leaves: with them a variable
+       the loop's condition declares */
+    uint32_t next_cleanups = 0;
     /* a switch: break only ([stmt.break]); continue is its loop's */
     bool is_switch = false;
 };
@@ -1554,6 +1557,7 @@ bool Emitter::selection(const SemanticNode &n)
         return statement(n.c);
     }
     Label then = b->label(), otherwise = b->label(), done = b->label();
+    auto declared = static_cast<uint32_t>(cleanups.size());
     if (!condition(n.a, then, otherwise))
         return false;
     b->place(then);
@@ -1565,15 +1569,21 @@ bool Emitter::selection(const SemanticNode &n)
     if (!statement(n.c))
         return false;
     b->place(done);
-    return true;
+    return leave(declared, true);
 }
 
 bool Emitter::switch_statement(const SemanticNode &n)
 {
-    if (node(n.a).kind == SemanticNode::Kind::ConditionDeclaration)
-        return refuse("a switch condition that declares");
-    /* [impl.clang]: a constant condition (c) is the condition's value */
+    /* [stmt.pre]/5: a variable the condition declares lives to the end of
+       the statement */
+    auto declared = static_cast<uint32_t>(cleanups.size());
     uint32_t selector = n.a;
+    if (node(n.a).kind == SemanticNode::Kind::ConditionDeclaration) {
+        if (!declaration(node(node(n.a).a)))
+            return false;
+        selector = node(n.a).b;
+    }
+    /* [impl.clang]: a constant condition (c) is the condition's value */
     if (n.c)
         selector = n.c;
     Scalar s = Scalar::I64;
@@ -1642,7 +1652,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
     if (!built)
         return false;
     b->place(exit);
-    return true;
+    return leave(declared, true);
 }
 
 bool Emitter::declares(uint32_t block, EntityIndex e) const
@@ -2776,16 +2786,28 @@ bool Emitter::statement(uint32_t index)
             body = n.d;
         }
         Label head = b->label(), enter = b->label(), next = b->label(),
-              exit = b->label();
+              exit = b->label(), ended = b->label();
+        /* [stmt.while]/2: a variable the condition declares is made and
+           destroyed each iteration (a for's after its expression,
+           [stmt.for]/1), and when the condition is false */
+        auto declared = static_cast<uint32_t>(cleanups.size());
         b->place(head);
         if (cond) {
-            if (!condition(cond, enter, exit))
+            if (!condition(cond, enter, ended))
                 return false;
+        }
+        auto held = static_cast<uint32_t>(cleanups.size());
+        if (cond) {
+            b->place(ended);
+            if (!leave(declared, false))
+                return false;
+            b->branch(exit);
         }
         b->place(enter);
         loops.append({.exit = exit,
                       .next = next,
-                      .cleanups = static_cast<uint32_t>(cleanups.size())});
+                      .cleanups = declared,
+                      .next_cleanups = held});
         if (!statement(body))
             return false;
         loops.resize(loops.size() - 1);
@@ -2795,6 +2817,8 @@ bool Emitter::statement(uint32_t index)
             if (!discard(step) || !whole.end())
                 return false;
         }
+        if (!leave(declared, true))
+            return false;
         b->branch(head);
         b->place(exit);
         return leave(outer, true);
@@ -2802,9 +2826,11 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::DoStatement: {
         Label top = b->label(), next = b->label(), exit = b->label();
         b->place(top);
+        auto inside = static_cast<uint32_t>(cleanups.size());
         loops.append({.exit = exit,
                       .next = next,
-                      .cleanups = static_cast<uint32_t>(cleanups.size())});
+                      .cleanups = inside,
+                      .next_cleanups = inside});
         if (!statement(n.a))
             return false;
         loops.resize(loops.size() - 1);
@@ -2823,7 +2849,10 @@ bool Emitter::statement(uint32_t index)
         if (!i)
             return refuse("a break or continue outside a loop");
         const Loop &l = loops[i - 1];
-        if (!leave(l.cleanups, false))
+        uint32_t mark = l.cleanups;
+        if (n.kind == SemanticNode::Kind::ContinueStatement)
+            mark = l.next_cleanups;
+        if (!leave(mark, false))
             return false;
         if (n.kind == SemanticNode::Kind::BreakStatement)
             b->branch(l.exit);
@@ -3255,10 +3284,6 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
     if (node(index).kind == SemanticNode::Kind::ConditionDeclaration) {
         /* [stmt.pre]/5: the variable, then the condition on it */
         const SemanticNode &d = node(index);
-        const Entity &x = a.entity_table[node(d.a).entity_a()];
-        QualifiedType element;
-        if (a.element_destructor(x.type, element))
-            return refuse("a condition variable with a destructor");
         if (!declaration(node(d.a)))
             return false;
         index = d.b;
