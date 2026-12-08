@@ -2396,7 +2396,12 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
     uint32_t call_place = x->loc;
     if (x->a && N(x->a)->loc)
         call_place = N(x->a)->loc;
-    uint32_t outer_call = codegen::debug_inline_enter(e, s, call_place);
+    /* (a nodebug function, and what is inlined into it, has no frame, as clang's: a
+       profile counts its code for the caller) */
+    uint32_t outer_call = e->debug_inline_current;
+
+    if (!codegen::walk_in_nodebug_copy(e))
+        outer_call = codegen::debug_inline_enter(e, s, call_place);
     /* (the body's branches decide nothing for a condition the call is in: a
 	   while (1) in it would make the caller's if drop its then branch) */
     bool condition_jumped = W->condition_jumped;
