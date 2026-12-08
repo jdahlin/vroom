@@ -4827,7 +4827,12 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
               state.elements[p.first & ~element_place].kind !=
                   ConstantValue::Kind::None &&
               state.elements[p.first & ~element_place].kind !=
-                  ConstantValue::Kind::Array)))
+                  ConstantValue::Kind::Array) ||
+             (!(p.first & element_place) && p.first < state.objects.size() &&
+              state.objects[p.first].entity &&
+              type_table[entity_table[state.objects[p.first].entity]
+                             .type.unqualified()]
+                      .kind != Type::Kind::Array)))
             return CONST_NOT_CONSTANT_NOTE(rule_note::read_past_the_end);
         if (!state.potential && p.base != single_object_base)
             return CONST_NOT_CONSTANT_RULE;
