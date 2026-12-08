@@ -3420,12 +3420,30 @@ template <class Target>
 static CodegenValue walk_alloca_t(CodegenContext *e, uint32_t an)
 {
     cc::Context *c = e->compile_context;
-    CodegenValue v = walk_value_emit_t<Target>(e, an);
+    CodegenValue v =
+        walk_value_convert_t<Target>(e, walk_value_emit_t<Target>(e, an),
+                                     N(an)->ty, e->compile_context->t_size);
+    const WalkInlineCall *copy = e->walk_state->inline_call;
 
+    /* A constant size in an inlined function's entry block is a static
+       object of the caller, as LLVM's inliner makes it: it outlives the
+       copy, and a call in a loop reuses it. */
+    if (copy && v.kind == CodegenValueConstant && v.integer >= 0 &&
+        copy->entry_labels == e->walk_state->label_count) {
+        auto size = static_cast<uint64_t>(v.integer);
+        if (!size)
+            size = 1;
+        CodegenLvalue object = {.kind = CodegenLvalueFrame,
+                                .align = 16,
+                                .offset =
+                                    walk_slot_permanent_t<Target>(e, size, 16)};
+
+        return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
+                           .register_number =
+                               (uint8_t)Target::op_laddr(e, &object));
+    }
     e->dynamic_frame = true;
-    CodegenValue p =
-        Target::op_alloca(e, walk_value_convert_t<Target>(
-                                 e, v, N(an)->ty, e->compile_context->t_size));
+    CodegenValue p = Target::op_alloca(e, v);
     /* Preserve this allocation across every currently active VLA scope. */
     if (e->walk_state->vla_count) {
         int sp = Target::op_spget(e);
