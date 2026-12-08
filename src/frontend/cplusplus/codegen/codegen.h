@@ -89,6 +89,8 @@ struct FunctionRequest {
     /* the guard of static variable e; false: it has none */
     bool (*static_guard)(void *context, EntityIndex e,
                          StaticGuard *out) = nullptr;
+    /* the C library's memset, 0 if it cannot be declared */
+    uint32_t (*memset_symbol)(void *context) = nullptr;
     /* false: the variable has no symbol or wrapper */
     bool (*thread_access)(void *context, EntityIndex e,
                           ThreadAccess *out) = nullptr;

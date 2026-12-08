@@ -482,6 +482,7 @@ class CLowering
                                     uint32_t *target_info, uint32_t *function);
     static uint32_t direct_string(void *self, uint32_t node);
     static bool direct_static_initialized(void *self, uint32_t node);
+    static uint32_t direct_memset(void *self);
     static bool direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out);
     static bool direct_static_guard(void *self, EntityIndex e,

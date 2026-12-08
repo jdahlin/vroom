@@ -274,6 +274,25 @@ bool CLowering::direct_static_initialized(void *self, uint32_t node)
     return !node || l->constant_initializer(node);
 }
 
+uint32_t CLowering::direct_memset(void *self)
+{
+    auto *l = static_cast<CLowering *>(self);
+    cc::AstQualifiedType v = l->pointer_to(l->void_type);
+    cc::AstQualifiedType size =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
+    std::array<cc::AstQualifiedType, 3> parameters = {
+        v, cc::ast_builder_type_basic(cc::AstTypeInt), size};
+    std::array<uint32_t, 3> arguments = {
+        l->cast(cc::ast_builder_integer(l->c, size, 0), v,
+                cc::AstCastIntegerToPointer),
+        cc::ast_builder_integer(l->c, parameters[1], 0),
+        cc::ast_builder_integer(l->c, size, 0)};
+    /* (made for its declaration of the symbol; the node is not used) */
+    l->runtime_call(l->memset_function, "memset", v, parameters.data(),
+                    arguments.data(), 3);
+    return l->memset_function;
+}
+
 bool CLowering::direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out)
 {
@@ -455,6 +474,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.static_initialized = direct_static_initialized;
     request.static_guard = direct_static_guard;
     request.thread_access = direct_thread_access;
+    request.memset_symbol = direct_memset;
     request.eh_symbols = direct_eh_symbols;
     request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;
