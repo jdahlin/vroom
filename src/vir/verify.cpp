@@ -1157,6 +1157,66 @@ static void verify_uses_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     }
 }
 
+/* G1: debug values (PLAN-debuginfo D5a) are sorted, each before an instruction of a block that
+   is not a parameter; G2: a value one names is a block's and comes before it (in its block, or
+   in a block that dominates); a constant is a constant */
+static void verify_debug_values_check(vir::VerifyState *v)
+{
+    vir::Function *f = v->function;
+
+    for (uint32_t i = 0; i < f->debug_value_count; i++) {
+        const vir::DebugValue &d = f->debug_values[i];
+        uint32_t b, db;
+
+        if (i && d.before < f->debug_values[i - 1].before) {
+            vir::verify_fail(v, "G1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+                             "debug value %u comes before %u's instruction", i,
+                             i - 1);
+            return;
+        }
+        if (d.before < f->constant_count || d.before >= f->insn_count ||
+            f->insns[d.before].op == vir::Op::Bparam) {
+            vir::verify_fail(v, "G1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
+                             "debug value %u is not before an instruction of "
+                             "a block's body",
+                             i);
+            return;
+        }
+        b = v->value_blocks[d.before];
+        if (!d.value) {
+            if ((d.constant.flags & vir::VIR_DEBUG_VALUE_MEMORY) &&
+                (d.constant.op != vir::Op::Slotaddr ||
+                 d.constant.a >= f->slot_count))
+                vir::verify_fail(v, "G2", b, d.before - f->blocks[b].first,
+                                 "debug value %u's memory is not a slot", i);
+            if (d.constant.op != vir::Op::Nop &&
+                !vir::opcode_is_constant(d.constant.op))
+                vir::verify_fail(v, "G2", b, d.before - f->blocks[b].first,
+                                 "debug value %u holds a %s, not a constant", i,
+                                 vir::verify_opcode_name(&d.constant));
+            continue;
+        }
+        if (d.value >= f->insn_count || d.value < f->constant_count ||
+            f->insns[d.value].type == vir::Type::Void) {
+            vir::verify_fail(v, "G2", b, d.before - f->blocks[b].first,
+                             "debug value %u names no value", i);
+            continue;
+        }
+        db = v->value_blocks[d.value];
+        bool defined;
+
+        if (db == b) {
+            defined = d.value < d.before;
+        } else {
+            defined = vir::block_dominates(f, db, b);
+        }
+        if (!defined)
+            vir::verify_fail(v, "G2", b, d.before - f->blocks[b].first,
+                             "debug value %u's value is not defined before it",
+                             i);
+    }
+}
+
 static void verify_graph_check(vir::VerifyState *v)
 {
     vir::Function *f = v->function;
@@ -1719,6 +1779,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
         return v.error_count;
     }
     vir::verify_graph_check(&v);
+    vir::verify_debug_values_check(&v);
     vir::verify_misc_check(&v);
     vir::verify_slots_check(&v);
     if (!v.error_count)

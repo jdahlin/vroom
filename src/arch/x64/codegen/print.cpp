@@ -735,10 +735,20 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     }
     /* -g: the locals' offsets as x64_memory_operand_append writes them (DWARF registers r12 of a
        realigned frame, else rbp) */
+    e->debug_record_is_empty = [](const CodegenContext *x, uint32_t k) {
+        return x->x64_context->records[k].opcode == X64OpLabel;
+    };
     if (!X->stack_pointer_frame && A > 16)
         codegen_debug_frame_store(e, s, 12, 0, 6);
     else if (!X->stack_pointer_frame)
         codegen_debug_frame_store(e, s, 6, -static_cast<int64_t>(X->wsave), 0);
+    else if (c->o->opt && c->o->cfi)
+        /* (a frame from rsp, which outgoing arguments move: from the CFA; a slot at
+           rsp + offset + frame - 8 is CFA - 16 + offset) */
+        codegen_debug_frame_store(e, s, CODEGEN_DEBUG_CFA_FRAME_BASE, -16, 0);
+    else if (
+        c->o->opt) /* (the variables' registers and constants: no frame base) */
+        codegen_debug_frame_store(e, s, CODEGEN_DEBUG_NO_FRAME_BASE, 0, 0);
     if (seh) {
         common::vtext_string_append(b, ".seh_proc ");
         codegen_symbol_name_append(c, b, s);
@@ -935,12 +945,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             objitem = codegen_item_open(e, CodegenItemText);
             objcode = false;
         }
-        for (; dj < e->debug_row_count && e->debug_rows[dj].record_index == k;
-             dj++)
-            if (dj + 1 == e->debug_row_count ||
-                e->debug_rows[dj + 1].record_index !=
-                    k) /* the last of several at one place */
-                codegen_debug_row_append(e, b, s, dj);
+        codegen::debug_rows_append(e, b, s, &dj, k);
 
         if (CODEGEN_IS_WIN64(c) &&
             (i->opcode == X64OpJte ||
@@ -1861,9 +1866,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             e, e->current_location,
             "internal error: unbalanced VIR outgoing arguments");
     x64_epilogue_restores_append(e, b, s, cfi);
-    for (; dj < e->debug_row_count; dj++)
-        if (dj + 1 == e->debug_row_count)
-            codegen_debug_row_append(e, b, s, dj);
+    codegen::debug_rows_append(e, b, s, &dj, UINT32_MAX);
     if (X->interrupt) {
         if (!x64_target_has_no_simd(e))
             common::vtext_string_append(

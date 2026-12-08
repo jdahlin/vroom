@@ -11,6 +11,7 @@ A test, src/test/vir-shape/NAME.c, says in comments at its top:
   // TARGETS: a64 x64   where it runs (default both: aarch64-linux-gnu, x86_64-linux-gnu)
   // LEVEL: -O3         (default -O2)
   // PASSES: ITEMS      more -fvir-passes items (e.g. -condition-merge)
+  // FLAGS: FLAGS      more vpp flags for every compile of the test (e.g. -g)
   // WITHOUT: FLAGS    vpp flags (e.g. -fno-strict-aliasing) under which the checks must NOT all
                         hold: the test shows what the option gives
   // STAGE: ROW         the function is read after this row (default canon: a row ported to
@@ -36,7 +37,7 @@ TRIPLES = {'a64': 'aarch64-linux-gnu', 'x64': 'x86_64-linux-gnu'}
 
 
 def directives(text):
-    d = {'row': None, 'targets': ['a64', 'x64'], 'level': '-O2', 'passes': [], 'stage': 'canon', 'checks': [], 'without': []}
+    d = {'row': None, 'targets': ['a64', 'x64'], 'level': '-O2', 'passes': [], 'stage': 'canon', 'checks': [], 'without': [], 'flags': []}
     for line in text.splitlines():
         m = re.match(r'\s*//\s*([A-Z-]+):\s*(.*?)\s*$', line)
         if not m:
@@ -50,6 +51,8 @@ def directives(text):
             d['level'] = v
         elif k in ('STAGE', 'AFTER'):
             d['stage'] = v
+        elif k == 'FLAGS':
+            d['flags'] += v.split()
         elif k == 'WITHOUT':
             d['without'] += v.split()
         elif k == 'PASSES':
@@ -114,7 +117,7 @@ def one(a, name):
         return name, ['no ROW or no CHECK']
     for t in d['targets']:
         triple = TRIPLES[t]
-        rc, err = compile_(a, src, triple, d['level'], ['verify'] + d['passes'], d['stage'])
+        rc, err = compile_(a, src, triple, d['level'], ['verify'] + d['passes'], d['stage'], d['flags'])
         if rc or 'vir-verify' in err:
             msgs.append(f'{t}: does not compile cleanly:\n' + '\n'.join(
                 l for l in err.splitlines() if not l.startswith((';', ' ', 'b', 'v', 'func', 'sig', 'extern', 'target', '}', 'asm')))[-1500:])
@@ -126,13 +129,13 @@ def one(a, name):
                 msgs.append(err)
             continue
         if d['without']:
-            rc, err = compile_(a, src, triple, d['level'], ['verify'] + d['passes'], d['stage'], d['without'])
+            rc, err = compile_(a, src, triple, d['level'], ['verify'] + d['passes'], d['stage'], d['flags'] + d['without'])
             if rc or 'vir-verify' in err:
                 msgs.append(f'{t}: does not compile cleanly with {" ".join(d["without"])}')
             elif not failed_checks(d, functions(err)):
                 msgs.append(f'{t}: the checks hold with {" ".join(d["without"])} too: they do not show it')
         if d['row'] != 'none':
-            rc, err = compile_(a, src, triple, d['level'], ['verify', '-' + d['row']] + d['passes'], d['stage'])
+            rc, err = compile_(a, src, triple, d['level'], ['verify', '-' + d['row']] + d['passes'], d['stage'], d['flags'])
             if rc or 'vir-verify' in err:
                 # (a broken pipeline is no evidence that the row changes the shape)
                 msgs.append(f'{t}: does not compile cleanly with -fvir-passes=-{d["row"]}')

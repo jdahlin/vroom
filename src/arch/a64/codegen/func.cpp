@@ -661,6 +661,9 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
              kpro++)
             ;
     /* -g: the locals' offsets as the rewrite below makes them (DWARF registers 28, x29, sp) */
+    e->debug_record_is_empty = [](const CodegenContext *x, uint32_t k) {
+        return x->records[k].opcode == A64OpLabel;
+    };
     if (bp)
         codegen_debug_frame_store(e, s, A64_REGISTER_FRAME_BASE,
                                   total - 16 - csave, 0);
@@ -835,12 +838,8 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
             break;
         const A64Record *i = &e->records[k];
 
-        for (; dj < e->debug_row_count && e->debug_rows[dj].record_index == k;
-             dj++) /* (at the save point's marker too: after the prologue) */
-            if (dj + 1 == e->debug_row_count ||
-                e->debug_rows[dj + 1].record_index !=
-                    k) /* the last of several at one place */
-                codegen_debug_row_append(e, b, s, dj);
+        /* (at the save point's marker too: after the prologue) */
+        codegen::debug_rows_append(e, b, s, &dj, k);
         if (k == kpro)
             continue; /* (the marker) */
         if (far && ((i->opcode == A64OpBc && i->condition < 14) ||
@@ -889,9 +888,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         }
         a64_record_print(c, b, i, s, e->raw.p);
     }
-    for (; dj < e->debug_row_count; dj++)
-        if (dj + 1 == e->debug_row_count)
-            codegen_debug_row_append(e, b, s, dj);
+    codegen::debug_rows_append(e, b, s, &dj, UINT32_MAX);
     /* epilogue */
     for (int p = 0; p < a64_frame_shape.vector_save_bytes / 32; p++)
         common::vtext_format_append(b, "\tldp\tq%d, q%d, [x29, #%d]\n",

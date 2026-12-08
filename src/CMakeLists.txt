@@ -250,7 +250,7 @@ list(REMOVE_ITEM server_SRC server/diagnostics-store.cpp server/capabilities.cpp
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
   vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/known-bits.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
-set(VIRA_SRC vir/loops.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp
+set(VIRA_SRC vir/loops.cpp vir/register-allocation.cpp vir/register-allocation-check.cpp vir/debug-locations.cpp
   vir/register-allocation-print.cpp)
 set(obj_SRC obj/obj.cpp arch/a64/obj/fixup.cpp arch/x64/obj/fixup.cpp platform/linux/elf.cpp
   platform/win/coff.cpp platform/win/unwind.cpp)

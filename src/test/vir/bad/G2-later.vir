@@ -1,0 +1,13 @@
+; a debug value names a value defined after it
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  dbg 1 = v1
+  v1:i64 = add v0, 1
+  ret v1
+}
+; ---
+@f b0.1: G2: debug value 0's value is not defined before it

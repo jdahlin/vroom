@@ -92,6 +92,13 @@ struct State {
     uint32_t *zero;   /* per field: its value read before any store */
     uint32_t *terminator; /* per block: its terminator's copy */
     uint32_t *touched;    /* the fields the block being rebuilt wrote */
+    uint32_t *
+        slot_variable; /* per slot: the variable its memory is (+1, D5b), when one field is all of it */
+    /* per such slot: where its memory record is (the block and instruction): only what the
+       record's place dominates is the variable's */
+    uint32_t *slot_bind_block, *slot_bind_before;
+    uint32_t *bound; /* those slots, by slot_bind_before */
+    uint32_t bound_count;
 };
 
 thread_local State S;
@@ -135,6 +142,10 @@ void state_reserve()
     reserve(S.zero, PROMOTE_FIELDS, "vir: promote");
     reserve(S.terminator, VIR_MAX_BLK, "vir: promote");
     reserve(S.touched, PROMOTE_FIELDS, "vir: promote");
+    reserve(S.slot_variable, VIR_MAX_SLOT, "vir: promote");
+    reserve(S.slot_bind_block, VIR_MAX_SLOT, "vir: promote");
+    reserve(S.slot_bind_before, VIR_MAX_SLOT, "vir: promote");
+    reserve(S.bound, VIR_MAX_SLOT, "vir: promote");
 }
 
 /* the conversion a load of type ty (flags fl) applies to the stored value of type st: Op::Nop
@@ -671,12 +682,82 @@ uint32_t stored_value(vir::Editor &ed, const vir::Function *f, uint32_t i,
 }
 
 /* block b rebuilt: its parameters, then its instructions with the promoted accesses replaced */
+/* the variable (+1) a value of slot s stored at original instruction q of block b (q 0: at the
+   block's top) belongs to, 0 none */
+uint32_t slot_variable_at(vir::Function *f, uint32_t s, uint32_t b, uint32_t q)
+{
+    if (!S.slot_variable[s])
+        return 0;
+    uint32_t bound = S.slot_bind_block[s];
+
+    if (b == bound) {
+        if (q < S.slot_bind_before[s])
+            return 0;
+    } else if (!vir::block_dominates(f, bound, b)) {
+        return 0;
+    }
+    return S.slot_variable[s];
+}
+
+/* whether block_rebuild leaves nothing in the block for instruction x: a record after it
+   comes to the same place as one before it */
+bool rebuilds_to_nothing(const vir::Function *f, uint32_t x)
+{
+    uint32_t fo = S.field_of[x];
+
+    if (!fo)
+        return false;
+    if (fo & PROMOTE_MEMSET)
+        return !S.bad[S.memsets[fo & ~PROMOTE_MEMSET].range.slot];
+    if (!field_promoted(fo - 1))
+        return false;
+    const Field &g = S.fields[fo - 1];
+    const vir::Insn &in = f->insns[x];
+
+    if (g.mixed)
+        return false; /* (shifts and merges) */
+    if (in.op == vir::Op::Store) {
+        vir::Type from = f->insns[in.b].type;
+
+        return from == g.type; /* (else a conversion: stored_value) */
+    }
+    vir::Op op = vir::Op::Nop;
+
+    load_conversion(g.type, in.type, in.flags, &op);
+    return op == vir::Op::Nop;
+}
+
+/* whether a record of variable the block already has comes to the same place as one added for
+   the store at i, which is removed: the later assignment is the one to keep.  *quiet: the
+   first instruction after the last run asked about that leaves something */
+bool record_superseded(const vir::Editor &ed, const vir::Function *f,
+                       uint32_t variable, uint32_t i, uint32_t end,
+                       uint32_t *quiet)
+{
+    const vir::DebugValue *first = f->debug_values,
+                          *last = first + ed.old_debug_value_count;
+    const vir::DebugValue *r = std::upper_bound(
+        first, last, i,
+        [](uint32_t q, const vir::DebugValue &d) { return q < d.before; });
+
+    if (r == last)
+        return false;
+    if (*quiet <= i)
+        for (*quiet = i + 1; *quiet < end && rebuilds_to_nothing(f, *quiet);)
+            ++*quiet;
+    for (; r != last && r->before <= *quiet && r->before < end; r++)
+        if (r->variable == variable)
+            return true;
+    return false;
+}
+
 void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                    bool entry, uint32_t *ne)
 {
     const vir::Block *k = &vir::snapshot::blocks[b];
     uint32_t i = k->first, end = k->first + k->insn_count,
              term = vir::snapshot::terminator(f, b), nt = 0;
+    uint32_t quiet = 0;
 
     ed.block_restart(b);
     for (; i < end && i < k->first + k->parameter_count; i++)
@@ -686,6 +767,14 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
             ed.insert(vir::Insn{.op = vir::Op::Bparam,
                                 .type = S.fields[S.phis_sorted[j].field].type},
                       k->first);
+    /* (D5b: a variable's parameter is its value from the block's top) */
+    for (uint32_t j = S.phi_first[b]; j < S.phi_first[b] + S.phi_count[b];
+         j++) {
+        uint32_t s = S.fields[S.phis_sorted[j].field].range.slot;
+
+        if (uint32_t variable = slot_variable_at(f, s, b, 0))
+            ed.debug_value_add(variable - 1, S.phis_sorted[j].value);
+    }
     if (entry) {
         for (; i < end && f->insns[i].op == vir::Op::Param; i++)
             ed.copy(i);
@@ -693,8 +782,22 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
             if (field_promoted(g) && S.entry_live[g])
                 S.zero[g] = zero_make(ed, S.fields[g].type, k->first);
     }
+    uint32_t *next = std::lower_bound(
+        S.bound, S.bound + S.bound_count, k->first + k->parameter_count,
+        [](uint32_t s, uint32_t q) { return S.slot_bind_before[s] < q; });
+
     for (; i < end; i++) {
         uint32_t fo = S.field_of[i];
+
+        /* (the memory record here: the variable takes what the block stored in the slot) */
+        for (;
+             next != S.bound + S.bound_count && S.slot_bind_before[*next] <= i;
+             next++) {
+            uint32_t g = S.slot_first[*next] - 1;
+
+            if (S.current_set[g] == b + 1)
+                ed.debug_value_add(S.slot_variable[*next] - 1, S.current[g]);
+        }
 
         if (!fo ||
             ((fo & PROMOTE_MEMSET) &&
@@ -715,6 +818,8 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                         S.touched[nt++] = j - 1;
                     S.current_set[j - 1] = b + 1;
                     S.current[j - 1] = zero_make(ed, S.fields[j - 1].type, i);
+                    if (uint32_t variable = slot_variable_at(f, r.slot, b, i))
+                        ed.debug_value_add(variable - 1, S.current[j - 1]);
                 }
             continue;
         }
@@ -730,6 +835,10 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                 S.current_set[g] = b + 1;
             }
             S.current[g] = stored_value(ed, f, i, S.fields[g], old);
+            if (uint32_t variable =
+                    slot_variable_at(f, S.fields[g].range.slot, b, i))
+                if (!record_superseded(ed, f, variable - 1, i, end, &quiet))
+                    ed.debug_value_add(variable - 1, S.current[g]);
             continue;
         }
         uint32_t v = S.current[g];
@@ -764,6 +873,42 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
     for (uint32_t j = 0; j < nt; j++)
         S.ends[(*ne)++] =
             FieldValue{.field = S.touched[j], .value = S.current[S.touched[j]]};
+}
+
+/* PLAN-debuginfo D5b: a promoted slot's memory record (`mem $s`) says no more where the
+   variable is: none from there; when one field is the whole slot, each store to it (and a zero
+   memset) becomes a record of the value stored (S.slot_variable).  A slot of several fields
+   leaves the variable without a value. */
+void debug_variables_find(vir::Function *f)
+{
+    for (uint32_t s = 0; s < f->slot_count; s++)
+        S.slot_variable[s] = 0;
+    S.bound_count = 0;
+    for (auto &d : common::vspan(f->debug_values, f->debug_value_count)) {
+        uint32_t s = d.constant.a;
+
+        if (d.value || d.constant.op != vir::Op::Slotaddr ||
+            !(d.constant.flags & vir::VIR_DEBUG_VALUE_MEMORY) ||
+            s >= f->slot_count || S.bad[s] || !S.slot_first[s])
+            continue;
+        const Field &g = S.fields[S.slot_first[s] - 1];
+        bool promoted = field_promoted(S.slot_first[s] - 1);
+
+        if (!promoted)
+            continue;
+        if (!g.next && g.range.offset == 0 && g.range.size == f->slot[s].size &&
+            !g.mixed && !d.constant.b && !d.constant.c && !S.slot_variable[s]) {
+            for (uint32_t b = 0; b < f->block_count; b++)
+                if (d.before >= f->blocks[b].first &&
+                    d.before < f->blocks[b].first + f->blocks[b].insn_count) {
+                    S.slot_variable[s] = d.variable + 1;
+                    S.slot_bind_block[s] = b;
+                    S.slot_bind_before[s] = d.before;
+                    S.bound[S.bound_count++] = s; /* (records are sorted) */
+                }
+        }
+        d.constant = vir::Insn{};
+    }
 }
 
 /* the arguments block p passes to t's parameters: t's own, then the new ones */
@@ -912,6 +1057,7 @@ bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
     }
     for (uint32_t g = 0; g < nf; g++)
         S.current_set[g] = 0;
+    debug_variables_find(f);
     vir::Editor ed(f);
     uint32_t ne = 0;
     for (uint32_t o = 0; o < f->block_count; o++)

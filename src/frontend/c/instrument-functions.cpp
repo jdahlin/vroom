@@ -9,24 +9,16 @@ namespace cc
 static uint32_t instrument_call_new(cc::Context *c, const char *name,
                                     uint32_t fn, uint32_t loc)
 {
-    uint32_t id = common::intern_find(name, strlen(name),
-                                      common::intern_hash(name, strlen(name))),
-             f, v, n;
+    /* a literal is not padded as intern_find reads it: intern_cstr copies it */
+    uint32_t id = common::intern_cstr(name), f, v, n;
     cc::AstQualifiedType vp =
         cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid));
     cc::IdList args;
 
-    if (id) {
-        f = cc::symbol_file_scope_find(c, id);
-    } else {
-        f = 0;
-    }
+    f = cc::symbol_file_scope_find(c, id);
     if (!f || c->syms[f].kind != cc::AstSymbolFunction) {
         std::array<cc::AstQualifiedType, 2> pt = {vp, vp};
 
-        if (!id)
-            id = common::vintern(name, strlen(name),
-                                 common::intern_hash(name, strlen(name)));
         f = cc::symbol_new(c, cc::AstSymbolFunction, id,
                            cc::type_function(c, cc::type_basic(cc::AstTypeVoid),
                                              pt.data(), 2, 0),

@@ -1,0 +1,27 @@
+; PASSES: canon
+; a debug value that is a block's address has no value after canon (D5a): the record's
+; constant would keep the block's old id
+vir 1
+target x86_64-linux
+sig %s0 = () -> none
+func @f %s0 {
+b0:
+  br b2
+b1:
+  ret
+b2 addr:
+  dbg 1 = &b2:ptr
+  ret
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = () -> none
+
+func @f %s0 {
+b0:
+  br b1
+b1 addr:
+  dbg 1 = none
+  ret
+}

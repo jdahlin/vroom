@@ -90,6 +90,41 @@ static double viralloc_clock_seconds()
  * the check must then fail with the returns-twice rule */
 static bool viralloc_returns_twice, viralloc_unprotected;
 
+/* PLAN-debuginfo D5c: each variable's runs, `; dbg N: ins.k-ins.k LOCATION` (k: 0 before the
+   edits, 1 the instruction, 2 after it) */
+namespace
+{
+void viralloc_debug_locations_print(common::Buffer *out, vir::Function *f,
+                                    const vir::TargetRegisters *regs,
+                                    const vir::AllocOut *o)
+{
+    vir::DebugLocations d;
+
+    vir::debug_locations_build(f, regs, o, &d);
+    for (const auto &r : common::vspan(d.runs, d.run_count)) {
+        std::array<char, 16> where;
+
+        switch (r.kind) {
+        case vir::DebugLocation::Register:
+            vir::alloc_register_name(where.data(), r.number);
+            break;
+        case vir::DebugLocation::Spill:
+            snprintf(where.data(), where.size(), "ss%u", r.number);
+            break;
+        case vir::DebugLocation::Frame:
+            snprintf(where.data(), where.size(), "mem $%u", r.number);
+            break;
+        default:
+            snprintf(where.data(), where.size(), "const");
+        }
+        common::buffer_format_append(out, "; dbg %u: %u.%u-%u.%u %s\n",
+                                     r.variable, r.start >> 2, r.start & 3,
+                                     r.end >> 2, r.end & 3, where.data());
+    }
+    vir::debug_locations_free(&d);
+}
+} // namespace
+
 /* allocate and check one function with one configuration; 0 ok */
 static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
                                            const vir::Loops *lp, uint32_t r[4],
@@ -121,6 +156,7 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
                                      vir::function_name(u, f), r[0], r[1], r[2],
                                      r[3], x86 ? " x86" : "");
         vir::alloc_print(out, u, f, lp, &o);
+        viralloc_debug_locations_print(out, f, &t.registers, &o);
     }
     {
         common::Buffer m = {.p = nullptr};

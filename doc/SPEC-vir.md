@@ -182,6 +182,22 @@ a run, and the compiler's source-location id. The flag values are: `VB_LOOP`
 its list by offset; the layouts are given per instruction. Words are values,
 block ids, immediates or packed descriptors as stated.
 
+3.5a **Debug values** (`vir::DebugValue`, `f->debug_values`; doc/PLAN-debuginfo.md
+D5a) are a side table, not instructions: `{ before, variable, value, sequence,
+constant }`, 32 bytes.  From instruction `before` on, the compiler's source
+variable `variable` has value `value`; when `value` is 0, the constant in
+`constant` (a copy of the constant's instruction, so that no constant is kept
+for a debugger and the numbering does not depend on `-g`), and when that is a
+`nop` too, no value (optimized out from there).  They are sorted by `before`,
+equal ones in the order made (the last wins).  No use count, operand iterator
+or pass sees them, so `-g` cannot change the code; canon, compact, join-blocks
+and the editing layer carry them: one before an instruction that goes moves
+to the next instruction kept in its block (the editor: right after the copy of
+the last instruction before it that was copied), a replaced value is renamed
+(to the constant, if a constant replaces it), and a value that goes leaves
+none.  `vir_debug_value_add(f, variable, v)` makes one before the next
+instruction.
+
 3.6 There are no use lists. `vir_uses(f, cnt)` fills a per-value use count in
 one sweep when a pass asks for it.
 
@@ -828,6 +844,10 @@ operands of `br` take the type of the target's parameters. `vir_opnd_fixed`
 address constant (`@x`, `$N`, `&bN`) is a `ptr` whatever the position, and the
 parser does not require its suffix.
 
+11.5a A debug value (3.5a) is a line `dbg N = OPERAND` before the instruction
+it comes before: OPERAND is a value, a constant with its `:type`, or `none`.
+A block's last line is an instruction, not a debug value.
+
 11.6 The printer names values `v0, v1, ...` and blocks `b0, b1, ...` in order
 of appearance, and writes instruction flags in the order of 11.3. Constants
 get no name. Signatures are named `%s0 ...` and asm templates `!0 ...` by
@@ -870,6 +890,8 @@ internal compiler error with a dump.
 | C6 | Every `VB_ADDR` block is listed by every `ibr`; an `ibr` lists only `VB_ADDR` blocks |
 | C7 | Every `asmgoto` target has the `asmgoto` block as its only predecessor |
 | D1 | Definitions dominate uses (8.5); an `invoke`'s result only where its normal block dominates (8.8) |
+| G1 | Debug values are sorted by `before`; each is before an instruction of a block's body (not a constant, not a `bparam`) (3.5a) |
+| G2 | A debug value's value is a block's instruction with a result, defined before it (earlier in its block, or in a block that dominates); its constant is a constant |
 | E1 | Without `VF_EH`: no `invoke`, `landingpad`, `resume`, `ehtypeid` and no `VB_LPAD` block (8.8) |
 | E2 | `invoke`: the unwind block is a landing pad, the normal block is not and has the invoke's block as its only predecessor |
 | E3 | A landing pad's predecessors reach it by unwind edges only; its first instruction is `landingpad`, and `landingpad` is nowhere else |
@@ -1443,6 +1465,7 @@ requires that `virtest` never crashes.
 | Blocks | 2^24 |
 | Block parameters | 65,535 per block |
 | Slots | 2^24; size below 2^40 |
+| Debug values | 2^24 per function |
 | Signature groups | 65,535; pieces per group 8; memory group size below 2^28 |
 | `switch` cases | 2^20 (the walker's `WK_MAXCASE`) |
 | Loop depth | Saturates at 65,535 |

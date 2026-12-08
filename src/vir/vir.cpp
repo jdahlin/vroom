@@ -16,6 +16,7 @@
  * constant or extra tables) sets the thread's fail flag and the builder call returns 0; the caller
  * checks vir_is_failed() before using the function.
  */
+#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -49,7 +50,18 @@ vir::Context *context_get()
         c->locations[i] = static_cast<vir::Location *>(port::vreserve(
             static_cast<size_t>(VIR_MAX_LOC) * sizeof(vir::Location),
             MAP_NORESERVE, "vir: loc"));
+        c->debug_values[static_cast<size_t>(i)] =
+            static_cast<vir::DebugValue *>(
+                port::vreserve(static_cast<size_t>(VIR_MAX_DEBUG_VALUE) *
+                                   sizeof(vir::DebugValue),
+                               MAP_NORESERVE, "vir: debug values"));
     }
+    c->debug_anchor = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE,
+                       "vir: debug anchors"));
+    c->debug_restart = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 12,
+                       MAP_NORESERVE, "vir: debug restarts"));
     c->slots = static_cast<vir::Slot *>(
         port::vreserve(static_cast<size_t>(VIR_MAX_SLOT) * sizeof(vir::Slot),
                        MAP_NORESERVE, "vir: slot"));
@@ -167,7 +179,7 @@ void function_begin(vir::Function *f, vir::Target target, uint32_t sym,
     memset(f, 0, sizeof(*f));
     c->fail = false;
     c->current = 0;
-    c->block_current = c->location_current = 0;
+    c->block_current = c->location_current = c->debug_value_current = 0;
     c->cfg_mark = c->cfg_end = 0;
     vir::constant_table_reset(c);
     f->version = 1;
@@ -179,6 +191,7 @@ void function_begin(vir::Function *f, vir::Target target, uint32_t sym,
     f->slot = c->slots;
     f->extra = c->extra_words;
     f->locations = c->locations[0];
+    f->debug_values = c->debug_values[0];
     f->scratch = c->scratch;
     memset(&f->insns[0], 0, sizeof(vir::Insn)); /* index 0: a nop */
     f->insn_count = 1;
@@ -327,6 +340,38 @@ void location_add(vir::Function *f, uint32_t loc)
     f->locations[f->location_count].first = f->insn_count;
     f->locations[f->location_count].SourceLocation = loc;
     f->location_count++;
+}
+
+void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v)
+{
+    if (f->debug_value_count >= VIR_MAX_DEBUG_VALUE) {
+        vir::context_get()->fail = true;
+        return;
+    }
+    vir::DebugValue &d = f->debug_values[f->debug_value_count++];
+
+    d = vir::DebugValue{.before = f->insn_count,
+                        .variable = variable,
+                        .value = v,
+                        .sequence = 0,
+                        .constant = {}};
+    if (v && v < f->insn_count && vir::opcode_is_constant(f->insns[v].op)) {
+        d.constant = f->insns[v];
+        d.value = 0;
+    }
+}
+
+void debug_values_sort(vir::Function *f)
+{
+    /* (std::stable_sort allocates: the position breaks ties instead) */
+    for (uint32_t i = 0; i < f->debug_value_count; i++)
+        f->debug_values[i].sequence = i;
+    std::sort(f->debug_values, f->debug_values + f->debug_value_count,
+              [](const vir::DebugValue &x, const vir::DebugValue &y) {
+                  if (x.before != y.before)
+                      return x.before < y.before;
+                  return x.sequence < y.sequence;
+              });
 }
 
 /* ---------------- operand and block-reference iteration ---------------- */
@@ -783,6 +828,49 @@ bool canon(vir::Function *f)
    the reverse postorder is still in bs[2].  A value operand v reads as replaced[v] when
    replaced is given (vir::Editor::finish's map, every chain followed to its end), so that
    the renaming and the renumbering are one sweep */
+/* the first debug value at or after instruction q (they are sorted by before) */
+VPRIV uint32_t debug_value_first(const vir::Function *f, uint32_t q)
+{
+    uint32_t lo = 0, hi = f->debug_value_count;
+
+    while (lo < hi) {
+        uint32_t m = (lo + hi) / 2;
+
+        if (f->debug_values[m].before < q)
+            lo = m + 1;
+        else
+            hi = m;
+    }
+    return lo;
+}
+
+/* canon's copy of debug value d before new instruction k: its value through replaced (a
+   replacement by a constant becomes the constant) and renumbered by tmp; gone: none */
+static void debug_value_renumber(const vir::Function *f, vir::DebugValue d,
+                                 uint32_t k, const uint32_t *replaced,
+                                 const uint32_t *tmp, vir::DebugValue *out,
+                                 uint32_t *count)
+{
+    if (d.value) {
+        uint32_t v = d.value;
+
+        if (replaced && v < f->insn_count)
+            v = replaced[v];
+        d.value = 0;
+        if (v < f->insn_count && vir::opcode_is_constant(f->insns[v].op)) {
+            if (f->insns[v].op != vir::Op::Labeladdr)
+                d.constant = f->insns[v];
+        } else if (v < f->insn_count && tmp[v] != 0xffffffffu) {
+            d.value = tmp[v];
+        }
+    } else if (d.constant.op == vir::Op::Labeladdr) {
+        d.constant = vir::Insn{}; /* (its block id is not renumbered: none) */
+    }
+    d.before = k;
+    if (*count < VIR_MAX_DEBUG_VALUE)
+        out[(*count)++] = d;
+}
+
 bool canon_dominated(vir::Function *f, const uint32_t *replaced)
 {
     vir::Context *x = vir::context_get();
@@ -883,6 +971,10 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
     /* pass 2: the block instructions, renumbered; lists are rewritten in place */
     nbk = x->blocks[x->block_current ^ 1];
     nl = x->locations[x->location_current ^ 1];
+    vir::DebugValue *nd =
+        x->debug_values[static_cast<size_t>(x->debug_value_current ^ 1)];
+    uint32_t ndv = 0;
+
     k = nc;
     {
         uint32_t nnl = 0;
@@ -915,6 +1007,12 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
                 }
                 run = lo;
             }
+            /* the debug values in the block's range, each before the first instruction kept
+               from its own on that is not a parameter */
+            uint32_t dv = vir::debug_value_first(f, kb->first),
+                     dv_end =
+                         vir::debug_value_first(f, kb->first + kb->insn_count);
+
             for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
                 vir::Op op = f->insns[q].op;
                 vir::OperandIterator iv, ib;
@@ -922,6 +1020,10 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
 
                 if (op == vir::Op::Nop || vir::opcode_is_constant(op))
                     continue;
+                if (op != vir::Op::Bparam)
+                    for (; dv < dv_end && f->debug_values[dv].before <= q; dv++)
+                        vir::debug_value_renumber(f, f->debug_values[dv], k,
+                                                  replaced, tmp, nd, &ndv);
                 if (k >= VIR_MAX_INS)
                     return false;
                 /* renumbered in place in its new slot (both iterators read the fields first) */
@@ -971,10 +1073,16 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
                 }
                 k++;
             }
+            for (; dv < dv_end && k > first; dv++)
+                vir::debug_value_renumber(f, f->debug_values[dv], k - 1,
+                                          replaced, tmp, nd, &ndv);
             o->insn_count = k - first;
         }
         f->location_count = nnl;
     }
+    f->debug_values = nd;
+    f->debug_value_count = ndv;
+    x->debug_value_current ^= 1;
     /* a block (and the constants) may only mention what is renumbered: operands defined later are 0 */
     f->insns = dst;
     f->blocks = nbk;
@@ -1061,6 +1169,7 @@ void unit_free(vir::Unit *u)
         free(function.slot);
         free(function.extra);
         free(function.locations);
+        free(function.debug_values);
     }
     for (auto entry : common::vspan(u->heap, u->heap_size))
         free(entry);
@@ -1148,6 +1257,9 @@ static void function_copy(vir::Function *d, const vir::Function *f)
     d->locations = static_cast<vir::Location *>(vir::array_duplicate(
         f->locations,
         static_cast<size_t>(f->location_count) * sizeof(vir::Location)));
+    d->debug_values = static_cast<vir::DebugValue *>(vir::array_duplicate(
+        f->debug_values,
+        static_cast<size_t>(f->debug_value_count) * sizeof(vir::DebugValue)));
     d->scratch = nullptr;
 }
 
@@ -1173,6 +1285,7 @@ void function_store(vir::Unit *u, uint32_t i, const vir::Function *f)
     free(d->slot);
     free(d->extra);
     free(d->locations);
+    free(d->debug_values);
     vir::function_copy(d, f);
 }
 
@@ -1193,6 +1306,9 @@ void function_load(vir::Function *f, const vir::Unit *u, uint32_t i)
     memcpy(f->extra, s->extra, static_cast<size_t>(s->extra_count) * 4);
     memcpy(f->locations, s->locations,
            static_cast<size_t>(s->location_count) * sizeof(vir::Location));
+    memcpy(f->debug_values, s->debug_values,
+           static_cast<size_t>(s->debug_value_count) * sizeof(vir::DebugValue));
+    f->debug_value_count = s->debug_value_count;
     f->insn_count = s->insn_count;
     f->constant_count = s->constant_count;
     f->block_count = s->block_count;

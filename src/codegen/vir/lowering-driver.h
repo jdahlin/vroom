@@ -77,6 +77,17 @@ struct VirbuildLowering {
     /* -g: a line-table row at the next record, called at each block and wherever f->locations starts a run; NULL: none */
     void (*row)(CodegenContext *e, uint32_t loc);
     CodegenContext *row_e;
+    /* -g (PLAN-debuginfo D5d): a mark (codegen::debug_mark_add) at the next record, called at
+       each point (instruction << 2 | vir::ObservePoint) of points (sorted, count of them) with
+       the point's index as its id, once (done: one byte per point); NULL: none */
+    void (*mark)(CodegenContext *e, uint32_t id);
+    const uint32_t *points;
+    uint32_t point_count;
+    uint8_t *point_done;
+    /* the driver's: blocks being lowered inside a terminator's (a copy laid out at a jump,
+       which gets no marks), and the end point a block's terminator left pending (UINT32_MAX
+       none): marked where a copy starts, else after the terminator */
+    mutable uint32_t mark_depth = 0, mark_pending = UINT32_MAX;
 };
 
 /* the chases, the layout, then each block in it that is not chased away, then after_blocks */

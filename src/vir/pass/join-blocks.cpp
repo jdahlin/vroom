@@ -156,6 +156,13 @@ bool join_blocks_in_place(vir::Function *f, const uint32_t *taken)
             f->locations[nl++] = l;
     }
     f->location_count = nl;
+    /* debug values (D5a): before the instruction after a removed br, the tail's first; values
+       move down as operands do */
+    for (auto &d : common::vspan(f->debug_values, f->debug_value_count)) {
+        d.before -= join_blocks_below(gone, ngone, d.before);
+        if (d.value > gone[0])
+            d.value -= join_blocks_below(gone, ngone, d.value);
+    }
     vir::analyses_invalidate(f);
     return true;
 }

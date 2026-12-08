@@ -40,6 +40,8 @@ struct AllocChecker {
     uint32_t location_count, error_count, *names;
     std::array<uint64_t, 2> written_count;
     bool in_worklist; /* report (the last round) */
+    const vir::AllocObserver
+        *observer; /* alloc_observe's, told the last round's states */
 };
 
 #define VIR_ALLOC_CHECK_SLOT_LOCATION(s) (256u + (s))
@@ -61,6 +63,15 @@ static void alloc_check_value_name(const vir::AllocChecker *c, char *o,
     } else {
         snprintf(o, 40, "#%u", v);
     }
+}
+
+/* the last round's state at point k of instruction i (AllocObserver) */
+static void alloc_check_observe(const vir::AllocChecker *c, uint32_t b,
+                                uint32_t i, vir::ObservePoint k,
+                                const uint32_t *st)
+{
+    if (c->observer && c->in_worklist)
+        c->observer->point(c->observer->context, b, i, k, st);
 }
 
 static void alloc_check_location_name(char *o, uint32_t l)
@@ -229,6 +240,8 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
         bool swapped = false;
         std::array<uint8_t, 512> rr;
 
+        vir::alloc_check_observe(c, b, i, vir::ObservePoint::BeforeEdits, st);
+
         for (; e < eend && o->edit[e].pos == i; e++) {
             const vir::Edit *d = &o->edit[e];
 
@@ -302,6 +315,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                                              d->kind);
             }
         }
+        vir::alloc_check_observe(c, b, i, vir::ObservePoint::Instruction, st);
         /* fixed() is asked about every instruction here; the allocator
            asks only about the opcodes operand_fixes names, so one that
            fixed() constrains and the table leaves out is a target bug
@@ -437,6 +451,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                 }
             }
         }
+        vir::alloc_check_observe(c, b, i, vir::ObservePoint::After, st);
         if (swapped &&
             !((fx.flags & vir::VirConstraintFlagCommutative) && n >= 2))
             vir::alloc_check_failure_add(
@@ -542,9 +557,11 @@ static void alloc_check_private_slots(vir::AllocChecker *c)
     free(owner);
 }
 
-uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
-                     const vir::AllocOut *o, common::Buffer *msg,
-                     bool returns_twice)
+static uint32_t alloc_check_run(vir::Function *f,
+                                const vir::TargetRegisters *rg,
+                                const vir::AllocOut *o, common::Buffer *msg,
+                                bool returns_twice,
+                                const vir::AllocObserver *observer)
 {
     vir::AllocChecker c = {.function = f,
                            .registers = rg,
@@ -554,7 +571,8 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
                            .error_count = 0,
                            .names = nullptr,
                            .written_count = {0, 0},
-                           .in_worklist = false};
+                           .in_worklist = false,
+                           .observer = observer};
     uint32_t nb = f->block_count, *wl, nwl = 0, *st, *tmp, **ent, n = 0;
     bool *seen, *inwl;
 
@@ -627,6 +645,22 @@ uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
     free(tmp);
     free(c.names);
     return c.error_count;
+}
+
+uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
+                     const vir::AllocOut *o, common::Buffer *msg,
+                     bool returns_twice)
+{
+    return vir::alloc_check_run(f, rg, o, msg, returns_twice, nullptr);
+}
+
+void alloc_observe(vir::Function *f, const vir::TargetRegisters *rg,
+                   const vir::AllocOut *o, const vir::AllocObserver *observer)
+{
+    common::Buffer discarded = {.p = nullptr};
+
+    vir::alloc_check_run(f, rg, o, &discarded, false, observer);
+    free(discarded.p);
 }
 
 } // namespace vir

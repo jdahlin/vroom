@@ -216,6 +216,14 @@ struct ParseConstantDefinition {
     uint32_t operand, name;
 }; /* a constant written as an instruction line */
 
+struct ParseDebugValue { /* `dbg N = operand|none` (D5a) */
+    uint32_t before;     /* the next instruction parsed */
+    uint32_t variable;
+    uint32_t operand; /* ~0: none */
+    uint32_t value;   /* resolved in parse_function_finish */
+    bool memory;      /* `mem $N`: the variable is that slot's memory */
+};
+
 struct ParseState {
     const char *source;
     vir::Unit *unit;
@@ -238,6 +246,7 @@ struct ParseState {
     PV(vir::ParseFixup) fixups;
     PV(vir::ParseSwitchCase) switch_cases;
     PV(vir::ParseConstantDefinition) constant_definitions;
+    PV(vir::ParseDebugValue) debug_values;
     PV(uint32_t)
     signature_offset; /* per unit signature: its offset in the function's extra, or ~0 */
     PV(uint32_t) scratch;
@@ -2076,6 +2085,31 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
 
 /* ---------------- function ---------------- */
 
+static void parse_debug_value_push(vir::ParseState *p, vir::ParseDebugValue d)
+{
+    auto &a = p->debug_values;
+
+    if (a.n == a.cap) {
+        a.cap = 2 * a.cap + 64;
+        a.v = static_cast<vir::ParseDebugValue *>(
+            realloc(a.v, static_cast<size_t>(a.cap) * sizeof(*a.v)));
+        if (!a.v)
+            common::out_of_memory();
+    }
+    a.v[a.n++] = d;
+}
+
+/* a block or the function ends at t: a debug value comes before an instruction of its block */
+static void parse_debug_values_closed(vir::ParseState *p,
+                                      const vir::ParseToken *t)
+{
+    if (p->debug_values.n &&
+        p->debug_values.v[p->debug_values.n - 1].before == p->blocks.n)
+        vir::parse_error_at(
+            p, t->line, t->column,
+            "a debug value is followed by no instruction of its block");
+}
+
 static void parse_function_reset(vir::ParseState *p)
 {
     vir::parse_names_reset(&p->values);
@@ -2083,7 +2117,7 @@ static void parse_function_reset(vir::ParseState *p)
     vir::parse_names_reset(&p->slot_names);
     p->blocks.n = p->block_parameter_count.n = p->parsed_block.n =
         p->operands.n = p->fixups.n = p->switch_cases.n =
-            p->constant_definitions.n = 0;
+            p->constant_definitions.n = p->debug_values.n = 0;
     p->signature_offset.n = 0;
     for (uint32_t i = 0; i < p->unit->signature_count; i++)
         VIR_PARSE_VECTOR_PUSH(p->signature_offset, ~0u);
@@ -2390,7 +2424,39 @@ static void parse_function_finish(vir::ParseState *p,
                 Ptr; /* an address is a pointer, whatever the position */
         pc.v[i] = vir::parse_constant_make(p, o, ty, false);
     }
+    /* a debug value's constant, at its own :type */
+    for (auto &d : common::vspan(p->debug_values.v, p->debug_values.n)) {
+        const vir::ParseOperandRecord *o;
+
+        if (d.operand == ~0u)
+            continue;
+        o = &p->operands.v[d.operand];
+        if (o->kind == vir::VirParseOperandKindName)
+            continue;
+        if (o->type == vir::Type::Void && !d.memory)
+            vir::parse_error_at(p, o->line, o->column,
+                                "a debug value's constant needs its :type");
+        vir::Type type = o->type;
+
+        if (d.memory)
+            type = vir::Type::Ptr;
+        d.value = vir::parse_constant_make(p, o, type, false);
+    }
     nconst = f->insn_count;
+    for (auto &d : common::vspan(p->debug_values.v, p->debug_values.n))
+        if (d.operand != ~0u &&
+            p->operands.v[d.operand].kind == vir::VirParseOperandKindName) {
+            const vir::ParseOperandRecord *o = &p->operands.v[d.operand];
+            const vir::ParseNameEntry *e;
+
+            vir::parse_operand_type(p, o); /* reports an undefined name */
+            e = &p->values.entries.v[o->id];
+            if (e->state == 1) {
+                d.value = nconst + e->id;
+            } else {
+                d.value = cid[e->id];
+            }
+        }
     /* the values: constants first, then the block instructions in text order */
     for (uint32_t i = 0; i < p->fixups.n; i++) {
         vir::ParseFixup *x = &p->fixups.v[i];
@@ -2501,6 +2567,16 @@ static void parse_function_finish(vir::ParseState *p,
                static_cast<size_t>(p->blocks.n) * sizeof(vir::Insn));
     f->insn_count = nconst + p->blocks.n;
     f->constant_count = nconst;
+    for (const auto &d : common::vspan(p->debug_values.v, p->debug_values.n)) {
+        uint32_t end = f->insn_count;
+
+        f->insn_count = nconst + d.before; /* (debug_value_add's place) */
+        vir::debug_value_add(f, d.variable, d.value);
+        if (d.memory)
+            f->debug_values[f->debug_value_count - 1].constant.flags =
+                vir::VIR_DEBUG_VALUE_MEMORY;
+        f->insn_count = end;
+    }
     for (uint32_t i = 0; i < nb; i++) {
         vir::block_add(f, 0);
         f->blocks[i].first = nconst + p->parsed_block.v[i].first;
@@ -2599,6 +2675,7 @@ static void parse_function(vir::ParseState *p)
         if (t->kind == vir::VirParseTokenEof)
             VIR_PARSE_ERROR(p, t, "the function is not closed (`}` expected)");
         if (vir::parse_token_is_punctuation(t, '}')) {
+            vir::parse_debug_values_closed(p, t);
             p->position++;
             vir::parse_function_finish(p, t);
             vir::parse_newline_expect(p);
@@ -2685,7 +2762,44 @@ static void parse_function(vir::ParseState *p)
                 /* `b1 loop:` or `b1:` */
             }
             slots_open = false;
+            if (vir::parse_token_is_identifier(t, "dbg") &&
+                t1->kind == vir::VirParseTokenInt) {
+                vir::ParseDebugValue d = {.before = p->blocks.n,
+                                          .variable = 0,
+                                          .operand = ~0u,
+                                          .value = 0,
+                                          .memory = false};
+                uint64_t var;
+
+                if (!p->parsed_block.n)
+                    VIR_PARSE_ERROR(p, t, "a debug value is in a block");
+                p->position++;
+                var = vir::parse_integer_expect(p, false, nullptr);
+                if (var > UINT32_MAX)
+                    VIR_PARSE_ERROR(p, t1, "variable number too large");
+                d.variable = static_cast<uint32_t>(var);
+                vir::parse_punctuation_expect(p, '=');
+                if (vir::parse_token_is_identifier(vir::parse_token_current(p),
+                                                   "none")) {
+                    p->position++;
+                } else if (vir::parse_token_is_identifier(
+                               vir::parse_token_current(p), "mem")) {
+                    p->position++;
+                    if (vir::parse_token_current(p)->kind !=
+                        vir::VirParseTokenSlot)
+                        VIR_PARSE_ERROR(p, vir::parse_token_current(p),
+                                        "expected a slot ($N) after mem");
+                    d.memory = true;
+                    d.operand = vir::parse_operand_read(p);
+                } else {
+                    d.operand = vir::parse_operand_read(p);
+                }
+                vir::parse_newline_expect(p);
+                vir::parse_debug_value_push(p, d);
+                continue;
+            }
             if (hdr) {
+                vir::parse_debug_values_closed(p, t);
                 vir::parse_block_header(p);
                 continue;
             }
@@ -2764,6 +2878,7 @@ static void parse_state_free(vir::ParseState *p)
     VIR_PARSE_VECTOR_FREE(p->fixups);
     VIR_PARSE_VECTOR_FREE(p->switch_cases);
     VIR_PARSE_VECTOR_FREE(p->constant_definitions);
+    VIR_PARSE_VECTOR_FREE(p->debug_values);
     VIR_PARSE_VECTOR_FREE(p->signature_offset);
     VIR_PARSE_VECTOR_FREE(p->scratch);
 }

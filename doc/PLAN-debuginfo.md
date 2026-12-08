@@ -78,7 +78,106 @@ registers; D3 changes that and measures run time and compile time.
   code (`bench/vcc-dwarf.py` checks `.text`).  Validation: `bench/debug-values.py`
   at `-O2` with the values clang's build prints, and a coverage number
   (bytes of each variable's scope with a location, `llvm-dwarfdump
-  --statistics`) against clang's.
+  --statistics`) against clang's.  In five pieces, one pull request each:
+  - **D5a, debug values in VIR** (done; SPEC-vir 3.5a, 11.5a, rules G1 and
+    G2): a side table of records, not instructions,
+    so no use count, "used once" test or pass sees them and `-g` cannot
+    change the code (LLVM moved `dbg.value` out of its instruction stream
+    for the same reason, and for 4 % of compile time).  A record is
+    (instruction it comes before, variable, value or none): from that point
+    the variable has that value.  `vir::Editor` carries a copied
+    instruction's records to the copy and resolves their values through its
+    map; `vir::canon` and `compact` renumber them, move a removed
+    instruction's records to the next one kept in its block, and set to none
+    a record whose value is gone.  Dead-value removal ignores them.  The
+    text form prints them (`dbg 3 = v12`, `= 7:i32`, `= none`) so virtest can
+    test passes on them; the verifier checks the value dominates the record.
+    A constant is copied into the record, so no constant is kept for a
+    debugger.  The editor puts a record whose instruction it dropped right
+    after the copy of the instruction before it.  Tests: `src/test/vir`
+    `canon/debug-values`, `pass/promote/debug-values`,
+    `pass/join-blocks/debug-values{,-edit}`, `bad/G2-*`.  Nothing makes
+    records yet (D5b), so no compile changes.
+  - **D5a', records kept honest** (done): a lost record is worse than a
+    missing one (the debugger shows the value from before), so
+    `vir::pass_run` with `checked` (`-fvir-passes=verify`, virtest) fails a
+    pass after which a variable that had records has none; it caught the
+    editor dropping the records of a block join-blocks copies and then
+    drops.  Rules: a record goes with its instruction's copy only inside its
+    rebuilt block; an instruction hoisted or cloned elsewhere leaves the
+    record where the source assigns (never earlier), and a copy in a block
+    not rebuilt gets a copy of the record.  The vectorizer clears (`none`)
+    every variable its loop assigns in the blocks it makes.  Left: unroll-two's
+    second copy of the body has no record (the variable lags half a round);
+    salvaging deleted values as DWARF expressions, once D5e's numbers show
+    where values are lost.  Tests: `pass/{hoist-loop-loads,unroll-two,
+    vectorize}/debug-values`.
+  - **D5b, records made**: where a named local's slot is promoted (the
+    builder's pre-IR SSA construction and VIR's `slot-promotion`), each store
+    to the variable's field becomes a record of the stored value, and a
+    parameter gets one at the entry.  A variable whose slot is not promoted
+    keeps its slot's location, as at `-O0`.
+    Status: done.  The walker notes a record at each store to a local and
+    at each block parameter its SSA construction adds (`to-vir.cpp`
+    places them before the next instruction); a local left in a slot gets a
+    `mem $N` record at the entry; `slot-promotion` turns a promoted slot's
+    `mem` record into `none` and records each store, zero memset and new
+    parameter; `drop-unused-slots` renumbers or drops them.  Speculated code
+    (if-conversion, condition-merge's copies) and jump threading leave
+    `none` records, so no stale value is shown.  Records are made only for
+    the function's own locals (inlined callees' wait for D6's scopes).
+    Trivial parameters that canon removes leave redundant records (same
+    value twice), harmless.  Verified: C suites at -O1/-O2/-O3 with
+    `-g -fvir-passes=verify` (no pass loses a variable), `vcc-dwarf.py`
+    (`.text` unchanged with `-g`) on arm64 and x86-64.  Tests:
+    `vir-shape/debug-values.c`, `pass/promote/debug-memory`.
+  - **D5c, locations after allocation**: a forward dataflow over the
+    allocation, as `alloc_check` (SPEC 15.11) already runs to check it,
+    gives where each value is (register or spill slot) at each instruction;
+    a variable's location runs from a record to the next record of it or
+    until its value's register is reused.  A constant value is
+    `DW_OP_consts`/`DW_OP_constu`, `DW_OP_stack_value`.
+    Status: done.  `vir::debug_locations_build` (`vir/debug-locations.cpp`)
+    gives runs `(variable, start, end, location)`, a point being an
+    instruction and one of before its edits, the instruction, after it;
+    each run lies in one block (D5d joins runs that continue in the next
+    block of the layout).  The checker's walk is shared: `alloc_observe`
+    runs `alloc_check`'s fixed point and tells an observer the final state
+    at each point, so the locations come from the same model that proves
+    the allocation right.  A variable's record at a block's entry is the
+    one every predecessor agrees on (else no value).  A location moves to
+    another register, then the value's spill slot, when the old one stops
+    holding the value; constants and memory records keep theirs.  Both
+    lowerings build them with `-g` (`V->debug_locations`); nothing writes
+    them yet.  Cost: O(variables) per point, only with `-g`; not measured.
+    Test: `vir-alloc/debug-locations.vir` (viralloc prints `; dbg` runs).
+    Verified: C suites at -O1/-O2/-O3 with `-g -fvir-passes=verify
+    -fvir-check`, vcc-x86 with `-g`, the vcc suite under ASan with `-g`.
+  - **D5d, location lists written**: the lowerings put a label where a run
+    starts or ends; the unit writes `.debug_loclists` (`DW_LLE_offset_pair`
+    from the function's base, `DW_FORM_loclistx`) or, for DWARF 4,
+    `.debug_loc`.  A variable with one run over its whole scope gets a
+    plain `DW_AT_location`, as clang.
+    Status: done.  Marks are rows of the line-row table (`CodegenDebugRow`
+    `mark`), so whatever moves records moves them; the driver puts one at
+    each run's start and end (a copy of a block laid out at a jump gets
+    none), and `codegen_debug_frame_store` joins runs of one location that
+    meet.  Locations: `DW_OP_reg*`, `DW_OP_fbreg` (x86-64's rsp frames:
+    from the CFA), `DW_OP_consts`+`DW_OP_stack_value`; `DW_LLE_start_end`
+    (not offset pairs yet), `.debug_loc` below DWARF 5.  Locals are now
+    described at -O1 and up (parameters, scopes, variables without a
+    location when optimized out).  A local's records end with its block,
+    and a local in memory gets its `mem` record where it is declared (one
+    record per local at the entry gave 4.5 million runs on
+    `x86_pcmpstr.c`).  Not yet: floating constants, xmm16-31, a plain
+    `DW_AT_location` for a variable with one run over its scope, locals of
+    inlined calls (D7).  Checked: gdb's values at -O1/-O2 on x86-64
+    (`debug-info/optimized.c`, `bench/debug-values.py`), `vcc-dwarf.py`
+    (verify, `.text` unchanged); arm64's values not run under a debugger.
+  - **D5e, measured**: `bench/debug-values.py` at `-O2` (a value printed
+    `<optimized out>` where clang's build prints it is a failure, the reverse
+    a pass), `llvm-dwarfdump --statistics` coverage per suite against
+    clang's, compile time of `-g -O2` on SQLite.
 - **D7, inlined variables** (after D5 and D6): the parameters and locals of
   an inlined copy as `DW_TAG_formal_parameter`/`DW_TAG_variable` under its
   `DW_TAG_inlined_subroutine`, each with `DW_AT_abstract_origin` to the

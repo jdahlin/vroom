@@ -1,0 +1,12 @@
+; a debug value with no instruction after it in its block
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  ret v0
+  dbg 1 = v0
+}
+; ---
+bad/syntax-debug-value-last.vir:10:1: a debug value is followed by no instruction of its block

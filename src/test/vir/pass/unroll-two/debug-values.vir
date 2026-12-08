@@ -1,0 +1,53 @@
+; PASSES: canon,unroll-two
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 7
+; debug values in an unrolled body (PLAN-debuginfo D5a'): the first copy of the body has its record,
+; the second none yet (the variable lags half a round: PLAN-debuginfo's open item)
+vir 1
+target x86_64-linux
+sig %p = (int) -> int
+func @f %p {
+b0:
+  v0:i64 = param 0.0
+  v1:i64x2 = vsplat v0
+  br b1(0:i64, v1)
+b1(v2:i64, v3:i64x2):
+  v4:i32 = icmp.uge v2, 6144
+  brif v4, b3, b2
+b2:
+  v5:i64x2 = vsplat v2
+  v6:i64x2 = add v3, v5
+  dbg 1 = v6
+  v7:i64 = add v2, 32
+  br b1(v7, v6)
+b3:
+  v8:i64 = vreduce v3
+  ret v8
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64x2 = vsplat v0
+  br b1(0, v1)
+b1(v2:i64, v3:i64x2):
+  v4:i32 = icmp.uge v2, 6144
+  brif v4, b3, b2
+b2:
+  v5:i64x2 = vsplat v2
+  v6:i64x2 = add v3, v5
+  dbg 1 = v6
+  v7:i64 = add v2, 32
+  v8:i64x2 = vsplat v7
+  v9:i64x2 = add v6, v8
+  v10:i64 = add v2, 64
+  br b1(v10, v9)
+b3:
+  v11:i64 = vreduce v3
+  ret v11
+}
+; pass unroll-two @f: changed, 9 instructions

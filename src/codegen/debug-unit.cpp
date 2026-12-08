@@ -102,6 +102,8 @@ enum {
     DebugFormAbstract = 0xfb,
     /* sec_offset: range list number of this unit's inlined calls */
     DebugFormRanges = 0xfc,
+    /* sec_offset: location list number (PLAN-debuginfo D5d) */
+    DebugFormLocationList = 0xfd,
 };
 enum { DebugAttributes = 8, DebugShapes = 96 };
 
@@ -133,7 +135,7 @@ struct DebugMember {
 struct DebugWriter {
     cc::Context *c;
     common::Tbuf *b;
-    const char *word, *quad;
+    const char *word, *quad, *half;
     std::array<DebugDie, DebugShapes> shapes;
     uint32_t shape_count;
     int version;
@@ -160,6 +162,13 @@ struct DebugWriter {
         uint32_t node;
     } *inline_lists;
     uint32_t inline_list_count, inline_list_capacity;
+    /* the variables' location lists (D5d): a variable's ranges in its function's frame */
+    struct LocationList {
+        uint32_t function;
+        const CodegenDebugFrame *frame;
+        uint32_t first, count;
+    } *location_lists;
+    uint32_t location_list_count, location_list_capacity;
 };
 
 static bool debug_chunk_is_function(const cc::Context *c,
@@ -316,9 +325,13 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             }
             common::vtext_char_append(b, '\n');
             break;
-        case DebugFormFrameRegister: /* DW_OP_reg0 + n */
-            common::vtext_format_append(
-                b, "\t.byte\t1, %u\n", 0x50 + static_cast<unsigned>(a->number));
+        case DebugFormFrameRegister: /* DW_OP_reg0 + n, or the CFA */
+            if (a->number == CODEGEN_DEBUG_CFA_FRAME_BASE)
+                common::vtext_string_append(b, "\t.byte\t1, 156\n");
+            else
+                common::vtext_format_append(
+                    b, "\t.byte\t1, %u\n",
+                    0x50 + static_cast<unsigned>(a->number));
             break;
         case DebugFormThread:
             common::vtext_string_append(b, "\t.byte\t10, 14\n");
@@ -337,6 +350,11 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
         case DebugFormRanges:
             common::vtext_format_append(
                 b, "\t.%s\t.Ldbg_il%llu\n", w->offset,
+                static_cast<unsigned long long>(a->number));
+            break;
+        case DebugFormLocationList:
+            common::vtext_format_append(
+                b, "\t.%s\t.Ldbg_ll%llu\n", w->offset,
                 static_cast<unsigned long long>(a->number));
             break;
         case DebugFormRow: {
@@ -998,7 +1016,7 @@ static void debug_abbreviations_write(const DebugWriter *w, common::Tbuf *b)
                 form = DebugFormAddress;
             else if (form == DebugFormMember || form == DebugFormAbstract)
                 form = DebugFormReference;
-            else if (form == DebugFormRanges) {
+            else if (form == DebugFormRanges || form == DebugFormLocationList) {
                 form = 6; /* data4 */
                 if (w->version >= 4)
                     form = 0x17; /* sec_offset */
@@ -1021,9 +1039,47 @@ static void debug_abbreviations_write(const DebugWriter *w, common::Tbuf *b)
  * linkage name, the source's identifier is attrs' debug_name (0: none, an operator's or a
  * closure's), and its types are not described yet (D4).
  */
-/* a parameter or variable: its name, type and, where known, place in the frame */
+namespace
+{
+/* D5d: the location list of variable s in function's frame, if it has ranges (its number,
+   else UINT32_MAX) */
+uint32_t debug_location_list_add(DebugWriter *w, uint32_t function,
+                                 const CodegenDebugFrame *frame, uint32_t s)
+{
+    if (!frame || !frame->range_count)
+        return UINT32_MAX;
+    const codegen::DebugRange *ranges = frame->ranges;
+    const codegen::DebugRange *first = std::lower_bound(
+        ranges, ranges + frame->range_count, s,
+        [](const codegen::DebugRange &r, uint32_t x) { return r.symbol < x; });
+    const codegen::DebugRange *end = first;
+
+    while (end != ranges + frame->range_count && end->symbol == s)
+        end++;
+    if (first == end)
+        return UINT32_MAX;
+    if (w->location_list_count == w->location_list_capacity) {
+        w->location_list_capacity = 2 * w->location_list_capacity + 16;
+        w->location_lists = static_cast<DebugWriter::LocationList *>(
+            realloc(w->location_lists,
+                    w->location_list_capacity * sizeof *w->location_lists));
+        if (!w->location_lists)
+            common::out_of_memory();
+    }
+    w->location_lists[w->location_list_count] = {
+        .function = function,
+        .frame = frame,
+        .first = static_cast<uint32_t>(first - ranges),
+        .count = static_cast<uint32_t>(end - first)};
+    return w->location_list_count++;
+}
+} // namespace
+
+/* a parameter or variable: its name, type and, where known, place in the frame (above -O0:
+   its location list, function's) */
 static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
-                               const CodegenDebugLocal *l)
+                               const CodegenDebugLocal *l, uint32_t function,
+                               const CodegenDebugFrame *frame)
 {
     const cc::Sym *y = &w->c->syms[s];
     const Attrs *a = codegen_symbol_attributes(w->c, s);
@@ -1032,7 +1088,12 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
     debug_die_source_name(w->c, &d, s);
     debug_die_declared(w, &d, debug_type_of(w->c, s),
                        debug_typedef_of(w->c, y->tdef, y->ty), a->debug_kind);
-    if (l) {
+    if (l && !l->is_placed) {
+        uint32_t list = debug_location_list_add(w, function, frame, s);
+
+        if (list != UINT32_MAX)
+            debug_die_number(&d, DebugAtLocation, DebugFormLocationList, list);
+    } else if (l) {
         int form = DebugFormFrameOffset;
         auto value = static_cast<uint64_t>(l->offset);
 
@@ -1197,7 +1258,7 @@ static void debug_block_write(DebugWriter *w, uint32_t function,
 {
     for (uint32_t i = t->first_local[scope]; i; i = t->next_local[i])
         debug_object_write(w, DebugTagVariable, frame->locals[i - 1].symbol,
-                           &frame->locals[i - 1]);
+                           &frame->locals[i - 1], function, frame);
     for (uint32_t k = t->first_block[scope]; k; k = t->next_block[k]) {
         const CodegenDebugScope *s = &frame->scopes[k];
         DebugDie d = debug_die_new(DebugTagLexicalBlock, true);
@@ -1368,6 +1429,114 @@ static void debug_abstract_write(DebugWriter *w, uint32_t function)
     debug_die_write(w, &d);
 }
 
+/* a location expression's bytes: a register, an offset from the frame base, a constant */
+static void debug_range_expression_append(common::Tbuf *b,
+                                          const codegen::DebugRange &r,
+                                          bool two_byte_length,
+                                          const char *half)
+{
+    std::array<uint8_t, 16> bytes;
+    uint32_t n = 0;
+
+    auto sleb = [&](int64_t v) {
+        bool more = true;
+
+        while (more) {
+            auto byte = static_cast<uint8_t>(v & 0x7f);
+
+            v >>= 7;
+            more = !((v == 0 && !(byte & 0x40)) || (v == -1 && (byte & 0x40)));
+            if (more)
+                byte |= 0x80;
+            bytes[n++] = byte;
+        }
+    };
+    switch (r.kind) {
+    case codegen::DebugRangeKind::Register:
+        if (r.reg < 32) {
+            bytes[n++] =
+                static_cast<uint8_t>(0x50 + r.reg); /* DW_OP_reg0 + n */
+        } else {
+            bytes[n++] = 0x90; /* DW_OP_regx */
+            bytes[n++] = r.reg;
+            if (r.reg >= 128) {
+                bytes[n - 1] = static_cast<uint8_t>(r.reg | 0x80);
+                bytes[n++] = static_cast<uint8_t>(r.reg >> 7);
+            }
+        }
+        break;
+    case codegen::DebugRangeKind::Frame:
+        bytes[n++] = 0x91; /* DW_OP_fbreg */
+        sleb(r.value);
+        break;
+    case codegen::DebugRangeKind::Constant:
+        bytes[n++] = 0x11; /* DW_OP_consts, DW_OP_stack_value */
+        sleb(r.value);
+        bytes[n++] = 0x9f;
+        break;
+    }
+    /* the length (uleb128 in DWARF 5, here one byte; 2 bytes below), then the expression */
+    if (two_byte_length)
+        common::vtext_format_append(b, "\t.%s\t%u\n\t.byte\t%u", half, n,
+                                    bytes[0]);
+    else
+        common::vtext_format_append(b, "\t.byte\t%u, %u", n, bytes[0]);
+    for (uint32_t i = 1; i < n; i++)
+        common::vtext_format_append(b, ", %u", bytes[i]);
+    common::vtext_char_append(b, '\n');
+}
+
+/* D5d: the variables' location lists: .debug_loclists (DW_LLE_start_end, 7), below DWARF 5
+   .debug_loc (a base address selection of 0, then begin, end pairs, each with a 2-byte
+   expression length) */
+static void debug_location_lists_write(const DebugWriter *w, common::Tbuf *b,
+                                       bool coff)
+{
+    const char *flags = "\"\",@progbits";
+
+    if (!w->location_list_count)
+        return;
+    if (coff)
+        flags = "\"dr\"";
+    if (w->version >= 5)
+        common::vtext_format_append(
+            b,
+            "\t.section\t.debug_loclists,%s\n"
+            "\t.long\t.Ldbg_loclists_end-.Ldbg_loclists_start\n"
+            ".Ldbg_loclists_start:\n\t.short\t5\n\t.byte\t8, 0\n\t.long\t0\n",
+            flags);
+    else
+        common::vtext_format_append(b, "\t.section\t.debug_loc,%s\n", flags);
+    for (uint32_t i = 0; i < w->location_list_count; i++) {
+        const DebugWriter::LocationList &l = w->location_lists[i];
+
+        common::vtext_format_append(b, ".Ldbg_ll%u:\n", i);
+        if (w->version < 5)
+            common::vtext_format_append(b, "\t.%s\t-1\n\t.%s\t0\n", w->quad,
+                                        w->quad);
+        for (const auto &r :
+             common::vspan(l.frame->ranges + l.first, l.count)) {
+            /* (below DWARF 4 there is no DW_OP_stack_value, and a bare number would be an
+               address: the constant is left out) */
+            if (w->version < 4 && r.kind == codegen::DebugRangeKind::Constant)
+                continue;
+            if (w->version >= 5)
+                common::vtext_string_append(b, "\t.byte\t7\n");
+            common::vtext_format_append(
+                b, "\t.%s\t.Ldbg_v%u_%u\n\t.%s\t.Ldbg_v%u_%u\n", w->quad,
+                l.function, r.start, w->quad, l.function, r.end);
+            debug_range_expression_append(b, r, w->version < 5, w->half);
+        }
+        if (w->version >= 5)
+            common::vtext_string_append(b, "\t.byte\t0\n");
+        else
+            common::vtext_format_append(b, "\t.%s\t0\n\t.%s\t0\n", w->quad,
+                                        w->quad);
+    }
+    if (w->version >= 5)
+        common::vtext_string_append(b, ".Ldbg_loclists_end:\n");
+}
+
 /* the range lists of the inlined calls written with DW_AT_ranges */
 static void debug_inline_lists_write(const DebugWriter *w, common::Tbuf *b)
 {
@@ -1463,7 +1632,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
         if (!(type->flags & cc::AstTypeFlagNoPrototype))
             debug_die_number(&d, DebugAtPrototyped, DebugFormFlag, 1);
     }
-    if (frame)
+    if (frame && frame->frame_register != CODEGEN_DEBUG_NO_FRAME_BASE)
         debug_die_number(&d, DebugAtFrameBase, DebugFormFrameRegister,
                          frame->frame_register);
     uint32_t scope = a->debug_scope;
@@ -1481,7 +1650,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
         for (uint32_t k = 0; frame && !l && k < frame->count; k++)
             if (frame->locals[k].symbol == p)
                 l = &frame->locals[k];
-        debug_object_write(w, DebugTagFormalParameter, p, l);
+        debug_object_write(w, DebugTagFormalParameter, p, l, function, frame);
     }
     if (variadic) {
         DebugDie v = debug_die_new(DebugTagUnspecifiedParameters, false);
@@ -1640,6 +1809,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     writer.c = c;
     writer.b = tail;
     writer.word = word;
+    writer.half = half;
     writer.quad = quad;
     writer.offset = offset;
     writer.abstract_wanted = static_cast<uint8_t *>(calloc(c->nsym, 1));
@@ -1766,6 +1936,8 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
             common::vtext_string_append(tail, ".Ldbg_rnglists_end:\n");
     }
     free(writer.inline_lists);
+    codegen::debug_location_lists_write(&writer, tail, w);
+    free(writer.location_lists);
     const char *selected_11;
     if (w) {
         selected_11 = "\t.section\t.debug_line,\"dr\"\n.Lline_table_start0:\n";

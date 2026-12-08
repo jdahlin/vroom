@@ -454,6 +454,23 @@ struct Location {
     uint32_t SourceLocation;
 };
 
+/* PLAN-debuginfo D5a: from instruction `before` on, the source variable `variable` (the
+   compiler's id) has value `value`, or the constant `constant` when value is 0 and constant.op is
+   not Nop; both empty: no value (optimized out).  A side table, not instructions: no use count or
+   pass sees it, so -g cannot change the code.  Sorted by before (equal ones in the order made: the
+   last wins); before is a block's instruction that is not a parameter. */
+struct DebugValue {
+    uint32_t before;
+    uint32_t variable;
+    uint32_t value;
+    uint32_t sequence; /* debug_values_sort's */
+    vir::Insn constant;
+};
+_Static_assert(sizeof(vir::DebugValue) == 32, "a debug value is 32 bytes");
+/* constant.flags of a debug value whose constant is a slotaddr: the variable is the memory at
+   that address (a local left in its slot), not the address (D5b) */
+inline constexpr uint16_t VIR_DEBUG_VALUE_MEMORY = 1;
+
 struct Function {
     uint32_t version; /* 1 */
     vir::Target target;
@@ -473,6 +490,8 @@ struct Function {
     uint32_t extra_count;
     vir::Location *locations;
     uint32_t location_count;
+    vir::DebugValue *debug_values;
+    uint32_t debug_value_count;
     uint32_t *
         scratch; /* per value: scratch for the running pass, undefined between passes */
     uint32_t
@@ -614,6 +633,7 @@ inline constexpr bool signature_is_ms(uint32_t w)
 #define VIR_MAX_SLOT ((uint32_t)1 << 24)
 #define VIR_MAX_EXTRA ((uint32_t)1 << 28)
 #define VIR_MAX_LOC ((uint32_t)1 << 26)
+#define VIR_MAX_DEBUG_VALUE ((uint32_t)1 << 24)
 #define VIR_MAX_CONST                                                          \
     ((uint32_t)1 << 23) /* the constant table has 2^24 entries */
 #define VIR_MAX_SWITCH ((uint32_t)1 << 20)
@@ -787,6 +807,11 @@ uint32_t extra_add(vir::Function *f, const uint32_t *w,
                    uint32_t n); /* offset of a copy of w[0..n); 0 on failure */
 void location_add(vir::Function *f,
                   uint32_t loc); /* a run starting at the next instruction */
+/* D5a: variable takes value v (0: none) from the next instruction on; a constant v is copied */
+void debug_value_add(vir::Function *f, uint32_t variable, uint32_t v);
+/* the record's value as an operand of the function as it is: a constant record's is 0 */
+void debug_values_sort(
+    vir::Function *f); /* by before, keeping the order of equal ones */
 
 /* ---- analyses and the canonical form ---- */
 bool cfg_build(

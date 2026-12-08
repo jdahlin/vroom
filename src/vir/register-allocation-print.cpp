@@ -91,6 +91,12 @@ static void alloc_print_location_name(char *o, size_t n, uint32_t l)
         vir::alloc_register_name(o, l);
 }
 
+/* a debug value's line (`  dbg N = ...`, D5a): no instruction, nothing allocated */
+static bool alloc_print_is_debug_value(const char *line, size_t n)
+{
+    return n > 6 && memcmp(line, "  dbg ", 6) == 0;
+}
+
 static void alloc_print_column_pad(common::Buffer *b, size_t start, size_t col)
 {
     size_t w = b->n - start;
@@ -176,6 +182,7 @@ void alloc_print(common::Buffer *b, const vir::Unit *u, vir::Function *f,
                                              s2.data());
             }
         } else if (blk != VIR_BLOCK_NONE && j - i > 2 && t.p[i] == ' ' &&
+                   !vir::alloc_print_is_debug_value(t.p + i, j - i) &&
                    ins < f->blocks[blk].first + f->blocks[blk].insn_count) {
             const vir::Insn *in = &f->insns[ins];
             vir::Insn x = *in;

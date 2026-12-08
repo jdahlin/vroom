@@ -92,7 +92,9 @@ static void vx_target_after_blocks(void *ctx)
 
             virbuild_lower_edge_block(&L->drv, L->edge_labels[g], g);
             L->may_fall_through = false;
+            L->drv.mark_depth++; /* (a copy here marks nothing) */
             x64_vir_goto_emit(L, edge->from, edge->to);
+            L->drv.mark_depth--;
         }
 }
 
@@ -239,6 +241,33 @@ bool x64_vir_call_rest_on_stack(const vir::Function *f, const vir::Insn *in)
             return false;
     }
     return true;
+}
+} // namespace
+
+namespace
+{
+/* -g (PLAN-debuginfo D5d): a mark at the next record */
+void x64_vir_debug_mark(CodegenContext *e, uint32_t id)
+{
+    codegen::debug_mark_add(e, e->x64_context->record_count, id);
+}
+} // namespace
+
+namespace
+{
+/* a register byte's DWARF number (System V's numbering: rax rdx rcx rbx rsi rdi rbp rsp,
+   r8-r15, xmm0-xmm15 17-32); xmm16-xmm31: none yet */
+int x64_vir_dwarf_register(uint8_t r)
+{
+    static constexpr std::array<int, 16> general = {
+        0, 2, 1, 3, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15};
+    int n = x64_vir_register_number(r);
+
+    if (n < 16)
+        return general[static_cast<size_t>(n)];
+    if (n >= Xmm0 && n <= Xmm15)
+        return 17 + n - Xmm0;
+    return -1;
 }
 } // namespace
 
@@ -521,6 +550,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             return false;
         }
     }
+    codegen::debug_locations_build(e, f, &regs);
     if (regs.wide[1] && !x64_vir_high_vectors_check(f, &V->allocation)) {
         snprintf(V->failure_detail, sizeof V->failure_detail,
                  "a narrow value in xmm16-xmm31");
@@ -678,6 +708,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         .optimize = !e->unit->cleanups_disabled,
         .rotate = e->unit->options->optimize.rotate_loops, .skip_at = &L.skip,
         .row = e->unit->options->debug ? x64_dbgrow : NULL, .row_e = e);
+    codegen::debug_points_lower(e, &L.drv, x64_vir_debug_mark);
 
     /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
     if (builtin_setjmp)
@@ -689,6 +720,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             x64_callee_save_use(e, Xmm0 + r);
     }
     virbuild_lower_body(&L.drv);
+    codegen::debug_ranges_make(e, f, L.slot, L.spill, x64_vir_dwarf_register);
     /* labels whose address is taken with no goto * in the function: nothing jumps to them, so
        each name is a ud2 behind the blocks, apart from the others */
     if (V->indirect_dispatch == VIRBUILD_BLOCK_NONE)

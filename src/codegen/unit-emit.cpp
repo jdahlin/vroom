@@ -220,6 +220,7 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
     wasm_ecx_free(e);
 #endif
     virbuild_walk_context_free(e);
+    codegen_debug_context_free(e);
 }
 
 /* a function the previous round generated, if nothing it asked about has been marked since */
@@ -651,7 +652,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             E.local_register_count > CODEGEN_LOCAL_REGISTER_MAX)
             E.local_register_count = CODEGEN_LOCAL_REGISTER_MAX;
     }
-    if (o->debug && !o->opt) {
+    if (o->debug) {
         E.debug_frames = static_cast<CodegenDebugFrame **>(
             calloc(static_cast<size_t>(c->nsym) + 64, sizeof *E.debug_frames));
         if (!E.debug_frames)
@@ -932,8 +933,10 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         }
         free(E.debug_inline_trees);
         for (uint32_t i = 0; E.debug_frames && i < c->nsym; i++) {
-            if (E.debug_frames[i])
+            if (E.debug_frames[i]) {
                 free(E.debug_frames[i]->scopes);
+                free(E.debug_frames[i]->ranges);
+            }
             free(E.debug_frames[i]);
         }
         free(E.debug_frames);

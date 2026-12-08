@@ -10,6 +10,7 @@
  * of the compiler's table.
  */
 
+#include <algorithm>
 #include "vir-internal.h"
 #include "vir/pass.h"
 
@@ -239,18 +240,59 @@ static const char *analyses_check(vir::Function *f, uint8_t keeps)
     return vir_alloc_check_failure_add;
 }
 
+/* the distinct variables of f's debug values, sorted, in a malloc'ed array (D5a') */
+static uint32_t *debug_variables(const vir::Function *f, uint32_t *count)
+{
+    auto *v = static_cast<uint32_t *>(
+        malloc((static_cast<size_t>(f->debug_value_count) + 1) * 4));
+    uint32_t k = 0;
+
+    if (!v)
+        common::out_of_memory();
+    for (const auto &d : common::vspan(f->debug_values, f->debug_value_count))
+        v[k++] = d.variable;
+    std::sort(v, v + k, [](uint32_t x, uint32_t y) { return x < y; });
+    *count = static_cast<uint32_t>(std::unique(v, v + k) - v);
+    return v;
+}
+
+/* PLAN-debuginfo D5a': a pass may say a variable has no value (a `none` record), never lose
+   every record of it, which would leave the debugger the value it had before */
+static void debug_variables_check(const vir::Function *f,
+                                  const uint32_t *before, uint32_t count,
+                                  const char *pass, char *err, size_t n)
+{
+    uint32_t after_count, *after = vir::debug_variables(f, &after_count);
+
+    for (uint32_t i = 0; i < count && !*err; i++)
+        if (!std::binary_search(after, after + after_count, before[i],
+                                [](uint32_t x, uint32_t y) { return x < y; }))
+            snprintf(err, n, "%s lost every debug value of variable %u", pass,
+                     before[i]);
+    free(after);
+}
+
 bool pass_run(vir::Function *f, const vir::PassInfo *p, vir::PassContext *ctx,
               char *err, size_t n)
 {
+    uint32_t *variables = nullptr, variable_count = 0;
+
+    if (n && ctx->checked && f->debug_value_count)
+        variables = vir::debug_variables(f, &variable_count);
     bool changed = p->run(f, ctx);
 
     if (n)
         *err = 0;
+    if (variables) {
+        vir::debug_variables_check(f, variables, variable_count, p->name, err,
+                                   n);
+        free(variables);
+    }
     if (n && (ctx->checked || ctx->check_analyses)) {
         const char *vir_alloc_check_failure_add =
             vir::analyses_check(f, p->keeps);
 
-        if (vir_alloc_check_failure_add)
+        if (vir_alloc_check_failure_add && !*err)
             snprintf(err, n,
                      "its `keeps` names the %s analysis, which a fresh "
                      "computation does not reproduce",

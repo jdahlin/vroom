@@ -1,0 +1,17 @@
+; a debug value names a value of a block that does not dominate it
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  brif v0, b1, b2
+b1:
+  v1:i64 = add v0, 1
+  br b2
+b2:
+  dbg 1 = v1
+  ret v0
+}
+; ---
+@f b2.0: G2: debug value 0's value is not defined before it

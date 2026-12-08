@@ -18,6 +18,8 @@
  * may name any value, old or new; editor_finish renames every operand of every block through the
  * map (followed to its end), invalidates the analyses and runs vir::canon.  Source locations: a
  * copy keeps its original's, a new instruction takes the one of the instruction it names.
+ * Debug values (PLAN-debuginfo D5a) go with their instruction's copy; one whose instruction was
+ * dropped goes before the next one copied from its block, and a replaced value is renamed.
  *
  * Scratch: the map is the context's auxiliary array (a uint32_t per value); f->scratch, the
  * blocks' scratch and the analyses are the pass's until editor_finish, which uses them all.
@@ -38,6 +40,8 @@ struct Editor {
     uint32_t changes = 0; /* instructions copied, inserted or replaced */
     /* a limit was reached: editor_finish leaves f as canon cannot run */
     bool failed = false;
+    /* the instructions and debug values before the edit (D5a: what the anchor maps cover) */
+    uint32_t old_insn_count, old_debug_value_count;
 
     explicit Editor(vir::Function *function);
 
@@ -51,6 +55,13 @@ struct Editor {
     uint32_t insert(vir::Insn y, uint32_t at);
     /* every use of old reads v instead */
     void replace(uint32_t old, uint32_t v);
+    /* D5b: variable takes value v (0: none) from the next instruction of the open block on */
+    void debug_value_add(uint32_t variable, uint32_t v);
+    /* D5b: each variable that block b (as it was) gives a value has none from the next
+       instruction of the open block on: b's code was speculated or bypassed there.  speculated:
+       b's own records become none too (copies of its instructions then carry none, not a value
+       taken on the other path) */
+    void debug_values_none(uint32_t b, bool speculated);
     /* v through the map */
     uint32_t resolve(uint32_t v) const;
     /* the operands renamed, then vir::canon; false if a limit stopped it (f is then not canonical) */
@@ -58,6 +69,7 @@ struct Editor {
 
   private:
     uint32_t location_of(uint32_t v) const;
+    void debug_values_move();
     uint32_t append(vir::Insn y, uint32_t location);
 };
 
