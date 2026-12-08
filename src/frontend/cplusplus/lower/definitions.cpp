@@ -408,6 +408,11 @@ uint32_t CLowering::direct_string(void *self, uint32_t node)
     return (1U << 28) | cc::ast_builder_string_index(l->c, made);
 }
 
+uint32_t CLowering::direct_referent(void *self, EntityIndex e)
+{
+    return static_cast<CLowering *>(self)->constant_reference_referent(e);
+}
+
 bool CLowering::direct_source_location(void *self, const SemanticNode &n,
                                        TokenIndex at, EntityIndex function,
                                        codegen::SourceLocationValue *out)
@@ -535,6 +540,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.sub_vtt = direct_sub_vtt;
     request.vtt_group = direct_vtt_group;
     request.string_of = direct_string;
+    request.referent_of = direct_referent;
     request.integer_value = direct_integer_value;
     request.source_location = direct_source_location;
     request.static_initialized = direct_static_initialized;

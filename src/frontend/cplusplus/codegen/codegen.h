@@ -88,6 +88,9 @@ struct FunctionRequest {
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
     uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
+    /* the glvalue node a reference variable's name stands for without
+       reading the reference; 0: it is read */
+    uint32_t (*referent_of)(void *context, EntityIndex e) = nullptr;
     /* the source location builtin of node n, evaluated at the call (at,
        function) of the default argument it is in (at none: where it is
        written) */

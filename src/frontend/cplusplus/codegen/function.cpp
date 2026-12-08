@@ -4031,6 +4031,11 @@ bool Emitter::address_of(uint32_t index, Address &x)
             (v.kind != Entity::Kind::Variable &&
              v.kind != Entity::Kind::Function))
             return refuse("a name of an object that is not a local scalar");
+        /* [basic.def.odr]/4: a reference usable in constant expressions
+           is not odr-used: its name is the object it is bound to */
+        if (v.kind == Entity::Kind::Variable)
+            if (uint32_t referent = r.referent_of(r.context, e))
+                return address_of(referent, x);
         /* a wrapper returns what a reference refers to */
         bool wrapped = false;
         if (v.kind == Entity::Kind::Variable &&
@@ -4045,10 +4050,6 @@ bool Emitter::address_of(uint32_t index, Address &x)
             x = {.at = b->symbol_address(symbol), .align = align_of(v.type)};
         }
         QualifiedType to;
-        /* (a reference usable in constant expressions names its object
-           without an odr-use, which the C lowering folds: not yet) */
-        if (referee_of(v.type, to) && v.usable == Constness::Constant)
-            return refuse("a constant reference variable");
         if (referee_of(v.type, to) && wrapped) {
             x.align = align_of(to);
         } else if (referee_of(v.type, to)) {
