@@ -60,6 +60,14 @@ struct Address {
 struct Loop {
     Label exit, next;
     uint32_t cleanups = 0;
+    /* a switch: break only ([stmt.break]); continue is its loop's */
+    bool is_switch = false;
+};
+
+/* a case or default label of the switch being built, and its place */
+struct CaseTarget {
+    uint32_t node = 0;
+    Label label;
 };
 
 class Emitter
@@ -77,6 +85,7 @@ class Emitter
     FunctionBuilder *b = nullptr;
     OwnedArray<Local> locals;
     OwnedArray<Loop> loops;
+    OwnedArray<CaseTarget> case_targets;
     OwnedArray<Cleanup> cleanups;
     /* a destructor's member and base destruction, run on every return */
     Label epilogue;
@@ -143,6 +152,10 @@ class Emitter
     Address temporary_object(QualifiedType t);
     /* the bytes a trivial copy of a t copies */
     uint64_t copy_size(QualifiedType t) const;
+    /* the case and default labels of a switch's statement, not those of a
+       switch nested in it */
+    void collect_cases(uint32_t statement);
+    bool switch_statement(const SemanticNode &n);
     /* whether block's own declarations (not a nested block's) declare e */
     bool declares(uint32_t block, EntityIndex e) const;
     bool add_local(EntityIndex e, QualifiedType t, Local &l);
@@ -421,6 +434,103 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
             signature.parameter(x.scalar);
         parameters.append(x);
     }
+    return true;
+}
+
+void Emitter::collect_cases(uint32_t statement)
+{
+    if (!statement)
+        return;
+    const SemanticNode &n = node(statement);
+    if (n.kind < SemanticNode::Kind::Block ||
+        n.kind > SemanticNode::Kind::NullStatement ||
+        n.kind == SemanticNode::Kind::SwitchStatement ||
+        n.kind == SemanticNode::Kind::DeclarationStatement ||
+        n.kind == SemanticNode::Kind::ExpressionStatement ||
+        n.kind == SemanticNode::Kind::ReturnStatement)
+        return;
+    if (n.kind == SemanticNode::Kind::CaseLabel ||
+        n.kind == SemanticNode::Kind::DefaultLabel)
+        case_targets.append({.node = statement, .label = b->label()});
+    if (n.kind == SemanticNode::Kind::Block ||
+        n.kind == SemanticNode::Kind::Declarations) {
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        for (uint32_t i = 0; i < n.count; i++)
+            collect_cases(items[i]);
+        return;
+    }
+    if (n.kind == SemanticNode::Kind::TryStatement)
+        return;
+    collect_cases(n.a);
+    collect_cases(n.b);
+    collect_cases(n.c);
+    collect_cases(n.d);
+}
+
+/* [stmt.switch]/5: control goes to the case label whose constant equals
+   the condition's value, else to the default label, else past the
+   statement */
+bool Emitter::switch_statement(const SemanticNode &n)
+{
+    if (n.d)
+        return refuse("a switch with an init-statement");
+    if (node(n.a).kind == SemanticNode::Kind::ConditionDeclaration)
+        return refuse("a switch condition that declares");
+    /* [impl.clang]: a constant condition (c) is the condition's value */
+    uint32_t selector = n.a;
+    if (n.c)
+        selector = n.c;
+    Scalar s = Scalar::I64;
+    if (!scalar_of(node(selector).type, s) ||
+        ::codegen::gen::scalar_is_float(s))
+        return refuse("a switch condition that is not an integer");
+    Value v = value(selector);
+    if (!v)
+        return false;
+    vir::Type t = ::codegen::gen::scalar_type(s);
+    auto first = static_cast<uint32_t>(case_targets.size());
+    collect_cases(n.b);
+    auto last = static_cast<uint32_t>(case_targets.size());
+    Label exit = b->label(), fallback = exit;
+    for (uint32_t i = first; i < last; i++) {
+        const SemanticNode &c = node(case_targets[i].node);
+        if (c.kind == SemanticNode::Kind::DefaultLabel) {
+            fallback = case_targets[i].label;
+            continue;
+        }
+        Label next = b->label();
+        auto lo = static_cast<int64_t>(c.value);
+        Value hit;
+        if (c.b) {
+            /* [ext:gnu_case_range] lo ... hi: (v - lo) <= (hi - lo),
+               unsigned */
+            auto hi = static_cast<int64_t>(node(c.b).value);
+            Value offset = b->binary(::codegen::gen::Binary::Sub, v,
+                                     b->integer(t, lo), false, false);
+            hit = b->compare(::codegen::gen::Compare::Le, offset,
+                             b->integer(t, hi - lo), false);
+        } else {
+            hit = b->compare(::codegen::gen::Compare::Eq, v, b->integer(t, lo),
+                             false);
+        }
+        b->branch_if(hit, case_targets[i].label, next);
+        b->place(next);
+    }
+    b->branch(fallback);
+    /* (statements before the first label are reached by no path) */
+    Label unreachable = b->label();
+    b->place(unreachable);
+    Loop l;
+    l.exit = exit;
+    l.cleanups = static_cast<uint32_t>(cleanups.size());
+    l.is_switch = true;
+    loops.append(l);
+    bool built = statement(n.b);
+    loops.resize(loops.size() - 1);
+    case_targets.resize(first);
+    if (!built)
+        return false;
+    b->place(exit);
     return true;
 }
 
@@ -840,9 +950,13 @@ bool Emitter::statement(uint32_t index)
     }
     case SemanticNode::Kind::BreakStatement:
     case SemanticNode::Kind::ContinueStatement: {
-        if (loops.empty())
-            return refuse("a break out of a switch");
-        const Loop &l = loops[loops.size() - 1];
+        size_t i = loops.size();
+        while (i > 0 && n.kind == SemanticNode::Kind::ContinueStatement &&
+               loops[i - 1].is_switch)
+            i--;
+        if (!i)
+            return refuse("a break or continue outside a loop");
+        const Loop &l = loops[i - 1];
         if (!leave(l.cleanups, false))
             return false;
         if (n.kind == SemanticNode::Kind::BreakStatement)
@@ -850,6 +964,18 @@ bool Emitter::statement(uint32_t index)
         else
             b->branch(l.next);
         return true;
+    }
+    case SemanticNode::Kind::SwitchStatement:
+        return switch_statement(n);
+    case SemanticNode::Kind::CaseLabel:
+    case SemanticNode::Kind::DefaultLabel: {
+        size_t i = case_targets.size();
+        while (i > 0 && case_targets[i - 1].node != index)
+            i--;
+        if (!i)
+            return refuse("a case label outside its switch");
+        b->place(case_targets[i - 1].label);
+        return statement(n.a);
     }
     case SemanticNode::Kind::ReturnStatement: {
         if (n.op)
