@@ -904,6 +904,23 @@ static void print_insn_append(vir::PrintState *p, const vir::Insn *in,
 
 /* ---------------- functions and units ---------------- */
 
+/* `  dbg N = v3`, a typed constant, or none (D5a) */
+static void print_debug_value_append(vir::PrintState *p,
+                                     const vir::DebugValue *d)
+{
+    vir::print_append_format(p, "  dbg %u = ", d->variable);
+    if (d->value) {
+        vir::print_value_append(p, d->value, false);
+    } else if (d->constant.op != vir::Op::Nop) {
+        vir::print_constant_append(p, &d->constant);
+        vir::print_append_format(p, ":%s",
+                                 vir::type_name_or_unknown(d->constant.type));
+    } else {
+        vir::print_append(p, "none");
+    }
+    vir::print_append(p, "\n");
+}
+
 static void print_function_append(vir::PrintState *p, const vir::Function *f)
 {
     const vir::Unit *u = p->unit;
@@ -984,7 +1001,7 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
             vir::print_append(p, " lpad");
         vir::print_append(p, ":\n");
         {
-            uint32_t skip = np;
+            uint32_t skip = np, dv = vir::debug_value_first(f, k->first);
 
             for (uint32_t i = k->first;
                  i < k->first + k->insn_count && i < f->insn_count; i++) {
@@ -994,6 +1011,10 @@ static void print_function_append(vir::PrintState *p, const vir::Function *f)
                     skip--;
                     continue;
                 }
+                for (; dv < f->debug_value_count &&
+                       f->debug_values[dv].before <= i;
+                     dv++)
+                    vir::print_debug_value_append(p, &f->debug_values[dv]);
                 vir::print_insn_append(p, &f->insns[i], i);
                 vir::print_append(p, "\n");
             }

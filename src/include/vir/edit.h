@@ -18,6 +18,8 @@
  * may name any value, old or new; editor_finish renames every operand of every block through the
  * map (followed to its end), invalidates the analyses and runs vir::canon.  Source locations: a
  * copy keeps its original's, a new instruction takes the one of the instruction it names.
+ * Debug values (PLAN-debuginfo D5a) go with their instruction's copy; one whose instruction was
+ * dropped goes before the next one copied from its block, and a replaced value is renamed.
  *
  * Scratch: the map is the context's auxiliary array (a uint32_t per value); f->scratch, the
  * blocks' scratch and the analyses are the pass's until editor_finish, which uses them all.
@@ -58,6 +60,7 @@ struct Editor {
 
   private:
     uint32_t location_of(uint32_t v) const;
+    void debug_values_move();
     uint32_t append(vir::Insn y, uint32_t location);
 };
 

@@ -127,6 +127,22 @@ uint32_t function_compact(vir::Function *f)
         }
         f->location_count = nl;
     }
+    /* 3a. the debug values: before the first kept instruction from theirs on (a block ends in a
+           kept terminator), their value renumbered, a removed one none (D5a) */
+    for (auto &d : common::vspan(f->debug_values, f->debug_value_count)) {
+        q = d.before;
+        while (q < nins && tmp[q] == VIR_COMPACT_NONE)
+            q++;
+        if (q < nins)
+            d.before = tmp[q];
+        if (d.value) {
+            if (d.value < nins && tmp[d.value] != VIR_COMPACT_NONE) {
+                d.value = tmp[d.value];
+            } else {
+                d.value = 0;
+            }
+        }
+    }
     /* 4. move the constants, then the block instructions, renumbering operands (never reading ins[] of a
 	      value, so that overwriting an old slot is safe: kept values only move down) */
     constant_permute(f, tmp, nconst);

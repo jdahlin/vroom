@@ -15,10 +15,30 @@ Editor::Editor(vir::Function *function)
 {
     for (uint32_t v = 0; v < f->insn_count; v++)
         map[v] = v;
+    if (f->debug_value_count) {
+        vir::Context *c = vir::context_get();
+
+        memset(c->debug_anchor, 0xff, static_cast<size_t>(f->insn_count) * 4);
+        memset(c->debug_restart, 0,
+               static_cast<size_t>(f->debug_value_count) * 12);
+    }
 }
 
 void Editor::block_restart(uint32_t b)
 {
+    /* (D5a: the debug values in the old range remember it and the block, for finish) */
+    if (f->debug_value_count) {
+        vir::Context *c = vir::context_get();
+        uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
+
+        for (uint32_t i = 0; i < f->debug_value_count; i++)
+            if (f->debug_values[i].before >= f->blocks[b].first &&
+                f->debug_values[i].before < end) {
+                c->debug_restart[3 * i] = f->blocks[b].first;
+                c->debug_restart[3 * i + 1] = end;
+                c->debug_restart[3 * i + 2] = b;
+            }
+    }
     f->blocks[b].first = f->insn_count;
     f->blocks[b].insn_count = 0;
     f->blocks[b].parameter_count = 0;
@@ -95,8 +115,11 @@ uint32_t Editor::copy(uint32_t old)
 {
     uint32_t v = append(f->insns[old], location_of(old));
 
-    if (v)
+    if (v) {
         map[old] = v;
+        if (f->debug_value_count)
+            vir::context_get()->debug_anchor[old] = v;
+    }
     return v;
 }
 
@@ -140,6 +163,7 @@ bool Editor::finish()
        the last value down, as a replacement is mostly a later value, whose entry is then final */
     for (uint32_t v = f->insn_count; v-- > 0;)
         map[v] = resolve(map[v]);
+    debug_values_move();
     /* canon renames the operands through the map as it renumbers them: the dominators built
        above still hold, and their reverse postorder is still in the scratch canon orders the
        blocks by */
@@ -148,6 +172,49 @@ bool Editor::finish()
         return false;
     }
     return true;
+}
+
+/* D5a: a debug value goes with its instruction's copy.  One in a restarted block whose
+   instruction was not copied goes right after the copy of the last instruction before it in the
+   old range that was copied (what the pass appended next), else before the copy of the next one,
+   else before the block's terminator.  Its value is canon's to rename (through the map). */
+void Editor::debug_values_move()
+{
+    if (!f->debug_value_count)
+        return;
+    vir::Context *c = vir::context_get();
+    const uint32_t *anchor = c->debug_anchor;
+
+    for (uint32_t i = 0; i < f->debug_value_count; i++) {
+        vir::DebugValue &d = f->debug_values[i];
+        const uint32_t *restart = &c->debug_restart[3 * i];
+        uint32_t q = d.before, start = restart[0], end = restart[1];
+
+        if (q < f->insn_count && anchor[q] != VIR_BLOCK_NONE) {
+            d.before = anchor[q];
+            continue;
+        }
+        if (!end)
+            continue; /* (its block was not rebuilt) */
+        const vir::Block &k = f->blocks[restart[2]];
+        uint32_t k_end = k.first + k.insn_count, back = q;
+
+        while (back > start && anchor[back - 1] == VIR_BLOCK_NONE)
+            back--;
+        if (back > start && anchor[back - 1] + 1 >= k.first &&
+            anchor[back - 1] + 1 < k_end) {
+            d.before = anchor[back - 1] + 1;
+            continue;
+        }
+        while (q < end && anchor[q] == VIR_BLOCK_NONE)
+            q++;
+        if (q < end) {
+            d.before = anchor[q];
+        } else {
+            d.before = k_end - 1;
+        }
+    }
+    vir::debug_values_sort(f);
 }
 
 } // namespace vir

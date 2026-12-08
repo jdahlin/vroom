@@ -79,7 +79,8 @@ registers; D3 changes that and measures run time and compile time.
   at `-O2` with the values clang's build prints, and a coverage number
   (bytes of each variable's scope with a location, `llvm-dwarfdump
   --statistics`) against clang's.  In five pieces, one pull request each:
-  - **D5a, debug values in VIR**: a side table of records, not instructions,
+  - **D5a, debug values in VIR** (done; SPEC-vir 3.5a, 11.5a, rules G1 and
+    G2): a side table of records, not instructions,
     so no use count, "used once" test or pass sees them and `-g` cannot
     change the code (LLVM moved `dbg.value` out of its instruction stream
     for the same reason, and for 4 % of compile time).  A record is
@@ -89,8 +90,14 @@ registers; D3 changes that and measures run time and compile time.
     map; `vir::canon` and `compact` renumber them, move a removed
     instruction's records to the next one kept in its block, and set to none
     a record whose value is gone.  Dead-value removal ignores them.  The
-    text form prints them (`dbg %var <- v12`) so virtest can test passes on
-    them; the verifier checks the value dominates the record.
+    text form prints them (`dbg 3 = v12`, `= 7:i32`, `= none`) so virtest can
+    test passes on them; the verifier checks the value dominates the record.
+    A constant is copied into the record, so no constant is kept for a
+    debugger.  The editor puts a record whose instruction it dropped right
+    after the copy of the instruction before it.  Tests: `src/test/vir`
+    `canon/debug-values`, `pass/promote/debug-values`,
+    `pass/join-blocks/debug-values{,-edit}`, `bad/G2-*`.  Nothing makes
+    records yet (D5b), so no compile changes.
   - **D5b, records made**: where a named local's slot is promoted (the
     builder's pre-IR SSA construction and VIR's `slot-promotion`), each store
     to the variable's field becomes a record of the stored value, and a

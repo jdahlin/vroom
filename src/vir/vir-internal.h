@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <array>
 #include "port/job-regions.h"
 #include "common/buffer.h"
 #include "vir/vir.h"
@@ -47,6 +48,12 @@ struct Context {
     uint32_t *extra_words, *scratch, *auxiliary;
     vir::Location *locations[2];
     int block_current, location_current;
+    std::array<vir::DebugValue *, 2> debug_values;
+    int debug_value_current;
+    /* the editor's, when debug values exist (D5a): per value, its copy (VIR_BLOCK_NONE none); per
+       debug value, 3 words: the old range of the block it was in when that block was restarted
+       (start, end) and the block (all 0: not in a restarted block) */
+    uint32_t *debug_anchor, *debug_restart;
     vir::Cent *ctab;
     uint32_t gen, ncon; /* the current generation; constants in the table */
     bool fail;
@@ -71,6 +78,8 @@ enum { VirVerifyExposureSafe, VirVerifyExposureSink, VirVerifyExposureFlow };
 VPRIV int verify_exposure_use(vir::Function *f, const vir::Insn *x,
                               uint32_t ins, uint32_t pos, uint32_t *out);
 VPRIV void constant_table_reset(vir::Context *c);
+/* the first debug value at or after instruction q (D5a: sorted by before) */
+VPRIV uint32_t debug_value_first(const vir::Function *f, uint32_t q);
 VPRIV void constant_table_rebuild(vir::Function *f);
 VPRIV uint32_t constant_find(vir::Context *x, const vir::Function *f,
                              vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
