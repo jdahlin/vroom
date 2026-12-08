@@ -8498,11 +8498,15 @@ uint32_t SemanticAnalysis::heap_array_owner(const ConstantEvaluation &state,
             return p.first;
         return ~0u;
     }
+    /* [expr.delete]/2: the pointer to the first element new gave, not
+       another element place whose base happens to be the same */
+    if ((p.first & ~element_place) != p.base)
+        return ~0u;
     for (size_t i = 0; i < state.objects.size(); i++) {
         const auto &o = state.objects[i];
         if (o.heap && o.heap_array &&
             o.value.kind == ConstantValue::Kind::Array &&
-            o.value.first == p.base)
+            o.value.first == p.base && o.value.count)
             return static_cast<uint32_t>(i);
     }
     return ~0u;
