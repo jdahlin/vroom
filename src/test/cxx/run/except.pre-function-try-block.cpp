@@ -6,17 +6,6 @@
 /* cxx-run-symbols-differ: nothing in the try blocks can throw: vcc emits no
    landing pad or LSDA for them, clang -O0 does (GCC_except_table,
    DW.ref.__gxx_personality_v0, __clang_call_terminate) */
-/* nothing throws, and the test links no C++ runtime */
-extern "C" {
-void __gxx_personality_v0() {}
-void *__cxa_begin_catch(void *) noexcept { return nullptr; }
-void __cxa_end_catch() {}
-void __cxa_rethrow() {}
-void _Unwind_Resume() {}
-}
-namespace std {
-void terminate() noexcept {}
-}
 static int live, made;
 struct M {
     int v;
