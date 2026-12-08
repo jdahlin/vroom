@@ -39,10 +39,11 @@ def sh(cmd, cwd=R):
     subprocess.run(cmd, cwd=cwd, check=True)
 
 
-def vcc_at(ref, jobs):
-    """vcc's bin directory built at ref"""
-    name = re.sub(r'[^A-Za-z0-9_.-]', '_', ref)
-    tree = os.path.join(OUT, name)
+def vcc_at(index, ref, jobs):
+    """vcc's bin directory built at ref, in a tree of its own (the index keeps refs whose
+    names differ only in punctuation apart)"""
+    name = '%d-%s' % (index, re.sub(r'[^A-Za-z0-9_.-]', '_', ref))
+    tree = os.path.join(OUT, 'refs', name)
     if os.path.exists(tree):
         sh(['git', 'worktree', 'remove', '--force', tree])
     sh(['git', 'worktree', 'add', '--detach', tree, ref])
@@ -52,11 +53,16 @@ def vcc_at(ref, jobs):
 
 def stockfish_with(bin_dir, arch, level):
     """(vcc's executable, clang++'s) built by run.py with the vcc in bin_dir"""
+    d = os.path.join(R, 'build', 'stockfish', arch)
+    vcc = os.path.join(d, 'vcc-O' + level, 'stockfish')
+    # (an earlier ref's executable must not stand in for this one's when a TU fails)
+    if os.path.exists(vcc):
+        os.remove(vcc)
     sh([sys.executable, os.path.join(B, 'run.py'), '--arch', arch, '-O', level,
         '--bin-dir', bin_dir, '--force'])
-    d = os.path.join(R, 'build', 'stockfish', arch)
-    return (os.path.join(d, 'vcc-O' + level, 'stockfish'),
-            os.path.join(d, 'clang-O' + level, 'stockfish'))
+    if not os.path.exists(vcc):
+        sys.exit('stockfish: vcc at %s did not build every TU' % bin_dir)
+    return vcc, os.path.join(d, 'clang-O' + level, 'stockfish')
 
 
 def run_once(exe, depth):
@@ -84,14 +90,16 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     exes = []
     clang = None
-    for ref in a.refs:
-        name, bin_dir = vcc_at(ref, a.j)
+    for index, ref in enumerate(a.refs):
+        name, bin_dir = vcc_at(index, ref, a.j)
         vcc_exe, clang_exe = stockfish_with(bin_dir, a.arch, a.level)
-        kept = os.path.join(OUT, 'stockfish-' + name)
+        kept = os.path.join(OUT, 'executables', name)
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
         shutil.copy2(vcc_exe, kept)
         exes.append(('vcc ' + ref, kept))
         if not clang:
-            clang = os.path.join(OUT, 'stockfish-clang')
+            clang = os.path.join(OUT, 'baseline', 'clang++')
+            os.makedirs(os.path.dirname(clang), exist_ok=True)
             shutil.copy2(clang_exe, clang)
     exes.append(('clang++', clang))
     results = {label: [] for label, _ in exes}
@@ -100,7 +108,7 @@ def main():
         for label, exe in exes:
             cpu, wall, nps, n = run_once(exe, a.depth)
             results[label].append((cpu, wall, nps))
-            nodes[label] = n
+            nodes.setdefault(label, set()).add(n)
             print(f'round {r + 1}: {label}: {cpu:.3f} s CPU, {wall:.3f} s wall, {nps} nodes/s',
                   flush=True)
     clang_cpu = statistics.median(c for c, _, _ in results['clang++'])
@@ -113,16 +121,18 @@ def main():
         cpu = statistics.median(c for c, _, _ in results[label])
         wall = statistics.median(w for _, w, _ in results[label])
         nps = statistics.median(n for _, _, n in results[label])
+        counts = ' '.join(str(n) for n in sorted(nodes[label]))
         lines.append(f'| {label} | {cpu:.3f} | {wall:.3f} | {nps:.0f} | '
-                     f'{cpu / clang_cpu:.3f} | {nodes[label]} |')
+                     f'{cpu / clang_cpu:.3f} | {counts} |')
     text = '\n'.join(lines) + '\n'
     print(text)
     summary = os.environ.get('GITHUB_STEP_SUMMARY')
     if summary:
         with open(summary, 'a') as f:
             f.write(text)
-    if len(set(nodes.values())) != 1:
-        sys.exit('stockfish: the builds searched different node counts')
+    # (every round of every build: one count)
+    if len(set().union(*nodes.values())) != 1:
+        sys.exit('stockfish: the builds or rounds searched different node counts')
     return 0
 
 
