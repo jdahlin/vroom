@@ -355,6 +355,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-unsigned-to-float', 'only'),
                        ('vir-direct-scalar-semantics', 'only'),
                        ('local-statics', 'only'),
+                       ('function-pack-reference-pattern', 'only'),
                        ('vir-direct-x86-header-calls', 'on')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):

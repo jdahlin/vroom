@@ -7519,10 +7519,11 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
                 c.handed_on = true;
         /* (a half's piece is 4 bytes: only from a temporary's whole word) */
     } else if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
-               p.passing.size != 2 && !node(n.a).type.cv().has(cv_volatile) &&
-               !folded_wide(n.a) && n.kind == SemanticNode::Kind::Conversion &&
+               p.passing.size != 2 &&
+               n.kind == SemanticNode::Kind::Conversion &&
                static_cast<ConversionKind>(n.op) ==
-                   ConversionKind::LvalueToRvalue) {
+                   ConversionKind::LvalueToRvalue &&
+               !node(n.a).type.cv().has(cv_volatile) && !folded_wide(n.a)) {
         if (!address_of(n.a, x))
             return false;
     } else {
