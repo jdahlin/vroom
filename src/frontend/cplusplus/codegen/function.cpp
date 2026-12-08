@@ -3087,6 +3087,55 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
             return b->convert(odd, Scalar::I32, to);
         }
     }
+    /* [ext:gnu_library_builtins] a NaN is unequal to itself */
+    if (is("__builtin_isnan") && n.count == 1) {
+        Scalar from = Scalar::F64, to = Scalar::I32;
+        if (scalar_of(node(items[0]).type, from) &&
+            ::codegen::gen::scalar_is_float(from) && scalar_of(n.type, to)) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            return b->convert(b->compare(Compare::Ne, v, v, false),
+                              Scalar::Bool, to);
+        }
+    }
+    /* [ext:clang_builtin_functions] the bits rotated, the count taken
+       modulo the width */
+    bool left = is("__builtin_rotateleft32") || is("__builtin_rotateleft64");
+    bool right = is("__builtin_rotateright32") || is("__builtin_rotateright64");
+    if ((left || right) && n.count == 2) {
+        Scalar from = Scalar::U32, by = Scalar::U32;
+        if (scalar_of(node(items[0]).type, from) &&
+            scalar_of(node(items[1]).type, by)) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            Value amount = value(items[1]);
+            if (!amount)
+                return {};
+            amount = b->convert(amount, by, from);
+            vir::Type t = ::codegen::gen::scalar_type(from);
+            Value mask = b->integer(
+                t, int64_t{::codegen::gen::scalar_size(from)} * 8 - 1);
+            Value back = b->binary(::codegen::gen::Binary::Sub,
+                                   b->integer(t, 0), amount, false, false);
+            Value forward = b->binary(::codegen::gen::Binary::And, amount, mask,
+                                      false, false);
+            back = b->binary(::codegen::gen::Binary::And, back, mask, false,
+                             false);
+            if (right) {
+                Value held = forward;
+                forward = back;
+                back = held;
+            }
+            return b->binary(
+                ::codegen::gen::Binary::Or,
+                b->binary(::codegen::gen::Binary::Shl, v, forward, false,
+                          false),
+                b->binary(::codegen::gen::Binary::Shr, v, back, false, false),
+                false, false);
+        }
+    }
     /* [expr.prim]: a hint, which this builder has no use for (its operands
        are not evaluated, as clang's of one with side effects) */
     if (is("__builtin_assume"))
