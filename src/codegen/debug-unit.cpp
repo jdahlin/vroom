@@ -158,6 +158,19 @@ static void debug_function_end_append(const cc::Context *c, common::Tbuf *b,
     common::vtext_format_append(b, "%s%u", end, s);
 }
 
+namespace codegen
+{
+VPRIV void function_begin_append(const cc::Context *c, common::Tbuf *b,
+                                 uint32_t s)
+{
+    const char *begin = ".Lfb";
+
+    if (CODEGEN_IS_X64(c))
+        begin = ".Lfunc_begin";
+    common::vtext_format_append(b, "%s%u", begin, s);
+}
+} // namespace codegen
+
 /* an entry of tag, with children or not */
 static DebugDie debug_die_new(int tag, bool children)
 {
@@ -260,8 +273,8 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             break;
         case DebugFormAddress: /* a function's start */
             common::vtext_format_append(b, "\t.%s\t", w->quad);
-            codegen_symbol_name_append(w->c, b,
-                                       static_cast<uint32_t>(a->number));
+            codegen::function_begin_append(w->c, b,
+                                           static_cast<uint32_t>(a->number));
             common::vtext_char_append(b, '\n');
             break;
         case DebugFormLength: /* its length, or its end below DWARF 4 */
@@ -274,8 +287,8 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
                                       static_cast<uint32_t>(a->number));
             if (a->form == DebugFormLength) {
                 common::vtext_char_append(b, '-');
-                codegen_symbol_name_append(w->c, b,
-                                           static_cast<uint32_t>(a->number));
+                codegen::function_begin_append(
+                    w->c, b, static_cast<uint32_t>(a->number));
             }
             common::vtext_char_append(b, '\n');
             break;
@@ -1480,7 +1493,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                 selected_9 = "\t.quad\t";
             }
             common::vtext_string_append(tail, selected_9);
-            codegen_symbol_name_append(c, tail, function);
+            codegen::function_begin_append(c, tail, function);
             common::vtext_string_append(tail, "\n\t.quad\t");
             debug_function_end_append(c, tail, function);
             common::vtext_char_append(tail, '\n');

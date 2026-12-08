@@ -1369,6 +1369,14 @@ static inline int codegen_memory_function_kind(CodegenContext *e, uint32_t s,
            : CODEGEN_IDENTIFIER_IS(y->name, "memset") ? cc::CcLibraryKindMemset
                                                       : 0;
 }
+/* -g: ".Lfunc_begin<s>" (x86-64) or ".Lfb<s>", a local label at function s's
+ * first byte: the debug information's addresses relocate against it, not against
+ * the function's symbol, which a weak or COMDAT definition may take elsewhere */
+namespace codegen
+{
+VPRIV void function_begin_append(const cc::Context *c, common::Tbuf *b,
+                                 uint32_t s);
+} // namespace codegen
 VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
                                       uint32_t s);
 VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s);

@@ -4,7 +4,8 @@
 Each program is compiled by vpp and clang -g -c at -O0 for x86-64 and arm64
 Linux.  llvm-dwarfdump verifies vcc's object, and every function's signature
 (result, parameters, and the types under them, members and enumerators
-included) rendered from its entries is the one rendered from clang's.
+included) rendered from its entries is the one rendered from clang's.  No debug section relocates against a function's
+symbol (a weak copy may be another object's).
 """
 import glob, importlib.util, os, re, subprocess, sys, tempfile
 
@@ -15,6 +16,27 @@ spec.loader.exec_module(ct)
 
 TESTS = f'{os.path.dirname(B)}/src/test/debug-info'
 DWARFDUMP = ct.llvm('llvm-dwarfdump')
+READELF = ct.llvm('llvm-readelf')
+
+
+def function_relocations(obj):
+    """relocations in debug sections against a function's symbol: a weak or COMDAT
+    one may resolve to another object's copy, so they must name a section or local
+    label (as clang's .Lfunc_begin) instead"""
+    symbols = subprocess.run([READELF, '-sW', obj], capture_output=True, text=True,
+                             check=True).stdout
+    functions = {f[7] for f in (l.split() for l in symbols.splitlines())
+                 if len(f) >= 8 and f[3] == 'FUNC'}
+    relocations = subprocess.run([READELF, '-rW', obj], capture_output=True, text=True,
+                                 check=True).stdout
+    found, section = [], ''
+    for line in relocations.splitlines():
+        if m := re.match(r"Relocation section '([^']+)'", line):
+            section = m[1]
+        elif section.startswith('.rela.debug') and len(f := line.split()) >= 5 \
+                and f[4] in functions:
+            found.append(f'{section}: {f[4]}')
+    return found
 
 
 def entries(obj):
@@ -116,10 +138,15 @@ def main():
                     subprocess.run([compiler, f'--target={target}', '-nostdinc', '-isystem', ct.RES,
                                     '-g', '-O0', '-w', '-c', source, '-o', obj], check=True)
                     made[who] = signatures(obj)
+                    if who == 'vcc':
+                        bad = function_relocations(obj)
                 label = f'{os.path.basename(source)} {target}'
                 verify = subprocess.run([DWARFDUMP, '--verify', f'{tmp}/vcc.o'], capture_output=True)
                 if verify.returncode:
                     print(f'FAIL {label}: llvm-dwarfdump --verify')
+                    failed += 1
+                if bad:
+                    print(f'FAIL {label}: debug relocations against functions: {bad[:3]}')
                     failed += 1
                 for name in sorted(made['vcc'].keys() | made['clang'].keys()):
                     ours, theirs = made['vcc'].get(name), made['clang'].get(name)

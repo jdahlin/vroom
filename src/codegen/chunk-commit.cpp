@@ -216,7 +216,16 @@ static int codegen_commit_symbol_header(CodegenCommitContext *R,
         type = obj::SttObject;
     }
     obj::elf_type(o, y, type);
-    return as::label_define_symbol(R->assembler, y);
+    if (as::label_define_symbol(R->assembler, y))
+        return -1;
+    if (!h->is_function || !R->compile_context->o->debug)
+        return 0;
+    R->name_buffer.n = 0;
+    codegen::function_begin_append(R->compile_context, &R->name_buffer,
+                                   h->symbol);
+    return as::label_define_symbol(
+        R->assembler,
+        as::symbol_by_name(R->assembler, R->name_buffer.p, R->name_buffer.n));
 }
 
 static int codegen_commit_function_end(CodegenCommitContext *R, uint32_t s)
