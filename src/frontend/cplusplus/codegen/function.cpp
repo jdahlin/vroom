@@ -408,6 +408,8 @@ class Emitter
         Label from;
         uint32_t first = 0, count = 0;
         bool named = false;
+        /* the try blocks it is in */
+        uint32_t tries = 0;
     };
     OwnedArray<ForwardGoto> forward_gotos;
     OwnedArray<Cleanup> goto_cleanups;
@@ -3647,7 +3649,8 @@ bool Emitter::goto_statement(const SemanticNode &n)
                      .from = b->label(),
                      .first = static_cast<uint32_t>(goto_cleanups.size()),
                      .count = static_cast<uint32_t>(cleanups.size()),
-                     .named = named_destroyed};
+                     .named = named_destroyed,
+                     .tries = static_cast<uint32_t>(tries.size())};
     for (const Cleanup &c : cleanups)
         goto_cleanups.append(c);
     forward_gotos.append(g);
@@ -3669,11 +3672,24 @@ bool Emitter::identifier_label(const SemanticNode &n)
         if (!b->is_terminated())
             b->branch(l.label);
         b->place(g.from);
-        for (uint32_t i = g.count; i-- > l.depth;) {
-            const Cleanup &c = goto_cleanups[g.first + i];
-            if (!c.eh_only && !run(c))
-                return false;
-        }
+        /* what was live at the goto, so that one that throws unwinds what
+           is below it, as at any other exit */
+        OwnedArray<Cleanup> here;
+        for (const Cleanup &c : cleanups)
+            here.append(c);
+        cleanups.resize(0);
+        for (uint32_t i = 0; i < g.count; i++)
+            cleanups.append(goto_cleanups[g.first + i]);
+        /* (a try block left by the jump would not catch it) */
+        for (uint32_t i = l.depth; r.exceptions && i < g.count; i++)
+            if (g.tries > tries.size() && may_throw(cleanups[i]))
+                return refuse("a destructor that may throw");
+        bool left = leave(l.depth, false);
+        cleanups.resize(0);
+        for (const Cleanup &c : here)
+            cleanups.append(c);
+        if (!left)
+            return false;
         if (g.named && !l.named &&
             !destroy(named_object.at, named_destructor, {}))
             return false;
