@@ -180,6 +180,11 @@ class FunctionBuilder
 
     Value load(const Place &p);
     void store(const Place &p, Value v);
+    /* size bytes (a constant) from src to dst: the same or disjoint */
+    void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,
+              uint64_t size);
+    /* size bytes at dst set to byte */
+    void fill(Value dst, uint32_t align, uint8_t byte, uint64_t size);
 
     /* integer and float arithmetic of a and b, of the same type; signedness
        picks division, remainder and right shift, no_signed_wrap flags signed

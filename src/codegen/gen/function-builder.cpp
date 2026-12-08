@@ -209,8 +209,7 @@ Value FunctionBuilder::from_piece(Value v, Scalar s)
 
 Value FunctionBuilder::slot(uint64_t size, uint32_t align)
 {
-    /* (no proposed frame offset: a hint would overlay slots, SPEC-vir.md
-       6.8) */
+    /* (no proposed frame offset: a hint would overlay slots, SPEC-vir.md 6.8) */
     uint32_t s = vir::slot_add(f, size, align, 0, INT64_MIN);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
             vir::Type::Ptr};
@@ -343,6 +342,23 @@ Value FunctionBuilder::negate(Value a)
     if (a.type == vir::Type::F32 || a.type == vir::Type::F64)
         o = vir::Op::Fneg;
     return {insn(o, a.type, 0, a.id, 0, 0), a.type};
+}
+
+void FunctionBuilder::copy(Value dst, uint32_t dst_align, Value src,
+                           uint32_t src_align, uint64_t size)
+{
+    uint32_t flags = log2_of(dst_align) << 4 | log2_of(src_align) << 8;
+    Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
+    insn(vir::Op::Memcpy, vir::Type::Void, flags, dst.id, src.id, n.id);
+}
+
+void FunctionBuilder::fill(Value dst, uint32_t align, uint8_t byte,
+                           uint64_t size)
+{
+    uint32_t flags = log2_of(align) << 4;
+    Value b = integer(vir::Type::I32, byte);
+    Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
+    insn(vir::Op::Memset, vir::Type::Void, flags, dst.id, b.id, n.id);
 }
 
 Value FunctionBuilder::offset(Value p, Value bytes)

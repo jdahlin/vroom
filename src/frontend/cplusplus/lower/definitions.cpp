@@ -234,6 +234,12 @@ uint32_t CLowering::direct_symbol(void *self, EntityIndex e)
     return l->symbol(e, TokenIndex());
 }
 
+uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
+{
+    auto *l = static_cast<CLowering *>(self);
+    return l->special_callee(e, TokenIndex());
+}
+
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
 {
     const cc::Options *o = cc::ast_builder_options(c);
@@ -277,6 +283,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
     request.target = target;
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.symbol_of = direct_symbol;
+    request.special_symbol_of = direct_special_symbol;
     request.context = this;
     {
         /* [basic.start.main]/1: main in the global namespace */
@@ -292,6 +299,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f);
         return true;
     }
+    if (getenv("VCC_CXX_VIR_WHY"))
+        fprintf(stderr, "cxx-vir-why: %s\n", why);
     if (mode == 2) {
         fail(why, at);
         return false;

@@ -471,6 +471,7 @@ class CLowering
        false: -fvir-cxx=only and it cannot be */
     bool direct_function(EntityIndex e, uint32_t s, TokenIndex at);
     static uint32_t direct_symbol(void *self, EntityIndex e);
+    static uint32_t direct_special_symbol(void *self, EntityIndex e);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
     /* and the virtual thunk ([abi:mangling-special-thunks] _ZTv): this

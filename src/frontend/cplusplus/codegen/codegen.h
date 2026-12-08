@@ -34,6 +34,9 @@ struct FunctionRequest {
     bool exceptions = false;
     /* the symbol of an entity the function refers to, 0 if none */
     uint32_t (*symbol_of)(void *context, EntityIndex e) = nullptr;
+    /* the symbol a call of constructor or destructor e names (its complete
+       object variant, or the base object one it is an alias of) */
+    uint32_t (*special_symbol_of)(void *context, EntityIndex e) = nullptr;
     void *context = nullptr;
 };
 
