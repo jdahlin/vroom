@@ -76,9 +76,9 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
             static_cast<decltype(direct.name)>(semantics[m.node].value);
         direct.point.scope = current_scope;
         direct.point.at = n[0].token();
-        direct.point.region = jump_region;
+        direct.point.region = function_state.jump_region;
         direct.node = n;
-        direct.computed_in_handler = jump_handler;
+        direct.computed_in_handler = function_state.jump_handler;
         function_state.gotos.append(direct);
         built = statement_node(SemanticNode::Kind::GotoStatement, n[0].token());
         semantics[built].value = direct.name;
@@ -94,7 +94,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
     GotoRecord g;
     g.point.scope = current_scope;
     g.point.at = n[0].token();
-    g.point.region = jump_region;
+    g.point.region = function_state.jump_region;
     g.node = n;
     function_state.indirect_gotos.append(g);
     built = statement_node(SemanticNode::Kind::IndirectGotoStatement,

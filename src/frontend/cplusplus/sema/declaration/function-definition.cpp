@@ -304,8 +304,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     function_state.loops = 0;
     function_state.breakable = 0;
     function_state.labels.clear();
-    jump_region = 0;
-    jump_handler = 0;
+    function_state.jump_region = 0;
+    function_state.jump_handler = 0;
     function_state.gotos.clear();
     function_state.indirect_gotos.clear();
     function_state.label_addresses.clear();
@@ -438,9 +438,10 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         /* [except.pre]/2: "A goto, break, return, or continue statement can be used to transfer control
            out of a try block or handler" only: the compound-statement a region of its own, as a
            try-block's */
-        jump_region_parents.append(jump_region);
+        jump_region_parents.append(function_state.jump_region);
         ScopedValue<uint32_t> region(
-            jump_region, static_cast<uint32_t>(jump_region_parents.size()));
+            function_state.jump_region,
+            static_cast<uint32_t>(jump_region_parents.size()));
         result = worse(result, block_items(compound, block));
     }
     /* [except.handle]/11: "The scope and lifetime of the parameters of a function or constructor extend

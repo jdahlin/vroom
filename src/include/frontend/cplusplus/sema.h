@@ -7411,10 +7411,6 @@ class SemanticAnalysis
     /* [except.handle]/2: each region's enclosing one, kept for the whole
        analysis (function_context is copied at every instantiation) */
     OwnedArray<uint32_t> jump_region_parents;
-    /* the innermost try-block or handler of the analysis now (0 none) */
-    uint32_t jump_region = 0;
-    /* the innermost handler's region (0 none) */
-    uint32_t jump_handler = 0;
     struct LabelRecord {
         uint32_t name = 0;
         JumpPoint point;
@@ -7441,6 +7437,10 @@ class SemanticAnalysis
     };
     /* the function definition whose body is analysed */
     struct FunctionContext {
+        /* the innermost try-block or handler of the analysis now (0 none) */
+        uint32_t jump_region = 0;
+        /* the innermost handler's region (0 none) */
+        uint32_t jump_handler = 0;
         bool active = false;
         QualifiedType returns;
         /* [dcl.spec.auto]/3: the declared return type has a placeholder
