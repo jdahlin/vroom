@@ -1252,6 +1252,12 @@ bool Emitter::discard(uint32_t index)
 {
     const SemanticNode &n = node(index);
     if (n.category != ValueCategory::Prvalue) {
+        /* an object of class or array type: its address is evaluated */
+        Scalar kept = Scalar::I64;
+        if (!scalar_of(n.type, kept)) {
+            Address x;
+            return address_of(index, x);
+        }
         Place p;
         if (!place(index, p))
             return false;
@@ -1624,6 +1630,22 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     }
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
+    case SemanticNode::Kind::StringLiteral:
+    case SemanticNode::Kind::PredefinedName: {
+        /* [dcl.init.string]/3: the literal's units, the rest zero */
+        Address from;
+        if (!address_of(init, from))
+            return false;
+        uint64_t size = a.size_of_type(t);
+        uint64_t length = a.size_of_type(n.type);
+        if (length > size)
+            length = size;
+        b->copy(x.at, x.align, from.at, from.align, length);
+        if (length < size)
+            b->fill(b->offset(x.at, static_cast<int64_t>(length)), 1, 0,
+                    size - length);
+        return true;
+    }
     default:
         return refuse("an object initialized from what is not built yet");
     }
@@ -2094,7 +2116,15 @@ Value Emitter::conversion(const SemanticNode &n)
         /* [basic.def.odr]/4: a variable usable in constant expressions
            whose value is read is not odr-used: its value (a static data
            member initialized in its class has no definition to load) */
-        const SemanticNode &object = node(n.a);
+        /* ([expr.ref]/1: a static member named through an object is a
+           comma, its left operand evaluated) */
+        uint32_t read = n.a;
+        while (node(read).kind == SemanticNode::Kind::Comma) {
+            if (!discard(node(read).a))
+                return {};
+            read = node(read).b;
+        }
+        const SemanticNode &object = node(read);
         /* [expr.const]: a read that is a constant expression (a member of
            a constexpr object) is its value, which clang folds */
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr)
@@ -2102,14 +2132,14 @@ Value Emitter::conversion(const SemanticNode &n)
         /* (a read of a const object of static storage the C walker
            folds from its constant initializer, a member of one too: not
            yet, its definition is not emitted for it) */
-        uint32_t base = n.a;
+        uint32_t base = read;
         while (node(base).kind == SemanticNode::Kind::Member)
             base = node(base).a;
         if (node(base).kind == SemanticNode::Kind::Entity) {
             const Entity &x = a.entity_table[node(base).entity_a()];
             if (x.kind == Entity::Kind::Variable && !x.automatic &&
                 x.type.cv().has(cv_const) && !x.type.cv().has(cv_volatile) &&
-                (base != n.a || x.usable != Constness::Constant))
+                (base != read || x.usable != Constness::Constant))
                 return refused("a read of a constant object of static "
                                "storage duration");
         }
@@ -2129,7 +2159,7 @@ Value Emitter::conversion(const SemanticNode &n)
             }
         }
         Place p;
-        if (!place(n.a, p))
+        if (!place(read, p))
             return {};
         return b->load(p);
     }
@@ -2413,6 +2443,25 @@ Value Emitter::virtual_call(const SemanticNode &n, const Address *into)
 
 Value Emitter::call(const SemanticNode &n, const Address *into)
 {
+    /* [class.copy.assign]/9: a trivial assignment operator copies the
+       object's bytes, no function is called; written as an operator, the
+       right operand first ([expr.ass]/1) */
+    if (n.b && !n.c && n.count == 1 &&
+        node(n.a).kind == SemanticNode::Kind::Entity &&
+        a.entity_table[node(n.a).entity_a()].trivial_assignment) {
+        uint32_t item = a.semantics.items(n.first)[0];
+        Value from;
+        if (n.d)
+            from = reference(item);
+        Value to = value(n.b);
+        if (to && !n.d)
+            from = reference(item);
+        if (!to || !from)
+            return {};
+        uint32_t align = align_of(n.type);
+        b->copy(to, align, from, align, copy_size(n.type));
+        return to;
+    }
     /* [over.match.oper]/2: an overloaded assignment written as an operator,
        virtual or not, evaluates its right operand first: not built yet */
     if (n.d)
@@ -2421,6 +2470,14 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         return virtual_call(n, into);
     /* the function named, or its address ([conv.func]) */
     uint32_t named = n.a;
+    /* [expr.ref]/1: a static member named through an object, which is
+       evaluated before the arguments ([expr.call]/8) */
+    if (node(named).kind == SemanticNode::Kind::Comma) {
+        if (!discard(node(named).a))
+            return {};
+        named = node(named).b;
+    }
+    uint32_t function = named;
     if (node(named).kind == SemanticNode::Kind::Conversion &&
         static_cast<ConversionKind>(node(named).op) ==
             ConversionKind::FunctionToPointer)
@@ -2431,13 +2488,13 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             return refused("a member call through a pointer");
         /* [expr.call]/1: a prvalue of function pointer type, evaluated
            before the arguments ([expr.call]/8) */
-        QualifiedType pointer = node(n.a).type;
+        QualifiedType pointer = node(function).type;
         if (record(pointer).kind != Type::Kind::Pointer)
             return refused("a call of what is not a function pointer");
         QualifiedType function_type = record(pointer).operand;
         if (record(function_type).kind != Type::Kind::Function)
             return refused("a call of what is not a function pointer");
-        Value callee = value(n.a);
+        Value callee = value(function);
         if (!callee)
             return {};
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
