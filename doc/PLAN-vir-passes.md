@@ -1204,6 +1204,18 @@ the base's own paths):
 4. `operand_iterator_init` is inline for the opcodes whose operands are only
    fields (no list of extra words); the others go out of line as before:
    6924M -> 6707M (-3.1 %; +59 % over before the move).
+5. canon renumbers an instruction in its new slot instead of through two
+   copies on the stack: 6707M -> 6680M (-0.4 %; +58 % over before the
+   move).  Building the predecessor lists at the end of canon, so that the
+   next pass's `cfg_build` is free, was tried and lost (+0.1 %).
+
+Where it stands (6680M against 4228M): `@build` 5672M -> 4654M.  What is
+left is mostly structural: every pass that edits pays a whole canon
+(dominators, two sweeps over every operand); canon is still 19 % of the
+compile, half of it the sweep that finds constants in order of first use.
+Next: fewer canons (passes whose edits keep the order, and rounds that canon
+once at the end), and the passes' own costs (if-conversion 59M -> 295M,
+condition-merge 60M -> 245M, promote 178M -> 433M, simplify 287M -> 785M).
 
 ## Validation of each step
 
