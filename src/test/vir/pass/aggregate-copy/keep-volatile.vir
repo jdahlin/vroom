@@ -34,8 +34,8 @@ b0:
   store.8 $0, v0 volatile
   store.8 $0+8, 7:i64
   v1:i64 = load.8u $0
-  v2:i64 = load.8u $0+8
   store.8 $1, v1
+  v2:i64 = load.8u $0+8
   store.8 $1+8, v2
   v3:i64 = load.8u $1
   ret v3
