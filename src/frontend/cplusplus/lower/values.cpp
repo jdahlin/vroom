@@ -138,6 +138,9 @@ bool CLowering::folded_read(const SemanticNode &x) const
            !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
            analysis.entity_table[x.entity_a()].kind == Entity::Kind::Variable &&
            analysis.entity_table[x.entity_a()].usable == Constness::Constant &&
+           /* (a reference's entity keeps no value of the object it is bound
+              to, which may change: read through it) */
+           !is_reference(analysis.entity_table[x.entity_a()].type) &&
            /* (a class object or a vector has no scalar value to fold: its
               definition is read) */
            record(x.type).kind != Type::Kind::ClassType &&
