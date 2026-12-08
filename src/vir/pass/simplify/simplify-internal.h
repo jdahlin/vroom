@@ -84,6 +84,8 @@ struct State {
 
     uint32_t memory_generation, block_generations,
         *end_generations; /* the memory state loads are keyed by; per block at its end */
+    uint32_t slot_generation,
+        *end_slot_generations; /* ... of slots whose address does not escape (vir/alias.h) */
     uint32_t
         block; /* the generation of pure instructions: one kept live into other blocks
                        costs a register more often than it saves an instruction */

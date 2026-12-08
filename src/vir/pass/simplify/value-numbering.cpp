@@ -132,6 +132,19 @@ bool load_retyped_rewrite(State *S, uint32_t q, uint32_t v)
     return true;
 }
 
+/* the memory state an access at address a is keyed by: a slot whose address does not escape
+   has its own (vir/alias.h: only its own accesses write it), everything else the shared one */
+uint32_t memory_generation_of(const State *S, uint32_t a)
+{
+    uint32_t slot;
+    int64_t offset;
+
+    if (vir::alias::slot_address(S->f, S->resolve(a), &slot, &offset) &&
+        !S->escaped[slot])
+        return S->slot_generation;
+    return S->memory_generation;
+}
+
 /* store q's entries: its value for a load of the same address and type, and for any load of
    its width */
 void store_remember(State *S, uint32_t q)
@@ -149,7 +162,7 @@ void store_remember(State *S, uint32_t q)
                           .a = in.a,
                           .b = 0,
                           .c = 0,
-                          .generation = S->memory_generation,
+                          .generation = memory_generation_of(S, in.a),
                           .value = 0,
                           .far_load = false};
         ValueEntry *t = value_table_lookup(S, &key);
@@ -167,7 +180,7 @@ void store_remember(State *S, uint32_t q)
                           .a = in.a,
                           .b = 0,
                           .c = 0,
-                          .generation = S->memory_generation,
+                          .generation = memory_generation_of(S, in.a),
                           .value = 0,
                           .far_load = false};
         ValueEntry *t = value_table_lookup(S, &key);
@@ -258,14 +271,6 @@ bool ext_widen_known(State *S, uint32_t q)
 }
 
 /* the instructions that end the memory state: anything that may write */
-bool insn_ends_memory_state(vir::Op op)
-{
-    return (vir::opcode_info(op).effects &
-            (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)) ||
-           op == vir::Op::Barrier || op == vir::Op::VaArg ||
-           op == vir::Op::VaStart;
-}
-
 enum class Step : uint8_t { Next, Again };
 
 /* whether t's value still is what t was entered as: a rule may rewrite an instruction in place
@@ -325,8 +330,17 @@ Step insn_number(State *S, uint32_t q)
     vir::Op op = f->insns[q].op;
     uint32_t eff = vir::opcode_info(op).effects;
 
-    if (insn_ends_memory_state(op))
-        S->memory_generation = ++S->block_generations;
+    if (vir::alias::may_write(op)) {
+        vir::alias::SlotRange written;
+
+        /* a write of a slot that does not escape ends only the slots' state; anything else
+           only the shared one */
+        if (vir::alias::slot_access(f, &f->insns[q], &written) &&
+            !S->escaped[written.slot])
+            S->slot_generation = ++S->block_generations;
+        else
+            S->memory_generation = ++S->block_generations;
+    }
     /* a pinned slot is memory as the source wrote it (SPEC 6.4a): its stores are not
        remembered, its loads not forwarded */
     if ((op == vir::Op::Store || op == vir::Op::Load) &&
@@ -349,7 +363,7 @@ Step insn_number(State *S, uint32_t q)
                .a = in.a,
                .b = 0,
                .c = 0,
-               .generation = S->memory_generation,
+               .generation = memory_generation_of(S, in.a),
                .value = 0,
                .far_load = false};
         if ((in.type == vir::Type::I32 || in.type == vir::Type::I64) &&
@@ -362,7 +376,7 @@ Step insn_number(State *S, uint32_t q)
                              .a = in.a,
                              .b = 0,
                              .c = 0,
-                             .generation = S->memory_generation,
+                             .generation = memory_generation_of(S, in.a),
                              .value = 0,
                              .far_load = false};
             uint32_t v = value_table_lookup(S, &sk)->value;

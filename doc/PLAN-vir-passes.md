@@ -824,6 +824,25 @@ Status (2026-12-08): far loads on the alias rules, the fifth piece.
 - Compile time (`vir-passes.py -n 200`): `simplify` 2,485 M -> 2,555 M
   instructions (the escape scan, only for functions with slots).
 
+Status (2026-12-08): value numbering's memory state split, the sixth piece.
+- Value numbering (`simplify/value-numbering.cpp`) keys a load or store of
+  a slot whose address does not escape by a slot generation of its own; a
+  write of such a slot bumps only that one, any other write (a store
+  through a pointer, a call, ...) only the shared one.  Both are inherited
+  from a single earlier predecessor as before.  A store to a local no
+  longer ends what loads through pointers have numbered.
+- Differences (`vcc-same.py` against #1085's head): 195 of 35,550 outputs.
+  Instructions in the changed files: arm64 -O2 33,581 -> 33,397 (13
+  smaller, 0 larger), x86-64 -O2 58,471 -> 58,323 (11 smaller, 2 larger:
+  pr111331-3 +1, overflow128 +8, a value kept in a register instead of
+  reloaded).
+- Tests: `simplify/change-vn-slot-store.vir` (fails on #1085),
+  `keep-vn-slot-across-call.vir` (fails with the escape test forced off).
+  Suites with `-fvir-verify -fvir-check` arm64 at `-O0` to `-O3`, x86-64
+  at `-O2` and `-O3`; `--equiv simplify` at `-O2` on both targets: 0
+  differ; vir-run-check 0; Stockfish avx2 -O2 nodes as clang++'s.
+- Compile time (`vir-passes.py -n 200`): `simplify` 2,555 M -> 2,574 M.
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
