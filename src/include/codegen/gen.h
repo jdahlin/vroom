@@ -196,6 +196,66 @@ enum class Binary : uint8_t {
     Shr,
 };
 
+/* the run-time helpers (compiler-rt's and libgcc's names) of the types VIR
+   has no operations on (SPEC-vir.md 7.6, and __int128) */
+enum class Runtime : uint8_t {
+    Udivti3,
+    Divti3,
+    Umodti3,
+    Modti3,
+    Floattisf,
+    Floattidf,
+    Floatuntisf,
+    Floatuntidf,
+    Fixsfti,
+    Fixdfti,
+    Fixunssfti,
+    Fixunsdfti,
+    Addtf3,
+    Subtf3,
+    Multf3,
+    Divtf3,
+    Eqtf2,
+    Netf2,
+    Lttf2,
+    Letf2,
+    Gttf2,
+    Getf2,
+    Extenddftf2,
+    Extendsftf2,
+    Trunctfdf2,
+    Trunctfsf2,
+    Floatsitf,
+    Floatditf,
+    Floatunsitf,
+    Floatunditf,
+    Floattitf,
+    Floatuntitf,
+    Fixtfsi,
+    Fixtfdi,
+    Fixunstfsi,
+    Fixunstfdi,
+    Fixtfti,
+    Fixunstfti,
+    Extendxftf2,
+    Trunctfxf2,
+    Truncsfbf2,
+    Truncdfbf2,
+    Truncxfbf2,
+    Trunctfbf2,
+    Extendhfsf2,
+    Truncsfhf2,
+    Truncdfhf2,
+    Truncxfhf2,
+    Trunctfhf2,
+    Floattixf,
+    Floatuntixf,
+    Fixxfti,
+    Fixunsxfti,
+};
+/* h as the reference of a symaddr, which the back end resolves */
+uint32_t runtime_reference(Runtime h);
+
 class FunctionBuilder
 {
   public:
@@ -309,6 +369,12 @@ class FunctionBuilder
     /* the same bits as type to (i32 with f32, i64 with f64) */
     Value bitcast(Value a, vir::Type to);
     void fence();
+    /* an x87 instruction on the 16-byte objects at a (SPEC-vir.md 7.6.3):
+       its result of type t, or none */
+    Value x87(vir::Type t, Value a, Value b, uint32_t code);
+    /* arm64: a half (an i32's low 16 bits) as an f32 or f64, and back */
+    Value half_extend(Value a, vir::Type to);
+    Value half_round(Value a);
 
     /* aggregates: piece p of parameter group g; the sret pointer
        (SPEC-vir.md 9.3) */
@@ -344,6 +410,7 @@ class FunctionBuilder
     Array<uint32_t> argument_words; /* scratch for call and br extras */
     Label unwind;
     bool terminated = false;
+    bool x86_64 = false;
 };
 
 /* the functions a front end built while its analysis was alive, kept until

@@ -202,6 +202,7 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
                                  uint32_t symbol, Signature &signature)
     : f(function)
 {
+    x86_64 = target == vir::Target::X8664linux;
     vir::function_begin(f, target, symbol, 0);
     uint32_t n = 0;
     const uint32_t *w = signature.words(&n);
@@ -271,6 +272,22 @@ Value FunctionBuilder::bitcast(Value a, vir::Type to)
     if (a.type == to)
         return a;
     return {insn(vir::Op::Bitcast, to, 0, a.id, 0, 0), to};
+}
+
+Value FunctionBuilder::x87(vir::Type t, Value a, Value b, uint32_t code)
+{
+    return {insn(vir::Op::X87, t, 0, a.id, b.id, code), t};
+}
+
+Value FunctionBuilder::half_extend(Value a, vir::Type to)
+{
+    return {insn(vir::Op::Hext, to, 0, a.id, 0, 0), to};
+}
+
+Value FunctionBuilder::half_round(Value a)
+{
+    return {insn(vir::Op::Htrunc, vir::Type::I32, 0, a.id, 0, 0),
+            vir::Type::I32};
 }
 
 void FunctionBuilder::fence()
@@ -616,7 +633,9 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
     if (float_from) {
         vir::Type wide = vir::Type::I64;
         vir::Op o = vir::Op::F2u;
-        if (scalar_is_signed(to))
+        /* (x86-64 has no f2u to 64 bits: a narrower unsigned result is the
+           signed one's low bits) */
+        if (scalar_is_signed(to) || (x86_64 && scalar_size(to) < 8))
             o = vir::Op::F2s;
         Value w = {insn(o, wide, 0, a.id, 0, 0), wide};
         return convert(w, Scalar::I64, to);
