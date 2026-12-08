@@ -2322,7 +2322,9 @@ Value Emitter::conversion(const SemanticNode &n)
             const Entity &x = a.entity_table[node(base).entity_a()];
             if (x.kind == Entity::Kind::Variable && !x.automatic &&
                 x.type.cv().has(cv_const) && !x.type.cv().has(cv_volatile) &&
-                (base != read || x.usable != Constness::Constant))
+                (base != read || x.usable != Constness::Constant) &&
+                /* (one initialized at run time is only loaded) */
+                x.definition && r.static_initialized(r.context, x.definition))
                 return refused("a read of a constant object of static "
                                "storage duration");
         }
