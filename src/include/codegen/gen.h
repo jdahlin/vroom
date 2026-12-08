@@ -486,6 +486,13 @@ class PrebuiltFunctions
     {
         return unit.target;
     }
+    /* s's function as added, unchanging while code is generated; null: none */
+    const vir::Function *find(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return nullptr;
+        return &unit.functions[by_symbol[s] - 1];
+    }
 
   private:
     vir::Unit unit;
