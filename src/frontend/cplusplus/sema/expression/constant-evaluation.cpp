@@ -7749,6 +7749,14 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         }
         if (x.d)
             return CONST_UNKNOWN;
+        /* [expr.delete]/2, [expr.const]/5.18: a non-zero offset (such as
+           one past the end of `new T`) does not point to the allocated
+           object */
+        if (p.offset) {
+            if (!state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            return CONST_NOT_CONSTANT;
+        }
         uint32_t place = 0;
         c = pointed_place(state, p, place);
         if (c != Constness::Constant)
