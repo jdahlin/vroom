@@ -135,7 +135,9 @@ SEMANTIC_KIND(ArrayIndex, "array_index")
    computation: the type of the allocated node, the operand's without
    the pointee's cv-qualifiers ([expr.delete]/11).  value: 1 when the
    deleting destructor is called through the virtual table instead of
-   b and c; d: for an array with a cookie, its size: b is each
+   b and c; 2 (::delete) when the complete object destructor is
+   called through the virtual table, then c is given the most derived
+   object's address (the offset to top added); d: for an array with a cookie, its size: b is each
    element's destruction (last first), c is given the cookie's address
    as allocated and array_count is the cookie's count */
 SEMANTIC_KIND(DeleteObject, "delete_object")

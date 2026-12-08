@@ -119,9 +119,13 @@ void Signature::group(Array<uint32_t> &out, Scalar s, uint32_t flags)
 void Signature::group(Array<uint32_t> &out, const Passing &p, bool result)
 {
     switch (p.kind) {
-    case Passing::Kind::Registers:
+    case Passing::Kind::Registers: {
+        uint32_t flags = 0;
+        if (p.x87)
+            flags = vir::GROUP_X87;
         out.push(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
-                                 p.classes[1], p.classes[2], p.classes[3], 0));
+                                 p.classes[1], p.classes[2], p.classes[3],
+                                 flags));
         /* (no pieces: an empty group, which has no size) */
         if (!p.pieces) {
             out.push(VIR_GROUP_WORD1(0, 0));
@@ -131,6 +135,7 @@ void Signature::group(Array<uint32_t> &out, const Passing &p, bool result)
         out.push(VIR_GROUP_WORD1((p.size + 7) & ~static_cast<uint64_t>(7),
                                  log2_of(p.align)));
         return;
+    }
     case Passing::Kind::Memory:
     case Passing::Kind::Result: {
         uint32_t kind = vir::VirGroupMem;
@@ -197,6 +202,7 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
                                  uint32_t symbol, Signature &signature)
     : f(function)
 {
+    x86_64 = target == vir::Target::X8664linux;
     vir::function_begin(f, target, symbol, 0);
     uint32_t n = 0;
     const uint32_t *w = signature.words(&n);
@@ -214,9 +220,9 @@ void FunctionBuilder::start_list(Value list)
     insn(vir::Op::VaStart, vir::Type::Void, 0, list.id, 0, 0);
 }
 
-Value FunctionBuilder::bits(vir::Op op, Value a)
+Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
 {
-    return {insn(op, a.type, 0, a.id, 0, 0), a.type};
+    return {insn(op, a.type, flags, a.id, 0, 0), a.type};
 }
 
 Value FunctionBuilder::atomic_load(const Place &p)
@@ -245,9 +251,60 @@ Value FunctionBuilder::atomic_add(const Place &p, Value v)
         v.type};
 }
 
+Value FunctionBuilder::atomic_compare_exchange(const Place &p, Value expected,
+                                               Value desired)
+{
+    return {insn(vir::Op::Acas, expected.type, memory_flags(p), p.address.id,
+                 expected.id, desired.id),
+            expected.type};
+}
+
+Value FunctionBuilder::multiply_high(Value a, Value b, bool is_signed)
+{
+    vir::Op op = vir::Op::Umulhi;
+    if (is_signed)
+        op = vir::Op::Smulhi;
+    return {insn(op, vir::Type::I64, 0, a.id, b.id, 0), vir::Type::I64};
+}
+
+Value FunctionBuilder::bitcast(Value a, vir::Type to)
+{
+    if (a.type == to)
+        return a;
+    return {insn(vir::Op::Bitcast, to, 0, a.id, 0, 0), to};
+}
+
+Value FunctionBuilder::x87(vir::Type t, Value a, Value b, uint32_t code)
+{
+    return {insn(vir::Op::X87, t, 0, a.id, b.id, code), t};
+}
+
+Value FunctionBuilder::half_extend(Value a, vir::Type to)
+{
+    return {insn(vir::Op::Hext, to, 0, a.id, 0, 0), to};
+}
+
+Value FunctionBuilder::half_round(Value a)
+{
+    return {insn(vir::Op::Htrunc, vir::Type::I32, 0, a.id, 0, 0),
+            vir::Type::I32};
+}
+
 void FunctionBuilder::fence()
 {
     insn(vir::Op::Afence, vir::Type::Void, 0, 0, 0, 0);
+}
+
+Value FunctionBuilder::frame_address(uint32_t level)
+{
+    return {insn(vir::Op::Frameaddr, vir::Type::Ptr, 0, level, 0, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::return_address(uint32_t level)
+{
+    return {insn(vir::Op::Retaddr, vir::Type::Ptr, 0, level, 0, 0),
+            vir::Type::Ptr};
 }
 
 void FunctionBuilder::open_block()
@@ -302,6 +359,36 @@ Value FunctionBuilder::slot(uint64_t size, uint32_t align)
     uint32_t s = vir::slot_add(f, size, align, 0, INT64_MIN);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
             vir::Type::Ptr};
+}
+
+Value FunctionBuilder::stack_allocate(Value bytes)
+{
+    return {insn(vir::Op::Alloca, vir::Type::Ptr, 0, bytes.id, 0, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::inline_assembly(uint32_t statement,
+                                       const uint32_t *words, uint32_t count,
+                                       vir::Type t)
+{
+    uint32_t list = vir::extra_add(f, words, count);
+    return {insn(vir::Op::Asm, t, 0, statement, list, 0), t};
+}
+
+Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)
+{
+    return {insn(vir::Op::Proj, t, 0, statement.id, k, 0), t};
+}
+
+Value FunctionBuilder::stack_save()
+{
+    return {insn(vir::Op::Stacksave, vir::Type::Ptr, 0, 0, 0, 0),
+            vir::Type::Ptr};
+}
+
+void FunctionBuilder::stack_restore(Value saved)
+{
+    insn(vir::Op::Stackrestore, vir::Type::Void, 0, saved.id, 0, 0);
 }
 
 Value FunctionBuilder::integer(vir::Type t, int64_t value)
@@ -360,16 +447,41 @@ Scalar unit_scalar(uint32_t bytes)
 
 } // namespace
 
+/* the largest piece of 1, 2 or 4 bytes (8: the whole) of a bit-field's unit
+   from byte done on */
+Place FunctionBuilder::unit_piece(const Place &p, uint32_t done)
+{
+    uint32_t bytes = 8;
+    while (bytes > p.unit - done)
+        bytes /= 2;
+    Place piece = p;
+    if (done)
+        piece.address = offset(p.address, static_cast<int64_t>(done));
+    piece.scalar = unit_scalar(bytes);
+    piece.width = 0;
+    return piece;
+}
+
 Value FunctionBuilder::load(const Place &p)
 {
     if (p.width) {
         /* the bits shifted to the top, then down, extended as the
            field's type says */
-        Scalar unit = unit_scalar(p.unit);
-        Place whole = p;
-        whole.scalar = unit;
-        whole.width = 0;
-        Value bits = convert(load(whole), unit, Scalar::U64);
+        Value bits;
+        /* (3, 5, 6 or 7 bytes: pieces of 4, 2 and 1) */
+        for (uint32_t done = 0; done < p.unit;) {
+            Place piece = unit_piece(p, done);
+            Value part = convert(load(piece), piece.scalar, Scalar::U64);
+            if (done)
+                bits = binary(Binary::Or, bits,
+                              binary(Binary::Shl, part,
+                                     integer(vir::Type::I64, 8 * done), false,
+                                     false),
+                              false, false);
+            else
+                bits = part;
+            done += scalar_size(piece.scalar);
+        }
         bool is_signed = scalar_is_signed(p.scalar);
         Value top = binary(Binary::Shl, bits,
                            integer(vir::Type::I64, 64 - p.shift - p.width),
@@ -400,26 +512,55 @@ Value FunctionBuilder::load(const Place &p)
     return {insn(vir::Op::Load, t, flags, p.address.id, 0, 0), t};
 }
 
+/* a vector access's width field is its lane's size (SPEC-vir.md 7.5.1) */
+static uint16_t vector_flags(vir::Type t, uint32_t align)
+{
+    uint32_t lane = 4;
+    if (t == vir::Type::I64x2 || t == vir::Type::F64x2)
+        lane = 8;
+    else if (t == vir::Type::I16x8)
+        lane = 2;
+    return static_cast<uint16_t>(log2_of(lane) | log2_of(align) << 4);
+}
+
+Value FunctionBuilder::load_vector(Value address, vir::Type t, uint32_t align)
+{
+    return {insn(vir::Op::Load, t, vector_flags(t, align), address.id, 0, 0),
+            t};
+}
+
+void FunctionBuilder::store_vector(Value address, Value v, uint32_t align)
+{
+    insn(vir::Op::Store, vir::Type::Void, vector_flags(v.type, align),
+         address.id, v.id, 0);
+}
+
 void FunctionBuilder::store(const Place &p, Value v)
 {
     if (p.width) {
-        Scalar unit = unit_scalar(p.unit);
-        Place whole = p;
-        whole.scalar = unit;
-        whole.width = 0;
         uint64_t ones = ~uint64_t{0} >> (64 - p.width);
         uint64_t mask = ones << p.shift;
-        Value old = convert(load(whole), unit, Scalar::U64);
-        Value kept = binary(
-            Binary::And, old,
-            integer(vir::Type::I64, static_cast<int64_t>(~mask)), false, false);
         Value moved = binary(Binary::Shl, convert(v, p.scalar, Scalar::U64),
                              integer(vir::Type::I64, p.shift), false, false);
         Value added = binary(
             Binary::And, moved,
             integer(vir::Type::I64, static_cast<int64_t>(mask)), false, false);
-        store(whole, convert(binary(Binary::Or, kept, added, false, false),
-                             Scalar::U64, unit));
+        for (uint32_t done = 0; done < p.unit;) {
+            Place piece = unit_piece(p, done);
+            uint32_t at = 8 * done;
+            done += scalar_size(piece.scalar);
+            Value old = convert(load(piece), piece.scalar, Scalar::U64);
+            Value kept = binary(
+                Binary::And, old,
+                integer(vir::Type::I64, static_cast<int64_t>(~mask >> at)),
+                false, false);
+            Value part = added;
+            if (at)
+                part = binary(Binary::Shr, added, integer(vir::Type::I64, at),
+                              false, false);
+            store(piece, convert(binary(Binary::Or, kept, part, false, false),
+                                 Scalar::U64, piece.scalar));
+        }
         return;
     }
     insn(vir::Op::Store, vir::Type::Void, memory_flags(p), p.address.id, v.id,
@@ -431,7 +572,8 @@ Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,
 {
     vir::Op o = vir::Op::Add;
     uint32_t flags = 0;
-    bool is_float = a.type == vir::Type::F32 || a.type == vir::Type::F64;
+    bool is_float = a.type == vir::Type::F32 || a.type == vir::Type::F64 ||
+                    a.type == vir::Type::F32x4 || a.type == vir::Type::F64x2;
     switch (op) {
     case Binary::Add:
         o = vir::Op::Add;
@@ -564,7 +706,9 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
     if (float_from) {
         vir::Type wide = vir::Type::I64;
         vir::Op o = vir::Op::F2u;
-        if (scalar_is_signed(to))
+        /* (x86-64 has no f2u to 64 bits: a narrower unsigned result is the
+           signed one's low bits) */
+        if (scalar_is_signed(to) || (x86_64 && scalar_size(to) < 8))
             o = vir::Op::F2s;
         Value w = {insn(o, wide, 0, a.id, 0, 0), wide};
         return convert(w, Scalar::I64, to);
@@ -668,7 +812,11 @@ uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
     if (!unwind.id) {
         uint32_t list =
             vir::extra_add(f, argument_words.data(), argument_words.size());
-        return insn(vir::Op::Call, t, 0, callee.id, sig, list);
+        uint32_t flags = 0;
+        if (musttail)
+            flags = vir::VirInsnFlagCallMusttail;
+        musttail = false;
+        return insn(vir::Op::Call, t, flags, callee.id, sig, list);
     }
     Label normal = label();
     argument_words.push(normal.id);
@@ -679,6 +827,38 @@ uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
     terminate(made);
     place(normal);
     return made;
+}
+
+Value FunctionBuilder::thread_address(uint32_t symbol, int model)
+{
+    if (f->target != vir::Target::X8664linux) {
+        auto m = static_cast<uint32_t>(model);
+        if (f->target == vir::Target::A64Darwin)
+            m = 3;
+        return {insn(vir::Op::Tlsaddr, vir::Type::Ptr, 0, symbol, m, 0),
+                vir::Type::Ptr};
+    }
+    /* x86-64: the walker's references to a symbol's TLS forms
+       (CodegenReferenceTls*, codegen-internal.h), the kind in the top bits,
+       as virbuild_tlsaddr makes them */
+    auto reference = [](uint32_t kind, uint32_t s) {
+        return (kind << 28) | (s & 0x0fffffffU);
+    };
+    if (model == 2) {
+        Signature get;
+        get.result(Scalar::Ptr);
+        Label outer = unwind;
+        unwind = {};
+        Value v = call(symbol_address(reference(8, symbol)), get, nullptr, 0,
+                       Scalar::Ptr, true);
+        unwind = outer;
+        return v;
+    }
+    if (model == 1)
+        return offset(symbol_address(reference(6, 0)),
+                      convert(symbol_address(reference(7, symbol)), Scalar::Ptr,
+                              Scalar::I64));
+    return symbol_address(reference(5, symbol));
 }
 
 void FunctionBuilder::personality(uint32_t symbol)
@@ -730,6 +910,8 @@ static vir::Type class_type(uint8_t piece_class)
         return vir::Type::F32;
     if (piece_class == vir::VirClassF64)
         return vir::Type::F64;
+    if (piece_class == vir::VirClassV128)
+        return vir::Type::I64x2;
     return vir::Type::I64;
 }
 
@@ -770,6 +952,17 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
         uint32_t a = align;
         while (a > 1 && p.offsets[i] % a)
             a /= 2;
+        if (p.classes[i] == vir::VirClassV128) {
+            Value from = at;
+            uint32_t from_align = a;
+            if (from_align < 8) {
+                from = slot(16, 16);
+                from_align = 16;
+                copy(from, from_align, at, a, 16);
+            }
+            pieces[i] = load_vector(from, vir::Type::I64x2, from_align);
+            continue;
+        }
         if (p.classes[i] == vir::VirClassF32) {
             pieces[i] =
                 load({.address = at, .scalar = Scalar::F32, .align = a});
@@ -821,6 +1014,16 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
         uint32_t a = align;
         while (a > 1 && p.offsets[i] % a)
             a /= 2;
+        if (p.classes[i] == vir::VirClassV128) {
+            if (a >= 8) {
+                store_vector(at, pieces[i], a);
+                continue;
+            }
+            Value held = slot(16, 16);
+            store_vector(held, pieces[i], 16);
+            copy(at, a, held, 16, 16);
+            continue;
+        }
         if (p.classes[i] == vir::VirClassF32) {
             store({.address = at, .scalar = Scalar::F32, .align = a},
                   pieces[i]);
@@ -901,23 +1104,67 @@ void FunctionBuilder::call(Value callee, Signature &signature,
 namespace
 {
 /* AAPCS64 B.5: a homogeneous floating-point aggregate of 1 to 4 members of
-   one floating type: its class, else 0 */
+   one floating type: its class, else 0.  The fields are sorted by offset; a
+   union's members repeat offsets */
 uint8_t homogeneous_class(const Field *fields, uint32_t count, uint64_t size)
 {
-    if (!count || count > 4)
+    if (!count)
         return 0;
     Scalar s = fields[0].scalar;
     if (s != Scalar::F32 && s != Scalar::F64)
         return 0;
     uint64_t bytes = scalar_size(s);
-    for (uint32_t i = 0; i < count; i++)
-        if (fields[i].scalar != s || fields[i].offset != i * bytes)
+    uint64_t members = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        if (fields[i].scalar != s || fields[i].offset % bytes)
             return 0;
-    if (size != count * bytes)
+        uint64_t at = fields[i].offset / bytes;
+        if (at > members)
+            return 0;
+        if (at == members)
+            members++;
+    }
+    if (members > 4 || size != members * bytes)
         return 0;
     if (s == Scalar::F32)
         return vir::VirClassF32;
     return vir::VirClassF64;
+}
+/* a class with vector members: AAPCS64's homogeneous short-vector
+   aggregate in as many vector registers (C.2), one of over 16 bytes else by
+   reference; SysV's single vector in one, over 16 bytes in memory */
+bool classify_vectors(vir::Target target, const Field *fields, uint32_t count,
+                      bool result, Passing &out)
+{
+    uint64_t size = out.size;
+    uint32_t bytes = fields[0].vector;
+    bool homogeneous = bytes && count <= 4 && size == uint64_t{count} * bytes;
+    for (uint32_t i = 0; homogeneous && i < count; i++)
+        homogeneous = fields[i].vector == bytes &&
+                      fields[i].offset == uint64_t{i} * bytes;
+    bool a64 =
+        target == vir::Target::A64Linux || target == vir::Target::A64Darwin;
+    if (!a64 && target != vir::Target::X8664linux)
+        return false;
+    if (homogeneous && (a64 || count == 1 || (bytes == 8 && count == 2))) {
+        if (out.align > 16)
+            return false;
+        out.kind = Passing::Kind::Registers;
+        out.pieces = static_cast<uint8_t>(count);
+        for (uint32_t i = 0; i < count; i++) {
+            out.classes[i] = vir::VirClassF64;
+            if (bytes == 16)
+                out.classes[i] = vir::VirClassV128;
+            out.offsets[i] = static_cast<uint8_t>(i * bytes);
+        }
+        return true;
+    }
+    if (size <= 16 || out.align > 16)
+        return false;
+    out.kind = Passing::Kind::Memory;
+    if (result)
+        out.kind = Passing::Kind::Result;
+    return true;
 }
 } // namespace
 
@@ -940,14 +1187,22 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         }
         return true;
     }
+    for (uint32_t i = 0; i < count; i++)
+        if (fields[i].vector) {
+            /* (a union with a vector member: not yet) */
+            for (uint32_t k = 1; k < count; k++)
+                if (fields[k].offset == fields[k - 1].offset)
+                    return false;
+            return classify_vectors(target, fields, count, result, out);
+        }
     if (!count || align > 8)
         return false;
+    bool unaligned = false;
     for (uint32_t i = 0; i < count; i++) {
         uint32_t bytes = scalar_size(fields[i].scalar);
-        if (fields[i].offset % bytes ||
-            (i && fields[i].offset < fields[i - 1].offset +
-                                         scalar_size(fields[i - 1].scalar)) ||
-            fields[i].offset + bytes > size)
+        if (fields[i].offset % bytes)
+            unaligned = true;
+        if (fields[i].offset + bytes > size)
             return false;
     }
     Passing::Kind in_memory = Passing::Kind::Memory;
@@ -960,9 +1215,9 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         uint8_t h = homogeneous_class(fields, count, size);
         if (h) {
             out.kind = Passing::Kind::Registers;
-            out.pieces = static_cast<uint8_t>(count);
             uint64_t bytes = scalar_size(fields[0].scalar);
-            for (uint32_t i = 0; i < count; i++) {
+            out.pieces = static_cast<uint8_t>(size / bytes);
+            for (uint32_t i = 0; i < out.pieces; i++) {
                 out.classes[i] = h;
                 out.offsets[i] = static_cast<uint8_t>(i * bytes);
             }
@@ -982,19 +1237,25 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
     }
     if (target != vir::Target::X8664linux)
         return false;
-    /* SysV 3.2.3: over 16 bytes in memory; else each eightbyte INTEGER if a
-       field in it is, else SSE */
-    if (size > 16) {
+    /* SysV 3.2.3: over 16 bytes or with an unaligned field in memory; else
+       each eightbyte INTEGER if a field in it is, else SSE */
+    if (size > 16 || unaligned) {
         out.kind = in_memory;
         return true;
     }
     out.kind = Passing::Kind::Registers;
     out.pieces = static_cast<uint8_t>((size + 7) / 8);
     for (uint32_t i = 0; i < out.pieces; i++) {
-        bool integer = false;
+        bool integer = false, used = false;
         for (uint32_t k = 0; k < count; k++)
-            if (fields[k].offset / 8 == i && !scalar_is_float(fields[k].scalar))
-                integer = true;
+            if (fields[k].offset / 8 == i) {
+                used = true;
+                if (!scalar_is_float(fields[k].scalar))
+                    integer = true;
+            }
+        /* (an eightbyte of padding alone takes no register: not yet) */
+        if (!used)
+            return false;
         out.offsets[i] = static_cast<uint8_t>(i * 8);
         if (integer)
             out.classes[i] = vir::VirClassInt;

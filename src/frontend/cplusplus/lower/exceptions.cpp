@@ -262,9 +262,8 @@ uint32_t CLowering::abort_guard(uint32_t guard_address,
         uint32_t g = c_local(c, vpp);
         cc::ast_builder_symbol_flags_add(c, g, cc::AstSymbolFlagParameter);
         uint32_t argument = dereference(c_variable(c, g, vpp), vp);
-        uint32_t abort = 0;
-        uint32_t call = runtime_call(abort, "__cxa_guard_abort", void_type, &vp,
-                                     &argument, 1);
+        uint32_t call = runtime_call(guard_abort, "__cxa_guard_abort",
+                                     void_type, &vp, &argument, 1);
         if (!call)
             return 0;
         uint32_t guarded =
@@ -615,9 +614,7 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
             return 0;
         /* (a base with virtual bases is destroyed by its base object
            destructor; a member is a complete object) */
-        uint32_t vtt = 0;
-        if (EntityIndex b = base_subobject_of(x.a))
-            vtt = vtt_argument(b, x.at);
+        uint32_t vtt = subobject_vtt(x.a, x.at);
         if (failure.what)
             return 0;
         uint32_t guard = 0;
@@ -695,9 +692,7 @@ void CLowering::guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out)
         uint32_t lvalue = expression(x.a);
         if (!lvalue)
             return;
-        uint32_t vtt = 0;
-        if (EntityIndex b = base_subobject_of(x.a))
-            vtt = vtt_argument(b, x.at);
+        uint32_t vtt = subobject_vtt(x.a, x.at);
         if (failure.what)
             return;
         if (vtt)
