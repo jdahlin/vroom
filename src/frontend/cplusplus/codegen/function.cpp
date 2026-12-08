@@ -2635,6 +2635,19 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
         b->trap();
         return {};
     }
+    /* a query of the program text, its operands unevaluated: the value the
+       analysis found */
+    Scalar s = Scalar::I64;
+    if ((is("__builtin_constant_p") || is("__builtin_is_constant_evaluated") ||
+         is("__builtin_classify_type") || is("__atomic_always_lock_free")) &&
+        n.evaluation == Constness::Constant && scalar_of(n.type, s))
+        return constant(s, n.value);
+    /* [expr.prim]: a hint, which this builder has no use for (its operands
+       are not evaluated, as clang's of one with side effects) */
+    if (is("__builtin_assume"))
+        return {};
+    if (is("__builtin_assume_aligned") && n.count == 2)
+        return value(items[0]);
     if (is("__builtin_expect") || is("__builtin_launder")) {
         Value v = value(items[0]);
         /* (the expected value is evaluated) */
