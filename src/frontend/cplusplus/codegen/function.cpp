@@ -347,6 +347,7 @@ class Emitter
     /* the unwind label of a call that may throw made now; false: it needs a
        pad not built yet */
     bool unwind_pad(Label &pad);
+    bool stays_inside(size_t i) const;
     bool emit_pads();
     /* where the call a cleanup makes unwinds to, in place of unwind_pad's:
        taken by that call */
@@ -7635,6 +7636,22 @@ bool Emitter::exit_cleanup(size_t i)
     return ok;
 }
 
+/* whether no exception from inside try i leaves the function: a handler
+   catch (...) there or around it, or the function is non-throwing */
+bool Emitter::stays_inside(size_t i) const
+{
+    if (record(a.entity_table[r.function].type).non_throwing)
+        return true;
+    for (size_t j = 0; j <= i; j++) {
+        const SemanticNode &n = *tries[j].handlers;
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        for (uint32_t k = 0; k < n.count; k++)
+            if (node(items[k]).computation == QualifiedType())
+                return true;
+    }
+    return false;
+}
+
 bool Emitter::unwind_pad(Label &pad)
 {
     /* the innermost try block this point is in (a return's cleanups of
@@ -7643,7 +7660,11 @@ bool Emitter::unwind_pad(Label &pad)
         const TryScope &t = tries[i];
         if (cleanups.size() < t.mark)
             continue;
-        if (constructed_members || allocations || has_epilogue || partial)
+        if (allocations || partial)
+            return false;
+        /* a constructor's or destructor's subobjects are not destroyed by
+           a pad yet: no exception from here may leave the body */
+        if ((constructed_members || has_epilogue) && !stays_inside(i))
             return false;
         for (const Inlined &x : inlined)
             if (record(a.entity_table[x.function].type).non_throwing)
