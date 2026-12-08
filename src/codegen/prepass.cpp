@@ -1124,6 +1124,8 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
                 P->E->label_flags[h[2 * i + 1]] |=
                     CodegenLabelReferenced | CodegenLabelBackward;
         }
+        if (codegen_symbol_attributes(c, x->a)->cleanup)
+            P->E->node_flags[c->syms[P->fn].body] |= CodegenNodeHasCleanup;
         if (codegen_symbol_attributes(c, x->a)->cleanup && c->o->eh)
             /* (the landing pads are made at the end of the function that runs them: a cleanup
                variable of an inlined copy is out of scope there) */

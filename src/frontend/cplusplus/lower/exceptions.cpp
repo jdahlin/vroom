@@ -887,6 +887,7 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
     saved_arguments.clear();
     saved_types.clear();
     saved_addresses.clear();
+    saved_guards.clear();
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
         !n.b || !temporaries_in_block ||
         node(n.a).kind != SemanticNode::Kind::Call)
@@ -911,6 +912,7 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
         uint32_t kept = analysis.placement_argument_saved(passed[i]);
         bool address = is_glvalue(node(kept));
         uint32_t v = 0;
+        size_t guarded = handed_guards.size();
         if (address) {
             v = object(kept);
         } else if (passed_indirectly(node(kept).type)) {
@@ -929,6 +931,12 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
         }
         if (!v)
             return false;
+        uint32_t guard = 0;
+        if (handed_guards.size() > guarded) {
+            guard = handed_guards[guarded];
+            handed_guards.resize(guarded);
+        }
+        saved_guards.append(guard);
         cc::AstQualifiedType vt = type_of(v);
         saved_types.append(vt);
         if (address) {
@@ -1088,8 +1096,8 @@ uint32_t CLowering::deallocation_guard(uint32_t deallocation, bool cookie,
     unwind_functions.append(f);
     unwind_with_vtt.append(0);
     unwind_counts.append(0);
-    /* (declared before the full-expression, as a temporary's: a cleanup variable inside a statement
-       expression is no landing pad) */
+    /* (declared before the full-expression, as a temporary's: it covers what follows the
+       statement expression) */
     uint32_t guard = c_local(c, vp);
     cc::ast_builder_symbol_cleanup(c, guard, f);
     temporaries.append(
