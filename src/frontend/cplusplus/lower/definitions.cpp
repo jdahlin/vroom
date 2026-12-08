@@ -822,6 +822,8 @@ bool CLowering::variable_definition(EntityIndex e)
         cc::ast_builder_symbol_body(
             c, s, wide_integer(x.type, analysis.wide_variable_value(e)));
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+        if (exports_thread_wrapper(e))
+            return thread_entry(e, TokenIndex()) != SIZE_MAX;
         return true;
     }
     if (x.definition && !x.c11_thread_local &&
