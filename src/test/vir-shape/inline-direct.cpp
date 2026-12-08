@@ -8,8 +8,8 @@
 // CHECK: _Z5clampi: select
 // CHECK-NOT: _Z5clampi: call
 // CHECK-NOT: _Z7recordsl: call
-// CHECK-NOT: _Z6scopedPii: call @s[0-9]+.*\(v[0-9]+, v
-// CHECK: _Z6scopedPii: invoke
+// CHECK-NOT: _Z6scopedPii: (call|invoke) @\S*twice
+// CHECK: _Z6scopedPii: invoke @\S*may_throw
 // CHECK-NOT: _Z5halfsj: udiv
 template <class T> const T &lesser(const T &a, const T &b)
 {
