@@ -23,6 +23,7 @@ cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o)
        local one is at depth 1. */
     if (c)
         c->depth = 1, c->built = true;
+    c->from_ast_builder = true;
     return c;
 }
 

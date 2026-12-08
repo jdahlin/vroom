@@ -247,6 +247,18 @@ static void virbuild_clause_references_note(CodegenContext *e,
     }
 }
 
+/* -fvir-cxx with -fvir-report: a C++ function compiled from the C AST */
+static void virbuild_walked_report(CodegenContext *e, uint32_t s)
+{
+    cc::Context *c = e->compile_context;
+    if (!c->from_ast_builder || !e->unit->options->vir_aid.cxx_vir ||
+        !(virbuild_mode_get(e->unit->options) & VirbuildModeReport))
+        return;
+    std::array<char, 128> name;
+    virbuild_function_name_get(e, s, name.data(), name.size());
+    fprintf(stderr, "vir: %s: walked from the C AST\n", name.data());
+}
+
 static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
@@ -358,8 +370,10 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
             e->volatile_untag_depth; /* (a bail out of a volatile access leaves it raised) */
 
         virbuild_eh_function_begin(e);
-        if (!codegen::virbuild_prebuilt_function(e, s))
+        if (!codegen::virbuild_prebuilt_function(e, s)) {
+            codegen::virbuild_walked_report(e, s);
             virbuild_walk_function_emit(e, s);
+        }
         e->volatile_untag_depth = novtag;
     }
     if (timed)
