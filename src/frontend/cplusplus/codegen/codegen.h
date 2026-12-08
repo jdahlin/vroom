@@ -71,8 +71,11 @@ struct FunctionRequest {
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
-    /* the body takes a label's address, which a static may hold */
-    bool label_addresses = false;
+    /* [ext:gnu_labels_as_values] the code generator's reference to the
+       label of an identifier whose address is taken, 0 if it is not */
+    uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;
+    /* the labels the built function names, filled in with it */
+    ::codegen::gen::NamedBlocks *named_blocks = nullptr;
     /* the symbol of an entity the function refers to, 0 if none */
     uint32_t (*symbol_of)(void *context, EntityIndex e) = nullptr;
     /* the symbol a call of constructor or destructor e names (its complete
@@ -113,7 +116,8 @@ struct FunctionRequest {
     /* the unwinder's symbols, and whether this target's tables can be
        written (false: no landing pads) */
     bool (*eh_symbols)(void *context, uint32_t *personality,
-                       uint32_t *begin_catch, uint32_t *terminate) = nullptr;
+                       uint32_t *begin_catch, uint32_t *terminate,
+                       uint32_t *end_catch, uint32_t *rethrow) = nullptr;
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;

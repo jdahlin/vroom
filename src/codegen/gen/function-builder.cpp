@@ -1452,8 +1452,45 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
     return true;
 }
 
+void FunctionBuilder::named_label(Label l, uint32_t reference)
+{
+    named_labels.push(l.id);
+    named.references.push(reference);
+}
+
+void FunctionBuilder::indirect_branch(Value address)
+{
+    if (!dispatch.id) {
+        dispatch = label();
+        dispatch_address = slot(8, 8);
+    }
+    store({.address = dispatch_address, .scalar = Scalar::Ptr, .align = 8},
+          address);
+    branch(dispatch);
+}
+
+void FunctionBuilder::take_named_blocks(NamedBlocks &out)
+{
+    out.references.clear();
+    for (uint32_t k = 0; k < named.references.size(); k++)
+        out.references.push(named.references[k]);
+    out.dispatches = dispatch.id != 0;
+}
+
 bool FunctionBuilder::finish()
 {
+    if (dispatch.id) {
+        if (!terminated || !named_labels.size())
+            return false;
+        place(dispatch);
+        Value to = load(
+            {.address = dispatch_address, .scalar = Scalar::Ptr, .align = 8});
+        uint32_t count = named_labels.size();
+        uint32_t list = vir::extra_add(f, &count, 1);
+        for (uint32_t k = 0; k < count; k++)
+            vir::extra_add(f, &named_labels[k], 1);
+        terminate(insn(vir::Op::Ibr, vir::Type::Void, 0, to.id, 0, list));
+    }
     if (!terminated)
         return false; /* (the front end ends every path) */
     /* every target placed and VIR within its limits before anything is
@@ -1470,6 +1507,19 @@ bool FunctionBuilder::finish()
                         return false;
                     if (rewrite)
                         list[1 + i] = block - 1;
+                }
+                continue;
+            }
+            if (in.op == vir::Op::Ibr) {
+                uint32_t *list = &f->extra[in.c];
+                for (uint32_t i = 0; i < list[0]; i++) {
+                    uint32_t block = label_blocks[list[1 + i] - 1];
+                    if (!block)
+                        return false;
+                    if (rewrite) {
+                        list[1 + i] = block - 1;
+                        f->blocks[block - 1].flags |= vir::VirBlockFlagAddr;
+                    }
                 }
                 continue;
             }
@@ -1516,11 +1566,47 @@ void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
         return;
     vir::unit_free(&p->unit);
     p->by_symbol.~Array();
+    p->labels.~Array();
     free(p);
 }
 
-void PrebuiltFunctions::add(uint32_t s, const vir::Function *f)
+uint32_t PrebuiltFunctions::label_entry(uint32_t s) const
 {
+    for (uint32_t i = 0; i < labels.size(); i += 3 + labels[i + 1])
+        if (labels[i] == s)
+            return i + 1;
+    return 0;
+}
+
+uint32_t PrebuiltFunctions::label_count(uint32_t s) const
+{
+    uint32_t at = label_entry(s);
+    if (!at)
+        return 0;
+    return labels[at];
+}
+
+uint32_t PrebuiltFunctions::label_reference(uint32_t s, uint32_t k) const
+{
+    return labels[label_entry(s) + 2 + k];
+}
+
+bool PrebuiltFunctions::dispatches(uint32_t s) const
+{
+    uint32_t at = label_entry(s);
+    return at && labels[at + 1];
+}
+
+void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
+                            const NamedBlocks &named)
+{
+    if (named.references.size()) {
+        labels.push(s);
+        labels.push(named.references.size());
+        labels.push(static_cast<uint32_t>(named.dispatches));
+        for (uint32_t k = 0; k < named.references.size(); k++)
+            labels.push(named.references[k]);
+    }
     while (by_symbol.size() <= s)
         by_symbol.push(0);
     vir::function_save(&unit, f, s);

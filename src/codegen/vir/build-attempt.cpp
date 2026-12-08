@@ -189,9 +189,14 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     V->failure_reason = nullptr;
     V->failure_detail[0] = 0;
     V->slot_count = V->block_count = V->extra_count = 0;
-    /* (no label addresses: a walked function's are not this one's) */
+    /* the labels the function names, which the lowerings define (the block
+       of indirect_dispatch only has to differ from none) */
     V->indirect_dispatch = VIRBUILD_BLOCK_NONE;
+    if (c->prebuilt_functions->dispatches(s))
+        V->indirect_dispatch = 0;
     V->indirect_count = 0;
+    for (uint32_t k = 0; k < c->prebuilt_functions->label_count(s); k++)
+        indirect_target_add(e, c->prebuilt_functions->label_reference(s, k), 0);
     /* the symbols it refers to are emitted, as the walker notes each one
        it builds an address of (an x86-64 lowering does not again) */
     for (uint32_t i = 0; i < V->f.insn_count; i++)

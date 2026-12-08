@@ -425,6 +425,10 @@ VPRIV uint32_t virbuild_extra_append(CodegenContext *e, const uint32_t *w,
                                      uint32_t n);
 VPRIV uint32_t virbuild_block_new(CodegenContext *e);
 VPRIV uint32_t virbuild_label_block(CodegenContext *e, uint32_t l);
+namespace codegen
+{
+VPRIV void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block);
+} // namespace codegen
 VPRIV void virbuild_block_terminate(CodegenContext *e, vir::Op op, uint32_t a,
                                     uint32_t b, uint32_t c, uint32_t fl);
 VPRIV void virbuild_branch_emit(CodegenContext *e, uint32_t blk);

@@ -32,6 +32,11 @@ VPRIV common::IntegerType integer_type(cc::Context *c, cc::AstQualifiedType t)
     return {.bits = bits, .is_signed = codegen_type_is_signed(c, t)};
 }
 
+uint32_t codegen_label_reference(uint32_t l)
+{
+    return CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel, l);
+}
+
 } // namespace codegen
 
 VPRIV I128 codegen_integer_truncate(cc::Context *c, I128 v,

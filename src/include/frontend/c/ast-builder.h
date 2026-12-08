@@ -251,6 +251,9 @@ void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
                                    uint32_t *begin_catch, uint32_t *terminate);
 /* the functions built as VIR in place of their symbols' bodies
    (doc/PLAN-cxx-vir.md), made at the first call */
+/* the code generator's reference to label l's address, 0 if it is not
+   taken */
+uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l);
 codegen::gen::PrebuiltFunctions *
 ast_builder_prebuilt_functions(cc::Context *c, vir::Target target);
 const cc::Options *ast_builder_options(const cc::Context *c);

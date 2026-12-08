@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=on */
 /* [ext:gnu_labels_as_values] GCC manual 6.3: &&label has type void*, goto *e
    jumps to it; a static table of label addresses; the address compared and
    passed out of the function; a threaded-dispatch interpreter loop. */
