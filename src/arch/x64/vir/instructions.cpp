@@ -1099,6 +1099,15 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                 r = 'z';
             if (X64_REGISTER_IS_HIGH_VECTOR(d))
                 through = 14;
+            if (L->vector_load && i->a == L->vector_load) {
+                /* (the load is its memory operand) */
+                L->vector_load = 0;
+                snprintf(text.data(), sizeof text, "\tv%s\t%s, %%%cmm%d\n",
+                         x64_x86_code_mnemonic(i->c), L->vector_address, r,
+                         x64_vector_index(d));
+                x64_vir_text_append(L, text.data());
+                return;
+            }
             snprintf(text.data(), sizeof text,
                      "\tvmovd\t%%%s, %%xmm%d\n\tv%s\t%%xmm%d, %%%cmm%d\n",
                      x64_register_names_32[a], through,

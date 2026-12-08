@@ -1,0 +1,47 @@
+/*
+ * codegen.h: the C++ front end's code generation straight to VIR, through
+ * the front-end-neutral builder (include/codegen/gen.h), in place of the
+ * lowering to C's AST (doc/PLAN-cxx-vir.md).  It reads the analysis alone;
+ * the lowering hands it the symbols of the entities it refers to, which the
+ * code generator resolves.
+ *
+ * Today (CV2) it builds functions of scalars: parameters, locals and results
+ * of arithmetic, enumeration and pointer types, their expressions, control
+ * flow and direct calls.  Anything else is refused with the reason, and the
+ * function is compiled from its C lowering as before.
+ */
+#ifndef VCC_CPLUSPLUS_CODEGEN_H
+#define VCC_CPLUSPLUS_CODEGEN_H
+
+#include "codegen/gen.h"
+#include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
+
+namespace cplusplus::codegen
+{
+
+struct FunctionRequest {
+    const SemanticAnalysis *analysis = nullptr;
+    const ImplementationDefinedBehavior *behavior = nullptr;
+    EntityIndex function;
+    /* the symbol the code generator compiles it as */
+    uint32_t symbol = 0;
+    vir::Target target = vir::Target::A64Linux;
+    /* main: falling off its end returns 0 ([basic.start.main]/5) */
+    bool is_main = false;
+    /* the TU has exceptions: a call from a function that cannot throw needs
+       a terminate landing pad, not built yet */
+    bool exceptions = false;
+    /* the symbol of an entity the function refers to, 0 if none */
+    uint32_t (*symbol_of)(void *context, EntityIndex e) = nullptr;
+    void *context = nullptr;
+};
+
+/* the function's body as VIR in f (the thread's context, complete and
+   canonical); false: why says which construct it does not build yet */
+bool build_function(const FunctionRequest &request, vir::Function *f,
+                    const char **why);
+
+} // namespace cplusplus::codegen
+
+#endif

@@ -58,7 +58,9 @@ constexpr uint32_t CLONE_QUALIFIES = 1u << 31, CLONE_REBUILD = 1u << 30,
                    CLONE_PRUNE = 1u << 29, /* goes when it has no use left */
     CLONE_SPLIT = 1u << 28, /* a load or store whose address is split */
     CLONE_ROW = 1u << 27, /* a load or store whose row addition moves behind */
-    CLONE_COUNT = (1u << 23) - 1, CLONE_ADDRESS_SHIFT = 23,
+    CLONE_KEEPS =
+        1u << 22, /* a use other than an address (an indexed addition) */
+    CLONE_COUNT = (1u << 22) - 1, CLONE_ADDRESS_SHIFT = 23,
                    CLONE_ADDRESS_MASK = 15u << CLONE_ADDRESS_SHIFT;
 
 uint32_t uses_of(const uint32_t *s, uint32_t v)
@@ -90,6 +92,52 @@ bool clone_candidate(const vir::Function *f, uint32_t p)
     auto k = static_cast<int64_t>(static_cast<uint64_t>(off->b) |
                                   static_cast<uint64_t>(off->c) << 32);
     return k == static_cast<int32_t>(k);
+}
+
+/* p is a pointer addition of an index (not a constant) to something not a slot */
+bool indexed_candidate(const vir::Function *f, uint32_t p)
+{
+    const vir::Insn *in = &f->insns[p];
+
+    if (in->op != vir::Op::Ptradd || in->b < f->constant_count ||
+        f->insns[in->a].op == vir::Op::Slotaddr)
+        return false;
+    /* (an index that is the extension of a sum, maybe scaled, is split instead) */
+    const vir::Insn *ix = &f->insns[in->b];
+    if (ix->op == vir::Op::Mul && ix->a >= f->constant_count)
+        ix = &f->insns[ix->a];
+    if (ix->op != vir::Op::Ext || ix->a < f->constant_count)
+        return true;
+    const vir::Insn *sum = &f->insns[ix->a];
+    return sum->op != vir::Op::Add && sum->op != vir::Op::Sub;
+}
+
+/* q is a constant pointer addition to an indexed addition that is cloned: its base */
+uint32_t indexed_base(const vir::Function *f, const uint32_t *s, uint32_t q)
+{
+    const vir::Insn *in = &f->insns[q];
+
+    if (!clone_candidate(f, q) || in->a < f->constant_count ||
+        !(s[in->a] & CLONE_QUALIFIES) || !indexed_candidate(f, in->a))
+        return 0;
+    return in->a;
+}
+
+/* whether the use of v by instruction i is one a clone of v can take: the address of a load
+   or store, or the base of a constant addition all of whose uses are such addresses */
+bool address_use(const vir::Function *f, const uint32_t *s, uint32_t i,
+                 uint32_t v)
+{
+    const vir::Insn *in = &f->insns[i];
+
+    /* (a byte load keeps the shared address: the lowering reads bytes of one address as a
+       word, folds.cpp's x64_vir_big_endian_address_match) */
+    if (in->op == vir::Op::Load)
+        return in->a == v && VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
+    if (in->op == vir::Op::Store)
+        return in->a == v && in->b != v;
+    return in->a == v && clone_candidate(f, i) && address_uses_of(s, i) < 15 &&
+           uses_of(s, i) == address_uses_of(s, i);
 }
 
 /* the address q reads, if q is a load or store whose address qualifies; else 0 */
@@ -339,8 +387,25 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *k = &f->blocks[b];
 
+        for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
+            vir::OperandIterator it;
+            const uint32_t *p;
+
+            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            while ((p = vir::operand_iterator_next(&it)))
+                if (*p < f->insn_count && !address_use(f, s, i, *p))
+                    s[*p] |= CLONE_KEEPS;
+        }
+    }
+    /* (an indexed addition all of whose uses take a clone is one in front of each: base, index
+       and the access's displacement are one operand) */
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *k = &f->blocks[b];
+
         for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
-            if (uses_of(s, i) >= 2 && clone_candidate(f, i))
+            if (uses_of(s, i) >= 2 &&
+                (clone_candidate(f, i) ||
+                 (indexed_candidate(f, i) && !(s[i] & CLONE_KEEPS))))
                 s[i] |= CLONE_QUALIFIES;
     }
     /* each cloned use leaves its addition one use fewer; the blocks of those uses rebuilt.  A
@@ -352,9 +417,16 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
         uint32_t t = vir::block_terminator(f, b);
 
         for (uint32_t i = k->first; t && i < k->first + k->insn_count; i++) {
-            uint32_t p = clone_address(f, s, i), row = 0;
+            uint32_t p = clone_address(f, s, i), row = 0,
+                     indexed = indexed_base(f, s, i);
             Split m;
 
+            if (indexed) {
+                s[indexed]--;
+                s[t] |= CLONE_REBUILD;
+                any = true;
+                continue;
+            }
             if (!p && !split_match(f, s, i, true, &m))
                 row = row_address(f, s, i);
             if (row) {
@@ -440,11 +512,22 @@ bool address_clone_run(vir::Function *f, vir::PassContext *ctx)
                     f->insns[q].a = offset;
                 continue;
             }
+            uint32_t base = indexed_base(f, s, i);
+            if (base) {
+                uint32_t clone = ed.insert(f->insns[base], i), q = ed.copy(i);
+                if (q)
+                    f->insns[q].a = clone;
+                continue;
+            }
             if (!p) {
                 ed.copy(i);
                 continue;
             }
-            uint32_t clone = ed.insert(f->insns[p], i), q = ed.copy(i);
+            vir::Insn cloned = f->insns[p];
+            base = indexed_base(f, s, p);
+            if (base)
+                cloned.a = ed.insert(f->insns[base], i);
+            uint32_t clone = ed.insert(cloned, i), q = ed.copy(i);
             if (q)
                 f->insns[q].a = clone;
         }

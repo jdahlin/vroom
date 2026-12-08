@@ -1,0 +1,54 @@
+; PASSES: canon,hoist-loop-loads
+; CHANGES: no
+; the same bound, but the loop stores through a pointer that may be the slot's address (it
+; escaped to the call): the load stays in the loop
+vir 1
+target x86_64-linux
+extern @fill
+sig %pi = (int) -> int
+sig %fill = (int) -> none
+func @f %pi {
+  slot $0 size 4 align 4
+b0:
+  v0:ptr = param 0.0
+  call @fill %fill ($0:ptr)
+  br b1(0, 0)
+b1(v2:i32, v3:i64) loop:
+  v4:i32 = load.4u $0
+  v5:i32 = icmp.ult v2, v4
+  brif v5, b2, b3
+b2:
+  store.4 v0, v2
+  v6:i64 = ext.4u v2
+  v7:i64 = add v3, v6
+  v8:i32 = add v2, 1
+  br b1(v8, v7)
+b3:
+  ret v3
+}
+; ---
+vir 1
+target x86_64-linux
+extern @fill
+sig %s0 = (int) -> int
+sig %s1 = (int) -> none
+
+func @f %s0 {
+  slot $0 size 4 align 4
+b0:
+  v0:ptr = param 0.0
+  call @fill %s1 ($0:ptr)
+  br b1(0, 0)
+b1(v1:i32, v2:i64) loop:
+  v3:i32 = load.4u $0
+  v4:i32 = icmp.ult v1, v3
+  brif v4, b2, b3
+b2:
+  store.4 v0, v1
+  v5:i64 = ext.4u v1
+  v6:i64 = add v2, v5
+  v7:i32 = add v1, 1
+  br b1(v7, v6)
+b3:
+  ret v2
+}

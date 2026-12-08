@@ -521,6 +521,10 @@ struct VirAids {
     bool
         ssa_dominators; /* -fvir-ssa-dominators: every function's SSA by the dominators (codegen/vir/ssa-dominators.cpp) */
     uint8_t ccmp;       /* -fvir-ccmp=select|all|none: CC_CCMP_* */
+    /* -fvir-cxx=off|on|only: C++ functions built as VIR straight from the
+       analysis (doc/PLAN-cxx-vir.md), with on those it cannot build lowered
+       to C as before, with only those an error */
+    uint8_t cxx_vir;
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */

@@ -261,6 +261,56 @@ VPRIV bool x64::vir_memory_offset_fold(X64VirContext *L, uint32_t b, uint32_t v,
            x64_vir_memory_address_fold(L, b, v + 1, base, index);
 }
 
+/* Whether scalar load v can be the memory operand of the broadcast after it (vpbroadcastd
+ * (mem), %ymm): its only uses are that broadcast's, which reads as many bytes as it loads.
+ * Nothing between may move the address registers. */
+namespace x64
+{
+/* the bytes of one lane of broadcast mnemonic (pbroadcastd: 4), else 0 */
+static int vir_broadcast_lane(const char *mnemonic)
+{
+    if (strncmp(mnemonic, "pbroadcast", 10) || strlen(mnemonic) != 11)
+        return 0;
+    switch (mnemonic[10]) {
+    case 'b':
+        return 1;
+    case 'w':
+        return 2;
+    case 'd':
+        return 4;
+    case 'q':
+        return 8;
+    default:
+        return 0;
+    }
+}
+
+static bool vir_broadcast_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
+                                    int base, int index)
+{
+    const vir::Function *f = L->function;
+    const vir::Insn *load = &f->insns[v];
+
+    if ((load->flags & vir::VirInsnFlagVol) ||
+        v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
+        L->allocation->slot[v] != VIR_BLOCK_NONE ||
+        !x64_vir_edits_spare(L, b, v + 1, base, index))
+        return false;
+    const vir::Insn *next = &f->insns[v + 1];
+
+    if (next->op != vir::Op::X86 || !vir::type_is_vector(next->type) ||
+        next->a != v)
+        return false;
+    uint32_t uses = 1;
+    if (next->b == v)
+        uses++;
+    if (L->uses[v] != uses)
+        return false;
+    return vir_broadcast_lane(x64_x86_code_mnemonic(next->c)) ==
+           1 << VIR_INSN_FLAG_WIDTH_LOG2(load->flags);
+}
+} // namespace x64
+
 /* Whether load v, of 32 or 64 bytes, can be the next instruction's memory
  * operand (VEX and EVEX ones need no alignment): its only use, as the second
  * source of a vector operation, or either when they trade places; or as
@@ -271,6 +321,8 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
     const vir::Function *f = L->function;
     const vir::Insn *load = &f->insns[v];
 
+    if (!vir::type_is_vector(load->type))
+        return x64::vir_broadcast_load_fold(L, b, v, base, index);
     if (vir::type_size(load->type) <= 16 ||
         (load->flags & vir::VirInsnFlagVol) ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
@@ -507,6 +559,9 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
     case vir::Op::And:
     case vir::Op::Or:
     case vir::Op::Xor:
+    case vir::Op::Shl: /* (shll, shrl, sarl and their x forms write 32 bits) */
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
     case vir::Op::Neg:
     case vir::Op::Not:
     case vir::Op::Icmp:
