@@ -81,6 +81,9 @@ struct VirbuildLowering {
        each point (instruction << 2 | vir::ObservePoint) of points (sorted, count of them) with
        the point's index as its id, once (done: one byte per point); NULL: none */
     void (*mark)(CodegenContext *e, uint32_t id);
+    /* -g: the target's record count, and per instruction whether it is folded away */
+    const uint32_t *record_count = nullptr;
+    uint8_t *folded = nullptr;
     const uint32_t *points;
     uint32_t point_count;
     uint8_t *point_done;

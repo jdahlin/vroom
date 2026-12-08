@@ -3,6 +3,9 @@
 // ROW: none
 // FLAGS: -g
 // CHECK: sum: dbg \d+ = v\d+
+// the loop header's parameter is recorded at its block's top
+// CHECK: sum: ^b\d+\(v\d+:
+// CHECK-NEXT: sum: ^\s+dbg \d+ = v\d+
 // CHECK-NOT: sum: dbg \d+ = mem
 int sum(const int *a, int n)
 {

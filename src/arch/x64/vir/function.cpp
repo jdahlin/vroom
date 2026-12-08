@@ -708,7 +708,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         .optimize = !e->unit->cleanups_disabled,
         .rotate = e->unit->options->optimize.rotate_loops, .skip_at = &L.skip,
         .row = e->unit->options->debug ? x64_dbgrow : NULL, .row_e = e);
-    codegen::debug_points_lower(e, &L.drv, x64_vir_debug_mark);
+    codegen::debug_points_lower(e, &L.drv, x64_vir_debug_mark,
+                                &e->x64_context->record_count);
 
     /* __builtin_setjmp: the caller's callee-saved registers as they were, after a longjmp */
     if (builtin_setjmp)

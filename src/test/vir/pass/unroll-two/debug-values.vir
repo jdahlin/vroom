@@ -1,8 +1,8 @@
 ; PASSES: canon,unroll-two
 ; CHANGES: yes
 ; EQUIV: @f 0 ; @f 7
-; debug values in an unrolled body (PLAN-debuginfo D5a'): the first copy of the body has its record,
-; the second none yet (the variable lags half a round: PLAN-debuginfo's open item)
+; debug values in an unrolled body (PLAN-debuginfo D5a'): each copy of the body has
+; its record
 vir 1
 target x86_64-linux
 sig %p = (int) -> int
@@ -44,6 +44,7 @@ b2:
   v7:i64 = add v2, 32
   v8:i64x2 = vsplat v7
   v9:i64x2 = add v6, v8
+  dbg 1 = v9
   v10:i64 = add v2, 64
   br b1(v10, v9)
 b3:

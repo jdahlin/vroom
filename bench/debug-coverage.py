@@ -111,16 +111,21 @@ def suites(jobs):
         files = []
         with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
             files = [both for both in pool.map(statistics, sources) if both]
+        if not files:
+            sys.exit(f'{suite}: nothing measured')
         print(f'{suite}: {len(files)} of {len(sources)} files, mean over files    vcc   clang')
         for what, part, whole, invert in METRICS:
             means = []
             for side in (0, 1):
                 ratios = [f[side].get(part, 0) / f[side][whole] for f in files if f[side].get(whole)]
-                mean = sum(ratios) / max(len(ratios), 1)
+                if not ratios:
+                    means.append('   n/a ')
+                    continue
+                mean = sum(ratios) / len(ratios)
                 if invert:
                     mean = 1 - mean
-                means.append(100 * mean)
-            print(f'  {what:36} {means[0]:6.1f}% {means[1]:6.1f}%')
+                means.append(f'{100 * mean:6.1f}%')
+            print(f'  {what:36} {means[0]} {means[1]}')
 
 
 def main():

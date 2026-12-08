@@ -428,7 +428,8 @@ VPRIV void debug_locations_build(CodegenContext *e, vir::Function *f,
 }
 
 VPRIV void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
-                              void (*mark)(CodegenContext *, uint32_t))
+                              void (*mark)(CodegenContext *, uint32_t),
+                              const uint32_t *record_count)
 {
     VirbuildContext *V = e->vir_builder;
 
@@ -439,6 +440,15 @@ VPRIV void debug_points_lower(CodegenContext *e, VirbuildLowering *d,
     d->points = V->debug_points;
     d->point_count = V->debug_point_count;
     d->point_done = V->debug_point_done;
+    auto *folded = static_cast<uint8_t *>(
+        realloc(V->debug_folded, d->f->insn_count + 1ull));
+
+    if (!folded)
+        common::out_of_memory();
+    V->debug_folded = folded;
+    memset(folded, 0, d->f->insn_count + 1ull);
+    d->folded = folded;
+    d->record_count = record_count;
 }
 
 namespace
@@ -484,6 +494,11 @@ VPRIV void debug_ranges_make(CodegenContext *e, const vir::Function *f,
                                  .value = 0};
 
         if (q.start == UINT32_MAX || q.end == UINT32_MAX)
+            continue;
+        /* (a value folded into what reads it is in no register or spill slot) */
+        if ((r.kind == vir::DebugLocation::Register ||
+             r.kind == vir::DebugLocation::Spill) &&
+            V->debug_folded[f->debug_values[r.record].value])
             continue;
         switch (r.kind) {
         case vir::DebugLocation::Register: {

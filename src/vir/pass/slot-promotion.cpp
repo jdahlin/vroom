@@ -819,7 +819,9 @@ void block_rebuild(vir::Editor &ed, vir::Function *f, uint32_t b, uint32_t nf,
                     S.current_set[j - 1] = b + 1;
                     S.current[j - 1] = zero_make(ed, S.fields[j - 1].type, i);
                     if (uint32_t variable = slot_variable_at(f, r.slot, b, i))
-                        ed.debug_value_add(variable - 1, S.current[j - 1]);
+                        if (!record_superseded(ed, f, variable - 1, i, end,
+                                               &quiet))
+                            ed.debug_value_add(variable - 1, S.current[j - 1]);
                 }
             continue;
         }

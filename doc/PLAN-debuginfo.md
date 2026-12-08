@@ -195,7 +195,9 @@ registers; D3 changes that and measures run time and compile time.
     Gaps found, in order of size: a parameter is lost once its register is
     reused (clang names the entry value, D9, or keeps it in a callee-saved
     register); a local initialized with a constant and never assigned again
-    has no entry at all (`debug-coverage/constant.c`); `-g` doubles vcc's
+    has no entry at all (`debug-coverage/constant.c`), and one first assigned in
+    an inner block gets that block's scope (both: register the local at its
+    declaration, even when its initializer folds); `-g` doubles vcc's
     compile time at `-O2`, not yet profiled.
 - **D7, inlined variables** (after D5 and D6): the parameters and locals of
   an inlined copy as `DW_TAG_formal_parameter`/`DW_TAG_variable` under its
