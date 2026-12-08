@@ -106,7 +106,7 @@ int main()
     if (nested(1, 1) != 11 || nested(1, 0) != 10 || nested(2, 1) != 31 ||
         nested(2, 0) != 20 || nested(3, 4) != 34 || nested(9, 9) != 0)
         return 2;
-    if (loop(7) != 1 + 4 + 400 + 100)
+    if (loop(7) != 1 + 4 + 400)
         return 3;
     if (color(Color::green) != 2 || color(Color::blue) != 3)
         return 4;

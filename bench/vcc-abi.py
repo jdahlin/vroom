@@ -77,19 +77,20 @@ def compile_(cc, src, obj, inc):
     text = open(src).read()
     flags, _ = ct.exec_marks(text)
     base = [*base, *flags]
-    if cc != 'clang':	# (`/* abi-vflags: F */`: flags for vcc's half alone)
-        base += [x for m in re.finditer(r'/\*\s*abi-vflags:(.*?)\*/', text) for x in m.group(1).split()]
+    # `/* abi-vflags: F */`: flags for vcc's half alone, after --vflags so
+    # that a test's own win
+    vflags = VIRFL + [x for m in re.finditer(r'/\*\s*abi-vflags:(.*?)\*/', text) for x in m.group(1).split()]
     if src.endswith('.cpp'):
         base = [*base, *CXXFL]
     if (X86 or W64) and cc != 'clang':
-        rc, _, err = ct.sh([ct.VPP, '-S'] + base + VIRFL + ['-I', inc, src, '-o', obj + '.s'])
+        rc, _, err = ct.sh([ct.VPP, '-S'] + base + vflags + ['-I', inc, src, '-o', obj + '.s'])
         if not rc:
             rc, _, err = ct.sh([ct.CL, (X86 or W64).TGT, '-c', obj + '.s', '-o', obj])
         return rc, err.decode(errors='replace')
     if cc == 'clang':
         cmd = [ct.CL] + base + ct.CLFL + ['-I', inc, '-c', src, '-o', obj]
     else:
-        cmd = [ct.VPP] + base + VIRFL + ['-I', inc, '-c', src, '-o', obj]
+        cmd = [ct.VPP] + base + vflags + ['-I', inc, '-c', src, '-o', obj]
     rc, _, err = ct.sh(cmd)
     return rc, err.decode(errors='replace')
 

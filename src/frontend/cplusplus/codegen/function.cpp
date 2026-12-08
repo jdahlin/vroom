@@ -368,6 +368,9 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
     }
     for (EntityIndex m : a.members_of(c)) {
         const Entity &member = a.entity_table[m];
+        /* (the bases' subobjects are members too: walked above) */
+        if (member.base_subobject)
+            continue;
         if (member.bit_field)
             return false;
         if (!fields_of(member.type, base + member.details().offset, out))
@@ -388,6 +391,9 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     out.aggregate = true;
     uint64_t size = a.size_of_type(t);
     uint32_t align = align_of(t);
+    /* (a signature group holds the size in 28 bits, SPEC-vir.md 9) */
+    if (size >= uint64_t{1} << 28)
+        return false;
     if (!a.passes_in_registers(k.entity)) {
         /* [abi:calls]: a class non-trivial for the purposes of calls is
            passed by the address of a temporary, returned through it */
@@ -563,11 +569,13 @@ bool Emitter::switch_statement(const SemanticNode &n)
         if (c.b) {
             /* (a GNU case range lo ... hi: (v - lo) <= (hi - lo),
                unsigned) */
-            auto hi = static_cast<int64_t>(node(c.b).value);
+            /* (unsigned: the width may not fit the signed type) */
+            auto width = static_cast<int64_t>(
+                static_cast<uint64_t>(node(c.b).value) - c.value);
             Value offset = b->binary(::codegen::gen::Binary::Sub, v,
                                      b->integer(t, lo), false, false);
             hit = b->compare(::codegen::gen::Compare::Le, offset,
-                             b->integer(t, hi - lo), false);
+                             b->integer(t, width), false);
         } else {
             hit = b->compare(::codegen::gen::Compare::Eq, v, b->integer(t, lo),
                              false);
@@ -1116,7 +1124,13 @@ bool Emitter::declaration(const SemanticNode &n)
     if (!add_local(n.entity_a(), x.type, l))
         return false;
     bool named = named_return && n.entity_a() == named_return;
+    QualifiedType returned;
+    if (named && r.exceptions && a.element_destructor(x.type, returned))
+        return refuse("a named return object an exception would destroy");
     if (named && result_argument.passing.kind == Passing::Kind::Result) {
+        /* (the caller's buffer has the type's alignment alone) */
+        if (l.place.align > align_of(x.type))
+            return refuse("an over-aligned named return object");
         locals.back().place.address = result_object;
         l.place.address = result_object;
     }
@@ -1710,7 +1724,7 @@ bool Emitter::destroy(Value object, EntityIndex destructor)
 bool Emitter::leave(uint32_t mark, bool pop)
 {
     if (!b->is_terminated())
-        for (uint32_t i = static_cast<uint32_t>(cleanups.size()); i-- > mark;)
+        for (auto i = static_cast<uint32_t>(cleanups.size()); i-- > mark;)
             if (!destroy(cleanups[i].object, cleanups[i].destructor))
                 return false;
     if (pop)
@@ -2019,7 +2033,7 @@ Value Emitter::conversion(const SemanticNode &n)
         Value v = value(n.a);
         if (!v)
             return {};
-        int64_t offset = static_cast<int64_t>(base.details().offset);
+        auto offset = static_cast<int64_t>(base.details().offset);
         if (!offset)
             return v;
         if (static_cast<ConversionKind>(n.op) == ConversionKind::BaseToDerived)
@@ -2325,6 +2339,10 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     uint32_t symbol = r.symbol_of(r.context, e);
     if (!symbol)
         return refused("a callee without a symbol");
+    /* [over.match.oper]/2: an overloaded assignment written as an operator
+       evaluates its right operand first: not built yet */
+    if (n.d)
+        return refused("an overloaded assignment operator");
     /* [expr.call]/7: the object argument and the arguments are
        indeterminately sequenced; clang evaluates the object first */
     Value object;
