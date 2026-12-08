@@ -402,7 +402,9 @@ progress.  Done (2026-12-08): calls made with locals to destroy are invokes
 to cleanup landing pads, and calls in a noexcept function unwind to a
 terminate pad (ELF with unwind tables); 2062 functions of cxx/run refused.
 Checked: `vcc-eh.py --vflags -fvir-cxx=on` 240/240.  Left: throw, try,
-partial construction (constructors, arrays, new), destructors' epilogues.
+partial construction (arrays, new, delegating), destructors' epilogues.
+Then constructors' members and bases, non-trivial results, constant static
+locals, class conditionals and more: 1473 refused.
 
 ### CV5 Virtual dispatch and class data
 Virtual calls, `this` adjustment, thunks, vtables/VTTs/RTTI written as

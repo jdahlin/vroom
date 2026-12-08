@@ -108,9 +108,12 @@ class Emitter
     bool has_epilogue = false;
     /* objects with a destructor being initialized element by element */
     uint32_t partial = 0;
-    /* a constructor: whether it has constructed members or bases to destroy
-       if it throws ([except.ctor]/3) */
+    /* a constructor's members and bases built so far, destroyed if it
+       throws ([except.ctor]/3); constructed_members: one in a form no pad
+       destroys yet */
+    OwnedArray<Cleanup> subobjects;
     bool constructed_members = false;
+    bool member_initializations(uint32_t block);
     /* inside a new-expression's initialization, whose exception would free
        the memory ([expr.new]/26): no landing pad yet */
     uint32_t allocations = 0;
@@ -181,7 +184,6 @@ class Emitter
     bool add_local(EntityIndex e, QualifiedType t, Local &l);
     /* whether a constructor's initializations construct an object with a
        destructor */
-    bool constructs_destructible(uint32_t block) const;
     /* the object of type t at x initialized by node init */
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
@@ -774,9 +776,7 @@ bool Emitter::build(vir::Function *f)
        destructor's ([class.dtor]/13): the body, then its members and
        bases */
     if (body.b) {
-        if (r.exceptions && constructs_destructible(body.b))
-            constructed_members = true;
-        if (!statement(body.b))
+        if (!member_initializations(body.b))
             return false;
     }
     if (body.c) {
@@ -824,22 +824,45 @@ bool Emitter::return_void()
     return true;
 }
 
-bool Emitter::constructs_destructible(uint32_t block) const
+bool Emitter::member_initializations(uint32_t block)
 {
     const SemanticNode &n = node(block);
+    /* (a delegating constructor's is the one initialization, not a block) */
+    if (n.kind != SemanticNode::Kind::Block) {
+        if (!statement(block))
+            return false;
+        /* (the whole object, destroyed if the body then throws: no pad for
+           it yet) */
+        constructed_members = r.exceptions;
+        return true;
+    }
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     for (uint32_t i = 0; i < n.count; i++) {
+        if (!statement(items[i]))
+            return false;
         const SemanticNode &s = node(items[i]);
-        if (s.kind != SemanticNode::Kind::ExpressionStatement || !s.a)
+        if (!r.exceptions ||
+            s.kind != SemanticNode::Kind::ExpressionStatement || !s.a)
             continue;
         const SemanticNode &e = node(s.a);
         QualifiedType element;
-        if (e.kind == SemanticNode::Kind::Construct ||
-            e.kind == SemanticNode::Kind::Assignment)
-            if (a.element_destructor(e.type, element))
-                return true;
+        if (e.kind != SemanticNode::Kind::Construct &&
+            e.kind != SemanticNode::Kind::Assignment)
+            continue;
+        EntityIndex d = a.element_destructor(e.type, element);
+        if (!d)
+            continue;
+        if (e.kind != SemanticNode::Kind::Construct || !e.a ||
+            record(e.type).kind != Type::Kind::ClassType) {
+            constructed_members = true;
+            continue;
+        }
+        Address x;
+        if (!address_of(e.a, x))
+            return false;
+        subobjects.append({.object = x.at, .destructor = d});
     }
-    return false;
+    return true;
 }
 
 /* [stmt.return]/2: the operand initializes the result object: the
@@ -1860,7 +1883,7 @@ bool Emitter::unwind_pad(Label &pad)
            destruction: not built yet */
         if (constructed_members || allocations || has_epilogue || partial)
             return false;
-        if (cleanups.empty())
+        if (cleanups.empty() && subobjects.empty())
             return true;
     }
     uint32_t personality = 0;
@@ -1874,13 +1897,18 @@ bool Emitter::unwind_pad(Label &pad)
         pad = terminate_pad;
         return true;
     }
-    auto count = static_cast<uint32_t>(cleanups.size());
+    /* the subobjects first built, destroyed last */
+    OwnedArray<Cleanup> live;
+    for (const Cleanup &c : subobjects)
+        live.append(c);
+    for (const Cleanup &c : cleanups)
+        live.append(c);
+    auto count = static_cast<uint32_t>(live.size());
     if (!pads.empty()) {
         const Pad &last = pads[pads.size() - 1];
         bool same = last.count == count;
         for (uint32_t i = 0; same && i < count; i++)
-            same =
-                pad_cleanups[last.first + i].object.id == cleanups[i].object.id;
+            same = pad_cleanups[last.first + i].object.id == live[i].object.id;
         if (same) {
             pad = last.label;
             return true;
@@ -1889,8 +1917,8 @@ bool Emitter::unwind_pad(Label &pad)
     Pad made = {.label = b->label(),
                 .first = static_cast<uint32_t>(pad_cleanups.size()),
                 .count = count};
-    for (uint32_t i = 0; i < count; i++)
-        pad_cleanups.append(cleanups[i]);
+    for (const Cleanup &c : live)
+        pad_cleanups.append(c);
     pads.append(made);
     pad = made.label;
     return true;
