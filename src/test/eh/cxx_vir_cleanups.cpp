@@ -2,6 +2,7 @@
 // each step of a function throws in turn, and the order of construction and
 // destruction is printed, which is clang++'s.
 // EXPECTED is clang++'s hash of that order.
+// eh-vflags: -fvir-cxx=on
 extern "C" int printf(const char *, ...);
 
 static unsigned long long hash = 1469598103934665603ull;
