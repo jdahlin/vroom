@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [abi:calls] unions, packed classes and bit-fields as parameters and
    results of functions the direct builder compiles (the cross-compiler half
    is test/cxx/abi/vir_direct_aggregates) */

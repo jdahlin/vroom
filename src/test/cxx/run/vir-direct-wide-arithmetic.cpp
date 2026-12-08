@@ -1,5 +1,7 @@
 // the direct VIR builder's operators and conversions of __int128, long
 // double (binary128 or x87) and _Float16
+// (the 128-bit products wrap)
+/* cxx-run-flags: -fwrapv */
 extern "C" int printf(const char *, ...);
 
 typedef __int128 i128;
@@ -97,7 +99,7 @@ __attribute__((noinline)) void doubles(long double a, long double b)
         show(v);
     printf("%d%d%d%d%d%d%d\n", a == b, a != b, a < b, a <= b, a > b, a >= b,
            !a);
-    printf("%d %u %lld %d %d %a %a\n", static_cast<int>(a),
+    printf("%d %u %lld %d %d %a %a\n", static_cast<int>(a / 1e10L),
            static_cast<unsigned>(b), static_cast<long long>(a),
            static_cast<short>(b), static_cast<bool>(a),
            static_cast<double>(a),

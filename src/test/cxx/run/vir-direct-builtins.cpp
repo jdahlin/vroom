@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // [ext:clang_builtin_functions] builtins of values known only at run time:
 // overflow, bit, classification, atomic and hint builtins.
 extern "C" int printf(const char *, ...);

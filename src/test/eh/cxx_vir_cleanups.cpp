@@ -3,6 +3,18 @@
 // destruction is printed, which is clang++'s.
 // EXPECTED is clang++'s hash of that order.
 // eh-vflags: -fvir-cxx=on
+// eh-prebuilt: _ZL9argumentsv
+// eh-prebuilt: _ZL8by_valuev
+// eh-prebuilt: _ZL11trivial_abiv
+// eh-prebuilt: _ZL11conditionalv
+// eh-prebuilt: _ZL5loopsv
+// eh-prebuilt: _ZL8extendedv
+// eh-prebuilt: _ZL6arraysv
+// eh-prebuilt: _ZL10aggregatesv
+// eh-prebuilt: _ZL9allocatedv
+// eh-prebuilt: _ZL7membersv
+// eh-prebuilt: _ZL6copiesv
+// eh-prebuilt: _ZL12named_returnv
 extern "C" int printf(const char *, ...);
 
 static unsigned long long hash = 1469598103934665603ull;

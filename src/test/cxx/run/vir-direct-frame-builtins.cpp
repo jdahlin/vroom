@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* builtins the direct builder makes: the stack frame's, subtraction with
    borrow, bit_ceil, floating classification, atomics of pointers */
 typedef unsigned long size_t;

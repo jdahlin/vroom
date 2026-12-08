@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // the direct VIR builder's built-in <=> ([expr.spaceship])
 // std: c++20
 namespace std
