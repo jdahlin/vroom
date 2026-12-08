@@ -1540,8 +1540,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                             GnuFlag::RequireConstantInitialization;
     /* (noreturn repeated on a member function's definition:
        partition_alloc's [[noreturn]] void C::f()) */
+    /* (nodebug on a member function's definition: no line rows of its
+       own, which lowering reads from the definition) */
     if (is_function_type && m.qualifier)
-        qualified_others -= GnuFlag::Noreturn;
+        qualified_others -= GnuFlag::Noreturn | GnuFlag::Nodebug;
     /* [dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not (partition_alloc's static
        member); [ext:gnu_attributes] visibility on the definition of a
@@ -1601,12 +1603,12 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         AnalysisResult redeclared = member_redeclaration(
             declaration, m.id, m.qualifier, type, s, m.exceptions, definition);
         /* [ext:gnu_attributes] the definition's inlining hints are the
-           member's (V8's ALWAYS_INLINE) */
+           member's (V8's ALWAYS_INLINE), and so is nodebug */
         if (redeclared == AnalysisResult::WellFormed && last_declared)
             entity_table[last_declared].gnu_flags |=
-                gnu_flags &
-                (GnuFlag::Noinline | GnuFlag::AlwaysInline |
-                 GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak);
+                gnu_flags & (GnuFlag::Noinline | GnuFlag::AlwaysInline |
+                             GnuFlag::PreserveMost | GnuFlag::PreserveAll |
+                             GnuFlag::Weak | GnuFlag::Nodebug);
         if (redeclared != AnalysisResult::WellFormed ||
             !added_member_defaults || !last_declared)
             return redeclared;
