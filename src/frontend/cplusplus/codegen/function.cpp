@@ -47,6 +47,21 @@ struct Pad {
     uint32_t first = 0, count = 0;
 };
 
+/* one more for the scope's duration */
+struct Counted {
+    explicit Counted(uint32_t &n) : count(n)
+    {
+        count++;
+    }
+    Counted(const Counted &) = delete;
+    Counted &operator=(const Counted &) = delete;
+    ~Counted()
+    {
+        count--;
+    }
+    uint32_t &count;
+};
+
 /* how an argument, parameter or result is passed: a scalar (a reference
    as its address), an aggregate as classified, or a class that is
    non-trivial for calls by the address of the object ([abi:calls]) */
@@ -112,6 +127,15 @@ class Emitter
        throws ([except.ctor]/3); constructed_members: one in a form no pad
        destroys yet */
     uint32_t late_object = 0;
+    /* inside an expression statement, whose temporaries are destroyed at
+       its end ([class.temporary]/4), and not in a part of it evaluated
+       conditionally or repeatedly */
+    bool full_expression = false;
+    uint32_t branches = 0;
+    /* the temporary of type t at object, constructed or about to be: its
+       destruction at the end of the full-expression */
+    bool can_destroy_temporary(QualifiedType t) const;
+    void temporary_made(QualifiedType t, Value object);
     OwnedArray<Cleanup> subobjects;
     bool constructed_members = false;
     bool member_initializations(uint32_t block);
@@ -904,6 +928,7 @@ bool Emitter::return_object(uint32_t operand)
    when the function may return one, /20) */
 Value Emitter::new_object(const SemanticNode &n)
 {
+    Counted conditionally(branches);
     if (n.d)
         return refused("a new-expression of an array of a class");
     Value memory = value(n.a);
@@ -991,7 +1016,13 @@ bool Emitter::statement(uint32_t index)
            statement for one object kind) */
         if (n.d)
             return refuse("a statement of a constructor variant");
-        return discard(n.a);
+        {
+            auto mark = static_cast<uint32_t>(cleanups.size());
+            full_expression = true;
+            bool ok = discard(n.a);
+            full_expression = false;
+            return ok && leave(mark, true);
+        }
     case SemanticNode::Kind::DeclarationStatement:
         return declaration(n);
     case SemanticNode::Kind::IfStatement:
@@ -1461,13 +1492,16 @@ bool Emitter::address_of(uint32_t index, Address &x)
         return member(n, x);
     case SemanticNode::Kind::CompoundLiteral: {
         /* [expr.type.conv]: the object of a braced list */
-        QualifiedType element;
-        if (a.element_destructor(n.type, element))
+        if (!can_destroy_temporary(n.type))
             return refuse("a temporary with a destructor");
         x = temporary_object(n.type);
-        return initialize(x, n.type, n.a);
+        if (!initialize(x, n.type, n.a))
+            return false;
+        temporary_made(n.type, x.at);
+        return true;
     }
     case SemanticNode::Kind::Conditional: {
+        Counted conditionally(branches);
         if (n.category == ValueCategory::Prvalue)
             return materialize(index, x);
         /* [expr.cond]/4: the object either operand names */
@@ -1664,6 +1698,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
                        false),
             body, done);
         b->place(body);
+        Counted repeated(branches);
         Value offset =
             b->binary(::codegen::gen::Binary::Mul, i,
                       b->integer(vir::Type::I64, static_cast<int64_t>(step)),
@@ -1708,6 +1743,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
     case SemanticNode::Kind::Conditional: {
+        Counted conditionally(branches);
         if (!n.b)
             return refuse("a conditional without a second operand");
         Label then = b->label(), otherwise = b->label(), done = b->label();
@@ -1983,10 +2019,9 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     Address destination;
     bool aggregate = returns && result.aggregate;
     if (aggregate) {
-        QualifiedType element;
         if (into)
             destination = *into;
-        else if (a.element_destructor(result.type, element))
+        else if (!can_destroy_temporary(result.type))
             return refused("a discarded result with a destructor");
         else
             destination = temporary_object(result.type);
@@ -2052,6 +2087,8 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     if (result.passing.kind == Passing::Kind::Registers)
         b->store_pieces(result.passing, destination.at, destination.align,
                         pieces.data());
+    if (!into)
+        temporary_made(result.type, destination.at);
     return destination.at;
 }
 
@@ -2069,12 +2106,16 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
         if (!address_of(n.a, x))
             return false;
     } else {
+        /* ([[clang::trivial_abi]]: the callee destroys it) */
         QualifiedType element;
-        if (a.element_destructor(p.type, element))
+        bool destroyed =
+            static_cast<bool>(a.element_destructor(p.type, element));
+        if (destroyed && (!p.indirect || !can_destroy_temporary(p.type)))
             return refuse("an argument temporary with a destructor");
         x = temporary_object(p.type);
         if (!initialize(x, p.type, item))
             return false;
+        temporary_made(p.type, x.at);
     }
     if (p.indirect || p.passing.kind != Passing::Kind::Registers) {
         out.append(x.at);
@@ -2087,14 +2128,32 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
     return true;
 }
 
+bool Emitter::can_destroy_temporary(QualifiedType t) const
+{
+    QualifiedType element;
+    return !a.element_destructor(t, element) ||
+           (full_expression && !branches &&
+            record(t).kind == Type::Kind::ClassType);
+}
+
+void Emitter::temporary_made(QualifiedType t, Value object)
+{
+    QualifiedType element;
+    EntityIndex d = a.element_destructor(t, element);
+    if (d)
+        cleanups.append({.object = object, .destructor = d});
+}
+
 bool Emitter::materialize(uint32_t index, Address &x)
 {
     const SemanticNode &n = node(index);
-    QualifiedType element;
-    if (a.element_destructor(n.type, element))
+    if (!can_destroy_temporary(n.type))
         return refuse("a temporary with a destructor");
     x = temporary_object(n.type);
-    return initialize(x, n.type, index);
+    if (!initialize(x, n.type, index))
+        return false;
+    temporary_made(n.type, x.at);
+    return true;
 }
 
 Value Emitter::reference(uint32_t index)
@@ -2476,6 +2535,7 @@ Value Emitter::temporary(Scalar s, Label &done, Place &slot)
 
 Value Emitter::logical(const SemanticNode &n)
 {
+    Counted conditionally(branches);
     /* [expr.log.and], [expr.log.or]: the second operand only when the first
        does not decide */
     bool is_and = n.kind == SemanticNode::Kind::LogicalAnd;
@@ -2508,6 +2568,7 @@ Value Emitter::logical(const SemanticNode &n)
 
 Value Emitter::conditional(const SemanticNode &n)
 {
+    Counted conditionally(branches);
     Scalar s = Scalar::I64;
     scalar_of(n.type, s);
     if (!n.b)
