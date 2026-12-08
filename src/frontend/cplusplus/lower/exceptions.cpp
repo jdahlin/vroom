@@ -1088,8 +1088,8 @@ uint32_t CLowering::deallocation_guard(uint32_t deallocation, bool cookie,
     unwind_functions.append(f);
     unwind_with_vtt.append(0);
     unwind_counts.append(0);
-    /* (declared before the full-expression, as a temporary's: a cleanup variable inside a statement
-       expression is no landing pad) */
+    /* (declared before the full-expression, as a temporary's: it covers what follows the
+       statement expression) */
     uint32_t guard = c_local(c, vp);
     cc::ast_builder_symbol_cleanup(c, guard, f);
     temporaries.append(

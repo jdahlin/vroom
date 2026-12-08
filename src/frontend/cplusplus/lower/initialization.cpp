@@ -254,8 +254,8 @@ uint32_t CLowering::zero_in_place(const SemanticNode &x,
 
 /* [dcl.init.aggr]/9, [except.ctor]/3: "If the initialization of an element ... exits via an exception,
    the elements already initialized are destroyed": the guard of the element the glvalue names, a class
-   object with a destructor, declared before the full-expression (a cleanup variable inside the
-   expression's statements is not in the walker's scopes) and set in stmts after the element's
+   object with a destructor, declared before the full-expression (one inside the expression's
+   statements would end with its block) and set in stmts after the element's
    initialization; the caller clears the guards once the whole aggregate is initialized
    ([dcl.init.list]/5 for the array behind an initializer_list) */
 void CLowering::guard_element(uint32_t lvalue, QualifiedType element,
@@ -840,11 +840,12 @@ void CLowering::collected(const Collection &k, OwnedArray<uint32_t> &before,
 
 /* [intro.execution]/5: a full-expression where C wants an expression (a
    condition, a for statement's step): ({ temporaries; T r = e;
-   destructions; r; }), a glvalue's address held instead of its value */
+   destructions; r; }), a glvalue's address held instead of its value; the
+   temporaries' unwinding guards in that block ([except.ctor]/1) */
 uint32_t CLowering::full_value(uint32_t e, bool discarded)
 {
     OwnedArray<uint32_t> items, after;
-    uint32_t value = full_expression(e, discarded, items, after);
+    uint32_t value = full_expression(e, discarded, items, after, true);
     if (!value || (items.empty() && after.empty()))
         return value;
     cc::AstQualifiedType t = type_of(value);
