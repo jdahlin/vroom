@@ -292,6 +292,36 @@ VPRIV void debug_local_declared(CodegenContext *e, uint32_t local)
                                         .local = local + 1});
 }
 
+VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
+                                bool wide)
+{
+    uint32_t b, after, before = e->debug_local_count;
+
+    if (!e->unit->options->debug || !e->vir_builder)
+        return;
+    codegen_debug_local_add(e, s, 0, false, false);
+    if (e->debug_local_count == before)
+        return;
+    /* (a variable with no VIR variable yet: its declaration made a `mem` note, dropped as
+       a variable's is) */
+    e->debug_locals[before].is_variable = true;
+    if (!debug_note_place(e, &b, &after))
+        return;
+    uint8_t bytes = 4;
+
+    if (wide)
+        bytes = 8;
+    debug_value_push(
+        e, VirbuildDebugValue{.block = b,
+                              .after = after,
+                              .symbol = e->debug_locals[before].symbol,
+                              .value = 0,
+                              .sequence = 0,
+                              .local = 0,
+                              .constant = value,
+                              .constant_bytes = bytes});
+}
+
 /* a noted value as a VIR debug value before the next instruction: a constant is copied (a slot's
    address is none: making its slot for a debugger would change the frame), a value not emitted
    is none */
@@ -323,6 +353,21 @@ static void debug_value_add_noted(CodegenContext *e,
         return;
     }
     vir::debug_value_add(f, d.symbol, 0);
+    if (d.constant_bytes) {
+        auto bits = static_cast<uint64_t>(d.constant);
+        vir::Type type = vir::Type::I32;
+
+        if (d.constant_bytes == 8)
+            type = vir::Type::I64;
+        else
+            bits = static_cast<uint32_t>(bits);
+        f->debug_values[f->debug_value_count - 1].constant =
+            vir::Insn{.op = vir::Op::Iconst,
+                      .type = type,
+                      .b = static_cast<uint32_t>(bits),
+                      .c = static_cast<uint32_t>(bits >> 32)};
+        return;
+    }
     if (!v)
         return;
     v = virbuild_value_resolve(V, v);

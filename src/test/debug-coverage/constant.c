@@ -1,5 +1,5 @@
-// COVER x86_64: k=missing
-// COVER aarch64: k=missing
+// COVER x86_64: k=79
+// COVER aarch64: k=45
 /* A constant is described as one, whether or not any register holds it. */
 void g(int);
 void f(void)
