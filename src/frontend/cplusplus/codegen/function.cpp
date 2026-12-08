@@ -1858,6 +1858,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     case SemanticNode::Kind::DefaultArgument:
     case SemanticNode::Kind::DefaultMemberInitializer:
         return initialize(x, t, n.a);
+    case SemanticNode::Kind::Comma:
+        return discard(n.a) && initialize(x, t, n.b);
     case SemanticNode::Kind::Conditional: {
         Counted conditionally(branches);
         if (!n.b)
@@ -2376,6 +2378,7 @@ Value Emitter::value(uint32_t index)
             return refused("an array index outside an array loop");
         return b->convert(array_index, Scalar::I64, s);
     case SemanticNode::Kind::DefaultArgument:
+    case SemanticNode::Kind::DefaultMemberInitializer:
         return value(n.a);
     case SemanticNode::Kind::Allocated:
         if (!allocated)
@@ -2896,8 +2899,14 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     }
     EntityIndex e = node(named).entity_a();
     const Entity &f = a.entity_table[e];
-    if (f.kind != Entity::Kind::Function || f.immediate)
+    if (f.kind != Entity::Kind::Function || f.immediate) {
+        /* [expr.const]/13: an immediate invocation is its value */
+        Scalar s = Scalar::I64;
+        if (f.immediate && n.evaluation == Constness::Constant &&
+            scalar_of(n.type, s) && s != Scalar::Ptr)
+            return constant(s, n.value);
         return refused("a call of an immediate function");
+    }
     /* [ext:gnu_library_builtins] std::move, forward, addressof and their
        kin: the argument's object, no call */
     if (a.cxx_library_builtin(e)) {
