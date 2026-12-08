@@ -317,6 +317,32 @@ struct CodegenDebugScope {
 struct CodegenDebugPosition {
     uint32_t scope, location;
 };
+#define CODEGEN_DEBUG_INLINE_LOCATION 0xf0000000u
+namespace codegen
+{
+/* -g: a call the walker inlined (numbered from 1 per function; 0 is the
+   function itself): the call it is in, the callee and the call's place */
+struct DebugInline {
+    uint32_t parent, function, call_location;
+};
+/* an instruction's location in an inlined call, as VIR carries it: the
+   location id CODEGEN_DEBUG_INLINE_LOCATION | index into these */
+struct DebugInlineLocation {
+    uint32_t location, inline_call;
+};
+/* the inlined calls of a printed function, for its DW_TAG_inlined_subroutine
+   entries: each with its line rows, [first, end) pairs (end UINT32_MAX: the
+   function's end), at ranges[first_range ..] */
+struct DebugInlineNode {
+    uint32_t parent, function, call_file, call_line, call_column;
+    uint32_t first_range, range_count;
+};
+struct DebugInlineTree {
+    uint32_t count;         /* nodes, numbered from 1 */
+    DebugInlineNode *nodes; /* [count + 1] */
+    uint32_t *ranges;       /* pairs of rows */
+};
+} // namespace codegen
 struct CodegenDebugFrame {
     uint8_t frame_register;
     uint32_t count;
@@ -426,6 +452,8 @@ struct CodegenUnit {
     uint32_t nerrcall_loc;
     CodegenDebugFrame *
         *debug_frames; /* per function symbol; NULL: not described */
+    codegen::DebugInlineTree *
+        *debug_inline_trees; /* -g: per function symbol; NULL: none inlined */
 
     /* the chunk_count elements at chunks */
     auto chunks_range() const
@@ -554,6 +582,7 @@ struct CodegenDataRelocation {
 
 struct CodegenDebugRow {
     uint32_t record_index, file, line, column;
+    uint32_t inline_call; /* the inlined call it is in (0: none) */
 };
 
 /* The LSDA's type and action tables of one function (codegen/eh-table.cpp, doc/PLAN-vir-eh.md E3): the
@@ -626,6 +655,10 @@ struct CodegenContext {
     uint32_t debug_scope_count, debug_scope_capacity, debug_scope_current;
     CodegenDebugPosition *debug_positions;
     uint32_t debug_position_count, debug_position_capacity;
+    codegen::DebugInline *debug_inlines; /* -g: [debug_inline_count + 1] */
+    uint32_t debug_inline_count, debug_inline_capacity, debug_inline_current;
+    codegen::DebugInlineLocation *debug_inline_locations;
+    uint32_t debug_inline_location_count, debug_inline_location_capacity;
     const char
         *debug_last_file_name; /* the last file looked up, and its number */
     uint32_t debug_last_file_name_length, debug_last_file_number;
@@ -1596,6 +1629,19 @@ VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope);
 VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
                                     uint32_t function, uint32_t row);
 VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function);
+namespace codegen
+{
+/* -g: entering an inlined call of function at call_location; returns the
+   call it is in, for debug_inline_leave */
+VPRIV uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
+                                  uint32_t call_location);
+VPRIV void debug_inline_leave(CodegenContext *e, uint32_t outer);
+/* the location id an instruction made now carries (the inlined call too) */
+VPRIV uint32_t debug_location_encode(CodegenContext *e, uint32_t location);
+/* a location id's source location; the inlined call it is in, 0 none */
+VPRIV uint32_t debug_location_decode(const CodegenContext *e,
+                                     uint32_t *location);
+} // namespace codegen
 VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
                                    int64_t offset, bool is_placed,
                                    bool is_indirect);
@@ -1606,7 +1652,8 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
 VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                                      const CodegenChunk *chunks,
                                      uint32_t chunk_count,
-                                     CodegenDebugFrame *const *frames);
+                                     CodegenDebugFrame *const *frames,
+                                     codegen::DebugInlineTree *const *inlines);
 VPRIV void codegen_string_quote_append(common::Tbuf *b, const char *s);
 VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
                                       uint32_t *file, uint32_t *line,

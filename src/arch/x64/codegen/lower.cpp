@@ -225,6 +225,7 @@ VPRIV void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v)
 VPRIV void x64_dbgrow(CodegenContext *e, uint32_t loc)
 {
     uint32_t file, line, col, nin = e->x64_context->record_count;
+    uint32_t inline_call = codegen::debug_location_decode(e, &loc);
 
     if (!codegen_debug_location_get(e, loc, &file, &line, &col))
         return;
@@ -241,7 +242,7 @@ VPRIV void x64_dbgrow(CodegenContext *e, uint32_t loc)
             e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
     }
     e->debug_rows[e->debug_row_count++] =
-        VCC_LITERAL(struct CodegenDebugRow, nin, file, line, col);
+        VCC_LITERAL(struct CodegenDebugRow, nin, file, line, col, inline_call);
 }
 
 VPRIV void x64_label(CodegenContext *e, uint32_t l)

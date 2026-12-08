@@ -80,6 +80,7 @@ VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
 VPRIV void codegen_debug_row_add(CodegenContext *e, uint32_t loc)
 {
     uint32_t file, line, col;
+    uint32_t inline_call = codegen::debug_location_decode(e, &loc);
 
     if (!e->is_reachable ||
         !codegen_debug_location_get(e, loc, &file, &line, &col))
@@ -96,8 +97,8 @@ VPRIV void codegen_debug_row_add(CodegenContext *e, uint32_t loc)
         e->debug_rows = static_cast<CodegenDebugRow *>(realloc(
             e->debug_rows, e->debug_row_capacity * sizeof *e->debug_rows));
     }
-    e->debug_rows[e->debug_row_count++] =
-        VCC_LITERAL(struct CodegenDebugRow, e->record_count, file, line, col);
+    e->debug_rows[e->debug_row_count++] = VCC_LITERAL(
+        struct CodegenDebugRow, e->record_count, file, line, col, inline_call);
 }
 
 VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,

@@ -80,7 +80,79 @@ VPRIV void codegen_debug_function_begin(CodegenContext *e)
     e->debug_local_count = 0;
     e->debug_scope_count = e->debug_scope_current = 0;
     e->debug_position_count = 0;
+    e->debug_inline_count = e->debug_inline_current = 0;
+    e->debug_inline_location_count = 0;
 }
+
+namespace codegen
+{
+VPRIV uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
+                                  uint32_t call_location)
+{
+    uint32_t outer = e->debug_inline_current;
+
+    if (!e->unit->debug_inline_trees)
+        return outer;
+    if (e->debug_inline_count + 2 > e->debug_inline_capacity) {
+        e->debug_inline_capacity = 2 * e->debug_inline_capacity + 16;
+        e->debug_inlines = static_cast<codegen::DebugInline *>(
+            realloc(e->debug_inlines,
+                    e->debug_inline_capacity * sizeof *e->debug_inlines));
+        if (!e->debug_inlines)
+            common::out_of_memory();
+    }
+    e->debug_inlines[++e->debug_inline_count] = {
+        .parent = outer, .function = function, .call_location = call_location};
+    e->debug_inline_current = e->debug_inline_count;
+    return outer;
+}
+
+VPRIV void debug_inline_leave(CodegenContext *e, uint32_t outer)
+{
+    e->debug_inline_current = outer;
+}
+
+VPRIV uint32_t debug_location_encode(CodegenContext *e, uint32_t location)
+{
+    uint32_t n = e->debug_inline_location_count;
+
+    /* (a location id that would read as an encoded one keeps no call) */
+    if (!e->debug_inline_current || location >= CODEGEN_DEBUG_INLINE_LOCATION)
+        return location;
+    if (n && e->debug_inline_locations[n - 1].location == location &&
+        e->debug_inline_locations[n - 1].inline_call == e->debug_inline_current)
+        return CODEGEN_DEBUG_INLINE_LOCATION | (n - 1);
+    if (n >= ~CODEGEN_DEBUG_INLINE_LOCATION)
+        return location;
+    if (n == e->debug_inline_location_capacity) {
+        e->debug_inline_location_capacity =
+            2 * e->debug_inline_location_capacity + 64;
+        e->debug_inline_locations = static_cast<codegen::DebugInlineLocation *>(
+            realloc(e->debug_inline_locations,
+                    e->debug_inline_location_capacity *
+                        sizeof *e->debug_inline_locations));
+        if (!e->debug_inline_locations)
+            common::out_of_memory();
+    }
+    e->debug_inline_locations[n] = {.location = location,
+                                    .inline_call = e->debug_inline_current};
+    e->debug_inline_location_count = n + 1;
+    return CODEGEN_DEBUG_INLINE_LOCATION | n;
+}
+
+VPRIV uint32_t debug_location_decode(const CodegenContext *e,
+                                     uint32_t *location)
+{
+    uint32_t k = *location & ~CODEGEN_DEBUG_INLINE_LOCATION;
+
+    if ((*location & CODEGEN_DEBUG_INLINE_LOCATION) !=
+            CODEGEN_DEBUG_INLINE_LOCATION ||
+        k >= e->debug_inline_location_count)
+        return 0;
+    *location = e->debug_inline_locations[k].location;
+    return e->debug_inline_locations[k].inline_call;
+}
+} // namespace codegen
 
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
                                              uint32_t function)
@@ -137,7 +209,8 @@ VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
         end = " prologue_end";
     common::vtext_format_append(b, "\t.loc\t%u %u %u%s\n", r->file, r->line,
                                 r->column, end);
-    if (e->unit->debug_frames && e->debug_scope_count)
+    if ((e->unit->debug_frames && e->debug_scope_count) ||
+        (e->unit->debug_inline_trees && e->debug_inline_count))
         common::vtext_format_append(b, ".Ldbg_r%u_%u:\n", function, row);
 }
 
@@ -262,8 +335,86 @@ static void debug_scopes_separate(CodegenDebugScope *scopes, uint32_t n)
         ;
 }
 
+namespace codegen
+{
+/* the inlined calls with the rows each spans (its own and its calls'), for
+   the unit's DW_TAG_inlined_subroutine entries */
+static void debug_inlines_store(CodegenContext *e, uint32_t function)
+{
+    codegen::DebugInlineTree **slot = &e->unit->debug_inline_trees[function];
+    uint32_t n = e->debug_inline_count, total = 0;
+
+    if (*slot) {
+        free((*slot)->nodes);
+        free((*slot)->ranges);
+        free(*slot);
+        *slot = nullptr;
+    }
+    if (!n)
+        return;
+    auto *t = static_cast<codegen::DebugInlineTree *>(malloc(sizeof **slot));
+    auto *nodes = static_cast<codegen::DebugInlineNode *>(
+        calloc(static_cast<size_t>(n) + 1, sizeof(codegen::DebugInlineNode)));
+    if (!t || !nodes)
+        common::out_of_memory();
+    /* (each printed row once per call around it: an upper bound) */
+    for (uint32_t r = 0; r < e->debug_row_count; r++)
+        if (debug_row_is_printed(e, r))
+            for (uint32_t k = e->debug_rows[r].inline_call; k;
+                 k = e->debug_inlines[k].parent)
+                nodes[k].range_count++;
+    for (uint32_t k = 1; k <= n; k++) {
+        const codegen::DebugInline *call = &e->debug_inlines[k];
+        codegen::DebugInlineNode *node = &nodes[k];
+
+        node->first_range = total;
+        total += node->range_count;
+        node->range_count = 0;
+        node->parent = call->parent;
+        node->function = call->function;
+        if (!codegen_debug_location_get(e, call->call_location,
+                                        &node->call_file, &node->call_line,
+                                        &node->call_column))
+            node->call_file = node->call_line = node->call_column = 0;
+    }
+    auto *ranges = static_cast<uint32_t *>(
+        malloc((2 * static_cast<size_t>(total) + 1) * sizeof(uint32_t)));
+    if (!ranges)
+        common::out_of_memory();
+    for (uint32_t r = 0; r < e->debug_row_count; r++) {
+        uint32_t next = r + 1;
+
+        if (!debug_row_is_printed(e, r))
+            continue;
+        while (next < e->debug_row_count && !debug_row_is_printed(e, next))
+            next++;
+        if (next == e->debug_row_count)
+            next = UINT32_MAX;
+        for (uint32_t k = e->debug_rows[r].inline_call; k;
+             k = e->debug_inlines[k].parent) {
+            codegen::DebugInlineNode *node = &nodes[k];
+            uint32_t *at = &ranges[2 * node->first_range];
+
+            if (node->range_count && at[2 * node->range_count - 1] == r) {
+                at[2 * node->range_count - 1] = next; /* (it goes on) */
+                continue;
+            }
+            at[2 * node->range_count] = r;
+            at[2 * node->range_count + 1] = next;
+            node->range_count++;
+        }
+    }
+    *t = {.count = n, .nodes = nodes, .ranges = ranges};
+    *slot = t;
+}
+
+} // namespace codegen
+
 VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
 {
+    if (e->unit->debug_inline_trees)
+        codegen::debug_inlines_store(e, function);
+
     CodegenDebugFrame *f;
     CodegenDebugScope *scopes;
     DebugPlace *places;

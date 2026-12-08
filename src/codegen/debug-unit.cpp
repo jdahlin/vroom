@@ -16,6 +16,7 @@ enum {
     DebugTagEnumerationType = 0x04,
     DebugTagFormalParameter = 0x05,
     DebugTagLexicalBlock = 0x0b,
+    DebugTagInlinedSubroutine = 0x1d,
     DebugTagMember = 0x0d,
     DebugTagReferenceType = 0x10,
     DebugTagInheritance = 0x1c,
@@ -46,6 +47,12 @@ enum {
     DebugAtLowPc = 0x11,
     DebugAtHighPc = 0x12,
     DebugAtConstValue = 0x1c,
+    DebugAtInline = 0x20,
+    DebugAtAbstractOrigin = 0x31,
+    DebugAtRanges = 0x55,
+    DebugAtCallColumn = 0x57,
+    DebugAtCallFile = 0x58,
+    DebugAtCallLine = 0x59,
     DebugAtPrototyped = 0x27,
     DebugAtCount = 0x37,
     DebugAtDataMemberLocation = 0x38,
@@ -90,6 +97,11 @@ enum {
     /* DW_OP_const8u its offset in the thread block (COFF: its address in
        .tls, as clang writes it), DW_OP_GNU_push_tls_address */
     DebugFormThread = 0xfa,
+    /* ref4: the abstract entry of the function number names, for its
+       inlined copies */
+    DebugFormAbstract = 0xfb,
+    /* sec_offset: range list number of this unit's inlined calls */
+    DebugFormRanges = 0xfc,
 };
 enum { DebugAttributes = 8, DebugShapes = 96 };
 
@@ -136,6 +148,18 @@ struct DebugWriter {
     uint32_t member_count, member_capacity;
     DebugMember *statics; /* the static locals here, by their function */
     uint32_t static_count;
+    const char *offset; /* a section offset's directive */
+    /* the functions inlined here, whose abstract entries follow */
+    uint8_t *abstract_wanted; /* per symbol */
+    uint32_t *abstracts;
+    uint32_t abstract_count, abstract_capacity;
+    /* the inlined calls of more than one range: their lists, in order */
+    struct InlineList {
+        uint32_t function;
+        const codegen::DebugInlineTree *tree;
+        uint32_t node;
+    } *inline_lists;
+    uint32_t inline_list_count, inline_list_capacity;
 };
 
 static bool debug_chunk_is_function(const cc::Context *c,
@@ -304,6 +328,16 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
             if (!CODEGEN_IS_WIN64(w->c))
                 common::vtext_string_append(b, "@DTPOFF");
             common::vtext_string_append(b, "\n\t.byte\t224\n");
+            break;
+        case DebugFormAbstract:
+            common::vtext_format_append(
+                b, "\t.%s\t.Ldbg_a%llu-.Ldbg_cu\n", w->word,
+                static_cast<unsigned long long>(a->number));
+            break;
+        case DebugFormRanges:
+            common::vtext_format_append(
+                b, "\t.%s\t.Ldbg_il%llu\n", w->offset,
+                static_cast<unsigned long long>(a->number));
             break;
         case DebugFormRow: {
             auto function = static_cast<uint32_t>(a->number >> 32);
@@ -962,9 +996,13 @@ static void debug_abbreviations_write(const DebugWriter *w, common::Tbuf *b)
                 form = DebugFormAddress;
             else if (form == DebugFormRow)
                 form = DebugFormAddress;
-            else if (form == DebugFormMember)
+            else if (form == DebugFormMember || form == DebugFormAbstract)
                 form = DebugFormReference;
-            else if (form >= DebugFormFrameRegister) {
+            else if (form == DebugFormRanges) {
+                form = 6; /* data4 */
+                if (w->version >= 4)
+                    form = 0x17; /* sec_offset */
+            } else if (form >= DebugFormFrameRegister) {
                 form = 0x0a; /* block1 */
                 if (w->version >= 4)
                     form = 0x18; /* exprloc */
@@ -1144,9 +1182,18 @@ static DebugTree debug_tree_make(const cc::Context *c, uint32_t function,
 
 /* the variables block `scope` of function declares, then the blocks in it
    (0: the function itself) */
+namespace codegen
+{
+static void debug_inlines_write(DebugWriter *w, uint32_t function,
+                                const codegen::DebugInlineTree *t,
+                                uint32_t node, const CodegenDebugFrame *frame,
+                                uint32_t block);
+} // namespace codegen
+
 static void debug_block_write(DebugWriter *w, uint32_t function,
                               const CodegenDebugFrame *frame,
-                              const DebugTree *t, uint32_t scope)
+                              const DebugTree *t, uint32_t scope,
+                              const codegen::DebugInlineTree *inlines)
 {
     for (uint32_t i = t->first_local[scope]; i; i = t->next_local[i])
         debug_object_write(w, DebugTagVariable, frame->locals[i - 1].symbol,
@@ -1160,13 +1207,190 @@ static void debug_block_write(DebugWriter *w, uint32_t function,
         debug_die_number(&d, DebugAtHighPc, DebugFormRow,
                          static_cast<uint64_t>(function) << 32 | s->end_row);
         debug_die_write(w, &d);
-        debug_block_write(w, function, frame, t, k);
+        debug_block_write(w, function, frame, t, k, inlines);
         debug_children_end(w);
+    }
+    if (scope && inlines)
+        codegen::debug_inlines_write(w, function, inlines, 0, frame, scope);
+}
+
+namespace codegen
+{
+/* the address of row (UINT32_MAX: the function's end) */
+static void debug_row_address_append(const cc::Context *c, common::Tbuf *b,
+                                     uint32_t function, uint32_t row)
+{
+    if (row == UINT32_MAX)
+        debug_function_end_append(c, b, function);
+    else
+        common::vtext_format_append(b, ".Ldbg_r%u_%u", function, row);
+}
+
+static bool debug_inline_has_children(const codegen::DebugInlineTree *t,
+                                      uint32_t node)
+{
+    for (uint32_t k = node + 1; k <= t->count; k++)
+        if (t->nodes[k].parent == node && t->nodes[k].range_count)
+            return true;
+    return false;
+}
+
+/* the block (-O0) an inlined call in the function itself is written in:
+   the smallest written one around all its rows (0: the function) */
+static uint32_t debug_inline_block(const CodegenDebugFrame *frame,
+                                   const codegen::DebugInlineTree *t,
+                                   uint32_t node)
+{
+    const codegen::DebugInlineNode *call = &t->nodes[node];
+    uint32_t first = t->ranges[2 * call->first_range];
+    uint32_t end = t->ranges[2 * (call->first_range + call->range_count) - 1];
+    uint32_t best = 0;
+
+    for (uint32_t k = 1; frame && k <= frame->scope_count; k++) {
+        const CodegenDebugScope *s = &frame->scopes[k];
+
+        if (!s->is_ranged || !s->has_objects || s->first_row > first ||
+            s->end_row < end)
+            continue;
+        if (!best ||
+            s->end_row - s->first_row <
+                frame->scopes[best].end_row - frame->scopes[best].first_row)
+            best = k;
+    }
+    return best;
+}
+
+/* the inlined calls in call `node` of function (0: in the function itself,
+   those of block `block`), each a DW_TAG_inlined_subroutine over its rows */
+static void debug_inlines_write(DebugWriter *w, uint32_t function,
+                                const codegen::DebugInlineTree *t,
+                                uint32_t node, const CodegenDebugFrame *frame,
+                                uint32_t block)
+{
+    /* (a call's calls are numbered after it) */
+    for (uint32_t k = node + 1; k <= t->count; k++) {
+        const codegen::DebugInlineNode *call = &t->nodes[k];
+
+        if (call->parent != node || !call->range_count)
+            continue;
+        if (!node && debug_inline_block(frame, t, k) != block)
+            continue;
+        bool children = debug_inline_has_children(t, k);
+        DebugDie d = debug_die_new(DebugTagInlinedSubroutine, children);
+        const uint32_t *range = &t->ranges[2 * call->first_range];
+
+        if (!w->abstract_wanted[call->function]) {
+            w->abstract_wanted[call->function] = 1;
+            if (w->abstract_count == w->abstract_capacity) {
+                w->abstract_capacity = 2 * w->abstract_capacity + 16;
+                w->abstracts = static_cast<uint32_t *>(realloc(
+                    w->abstracts, w->abstract_capacity * sizeof *w->abstracts));
+                if (!w->abstracts)
+                    common::out_of_memory();
+            }
+            w->abstracts[w->abstract_count++] = call->function;
+        }
+        debug_die_number(&d, DebugAtAbstractOrigin, DebugFormAbstract,
+                         call->function);
+        if (call->range_count == 1) {
+            debug_die_number(&d, DebugAtLowPc, DebugFormRow,
+                             static_cast<uint64_t>(function) << 32 | range[0]);
+            debug_die_number(&d, DebugAtHighPc, DebugFormRow,
+                             static_cast<uint64_t>(function) << 32 | range[1]);
+        } else {
+            if (w->inline_list_count == w->inline_list_capacity) {
+                w->inline_list_capacity = 2 * w->inline_list_capacity + 16;
+                w->inline_lists = static_cast<DebugWriter::InlineList *>(
+                    realloc(w->inline_lists,
+                            w->inline_list_capacity * sizeof *w->inline_lists));
+                if (!w->inline_lists)
+                    common::out_of_memory();
+            }
+            w->inline_lists[w->inline_list_count] = {
+                .function = function, .tree = t, .node = k};
+            debug_die_number(&d, DebugAtRanges, DebugFormRanges,
+                             w->inline_list_count++);
+        }
+        if (call->call_line) {
+            debug_die_number(&d, DebugAtCallFile, DebugFormUdata,
+                             call->call_file);
+            debug_die_number(&d, DebugAtCallLine, DebugFormUdata,
+                             call->call_line);
+            debug_die_number(&d, DebugAtCallColumn, DebugFormUdata,
+                             call->call_column);
+        }
+        debug_die_write(w, &d);
+        if (children) {
+            debug_inlines_write(w, function, t, k, frame, 0);
+            debug_children_end(w);
+        }
     }
 }
 
+/* the entry an inlined copy of function refers to: its names, inlined */
+static void debug_abstract_write(DebugWriter *w, uint32_t function)
+{
+    cc::Context *c = w->c;
+    const cc::Sym *y = &c->syms[function];
+    const Attrs *a = codegen_symbol_attributes(c, function);
+    DebugDie d = debug_die_new(DebugTagSubprogram, false);
+
+    if (!c->describe_location) {
+        debug_die_identifier(&d, y->name);
+    } else {
+        if (a->debug_name)
+            debug_die_text(&d, DebugAtName, c->strs[a->debug_name - 1].s,
+                           strlen(c->strs[a->debug_name - 1].s));
+        if (a->asmname)
+            debug_die_text(&d, DebugAtLinkageName, c->strs[a->asmname - 1].s,
+                           strlen(c->strs[a->asmname - 1].s));
+        else
+            debug_die_text(&d, DebugAtLinkageName,
+                           common::intern_ents[y->name].s,
+                           common::intern_ents[y->name].len);
+    }
+    debug_die_number(&d, DebugAtInline, DebugFormUdata, 1); /* DW_INL_inlined */
+    common::vtext_format_append(w->b, ".Ldbg_a%u:\n", function);
+    debug_die_write(w, &d);
+}
+
+/* the range lists of the inlined calls written with DW_AT_ranges */
+static void debug_inline_lists_write(const DebugWriter *w, common::Tbuf *b)
+{
+    for (uint32_t i = 0; i < w->inline_list_count; i++) {
+        const DebugWriter::InlineList *l = &w->inline_lists[i];
+        const codegen::DebugInlineNode *call = &l->tree->nodes[l->node];
+        const uint32_t *range = &l->tree->ranges[2 * call->first_range];
+
+        common::vtext_format_append(b, ".Ldbg_il%u:\n", i);
+        /* (below DWARF 5: a base address selection, absolute addresses
+           after it) */
+        if (w->version < 5)
+            common::vtext_format_append(b, "\t.%s\t-1\n\t.%s\t0\n", w->quad,
+                                        w->quad);
+        for (uint32_t r = 0; r < call->range_count; r++) {
+            if (w->version >= 5)
+                common::vtext_format_append(b, "\t.byte\t6\n\t.%s\t", w->quad);
+            else
+                common::vtext_format_append(b, "\t.%s\t", w->quad);
+            debug_row_address_append(w->c, b, l->function, range[2 * r]);
+            common::vtext_format_append(b, "\n\t.%s\t", w->quad);
+            debug_row_address_append(w->c, b, l->function, range[2 * r + 1]);
+            common::vtext_char_append(b, '\n');
+        }
+        if (w->version >= 5)
+            common::vtext_string_append(b, "\t.byte\t0\n");
+        else
+            common::vtext_format_append(b, "\t.%s\t0\n\t.%s\t0\n", w->quad,
+                                        w->quad);
+    }
+}
+
+} // namespace codegen
+
 static void debug_function_append(DebugWriter *w, uint32_t function,
-                                  int version, const CodegenDebugFrame *frame)
+                                  int version, const CodegenDebugFrame *frame,
+                                  const codegen::DebugInlineTree *inlines)
 {
     cc::Context *c = w->c;
     const cc::Sym *y = &c->syms[function];
@@ -1180,9 +1404,10 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
     uint32_t first = debug_statics_first(w, function);
     bool has_statics =
         first < w->static_count && w->statics[first].type == function;
-    DebugDie d = debug_die_new(DebugTagSubprogram,
-                               parameters || variadic ||
-                                   (frame && frame->count) || has_statics);
+    DebugDie d = debug_die_new(
+        DebugTagSubprogram,
+        parameters || variadic || (frame && frame->count) || has_statics ||
+            (inlines && codegen::debug_inline_has_children(inlines, 0)));
 
     /* (a class's member: declared in it, which this definition completes) */
     bool member = a->debug_class &&
@@ -1252,9 +1477,11 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
     if (frame) {
         DebugTree tree = debug_tree_make(c, function, frame);
 
-        debug_block_write(w, function, frame, &tree, 0);
+        debug_block_write(w, function, frame, &tree, 0, inlines);
         free(tree.first_local);
     }
+    if (inlines)
+        codegen::debug_inlines_write(w, function, inlines, 0, frame, 0);
     while (first < w->static_count && w->statics[first].type == function)
         debug_static_write(w, w->statics[first++].symbol);
     if (d.children)
@@ -1265,7 +1492,8 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
 VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                                      const CodegenChunk *chunks,
                                      uint32_t chunk_count,
-                                     CodegenDebugFrame *const *frames)
+                                     CodegenDebugFrame *const *frames,
+                                     codegen::DebugInlineTree *const *inlines)
 {
     const cc::Options *o = c->o;
     /* one compile unit over .text: producer, C11, name, its line table, dir, pc range;
@@ -1399,6 +1627,10 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     writer.b = tail;
     writer.word = word;
     writer.quad = quad;
+    writer.offset = offset;
+    writer.abstract_wanted = static_cast<uint8_t *>(calloc(c->nsym, 1));
+    if (!writer.abstract_wanted)
+        common::out_of_memory();
     writer.version = v;
     writer.type_labels = static_cast<uint32_t *>(calloc(
         static_cast<size_t>(AST_QUALIFIED_TYPE(c->nty, 0)), sizeof(uint32_t)));
@@ -1443,9 +1675,17 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
 
             if (frames)
                 frame = frames[function];
-            debug_function_append(&writer, function, v, frame);
+            const codegen::DebugInlineTree *tree = nullptr;
+
+            if (inlines)
+                tree = inlines[function];
+            debug_function_append(&writer, function, v, frame, tree);
         }
     }
+    for (uint32_t i = 0; i < writer.abstract_count; i++)
+        codegen::debug_abstract_write(&writer, writer.abstracts[i]);
+    free(writer.abstracts);
+    free(writer.abstract_wanted);
     if (writer.member_count)
         qsort(writer.members, writer.member_count, sizeof *writer.members,
               debug_member_compare);
@@ -1466,7 +1706,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     common::vtext_format_append(tail, "\t.section\t.debug_abbrev,%s\n",
                                 selected_8);
     debug_abbreviations_write(&writer, tail);
-    if (ranges) {
+    if (ranges || writer.inline_list_count) {
         const char *name = ".debug_ranges", *flags = "\"\",@progbits";
 
         if (v >= 5)
@@ -1479,33 +1719,39 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                 tail, "\t.long\t.Ldbg_rnglists_end-.Ldbg_rnglists_start\n"
                       ".Ldbg_rnglists_start:\n\t.short\t5\n\t.byte\t8, "
                       "0\n\t.long\t0\n");
-        common::vtext_string_append(tail, ".Ldbg_ranges:\n");
-        for (auto &chunk : common::vspan(chunks, chunk_count)) {
-            auto function = static_cast<uint32_t>(chunk.key >> 1);
+        if (ranges) {
+            common::vtext_string_append(tail, ".Ldbg_ranges:\n");
+            for (auto &chunk : common::vspan(chunks, chunk_count)) {
+                auto function = static_cast<uint32_t>(chunk.key >> 1);
 
-            if (!debug_chunk_is_function(c, &chunk))
-                continue;
-            /* DWARF 5: DW_RLE_start_end (6); below: a begin, end pair (the base is the unit's 0) */
-            const char *selected_9;
-            if (v >= 5) {
-                selected_9 = "\t.byte\t6\n\t.quad\t";
-            } else {
-                selected_9 = "\t.quad\t";
+                if (!debug_chunk_is_function(c, &chunk))
+                    continue;
+                /* DWARF 5: DW_RLE_start_end (6); below: a begin, end pair (the base is the unit's 0) */
+                const char *selected_9;
+                if (v >= 5) {
+                    selected_9 = "\t.byte\t6\n\t.quad\t";
+                } else {
+                    selected_9 = "\t.quad\t";
+                }
+                common::vtext_string_append(tail, selected_9);
+                codegen::function_begin_append(c, tail, function);
+                common::vtext_string_append(tail, "\n\t.quad\t");
+                debug_function_end_append(c, tail, function);
+                common::vtext_char_append(tail, '\n');
             }
-            common::vtext_string_append(tail, selected_9);
-            codegen::function_begin_append(c, tail, function);
-            common::vtext_string_append(tail, "\n\t.quad\t");
-            debug_function_end_append(c, tail, function);
-            common::vtext_char_append(tail, '\n');
+            const char *selected_10;
+            if (v >= 5) {
+                selected_10 = "\t.byte\t0\n";
+            } else {
+                selected_10 = "\t.quad\t0\n\t.quad\t0\n";
+            }
+            common::vtext_string_append(tail, selected_10);
         }
-        const char *selected_10;
-        if (v >= 5) {
-            selected_10 = "\t.byte\t0\n.Ldbg_rnglists_end:\n";
-        } else {
-            selected_10 = "\t.quad\t0\n\t.quad\t0\n";
-        }
-        common::vtext_string_append(tail, selected_10);
+        codegen::debug_inline_lists_write(&writer, tail);
+        if (v >= 5)
+            common::vtext_string_append(tail, ".Ldbg_rnglists_end:\n");
     }
+    free(writer.inline_lists);
     const char *selected_11;
     if (w) {
         selected_11 = "\t.section\t.debug_line,\"dr\"\n.Lline_table_start0:\n";

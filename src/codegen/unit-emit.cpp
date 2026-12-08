@@ -657,6 +657,12 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         if (!E.debug_frames)
             common::out_of_memory();
     }
+    if (o->debug) {
+        E.debug_inline_trees = static_cast<codegen::DebugInlineTree **>(calloc(
+            static_cast<size_t>(c->nsym) + 64, sizeof *E.debug_inline_trees));
+        if (!E.debug_inline_trees)
+            common::out_of_memory();
+    }
     E.stats = getenv("VCC_EMIT_STATS") != nullptr;
     E.vir_statistics = o->vir_aid.stats;
     virbuild_pass_switch_read(&E.vir_pass_switch, o->vir_aid.passes,
@@ -916,7 +922,15 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         }
         if (dbg)
             codegen_debug_unit_append(c, &tail, E.chunks, E.chunk_count,
-                                      E.debug_frames);
+                                      E.debug_frames, E.debug_inline_trees);
+        for (uint32_t i = 0; E.debug_inline_trees && i < c->nsym; i++) {
+            if (!E.debug_inline_trees[i])
+                continue;
+            free(E.debug_inline_trees[i]->nodes);
+            free(E.debug_inline_trees[i]->ranges);
+            free(E.debug_inline_trees[i]);
+        }
+        free(E.debug_inline_trees);
         for (uint32_t i = 0; E.debug_frames && i < c->nsym; i++) {
             if (E.debug_frames[i])
                 free(E.debug_frames[i]->scopes);
