@@ -65,8 +65,12 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
     VTRY(r, expression(n[2], m));
     VTRY_SET(r, operand_value(n, m));
     /* clang's rule: goto *&&label is goto label, which may leave a try
-       block and destroys what it leaves */
-    if (m.node && semantics[m.node].kind == SemanticNode::Kind::LabelAddress) {
+       block and destroys what it leaves.  Not in Microsoft's modes, where a
+       jump past a variable is a warning for check_indirect_gotos to leave
+       unsupported */
+    const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
+    if (!behavior.microsoft_extensions && !behavior.microsoft_compatibility &&
+        m.node && semantics[m.node].kind == SemanticNode::Kind::LabelAddress) {
         GotoRecord direct;
         direct.name =
             static_cast<decltype(direct.name)>(semantics[m.node].value);
@@ -77,6 +81,8 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
         function_state.gotos.append(direct);
         built = statement_node(SemanticNode::Kind::GotoStatement, n[0].token());
         semantics[built].value = direct.name;
+        /* (still no statement of a constexpr function, as clang) */
+        semantics[built].op = 1;
         return r;
     }
     QualifiedType pointee = QualifiedType::make(

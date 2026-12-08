@@ -65,7 +65,11 @@ void walk_constexpr_body(const SemanticTree &tree, uint32_t n,
     case SemanticNode::Kind::DeclarationStatement:
         found.variables.append(n);
         return;
+    case SemanticNode::Kind::GotoStatement:
     case SemanticNode::Kind::IndirectGotoStatement:
+        /* (a goto with op 1 was written as a computed one) */
+        if (x.kind == SemanticNode::Kind::GotoStatement && !x.op)
+            break;
         if (!found.computed_goto)
             found.computed_goto = x.at;
         return;
