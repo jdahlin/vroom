@@ -95,7 +95,17 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         v->stats = !no;
     else if (!strcmp(name, "vir-vectorize-report"))
         v->vectorize_report = !no;
-    else if (!no && !strncmp(name, "vir-ccmp=", 9)) {
+    else if (!no && !strncmp(name, "vir-cxx=", 8)) {
+        static constexpr std::array<const char *, 3> modes = {"off", "on",
+                                                              "only"};
+        uint8_t mode = 0;
+        while (mode < modes.size() && strcmp(name + 8, modes[mode]))
+            mode++;
+        if (mode == modes.size())
+            job->bad_value_option = a;
+        else
+            v->cxx_vir = mode;
+    } else if (!no && !strncmp(name, "vir-ccmp=", 9)) {
         const char *m = name + 9;
 
         if (!strcmp(m, "all")) {

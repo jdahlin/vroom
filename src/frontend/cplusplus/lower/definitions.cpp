@@ -1,5 +1,6 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
 #include "lower-internal.h"
+#include "../codegen/codegen.h"
 
 namespace cplusplus::lowering
 {
@@ -222,6 +223,63 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     cc::ast_builder_symbol_body(c, s, block_node);
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     psabi_definition(e, s, body, parameters);
+    if (!variant)
+        return direct_function(e, s, body.at);
+    return true;
+}
+
+uint32_t CLowering::direct_symbol(void *self, EntityIndex e)
+{
+    auto *l = static_cast<CLowering *>(self);
+    return l->symbol(e, TokenIndex());
+}
+
+bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
+{
+    const cc::Options *o = cc::ast_builder_options(c);
+    uint8_t mode = o->vir_aid.cxx_vir;
+    if (!mode)
+        return true;
+    /* (what the walker does around a body the builder does not yet: -g's
+       variables, the stack protector, instrumentation, patchable entries,
+       control-flow protection; Windows x64's prologues) */
+    vir::Target target = vir::Target::A64Linux;
+    if (o->target == pp::PpLinuxX8664)
+        target = vir::Target::X8664linux;
+    else if (o->target == pp::PpDarwin)
+        target = vir::Target::A64Darwin;
+    else if (o->target != pp::PpLinuxAarch64)
+        return true;
+    if (o->debug || o->sprot || o->instrument || o->pfe_n || o->xcf ||
+        o->autozero || o->wrapv)
+        return true;
+    codegen::FunctionRequest request;
+    request.analysis = &analysis;
+    request.behavior = &tokens.files.behavior;
+    request.function = e;
+    request.symbol = s;
+    request.target = target;
+    request.exceptions = cc::ast_builder_exceptions_enabled(c);
+    request.symbol_of = direct_symbol;
+    request.context = this;
+    {
+        /* [basic.start.main]/1: main in the global namespace */
+        OwnedBuffer name;
+        spelling(e, name);
+        EntityIndex around = analysis.entity_table[e].enclosing;
+        request.is_main = name.size() == 4 && !memcmp(name.data(), "main", 4) &&
+                          (!around || !analysis.entity_table[around].enclosing);
+    }
+    vir::Function f;
+    const char *why = nullptr;
+    if (codegen::build_function(request, &f, &why)) {
+        cc::ast_builder_prebuilt_functions(c, target)->add(s, &f);
+        return true;
+    }
+    if (mode == 2) {
+        fail(why, at);
+        return false;
+    }
     return true;
 }
 

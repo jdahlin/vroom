@@ -280,7 +280,7 @@ Both paths coexist: the driver picks per *function*.  A function the new
 path cannot build yet falls back to `lower/` for that function (as today
 the TU), so each step moves constructs and the suites stay green.  The
 fallback exists only during this plan; the end state has none (AGENTS.md:
-no fallback in VIR).  `-fcxx-vir=off|fallback|only` (developer option)
+no fallback in VIR).  `-fvir-cxx=off|on|only` (developer option, one of the `-fvir-*` aids)
 selects, and CI runs `only` for the constructs already moved to catch
 silent fallback; `-fcxx-dump=vir-fallbacks` reports reasons.
 
@@ -320,7 +320,18 @@ locations, the target calling-convention classification from
 `lower-call.cpp` as `classify(layout)` with an ABI table per target, and
 `copy/zero`.  The C walker still uses the pre-IR; the library is tested
 by `virtest`-style unit tests and by `bench/vcc-abi.py`'s C cases through
-a tiny test client.  Status: not started.
+a tiny test client.  Status: in progress.  Done (2026-12-08):
+`include/codegen/gen.h`, `codegen/gen/function-builder.cpp` (module
+`mod_gen`): values, places, labels, scalar signatures (one register piece
+per group), loads, stores, arithmetic, comparisons, conversions, branches,
+returns, traps and direct calls, written as VIR's builder form and
+canonicalised; `PrebuiltFunctions`, the functions a front end built while
+its analysis was alive, which the code generator compiles in place of a
+symbol's body (`codegen/vir/build-attempt.cpp`: the walker's state for the
+lowering, then the pass table from `canon`).  Checked: `virtest
+--selftest` builds a loop and a conversion function and runs them in VIR's
+interpreter against C's results.  Left: aggregates and memory groups in
+`classify`, the target ABI tables, `copy`/`zero`.
 
 ### CV2 Scalar C++ functions
 `frontend/cplusplus/codegen/`: functions whose bodies use only scalars,
@@ -329,7 +340,23 @@ destructors, no exceptions).  Value/place/into split; references as
 places; bool as i1; declarations in conditions as scopes.  Gate as above,
 plus: these functions produce VIR that `-fvir-verify` accepts and, at
 -O2, identical code to today's path on `cxx/run` (`vcc-same.py`-style
-check by function).  Status: not started.
+check by function).  Status: in progress.  Done (2026-12-08):
+`frontend/cplusplus/codegen/` (`codegen.h`, `function.cpp`) builds a
+function whose parameters, locals and result are arithmetic, enumeration
+or pointer scalars: blocks, declarations, if, while, for, do, break,
+continue, return; constants, lvalue-to-rvalue, integral, floating and
+boolean conversions, unary and binary operators (no pointer arithmetic),
+&&, ||, ?:, comma, assignment and compound assignment, ++/--, direct calls
+of non-builtin, non-variadic functions of scalars.  Everything else is
+refused with its reason; with `-fvir-cxx=on` the function is then compiled
+from its C lowering, with `only` the reason is an error.  The C body is
+still made (callers' inlining reads it).  Not with `-g`, the stack
+protector, instrumentation, `-fwrapv` or for Windows (the walker's work
+around a body).  Checked: `bench/cxx-run.py -j 6 --vflags -fvir-cxx=on`
+10144/10144 (2536 programs, -O0..3); 1037 of the 7220 functions of
+`src/test/cxx/run` at -O2 are built directly.  Next: references, class
+objects by value (CV3's start), member functions with `this`, then make
+`on` the default.
 
 ### CV3 Class objects without exceptions
 Trivially copyable classes by value through `classify`, non-trivial ones
