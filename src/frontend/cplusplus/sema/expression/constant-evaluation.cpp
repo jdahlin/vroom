@@ -1896,8 +1896,16 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             Constness c = evaluate_node(state, init, v);
             if (c != Constness::Constant)
                 return c;
-            if (!is_object_value(v))
+            if (!is_object_value(v)) {
+                if (semantics[init].kind == SemanticNode::Kind::Entity &&
+                    c_entity && !empty_class(c_entity) && !state.potential) {
+                    const Entity &ie = entity_table[semantics[init].entity_a()];
+                    if (ie.kind == Entity::Kind::Variable && !ie.constexpr_)
+                        return CONST_NOT_CONSTANT_NOTE(
+                            rule_note::read_non_constexpr_variable);
+                }
                 return CONST_UNKNOWN;
+            }
             place_value(state, place) = copy_value(state, v, read_only);
             return Constness::Constant;
         }
@@ -3998,6 +4006,21 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             return CONST_UNKNOWN;
         v = value_of(t, e.value);
         return Constness::Constant;
+    }
+    /* [expr.const]/5.8: reading (copying) a non-empty automatic class object
+       whose lifetime did not begin within the evaluation */
+    if (!scalar && x.kind == SemanticNode::Kind::Entity && !state.potential &&
+        frame_object(state, x.entity_a()) == no_frame_object) {
+        const Entity &e = entity_table[x.entity_a()];
+        QualifiedType et = e.type;
+        if (type_table[et.unqualified()].kind == Type::Kind::LvalueReference ||
+            type_table[et.unqualified()].kind == Type::Kind::RvalueReference)
+            et = type_table[et.unqualified()].operand;
+        if (e.kind == Entity::Kind::Variable && e.automatic && !e.constexpr_ &&
+            type_table[et.unqualified()].kind == Type::Kind::ClassType &&
+            !empty_class(type_table[et.unqualified()].entity))
+            return CONST_NOT_CONSTANT_NOTE(
+                rule_note::read_non_constexpr_variable);
     }
     /* [expr.const]/5.8: a scalar member of an automatic class object
        whose lifetime did not begin within the evaluation (the enclosing
@@ -9464,8 +9487,19 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
             if (c != Constness::Constant)
                 return c;
             ConstantValue v = place_value(state, from);
-            if (!is_object_value(v))
+            if (!is_object_value(v)) {
+                /* [expr.const]/5.8, [class.copy.ctor]/14: copying a non-empty
+                   class object whose lifetime began outside the evaluation
+                   reads its non-static data members */
+                if (!(from & element_place) && from < state.objects.size() &&
+                    state.objects[from].opaque &&
+                    (state.objects[from].outside ||
+                     state.objects[from].unusable) &&
+                    !empty_class(c_entity) && !state.potential)
+                    return CONST_NOT_CONSTANT_NOTE(
+                        rule_note::read_non_constexpr_variable);
                 return CONST_UNKNOWN;
+            }
             if (!(from & element_place) && state.objects[from].read_only &&
                 has_mutable_subobject(semantics[argument].type))
                 return CONST_NOT_CONSTANT;
