@@ -6,7 +6,7 @@
  * letter is spelled: operators.inc ([abi:mangling-operator]),
  * builtin-types.inc ([abi:mangling-builtin]) and productions.inc (every
  * other terminal, by production).  The writer reads no front end's types;
- * what the letters mean is the mangler's to decide (doc/PLAN-mangling.md).
+ * what the letters mean is the mangler's to decide.
  */
 #ifndef VCC_FRONTEND_ITANIUM_WRITER_H
 #define VCC_FRONTEND_ITANIUM_WRITER_H

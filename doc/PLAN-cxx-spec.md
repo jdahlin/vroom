@@ -1,8 +1,7 @@
 # C++ front end written against the standard
 
-Status: proof of concept, for review of architecture, naming and comments
-before more is built on it.  Replaces `src/frontend/cxx/` (PLAN-cxx.md) step
-by step once it covers what that front end does.
+Status: the conventions here are the ones the C++ front end
+(`src/frontend/cplusplus/`) is written by.
 
 Since 2026-11-17 the tools this plan names (`cxxlex`, `cxxparse`,
 `cxxsema`) are gone: their outputs are the driver's, `vpp -x c++
@@ -42,9 +41,9 @@ the old names.
   The code is in `ext/VENDOR/` where it can be (`ext/gnu/line-marker.cpp`,
   `ext/clang/feature-checks.cpp`, ...), the standard's file keeping one
   call; a call site, or extension code that cannot move, has the tag
-  `[ext.VENDOR]` in its comment.  A choice the standard leaves open
+  `[ext.VENDOR]` or `[ext:NAME]` in its comment.  A choice the standard leaves open
   (implementation-defined or undefined behavior) made as clang makes it is
-  no extension: its tag is `[impl.clang]`.  `grep -rn '\[ext\.'` lists the
+  no extension: its tag is `[impl.clang]`.  `grep -rn '\[ext[.:]'` lists the
   extensions in the code, `grep -rn '\[impl\.'` the choices.
 - **No conditional operator.**  `a ? b : c` (and GNU's `a ?: b`) is not
   used in the front end's code: an if/else, a switch, a table or a small

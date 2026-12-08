@@ -1,6 +1,6 @@
 # Code quality: how the plan gets written
 
-**Goal:** before the C++ front end starts, make the toolchain's source sharp:
+**Goal:** make the toolchain's source sharp:
 no duplicated code, shared patterns in one place, one scheduler that scales
 with the machine, one pass per file with no repeated tree walks, and names
 (files, functions, variables) that say what things do.
@@ -11,14 +11,14 @@ are needed first.  P3 turns this file into the plan proper: workstreams,
 steps, verification and status per step, as the other `PLAN-*.md` files.
 
 Paths below are those of the reorganised tree (`src/...`): PR #134
-(`PLAN-tree.md`) is on main and `retarget-paths.py text` rewrote the paths
+(the tree reorganisation) is on main and `retarget-paths.py text` rewrote the paths
 here and in the reviews.  Line numbers are those of the tree the reviews read
 (main at 2e6d3e73).
 
 ## Principles
 
 1. **A sequence of behaviour-preserving steps, not a rewrite.**  The default
-   rule for every step is PLAN-tree's: outputs byte for byte
+   rule for every step is: outputs byte for byte
    (`bench/vcc-same.py --base`), `bench/vbench.py gate` within budget, unity
    and file-by-file builds, premerge green.  A step that is meant to change
    output or speed says so and is reviewed as such.  The test wall (15 k
@@ -46,7 +46,7 @@ here and in the reviews.  Line numbers are those of the tree the reviews read
 | Code generators | Three AST walkers that generate code: arm64's own (`arch/a64/codegen/`, 14 k lines), the shared `codegen/walk/` (x86-64 and VIR), wasm's (`arch/wasm/codegen/w*.c`).  Switch lowering, compound assignment, atomics, struct copy, constant folding, bit-field pieces and inline-asm template expansion exist two or three times, often the same code with other call names (`bf_piece` = `wk_bf_piece`) | division/switch recipe files: 15 files for 4 recipes |
 | Linkers | `ld.c` (6.7 k lines), `wasmld.c`, `ldmacho.c`, `objcopy.c`: three symbol tables (`gfind`), two `map_file`, four `!<arch>` readers, private byte and output-buffer helpers, argv by hand in each | |
 | Small helpers | FNV-1a written inline; `now()`; LEB128 encoders (6); `die`/`err`/`xmalloc` variants; `write_file` (3); private vector macros (7) while `include/common/vec.h` has one user; `include/port/mapfile.h` has one user | FNV in 17 files, `now()` 6, `realloc(` 111, `mmap(` 29 |
-| Threads | Six private mechanisms, no shared pool: vccd workers (2 x all cores), emit workers per TU (`VCC_THREADS`, default 1), vlink `pfor` (P cores on macOS, lazily started, never joined), lexer I/O (3, the only ones with a QoS class), `vpp --batch` (hard-coded 6), lextest.  Three mutex+condvar queues, two atomic-index parallel-fors.  Pools nest without a common cap (vccd x emit, vccd + vlink).  `PLAN-fas2.md:160-173` describes one pool with work stealing; the code is not that | 6 `pthread_create` sites; the counts and sources as stated |
+| Threads | Six private mechanisms, no shared pool: vccd workers (2 x all cores), emit workers per TU (`VCC_THREADS`, default 1), vlink `pfor` (P cores on macOS, lazily started, never joined), lexer I/O (3, the only ones with a QoS class), `vpp --batch` (hard-coded 6), lextest.  Three mutex+condvar queues, two atomic-index parallel-fors.  Pools nest without a common cap (vccd x emit, vccd + vlink).  The earlier plan described one pool with work stealing; the code is not that | 6 `pthread_create` sites; the counts and sources as stated |
 | Passes | One pass per file and a named pass table, for VIR first.  The direct path's passes are counted on VIR output and then deleted or rewritten as VIR passes, not tidied |
 | Files with many jobs | `ld/ld.c`, `as/as.c` (4.1 k), `codegen/vir/build.c` (4.0 k: SSA construction, lowering interface, GVN, dominators, if-conversion, emission, vectorizer by `#include`), `server/vccd.c`, `driver/ppdriver.c` (`ppd_run1`: 1066 lines), `arch/a64/codegen/opt.c`.  18 functions over 300 lines | |
 | Names | File names that hide their job (`hcentry.c`, `replay.c` with three meanings across modules, `exprop.c`, `tu.c`, `ppdriver.c`, `ccsnap.c`, `rsh.c`, `w*.c`); most arm64 emitter functions unprefixed (`mem`, `slot`, `treg`); state named `E->mf`, `E->K`, `W.la`, `VLT.chs`; `W` names three structs | |
@@ -100,7 +100,7 @@ the fix.  Each review ends with "Decisions needed" and "Not covered", as
 4. **Pass framework.**  A pass table with declared analyses for records and
    VIR's pre-IR, and one fused flow walk in the front end, against today's
    hand-called sequences.
-5. **Scheduler shape.**  `PLAN-fas2.md`'s single pool with work stealing, or a
+5. **Scheduler shape.**  A single pool with work stealing, or a
    simpler shared parallel-for plus job queue; where vccd's blocking jobs
    (spawned programs) run.
 6. **Formatting and lint.**  No mass reformat (it breaks blame and every open

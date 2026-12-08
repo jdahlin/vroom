@@ -1,7 +1,7 @@
 /*
  * mangling/expressions-written.cpp: [abi:expressions] of an expression as written in a dependent type, with
  * the names an alias template's instantiation bound in it (sema.h:
- * written_bindings) (doc/PLAN-mangling.md).
+ * written_bindings).
  */
 #include "mangling-internal.h"
 

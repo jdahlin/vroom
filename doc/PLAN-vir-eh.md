@@ -2,8 +2,9 @@
 
 Itanium C++ ABI zero-cost exceptions (level I unwinding, level II
 `__cxa_*`, an LSDA in the GCC format) for arm64 and x86-64 Linux, through
-`-O1` (the direct emitter) and `-O2`/`-O3` (VIR).  Planned 2026-11-23; no
-code yet.
+VIR at every level.  Planned 2026-11-23 and since largely built (see the
+status sections); the text still names the direct emitter, removed
+2026-12-03.
 
 ## Scope
 
