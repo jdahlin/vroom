@@ -1307,7 +1307,9 @@ After P7, with the architecture in place: profile the VIR pipeline
 same facts, cache analyses across passes, and remove what the ports made
 redundant.  Goal: at or below today's instruction count.
 
-Status (2026-12-08): under way.  Baseline, SQLite 3.50.4 amalgamation, `vpp
+Status (2026-12-08): paused after five fixes (#1088, #1090, #1092, #1093,
+#1095: 7715M -> 6680M at -O2, +58 % over before the move); when it
+resumes, the next step is the canon-per-edit redesign below.  Baseline, SQLite 3.50.4 amalgamation, `vpp
 -c` on x86-64 Linux, user-mode instructions (`perf stat`), before the move
 (cdcf5bcfe, the parent of PR #1035) against the head of the series (#1086,
 84c5f4239):
@@ -1394,6 +1396,13 @@ remaining third, partly offset by the walk's 670M less.  The largest next
 step is therefore canon per edit: an edit that keeps the block order and
 appends nothing (most of slot-forwarding's, join-blocks', dead-params') can
 renumber without dominators and without the constant sweep.
+
+Next step when P10 resumes: that canon-per-edit redesign.  Output must stay
+byte-identical, and canon numbers constants in order of first use, so a
+cheaper renumbering must give the same order (or the change is argued and
+the suites rerun at every level).  (`shift-counts` reported a change on
+every run; it now says when it narrowed, 33 of 1766, so its row above is
+fixed in the counts, not in time.)
 
 
 ## Validation of each step
