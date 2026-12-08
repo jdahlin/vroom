@@ -7412,6 +7412,13 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
        stays until a delete frees it (the allocated nodes of the
        initialization are its place) */
     case SemanticNode::Kind::NewObject: {
+        /* [expr.const]/2.18 (C++17): a new-expression or delete-expression
+           is no core constant expression before C++20 */
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+            if (!state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            return CONST_NOT_CONSTANT;
+        }
         const struct Type pointer = type_table[x.type.unqualified()];
         if (pointer.kind != Type::Kind::Pointer)
             return CONST_UNKNOWN;
@@ -7639,6 +7646,13 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
     /* [expr.delete]/9: the destructor, then the storage is gone; the
        operand shall point to an object a new-expression made */
     case SemanticNode::Kind::DeleteObject: {
+        /* [expr.const]/2.18 (C++17): a new-expression or delete-expression
+           is no core constant expression before C++20 */
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+            if (!state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            return CONST_NOT_CONSTANT;
+        }
         ConstantValue p;
         c = evaluate_node(state, x.a, p);
         if (c != Constness::Constant)
