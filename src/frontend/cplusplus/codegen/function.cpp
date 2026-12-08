@@ -149,6 +149,8 @@ struct Inlined {
     Label exit;
     Place result;
     bool has_result = false;
+    /* the result is initialized in the object at result.address */
+    bool in_object = false;
     uint32_t cleanups = 0;
 };
 
@@ -10227,7 +10229,7 @@ bool Emitter::inline_return(const SemanticNode &n)
         Value v;
         QualifiedType returned =
             record(a.entity_table[x.function].type).operand;
-        if (record(returned).kind == Type::Kind::ClassType) {
+        if (x.in_object) {
             if (!initialize({.at = x.result.address, .align = x.result.align},
                             returned, n.a) ||
                 !leave(x.cleanups, false))
@@ -10291,8 +10293,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
        tells a parameter or result from an elided one */
     auto plain = [this](QualifiedType t) {
         QualifiedType destructible;
-        return record(t).kind == Type::Kind::ClassType &&
-               a.trivial_copy_constructor(record(t).entity) &&
+        /* (a vector, complex or wide value held in memory: bytes) */
+        if (record(t).kind != Type::Kind::ClassType)
+            return record(t).kind != Type::Kind::Array;
+        return a.trivial_copy_constructor(record(t).entity) &&
                a.copy_copies_bytes(record(t).entity) &&
                !a.element_destructor(t, destructible);
     };
@@ -10349,6 +10353,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
             x = temporary_object(type.operand);
         frame.result = {
             .address = x.at, .scalar = Scalar::I8, .align = x.align};
+        frame.in_object = true;
     } else if (returns) {
         uint32_t size = ::codegen::gen::scalar_size(result.scalar);
         frame.result = {.address = b->slot(size, size),
@@ -10627,6 +10632,30 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         }
         if (whole.starts_with("__builtin_"))
             return refused("a call of a builtin or attributed function");
+    }
+    /* [ext:gnu_library_builtins] memcpy of a constant size is the copy: no
+       call, so no address of a local leaves */
+    bool library =
+        f.gnu_flags.has(GnuFlag::LibraryFunction) ||
+        (r.builtin_functions && f.c_language_linkage && !f.definition);
+    if (library && n.count == 3 && !into) {
+        OwnedBuffer spelled;
+        a.token_spelling(node(named).at, spelled.get());
+        Name whole = {.text = spelled.data(), .length = spelled.size()};
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        const SemanticNode &size = node(items[2]);
+        if ((whole == "memcpy" || whole == "__builtin_memcpy") &&
+            size.evaluation == Constness::Constant && size.value &&
+            size.value <= 64) {
+            Value to = value(items[0]);
+            if (!to)
+                return {};
+            Value from = value(items[1]);
+            if (!from)
+                return {};
+            b->copy(to, 1, from, 1, size.value);
+            return to;
+        }
     }
     bool always = f.gnu_flags.has(GnuFlag::AlwaysInline) &&
                   !f.gnu_flags.has(GnuFlag::CompilerBuiltin);
