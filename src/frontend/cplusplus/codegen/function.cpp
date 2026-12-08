@@ -9683,6 +9683,26 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     if (!n.count || n.count > 2 || (n.count == 2 && !counted))
         return {};
     Scalar from = Scalar::U32, to = Scalar::U32;
+    /* [ext:clang_bit_int] std::bitset's popcountg of an integer converted
+       to unsigned _BitInt(N): the operand's low N bits */
+    if (popcountg && record(node(items[0]).type).kind == Type::Kind::BitInt) {
+        uint64_t bits = record(node(items[0]).type).bound;
+        uint32_t operand = items[0];
+        while (node(operand).a &&
+               record(node(operand).type).kind == Type::Kind::BitInt)
+            operand = node(operand).a;
+        if (bits > 64 || !scalar_of(node(operand).type, from) ||
+            !scalar_of(n.type, to) || ::codegen::gen::scalar_is_float(from) ||
+            ::codegen::gen::scalar_size(from) * 8 < bits)
+            return {};
+        handled = true;
+        Value v = value(operand);
+        if (!v)
+            return {};
+        Value low = op(Binary::And, b->convert(v, from, Scalar::I64),
+                       word(~uint64_t{0} >> (64 - bits)));
+        return b->convert(population(low), Scalar::I64, to);
+    }
     if (!scalar_of(node(items[0]).type, from) || !scalar_of(n.type, to) ||
         ::codegen::gen::scalar_is_float(from) || from == Scalar::Ptr ||
         from == Scalar::Bool)
