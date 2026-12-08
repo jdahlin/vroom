@@ -7716,8 +7716,28 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 if ((bound.integer < 0 || bound.integer > 16777216) &&
                     !state.potential)
                     return CONST_NOT_CONSTANT_RULE;
-                if (placement)
+                if (placement) {
+                    if (x.a &&
+                        semantics[x.a].kind == SemanticNode::Kind::Call &&
+                        semantics[x.a].count >= 2 && bound.integer >= 0) {
+                        uint32_t arg = semantics.items(semantics[x.a].first)[1];
+                        ConstantValue where;
+                        c = evaluate_node(state, arg, where);
+                        if (c != Constness::Constant)
+                            return c;
+                        if (where.kind == ConstantValue::Kind::Pointer) {
+                            QualifiedType made_array = QualifiedType::make(
+                                type_table.array_of(
+                                    pointer.operand,
+                                    static_cast<uint64_t>(bound.integer)),
+                                cv_none);
+                            c = placement_target(state, where, arg, made_array);
+                            if (c != Constness::Constant)
+                                return c;
+                        }
+                    }
                     return CONST_UNKNOWN;
+                }
             } else {
                 if (!x.a || semantics[x.a].kind != SemanticNode::Kind::Call)
                     return CONST_UNKNOWN;
