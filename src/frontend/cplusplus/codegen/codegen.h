@@ -27,6 +27,13 @@ namespace cplusplus::codegen
 struct StaticGuard {
     uint32_t guard = 0, acquire = 0, release = 0, abort = 0;
     uint32_t atexit = 0, dso_handle = 0;
+    /* the function that destroys an array's elements, registered in place
+       of a destructor; 0: not an array with one */
+    uint32_t array_destroyer = 0;
+    /* [class.temporary]/6: the temporaries of static storage the
+       initialization makes, and the first one's symbol and the function
+       that destroys its elements (0: none) */
+    uint32_t temporaries = 0, temporary = 0, temporary_destroyer = 0;
 };
 
 /* [basic.stc.thread] how this thread's object of a variable is reached: by
@@ -64,6 +71,8 @@ struct FunctionRequest {
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
+    /* the body takes a label's address, which a static may hold */
+    bool label_addresses = false;
     /* the symbol of an entity the function refers to, 0 if none */
     uint32_t (*symbol_of)(void *context, EntityIndex e) = nullptr;
     /* the symbol a call of constructor or destructor e names (its complete

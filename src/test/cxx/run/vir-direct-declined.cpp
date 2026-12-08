@@ -1,7 +1,6 @@
-/* what the direct lowering declines: a goto back over a named return
-   object ([stmt.jump]/2), a volatile bit-field in a braced list */
+/* what the direct lowering declines: a volatile bit-field in a braced list;
+   a goto back over a named return object ([stmt.jump]/2) it builds */
 /* cxx-run-vflags: -fvir-cxx=on */
-/* cxx-run-refused: make */
 /* cxx-run-refused: initialize */
 int made, gone;
 struct Guard {

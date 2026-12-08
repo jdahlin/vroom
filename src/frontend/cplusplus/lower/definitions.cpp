@@ -14,6 +14,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         cc::ast_builder_symbol_target(c, s, features, strlen(features));
     }
     labels.clear();
+    label_address_taken = false;
     label_paths.clear();
     label_paths_made = false;
     function_root = body.a;
@@ -368,6 +369,18 @@ bool CLowering::direct_static_guard(void *self, EntityIndex e,
                     .abort = l->guard_abort,
                     .atexit = registered,
                     .dso_handle = l->dso_handle};
+            for (const StaticStorage &made : l->static_storage) {
+                if (made.owner != e)
+                    continue;
+                if (!made.temporary) {
+                    out->array_destroyer = made.destroyer;
+                    continue;
+                }
+                if (!out->temporaries++) {
+                    out->temporary = made.temporary;
+                    out->temporary_destroyer = made.destroyer;
+                }
+            }
             return true;
         }
     return false;
@@ -544,6 +557,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.asm_statement = direct_asm_statement;
     request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
+    request.label_addresses = label_address_taken;
     request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;
     {

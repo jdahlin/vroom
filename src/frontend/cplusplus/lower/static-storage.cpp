@@ -186,6 +186,8 @@ void CLowering::static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
             return;
         cc::ast_builder_symbol_body(c, f, block(&loop, 1));
         cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagDefined);
+        cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
+        static_storage.append({.owner = e, .temporary = 0, .destroyer = f});
         registered = destructor_registration(
             f, cc::ast_builder_type_function(c, void_type, nullptr, 0, false),
             cast(cc::ast_builder_integer(
