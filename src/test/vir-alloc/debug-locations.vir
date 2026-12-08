@@ -82,15 +82,15 @@ b6:
 ; callee-saved: r4 (b0) r5 (b1)
 ; spills 0 reloads 0 remats 1 moves 4 swaps 0 stores 0; edges 1: moves 0 reloads 0 remats 1 stores 0 xchg 0; slots 0 callee 2
 ; dbg 1: 6.0-6.1 r0
-; dbg 1: 6.1-8.2 r4
 ; dbg 2: 6.0-8.2 const
 ; dbg 3: 6.0-8.2 mem $0
+; dbg 1: 6.1-8.2 r4
 ; dbg 2: 11.0-11.2 r5
 ; dbg 3: 11.0-12.2 mem $0
 ; dbg 4: 12.0-12.2 r5
+; dbg 3: 13.0-14.2 mem $0
 ; dbg 4: 13.0-14.0 r5
 ; dbg 1: 14.0-14.2 r0
-; dbg 3: 13.0-14.2 mem $0
 ; dbg 4: 14.0-14.2 r0
 ; dbg 3: 15.0-15.2 mem $0
 ; dbg 4: 15.0-15.2 r5

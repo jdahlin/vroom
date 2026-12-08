@@ -124,6 +124,7 @@ struct Arrays {
     uint32_t *block_order; /* per block: the blocks in their new order */
     vir::Block
         *blocks; /* per block: the blocks while they are put in that order */
+    uint32_t *variables; /* -g: the variables a vectorized loop assigns */
 };
 _Thread_local Arrays vectorize_arrays;
 
@@ -149,6 +150,9 @@ void vectorize_arrays_init()
                        "vir: vectorize"));
     a->block_order = static_cast<uint32_t *>(port::vreserve(
         static_cast<size_t>(VIR_MAX_BLK) * 4, MAP_NORESERVE, "vir: vectorize"));
+    a->variables = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 4,
+                       MAP_NORESERVE, "vir: vectorize"));
     a->blocks = static_cast<vir::Block *>(
         port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
                        MAP_NORESERVE, "vir: vectorize"));
@@ -3424,10 +3428,7 @@ void debug_values_cleared(State *S, uint32_t first_insn, uint32_t first_block)
     if (!f->debug_value_count)
         return;
     /* the variables the loop assigns, once each */
-    auto *variables = static_cast<uint32_t *>(
-        malloc(static_cast<size_t>(f->debug_value_count) * 4));
-    if (!variables)
-        common::out_of_memory();
+    uint32_t *variables = vectorize_arrays.variables;
     for (const auto &d : common::vspan(f->debug_values, f->debug_value_count))
         if (d.before < first_insn && S->block_of[d.before] != VIR_BLOCK_NONE &&
             S->in_loop[S->block_of[d.before]])
@@ -3451,7 +3452,6 @@ void debug_values_cleared(State *S, uint32_t first_insn, uint32_t first_block)
                                 .sequence = 0,
                                 .constant = {}};
     }
-    free(variables);
 }
 
 /* the staged instructions given their blocks, the predecessors rebuilt; whether f changed */

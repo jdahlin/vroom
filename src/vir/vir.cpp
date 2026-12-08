@@ -863,6 +863,8 @@ static void debug_value_renumber(const vir::Function *f, vir::DebugValue d,
         } else if (v < f->insn_count && tmp[v] != 0xffffffffu) {
             d.value = tmp[v];
         }
+    } else if (d.constant.op == vir::Op::Labeladdr) {
+        d.constant = vir::Insn{}; /* (its block id is not renumbered: none) */
     }
     d.before = k;
     if (*count < VIR_MAX_DEBUG_VALUE)

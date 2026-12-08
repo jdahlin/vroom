@@ -401,6 +401,14 @@ void debug_locations_build(vir::Function *f, const vir::TargetRegisters *regs,
     vir::AllocObserver observer = {.point = debug_point, .context = &t};
 
     vir::alloc_observe(f, regs, out, &observer);
+    /* (made as they close: put them by start, which is by block too) */
+    if (t.run_count)
+        std::sort(t.runs, t.runs + t.run_count,
+                  [](const vir::DebugRun &x, const vir::DebugRun &y) {
+                      if (x.start != y.start)
+                          return x.start < y.start;
+                      return x.variable < y.variable;
+                  });
     d->runs = t.runs;
     d->run_count = t.run_count;
     free(t.symbols);
