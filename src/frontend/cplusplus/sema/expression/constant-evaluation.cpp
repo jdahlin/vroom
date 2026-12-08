@@ -4015,7 +4015,10 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             }
             /* [expr.const]/5.12: reading an extern variable or reference
                with no definition */
-            if (!e.defined && !e.definition && !state.potential)
+            /* [impl.clang] -fms-compatibility does not read the pointer of
+               p->static_member, so no verdict is given there */
+            if (!e.defined && !e.definition && !state.potential &&
+                !tokens.files.behavior.microsoft_compatibility)
                 return CONST_NOT_CONSTANT_NOTE(
                     rule_note::read_non_constexpr_variable);
             return CONST_UNKNOWN;
