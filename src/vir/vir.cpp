@@ -838,13 +838,13 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
                 f->insn_count)
                 return false;
             for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
-                vir::Insn y = f->insns[q];
+                vir::Insn *y = &f->insns[q]; /* only read */
                 vir::OperandIterator it;
                 uint32_t *p;
 
-                if (y.op == vir::Op::Nop || vir::opcode_is_constant(y.op))
+                if (y->op == vir::Op::Nop || vir::opcode_is_constant(y->op))
                     continue;
-                vir::operand_iterator_init(&it, f, &y, false);
+                vir::operand_iterator_init(&it, f, y, false);
                 while ((p = vir::operand_iterator_next(&it))) {
                     uint32_t v = *p;
 
@@ -916,15 +916,18 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
                 run = lo;
             }
             for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
-                vir::Insn y = f->insns[q], z;
+                vir::Op op = f->insns[q].op;
                 vir::OperandIterator iv, ib;
                 uint32_t *p;
 
-                if (y.op == vir::Op::Nop || vir::opcode_is_constant(y.op))
+                if (op == vir::Op::Nop || vir::opcode_is_constant(op))
                     continue;
                 if (k >= VIR_MAX_INS)
                     return false;
-                z = y;
+                /* renumbered in place in its new slot (both iterators read the fields first) */
+                vir::Insn &z = dst[k];
+
+                z = f->insns[q];
                 vir::operand_iterator_init(&iv, f, &z, false);
                 vir::operand_iterator_init(&ib, f, &z, true);
                 while ((p = vir::operand_iterator_next(&iv))) {
@@ -949,7 +952,6 @@ bool canon_dominated(vir::Function *f, const uint32_t *replaced)
                 if (z.op == vir::Op::Bparam && o->parameter_count == k - first)
                     o->parameter_count++;
                 tmp[q] = k;
-                dst[k] = z;
                 if (f->location_count && nl) {
                     while (run < f->location_count &&
                            f->locations[run].first <= q)
