@@ -971,7 +971,7 @@ bool Emitter::in_memory(QualifiedType t) const
            half_vector(t) || volatile_wide(t);
 }
 
-/* [ext:clang_ext_vector_bool] packed bits, here up to 64 lanes */
+/* [ext:clang_ext_vector_type] packed bits, here up to 64 lanes */
 bool Emitter::bool_vector(QualifiedType t) const
 {
     const Type &k = record(t);
@@ -6406,7 +6406,7 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
     Scalar to = Scalar::I64, from = Scalar::I64;
     if (bool_vector(t) && vector(source_type) &&
         scalar_of(record(source_type).operand, from)) {
-        /* [ext:clang_ext_vector_bool] a bit per lane, set where nonzero */
+        /* [ext:clang_ext_vector_type] a bit per lane, set where nonzero */
         Address source;
         if (!materialize(n.a, source))
             return false;
@@ -9094,7 +9094,7 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
     return same;
 }
 
-/* [ext:gnu_sync_builtins] the legacy atomics of integers and pointers, all
+/* [ext:gnu_library_builtins] the legacy atomics of integers and pointers, all
    full barriers */
 Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
 {

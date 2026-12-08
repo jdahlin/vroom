@@ -144,7 +144,7 @@ struct FunctionRequest {
        and the function both of them hold */
     bool (*noop_coroutine)(void *context, uint32_t *frame,
                            uint32_t *function) = nullptr;
-    /* [ext:gnu_object_size] the answer for the call node n, which the C
+    /* [ext:gnu_library_builtins] the answer for the call node n, which the C
        lowering of the body made; false: none */
     bool (*object_size)(void *context, const SemanticNode &n,
                         uint64_t *size) = nullptr;
