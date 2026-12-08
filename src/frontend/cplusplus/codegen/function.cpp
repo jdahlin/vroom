@@ -3858,8 +3858,9 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
     if (in_memory(t) || k == Type::Kind::Array) {
         uint64_t size = a.size_of_type(t);
         /* [ext:gnu_zero_length_array] an object of no bytes */
-        if (!size && k == Type::Kind::Array && record(t).bound_known &&
-            !record(t).bound)
+        /* (also a class, complete here, of only such arrays) */
+        if (!size && (k == Type::Kind::ClassType ||
+                      (k == Type::Kind::Array && record(t).bound_known)))
             size = 1;
         if (!size)
             return refuse("an object of an incomplete or variable size");
@@ -4861,6 +4862,16 @@ bool Emitter::address_of(uint32_t index, Address &x)
            its temporary, [class.temporary]/2 */
         if (n.category == ValueCategory::Prvalue && in_memory(n.type))
             return materialize(index, x);
+        /* a scalar prvalue a cast to a reference names
+           ([expr.static.cast]/4) */
+        if (Scalar held = Scalar::I64;
+            n.category == ValueCategory::Prvalue && scalar_of(n.type, held)) {
+            Value at = reference(index);
+            if (!at)
+                return false;
+            x = {.at = at, .align = align_of(n.type)};
+            return true;
+        }
         return refuse(semantic_kind_name(n.kind));
     }
 }
@@ -7461,7 +7472,8 @@ Value Emitter::conversion(const SemanticNode &n)
         const SemanticNode &object = node(read);
         if (record(object.type).kind == Type::Kind::Atomic) {
             Scalar held = Scalar::I64;
-            if (!atomic_of(object.type, held) || held != to)
+            if (!scalar_of(record(object.type).operand, held) || held != to ||
+                held == Scalar::Bool)
                 return refused("a read of this atomic");
             /* (a constexpr one is folded by the C lowering: not here) */
             if (object.kind == SemanticNode::Kind::Entity &&
@@ -7470,7 +7482,11 @@ Value Emitter::conversion(const SemanticNode &n)
             Address x;
             if (!address_of(read, x))
                 return {};
-            return atomic_value(b->atomic_load(atomic_place(x.at, held)), held);
+            Value loaded = b->atomic_load(atomic_place(x.at, held));
+            /* (SPEC-vir.md: a narrow atomic gives its bytes zero-extended) */
+            if (::codegen::gen::scalar_size(held) < 4)
+                return b->convert(loaded, Scalar::I32, held);
+            return atomic_value(loaded, held);
         }
         /* [dcl.init.list]/5: a std::initializer_list's pointer to its
            backing array */
@@ -9391,11 +9407,16 @@ Value Emitter::atomic_increment(const SemanticNode &n, Place &p)
 bool Emitter::atomic_assignment(const SemanticNode &n, Place &p)
 {
     Scalar s = Scalar::I64, right = Scalar::I64;
-    if (!atomic_of(node(n.a).type, s) || !scalar_of(node(n.b).type, right))
-        return refuse("an assignment to this atomic");
     auto assigned = preprocessing_op_or_punc_primary(
         static_cast<PreprocessingOpOrPunc>(n.op));
     bool plain = assigned == PreprocessingOpOrPunc::Equal;
+    /* (a narrow one is only stored: its read-modify-write is not built) */
+    const Type &held = record(node(n.a).type);
+    bool narrow = plain && held.kind == Type::Kind::Atomic &&
+                  scalar_of(held.operand, s) && s != Scalar::Bool;
+    if ((!narrow && !atomic_of(node(n.a).type, s)) ||
+        !scalar_of(node(n.b).type, right))
+        return refuse("an assignment to this atomic");
     PreprocessingOpOrPunc base = assigned;
     if (!plain) {
         Scalar computed = Scalar::I64;
