@@ -59,6 +59,9 @@ vir::Context *context_get()
     c->debug_anchor = static_cast<uint32_t *>(
         port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE,
                        "vir: debug anchors"));
+    c->debug_joined = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE,
+                       "vir: debug joins"));
     c->debug_restart = static_cast<uint32_t *>(
         port::vreserve(static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 12,
                        MAP_NORESERVE, "vir: debug restarts"));

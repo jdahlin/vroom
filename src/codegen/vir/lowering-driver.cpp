@@ -89,9 +89,10 @@ void virbuild_folded_note(const VirbuildLowering *d, uint32_t i,
 {
     if (!d->record_count || *d->record_count != records)
         return;
-    /* (an extension in its operand's register, whose upper half is clear already) */
+    /* (an extension in its operand's register holds the value, unless only its low half is
+       read and nothing made the upper one) */
     if (d->f->insns[i].op == vir::Op::Ext && operand == result &&
-        result != vir::VirRegisterNone)
+        result != vir::VirRegisterNone && !(d->low32 && d->low32[i]))
         return;
     switch (d->f->insns[i].op) {
     case vir::Op::Load:

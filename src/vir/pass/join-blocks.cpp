@@ -241,9 +241,8 @@ bool join_blocks_run(vir::Function *f, vir::PassContext *ctx)
     uint32_t *moved = nullptr;
 
     if (ed.old_debug_value_count) {
-        moved = static_cast<uint32_t *>(calloc(f->insn_count, 4));
-        if (!moved)
-            common::out_of_memory();
+        moved = vir::context_get()->debug_joined;
+        memset(moved, 0, static_cast<size_t>(f->insn_count) * 4);
     }
 
     for (uint32_t b = 0; b < f->block_count; b++) {
@@ -276,10 +275,8 @@ bool join_blocks_run(vir::Function *f, vir::PassContext *ctx)
             last = vir::block_terminator(f, from);
         }
     }
-    if (moved) {
+    if (moved)
         join_records_move(&ed, moved);
-        free(moved);
-    }
     return ed.finish();
 }
 
