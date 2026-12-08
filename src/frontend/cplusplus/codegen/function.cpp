@@ -102,14 +102,20 @@ struct Cleanup {
 struct Pad {
     Label label;
     uint32_t first = 0, count = 0;
+    /* of a try's pad: the innermost try it is in */
+    uint32_t scope = 0;
 };
 
 /* a try block being built: the cleanups from mark on are inside it, and
-   its pads are try_pads[first_pad ..] */
+   its pads are try_pads[first_pad ..].  A pad leaves the exception and the
+   selector in the two places and goes to dispatch */
 struct TryScope {
     uint32_t mark = 0, first_pad = 0;
-    /* its one handler is catch (...): the only kind a pad is built for */
-    bool catches_all = false;
+    const SemanticNode *handlers = nullptr;
+    Label dispatch;
+    Place exception, selector;
+    /* an inner try's dispatch goes on to this one's */
+    bool reached = false;
 };
 
 /* one more for the scope's duration */
@@ -608,6 +614,14 @@ class Emitter
        node handlers; rethrown: of a constructor's or destructor's
        function-try-block ([except.handle]/14) */
     void begin_try(const SemanticNode &handlers);
+    /* the catch types of the tries around this point, innermost first,
+       0 (catch (...)) last */
+    bool catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses);
+    bool handler(const SemanticNode &h, Value exception, bool rethrown);
+    bool rethrow();
+    bool throw_expression(const SemanticNode &n);
+    /* what __cxa_begin_catch gave the handler being built */
+    Value caught;
     bool end_try(const SemanticNode &handlers, bool rethrown);
     /* the pad's cleanups, last first */
     bool run_pad_cleanups(const Pad &p);
@@ -5289,6 +5303,8 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
 bool Emitter::discard(uint32_t index)
 {
     const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::ThrowException)
+        return throw_expression(n);
     if (n.category != ValueCategory::Prvalue) {
         /* an object of class or array type: its address is evaluated */
         Scalar kept = Scalar::I64;
@@ -5660,6 +5676,18 @@ bool Emitter::address_of(uint32_t index, Address &x)
         x = {.at = address, .align = align_of(n.type)};
         return true;
     }
+    case SemanticNode::Kind::ExceptionObject:
+        /* [except.handle]/10; a pointer is what __cxa_begin_catch gave
+           itself ([abi:eh-2.5.1]) */
+        if (!caught)
+            return refuse("an exception object outside a handler");
+        x = {.at = caught, .align = align_of(n.type)};
+        if (record(n.type).kind == Type::Kind::Pointer) {
+            x = {.at = b->slot(8, 8), .align = 8};
+            b->store({.address = x.at, .scalar = Scalar::Ptr, .align = 8},
+                     caught);
+        }
+        return true;
     case SemanticNode::Kind::StringLiteral:
     case SemanticNode::Kind::PredefinedName: {
         uint32_t symbol = r.string_of(r.context, index);
@@ -7616,15 +7644,11 @@ bool Emitter::unwind_pad(Label &pad)
         const TryScope &t = tries[i];
         if (cleanups.size() < t.mark)
             continue;
-        if (!t.catches_all || constructed_members || allocations ||
-            has_epilogue || partial)
+        if (constructed_members || allocations || has_epilogue || partial)
             return false;
         for (const Inlined &x : inlined)
             if (record(a.entity_table[x.function].type).non_throwing)
                 return false;
-        /* (a try between this one and the call has other pads) */
-        if (i + 1 != tries.size())
-            return false;
         uint32_t personality = 0;
         if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
                           &terminate_symbol, &end_catch_symbol,
@@ -7633,7 +7657,8 @@ bool Emitter::unwind_pad(Label &pad)
         b->personality(personality);
         Pad made = {.label = b->label(),
                     .first = static_cast<uint32_t>(pad_cleanups.size()),
-                    .count = static_cast<uint32_t>(cleanups.size()) - t.mark};
+                    .count = static_cast<uint32_t>(cleanups.size()) - t.mark,
+                    .scope = static_cast<uint32_t>(i)};
         for (size_t j = t.mark; j < cleanups.size(); j++)
             pad_cleanups.append(cleanups[j]);
         try_pads.append(made);
@@ -7719,66 +7744,216 @@ bool Emitter::run_pad_cleanups(const Pad &p)
 
 void Emitter::begin_try(const SemanticNode &handlers)
 {
-    CheckedSpan<const uint32_t> items = a.semantics.items(handlers.first);
-    tries.append(
-        {.mark = static_cast<uint32_t>(cleanups.size()),
-         .first_pad = static_cast<uint32_t>(try_pads.size()),
-         .catches_all = handlers.count == 1 &&
-                        node(items[0]).computation == QualifiedType()});
+    tries.append({.mark = static_cast<uint32_t>(cleanups.size()),
+                  .first_pad = static_cast<uint32_t>(try_pads.size()),
+                  .handlers = &handlers,
+                  .dispatch = b->label(),
+                  .exception = {.address = b->slot(8, 8),
+                                .scalar = Scalar::Ptr,
+                                .align = 8},
+                  .selector = {.address = b->slot(4, 4),
+                               .scalar = Scalar::I32,
+                               .align = 4}});
 }
 
-bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
+bool Emitter::catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses)
 {
-    TryScope t = tries.back();
-    tries.resize(tries.size() - 1);
-    /* nothing may throw into the handlers: they have no code */
-    if (try_pads.size() == t.first_pad)
-        return true;
-    Label handler = b->label(), done = b->label();
-    if (!b->is_terminated())
-        b->branch(done);
-    Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
-    for (size_t i = t.first_pad; i < try_pads.size(); i++) {
-        const Pad p = try_pads[i];
-        Value exception = b->landing_pad(p.label, true);
-        if (!run_pad_cleanups(p))
-            return false;
-        b->store(held, exception);
-        b->branch(handler);
+    for (size_t i = innermost + 1; i-- > 0;) {
+        const SemanticNode &n = *tries[i].handlers;
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        for (uint32_t k = 0; k < n.count; k++) {
+            const SemanticNode &h = node(items[k]);
+            uint32_t type = 0;
+            if (h.computation != QualifiedType()) {
+                type = r.typeinfo_symbol(r.context, h.computation.unqualified(),
+                                         h.at);
+                if (!type)
+                    return refuse("a handler's std::type_info object");
+            }
+            clauses.append(type);
+            if (!type)
+                return true;
+        }
     }
-    try_pads.resize(t.first_pad);
-    /* what the try made is destroyed by now (a constructor's members,
-       whose cleanups are still listed) */
-    cleanups.resize(t.mark);
-    b->place(handler);
-    Value exception = b->load(held);
-    Signature one;
-    one.parameter(Scalar::Ptr);
-    b->call(b->symbol_address(begin_catch_symbol), one, &exception, 1,
+    /* [except.spec]/5: nothing leaves a non-throwing function */
+    if (record(a.entity_table[r.function].type).non_throwing)
+        clauses.append(0);
+    return true;
+}
+
+bool Emitter::rethrow()
+{
+    ThrowSymbols symbols;
+    Label pad;
+    if (!r.exceptions || !r.throw_symbols(r.context, nullptr, &symbols) ||
+        !unwind_pad(pad))
+        return refuse("a rethrow where an exception needs a landing pad");
+    Signature none;
+    b->unwind_to(pad);
+    b->call(b->symbol_address(symbols.rethrow), none, nullptr, 0, Scalar::Ptr,
+            false);
+    b->unwind_to({});
+    b->trap();
+    return true;
+}
+
+bool Emitter::throw_expression(const SemanticNode &n)
+{
+    if (!n.a)
+        return rethrow();
+    ThrowSymbols symbols;
+    if (!r.exceptions || !r.throw_symbols(r.context, &n, &symbols))
+        return refuse("a throw-expression's runtime symbols");
+    Signature allocate;
+    allocate.parameter(Scalar::U64);
+    allocate.result(Scalar::Ptr);
+    Value size = b->integer(
+        vir::Type::I64, static_cast<int64_t>(a.size_of_type(n.computation)));
+    Value object = b->call(b->symbol_address(symbols.allocate), allocate, &size,
+                           1, Scalar::Ptr, true);
+    /* an exception from the initialization frees the exception object */
+    auto mark = cleanups.size();
+    cleanups.append(
+        {.object = object, .destructor = {}, .function = symbols.free});
+    /* a constructor's call names the object (the tree's Allocated) */
+    Value outer = allocated;
+    allocated = object;
+    const SemanticNode &x = node(n.a);
+    bool made = false;
+    if (x.kind == SemanticNode::Kind::Construct && x.a)
+        made = discard(n.a);
+    else
+        made = initialize({.at = object, .align = 16}, n.computation, n.a);
+    allocated = outer;
+    if (!made)
+        return false;
+    uint32_t free = symbols.free;
+    forget(mark, [free](const Cleanup &c) { return c.function == free; });
+    Label pad;
+    if (!unwind_pad(pad))
+        return refuse("a throw where an exception needs a landing pad");
+    Signature thrown;
+    for (int i = 0; i < 3; i++)
+        thrown.parameter(Scalar::Ptr);
+    Value destructor = b->integer(vir::Type::Ptr, 0);
+    if (symbols.destructor)
+        destructor = b->symbol_address(symbols.destructor);
+    const std::array<Value, 3> arguments = {
+        object, b->symbol_address(symbols.type), destructor};
+    b->unwind_to(pad);
+    b->call(b->symbol_address(symbols.thrown), thrown, arguments.data(), 3,
             Scalar::Ptr, false);
+    b->unwind_to({});
+    b->trap();
+    return true;
+}
+
+bool Emitter::handler(const SemanticNode &h, Value exception, bool rethrown)
+{
+    Signature begin;
+    begin.parameter(Scalar::Ptr);
+    begin.result(Scalar::Ptr);
+    Value outer = caught;
+    caught = b->call(b->symbol_address(begin_catch_symbol), begin, &exception,
+                     1, Scalar::Ptr, true);
     /* __cxa_end_catch when the handler is left, by any way (it ignores the
        argument a cleanup function is given) */
     auto mark = static_cast<uint32_t>(cleanups.size());
     cleanups.append({.object = b->integer(vir::Type::Ptr, 0),
                      .destructor = {},
                      .function = end_catch_symbol});
-    if (!statement(node(a.semantics.items(handlers.first)[0]).c))
-        return false;
-    if (rethrown && !b->is_terminated()) {
-        Label pad;
-        if (!rethrow_symbol || !unwind_pad(pad))
-            return refuse("a handler that rethrows");
-        Signature none;
-        b->unwind_to(pad);
-        b->call(b->symbol_address(rethrow_symbol), none, nullptr, 0,
-                Scalar::Ptr, false);
-        b->unwind_to({});
-        b->trap();
+    bool ok = (!h.a || statement(h.a)) && statement(h.c);
+    if (ok && rethrown && !b->is_terminated())
+        ok = rethrow();
+    caught = outer;
+    return ok && leave(mark, true);
+}
+
+bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
+{
+    TryScope t = tries.back();
+    /* nothing may throw into the handlers: they have no code */
+    if (try_pads.size() == t.first_pad && !t.reached) {
+        tries.resize(tries.size() - 1);
+        return true;
     }
-    if (!leave(mark, true))
-        return false;
+    Label done = b->label();
     if (!b->is_terminated())
         b->branch(done);
+    for (size_t i = t.first_pad; i < try_pads.size(); i++) {
+        const Pad p = try_pads[i];
+        OwnedArray<uint32_t> clauses;
+        if (!catch_clauses(p.scope, clauses))
+            return false;
+        Value selector;
+        Value exception = b->landing_pad(p.label, clauses.data(),
+                                         static_cast<uint32_t>(clauses.size()),
+                                         p.count || t.mark, selector);
+        if (!run_pad_cleanups(p))
+            return false;
+        b->store(t.exception, exception);
+        b->store(t.selector, selector);
+        b->branch(t.dispatch);
+    }
+    try_pads.resize(t.first_pad);
+    tries.resize(tries.size() - 1);
+    /* what the try made is destroyed by now (a constructor's members,
+       whose cleanups are still listed) */
+    cleanups.resize(t.mark);
+    b->place(t.dispatch);
+    CheckedSpan<const uint32_t> items = a.semantics.items(handlers.first);
+    bool all = false;
+    for (uint32_t k = 0; k < handlers.count && !all; k++) {
+        const SemanticNode &h = node(items[k]);
+        Label next;
+        if (h.computation == QualifiedType()) {
+            all = true;
+        } else {
+            uint32_t type =
+                r.typeinfo_symbol(r.context, h.computation.unqualified(), h.at);
+            Label match = b->label();
+            next = b->label();
+            b->branch_if(b->selects(b->load(t.selector), type), match, next);
+            b->place(match);
+        }
+        if (!handler(h, b->load(t.exception), rethrown))
+            return false;
+        if (!b->is_terminated())
+            b->branch(done);
+        if (!all)
+            b->place(next);
+    }
+    if (!all) {
+        /* on to the try around this one, or out of the function */
+        uint32_t outer_mark = 0;
+        if (!tries.empty())
+            outer_mark = tries.back().mark;
+        Pad between = {.label = {},
+                       .first = static_cast<uint32_t>(pad_cleanups.size()),
+                       .count = t.mark - outer_mark};
+        for (uint32_t i = outer_mark; i < t.mark; i++)
+            pad_cleanups.append(cleanups[i]);
+        Value exception = b->load(t.exception);
+        if (!run_pad_cleanups(between))
+            return false;
+        if (!tries.empty()) {
+            TryScope &outer = tries.back();
+            outer.reached = true;
+            b->store(outer.exception, exception);
+            b->store(outer.selector, b->load(t.selector));
+            b->branch(outer.dispatch);
+        } else if (record(a.entity_table[r.function].type).non_throwing) {
+            Signature one, none;
+            one.parameter(Scalar::Ptr);
+            b->call(b->symbol_address(begin_catch_symbol), one, &exception, 1,
+                    Scalar::Ptr, false);
+            b->call(b->symbol_address(terminate_symbol), none, nullptr, 0,
+                    Scalar::Ptr, false);
+            b->trap();
+        } else {
+            b->resume(exception);
+        }
+    }
     b->place(done);
     return true;
 }

@@ -58,6 +58,14 @@ struct Stencil {
     uint32_t record = 0, in_block = 0;
 };
 
+/* what a throw-expression calls and names: __cxa_allocate_exception,
+   __cxa_free_exception, __cxa_throw, __cxa_rethrow, the thrown type's
+   std::type_info and destructor (0: none) */
+struct ThrowSymbols {
+    uint32_t allocate = 0, free = 0, thrown = 0, rethrow = 0;
+    uint32_t type = 0, destructor = 0;
+};
+
 struct FunctionRequest {
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
@@ -133,6 +141,12 @@ struct FunctionRequest {
     bool (*eh_symbols)(void *context, uint32_t *personality,
                        uint32_t *begin_catch, uint32_t *terminate,
                        uint32_t *end_catch, uint32_t *rethrow) = nullptr;
+    /* of throw-expression n (null: a rethrow, only that symbol) */
+    bool (*throw_symbols)(void *context, const SemanticNode *n,
+                          ThrowSymbols *out) = nullptr;
+    /* the std::type_info object of t, 0: none */
+    uint32_t (*typeinfo_symbol)(void *context, TypeIndex t,
+                                TokenIndex at) = nullptr;
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;

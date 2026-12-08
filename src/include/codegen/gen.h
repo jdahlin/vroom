@@ -404,6 +404,11 @@ class FunctionBuilder
     /* places pad, a landing pad that cleans up or catches everything: the
        exception's address */
     Value landing_pad(Label pad, bool catch_all);
+    /* ... or one with a clause per caught type's symbol (0: catch (...)),
+       and the selector, which selects() compares */
+    Value landing_pad(Label pad, const uint32_t *types, uint32_t count,
+                      bool cleanup, Value &selector);
+    Value selects(Value selector, uint32_t type);
     void resume(Value exception);
 
     /* a function with ... (VF_VARIADIC), and the va_list at list initialized

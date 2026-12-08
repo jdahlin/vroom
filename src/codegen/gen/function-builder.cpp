@@ -1166,6 +1166,37 @@ Value FunctionBuilder::landing_pad(Label pad, bool catch_all)
     return {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0), vir::Type::Ptr};
 }
 
+Value FunctionBuilder::landing_pad(Label pad, const uint32_t *types,
+                                   uint32_t count, bool cleanup,
+                                   Value &selector)
+{
+    place(pad);
+    f->blocks[f->block_count - 1].flags |= vir::VirBlockFlagLpad;
+    uint32_t flags = 0;
+    if (cleanup)
+        flags = 1;
+    uint32_t list = vir::extra_add(f, &flags, 1);
+    vir::extra_add(f, &count, 1);
+    for (uint32_t i = 0; i < count; i++) {
+        /* a clause is the symbol's reference + 1 */
+        uint32_t clause = 0;
+        if (types[i])
+            clause = types[i] + 1;
+        vir::extra_add(f, &clause, 1);
+    }
+    uint32_t made = insn(vir::Op::Landingpad, vir::Type::Multi, 0, list, 0, 0);
+    selector = {insn(vir::Op::Proj, vir::Type::I32, 0, made, 1, 0),
+                vir::Type::I32};
+    return {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0), vir::Type::Ptr};
+}
+
+Value FunctionBuilder::selects(Value selector, uint32_t type)
+{
+    Value id = {insn(vir::Op::Ehtypeid, vir::Type::I32, 0, type, 0, 0),
+                vir::Type::I32};
+    return compare(Compare::Eq, selector, id, true);
+}
+
 void FunctionBuilder::resume(Value exception)
 {
     insn(vir::Op::Resume, vir::Type::Void, 0, exception.id, 0, 0);

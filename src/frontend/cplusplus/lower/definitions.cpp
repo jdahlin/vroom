@@ -287,6 +287,52 @@ bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
     return true;
 }
 
+bool CLowering::direct_throw_symbols(void *self, const SemanticNode *n,
+                                     codegen::ThrowSymbols *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    cc::AstQualifiedType v = l->pointer_to(l->void_type);
+    cc::AstQualifiedType size =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
+    std::array<cc::AstQualifiedType, 3> pointers = {v, v, v};
+    uint32_t null = l->cast(cc::ast_builder_integer(l->c, size, 0), v,
+                            cc::AstCastIntegerToPointer);
+    std::array<uint32_t, 3> nulls = {null, null, null};
+    /* (the calls are made for their declarations; the nodes are not used) */
+    l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type, nullptr,
+                    nullptr, 0);
+    out->rethrow = l->cxa_rethrow;
+    if (!n)
+        return out->rethrow != 0;
+    uint32_t bytes = cc::ast_builder_integer(l->c, size, 0);
+    l->runtime_call(l->cxa_allocate_exception, "__cxa_allocate_exception", v,
+                    &size, &bytes, 1);
+    l->runtime_call(l->cxa_free_exception, "__cxa_free_exception", l->void_type,
+                    pointers.data(), nulls.data(), 1);
+    l->runtime_call(l->cxa_throw, "__cxa_throw", l->void_type, pointers.data(),
+                    nulls.data(), 3);
+    out->allocate = l->cxa_allocate_exception;
+    out->free = l->cxa_free_exception;
+    out->thrown = l->cxa_throw;
+    out->type = l->typeinfo(n->computation.unqualified(), n->at);
+    QualifiedType element;
+    EntityIndex destructor = l->element_destructor(n->computation, element);
+    if (destructor) {
+        out->destructor = l->special_callee(destructor, n->at);
+        if (!out->destructor)
+            return false;
+        cc::ast_builder_symbol_flags_add(l->c, out->destructor,
+                                         cc::AstSymbolFlagAddressTaken);
+    }
+    return out->type != 0;
+}
+
+uint32_t CLowering::direct_typeinfo_symbol(void *self, TypeIndex t,
+                                           TokenIndex at)
+{
+    return static_cast<CLowering *>(self)->typeinfo(t, at);
+}
+
 uint32_t CLowering::direct_label_reference(void *self, uint32_t identifier)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -762,6 +808,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.asm_statement = direct_asm_statement;
     request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
+    request.throw_symbols = direct_throw_symbols;
+    request.typeinfo_symbol = direct_typeinfo_symbol;
     request.label_reference = direct_label_reference;
     ::codegen::gen::NamedBlocks named_blocks;
     request.named_blocks = &named_blocks;
