@@ -2244,6 +2244,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         int lane = x64_vir_type_size(vir::type_element(i->type));
         int64_t k;
 
+        if (vir::type_size(i->type) > 16 && !X64_REGISTER_IS_HIGH_VECTOR(d) &&
+            x64_vir_value_immediate(L->function, i->a, &k) && !k) {
+            /* zero: the VEX xor of the low half clears the whole register */
+            snprintf(s.data(), sizeof s, "\tvpxor\t%%xmm%d, %%xmm%d, %%xmm%d\n",
+                     d - Xmm0, d - Xmm0, d - Xmm0);
+            x64_vir_text_append(L, s.data());
+            return;
+        }
         if (vir::type_size(i->type) > 16) { /* the 64 bits to all lanes */
             char r = 'y';
 
@@ -2268,6 +2276,15 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         }
         x64_record_emit_three_registers(e, X64OpMov, lane, d, a,
                                         X64RegisterNone);
+        /* (read only by the zeroing of the upper 64 bits that follows, which keeps the
+           low ones: movq has them there) */
+        if (lane == 8 && L->uses[v] == 1 && v + 1 < L->function->insn_count) {
+            const vir::Insn &next = L->function->insns[v + 1];
+
+            if (next.op == vir::Op::Vinsert && next.a == v && next.c == 1 &&
+                x64_vir_value_immediate(L->function, next.b, &k) && !k)
+                return;
+        }
         if (i->type == vir::Type::I16x8) { /* the low word to all eight */
             snprintf(s.data(), sizeof s, "\tpshuflw\t$0, %%xmm%d, %%xmm%d\n",
                      d - Xmm0, d - Xmm0);
