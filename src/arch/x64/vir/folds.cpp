@@ -507,6 +507,9 @@ static bool vir_upper_half_is_clear(const vir::Function *f, uint32_t v,
     case vir::Op::And:
     case vir::Op::Or:
     case vir::Op::Xor:
+    case vir::Op::Shl: /* (shll, shrl, sarl and their x forms write 32 bits) */
+    case vir::Op::Lshr:
+    case vir::Op::Ashr:
     case vir::Op::Neg:
     case vir::Op::Not:
     case vir::Op::Icmp:
