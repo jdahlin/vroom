@@ -38,6 +38,9 @@ struct Local {
 struct Cleanup {
     Value object;
     EntityIndex destructor;
+    /* ... or, in a landing pad, the deallocation of a new-expression's
+       storage ([expr.new]/25): its call node, object the pointer */
+    uint32_t deallocation = 0;
 };
 
 /* a landing pad to be emitted after the body: it destroys
@@ -188,6 +191,8 @@ class Emitter
     /* inside a new-expression's initialization, whose exception would free
        the memory ([expr.new]/26): no landing pad yet */
     uint32_t allocations = 0;
+    /* the storage of the new-expressions being initialized */
+    OwnedArray<Cleanup> storage;
     /* the enclosing new or delete's pointer (allocated nodes) */
     Value allocated;
     Scalar result_scalar = Scalar::I64;
@@ -993,7 +998,19 @@ Value Emitter::new_object(const SemanticNode &n)
     }
     Value outer = allocated;
     allocated = memory;
-    allocations++;
+    /* without a deallocation function nothing is freed; one that takes
+       placement arguments: not built yet */
+    bool freed = n.first != 0, placed = false;
+    if (freed) {
+        const SemanticNode &call = node(n.a);
+        placed = call.kind != SemanticNode::Kind::Call ||
+                 a.semantics.items(call.first).size() > 1;
+    }
+    if (placed)
+        allocations++;
+    else if (freed)
+        storage.append(
+            {.object = memory, .destructor = {}, .deallocation = n.first});
     bool built = false;
     const SemanticNode &init = node(n.b);
     if (init.kind == SemanticNode::Kind::Construct && init.a)
@@ -1001,7 +1018,10 @@ Value Emitter::new_object(const SemanticNode &n)
     else
         built =
             initialize({.at = memory, .align = align_of(object)}, object, n.b);
-    allocations--;
+    if (placed)
+        allocations--;
+    else if (freed)
+        storage.resize(storage.size() - 1);
     allocated = outer;
     if (!built)
         return {};
@@ -2089,7 +2109,7 @@ bool Emitter::unwind_pad(Label &pad)
            destruction: not built yet */
         if (constructed_members || allocations || has_epilogue || partial)
             return false;
-        if (cleanups.empty() && subobjects.empty())
+        if (cleanups.empty() && subobjects.empty() && storage.empty())
             return true;
     }
     uint32_t personality = 0;
@@ -2106,6 +2126,8 @@ bool Emitter::unwind_pad(Label &pad)
     /* the subobjects first built, destroyed last */
     OwnedArray<Cleanup> live;
     for (const Cleanup &c : subobjects)
+        live.append(c);
+    for (const Cleanup &c : storage)
         live.append(c);
     for (const Cleanup &c : cleanups)
         live.append(c);
@@ -2138,7 +2160,12 @@ void Emitter::emit_pads()
             const Cleanup &c = pad_cleanups[p.first + i];
             /* (destroy refuses a destructor that may throw before the pad
                was made: leave() destroys the same objects) */
-            destroy(c.object, c.destructor);
+            if (!c.deallocation) {
+                destroy(c.object, c.destructor);
+                continue;
+            }
+            allocated = c.object;
+            discard(c.deallocation);
         }
         b->resume(exception);
     }
