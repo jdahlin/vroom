@@ -240,7 +240,7 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
         s = Scalar::Bool;
         return true;
     case FundamentalType::StdNullptrT:
-        /* [basic.fundamental]/16: its value is the null pointer's */
+        /* [basic.fundamental]/14: its value is the null pointer's */
         s = Scalar::Ptr;
         return true;
     case FundamentalType::Float:
@@ -502,8 +502,8 @@ bool Emitter::switch_statement(const SemanticNode &n)
         auto lo = static_cast<int64_t>(c.value);
         Value hit;
         if (c.b) {
-            /* [ext:gnu_case_range] lo ... hi: (v - lo) <= (hi - lo),
-               unsigned */
+            /* (a GNU case range lo ... hi: (v - lo) <= (hi - lo),
+               unsigned) */
             auto hi = static_cast<int64_t>(node(c.b).value);
             Value offset = b->binary(::codegen::gen::Binary::Sub, v,
                                      b->integer(t, lo), false, false);
@@ -1232,7 +1232,7 @@ bool Emitter::address_of(uint32_t index, Address &x)
                 x = {.at = l.place.address, .align = l.place.align};
                 return true;
             }
-            /* [expr.prim.id.unqual]/3: a reference names the object it
+            /* [expr.prim.id.unqual]/2: a reference names the object it
                refers to */
             x = {.at = b->load(l.place), .align = align_of(l.referee)};
             return true;

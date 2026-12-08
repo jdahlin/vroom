@@ -1,5 +1,5 @@
 // [stmt.switch] through the direct VIR builder: fallthrough, a default in
-// the middle, [ext:gnu_case_range], nested switches, continue of the
+// the middle, a GNU case range, nested switches, continue of the
 // enclosing loop, a constant condition, no default.
 /* cxx-run-vflags: -fvir-cxx=only */
 enum class Color : unsigned char { red, green, blue };
