@@ -493,6 +493,7 @@ class CLowering
                                     TypeIndex target, uint32_t *source_info,
                                     uint32_t *target_info, uint32_t *function);
     static uint32_t direct_string(void *self, uint32_t node);
+    static uint32_t direct_referent(void *self, EntityIndex e);
     static bool direct_integer_value(void *self, uint32_t node,
                                      uint64_t *value);
     static bool direct_source_location(void *self, const SemanticNode &n,
