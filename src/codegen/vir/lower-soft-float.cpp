@@ -12,6 +12,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+#include "codegen/gen.h"
 #include <math.h>
 
 namespace codegen
@@ -655,6 +656,43 @@ uint32_t operand_get(CodegenContext *e, SoftKind s, CodegenValue *v)
     return half_extend(e, s, half_get(e, v), vir::Type::F32);
 }
 } // namespace
+
+namespace codegen::gen
+{
+uint32_t runtime_reference(Runtime h)
+{
+    static constexpr std::array helpers = {
+        CodegenLibraryUdivti3,     CodegenLibraryDivti3,
+        CodegenLibraryUmodti3,     CodegenLibraryModti3,
+        CodegenLibraryFloattisf,   CodegenLibraryFloattidf,
+        CodegenLibraryFloatuntisf, CodegenLibraryFloatuntidf,
+        CodegenLibraryFixsfti,     CodegenLibraryFixdfti,
+        CodegenLibraryFixunssfti,  CodegenLibraryFixunsdfti,
+        CodegenLibraryAddtf3,      CodegenLibrarySubtf3,
+        CodegenLibraryMultf3,      CodegenLibraryDivtf3,
+        CodegenLibraryEqtf2,       CodegenLibraryNetf2,
+        CodegenLibraryLttf2,       CodegenLibraryLetf2,
+        CodegenLibraryGttf2,       CodegenLibraryGetf2,
+        CodegenLibraryExtenddftf2, CodegenLibraryExtendsftf2,
+        CodegenLibraryTrunctfdf2,  CodegenLibraryTrunctfsf2,
+        CodegenLibraryFloatsitf,   CodegenLibraryFloatditf,
+        CodegenLibraryFloatunsitf, CodegenLibraryFloatunditf,
+        CodegenLibraryFloattitf,   CodegenLibraryFloatuntitf,
+        CodegenLibraryFixtfsi,     CodegenLibraryFixtfdi,
+        CodegenLibraryFixunstfsi,  CodegenLibraryFixunstfdi,
+        CodegenLibraryFixtfti,     CodegenLibraryFixunstfti,
+        CodegenLibraryExtendxftf2, CodegenLibraryTrunctfxf2,
+        CodegenLibraryTruncsfbf2,  CodegenLibraryTruncdfbf2,
+        CodegenLibraryTruncxfbf2,  CodegenLibraryTrunctfbf2,
+        CodegenLibraryExtendhfsf2, CodegenLibraryTruncsfhf2,
+        CodegenLibraryTruncdfhf2,  CodegenLibraryTruncxfhf2,
+        CodegenLibraryTrunctfhf2,  CodegenLibraryFloattixf,
+        CodegenLibraryFloatuntixf, CodegenLibraryFixxfti,
+        CodegenLibraryFixunsxfti,
+    };
+    return CODEGEN_FIXED_REFERENCE(helpers[static_cast<size_t>(h)]);
+}
+} // namespace codegen::gen
 
 namespace codegen
 {

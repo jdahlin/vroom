@@ -8,6 +8,8 @@
 
 #include <algorithm>
 
+#include "common/softfloat.h"
+
 namespace cplusplus::codegen
 {
 namespace
@@ -19,6 +21,7 @@ using ::codegen::gen::FunctionBuilder;
 using ::codegen::gen::Label;
 using ::codegen::gen::Passing;
 using ::codegen::gen::Place;
+using ::codegen::gen::Runtime;
 using ::codegen::gen::Scalar;
 using ::codegen::gen::Signature;
 using ::codegen::gen::Value;
@@ -143,6 +146,83 @@ struct Name {
         return {.text = text + n, .length = length - n};
     }
 };
+
+/* the fundamental types VIR has no operations on, kept as objects */
+enum class Wide : uint8_t {
+    None,
+    Signed128,
+    Unsigned128,
+    Quad,
+    X87,
+    Half,
+    Bfloat,
+};
+
+bool is_int128(Wide w)
+{
+    return w == Wide::Signed128 || w == Wide::Unsigned128;
+}
+
+/* AAPCS64 and SysV x86-64 3.2.3: __int128 in two general registers (an
+   even pair, AAPCS64 C.8), binary128 in one vector register, x87 long
+   double in memory (a result in st(0)), a half in a floating register */
+Passing passing_of(Wide w, bool x64, bool result)
+{
+    Passing out;
+    out.kind = Passing::Kind::Registers;
+    out.pieces = 1;
+    out.size = 16;
+    out.align = 16;
+    out.classes[0] = vir::VirClassV128;
+    if (is_int128(w)) {
+        out.pieces = 2;
+        out.classes[0] = out.classes[1] = vir::VirClassInt;
+        out.offsets[1] = 8;
+    } else if (w == Wide::X87 && result) {
+        out.x87 = true;
+    } else if (w == Wide::X87 && x64) {
+        out.kind = Passing::Kind::Memory;
+        out.pieces = 0;
+    } else if (w == Wide::Half || w == Wide::Bfloat) {
+        out.size = out.align = 2;
+        out.classes[0] = vir::VirClassF32;
+    }
+    return out;
+}
+
+/* an argument of a run-time helper: a wide object, or the scalar v */
+struct Operand {
+    Wide wide = Wide::None;
+    Address at = {};
+    Value v = {};
+    Scalar scalar = Scalar::I32;
+};
+
+bool comparison_of(PreprocessingOpOrPunc op, Compare &c)
+{
+    switch (op) {
+    case PreprocessingOpOrPunc::EqualEqual:
+        c = Compare::Eq;
+        return true;
+    case PreprocessingOpOrPunc::ExclamationEqual:
+        c = Compare::Ne;
+        return true;
+    case PreprocessingOpOrPunc::Less:
+        c = Compare::Lt;
+        return true;
+    case PreprocessingOpOrPunc::LessEqual:
+        c = Compare::Le;
+        return true;
+    case PreprocessingOpOrPunc::Greater:
+        c = Compare::Gt;
+        return true;
+    case PreprocessingOpOrPunc::GreaterEqual:
+        c = Compare::Ge;
+        return true;
+    default:
+        return false;
+    }
+}
 
 class Emitter
 {
@@ -378,8 +458,39 @@ class Emitter
     Value load_lane(const Address &x, Scalar s, uint64_t i);
     Value lane_mask(Value truth_value, Scalar to);
     /* a fundamental type kept as an object: __int128, long double,
-       __float128 and the halves (its operations are not built) */
+       __float128 and the halves */
     bool wide(QualifiedType t) const;
+    Wide wide_kind(QualifiedType t) const;
+    /* a call of helper h: its wide result stored at into, or its scalar
+       result of type s */
+    Value runtime_call(Runtime h, Wide result, const Address *into, Scalar s,
+                       const Operand &first, const Operand *second = nullptr);
+    Value word_at(const Address &x, uint32_t i);
+    void store_words(const Address &x, Value low, Value high);
+    Value half_to_float(Wide w, const Address &x, Scalar to);
+    bool round_half(const Address &out, Wide w, Value v, Scalar from);
+    bool wide_from_scalar(const Address &out, Wide to, Value v, Scalar from);
+    Value wide_to_scalar(const Address &x, Wide from, Scalar to);
+    Value wide_truth(const Address &x, Wide w);
+    bool wide_convert(const Address &out, Wide to, const Address &x, Wide from);
+    /* node index (wide or scalar) converted to the wide type at out */
+    bool wide_converted(const Address &out, Wide to, uint32_t index);
+    bool wide_operand(uint32_t index, Address &x);
+    /* a shift count, of a scalar or an __int128 operand, as an i32 */
+    Value shift_count(uint32_t index);
+    /* out = x op y; a shift's count is count, not y */
+    bool wide_apply(const Address &out, Wide w, PreprocessingOpOrPunc op,
+                    const Address &x, const Address &y, Value count);
+    void wide_shift(const Address &out, Wide w, bool left, const Address &x,
+                    Value count);
+    Value wide_compare(Compare c, Wide w, const Address &x, const Address &y);
+    bool wide_constant(const Address &out, Wide w, const SemanticNode &n);
+    bool wide_initialize(const Address &x, QualifiedType t, uint32_t init,
+                         bool &handled);
+    bool wide_increment(const SemanticNode &n, Address &object,
+                        const Address *old);
+    bool wide_compound(const SemanticNode &n, Place &p);
+    bool three_way(const Address &x, QualifiedType t, const SemanticNode &n);
     bool wide_passing(QualifiedType t, bool result, Passing &out) const;
     /* the pair at x initialized by node init */
     bool initialize_member_function(const Address &x, uint32_t init);
@@ -645,53 +756,51 @@ bool Emitter::wide(QualifiedType t) const
     return wide_passing(t, false, unused);
 }
 
-/* AAPCS64 and SysV x86-64 3.2.3: __int128 in two general registers (an
-   even pair, AAPCS64 C.8), binary128 in one vector register, x87 long
-   double in memory (a result in st(0)), a half in a floating register */
-bool Emitter::wide_passing(QualifiedType t, bool result, Passing &out) const
+Wide Emitter::wide_kind(QualifiedType t) const
 {
     const Type &k = record(t);
     if (k.kind != Type::Kind::Fundamental || t.cv().has(cv_volatile))
-        return false;
+        return Wide::None;
     bool x64 = r.target == vir::Target::X8664linux;
     bool linux_target = x64 || r.target == vir::Target::A64Linux;
     if (!linux_target && r.target != vir::Target::A64Darwin)
-        return false;
-    out = {};
-    out.kind = Passing::Kind::Registers;
-    out.pieces = 1;
-    out.size = 16;
-    out.align = 16;
-    out.classes[0] = vir::VirClassV128;
+        return Wide::None;
     switch (k.fundamental) {
     case FundamentalType::Int128:
+        return Wide::Signed128;
     case FundamentalType::UnsignedInt128:
-        out.pieces = 2;
-        out.classes[0] = out.classes[1] = vir::VirClassInt;
-        out.offsets[1] = 8;
-        return true;
+        return Wide::Unsigned128;
     case FundamentalType::Float128:
-        return linux_target;
+        if (linux_target)
+            return Wide::Quad;
+        return Wide::None;
     case FundamentalType::LongDouble:
         /* (Apple's is double's format: not built) */
         if (!linux_target || a.size_of_type(t) != 16)
-            return false;
-        if (x64 && result) {
-            out.x87 = true;
-        } else if (x64) {
-            out.kind = Passing::Kind::Memory;
-            out.pieces = 0;
-        }
-        return true;
+            return Wide::None;
+        if (x64)
+            return Wide::X87;
+        return Wide::Quad;
     case FundamentalType::Float16:
     case FundamentalType::Bfloat16:
         /* (Apple's stack packing of a half: not built) */
-        out.size = out.align = 2;
-        out.classes[0] = vir::VirClassF32;
-        return linux_target;
+        if (!linux_target)
+            return Wide::None;
+        if (k.fundamental == FundamentalType::Float16)
+            return Wide::Half;
+        return Wide::Bfloat;
     default:
-        return false;
+        return Wide::None;
     }
+}
+
+bool Emitter::wide_passing(QualifiedType t, bool result, Passing &out) const
+{
+    Wide w = wide_kind(t);
+    if (w == Wide::None)
+        return false;
+    out = passing_of(w, r.target == vir::Target::X8664linux, result);
+    return true;
 }
 
 bool Emitter::vector(QualifiedType t) const
@@ -3386,7 +3495,8 @@ bool Emitter::discard(uint32_t index)
         Value vtt = subobject_vtt(n.a);
         return !why && destroy(x.at, n.entity_b(), vtt);
     }
-    if (vector(n.type) && n.kind != SemanticNode::Kind::Assignment &&
+    if ((vector(n.type) || wide(n.type)) &&
+        n.kind != SemanticNode::Kind::Assignment &&
         n.kind != SemanticNode::Kind::Comma) {
         Address x;
         return materialize(index, x);
@@ -3435,6 +3545,15 @@ bool Emitter::place(uint32_t index, Place &p)
         if (k != IncrementKind::PreIncrement &&
             k != IncrementKind::PreDecrement)
             return refuse("a postfix increment as a glvalue");
+        if (wide(n.type)) {
+            Address object;
+            if (!wide_increment(n, object, nullptr))
+                return false;
+            p = {.address = object.at,
+                 .scalar = Scalar::I8,
+                 .align = object.align};
+            return true;
+        }
         return increment(n, p).id != 0;
     }
     default:
@@ -3778,6 +3897,882 @@ Value Emitter::advance(Value p, QualifiedType t, Value count,
     return b->offset(p, n);
 }
 
+Value Emitter::runtime_call(Runtime h, Wide result, const Address *into,
+                            Scalar s, const Operand &first,
+                            const Operand *second)
+{
+    bool x64 = r.target == vir::Target::X8664linux;
+    Signature signature;
+    Passing returned;
+    if (result != Wide::None) {
+        returned = passing_of(result, x64, true);
+        signature.result(returned);
+    } else {
+        signature.result(s);
+    }
+    std::array<Value, 8> words;
+    uint32_t count = 0;
+    auto add = [&](const Operand &o) {
+        if (o.wide == Wide::None) {
+            signature.parameter(o.scalar);
+            words[count++] = b->to_piece(o.v, o.scalar);
+            return;
+        }
+        Passing p = passing_of(o.wide, x64, false);
+        signature.parameter(p);
+        if (p.kind == Passing::Kind::Memory) {
+            words[count++] = o.at.at;
+            return;
+        }
+        b->load_pieces(p, o.at.at, o.at.align, &words[count]);
+        count += p.pieces;
+    };
+    add(first);
+    if (second)
+        add(*second);
+    Value callee = b->symbol_address(::codegen::gen::runtime_reference(h));
+    if (result == Wide::None)
+        return b->call(callee, signature, words.data(), count, s, true);
+    std::array<Value, 4> pieces;
+    b->call(callee, signature, words.data(), count, &returned, pieces.data());
+    b->store_pieces(returned, into->at, into->align, pieces.data());
+    return into->at;
+}
+
+Value Emitter::word_at(const Address &x, uint32_t i)
+{
+    return b->load({.address = b->offset(x.at, int64_t{i} * 8),
+                    .scalar = Scalar::U64,
+                    .align = align_at(x.align, uint64_t{i} * 8)});
+}
+
+void Emitter::store_words(const Address &x, Value low, Value high)
+{
+    b->store({.address = x.at, .scalar = Scalar::U64, .align = x.align}, low);
+    b->store({.address = b->offset(x.at, 8),
+              .scalar = Scalar::U64,
+              .align = align_at(x.align, 8)},
+             high);
+}
+
+/* SPEC-vir.md 7.6.2: the half at x exactly as a float or double */
+Value Emitter::half_to_float(Wide w, const Address &x, Scalar to)
+{
+    Value v;
+    if (w == Wide::Half && r.target == vir::Target::X8664linux) {
+        v = runtime_call(Runtime::Extendhfsf2, Wide::None, nullptr, Scalar::F32,
+                         {.wide = w, .at = x});
+    } else {
+        Value held =
+            b->load({.address = x.at, .scalar = Scalar::U16, .align = x.align});
+        if (w == Wide::Half)
+            return b->half_extend(held, ::codegen::gen::scalar_type(to));
+        v = b->bitcast(op(Binary::Shl, held, b->integer(vir::Type::I32, 16)),
+                       vir::Type::F32);
+    }
+    return b->convert(v, Scalar::F32, to);
+}
+
+bool Emitter::round_half(const Address &out, Wide w, Value v, Scalar from)
+{
+    bool twice = from == Scalar::F64;
+    if (w == Wide::Half && r.target != vir::Target::X8664linux) {
+        b->store({.address = out.at, .scalar = Scalar::U16, .align = out.align},
+                 b->half_round(v));
+        return true;
+    }
+    Runtime h = Runtime::Truncsfbf2;
+    if (w == Wide::Half && twice)
+        h = Runtime::Truncdfhf2;
+    else if (w == Wide::Half)
+        h = Runtime::Truncsfhf2;
+    else if (twice)
+        h = Runtime::Truncdfbf2;
+    runtime_call(h, w, &out, from, {.v = v, .scalar = from});
+    return true;
+}
+
+bool Emitter::wide_from_scalar(const Address &out, Wide to, Value v,
+                               Scalar from)
+{
+    if (from == Scalar::Ptr)
+        return refuse("a conversion of a pointer to a wide type");
+    bool floating = ::codegen::gen::scalar_is_float(from);
+    bool is_signed = ::codegen::gen::scalar_is_signed(from);
+    uint32_t size = ::codegen::gen::scalar_size(from);
+    Operand operand = {.v = v, .scalar = from};
+    if (is_int128(to)) {
+        if (floating) {
+            Runtime h = Runtime::Fixsfti;
+            if (to == Wide::Signed128 && from == Scalar::F64)
+                h = Runtime::Fixdfti;
+            else if (to == Wide::Unsigned128 && from == Scalar::F32)
+                h = Runtime::Fixunssfti;
+            else if (to == Wide::Unsigned128)
+                h = Runtime::Fixunsdfti;
+            runtime_call(h, to, &out, from, operand);
+            return true;
+        }
+        Scalar extended = Scalar::U64;
+        if (is_signed)
+            extended = Scalar::I64;
+        Value low = b->convert(v, from, extended);
+        Value high = word(0);
+        if (is_signed)
+            high = b->binary(Binary::Shr, low, word(63), true, false);
+        store_words(out, low, high);
+        return true;
+    }
+    if (to == Wide::Half || to == Wide::Bfloat) {
+        if (floating)
+            return round_half(out, to, v, from);
+        /* (through float: exact for a half, whose range ends below
+           float's precision; not for every bf16) */
+        if (to == Wide::Bfloat && size > 2)
+            return refuse("a conversion of a wide integer to bf16");
+        return round_half(out, to, b->convert(v, from, Scalar::F32),
+                          Scalar::F32);
+    }
+    if (to == Wide::X87) {
+        if (floating) {
+            b->x87(vir::Type::Void, out.at, v,
+                   vir::x87_operand(vir::X87Op::FromFloat));
+            return true;
+        }
+        if (!is_signed && size == 8)
+            return refuse("an unsigned 64-bit conversion to long double");
+        b->x87(vir::Type::Void, out.at, b->convert(v, from, Scalar::I64),
+               vir::x87_operand(vir::X87Op::FromInt));
+        return true;
+    }
+    Runtime h = Runtime::Extendsftf2;
+    if (from == Scalar::F64) {
+        h = Runtime::Extenddftf2;
+    } else if (!floating && size <= 4) {
+        Scalar promoted = Scalar::U32;
+        h = Runtime::Floatunsitf;
+        if (is_signed) {
+            promoted = Scalar::I32;
+            h = Runtime::Floatsitf;
+        }
+        operand = {.v = b->convert(v, from, promoted), .scalar = promoted};
+    } else if (!floating) {
+        h = Runtime::Floatunditf;
+        if (is_signed)
+            h = Runtime::Floatditf;
+    }
+    runtime_call(h, to, &out, from, operand);
+    return true;
+}
+
+Value Emitter::wide_truth(const Address &x, Wide w)
+{
+    if (w == Wide::X87)
+        return b->x87(vir::Type::I32, x.at, x.at,
+                      vir::x87_operand(vir::X87Op::Test));
+    if (w == Wide::Half || w == Wide::Bfloat) {
+        Value held =
+            b->load({.address = x.at, .scalar = Scalar::U16, .align = x.align});
+        return b->compare(
+            Compare::Ne,
+            op(Binary::And, held, b->integer(vir::Type::I32, 0x7fff)),
+            b->integer(vir::Type::I32, 0), false);
+    }
+    Value high = word_at(x, 1);
+    /* (binary128: every bit but the sign) */
+    if (w == Wide::Quad)
+        high = op(Binary::Shl, high, word(1));
+    return b->compare(Compare::Ne, op(Binary::Or, word_at(x, 0), high), word(0),
+                      false);
+}
+
+Value Emitter::wide_to_scalar(const Address &x, Wide from, Scalar to)
+{
+    if (to == Scalar::Bool)
+        return wide_truth(x, from);
+    if (to == Scalar::Ptr)
+        return refused("a conversion of a wide type to a pointer");
+    bool floating = ::codegen::gen::scalar_is_float(to);
+    bool is_signed = ::codegen::gen::scalar_is_signed(to);
+    uint32_t size = ::codegen::gen::scalar_size(to);
+    Operand operand = {.wide = from, .at = x};
+    auto called = [&](Runtime h, Scalar s) {
+        return runtime_call(h, Wide::None, nullptr, s, operand);
+    };
+    if (is_int128(from)) {
+        if (!floating)
+            return b->convert(word_at(x, 0), Scalar::U64, to);
+        Runtime h = Runtime::Floattisf;
+        if (from == Wide::Signed128 && to == Scalar::F64)
+            h = Runtime::Floattidf;
+        else if (from == Wide::Unsigned128 && to == Scalar::F32)
+            h = Runtime::Floatuntisf;
+        else if (from == Wide::Unsigned128)
+            h = Runtime::Floatuntidf;
+        return called(h, to);
+    }
+    if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
+        from != Wide::Quad)
+        return refused("a floating conversion to unsigned 64 bits");
+    if (from == Wide::Half || from == Wide::Bfloat) {
+        if (floating)
+            return half_to_float(from, x, to);
+        return b->convert(half_to_float(from, x, Scalar::F32), Scalar::F32, to);
+    }
+    if (from == Wide::X87) {
+        Value scratch = b->slot(16, 16);
+        if (floating)
+            return b->x87(::codegen::gen::scalar_type(to), x.at, scratch,
+                          vir::x87_operand(vir::X87Op::ToFloat));
+        /* (the widths fistp stores, as LLVM's: SPEC-vir.md 7.6.3) */
+        uint32_t width = 8;
+        if (is_signed && size <= 2)
+            width = 2;
+        else if (size <= 2 || (is_signed && size == 4))
+            width = 4;
+        vir::Type result = vir::Type::I32;
+        Scalar held = Scalar::I32;
+        if (width == 8) {
+            result = vir::Type::I64;
+            held = Scalar::I64;
+        }
+        return b->convert(b->x87(result, x.at, scratch,
+                                 vir::x87_operand(vir::X87Op::ToInt, width)),
+                          held, to);
+    }
+    if (to == Scalar::F32)
+        return called(Runtime::Trunctfsf2, to);
+    if (to == Scalar::F64)
+        return called(Runtime::Trunctfdf2, to);
+    if (size == 8) {
+        if (is_signed)
+            return called(Runtime::Fixtfdi, to);
+        return called(Runtime::Fixunstfdi, to);
+    }
+    Runtime h = Runtime::Fixunstfsi;
+    Scalar held = Scalar::U32;
+    if (is_signed) {
+        h = Runtime::Fixtfsi;
+        held = Scalar::I32;
+    }
+    return b->convert(called(h, held), held, to);
+}
+
+bool Emitter::wide_convert(const Address &out, Wide to, const Address &x,
+                           Wide from)
+{
+    if (to == from || (is_int128(to) && is_int128(from))) {
+        uint64_t size = passing_of(to, false, false).size;
+        b->copy(out.at, out.align, x.at, x.align, size);
+        return true;
+    }
+    Operand operand = {.wide = from, .at = x};
+    auto called = [&](Runtime h) {
+        runtime_call(h, to, &out, Scalar::I32, operand);
+        return true;
+    };
+    auto by_sign = [&](Wide w, Runtime is_signed, Runtime is_unsigned) {
+        if (w == Wide::Signed128)
+            return called(is_signed);
+        return called(is_unsigned);
+    };
+    if (from == Wide::Half || from == Wide::Bfloat) {
+        /* (exact through float) */
+        return wide_from_scalar(out, to, half_to_float(from, x, Scalar::F32),
+                                Scalar::F32);
+    }
+    if (to == Wide::Half) {
+        if (from == Wide::Quad)
+            return called(Runtime::Trunctfhf2);
+        if (from == Wide::X87)
+            return called(Runtime::Truncxfhf2);
+        return wide_from_scalar(out, to, wide_to_scalar(x, from, Scalar::F32),
+                                Scalar::F32);
+    }
+    if (to == Wide::Bfloat) {
+        if (from == Wide::Quad)
+            return called(Runtime::Trunctfbf2);
+        if (from == Wide::X87)
+            return called(Runtime::Truncxfbf2);
+        return refuse("a conversion of a wide integer to bf16");
+    }
+    if (is_int128(from)) {
+        if (to == Wide::Quad)
+            return by_sign(from, Runtime::Floattitf, Runtime::Floatuntitf);
+        return by_sign(from, Runtime::Floattixf, Runtime::Floatuntixf);
+    }
+    if (is_int128(to)) {
+        if (from == Wide::Quad)
+            return by_sign(to, Runtime::Fixtfti, Runtime::Fixunstfti);
+        return by_sign(to, Runtime::Fixxfti, Runtime::Fixunsxfti);
+    }
+    if (to == Wide::Quad)
+        return called(Runtime::Extendxftf2);
+    return called(Runtime::Trunctfxf2);
+}
+
+bool Emitter::wide_operand(uint32_t index, Address &x)
+{
+    return vector_operand(index, x);
+}
+
+bool Emitter::wide_converted(const Address &out, Wide to, uint32_t index)
+{
+    QualifiedType source = node(index).type;
+    if (Wide from = wide_kind(source); from != Wide::None) {
+        Address x;
+        return wide_operand(index, x) && wide_convert(out, to, x, from);
+    }
+    Scalar from = Scalar::I64;
+    if (!scalar_of(source, from))
+        return refuse("a conversion from a type that is not a scalar");
+    Value v = value(index);
+    return v && wide_from_scalar(out, to, v, from);
+}
+
+Value Emitter::shift_count(uint32_t index)
+{
+    if (wide(node(index).type)) {
+        Address x;
+        if (!is_int128(wide_kind(node(index).type)) || !wide_operand(index, x))
+            return refused("a shift by this wide type");
+        return b->convert(word_at(x, 0), Scalar::U64, Scalar::I32);
+    }
+    Scalar s = Scalar::I64;
+    if (!scalar_of(node(index).type, s))
+        return refused("an operand that is not a scalar");
+    Value v = value(index);
+    if (!v)
+        return {};
+    return b->convert(v, s, Scalar::I32);
+}
+
+bool Emitter::wide_apply(const Address &out, Wide w, PreprocessingOpOrPunc o,
+                         const Address &x, const Address &y, Value count)
+{
+    Operand first = {.wide = w, .at = x}, second = {.wide = w, .at = y};
+    auto called = [&](Runtime h) {
+        runtime_call(h, w, &out, Scalar::I32, first, &second);
+        return true;
+    };
+    if (is_int128(w)) {
+        if (o == PreprocessingOpOrPunc::LessLess ||
+            o == PreprocessingOpOrPunc::GreaterGreater) {
+            wide_shift(out, w, o == PreprocessingOpOrPunc::LessLess, x, count);
+            return true;
+        }
+        if (o == PreprocessingOpOrPunc::Slash) {
+            if (w == Wide::Signed128)
+                return called(Runtime::Divti3);
+            return called(Runtime::Udivti3);
+        }
+        if (o == PreprocessingOpOrPunc::Percent) {
+            if (w == Wide::Signed128)
+                return called(Runtime::Modti3);
+            return called(Runtime::Umodti3);
+        }
+        Value xl = word_at(x, 0), xh = word_at(x, 1);
+        Value yl = word_at(y, 0), yh = word_at(y, 1);
+        auto carried = [&](Value l, Value than) {
+            return b->convert(b->compare(Compare::Lt, l, than, false),
+                              Scalar::U32, Scalar::U64);
+        };
+        Value low, high;
+        switch (o) {
+        case PreprocessingOpOrPunc::Plus:
+            low = op(Binary::Add, xl, yl);
+            high = op(Binary::Add, op(Binary::Add, xh, yh), carried(low, xl));
+            break;
+        case PreprocessingOpOrPunc::Minus:
+            low = op(Binary::Sub, xl, yl);
+            high = op(Binary::Sub, op(Binary::Sub, xh, yh), carried(xl, yl));
+            break;
+        case PreprocessingOpOrPunc::Star:
+            low = op(Binary::Mul, xl, yl);
+            high = op(Binary::Add, b->multiply_high(xl, yl, false),
+                      op(Binary::Add, op(Binary::Mul, xl, yh),
+                         op(Binary::Mul, xh, yl)));
+            break;
+        case PreprocessingOpOrPunc::Ampersand:
+            low = op(Binary::And, xl, yl);
+            high = op(Binary::And, xh, yh);
+            break;
+        case PreprocessingOpOrPunc::Bar:
+            low = op(Binary::Or, xl, yl);
+            high = op(Binary::Or, xh, yh);
+            break;
+        case PreprocessingOpOrPunc::Caret:
+            low = op(Binary::Xor, xl, yl);
+            high = op(Binary::Xor, xh, yh);
+            break;
+        default:
+            return refuse("an operator on a wide fundamental type");
+        }
+        store_words(out, low, high);
+        return true;
+    }
+    Runtime quad = Runtime::Addtf3;
+    vir::X87Op x87 = vir::X87Op::Add;
+    switch (o) {
+    case PreprocessingOpOrPunc::Plus:
+        break;
+    case PreprocessingOpOrPunc::Minus:
+        quad = Runtime::Subtf3;
+        x87 = vir::X87Op::Subtract;
+        break;
+    case PreprocessingOpOrPunc::Star:
+        quad = Runtime::Multf3;
+        x87 = vir::X87Op::Multiply;
+        break;
+    case PreprocessingOpOrPunc::Slash:
+        quad = Runtime::Divtf3;
+        x87 = vir::X87Op::Divide;
+        break;
+    default:
+        return refuse("an operator on a wide fundamental type");
+    }
+    if (w == Wide::Quad)
+        return called(quad);
+    if (w == Wide::X87) {
+        b->copy(out.at, out.align, x.at, x.align, 16);
+        b->x87(vir::Type::Void, out.at, y.at, vir::x87_operand(x87));
+        return true;
+    }
+    Value result = arithmetic(o, half_to_float(w, x, Scalar::F32),
+                              half_to_float(w, y, Scalar::F32), Scalar::F32);
+    return result && round_half(out, w, result, Scalar::F32);
+}
+
+/* [expr.shift]: an __int128 shifted by count (0 to 127), without branches */
+void Emitter::wide_shift(const Address &out, Wide w, bool left,
+                         const Address &x, Value count)
+{
+    Value low = word_at(x, 0), high = word_at(x, 1);
+    Value by = b->convert(count, Scalar::I32, Scalar::U64);
+    Value within = op(Binary::And, by, word(63));
+    Value whole =
+        b->compare(Compare::Ne, op(Binary::And, by, word(64)), word(0), false);
+    Value rest = op(Binary::Sub, word(63), within);
+    auto arithmetic_right = [&](Value v, Value n) {
+        return b->binary(Binary::Shr, v, n, w == Wide::Signed128, false);
+    };
+    if (left) {
+        Value carried = op(Binary::Shr, op(Binary::Shr, low, word(1)), rest);
+        Value shifted = op(Binary::Shl, low, within);
+        Value upper = op(Binary::Or, op(Binary::Shl, high, within), carried);
+        store_words(out, choose(whole, word(0), shifted),
+                    choose(whole, shifted, upper));
+        return;
+    }
+    Value carried = op(Binary::Shl, op(Binary::Shl, high, word(1)), rest);
+    Value shifted = arithmetic_right(high, within);
+    Value lower = op(Binary::Or, op(Binary::Shr, low, within), carried);
+    Value filled = word(0);
+    if (w == Wide::Signed128)
+        filled = arithmetic_right(high, word(63));
+    store_words(out, choose(whole, shifted, lower),
+                choose(whole, filled, shifted));
+}
+
+Value Emitter::wide_compare(Compare c, Wide w, const Address &x,
+                            const Address &y)
+{
+    if (w == Wide::X87)
+        return b->x87(
+            vir::Type::I32, x.at, y.at,
+            vir::x87_operand(vir::X87Op::Compare, static_cast<uint32_t>(c)));
+    if (w == Wide::Half || w == Wide::Bfloat)
+        return b->compare(c, half_to_float(w, x, Scalar::F32),
+                          half_to_float(w, y, Scalar::F32), true);
+    if (w == Wide::Quad) {
+        static constexpr std::array helpers = {Runtime::Eqtf2, Runtime::Netf2,
+                                               Runtime::Lttf2, Runtime::Letf2,
+                                               Runtime::Gttf2, Runtime::Getf2};
+        Operand second = {.wide = w, .at = y};
+        Value result =
+            runtime_call(helpers[static_cast<size_t>(c)], Wide::None, nullptr,
+                         Scalar::I32, {.wide = w, .at = x}, &second);
+        return b->compare(c, result, b->integer(vir::Type::I32, 0), true);
+    }
+    Value xl = word_at(x, 0), xh = word_at(x, 1);
+    Value yl = word_at(y, 0), yh = word_at(y, 1);
+    if (c == Compare::Eq || c == Compare::Ne)
+        return b->compare(
+            c, op(Binary::Or, op(Binary::Xor, xl, yl), op(Binary::Xor, xh, yh)),
+            word(0), false);
+    Compare strict = Compare::Gt;
+    if (c == Compare::Lt || c == Compare::Le)
+        strict = Compare::Lt;
+    Value above = b->compare(strict, xh, yh, w == Wide::Signed128);
+    Value level = b->compare(Compare::Eq, xh, yh, false);
+    Value below = b->compare(c, xl, yl, false);
+    return op(Binary::Or, above, op(Binary::And, level, below));
+}
+
+/* [lex.fcon], [lex.icon]: as the C lowering's constants */
+bool Emitter::wide_constant(const Address &out, Wide w, const SemanticNode &n)
+{
+    bool known = n.evaluation == Constness::Constant;
+    if (is_int128(w)) {
+        if (!known)
+            return refuse("a constant whose value analysis does not know");
+        Value high = word(0);
+        if (w == Wide::Signed128 && static_cast<int64_t>(n.value) < 0)
+            high = word(~uint64_t{0});
+        store_words(out, word(n.value), high);
+        return true;
+    }
+    if (w == Wide::Half || w == Wide::Bfloat) {
+        if (!known)
+            return refuse("a constant whose value analysis does not know");
+        uint32_t half = 0;
+        if (w == Wide::Half)
+            half = half_storage_bits(n.value);
+        else
+            half = float_storage_bits(n.value) >> 16;
+        b->store({.address = out.at, .scalar = Scalar::U16, .align = out.align},
+                 b->integer(vir::Type::I32, half));
+        return true;
+    }
+    int precision = 112;
+    if (w == Wide::X87)
+        precision = VSOFTFLOAT_X87_80;
+    common::F128U q = 0;
+    if (known) {
+        double d = floating_value(n.value);
+        if (d != d)
+            return refuse("a NaN constant");
+        q = common::softfloat_of_double(d);
+    } else {
+        OwnedBuffer spelled;
+        a.token_spelling(n.at, spelled.get());
+        size_t length = spelled.size();
+        while (length && (spelled.data()[length - 1] == 'l' ||
+                          spelled.data()[length - 1] == 'L'))
+            length--;
+        if (!length || length == spelled.size())
+            return refuse("a constant whose value analysis does not know");
+        q = common::softfloat_parse_with_precision(spelled.data(), length,
+                                                   precision);
+    }
+    if (w == Wide::Quad) {
+        store_words(out, word(static_cast<uint64_t>(q)),
+                    word(static_cast<uint64_t>(q >> 64)));
+        return true;
+    }
+    std::array<uint8_t, 10> bytes = {};
+    common::softfloat_to_x87(q, bytes.data());
+    uint64_t low = 0, high = 0;
+    memcpy(&low, bytes.data(), 8);
+    memcpy(&high, bytes.data() + 8, 2);
+    store_words(out, word(low), word(high));
+    return true;
+}
+
+/* what of a wide object's initialization is not the objects' common one */
+bool Emitter::wide_initialize(const Address &x, QualifiedType t, uint32_t init,
+                              bool &handled)
+{
+    const SemanticNode &n = node(init);
+    Wide w = wide_kind(t);
+    handled = true;
+    switch (n.kind) {
+    case SemanticNode::Kind::Constant:
+        return wide_constant(x, w, n);
+    case SemanticNode::Kind::InitializerList: {
+        if (!n.count) {
+            b->fill(x.at, x.align, 0, copy_size(t));
+            return true;
+        }
+        if (n.count != 1)
+            return refuse("a list for what is not a class or array");
+        return initialize(x, t, a.semantics.items(n.first)[0]);
+    }
+    case SemanticNode::Kind::Increment: {
+        Address object;
+        return wide_increment(n, object, &x);
+    }
+    case SemanticNode::Kind::Unary: {
+        auto o = preprocessing_op_or_punc_primary(
+            static_cast<PreprocessingOpOrPunc>(n.op));
+        if (o == PreprocessingOpOrPunc::Plus)
+            return initialize(x, t, n.a);
+        Address from;
+        if (!wide_operand(n.a, from))
+            return false;
+        if (o == PreprocessingOpOrPunc::Tilde && is_int128(w)) {
+            Value ones = word(~uint64_t{0});
+            store_words(x, op(Binary::Xor, word_at(from, 0), ones),
+                        op(Binary::Xor, word_at(from, 1), ones));
+            return true;
+        }
+        if (o != PreprocessingOpOrPunc::Minus)
+            return refuse("a unary operator");
+        if (is_int128(w)) {
+            Address zero = temporary_object(t);
+            store_words(zero, word(0), word(0));
+            return wide_apply(x, w, PreprocessingOpOrPunc::Minus, zero, from,
+                              {});
+        }
+        if (w == Wide::X87) {
+            b->x87(vir::Type::Void, x.at, from.at,
+                   vir::x87_operand(vir::X87Op::Negate));
+            return true;
+        }
+        if (w == Wide::Quad) {
+            store_words(
+                x, word_at(from, 0),
+                op(Binary::Xor, word_at(from, 1), word(uint64_t{1} << 63)));
+            return true;
+        }
+        Value held = b->load(
+            {.address = from.at, .scalar = Scalar::U16, .align = from.align});
+        b->store({.address = x.at, .scalar = Scalar::U16, .align = x.align},
+                 op(Binary::Xor, held, b->integer(vir::Type::I32, 0x8000)));
+        return true;
+    }
+    case SemanticNode::Kind::Binary: {
+        auto o = preprocessing_op_or_punc_primary(
+            static_cast<PreprocessingOpOrPunc>(n.op));
+        Address left, right;
+        Value count;
+        if (wide_kind(node(n.a).type) != w)
+            return refuse("an operator on a wide fundamental type");
+        if (!wide_operand(n.a, left))
+            return false;
+        if (o == PreprocessingOpOrPunc::LessLess ||
+            o == PreprocessingOpOrPunc::GreaterGreater) {
+            count = shift_count(n.b);
+            if (!count)
+                return false;
+        } else if (wide_kind(node(n.b).type) != w) {
+            return refuse("an operator on a wide fundamental type");
+        } else if (!wide_operand(n.b, right)) {
+            return false;
+        }
+        return wide_apply(x, w, o, left, right, count);
+    }
+    case SemanticNode::Kind::Conversion: {
+        auto kind = static_cast<ConversionKind>(n.op);
+        if (kind == ConversionKind::Integral ||
+            kind == ConversionKind::Floating ||
+            kind == ConversionKind::FloatingIntegral)
+            return wide_converted(x, w, n.a);
+        if (kind != ConversionKind::LvalueToRvalue ||
+            node(n.a).type.cv().has(cv_volatile) ||
+            node(n.a).kind != SemanticNode::Kind::Entity)
+            break;
+        /* [basic.def.odr]/4: a constant's value, as the C lowering's read */
+        const Entity &v = a.entity_table[node(n.a).entity_a()];
+        if (v.kind != Entity::Kind::Variable)
+            break;
+        if (v.usable == Constness::Constant) {
+            SemanticNode held = n;
+            held.value = v.value;
+            held.evaluation = Constness::Constant;
+            return wide_constant(x, w, held);
+        }
+        if (v.wide_value) {
+            unsigned __int128 held =
+                a.wide_variable_value(node(n.a).entity_a());
+            store_words(x, word(static_cast<uint64_t>(held)),
+                        word(static_cast<uint64_t>(held >> 64)));
+            return true;
+        }
+        if (!v.automatic && v.linkage_of_name != Entity::Linkage::External &&
+            v.type.cv().has(cv_const) && v.definition &&
+            r.static_initialized(r.context, v.definition)) {
+            /* (a half's value is the analysis's exactly) */
+            const SemanticNode &d = node(v.definition);
+            if ((w == Wide::Half || w == Wide::Bfloat) &&
+                d.category == ValueCategory::Prvalue &&
+                d.evaluation == Constness::Constant && wide_kind(d.type) == w)
+                return wide_constant(x, w, d);
+            return refuse("a read of a constant object of static storage "
+                          "duration");
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    handled = false;
+    return true;
+}
+
+/* [expr.pre.incr], [expr.post.incr]: the object, and its old value to old */
+bool Emitter::wide_increment(const SemanticNode &n, Address &object,
+                             const Address *old)
+{
+    QualifiedType t = node(n.a).type;
+    Wide w = wide_kind(t);
+    if (w == Wide::None || !address_of(n.a, object))
+        return refuse("an increment of this wide object");
+    auto k = static_cast<IncrementKind>(n.op);
+    Address before = temporary_object(t);
+    b->copy(before.at, before.align, object.at, object.align, copy_size(t));
+    Address one = temporary_object(t);
+    if (is_int128(w))
+        store_words(one, word(1), word(0));
+    else if (!wide_from_scalar(one, w, b->floating(vir::Type::F32, 1),
+                               Scalar::F32))
+        return false;
+    PreprocessingOpOrPunc o = PreprocessingOpOrPunc::Plus;
+    if (k == IncrementKind::PreDecrement || k == IncrementKind::PostDecrement)
+        o = PreprocessingOpOrPunc::Minus;
+    if (!wide_apply(object, w, o, before, one, {}))
+        return false;
+    if (!old)
+        return true;
+    const Address *result = &object;
+    if (k == IncrementKind::PostIncrement || k == IncrementKind::PostDecrement)
+        result = &before;
+    b->copy(old->at, old->align, result->at, result->align, copy_size(t));
+    return true;
+}
+
+/* [expr.ass]/6: E1 op= E2 where one of the types is wide */
+bool Emitter::wide_compound(const SemanticNode &n, Place &p)
+{
+    QualifiedType target = node(n.a).type;
+    PreprocessingOpOrPunc o = PreprocessingOpOrPunc::Plus;
+    if (!compound_operator(preprocessing_op_or_punc_primary(
+                               static_cast<PreprocessingOpOrPunc>(n.op)),
+                           o))
+        return refuse("a compound assignment");
+    bool shift = o == PreprocessingOpOrPunc::LessLess ||
+                 o == PreprocessingOpOrPunc::GreaterGreater;
+    Wide to = wide_kind(target), in = wide_kind(n.computation);
+    Scalar computation = Scalar::I64, scalar = Scalar::I64;
+    if (in == Wide::None && !scalar_of(n.computation, computation))
+        return refuse("a compound assignment's computation type");
+    if (to == Wide::None && !scalar_of(target, scalar))
+        return refuse("a compound assignment's operand of another type");
+    /* [expr.ass]/1: the right operand first */
+    Address right;
+    Value v, count;
+    if (shift) {
+        count = shift_count(n.b);
+        if (!count)
+            return false;
+    } else if (in != Wide::None) {
+        if (wide_kind(node(n.b).type) != in || !wide_operand(n.b, right))
+            return refuse("a compound assignment's operand of another type");
+    } else {
+        Scalar s = Scalar::I64;
+        if (!scalar_of(node(n.b).type, s) || s != computation)
+            return refuse("a compound assignment's operand of another type");
+        v = value(n.b);
+        if (!v)
+            return false;
+    }
+    Address x;
+    if (to != Wide::None) {
+        if (!address_of(n.a, x))
+            return false;
+        p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
+    } else {
+        if (!place(n.a, p))
+            return false;
+    }
+    if (in == Wide::None) {
+        Value held;
+        if (to != Wide::None)
+            held = wide_to_scalar(x, to, computation);
+        else
+            held = b->convert(b->load(p), scalar, computation);
+        if (!held)
+            return false;
+        if (shift)
+            v = b->convert(count, Scalar::I32, computation);
+        Value result = arithmetic(o, held, v, computation);
+        if (!result)
+            return false;
+        if (to != Wide::None)
+            return wide_from_scalar(x, to, result, computation);
+        if (scalar == Scalar::Bool)
+            b->store(p, truth(result, computation));
+        else
+            b->store(p, b->convert(result, computation, scalar));
+        return true;
+    }
+    Address held = temporary_object(n.computation);
+    if (to != Wide::None) {
+        if (!wide_convert(held, in, x, to))
+            return false;
+    } else if (!wide_from_scalar(held, in, b->load(p), scalar)) {
+        return false;
+    }
+    Address result = temporary_object(n.computation);
+    if (!wide_apply(result, in, o, held, right, count))
+        return false;
+    if (to != Wide::None)
+        return wide_convert(x, to, result, in);
+    Value narrowed = wide_to_scalar(result, in, scalar);
+    if (!narrowed)
+        return false;
+    b->store(p, narrowed);
+    return true;
+}
+
+/* [expr.spaceship]/4-7: the comparison category's value of <=> on
+   arithmetic, enumeration or pointer operands */
+bool Emitter::three_way(const Address &x, QualifiedType t,
+                        const SemanticNode &n)
+{
+    EntityIndex category = record(t).entity;
+    const SemanticAnalysis::OrderingCategory *known =
+        a.ordering_category_values(category);
+    if (!known || !known->known)
+        return refuse("a three-way comparison of this category");
+    const Entity &c = a.entity_table[category];
+    EntityIndex member = a.class_members[c.first_member];
+    Scalar field = Scalar::I8;
+    if (!scalar_of(a.entity_table[member].type, field))
+        return refuse("a three-way comparison of this category");
+    QualifiedType type = node(n.a).type;
+    Wide w = wide_kind(type);
+    Scalar s = Scalar::I64;
+    Value left, right;
+    Address first, second;
+    if (w != Wide::None) {
+        if (wide_kind(node(n.b).type) != w || !wide_operand(n.a, first) ||
+            !wide_operand(n.b, second))
+            return refuse("a three-way comparison");
+    } else {
+        Scalar other = Scalar::I64;
+        if (!scalar_of(type, s) || !scalar_of(node(n.b).type, other) ||
+            s != other)
+            return refuse("a three-way comparison");
+        left = value(n.a);
+        if (!left)
+            return false;
+        right = value(n.b);
+        if (!right)
+            return false;
+    }
+    auto compare = [&](Compare how) {
+        if (w != Wide::None)
+            return wide_compare(how, w, first, second);
+        return b->compare(how, left, right,
+                          ::codegen::gen::scalar_is_signed(s));
+    };
+    auto of = [&](int i) {
+        return b->integer(vir::Type::I32, known->values[i]);
+    };
+    /* less, equal, greater, unordered */
+    Value chosen = choose(compare(Compare::Gt), of(2), of(3));
+    chosen = choose(compare(Compare::Eq), of(1), chosen);
+    chosen = choose(compare(Compare::Lt), of(0), chosen);
+    b->fill(x.at, x.align, 0, copy_size(t));
+    auto offset = static_cast<int64_t>(a.entity_table[member].details().offset);
+    b->store({.address = b->offset(x.at, offset),
+              .scalar = field,
+              .align = align_at(x.align, static_cast<uint64_t>(offset))},
+             b->convert(chosen, Scalar::I32, field));
+    return true;
+}
+
 bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
 {
     const SemanticNode &n = node(init);
@@ -3808,18 +4803,25 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     }
     if (member_function_pointer(t))
         return initialize_member_function(x, init);
+    if (wide(t)) {
+        bool handled = false;
+        bool ok = wide_initialize(x, t, init, handled);
+        if (handled)
+            return ok;
+    }
     switch (n.kind) {
     case SemanticNode::Kind::Binary:
     case SemanticNode::Kind::LogicalAnd:
     case SemanticNode::Kind::LogicalOr: {
-        if (wide(t))
-            return refuse("an operator on a wide fundamental type");
         auto op = preprocessing_op_or_punc_primary(
             static_cast<PreprocessingOpOrPunc>(n.op));
         if (n.kind == SemanticNode::Kind::LogicalAnd)
             op = PreprocessingOpOrPunc::AmpersandAmpersand;
         if (n.kind == SemanticNode::Kind::LogicalOr)
             op = PreprocessingOpOrPunc::BarBar;
+        if (op == PreprocessingOpOrPunc::Spaceship &&
+            record(t).kind == Type::Kind::ClassType)
+            return three_way(x, t, n);
         return vector_binary(x, t, op, n.a, n.b);
     }
     case SemanticNode::Kind::Unary:
@@ -3942,20 +4944,6 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         if ((is_vector_kind(record(t).kind) || wide(t)) &&
             node(n.a).type.cv().has(cv_volatile))
             return refuse("a volatile vector or wide object");
-        /* ([basic.def.odr]/4: a constant's value, not an odr-use) */
-        if (wide(t)) {
-            const SemanticNode &object = node(n.a);
-            bool constant_object = n.evaluation == Constness::Constant;
-            if (object.kind == SemanticNode::Kind::Entity) {
-                const Entity &v = a.entity_table[object.entity_a()];
-                if (!v.automatic && (v.usable == Constness::Constant ||
-                                     v.type.cv().has(cv_const)))
-                    constant_object = true;
-            }
-            if (constant_object)
-                return refuse("a read of a constant object of static storage "
-                              "duration");
-        }
         Address from;
         if (!address_of(n.a, from))
             return false;
@@ -5182,9 +6170,16 @@ Value Emitter::conversion(const SemanticNode &n)
                 if (!x.automatic &&
                     x.linkage_of_name != Entity::Linkage::External &&
                     x.type.cv().has(cv_const) && !address && x.definition &&
-                    r.static_initialized(r.context, x.definition))
+                    r.static_initialized(r.context, x.definition)) {
+                    const SemanticNode &d = node(x.definition);
+                    Scalar held = Scalar::I64;
+                    if (d.category == ValueCategory::Prvalue &&
+                        d.evaluation == Constness::Constant &&
+                        scalar_of(d.type, held) && held == to)
+                        return constant(to, d.value);
                     return refused("a read of a constant object of static "
                                    "storage duration");
+                }
             }
         }
         Place p;
@@ -5233,6 +6228,12 @@ Value Emitter::conversion(const SemanticNode &n)
     case ConversionKind::Integral:
     case ConversionKind::Floating:
     case ConversionKind::FloatingIntegral: {
+        if (Wide w = wide_kind(node(n.a).type); w != Wide::None) {
+            Address source;
+            if (!wide_operand(n.a, source))
+                return {};
+            return wide_to_scalar(source, w, to);
+        }
         if (!scalar_of(node(n.a).type, from))
             return refused("a conversion from a type that is not a scalar");
         /* (x86-64's lowering has no f2u to a 64-bit integer: the walker's
@@ -5250,6 +6251,12 @@ Value Emitter::conversion(const SemanticNode &n)
     case ConversionKind::Boolean: {
         if (member_function_pointer(node(n.a).type))
             return member_function_test(n.a);
+        if (Wide w = wide_kind(node(n.a).type); w != Wide::None) {
+            Address source;
+            if (!wide_operand(n.a, source))
+                return {};
+            return wide_truth(source, w);
+        }
         if (!scalar_of(node(n.a).type, from))
             return refused("a conversion from a type that is not a scalar");
         Value v = value(n.a);
@@ -5441,6 +6448,30 @@ Value Emitter::binary(const SemanticNode &n)
     Scalar left = Scalar::I64, right = Scalar::I64;
     if (member_function_pointer(node(n.a).type))
         return member_function_equality(n);
+    Wide wl = wide_kind(node(n.a).type), wr = wide_kind(node(n.b).type);
+    if (wl != Wide::None || wr != Wide::None) {
+        auto op = preprocessing_op_or_punc_primary(
+            static_cast<PreprocessingOpOrPunc>(n.op));
+        bool shift = op == PreprocessingOpOrPunc::LessLess ||
+                     op == PreprocessingOpOrPunc::GreaterGreater;
+        if (shift && wl == Wide::None && scalar_of(node(n.a).type, left)) {
+            Value x = value(n.a);
+            if (!x)
+                return {};
+            Value count = shift_count(n.b);
+            if (!count)
+                return {};
+            return arithmetic(op, x, b->convert(count, Scalar::I32, left),
+                              left);
+        }
+        Compare c = Compare::Eq;
+        if (wl != wr || !comparison_of(op, c))
+            return refused("an operator on a wide fundamental type");
+        Address x, y;
+        if (!wide_operand(n.a, x) || !wide_operand(n.b, y))
+            return {};
+        return wide_compare(c, wl, x, y);
+    }
     if (!scalar_of(node(n.a).type, left) || !scalar_of(node(n.b).type, right))
         return refused("an operand that is not a scalar");
     if (left == Scalar::Ptr || right == Scalar::Ptr) {
@@ -6514,6 +7545,15 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         if (handled)
             return v;
     }
+    /* (a long double __builtin_ of a library function, which clang folds
+       with constant arguments: the library may not be linked) */
+    if (wide(n.type)) {
+        OwnedBuffer spelled;
+        a.token_spelling(node(named).at, spelled.get());
+        Name whole = {.text = spelled.data(), .length = spelled.size()};
+        if (whole.starts_with("__builtin_"))
+            return refused("a call of a builtin or attributed function");
+    }
     /* what changes nothing about how a call is made */
     GnuFlags harmless = {
         GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
@@ -6616,9 +7656,12 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         static_cast<PreprocessingOpOrPunc>(n.op));
     if (is_vector_kind(k) && target.cv().has(cv_volatile))
         return refuse("a volatile vector");
-    if (wide(target) && !(n.c || n.d) &&
-        assigned != PreprocessingOpOrPunc::Equal)
-        return refuse("a compound assignment to a wide fundamental type");
+    if (!(n.c || n.d) && assigned != PreprocessingOpOrPunc::Equal &&
+        (wide(target) || wide(n.computation) || wide(node(n.b).type))) {
+        if (bits)
+            return refuse("a bit-field of an odd shape");
+        return wide_compound(n, p);
+    }
     if (is_vector_kind(k) && !(n.c || n.d) &&
         assigned != PreprocessingOpOrPunc::Equal) {
         /* [expr.ass]/6: E1 op= E2, the right operand first (/1) */
