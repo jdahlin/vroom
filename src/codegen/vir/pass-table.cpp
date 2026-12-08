@@ -428,6 +428,15 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir,
      .vir = vir::pass_find("induction-offsets", 17)},
+    /* a small vector loop of an even constant trip count runs its body twice a round, as
+       clang's partial unrolling does (vir/pass/unroll-two.cpp) */
+    {.name = "unroll-two",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("unroll-two", 10)},
     {.name = "hoist-loop-loads",
      .run = nullptr,
      .needs = 0,

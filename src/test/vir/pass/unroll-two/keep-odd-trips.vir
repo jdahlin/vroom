@@ -1,0 +1,45 @@
+; PASSES: canon,unroll-two
+; CHANGES: no
+; an odd count (5 rounds): the first copy could be the last, nothing changes
+vir 1
+target x86_64-linux
+sig %p = (int) -> int
+func @f %p {
+b0:
+  v0:i64 = param 0.0
+  v1:i64x2 = vsplat v0
+  br b1(0:i64, v1)
+b1(v2:i64, v3:i64x2):
+  v4:i32 = icmp.uge v2, 5
+  brif v4, b3, b2
+b2:
+  v5:i64x2 = vsplat v2
+  v6:i64x2 = add v3, v5
+  v7:i64 = add v2, 1
+  br b1(v7, v6)
+b3:
+  v8:i64 = vreduce v3
+  ret v8
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64x2 = vsplat v0
+  br b1(0, v1)
+b1(v2:i64, v3:i64x2):
+  v4:i32 = icmp.uge v2, 5
+  brif v4, b3, b2
+b2:
+  v5:i64x2 = vsplat v2
+  v6:i64x2 = add v3, v5
+  v7:i64 = add v2, 1
+  br b1(v7, v6)
+b3:
+  v8:i64 = vreduce v3
+  ret v8
+}

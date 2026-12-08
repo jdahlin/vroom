@@ -54,9 +54,6 @@ constexpr uint32_t IND_SCALES = 4, IND_EDITS = 32, IND_PARAMETERS = 64,
 constexpr uint64_t IND_STEP_MAX = uint64_t{1} << 20,
                    IND_SCALE_MAX = uint64_t{1} << 31;
 
-/* icmp's condition codes (SPEC-vir.md 6) */
-constexpr uint32_t CodeUlt = 6, CodeUle = 7, CodeUgt = 8, CodeUge = 9;
-
 struct Counter {
     uint32_t header, pre, latch, index; /* index: of the parameter in h's */
     uint32_t value, next;               /* i, and L's argument add i, c */
@@ -154,19 +151,21 @@ bool ind_bounded(vir::Function *f, Counter *C)
     } else if (!ind_is_widening(f, cmp->a, C->value) || n > uint64_t{1} << 32) {
         return false;
     }
-    uint32_t code = cmp->flags & 15u, inside;
+    vir::IntCondition code = vir::int_condition(cmp);
+    uint32_t inside;
     uint64_t most;
 
-    if (code == CodeUlt || code == CodeUle) {
+    if (code == vir::IntCondition::Ult || code == vir::IntCondition::Ule) {
         inside = br->b;
-        most = n - (code == CodeUlt);
-    } else if (code == CodeUge || code == CodeUgt) {
+        most = n - static_cast<uint64_t>(code == vir::IntCondition::Ult);
+    } else if (code == vir::IntCondition::Uge ||
+               code == vir::IntCondition::Ugt) {
         inside = br->c;
-        most = n - (code == CodeUge);
+        most = n - static_cast<uint64_t>(code == vir::IntCondition::Uge);
     } else {
         return false;
     }
-    if (code == CodeUlt && !n)
+    if (code == vir::IntCondition::Ult && !n)
         return false; /* (the loop never runs: nothing to gain) */
     const vir::Block *b = &f->blocks[inside];
 
