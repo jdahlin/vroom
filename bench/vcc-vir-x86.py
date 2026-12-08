@@ -378,7 +378,8 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-handlers', 'only'),
                        ('except.throw-unwind', 'only'),
                        ('vir-direct-avx-values', 'only'),
-                       ('../thread/thread-local-static-member', 'only')):
+                       ('../thread/thread-local-static-member', 'only'),
+                       ('../thread/vir-direct-thread-local-reference', 'only')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         std = []
         if name.startswith('../thread/'):

@@ -4859,7 +4859,17 @@ bool Emitter::static_reference(const SemanticNode &n, const StaticGuard &g,
     } else {
         if (g.temporaries != 1 || !static_binds_nothing(bound, 0))
             return refuse("a guarded static reference");
-        address = b->symbol_address(g.temporary);
+        const Entity &x = a.entity_table[n.entity_a()];
+        if (x.c11_thread_local || x.cxx_thread_local) {
+            /* [basic.stc.thread]: the temporary is the thread's own */
+            ThreadAccess access;
+            if (!r.thread_access(r.context, n.entity_a(), &access) ||
+                access.wrapper)
+                return refuse("a temporary bound to a thread_local reference");
+            address = b->thread_address(g.temporary, access.model);
+        } else {
+            address = b->symbol_address(g.temporary);
+        }
         Scalar s = Scalar::I64;
         uint32_t align = align_of(o.type);
         if (in_memory(o.type)) {
@@ -5014,9 +5024,6 @@ bool Emitter::guarded_static(const SemanticNode &n)
             !static_binds_nothing(n.b, static_literal))
             return refuse("a static class initialized by a list");
     }
-    /* (a thread's own temporary: static_reference takes a static's address) */
-    if (per_thread && g.temporaries)
-        return refuse("a temporary bound to a thread_local reference");
     if (per_thread)
         return thread_static(n, g, object_symbol, constant, destructor, s);
     Value guard = b->symbol_address(g.guard);
