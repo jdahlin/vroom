@@ -1161,6 +1161,39 @@ After P7, with the architecture in place: profile the VIR pipeline
 same facts, cache analyses across passes, and remove what the ports made
 redundant.  Goal: at or below today's instruction count.
 
+Status (2026-12-08): under way.  Baseline, SQLite 3.50.4 amalgamation, `vpp
+-c` on x86-64 Linux, user-mode instructions (`perf stat`), before the move
+(cdcf5bcfe, the parent of PR #1035) against the head of the series (#1086,
+84c5f4239):
+
+| level | before the move | #1086 | change |
+|---|---|---|---|
+| -O1 | 6646M | 7843M | +18 % |
+| -O2 | 4228M | 7715M | +83 % |
+| -O3 | 4232M | 7729M | +83 % |
+
+Per pass at -O2 (`-fvir-stats -fvir-passes=time`, millions; runs and runs
+that changed): `@build` 2217 -> 5672; simplify 287 -> 930 (1654 of 1766
+change), promote 178 -> 735, if-conversion 59 -> 401, condition-merge 60 ->
+311, slot-forwarding (new) 288, canon 151 -> 250, address-clone 45 -> 234,
+promote-again 102 -> 219, increment-sink (new) 170, dead-params 45 -> 155,
+redundant-extensions (new) 124, hoist-loop-loads (new) 105, join-blocks 8 ->
+66.  The lowering (`@lower`) is unchanged (1186 -> 1220).
+
+Profile of #1086 (`perf record`): `vir::canon` 19.5 %, operand iteration
+5.3 %, `Editor::finish` 4.2 %, dominators and successors 6.1 %: every pass
+that changes something goes through `finish`, which builds dominators,
+renames every operand and runs a whole canon (another dominator build and
+two sweeps renumbering everything).  Then the simplifier (3.6 %), slot
+escape (1.9 %), `function_compact` (1.7 %).
+
+Fixes, each byte-identical (`vcc-same.py`; only `-E` line markers differ,
+the base's own paths):
+
+1. `finish` reuses the dominators it built for canon (`canon_dominated`),
+   and canon finds source locations by a forward walk per block instead of
+   a binary search per instruction: -O2 7715M -> 7338M (-4.9 %).
+
 ## Validation of each step
 
 Every step above is accepted only on this evidence, recorded in its status:
