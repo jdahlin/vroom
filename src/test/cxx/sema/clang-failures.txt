@@ -115,6 +115,7 @@ lower CXX/basic/basic.lookup/basic.lookup.unqual/p14.cpp -std=gnu++17: vpp -S de
 lower CXX/temp/temp.spec/temp.explicit/p9-linkage.cpp -std=c++11: vpp -S defines ['_ZN2X0IPiE10static_varE'] clang -O0 does not, not []
 lower SemaCXX/PR38913.cpp -std=gnu++17: vpp -S defines ['_Z1av', '_Z1bv'] clang -O0 does not, not ['_Z1aB4ATAGv', '_Z1bB4BTAGv']
 lower SemaCXX/cxx11-thread-local-print.cpp -std=c++11: vpp -S defines [] clang -O0 does not, not ['_ZTW8cxx11_tl']
+lower SemaCXX/gh196469-default-member-init-lambda-capture.cpp -std=c++20: vpp -S defines ['_ZN5NoisyD2Ev', '_ZN7Options8functionMUlvE_D2Ev'] clang -O0 does not, not ['_ZN5NoisyC2Ei']
 lower SemaCXX/noreturn-vars.cpp -std=gnu++17: vpp -S defines ['_ZL10const_fptr', '_ZL15const_fptr_cast', '_ZL15const_fptr_list'] clang -O0 does not, not []
 lower SemaCXX/unique_object_duplication.cpp -std=gnu++17 -Wunique-object-duplication -Wno-unused-value: vpp -S defines ['_ZGVZN15StaticLocalTest12_GLOBAL__N_122has_static_locals_anonEvE14allowedStatic2', '_ZGVZN15StaticLocalTest12_GLOBAL__N_122has_static_locals_anonEvE14allowedStatic3', '_ZGVZN15StaticLocalTest26has_static_locals_externalEvE17disallowedStatic2'] clang -O0 does not, not []
 lower SemaCXX/unreachable-catch-clauses.cpp -std=gnu++17: vpp -S defines [] clang -O0 does not, not ['_ZTI3Ex1', '_ZTI6BaseEx', '_ZTS3Ex1']
@@ -397,7 +398,7 @@ verdict SemaCXX/attr-riscv-rvv-vector-bits.cpp -std=c++11 -Wconversion -isystem 
 verdict SemaCXX/attr-sentinel.cpp -std=c++23: ill-formed for us, accepted by clang: line 27 (1 declarations)
 verdict SemaCXX/builtin-align-cxx.cpp -std=c++11: ill-formed for us, accepted by clang: line 18 (2 declarations)
 verdict SemaCXX/builtin-assume-aligned.cpp -std=c++11: ill-formed for us, accepted by clang: line 12 (6 declarations)
-verdict SemaCXX/builtin-assume-aligned.cpp -std=c++26: ill-formed for us, accepted by clang: line 12 (11 declarations)
+verdict SemaCXX/builtin-assume-aligned.cpp -std=c++26: ill-formed for us, accepted by clang: line 12 (7 declarations)
 verdict SemaCXX/builtin-bswapg.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 4 (7 declarations)
 verdict SemaCXX/builtin-is-bitwise-cloneable.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 15 (1 declarations)
 verdict SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: ill-formed for us, accepted by clang: line 661 (1 declarations)
@@ -409,7 +410,7 @@ verdict SemaCXX/constant-expression-cxx11.cpp -std=c++20 -isystem./Inputs -Wno-s
 verdict SemaCXX/constant-expression-cxx11.cpp -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 2371 (2 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++14 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
 verdict SemaCXX/constant-expression-cxx14.cpp -std=c++20 -Werror=return-type: ill-formed for us, accepted by clang: line 245 (1 declarations)
-verdict SemaCXX/constant-expression-cxx2a.cpp -std=c++2a -Wno-mismatched-new-delete: ill-formed for us, accepted by clang: line 914 (4 declarations)
+verdict SemaCXX/constant-expression-cxx2a.cpp -std=c++2a -Wno-mismatched-new-delete: ill-formed for us, accepted by clang: line 906 (5 declarations)
 verdict SemaCXX/conversion-function.cpp -std=c++11 -Wbind-to-temporary-copy: ill-formed for us, accepted by clang: line 140 (1 declarations)
 verdict SemaCXX/conversion-function.cpp -std=c++20 -Wbind-to-temporary-copy: ill-formed for us, accepted by clang: line 140 (1 declarations)
 verdict SemaCXX/conversion-function.cpp -std=c++23 -Wbind-to-temporary-copy: ill-formed for us, accepted by clang: line 140 (1 declarations)
@@ -430,6 +431,8 @@ verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++20 -Wmissing-field-init
 verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++20 -Wno-c99-designator -Werror=reorder-init-list -Wno-initializer-overrides: ill-formed for us, accepted by clang: line 113 (1 declarations)
 verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++20 -Wno-c99-designator -Wno-reorder-init-list -Werror=initializer-overrides: ill-formed for us, accepted by clang: line 113 (1 declarations)
 verdict SemaCXX/cxx2a-initializer-aggregates.cpp -std=c++20 -Wno-c99-designator -Wno-reorder-init-list -Wno-initializer-overrides: ill-formed for us, accepted by clang: line 113 (1 declarations)
+verdict SemaCXX/cxx2b-consteval-propagate.cpp -std=c++2a -Wno-unused-value: ill-formed for us, accepted by clang: line 211 (3 declarations)
+verdict SemaCXX/cxx2b-consteval-propagate.cpp -std=c++2b -Wno-unused-value: ill-formed for us, accepted by clang: line 211 (3 declarations)
 verdict SemaCXX/cxx2b-deducing-this.cpp -std=c++2b -Woverloaded-virtual: ill-formed for us, accepted by clang: line 771 (2 declarations)
 verdict SemaCXX/cxx2c-fold-exprs.cpp -std=c++2c: ill-formed for us, accepted by clang: line 240 (7 declarations)
 verdict SemaCXX/cxx2c-pack-indexing.cpp -std=c++2c: ill-formed for us, accepted by clang: line 33 (5 declarations)
