@@ -2,6 +2,7 @@
 ; CHANGES: unchanged
 ; EQUIV: @f 3 ; @f 5
 ; the destination is read after the temporary's first store: written early, that read would change
+; (the copy then stays a copy, split into word loads and stores: a slot side, 16 bytes)
 vir 1
 target arm64-linux
 extern @g
@@ -34,7 +35,10 @@ b0:
   store.8 $0, v0
   v1:i64 = load.8u $1
   store.8 $0+8, v1
-  memcpy $1, $0, 16
-  v2:i64 = load.8u $1
-  ret v2
+  v2:i64 = load.8u $0
+  v3:i64 = load.8u $0+8
+  store.8 $1, v2
+  store.8 $1+8, v3
+  v4:i64 = load.8u $1
+  ret v4
 }
