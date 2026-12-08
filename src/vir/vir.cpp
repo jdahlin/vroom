@@ -753,27 +753,18 @@ void uses_count(const vir::Function *f, uint8_t *cnt)
 
 /* ---------------- the canonical form (2.4, 22.5) ---------------- */
 
-/* the source location of old instruction index i (the run that holds it), or 0xffffffff */
-static uint32_t location_at(const vir::Location *l, uint32_t n, uint32_t i)
+bool canon(vir::Function *f)
 {
-    uint32_t lo = 0, hi = n;
-
-    while (lo < hi) {
-        uint32_t m = (lo + hi) / 2;
-
-        if (l[m].first <= i)
-            lo = m + 1;
-        else
-            hi = m;
-    }
-    if (lo) {
-        return l[lo - 1].SourceLocation;
-    } else {
-        return 0xffffffffu;
-    }
+    vir::analyses_invalidate(
+        f); /* the order is read from this run's scratch (bs[2]), not from a cached result */
+    if (!f->block_count || !f->insn_count || !vir::dominators_build(f))
+        return false;
+    return vir::canon_dominated(f);
 }
 
-bool canon(vir::Function *f)
+/* vir::canon after a dominators_build of f's present control flow that nothing ran after:
+   the reverse postorder is still in bs[2] (vir::Editor::finish builds them before renaming) */
+bool canon_dominated(vir::Function *f)
 {
     vir::Context *x = vir::context_get();
     uint32_t n = f->block_count, np, *rpo, *order, nord = 0, *tmp = f->scratch,
@@ -784,10 +775,6 @@ bool canon(vir::Function *f)
     uint32_t nc = 1, k;
     bool keep = true;
 
-    vir::analyses_invalidate(
-        f); /* the order is read from this run's scratch (bs[2]), not from a cached result */
-    if (!n || !f->insn_count || !vir::dominators_build(f))
-        return false;
     rpo = x->bs[2];
     np = 0;
     for (uint32_t b = 0; b < n; b++)
@@ -889,6 +876,23 @@ bool canon(vir::Function *f)
             o->first = first;
             o->parameter_count = 0;
             o->predecessor_count = o->predecessor_first = 0;
+            /* the run that holds the block's first instruction, then followed forward: a
+               block's instructions are in order */
+            uint32_t run = 0;
+
+            if (f->location_count) {
+                uint32_t lo = 0, hi = f->location_count;
+
+                while (lo < hi) {
+                    uint32_t m = (lo + hi) / 2;
+
+                    if (f->locations[m].first <= kb->first)
+                        lo = m + 1;
+                    else
+                        hi = m;
+                }
+                run = lo;
+            }
             for (uint32_t q = kb->first; q < kb->first + kb->insn_count; q++) {
                 vir::Insn y = f->insns[q], z;
                 vir::OperandIterator iv, ib;
@@ -922,8 +926,13 @@ bool canon(vir::Function *f)
                 tmp[q] = k;
                 dst[k] = z;
                 if (f->location_count && nl) {
-                    uint32_t l =
-                        vir::location_at(f->locations, f->location_count, q);
+                    while (run < f->location_count &&
+                           f->locations[run].first <= q)
+                        run++;
+                    uint32_t l = 0xffffffffu;
+
+                    if (run)
+                        l = f->locations[run - 1].SourceLocation;
 
                     if (l != 0xffffffffu &&
                         (!nnl || nl[nnl - 1].SourceLocation != l) &&

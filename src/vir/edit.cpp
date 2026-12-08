@@ -160,8 +160,9 @@ bool Editor::finish()
                 }
         }
     }
-    vir::analyses_invalidate(f);
-    if (!vir::canon(f)) {
+    /* the renaming changed operands only: the dominators built above still hold, and their
+       reverse postorder is still in the scratch canon orders the blocks by */
+    if (!vir::canon_dominated(f)) {
         vir::context_get()->fail = true;
         return false;
     }
