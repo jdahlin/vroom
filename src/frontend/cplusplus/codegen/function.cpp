@@ -511,6 +511,7 @@ class Emitter
         auto mark = static_cast<uint32_t>(cleanups.size());
         bool outer = full_expression, outer_arrays = extend_arrays;
         uint32_t outer_branches = branches, outer_extending = extending;
+        OwnedArray<uint32_t> outer_members(std::move(extended_members));
         full_expression = false;
         extend_arrays = false;
         branches = 0;
@@ -531,6 +532,7 @@ class Emitter
         extend_arrays = outer_arrays;
         branches = outer_branches;
         extending = outer_extending;
+        extended_members = std::move(outer_members);
         return true;
     }
     bool constructed_members = false;
