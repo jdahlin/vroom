@@ -425,6 +425,7 @@ class Emitter
     /* the case and default labels of a switch's statement, not those of a
        switch nested in it */
     void collect_cases(uint32_t statement);
+    bool has_label(uint32_t statement) const;
     bool switch_statement(const SemanticNode &n);
     /* an if or switch statement after its init-statement */
     bool selection(const SemanticNode &n);
@@ -1536,6 +1537,29 @@ void Emitter::collect_cases(uint32_t statement)
     collect_cases(n.d);
 }
 
+/* whether control can enter the statement other than at its start */
+bool Emitter::has_label(uint32_t statement) const
+{
+    if (!statement)
+        return false;
+    const SemanticNode &n = node(statement);
+    if (n.kind == SemanticNode::Kind::CaseLabel ||
+        n.kind == SemanticNode::Kind::DefaultLabel ||
+        n.kind == SemanticNode::Kind::IdentifierLabel)
+        return true;
+    if (n.kind == SemanticNode::Kind::Block ||
+        n.kind == SemanticNode::Kind::Declarations) {
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        for (uint32_t i = 0; i < n.count; i++)
+            if (has_label(items[i]))
+                return true;
+        return false;
+    }
+    if (n.kind == SemanticNode::Kind::TryStatement)
+        return false;
+    return has_label(n.a) || has_label(n.b) || has_label(n.c) || has_label(n.d);
+}
+
 /* [stmt.switch]/5: control goes to the case label whose constant equals
    the condition's value, else to the default label, else past the
    statement */
@@ -1547,14 +1571,26 @@ bool Emitter::selection(const SemanticNode &n)
     if (n.op == 2)
         return statement(n.c);
     if (n.op == 1) {
-        /* [stmt.if]/2: if constexpr, the substatement the condition
-           selects (a case label in the other is not built yet) */
-        for (const Loop &l : loops)
-            if (l.is_switch)
-                return refuse("if constexpr inside a switch");
-        if (n.value)
-            return statement(n.b);
-        return statement(n.c);
+        /* [stmt.if]/2: if constexpr, or [impl.clang] a constant
+           condition: the substatement it selects */
+        uint32_t selected = n.c, other = n.b;
+        if (n.value) {
+            selected = n.b;
+            other = n.c;
+        }
+        if (!has_label(other))
+            return statement(selected);
+        /* a jump reaches into the other: built too, entered only so */
+        Label done = b->label();
+        if (!statement(selected))
+            return false;
+        if (!b->is_terminated())
+            b->branch(done);
+        b->place(b->label());
+        if (!statement(other))
+            return false;
+        b->place(done);
+        return true;
     }
     Label then = b->label(), otherwise = b->label(), done = b->label();
     auto declared = static_cast<uint32_t>(cleanups.size());
