@@ -71,7 +71,11 @@ struct Job {
         *c_include_path_value; /* CPATH, C_INCLUDE_PATH of the job's environment */
     const char *compare_file, *output_file, *main_file, *depfile,
         *dependency_target;
-    const char *stdin_src; /* the input `-`, read whole */
+    /* the output's temporary while the compile writes it (job_compile):
+       removed by job_run when the job is left through its jump buffer */
+    std::array<char, 4200> output_temporary;
+    int output_temporary_fd = -1; /* -1: none */
+    const char *stdin_src;        /* the input `-`, read whole */
     size_t stdin_len;
     int errfd, status, dependency_file_mode, dependency_print_mode,
         dependency_phony, diagnostic_color, no_caret, error_limit,
