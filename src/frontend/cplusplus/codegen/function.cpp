@@ -156,6 +156,8 @@ class Emitter
        switch nested in it */
     void collect_cases(uint32_t statement);
     bool switch_statement(const SemanticNode &n);
+    /* an if or switch statement after its init-statement */
+    bool selection(const SemanticNode &n);
     /* whether block's own declarations (not a nested block's) declare e */
     bool declares(uint32_t block, EntityIndex e) const;
     bool add_local(EntityIndex e, QualifiedType t, Local &l);
@@ -200,6 +202,9 @@ class Emitter
     Value advance(Value p, QualifiedType t, Value count, Scalar count_scalar,
                   bool subtract);
     bool discard(uint32_t n);
+    /* [class.cdtor]/4: a constructor's or destructor's stores of its
+       class's virtual table pointers */
+    bool vtable_pointer_stores(const SemanticNode &n);
     Value conversion(const SemanticNode &n);
     Value binary(const SemanticNode &n);
     Value logical(const SemanticNode &n);
@@ -480,10 +485,40 @@ void Emitter::collect_cases(uint32_t statement)
 /* [stmt.switch]/5: control goes to the case label whose constant equals
    the condition's value, else to the default label, else past the
    statement */
+bool Emitter::selection(const SemanticNode &n)
+{
+    if (n.kind == SemanticNode::Kind::SwitchStatement)
+        return switch_statement(n);
+    /* if consteval: at run time only the other substatement */
+    if (n.op == 2)
+        return statement(n.c);
+    if (n.op == 1) {
+        /* [stmt.if]/2: if constexpr, the substatement the condition
+           selects (a case label in the other is not built yet) */
+        for (uint32_t i = 0; i < loops.size(); i++)
+            if (loops[i].is_switch)
+                return refuse("if constexpr inside a switch");
+        if (n.value)
+            return statement(n.b);
+        return statement(n.c);
+    }
+    Label then = b->label(), otherwise = b->label(), done = b->label();
+    if (!condition(n.a, then, otherwise))
+        return false;
+    b->place(then);
+    if (!statement(n.b))
+        return false;
+    if (!b->is_terminated())
+        b->branch(done);
+    b->place(otherwise);
+    if (!statement(n.c))
+        return false;
+    b->place(done);
+    return true;
+}
+
 bool Emitter::switch_statement(const SemanticNode &n)
 {
-    if (n.d)
-        return refuse("a switch with an init-statement");
     if (node(n.a).kind == SemanticNode::Kind::ConditionDeclaration)
         return refuse("a switch condition that declares");
     /* [impl.clang]: a constant condition (c) is the condition's value */
@@ -893,22 +928,14 @@ bool Emitter::statement(uint32_t index)
         return discard(n.a);
     case SemanticNode::Kind::DeclarationStatement:
         return declaration(n);
-    case SemanticNode::Kind::IfStatement: {
-        if (n.op || n.d)
-            return refuse("if constexpr, if consteval or an init-statement");
-        Label then = b->label(), otherwise = b->label(), done = b->label();
-        if (!condition(n.a, then, otherwise))
-            return false;
-        b->place(then);
-        if (!statement(n.b))
-            return false;
-        if (!b->is_terminated())
-            b->branch(done);
-        b->place(otherwise);
-        if (!statement(n.c))
-            return false;
-        b->place(done);
-        return true;
+    case SemanticNode::Kind::IfStatement:
+    case SemanticNode::Kind::SwitchStatement: {
+        /* [stmt.if]/3, [stmt.switch]/7: an init-statement before the
+           statement, in a block around both */
+        if (!n.d)
+            return selection(n);
+        auto mark = static_cast<uint32_t>(cleanups.size());
+        return statement(n.d) && selection(n) && leave(mark, true);
     }
     case SemanticNode::Kind::WhileStatement:
     case SemanticNode::Kind::ForStatement: {
@@ -975,8 +1002,6 @@ bool Emitter::statement(uint32_t index)
             b->branch(l.next);
         return true;
     }
-    case SemanticNode::Kind::SwitchStatement:
-        return switch_statement(n);
     case SemanticNode::Kind::CaseLabel:
     case SemanticNode::Kind::DefaultLabel: {
         size_t i = case_targets.size();
@@ -1144,6 +1169,35 @@ Value Emitter::truth(Value v, Scalar s)
     return b->compare(Compare::Ne, v, zero, false);
 }
 
+bool Emitter::vtable_pointer_stores(const SemanticNode &n)
+{
+    EntityIndex k = n.entity_b();
+    const DynamicClass *d = a.dynamic_of(k);
+    /* (a base object variant of a class with virtual bases reads its
+       pointers from the VTT; a group in a virtual base is placed where the
+       object's table says) */
+    if (!d || !r.address_point ||
+        a.entity_table[k].details().virtual_base_count)
+        return refuse("virtual table pointers of a class with virtual bases");
+    Value self = value(n.a);
+    if (!self)
+        return false;
+    for (uint32_t g = 0; g < d->group_count; g++) {
+        const VtableGroup &group = a.vtable_groups[d->first_group + g];
+        int64_t offset = 0;
+        uint32_t symbol = r.address_point(r.context, k, g, &offset);
+        if (!symbol)
+            return refuse("a virtual table not emitted");
+        Value point = b->offset(b->symbol_address(symbol), offset);
+        b->store(
+            {.address = b->offset(self, static_cast<int64_t>(group.offset)),
+             .scalar = Scalar::Ptr,
+             .align = 8},
+            point);
+    }
+    return true;
+}
+
 bool Emitter::discard(uint32_t index)
 {
     const SemanticNode &n = node(index);
@@ -1175,6 +1229,8 @@ bool Emitter::discard(uint32_t index)
         return call(n).id != 0;
     if (n.kind == SemanticNode::Kind::DeleteObject)
         return delete_object(n);
+    if (n.kind == SemanticNode::Kind::VtablePointerStore)
+        return vtable_pointer_stores(n);
     if (n.kind == SemanticNode::Kind::Destroy) {
         Address x;
         if (!address_of(n.a, x))
@@ -1189,7 +1245,7 @@ bool Emitter::discard(uint32_t index)
         if (n.kind == SemanticNode::Kind::Conversion &&
             static_cast<ConversionKind>(n.op) == ConversionKind::ToVoid)
             return discard(n.a);
-        return refuse("a discarded void expression");
+        return refuse(semantic_kind_name(n.kind)); // TEMP
     }
     return value(index).id != 0;
 }
@@ -1909,6 +1965,31 @@ Value Emitter::conversion(const SemanticNode &n)
             return {};
         return b->load(p);
     }
+    case ConversionKind::DerivedToBase:
+    case ConversionKind::BaseToDerived: {
+        /* [conv.ptr]/3, [expr.static.cast]/11: a non-virtual base's
+           offset added or subtracted; a null pointer stays one */
+        const Entity &base = a.entity_table[n.entity_b()];
+        if (base.virtual_base)
+            return refused("a conversion to or from a virtual base");
+        Value v = value(n.a);
+        if (!v)
+            return {};
+        int64_t offset = static_cast<int64_t>(base.details().offset);
+        if (!offset)
+            return v;
+        if (static_cast<ConversionKind>(n.op) == ConversionKind::BaseToDerived)
+            offset = -offset;
+        /* (the offset times whether the pointer is not null: no branch) */
+        Value nonnull = b->convert(
+            b->compare(Compare::Ne, v, b->integer(vir::Type::Ptr, 0), false),
+            Scalar::U32, Scalar::I64);
+        return b->offset(v, b->binary(::codegen::gen::Binary::Mul, nonnull,
+                                      b->integer(vir::Type::I64, offset), false,
+                                      false));
+    }
+    case ConversionKind::PointerToIntegral:
+    case ConversionKind::IntegralToPointer:
     case ConversionKind::Integral:
     case ConversionKind::Floating:
     case ConversionKind::FloatingIntegral: {

@@ -475,6 +475,8 @@ class CLowering
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     static uint32_t direct_symbol(void *self, EntityIndex e);
     static uint32_t direct_special_symbol(void *self, EntityIndex e);
+    static uint32_t direct_address_point(void *self, EntityIndex k,
+                                         uint32_t group, int64_t *offset);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
     /* and the virtual thunk ([abi:mangling-special-thunks] _ZTv): this
