@@ -16,7 +16,7 @@ SOURCE = """int debug_flow(int x) {
     x += 11111;
 #line 200
 live:
-    x += 22222;
+    x ^= 22222;
     goto done;
 #line 300
 done:
