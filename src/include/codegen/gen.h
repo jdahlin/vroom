@@ -366,6 +366,9 @@ class FunctionBuilder
     void indirect_branch(Value address);
     /* after finish */
     void take_named_blocks(NamedBlocks &out);
+    /* -finstrument-functions: calls enter(self, call site) here, and exit
+       before each return from now on */
+    void instrument(uint32_t enter, uint32_t exit, uint32_t self);
     /* v is the result's piece (to_piece) */
     void return_value(Value v);
     void return_void();
@@ -492,6 +495,8 @@ class FunctionBuilder
     Value dispatch_address; /* the slot holding where to */
     bool terminated = false;
     bool musttail = false;
+    uint32_t exit_hook = 0, hooked = 0;
+    void hook(uint32_t symbol, uint32_t self);
     bool x86_64 = false;
     bool aapcs_list = false;
 };

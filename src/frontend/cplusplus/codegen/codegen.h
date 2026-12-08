@@ -90,6 +90,9 @@ struct FunctionRequest {
     bool (*filter_symbols)(void *context, EntityIndex e, uint32_t *types,
                            uint32_t room, uint32_t *count,
                            uint32_t *unexpected) = nullptr;
+    /* -finstrument-functions: the hooks' symbols; null: none */
+    bool (*instrument_symbols)(void *context, uint32_t *enter,
+                               uint32_t *exit) = nullptr;
     /* the labels the built function names, filled in with it */
     ::codegen::gen::NamedBlocks *named_blocks = nullptr;
     /* the symbol of an entity the function refers to, 0 if none */

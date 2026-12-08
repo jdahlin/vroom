@@ -297,6 +297,7 @@ class Emitter
     const FunctionRequest &r;
     const SemanticAnalysis &a;
     bool clears_flags;
+    bool instrumented = false;
     FunctionBuilder *b = nullptr;
     OwnedArray<Local> locals;
     OwnedArray<Loop> loops;
@@ -2541,6 +2542,15 @@ bool Emitter::build(vir::Function *f)
         if (!add_local(e, a.entity_table[e].type, l))
             return false;
         b->store(l.place, v);
+    }
+    /* (always_inline too is left out, as by the C front end) */
+    if (r.instrument_symbols && !x.gnu_flags.has(GnuFlag::NoInstrument) &&
+        !x.gnu_flags.has(GnuFlag::AlwaysInline)) {
+        uint32_t enter = 0, exit = 0;
+        if (!r.instrument_symbols(r.context, &enter, &exit))
+            return refuse("the instrumentation hooks");
+        instrumented = true;
+        b->instrument(enter, exit, r.symbol);
     }
     if (r.variant == 3)
         return complete_destructor(body);
@@ -7343,6 +7353,8 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     late_slot = -1;
     bool tail = pending_tail;
     pending_tail = false;
+    if (tail && instrumented)
+        return refused("a musttail call under -finstrument-functions");
     if (tail)
         tails++;
     bool reversed = right_first;
@@ -10914,6 +10926,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         GnuFlag::Weak, GnuFlag::Section, GnuFlag::Aligned, GnuFlag::AbiTag,
         GnuFlag::ExcludeFromExplicitInstantiation, GnuFlag::Nonnull,
         GnuFlag::NonnullAll, GnuFlag::DiagnoseIf, GnuFlag::Nodebug,
+        GnuFlag::NoInstrument,
         /* (the callee keeps more registers than the
                             caller counts on) */
         GnuFlag::PreserveMost, GnuFlag::PreserveAll,

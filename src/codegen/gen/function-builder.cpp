@@ -1032,8 +1032,26 @@ void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
                    if_false.id));
 }
 
+void FunctionBuilder::hook(uint32_t symbol, uint32_t self)
+{
+    Signature two;
+    two.parameter(Scalar::Ptr);
+    two.parameter(Scalar::Ptr);
+    std::array<Value, 2> arguments = {symbol_address(self), return_address(0)};
+    call(symbol_address(symbol), two, arguments.data(), 2, Scalar::Ptr, false);
+}
+
+void FunctionBuilder::instrument(uint32_t enter, uint32_t exit, uint32_t self)
+{
+    exit_hook = exit;
+    hooked = self;
+    hook(enter, self);
+}
+
 void FunctionBuilder::return_value(Value v)
 {
+    if (exit_hook)
+        hook(exit_hook, hooked);
     std::array<uint32_t, 2> words = {1, v.id};
     insn(vir::Op::Ret, vir::Type::Void, 0, 0, 0,
          vir::extra_add(f, words.data(), 2));
@@ -1042,6 +1060,8 @@ void FunctionBuilder::return_value(Value v)
 
 void FunctionBuilder::return_void()
 {
+    if (exit_hook)
+        hook(exit_hook, hooked);
     uint32_t none = 0;
     insn(vir::Op::Ret, vir::Type::Void, 0, 0, 0, vir::extra_add(f, &none, 1));
     terminated = true;

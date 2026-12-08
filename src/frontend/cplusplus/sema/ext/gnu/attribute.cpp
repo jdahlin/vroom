@@ -182,7 +182,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        alloc_align), ask for a diagnostic (unused, maybe_unused,
        warn_unused_result, deprecated, sentinel), or name an optimization
        vcc does not do (noclone, cold, hot, flatten, no_icf, no_reorder,
-       artificial, no_instrument_function), or ask for an instrumentation vcc does not
+       artificial), or ask for an instrumentation vcc does not
        add (no_sanitize("cfi"): libc++'s _LIBCPP_NO_CFI) */
     /* "may_alias: Accesses through pointers to types with this attribute
        are not subject to type-based alias analysis, but are instead
@@ -257,7 +257,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     {.name = "no_icf", .flag = {}},
     {.name = "no_reorder", .flag = {}},
     {.name = "artificial", .flag = {}},
-    {.name = "no_instrument_function", .flag = {}},
+    {.name = "no_instrument_function", .flag = GnuFlag::NoInstrument},
     {.name = "no_profile_instrument_function", .flag = {}},
     {.name = "no_sanitize", .flag = {}},
     {.name = "no_sanitize_address", .flag = {}},

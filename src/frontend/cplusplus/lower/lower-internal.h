@@ -510,6 +510,8 @@ class CLowering
     static bool direct_filter(void *self, EntityIndex e, uint32_t *types,
                               uint32_t room, uint32_t *count,
                               uint32_t *unexpected);
+    static bool direct_hooks(void *self, uint32_t *enter, uint32_t *exit);
+    uint32_t enter_hook = 0, exit_hook = 0;
     static uint32_t direct_memset(void *self);
     static uint32_t direct_nan(void *self, bool single);
     static bool direct_thread_pointer_asm(void *self, uint32_t *index);

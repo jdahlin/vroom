@@ -418,7 +418,11 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-options-') as tmp:
             raise SystemExit(f'-fcf-protection=branch {level}: no endbr64')
         if functions('-fpatchable-function-entry=3', level)['scalar'].count('\tnop\n') < 3:
             raise SystemExit(f'-fpatchable-function-entry {level}: no nops')
-        functions('-finstrument-functions', level)
+        got = functions('-finstrument-functions', level)
+        if (got['scalar'].count('__cyg_profile_func_enter') != 1 or
+                '__cyg_profile_func_exit' not in got['scalar'] or
+                '__cyg_profile' in got['unhooked']):
+            raise SystemExit(f'-finstrument-functions {level}: hooks')
         run(x86 + ['-ftrivial-auto-var-init=zero', level, '-c', source,
                    '-o', f'{tmp}/o.o'])
         run([llvm('clang++'), '-no-pie', f'{tmp}/o.o', '-o', f'{tmp}/o'])

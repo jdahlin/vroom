@@ -518,6 +518,8 @@ enum class GnuFlag : uint64_t {
     /* clang's nodebug: an inlined copy keeps its caller's line rows
        (<immintrin.h>'s intrinsics, AstSymbolFlagNodebug) */
     Nodebug = 1ull << 35,
+    /* no_instrument_function: no -finstrument-functions hooks */
+    NoInstrument = 1ull << 36,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;

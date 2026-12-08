@@ -14,6 +14,11 @@ extern "C" [[gnu::noinline]] int scalar(int a)
     return b;
 }
 
+extern "C" __attribute__((no_instrument_function)) int unhooked(int a)
+{
+    return a;
+}
+
 extern "C" int array(int a)
 {
     char buffer[4];

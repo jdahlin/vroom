@@ -346,6 +346,28 @@ bool CLowering::direct_filter(void *self, EntityIndex e, uint32_t *types,
     return *unexpected != 0;
 }
 
+bool CLowering::direct_hooks(void *self, uint32_t *enter, uint32_t *exit)
+{
+    auto *l = static_cast<CLowering *>(self);
+    cc::AstQualifiedType v = l->pointer_to(l->void_type);
+    std::array<cc::AstQualifiedType, 2> parameters = {v, v};
+    std::array<uint32_t, 2> arguments = {};
+    for (uint32_t &x : arguments)
+        x = l->cast(
+            cc::ast_builder_integer(
+                l->c, cc::ast_builder_type_basic(cc::AstTypeUnsignedLong), 0),
+            v, cc::AstCastIntegerToPointer);
+    /* (made for their declarations of the symbols; the nodes are not
+       used) */
+    l->runtime_call(l->enter_hook, "__cyg_profile_func_enter", l->void_type,
+                    parameters.data(), arguments.data(), 2);
+    l->runtime_call(l->exit_hook, "__cyg_profile_func_exit", l->void_type,
+                    parameters.data(), arguments.data(), 2);
+    *enter = l->enter_hook;
+    *exit = l->exit_hook;
+    return *enter && *exit;
+}
+
 uint32_t CLowering::direct_memset(void *self)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -712,6 +734,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.wrapv = o->wrapv != 0;
     request.auto_zero = o->autozero != 0;
     request.filter_symbols = direct_filter;
+    if (o->instrument)
+        request.instrument_symbols = direct_hooks;
     request.builtin_functions = !o->no_builtin;
     std::array<uint64_t, cc::CcDisabledBuiltinWords> memcpy_bit = {};
     cc::builtin_disable(memcpy_bit.data(), "memcpy");
