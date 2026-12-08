@@ -2363,9 +2363,20 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     }
     EntityIndex e = node(named).entity_a();
     const Entity &f = a.entity_table[e];
-    if (f.kind != Entity::Kind::Function || f.immediate ||
-        static_cast<bool>(f.gnu_flags) || a.cxx_library_builtin(e))
-        return refused("a call of a builtin, immediate or attributed function");
+    if (f.kind != Entity::Kind::Function || f.immediate)
+        return refused("a call of an immediate function");
+    /* [ext:gnu_library_builtins] std::move, forward, addressof and their
+       kin: the argument's object, no call */
+    if (a.cxx_library_builtin(e)) {
+        if (n.count != 1)
+            return refused("a library builtin of several arguments");
+        return reference(a.semantics.items(n.first)[0]);
+    }
+    /* what changes nothing about how a call is made */
+    GnuFlags harmless = {GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
+                         GnuFlag::LibraryFunction};
+    if (f.gnu_flags.raw() & ~harmless.raw())
+        return refused("a call of a builtin or attributed function");
     uint32_t symbol = r.symbol_of(r.context, e);
     if (!symbol)
         return refused("a callee without a symbol");

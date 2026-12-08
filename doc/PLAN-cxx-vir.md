@@ -366,8 +366,11 @@ calls, data members, globals, `&`, subscripts, pointer arithmetic;
 calls through pointers, if constexpr, if consteval, init-statements,
 pointer/integer casts, non-virtual base conversions, virtual table pointer
 stores; over `src/test/cxx/run` (arm64 -O2) 7862 functions are built
-directly (virtual calls too), 2800 refused.  Next: builtins, variadic
-functions, landing pads (CV4), then make `on` the default.
+directly (virtual calls too), 2800 refused.  Then: variadic calls,
+string literals and predefined names, std::move and its kin, calls of
+noinline, noreturn, nothrow and library functions: 2242 refused.  Next:
+compiler builtins, variadic definitions, landing pads (CV4), then make
+`on` the default.
 
 ### CV3 Class objects without exceptions
 Trivially copyable classes by value through `classify`, non-trivial ones
