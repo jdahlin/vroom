@@ -4974,6 +4974,12 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
         if (state.reading && !state.potential)
             return CONST_NOT_CONSTANT_NOTE(
                 rule_note::read_inactive_union_member);
+        /* the placeholder holds no value: nothing is stored in it */
+        if (state.writing) {
+            if (!state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            return CONST_UNKNOWN;
+        }
     }
     place = index;
     return Constness::Constant;
