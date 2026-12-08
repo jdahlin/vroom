@@ -1,0 +1,68 @@
+# Stockfish's run time with vcc at several refs and with clang++, on a quiet
+# runner instead of the shared development machine (manual only).
+# bench/stockfish/compare.py does the work; the table is in the job summary.
+#
+#   gh workflow run stockfish-bench.yml -f refs="origin/main origin/vir/leb-loop"
+#
+# A push to a branch stockfish-bench/NAME measures that commit against main
+# with the defaults (before this file is on main, the only way to run it).
+name: stockfish-bench
+on:
+  push:
+    branches: ['stockfish-bench/**']
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: git refs to build vcc at, space-separated (origin/BRANCH or a SHA)
+        type: string
+        default: origin/main
+      arch:
+        description: Stockfish's --arch for run.py (general, sse2, v2, avx2)
+        type: string
+        default: avx2
+      level:
+        description: vcc's and clang++'s -O level
+        type: string
+        default: '3'
+      depth:
+        type: string
+        default: '13'
+      rounds:
+        type: string
+        default: '7'
+permissions:
+  contents: read
+  packages: read
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        run: echo "tag=$(ci/image-tag.sh)" >> "$GITHUB_OUTPUT"
+  bench:
+    needs: image
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ needs.image.outputs.tag }}-amd64
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: ci/setup-debian.sh
+      - name: Stockfish 17.1 and its networks
+        run: |
+          git config --global --add safe.directory '*'
+          git clone --depth 1 --branch sf_17.1 https://github.com/official-stockfish/Stockfish.git work/stockfish
+          make -C work/stockfish/src net
+      - name: Build and time
+        run: >
+          python3 bench/stockfish/compare.py --arch '${{ inputs.arch || 'avx2' }}'
+          -O '${{ inputs.level || '3' }}' --depth '${{ inputs.depth || '13' }}'
+          --rounds '${{ inputs.rounds || '7' }}' ${{ inputs.refs || 'origin/main HEAD' }}
