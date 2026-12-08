@@ -7199,6 +7199,8 @@ class SemanticAnalysis
         EntityIndex function = 0, scope = 0, outer_scope = 0;
         OwnedArray<uint32_t> parameters;
     };
+    TokenIndex default_constructor_location(EntityIndex f,
+                                            TokenIndex otherwise);
     void begin_synthesized(SynthesizedFunction &s, EntityIndex f,
                            QualifiedType returns, QualifiedType this_type);
     /* a variable of the parameter scope; a parameter is appended */
