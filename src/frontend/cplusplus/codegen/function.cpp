@@ -227,6 +227,7 @@ class Emitter
         return a.type_table[t.unqualified()];
     }
     bool scalar_of(QualifiedType t, Scalar &s) const;
+    bool data_member_pointer(QualifiedType t) const;
     /* what a reference refers to: false for a type that is none */
     bool referee_of(QualifiedType t, QualifiedType &to) const;
     /* a scalar, or a reference passed as its address */
@@ -326,11 +327,23 @@ class Emitter
     bool return_named();
 };
 
+bool Emitter::data_member_pointer(QualifiedType t) const
+{
+    const Type &k = record(t);
+    return k.kind == Type::Kind::PointerToMember &&
+           record(k.operand).kind != Type::Kind::Function;
+}
+
 bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
 {
     const Type &k = record(t);
     if (k.kind == Type::Kind::Pointer) {
         s = Scalar::Ptr;
+        return true;
+    }
+    /* [abi:data-member-pointers] the member's offset, -1 null */
+    if (data_member_pointer(t)) {
+        s = Scalar::I64;
         return true;
     }
     FundamentalType f = k.fundamental;
@@ -1661,6 +1674,19 @@ bool Emitter::address_of(uint32_t index, Address &x)
         return address_of(n.a, x);
     case SemanticNode::Kind::Member:
         return member(n, x);
+    case SemanticNode::Kind::MemberPointerAccess: {
+        /* [expr.mptr.oper]: the object's address moved by the offset */
+        if (record(n.type).kind == Type::Kind::Function)
+            return refuse("a call through a pointer to member function");
+        Value object = value(n.a);
+        if (!object)
+            return false;
+        Value offset = value(n.b);
+        if (!offset)
+            return false;
+        x = {.at = b->offset(object, offset), .align = align_of(n.type)};
+        return true;
+    }
     case SemanticNode::Kind::CompoundLiteral: {
         /* [expr.type.conv]: the object of a braced list */
         if (!can_destroy_temporary(n.type))
@@ -1982,6 +2008,8 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             if (!initialize(at, k.operand, items[i]))
                 return false;
         }
+        if (n.count * element < size && a.holds_data_member_pointer(k.operand))
+            return refuse("a zero-initialized pointer to data member");
         if (n.count * element < size)
             b->fill(b->offset(x.at, static_cast<int64_t>(n.count * element)),
                     align_at(x.align, n.count * element), 0,
@@ -2406,17 +2434,28 @@ Value Emitter::value(uint32_t index)
     case SemanticNode::Kind::Constant: {
         if (n.evaluation != Constness::Constant)
             return refused("a constant whose value analysis does not know");
+        if (data_member_pointer(n.type))
+            return refused("a constant pointer to member");
         return constant(s, n.value);
     }
     case SemanticNode::Kind::Conversion:
         return conversion(n);
     case SemanticNode::Kind::Zero:
         /* [dcl.init]/6.1: a scalar's zero */
+        if (data_member_pointer(n.type))
+            return b->integer(vir::Type::I64, -1);
         if (s == Scalar::Ptr)
             return b->integer(vir::Type::Ptr, 0);
         if (s == Scalar::F32 || s == Scalar::F64)
             return b->floating(::codegen::gen::scalar_type(s), 0);
         return b->integer(::codegen::gen::scalar_type(s), 0);
+    case SemanticNode::Kind::MemberPointer: {
+        if (!data_member_pointer(n.type))
+            return refused("a pointer to member function");
+        const Entity &m = a.entity_table[n.entity_a()];
+        return b->integer(vir::Type::I64,
+                          static_cast<int64_t>(m.details().offset));
+    }
     case SemanticNode::Kind::Unary: {
         Value v = value(n.a);
         if (!v)
@@ -2528,7 +2567,8 @@ Value Emitter::conversion(const SemanticNode &n)
         }
         /* [expr.const]: a read that is a constant expression (a member of
            a constexpr object) is its value, which clang folds */
-        if (n.evaluation == Constness::Constant && to != Scalar::Ptr)
+        if (n.evaluation == Constness::Constant && to != Scalar::Ptr &&
+            !data_member_pointer(n.type))
             return constant(to, n.value);
         /* (a read of a const object of static storage the C walker
            folds from its constant initializer, a member of one too: a
@@ -2557,7 +2597,7 @@ Value Emitter::conversion(const SemanticNode &n)
                 !x.type.cv().has(cv_volatile)) {
                 /* ([expr.const]/5.8.1: a constexpr pointer's read is its
                    initializer, which the C lowering folds: not yet) */
-                if (to == Scalar::Ptr)
+                if (to == Scalar::Ptr || data_member_pointer(x.type))
                     return refused("a read of a constant pointer variable");
                 return constant(to, x.value);
             }
@@ -2623,8 +2663,19 @@ Value Emitter::conversion(const SemanticNode &n)
         Value v = value(n.a);
         if (!v)
             return {};
+        if (data_member_pointer(node(n.a).type))
+            return b->compare(Compare::Ne, v, b->integer(vir::Type::I64, -1),
+                              false);
         return truth(v, from);
     }
+    case ConversionKind::NullMemberPointer:
+        if (!data_member_pointer(n.type))
+            return refused("a conversion");
+        if (!discard(n.a))
+            return {};
+        return b->integer(vir::Type::I64, -1);
+    case ConversionKind::MemberPointerQualification:
+        return value(n.a);
     case ConversionKind::NullPointer:
         if (!discard(n.a))
             return {};
