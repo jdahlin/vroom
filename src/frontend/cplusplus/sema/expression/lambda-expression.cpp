@@ -701,6 +701,9 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     /* the compound-statement, the function call operator's body
        ([expr.prim.lambda.closure]/12) */
     LambdaEnclosingState saved;
+    /* [expr.const]/16: the body is a function's, an immediate function
+       context when the lambda is consteval, not the array bound's */
+    ScopedValue<bool> bound_context(array_bound_context, false);
     saved.function = std::move(function_state);
     function_state = FunctionContext();
     saved.block_variables =
