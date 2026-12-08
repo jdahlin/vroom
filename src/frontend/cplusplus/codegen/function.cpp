@@ -3225,10 +3225,8 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
         if (glvalue) {
             if (!address_of(index, x))
                 return false;
-        } else {
-            x = temporary_object(t);
-            if (!initialize(x, t, index))
-                return false;
+        } else if (!materialize(index, x)) {
+            return false;
         }
         made.place = {.address = x.at, .scalar = s, .align = x.align};
         if (read)
