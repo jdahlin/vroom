@@ -1662,10 +1662,15 @@ SemanticAnalysis::immediate_construction(SyntaxRef at, QualifiedType type,
         return not_supported_because(
             at, "expr.const",
             "an immediate construction that is not evaluated");
-    if (trivial_class(type_table[type.unqualified()].entity) && data) {
-        result.node = data;
-        result.evaluation = Constness::Unknown;
-    }
+    /* (the constructor has no definition at run time: the construction
+       is the value it made, stored into the object as a trivial copy
+       would be; the object's destructor still runs) */
+    if (!data)
+        return not_supported_because(
+            at, "expr.const",
+            "an immediate construction whose value is not kept");
+    result.node = data;
+    result.evaluation = Constness::Unknown;
     return AnalysisResult::WellFormed;
 }
 
