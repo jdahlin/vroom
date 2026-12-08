@@ -1339,6 +1339,10 @@ the base's own paths):
 1. `finish` reuses the dominators it built for canon (`canon_dominated`),
    and canon finds source locations by a forward walk per block instead of
    a binary search per instruction: -O2 7715M -> 7338M (-4.9 %).
+2. Dropping unused slots after `promote` and `dead-stores` renumbers
+   slotaddr constants one to one; it rehashes the constant table
+   (`vir::constants_rehash`) instead of a whole canon: 7338M -> 7101M
+   (-3.2 %; +68 % over before the move).
 
 ## Validation of each step
 

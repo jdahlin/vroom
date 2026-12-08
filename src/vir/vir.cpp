@@ -152,6 +152,11 @@ VPRIV void constant_table_rebuild(vir::Function *f)
     }
 }
 
+void constants_rehash(vir::Function *f)
+{
+    vir::constant_table_rebuild(f);
+}
+
 /* ---------------- construction ---------------- */
 
 void function_begin(vir::Function *f, vir::Target target, uint32_t sym,

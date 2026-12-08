@@ -116,9 +116,9 @@ static bool virbuild_pass_slots_drop_unused(CodegenContext *e)
     for (uint32_t s = 0; s < V->slot_count; s++)
         if (V->slots[s].final_slot != VIRBUILD_BLOCK_NONE)
             V->slots[s].final_slot = to[V->slots[s].final_slot];
-    /* (the constant table hashes slotaddr's slot) */
-    if (!vir::canon(f))
-        virbuild_fail(e, VIRBUILD_FAILURE(build_failed));
+    /* the constant table hashes slotaddr's slot; the renumbering is one to one, so the
+       constants stay distinct and the function canonical */
+    vir::constants_rehash(f);
     return true;
 }
 
