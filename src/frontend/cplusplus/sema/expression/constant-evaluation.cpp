@@ -5425,14 +5425,22 @@ Constness SemanticAnalysis::evaluate_binding(ConstantEvaluation &state,
     /* [dcl.init.ref]/5: binding a reference to an element of an opaque array
        keeps the array pointer so address-of and pointer subtraction see the
        same array */
-    if (semantics[bound].kind == SemanticNode::Kind::Subscript) {
-        ConstantValue p;
-        Constness sc = evaluate_subscript_pointer(state, bound, p);
-        if (sc == Constness::Constant &&
-            p.kind == ConstantValue::Kind::Pointer && p.count &&
-            !(p.extent && p.offset >= p.extent) &&
-            p.base >= opaque_array_base && p.base < unknown_bound_base) {
-            v = p;
+    size_t objects_before = state.objects.size();
+    bool subscript =
+        semantics[bound].kind == SemanticNode::Kind::Subscript &&
+        !is_vector_kind(
+            type_table[semantics[semantics[bound].a].type.unqualified()].kind);
+    ConstantValue element;
+    if (subscript) {
+        /* (once: the operands may have side effects) */
+        Constness sc = evaluate_subscript_pointer(state, bound, element);
+        if (sc != Constness::Constant)
+            return sc;
+        if (element.kind == ConstantValue::Kind::Pointer && element.count &&
+            !(element.extent && element.offset >= element.extent) &&
+            element.base >= opaque_array_base &&
+            element.base < unknown_bound_base) {
+            v = element;
             return Constness::Constant;
         }
     }
@@ -5441,12 +5449,14 @@ Constness SemanticAnalysis::evaluate_binding(ConstantEvaluation &state,
        a function's invocation (a call's arguments and returns have their
        own lifetimes, not modelled) */
     uint32_t object = 0;
-    Constness c;
-    size_t objects_before = state.objects.size();
-    if (semantics[bound].category == ValueCategory::Prvalue &&
-        !evaluated_class(semantics[bound].type) &&
-        type_table[semantics[bound].type.unqualified()].kind !=
-            Type::Kind::Array) {
+    Constness c = Constness::Constant;
+    if (subscript) {
+        if (!opaque_element_place(state, bound, element, object))
+            c = pointed_place(state, element, object);
+    } else if (semantics[bound].category == ValueCategory::Prvalue &&
+               !evaluated_class(semantics[bound].type) &&
+               type_table[semantics[bound].type.unqualified()].kind !=
+                   Type::Kind::Array) {
         /* a scalar prvalue: the temporary holds its value */
         Type::Kind bk = type_table[semantics[bound].type.unqualified()].kind;
         /* (a pointer to member too: llvm::invoke(&C::m, ...)'s FnT &&) */
