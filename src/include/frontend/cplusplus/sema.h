@@ -6013,6 +6013,9 @@ class SemanticAnalysis
            the allocated nodes being evaluated stand for (the innermost
            last) */
         uint32_t heap_live = 0;
+        /* the array allocations delete[] ended: an element pointer into one
+           is checked only while there are any */
+        uint32_t freed_heap_arrays = 0;
         OwnedArray<uint32_t> allocations;
         /* the indexes of the enclosing array_loops, innermost last */
         OwnedArray<uint64_t> array_indexes;

@@ -4773,6 +4773,22 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
             }
             return CONST_UNKNOWN;
         }
+        /* [basic.life]/4: an element of an array delete[] ended */
+        if (state.freed_heap_arrays && p.base != single_object_base)
+            for (const ConstantEvaluation::Object &o : state.objects)
+                if (o.heap_array && o.freed &&
+                    o.value.kind == ConstantValue::Kind::Array &&
+                    o.value.count && o.value.first == p.base) {
+                    if (state.reading && !state.potential)
+                        return CONST_NOT_CONSTANT_NOTE(
+                            rule_note::read_outside_lifetime);
+                    if (state.writing && !state.potential)
+                        return CONST_NOT_CONSTANT_NOTE(
+                            rule_note::modify_outside_lifetime);
+                    if (!state.potential)
+                        return CONST_NOT_CONSTANT_RULE;
+                    return CONST_NOT_CONSTANT;
+                }
     } else if (index >= state.objects.size() ||
                (p.stamp && state.objects[index].serial != p.stamp)) {
         /* (a place that is gone, or another object's now) */
@@ -7681,6 +7697,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 }
             }
             state.objects[owner].freed = true;
+            state.freed_heap_arrays++;
             state.heap_live--;
             return Constness::Constant;
         }
