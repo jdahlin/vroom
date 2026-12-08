@@ -35,16 +35,19 @@ struct State {
 
 thread_local State S;
 
+/* each buffer on its own: a job that failed between two reservations leaves the others
+   unset, for the next job on the thread to make */
 void state_reserve()
 {
-    if (!S.escaped) {
+    if (!S.escaped)
         S.escaped = static_cast<uint8_t *>(
             port::vreserve(VIR_MAX_SLOT, MAP_NORESERVE, "vir: dead-stores"));
+    if (!S.read_low)
         S.read_low = static_cast<int64_t *>(port::vreserve(
             VIR_MAX_SLOT * sizeof(int64_t), MAP_NORESERVE, "vir: dead-stores"));
+    if (!S.read_high)
         S.read_high = static_cast<int64_t *>(port::vreserve(
             VIR_MAX_SLOT * sizeof(int64_t), MAP_NORESERVE, "vir: dead-stores"));
-    }
 }
 
 } // namespace
@@ -82,6 +85,10 @@ bool dead_stores_run(vir::Function *f, vir::PassContext *ctx)
         if (in.op != vir::Op::Store || (in.flags & vir::VirInsnFlagVol) ||
             !vir::alias::slot_access(f, &in, &r) || S.escaped[r.slot] ||
             (f->slot[r.slot].flags & vir::VirSlotFlagPinned) ||
+            /* a stored pointer may be its slot's only exposure, which the function's exposure
+               flags (SPEC 6.4, M1) still claim */
+            ((f->flags & vir::VirFunctionFlagExposure) &&
+             f->insns[in.b].type == vir::Type::Ptr) ||
             (r.offset < S.read_high[r.slot] &&
              S.read_low[r.slot] < vir::dead_stores::range_end(r)))
             continue;

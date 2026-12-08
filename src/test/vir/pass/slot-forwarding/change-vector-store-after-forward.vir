@@ -13,7 +13,7 @@ func @f %s {
 b0:
   v0:f32 = param 0.0
   memset $0, 0, 16
-  store.4 $0+4, v0 align 16
+  store.4 $0+4, v0 align 4
   v1:f32x4 = load.4 $0 align 4
   v2:f32x4 = fmul v1, v1
   store.4 $1, v2 align 4
@@ -33,7 +33,7 @@ func @f %s0 {
 b0:
   v0:f32 = param 0.0
   memset $0, 0, 16
-  store.4 $0+4, v0 align 16
+  store.4 $0+4, v0 align 4
   v1:f32x4 = load.4 $0 align 4
   v2:f32x4 = fmul v1, v1
   store.4 $1, v2 align 4

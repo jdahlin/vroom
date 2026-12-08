@@ -107,22 +107,26 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    or `noinline` (`-O1` inlines only `static` and `inline` ones).
 2. **CFG clean-up** (`thread`, `rpo`, `preds`, `seal`; `cfg.c`): jumps to
    jumps threaded, unreachable blocks dropped, SSA construction completed.
-3. **Promotion** (`promote`, on VIR after `canon`; `vir/pass/slot-promotion.cpp`): frame
-   slots whose address does not escape become SSA values.
-4. **Block parameters** (`trivial`; `block-parameters.cpp`): trivial
+3. **Block parameters** (`trivial`; `block-parameters.cpp`): trivial
    parameters forwarded.  Unused ones are dropped on VIR after `canon`
    (`dead-params`, `vir/pass/dead-params.cpp`).
-5. **Conversion to VIR** and its canonical form (`to-vir`, `canon`; `to-vir` first splits
-   the edges into blocks with parameters); then `dead-stores` (`vir/pass/dead-stores.cpp`)
-   removes the stores to a slot that no load reads and whose address does not escape, except
-   volatile stores and stores to a pinned slot.  It runs
-   after the block parameters and before every pass on VIR below.
+4. **Conversion to VIR** and its canonical form (`to-vir`, `canon`; `to-vir` first splits
+   the edges into blocks with parameters).
+5. **Promotion and slot memory** on VIR, in this order: `promote`
+   (`vir/pass/slot-promotion.cpp`) makes frame slots whose address does not escape SSA
+   values; `slot-forwarding` (`vir/pass/slot-forwarding.cpp`) makes a load of a slot's
+   bytes the value the last store wrote (at `-O2` also 0 for bytes a zero memset still
+   holds); `dead-stores` (`vir/pass/dead-stores.cpp`) removes a store none of whose bytes a
+   load of its slot reads, when the slot's address does not escape, except volatile stores
+   and stores to a pinned slot.  A dump after `canon` still has the stores `dead-stores`
+   removes.
 6. **Simplification** (`simplify`; `vir/pass/simplify.cpp` with `simplify/rules.cpp`,
    `simplify/value-numbering.cpp`, `simplify/load-forwarding.cpp`, on VIR after `canon`):
    algebraic rules, value numbering over the dominator tree (a load's entry is keyed by its
    address, width and sign extension, not its result type: an i32 and an i64 load of the same
    bytes with the same extension find each other, subject to the memory checks), loads forwarded from stores and
-   earlier loads, dead stores to slots and dead code removed.  Steps 3, 4 and 6 run a second time
+   earlier loads, dead stores to slots and dead code removed.  Promotion, the block parameters and
+   simplification run a second time
    when simplification freed a slot's address.
    After it, on VIR, in this order: `aggregate-copy`
    (`vir/pass/aggregate-copy.cpp`) copies records no further than needed: a

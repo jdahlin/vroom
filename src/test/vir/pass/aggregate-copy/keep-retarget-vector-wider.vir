@@ -3,6 +3,7 @@
 ; EQUIV: @f 3 ; @f 5
 ; a 16-byte vector store into a temporary of which 8 bytes are copied: retargeted, it would
 ; write past the copied bytes of the destination, so the copy stays
+; (the copy is not retargeted: it stays a copy, split into word loads and stores)
 vir 1
 target arm64-linux
 sig %s = (int) -> int
@@ -37,8 +38,9 @@ b0:
   store.8 $1+8, 5:i64
   v1:i32x4 = load.4 $2 align 4
   store.4 $0, v1 align 16
-  memcpy $1, $0, 8
-  v2:i64 = load.8u $1+8
-  ret v2
+  v2:i64 = load.8u $0
+  store.8 $1, v2
+  v3:i64 = load.8u $1+8
+  ret v3
 }
-; pass aggregate-copy @f: unchanged
+; pass aggregate-copy @f: changed, 1 instructions

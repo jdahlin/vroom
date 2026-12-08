@@ -857,6 +857,14 @@ bool split_side(const vir::Function *f, uint32_t a)
            !(f->slot[x.a].flags & vir::VirSlotFlagPinned);
 }
 
+/* a pinned slot (SPEC 6.4a: memory as the source wrote it) keeps the copy as it is */
+bool pinned_side(const vir::Function *f, uint32_t a)
+{
+    const vir::Insn &x = f->insns[a];
+    return x.op == vir::Op::Slotaddr && x.a < f->slot_count &&
+           (f->slot[x.a].flags & vir::VirSlotFlagPinned);
+}
+
 /* a memcpy split into word accesses: a constant length of at most split_bytes_max, a slot on
    one side at least */
 bool copy_splits(const vir::Function *f, const vir::Insn &in)
@@ -866,7 +874,8 @@ bool copy_splits(const vir::Function *f, const vir::Insn &in)
     return in.op == vir::Op::Memcpy && !(in.flags & vir::VirInsnFlagVol) &&
            vir::alias::integer_constant(f, in.c, &length) && length > 0 &&
            length <= split_bytes_max(f) &&
-           (split_side(f, in.a) || split_side(f, in.b));
+           (split_side(f, in.a) || split_side(f, in.b)) &&
+           !pinned_side(f, in.a) && !pinned_side(f, in.b);
 }
 
 /* the address k bytes past base, made at the end of the open block */

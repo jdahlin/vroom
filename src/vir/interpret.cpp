@@ -1406,9 +1406,12 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             return false;
         if (in->type != vir::Type::Ptr) {
             report_.addresses = report_.addresses || pointer_stores_full_;
+            /* (ends in 128 bits: a range at the top of the space would wrap) */
             for (uint32_t k = 0; k < pointer_store_count_; k++)
-                if (pointer_stores_[k] < a.lo + w &&
-                    a.lo < pointer_stores_[k] + 8)
+                if (pointer_stores_[k] <
+                        static_cast<unsigned __int128>(a.lo) + w &&
+                    a.lo <
+                        static_cast<unsigned __int128>(pointer_stores_[k]) + 8)
                     report_.addresses = true;
         }
         memcpy(&r.lo, bytes.data(), 8);
@@ -1441,7 +1444,16 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         memcpy(bytes.data() + 8, &b.hi, 8);
         if (!write(a.lo, w, bytes.data()))
             return false;
-        if (vt == vir::Type::Ptr) {
+        if (vt != vir::Type::Ptr) {
+            /* a pointer's eight bytes all overwritten: no longer a pointer */
+            uint32_t n = 0;
+            for (uint32_t k = 0; k < pointer_store_count_; k++)
+                if (!(a.lo <= pointer_stores_[k] &&
+                      static_cast<unsigned __int128>(pointer_stores_[k]) + 8 <=
+                          static_cast<unsigned __int128>(a.lo) + w))
+                    pointer_stores_[n++] = pointer_stores_[k];
+            pointer_store_count_ = n;
+        } else {
             if (pointer_store_count_ < pointer_stores_.size())
                 pointer_stores_[pointer_store_count_++] = a.lo;
             else

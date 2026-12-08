@@ -207,7 +207,6 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
     port::job_region_release(&r[7], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[8], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[9], VJOB_REGION_SCRATCH);
-    port::job_region_release(&r[10], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[11], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[12], VJOB_REGION_SCRATCH);
     port::job_region_release(

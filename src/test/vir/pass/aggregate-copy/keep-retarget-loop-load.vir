@@ -3,6 +3,7 @@
 ; a load of the temporary before any store to it on the line, in a loop: it reads the previous
 ; trip's store, which the destination no longer holds (7 is stored there after the copy), so the
 ; temporary is not retargeted
+; (the copy is not retargeted: it stays a copy, split into word loads and stores)
 vir 1
 target arm64-linux
 sig %s = (int) -> int
@@ -39,14 +40,15 @@ b0:
 b1(v1:i64, v2:i64):
   v3:i64 = load.8u $0
   store.8 $0, v1
-  memcpy $1, $0, 8
+  v4:i64 = load.8u $0
+  store.8 $1, v4
   store.8 $1, 7:i64
-  v4:i64 = add v2, v3
-  v5:i64 = sub v1, 1
-  brif v5, b2, b3
+  v5:i64 = add v2, v3
+  v6:i64 = sub v1, 1
+  brif v6, b2, b3
 b2:
-  br b1(v5, v4)
+  br b1(v6, v5)
 b3:
-  ret v4
+  ret v5
 }
-; pass aggregate-copy @f: unchanged
+; pass aggregate-copy @f: changed, 1 instructions

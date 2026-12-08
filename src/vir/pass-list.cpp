@@ -74,7 +74,8 @@ static const vir::PassInfo passes[] = {
     {.name = "dead-stores",
      .run = vir::dead_stores_run,
      .needs = 0,
-     .keeps = 0,
+     .keeps = vir::VirValidCfg |
+              vir::VirValidDom, /* (nops, then function_compact) */
      .flags = 0},
     {.name = "join-blocks",
      .run = vir::join_blocks_run,

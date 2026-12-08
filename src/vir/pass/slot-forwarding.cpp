@@ -65,6 +65,13 @@ uint64_t byte_bits(int64_t base, int64_t offset, uint64_t size)
     return bits << from;
 }
 
+/* how a value is used, for the call-argument rules */
+enum CallUses : uint8_t {
+    CallUsesOther = 0, /* by anything but a call's argument word */
+    CallUsesNone = 1,  /* by nothing */
+    CallUsesOnly = 2   /* only as call arguments */
+};
+
 constexpr uint32_t ENTRIES_MAX = 64; /* per table: the oldest goes beyond it */
 constexpr uint64_t POOL_BYTES = 1ull << 32;
 
@@ -75,27 +82,28 @@ struct State {
     uint32_t
         *table_size; /* per block: its entries; VIR_BLOCK_NONE not swept yet */
     uint32_t *rep;   /* per value: the value that replaces it */
-    uint8_t *call_args_only; /* per value: used only as a call's argument */
+    uint8_t *call_args_only; /* per value: a CallUses */
 };
 
 thread_local State S;
 
-template <typename T> T *reserve(uint64_t bytes)
+/* *p reserved unless an earlier job already did (one that failed between two reservations
+   leaves the rest unset, for the next job on the thread) */
+template <typename T> void reserve(T **p, uint64_t bytes)
 {
-    return static_cast<T *>(
-        port::vreserve(bytes, MAP_NORESERVE, "vir: slot-forwarding"));
+    if (!*p)
+        *p = static_cast<T *>(
+            port::vreserve(bytes, MAP_NORESERVE, "vir: slot-forwarding"));
 }
 
 void state_reserve()
 {
-    if (S.escaped)
-        return;
-    S.escaped = reserve<uint8_t>(VIR_MAX_SLOT);
-    S.pool = reserve<Entry>(POOL_BYTES);
-    S.table_at = reserve<uint32_t>(sizeof(uint32_t) * VIR_MAX_BLK);
-    S.table_size = reserve<uint32_t>(sizeof(uint32_t) * VIR_MAX_BLK);
-    S.rep = reserve<uint32_t>(sizeof(uint32_t) * VIR_MAX_INS);
-    S.call_args_only = reserve<uint8_t>(VIR_MAX_INS);
+    reserve(&S.escaped, VIR_MAX_SLOT);
+    reserve(&S.pool, POOL_BYTES);
+    reserve(&S.table_at, sizeof(uint32_t) * VIR_MAX_BLK);
+    reserve(&S.table_size, sizeof(uint32_t) * VIR_MAX_BLK);
+    reserve(&S.rep, sizeof(uint32_t) * VIR_MAX_INS);
+    reserve(&S.call_args_only, VIR_MAX_INS);
 }
 
 uint32_t resolve(uint32_t v)
@@ -150,7 +158,7 @@ bool load_rewrite(vir::Function *f, uint32_t load, uint32_t x, bool *same)
             return rewrite(vir::Op::Bitcast, 0);
         if (xt == vir::Type::Ptr && ty == vir::Type::I64 && width == 3) {
             /* a call takes the pointer as its argument word as it is */
-            if (S.call_args_only[load]) {
+            if (S.call_args_only[load] != CallUsesOther) {
                 *same = true;
                 return true;
             }
@@ -229,29 +237,17 @@ class Table
     void remove_overlapping(const vir::alias::SlotRange &r,
                             bool store_into = false)
     {
-        for (uint32_t i = 0; i < size;) {
-            Entry &e = entries[i];
-            if (!vir::alias::overlap(e.range, r)) {
-                i++;
-                continue;
-            }
-            if (store_into && e.zero_bytes) {
+        keep_if([&](Entry &e) {
+            if (!vir::alias::overlap(e.range, r))
+                return true;
+            if (store_into && e.zero_bytes)
                 e.zero_bytes &= ~byte_bits(e.range.offset, r.offset, r.size);
-                if (e.zero_bytes) {
-                    i++;
-                    continue;
-                }
-            }
-            entries[i] = entries[--size];
-        }
+            return store_into && e.zero_bytes != 0;
+        });
     }
     void remove_escaped()
     {
-        for (uint32_t i = 0; i < size;)
-            if (S.escaped[entries[i].range.slot])
-                entries[i] = entries[--size];
-            else
-                i++;
+        keep_if([](const Entry &e) { return !S.escaped[e.range.slot]; });
     }
     void add(const vir::alias::SlotRange &r, uint32_t value)
     {
@@ -292,6 +288,15 @@ class Table
     }
 
   private:
+    /* the entries keep(e) keeps, in their order (the oldest is the one append drops) */
+    template <typename Keep> void keep_if(Keep keep)
+    {
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < size; i++)
+            if (keep(entries[i]))
+                entries[n++] = entries[i];
+        size = n;
+    }
     void append(const Entry &e)
     {
         if (size == ENTRIES_MAX) {
@@ -345,7 +350,7 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t b = 0; b < f->block_count; b++)
         S.table_size[b] = VIR_BLOCK_NONE;
     for (uint32_t v = 0; pointer_words && v < f->insn_count; v++)
-        S.call_args_only[v] = 1;
+        S.call_args_only[v] = vir::slot_forwarding::CallUsesNone;
     for (uint32_t i = f->constant_count; pointer_words && i < f->insn_count;
          i++) {
         vir::OperandIterator it;
@@ -353,9 +358,12 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
         bool call = vir::op_is_call(f->insns[i].op);
 
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
-        while ((p = vir::operand_iterator_next(&it)))
+        while ((p = vir::operand_iterator_next(&it))) {
             if (!call || it.pos != 3)
-                S.call_args_only[*p] = 0;
+                S.call_args_only[*p] = vir::slot_forwarding::CallUsesOther;
+            else if (S.call_args_only[*p] == vir::slot_forwarding::CallUsesNone)
+                S.call_args_only[*p] = vir::slot_forwarding::CallUsesOnly;
+        }
     }
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *kb = &f->blocks[b];
@@ -383,7 +391,9 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                 while ((p = vir::operand_iterator_next(&it)))
                     *p = vir::slot_forwarding::resolve(*p);
             }
-            if (in->op == vir::Op::P2i && S.call_args_only[i]) {
+            /* (an unused one stays: it may be its slot's only exposure, SPEC 6.4) */
+            if (in->op == vir::Op::P2i &&
+                S.call_args_only[i] == vir::slot_forwarding::CallUsesOnly) {
                 /* a call's argument word from a pointer (promotion read a pointer field as
                    one): the pointer itself */
                 S.rep[i] = in->a;
