@@ -210,6 +210,9 @@ void ast_builder_type_record_set_size(cc::Context *c,
                                       cc::AstQualifiedType record,
                                       uint64_t size, uint32_t align);
 
+/* the value of node n if it is an integer constant */
+bool ast_builder_integer_value(cc::Context *c, uint32_t n, uint64_t *value);
+
 /* ---- symbols ---- */
 /* kind AST_SYMBOL_*, storage AST_STORAGE_*, flags AST_SYMBOL_FLAG_*; depth
    0 for file scope */
@@ -407,8 +410,6 @@ uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
                             uint8_t kind);
 /* the code generator's number of the string node ast_builder_string made */
 uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node);
-/* node's value as the front end folds it, an integer; false: none */
-bool ast_builder_integer_value(cc::Context *c, uint32_t node, uint64_t *value);
 /* a label (AST_NODE_LABEL's a, AST_NODE_GOTO's a); defined by the
    AST_NODE_LABEL node made with ast_builder_label_define */
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length);

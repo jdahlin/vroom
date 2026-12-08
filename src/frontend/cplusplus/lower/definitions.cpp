@@ -319,6 +319,99 @@ uint32_t CLowering::direct_memset(void *self)
     return l->memset_function;
 }
 
+uint32_t CLowering::direct_nan(void *self, bool single)
+{
+    auto *l = static_cast<CLowering *>(self);
+    cc::AstQualifiedType text =
+        l->pointer_to(cc::ast_builder_type_basic(cc::AstTypeUnsignedChar));
+    cc::AstQualifiedType size =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
+    uint32_t argument = l->cast(cc::ast_builder_integer(l->c, size, 0), text,
+                                cc::AstCastIntegerToPointer);
+    uint32_t *slot = &l->nan_function;
+    const char *name = "nan";
+    int result = cc::AstTypeDouble;
+    if (single) {
+        slot = &l->nanf_function;
+        name = "nanf";
+        result = cc::AstTypeFloat;
+    }
+    /* (made for its declaration of the symbol; the node is not used) */
+    l->runtime_call(*slot, name, cc::ast_builder_type_basic(result), &text,
+                    &argument, 1);
+    return *slot;
+}
+
+bool CLowering::direct_thread_pointer_asm(void *self, uint32_t *index)
+{
+    auto *l = static_cast<CLowering *>(self);
+    const char *tmpl = nullptr;
+    auto target = cc::ast_builder_options(l->c)->target;
+    if (target == pp::PpLinuxX8664)
+        tmpl = "movq %%fs:0, %0";
+    else if (target == pp::PpLinuxAarch64)
+        tmpl = "mrs %0, TPIDR_EL0";
+    if (!tmpl)
+        return false;
+    cc::AstQualifiedType v = l->pointer_to(l->void_type);
+    uint32_t result = c_local(l->c, v);
+    cc::AstBuilderAsmOperand output;
+    output.name.text = nullptr;
+    output.constraint = {.text = "=r", .length = 2};
+    output.expr = c_variable(l->c, result, v);
+    uint32_t made =
+        cc::ast_builder_asm(l->c, {.text = tmpl, .length = strlen(tmpl)}, false,
+                            false, true, &output, 1, 1, nullptr, 0);
+    *index = cc::ast_builder_ast(l->c)->nodes[made].a;
+    return true;
+}
+
+uint32_t CLowering::noop_coroutine_function()
+{
+    if (!noop_coro_symbol) {
+        static constexpr const char *name = "__NoopCoro_ResumeDestroy";
+        noop_coro_symbol = local_function(name, strlen(name));
+        cc::ast_builder_symbol_body(c, noop_coro_symbol,
+                                    make(cc::AstNodeBlock, 0, 0, 0, 0, 0, 0));
+        cc::ast_builder_symbol_flags_add(c, noop_coro_symbol,
+                                         cc::AstSymbolFlagDefined);
+    }
+    return noop_coro_symbol;
+}
+
+bool CLowering::direct_noop_coroutine(void *self, uint32_t *frame,
+                                      uint32_t *function)
+{
+    auto *l = static_cast<CLowering *>(self);
+    *function = l->noop_coroutine_function();
+    cc::ast_builder_symbol_flags_add(l->c, *function, cc::AstSymbolFlagUsed);
+    if (!l->noop_frame) {
+        static constexpr const char *name = ".L__NoopCoro_Frame";
+        cc::AstQualifiedType t = cc::ast_builder_type_array(
+            l->c, l->pointer_to(l->void_type), 2, true);
+        l->noop_frame =
+            cc::ast_builder_symbol(l->c, cc::AstSymbolVariable, name,
+                                   strlen(name), t, cc::AstStorageStatic, 0, 0);
+        cc::ast_builder_toplevel(l->c, l->noop_frame);
+        cc::ast_builder_symbol_flags_add(l->c, l->noop_frame,
+                                         cc::AstSymbolFlagDefined |
+                                             cc::AstSymbolFlagUsed);
+    }
+    *frame = l->noop_frame;
+    return true;
+}
+
+bool CLowering::direct_object_size(void *self, const SemanticNode &n,
+                                   uint64_t *size)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (size_t i = l->object_sizes.size(); i-- > 0;)
+        if (l->object_sizes[i].node == &n)
+            return cc::ast_builder_integer_value(l->c, l->object_sizes[i].made,
+                                                 size);
+    return false;
+}
+
 bool CLowering::direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out)
 {
@@ -564,6 +657,10 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.static_guard = direct_static_guard;
     request.thread_access = direct_thread_access;
     request.memset_symbol = direct_memset;
+    request.nan_symbol = direct_nan;
+    request.thread_pointer_asm = direct_thread_pointer_asm;
+    request.noop_coroutine = direct_noop_coroutine;
+    request.object_size = direct_object_size;
     request.asm_statement = direct_asm_statement;
     request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;

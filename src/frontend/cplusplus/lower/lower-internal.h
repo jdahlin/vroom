@@ -223,6 +223,7 @@ class CLowering
     /* [basic.start.term], [abi:guards]: the run time's functions and
        __dso_handle, 0 until declared */
     uint32_t memset_function = 0;
+    uint32_t nan_function = 0, nanf_function = 0, noop_frame = 0;
     /* the guard variables made, by their entity: a function body lowered
        again (a member template's) defines its guard once */
     OwnedArray<EntityIndex> guarded_entities;
@@ -504,6 +505,21 @@ class CLowering
     uint32_t location_reference = 0;
     static bool direct_static_initialized(void *self, uint32_t node);
     static uint32_t direct_memset(void *self);
+    static uint32_t direct_nan(void *self, bool single);
+    static bool direct_thread_pointer_asm(void *self, uint32_t *index);
+    static bool direct_noop_coroutine(void *self, uint32_t *frame,
+                                      uint32_t *function);
+    static bool direct_object_size(void *self, const SemanticNode &n,
+                                   uint64_t *size);
+    /* [ext:clang_builtin_functions] the function of a no-operation
+       coroutine's frame */
+    uint32_t noop_coroutine_function();
+    /* each __builtin_object_size call lowered, and its C node */
+    struct ObjectSizeRecord {
+        const SemanticNode *node = nullptr;
+        uint32_t made = 0;
+    };
+    OwnedArray<ObjectSizeRecord> object_sizes;
     static bool direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out);
     static bool direct_static_guard(void *self, EntityIndex e,

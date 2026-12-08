@@ -130,6 +130,20 @@ struct FunctionRequest {
                        size_t room) = nullptr;
     /* the C library's memset, 0 if it cannot be declared */
     uint32_t (*memset_symbol)(void *context) = nullptr;
+    /* [ext:clang_builtin_functions] the C library's nanf (single) or nan,
+       0 if it cannot be declared */
+    uint32_t (*nan_symbol)(void *context, bool single) = nullptr;
+    /* the back end's record of an asm statement that reads the thread
+       pointer into its one register output; false: the target has none */
+    bool (*thread_pointer_asm)(void *context, uint32_t *index) = nullptr;
+    /* the no-operation coroutine's frame (two pointers, zero until stored)
+       and the function both of them hold */
+    bool (*noop_coroutine)(void *context, uint32_t *frame,
+                           uint32_t *function) = nullptr;
+    /* [ext:gnu_object_size] the answer for the call node n, which the C
+       lowering of the body made; false: none */
+    bool (*object_size)(void *context, const SemanticNode &n,
+                        uint64_t *size) = nullptr;
     /* false: the variable has no symbol or wrapper */
     bool (*thread_access)(void *context, EntityIndex e,
                           ThreadAccess *out) = nullptr;
