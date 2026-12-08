@@ -910,6 +910,33 @@ Status (2026-12-08): a zero memset numbered; what arm64's `slots` still does.
     `memcpy` (split it into word accesses first, `aggregate-copy`).
   Both are needed before `slots` can go; neither is started.
 
+Status (2026-12-08): the save area and the small copies.
+- arm64's VIR lowering saves the variadic registers only when the function
+  has a `va_start` (#1094): 8 files per mode, `-O0` -183 instructions, `-O1`
+  and up the same instructions (`slots` had deleted the stores) in a
+  smaller frame.
+- `aggregate-copy` splits what its rules leave of a `memcpy` of at most 16
+  constant bytes with a slot on one side into word loads (8, 4, 2, 1 bytes)
+  and then the stores, so `promote-again` and `simplify-again` see plain
+  accesses (a `memcpy` operand counts as an escape).  vcc-same against
+  #1094: 589 of 35,550 outputs (none at `-O0` or `-O1`, where the row does
+  not run).  Instructions in the changed files: arm64 `-O2` -1,016 (20
+  smaller, 14 larger), x86-64 `-O2` -1,547 (27 smaller, 9 larger).  Larger:
+  a global source's address made once per piece (+2 to +4); on x86-64 a
+  16-byte copy as two 8-byte pairs instead of one `movups` pair (pr93434
+  +8).  An 8-byte limit gives -239 / -330, so 16 stays.
+- Tests: `aggregate-copy/change-split-small-copy.vir` (fails on #1094),
+  `keep-copy-over-16-bytes.vir`; the four `keep-` tests of the removal
+  rules now show the split too.  Suites with `-fvir-verify -fvir-check` both
+  targets `-O0` to `-O3`; `--equiv aggregate-copy` both targets 0 differ;
+  vir-run-check 0; vcc-abi, cxx-run 10,128, Stockfish nodes as clang++'s.
+- Compile time (`vir-passes.py -n 200`): `aggregate-copy` 215 M -> 257 M,
+  `promote-again` 345 M -> 362 M, `simplify-again` 218 M -> 236 M.
+- `slots` (record-passes.py): 1,806 -> 1,376 records at `-O2`.  Off now:
+  48 arm64 `-O2` files larger, +367 instructions; the largest are copies
+  of more than 16 bytes (vector-scalar-operand +84) and bit-field records
+  (20040709-2 +24).
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
