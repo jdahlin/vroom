@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [ext:gnu_statement_expressions] in the direct VIR builder: the value is
    computed while the block's locals live, which are destroyed in reverse
    order; a class result, a void one, one left by break, and one on a path

@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [expr.comma]/1, [expr.type.conv]/2: a discarded comma of type void runs
    both operands in order; void() does nothing */
 static int trace;

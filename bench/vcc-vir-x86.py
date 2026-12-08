@@ -350,12 +350,15 @@ print('x86 VIR: leaf/call/vector coverage, NaN comparisons, SSE2 multiply/conver
 # The C++ front end's own VIR (-fvir-cxx=only): cxx-run runs these on arm64 only
 with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     d = Path(tmp)
-    for name in ('vir-direct-bit-counts', 'vir-direct-half-store'):
+    # (the header calls are instructions: the C lowering's, so =on)
+    for name, mode in (('vir-direct-bit-counts', 'only'), ('vir-direct-half-store', 'only'),
+                       ('vir-direct-unsigned-to-float', 'only'),
+                       ('vir-direct-x86-header-calls', 'on')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):
             ref, obj, exe = d / 'ref', d / 'cxx.o', d / 'cxx'
             run([llvm('clang++'), lvl, str(source), '-o', str(ref)])
-            run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', lvl, '-fno-pie', '-fvir-cxx=only',
+            run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', lvl, '-fno-pie', f'-fvir-cxx={mode}',
                  '-fvir-verify', '-fvir-check', '-c', str(source), '-o', str(obj)])
             run([llvm('clang++'), '-no-pie', str(obj), '-o', str(exe)])
             if run([str(exe)]).stdout != run([str(ref)]).stdout:
@@ -379,6 +382,10 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-') as tmp:
                        capture_output=True, text=True, timeout=60)
     if 'a vector output of asm goto' not in p.stderr:
         raise SystemExit(f'refused.cpp: asm goto vector output not refused\n{p.stderr}')
+    # an instruction only for x86-64 and the header's number of parameters
+    run(x86 + ['-c', cxx / 'own-function.cpp', '-o', f'{tmp}/own.o'])
+    run(direct + ['--target=aarch64-linux-gnu', '-c', cxx / 'own-function.cpp',
+                  '-o', f'{tmp}/own.o'])
     asm = run(direct + ['--target=aarch64-linux-gnu', '-O2', '-S',
                         cxx / 'separator.cpp', '-o', '-']).stdout
     if not re.search(r'\bldrb\b', asm) or not re.search(r'\bstrb\b', asm):

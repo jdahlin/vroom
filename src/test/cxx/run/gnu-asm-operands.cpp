@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 // [ext:gnu_asm_statements] asm goto (with outputs), register clobbers, floating and vector operands, matching, immediate and
 // memory constraints
 extern "C" int printf(const char *, ...);

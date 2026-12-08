@@ -1,4 +1,9 @@
 // eh-std: -std=c++20
+// eh-vflags: -fvir-cxx=on
+// eh-prebuilt: _ZL5blocki
+// eh-prebuilt: _ZL10rethrowingi
+// eh-prebuilt: _ZL5wholei
+// eh-prebuilt: _ZL10constructsii
 // [except.handle], [except.pre]/1: catch (...) around a try block and as a
 // function-try-block, built straight to VIR (-fvir-cxx=on): what was made
 // inside is destroyed before the handler, a constructed member before a
