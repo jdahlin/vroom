@@ -315,6 +315,8 @@ class Emitter
     uint32_t allocations = 0;
     /* the enclosing new or delete's pointer (allocated nodes) */
     Value allocated;
+    /* the class object whose elements a list is initializing */
+    Value aggregate_object;
     /* ... and an array's element count (ArrayCount nodes), an i64 */
     Value array_count;
     Scalar result_scalar = Scalar::I64;
@@ -440,6 +442,7 @@ class Emitter
     bool vector_convert(const Address &x, QualifiedType t,
                         const SemanticNode &n);
     Value dynamic_cast_pointer(const SemanticNode &n);
+    bool bind_aggregate_this(const SemanticNode &n);
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
     bool initialize(const Address &x, QualifiedType t, uint32_t init);
@@ -4131,8 +4134,13 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
     case SemanticNode::Kind::DefaultArgument:
-    case SemanticNode::Kind::DefaultMemberInitializer:
         return initialize(x, t, n.a);
+    case SemanticNode::Kind::DefaultMemberInitializer: {
+        size_t mark = locals.size();
+        bool ok = bind_aggregate_this(n) && initialize(x, t, n.a);
+        locals.resize(mark);
+        return ok;
+    }
     case SemanticNode::Kind::Comma:
         return discard(n.a) && initialize(x, t, n.b);
     case SemanticNode::Kind::Conditional: {
@@ -4205,6 +4213,21 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
     return true;
 }
 
+/* [dcl.init.aggr]/5.1: the `this` a default member initializer of an
+   aggregate's element was analysed with (n.b) is the aggregate being
+   initialized */
+bool Emitter::bind_aggregate_this(const SemanticNode &n)
+{
+    if (!aggregate_object)
+        return refuse("a default member initializer with no aggregate object");
+    Local self;
+    self.entity = n.entity_b();
+    self.place = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    b->store(self.place, aggregate_object);
+    locals.append(self);
+    return true;
+}
+
 bool Emitter::initialize_list(const Address &x, QualifiedType t,
                               const SemanticNode &n)
 {
@@ -4261,6 +4284,9 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
     const Entity &c = a.entity_table[k.entity];
     if (c.details().virtual_base_count)
         return refuse("a list of a class with virtual bases");
+    /* (restored when the list is done; a failure ends the function) */
+    Value enclosing = aggregate_object;
+    aggregate_object = x.at;
     if (c.union_) {
         /* [dcl.init.aggr]/19: one member, the first or the designated one
            (n.a), at the start; the bytes beyond it zero, as C's */
@@ -4318,6 +4344,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             return false;
         built_element(member.type, at.at);
     }
+    aggregate_object = enclosing;
     return true;
 }
 
@@ -5003,8 +5030,14 @@ Value Emitter::value(uint32_t index)
             return refused("an array index outside an array loop");
         return b->convert(array_index, Scalar::I64, s);
     case SemanticNode::Kind::DefaultArgument:
-    case SemanticNode::Kind::DefaultMemberInitializer:
-        return value(n.a);
+    case SemanticNode::Kind::DefaultMemberInitializer: {
+        size_t mark = locals.size();
+        Value v;
+        if (bind_aggregate_this(n))
+            v = value(n.a);
+        locals.resize(mark);
+        return v;
+    }
     case SemanticNode::Kind::Allocated:
         if (!allocated)
             return refused("an allocated pointer outside new or delete");
