@@ -1196,9 +1196,18 @@ bool Emitter::declaration(const SemanticNode &n)
 
 bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
 {
+    if (node(index).kind == SemanticNode::Kind::ConditionDeclaration) {
+        /* [stmt.pre]/5: the variable, then the condition on it */
+        const SemanticNode &d = node(index);
+        const Entity &x = a.entity_table[node(d.a).entity_a()];
+        QualifiedType element;
+        if (a.element_destructor(x.type, element))
+            return refuse("a condition variable with a destructor");
+        if (!declaration(node(d.a)))
+            return false;
+        index = d.b;
+    }
     const SemanticNode &n = node(index);
-    if (n.kind == SemanticNode::Kind::ConditionDeclaration)
-        return refuse("a condition that declares");
     Scalar s = Scalar::I64;
     if (!scalar_of(n.type, s))
         return refuse("a condition that is not a scalar");
@@ -1426,6 +1435,42 @@ bool Emitter::address_of(uint32_t index, Address &x)
     }
     case SemanticNode::Kind::Member:
         return member(n, x);
+    case SemanticNode::Kind::CompoundLiteral: {
+        /* [expr.type.conv]: the object of a braced list */
+        QualifiedType element;
+        if (a.element_destructor(n.type, element))
+            return refuse("a temporary with a destructor");
+        x = temporary_object(n.type);
+        return initialize(x, n.type, n.a);
+    }
+    case SemanticNode::Kind::Conditional: {
+        if (n.category == ValueCategory::Prvalue)
+            return materialize(index, x);
+        /* [expr.cond]/4: the object either operand names */
+        if (!n.b)
+            return refuse("a conditional without a second operand");
+        Place held = {
+            .address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+        Label then = b->label(), otherwise = b->label(), done = b->label();
+        if (!condition(n.a, then, otherwise))
+            return false;
+        b->place(then);
+        Address one, two;
+        if (!address_of(n.b, one))
+            return false;
+        b->store(held, one.at);
+        b->branch(done);
+        b->place(otherwise);
+        if (!address_of(n.c, two))
+            return false;
+        b->store(held, two.at);
+        b->place(done);
+        uint32_t align = one.align;
+        if (two.align < align)
+            align = two.align;
+        x = {.at = b->load(held), .align = align};
+        return true;
+    }
     case SemanticNode::Kind::Subscript:
         return subscript(n, x);
     case SemanticNode::Kind::Comma:
@@ -1638,6 +1683,22 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     }
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
+    case SemanticNode::Kind::Conditional: {
+        if (!n.b)
+            return refuse("a conditional without a second operand");
+        Label then = b->label(), otherwise = b->label(), done = b->label();
+        if (!condition(n.a, then, otherwise))
+            return false;
+        b->place(then);
+        if (!initialize(x, t, n.b))
+            return false;
+        b->branch(done);
+        b->place(otherwise);
+        if (!initialize(x, t, n.c))
+            return false;
+        b->place(done);
+        return true;
+    }
     case SemanticNode::Kind::StringLiteral:
     case SemanticNode::Kind::PredefinedName: {
         /* [dcl.init.string]/3: the literal's units, the rest zero */
