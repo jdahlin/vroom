@@ -3998,6 +3998,14 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
                                     "an immediate invocation shall be a "
                                     "constant expression",
                                     "expr.const");
+    if (m.category == ValueCategory::Prvalue &&
+        fundamental_of(m.type) == FundamentalType::StdNullptrT) {
+        m.evaluation = Constness::Constant;
+        m.value = 0;
+        semantics[m.node].evaluation = m.evaluation;
+        semantics[m.node].value = m.value;
+        return AnalysisResult::WellFormed;
+    }
     if (m.category != ValueCategory::Prvalue ||
         evaluated_type(m.type) == FundamentalType::None)
         return not_supported_because(

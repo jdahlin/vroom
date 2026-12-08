@@ -826,6 +826,9 @@ struct EntityDetails {
     EntityIndex constructor_templates = 0;
     /* a class that is defined: the class-key of its class-specifier */
     TokenIndex class_key = 0;
+    /* a class with an explicitly defaulted default constructor (S() = default;):
+       the first token of its declaration, for source_location builtins */
+    TokenIndex defaulted_default_ctor_at{};
     TokenIndex section = 0;
     /* ... gnu_constructor's or gnu_destructor's priority (0: the default)
        and gnu_cleanup's function */
@@ -5986,6 +5989,9 @@ class SemanticAnalysis
             /* ... a member of such an object, designated only (its
                address is a constant, [expr.const]/13): no value */
             bool static_part = false;
+            /* an inactive union member (or subobject thereof), designated
+               without reading or writing ([expr.const]/5.9) */
+            bool inactive_union = false;
             /* a temporary a reference binding materialized
                ([class.temporary]/2), of const-qualified type or not; the
                latter, extended by a variable and read from another
@@ -7193,6 +7199,8 @@ class SemanticAnalysis
         EntityIndex function = 0, scope = 0, outer_scope = 0;
         OwnedArray<uint32_t> parameters;
     };
+    TokenIndex default_constructor_location(EntityIndex f,
+                                            TokenIndex otherwise);
     void begin_synthesized(SynthesizedFunction &s, EntityIndex f,
                            QualifiedType returns, QualifiedType this_type);
     /* a variable of the parameter scope; a parameter is appended */

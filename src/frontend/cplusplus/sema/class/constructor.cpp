@@ -1260,6 +1260,8 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                 n, "class.mem", "a second defaulted default constructor");
         x.defaulted_default_constructor = true;
         x.explicit_default_constructor = explicit_specified;
+        entity_table.set(x, &EntityDetails::defaulted_default_ctor_at,
+                         n.first_token());
         if (access != Access::Public) {
             declare_implicit(c, ImplicitMember::DefaultConstructor);
             EntityIndex constructor =
@@ -2112,6 +2114,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
 {
     EntityIndex c = current_class();
     TokenIndex at = current_declaration.first_token();
+    if (defining_defaulted_member)
+        at = default_constructor_location(function_state.function, at);
     OwnedArray<SyntaxElement> items;
     OwnedArray<bool> item_expands;
     for (uint32_t i = 0; list && i < list.size(); i++) {
@@ -2962,6 +2966,23 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             statements.append(store);
     built = block_statement(at, statements);
     return AnalysisResult::WellFormed;
+}
+
+/* [ext:clang_source_location] where the default constructor f of a class
+   with S() = default; is defined from: that declaration.  Any other
+   function (a constructor template instantiated meanwhile): otherwise */
+TokenIndex SemanticAnalysis::default_constructor_location(EntityIndex f,
+                                                          TokenIndex otherwise)
+{
+    const Entity &x = entity_table[f];
+    if (x.special != Entity::SpecialMember::Constructor ||
+        type_table[x.type.unqualified()].parameter_count)
+        return otherwise;
+    TokenIndex written =
+        entity_table[x.enclosing].details().defaulted_default_ctor_at;
+    if (written)
+        return written;
+    return otherwise;
 }
 
 /* the subobject e (a base or a non-static data member) of *this, an lvalue
@@ -4329,7 +4350,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
                                   "after its first declaration",
                                   "dcl.fct.def.default");
     }
-    TokenIndex at = n.first_token();
+    TokenIndex at = default_constructor_location(f, n.first_token());
     struct DefiningScope {
         bool &flag;
         bool before;

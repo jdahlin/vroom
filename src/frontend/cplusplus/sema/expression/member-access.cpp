@@ -178,6 +178,8 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
     /* the data member's name is a use of it, for vref's bindings */
     if (keep_instantiation_uses && at &&
         entity_table[e].kind == Entity::Kind::Variable &&
+        /* (not a synthesized access, placed at another name's token) */
+        token_identifier(at) == entity_table[e].name &&
         latest_use(at) == name_uses.size())
         used(at, e);
     /* E1.E2 names no structured binding, whatever E1 does */
