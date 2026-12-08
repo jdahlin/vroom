@@ -299,8 +299,13 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f);
         return true;
     }
-    if (getenv("VCC_CXX_VIR_WHY"))
-        fprintf(stderr, "cxx-vir-why: %s\n", why);
+    if (o->vir_aid.report) {
+        /* -fvir-report: why the C lowering compiles it */
+        OwnedBuffer name;
+        spelling(e, name);
+        fprintf(stderr, "vir: %.*s: not prebuilt: %s\n",
+                static_cast<int>(name.size()), name.data(), why);
+    }
     if (mode == 2) {
         fail(why, at);
         return false;

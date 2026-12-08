@@ -7,6 +7,7 @@
  *   -fvir-verify           run the verifier on it (failures to stderr)
  *   -fvir-dump             print it to stderr
  *   -fvir-report           one line per function to stderr: built, lowered, or why not
+ *                          (with -fvir-cxx=on, why a C++ function was not prebuilt)
  *   -fvir-check            the allocation checker runs after the allocator
  *   -fvir-stats            per TU, on stderr, how many functions went through VIR
  *                          and why the others did not (reasons: failure.h); see
