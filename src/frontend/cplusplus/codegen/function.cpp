@@ -629,6 +629,9 @@ class Emitter
     Value overflow_builtin(const SemanticNode &n, Name name, bool &handled);
     Value bit_builtin(const SemanticNode &n, Name name, bool &handled);
     Value atomic_builtin(const SemanticNode &n, Name name, bool &handled);
+    bool va_list_record(QualifiedType t) const;
+    Value va_list_address(uint32_t index);
+    bool va_argument(const SemanticNode &n, Address &x);
     Value op(Binary o, Value x, Value y)
     {
         return b->binary(o, x, y, false, false);
@@ -747,7 +750,18 @@ bool Emitter::member_function_pointer(QualifiedType t) const
 bool Emitter::in_memory(QualifiedType t) const
 {
     return record(t).kind == Type::Kind::ClassType ||
-           member_function_pointer(t) || vector(t) || wide(t);
+           member_function_pointer(t) || vector(t) || wide(t) ||
+           va_list_record(t);
+}
+
+/* [impl.clang] AAPCS64's va_list, a 32-byte structure (x86-64's is an array
+   of one __va_list_tag; Apple's, a pointer, is not built yet) */
+bool Emitter::va_list_record(QualifiedType t) const
+{
+    const Type &k = record(t);
+    return r.target == vir::Target::A64Linux &&
+           k.kind == Type::Kind::Fundamental &&
+           k.fundamental == FundamentalType::BuiltinVaList;
 }
 
 bool Emitter::wide(QualifiedType t) const
@@ -1021,6 +1035,14 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         out.scalar = Scalar::Ptr;
         out.passing = {
             .kind = Passing::Kind::Result, .size = size, .align = align};
+        return true;
+    }
+    if (va_list_record(t)) {
+        out.passing.kind = Passing::Kind::Memory;
+        if (result)
+            out.passing.kind = Passing::Kind::Result;
+        out.passing.size = size;
+        out.passing.align = align;
         return true;
     }
     if (is_vector_kind(k.kind))
@@ -3471,6 +3493,11 @@ bool Emitter::discard(uint32_t index)
             b->load(p);
         return true;
     }
+    if (n.kind == SemanticNode::Kind::VaArg) {
+        /* the list moves past it */
+        Address from;
+        return va_argument(n, from);
+    }
     if (n.kind == SemanticNode::Kind::Construct) {
         if (!n.a) {
             Address made;
@@ -4950,6 +4977,14 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         b->copy(x.at, x.align, from.at, from.align, copy_size(t));
         return true;
     }
+    case SemanticNode::Kind::VaArg: {
+        Address from;
+        if (!va_argument(n, from))
+            return false;
+        if (uint64_t size = copy_size(t))
+            b->copy(x.at, x.align, from.at, from.align, size);
+        return true;
+    }
     case SemanticNode::Kind::InitializerList: {
         /* [except.ctor]/3: the subobjects built are destroyed if a later
            initializer throws */
@@ -5489,8 +5524,16 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         if (i >= parameters.size()) {
             /* [expr.call]/12: through the ellipsis, already promoted */
             Scalar s = Scalar::I64;
-            if (!scalar_of(node(items[i]).type, s))
-                return refused("a variadic argument that is not a scalar");
+            if (!scalar_of(node(items[i]).type, s)) {
+                Argument x;
+                if (!argument_of(node(items[i]).type, false, x) ||
+                    !x.aggregate || x.indirect)
+                    return refused("a variadic argument that is not a scalar");
+                if (!class_argument(x, items[i], arguments))
+                    return {};
+                signature.parameter(x.passing, true);
+                continue;
+            }
             Value v = value(items[i]);
             if (!v)
                 return {};
@@ -5754,6 +5797,12 @@ Value Emitter::value(uint32_t index)
     if (!scalar_of(n.type, s))
         return refused("a value that is not a scalar");
     switch (n.kind) {
+    case SemanticNode::Kind::VaArg: {
+        Address from;
+        if (!va_argument(n, from))
+            return {};
+        return b->load({.address = from.at, .scalar = s, .align = from.align});
+    }
     case SemanticNode::Kind::Constant: {
         if (n.evaluation != Constness::Constant)
             return refused("a constant whose value analysis does not know");
@@ -6929,6 +6978,55 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     return b->convert(made, Scalar::I64, to);
 }
 
+/* [ext:gnu_va_arg] the address of the list an expression designates: the
+   object of AAPCS64's structure or x86-64's array, or the pointer to the
+   latter's element that a parameter or an argument is */
+Value Emitter::va_list_address(uint32_t index)
+{
+    const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::Conversion &&
+        static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue &&
+        va_list_record(n.type))
+        return va_list_address(n.a);
+    if (n.category == ValueCategory::Prvalue)
+        return value(index);
+    Address x;
+    if (!address_of(index, x))
+        return {};
+    if (record(n.type).kind == Type::Kind::Pointer)
+        return b->load({.address = x.at, .scalar = Scalar::Ptr, .align = 8});
+    return x.at;
+}
+
+bool Emitter::va_argument(const SemanticNode &n, Address &x)
+{
+    Argument as;
+    if (!argument_of(n.type, false, as) || as.indirect)
+        return refuse("a va_arg of this type");
+    Passing p = as.passing;
+    if (!as.aggregate) {
+        p = {};
+        p.kind = Passing::Kind::Registers;
+        p.pieces = 1;
+        p.size = ::codegen::gen::scalar_size(as.scalar);
+        p.align = static_cast<uint32_t>(p.size);
+        p.classes[0] = vir::VirClassInt;
+        if (as.scalar == Scalar::F32)
+            p.classes[0] = vir::VirClassF32;
+        else if (as.scalar == Scalar::F64)
+            p.classes[0] = vir::VirClassF64;
+    }
+    Value list = va_list_address(n.a);
+    if (!list)
+        return false;
+    Value at = b->next_argument(list, p);
+    if (!at)
+        return refuse("a va_arg on this target");
+    /* (the lists hand out whole words) */
+    x = {.at = at, .align = std::min(p.align, 8U)};
+    return true;
+}
+
 /* [ext:clang_atomic] what builtin()'s own cases leave: the initialization,
    the compare-exchange and atomics of floating types; every access
    sequentially consistent */
@@ -7075,16 +7173,23 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
     if (is("__builtin_va_start") || is("__builtin_va_end")) {
         if (!n.count)
             return {};
-        Value list;
-        if (node(items[0]).category == ValueCategory::Prvalue)
-            list = value(items[0]);
-        else {
-            Address x;
-            if (address_of(items[0], x))
-                list = x.at;
-        }
+        Value list = va_list_address(items[0]);
         if (list && is("__builtin_va_start"))
             b->start_list(list);
+        return {};
+    }
+    if (is("__builtin_va_copy") && n.count == 2) {
+        uint64_t size = 32;
+        if (r.target == vir::Target::X8664linux)
+            size = 24;
+        else if (r.target != vir::Target::A64Linux)
+            return refused("a va_list copy on this target");
+        Value to = va_list_address(items[0]);
+        if (!to)
+            return {};
+        Value from = va_list_address(items[1]);
+        if (from)
+            b->copy(to, 8, from, 8, size);
         return {};
     }
     /* [ext:clang_builtin_functions]; the result an int */
