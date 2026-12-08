@@ -9493,9 +9493,10 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         uint64_t size = copy_size(target);
         uint32_t source = n.b;
         const SemanticNode &right = node(source);
-        if (right.kind == SemanticNode::Kind::Conversion &&
-            static_cast<ConversionKind>(right.op) ==
-                ConversionKind::LvalueToRvalue)
+        bool read = right.kind == SemanticNode::Kind::Conversion &&
+                    static_cast<ConversionKind>(right.op) ==
+                        ConversionKind::LvalueToRvalue;
+        if (read)
             source = right.a;
         /* [expr.ass]/1: the right operand first */
         Address from;
@@ -9510,6 +9511,12 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
             temporary_made(target, from.at);
         } else if (!address_of(source, from)) {
             return false;
+        } else if (read && k != Type::Kind::ClassType) {
+            /* a built-in assignment's value, which the left operand may
+               change; a class's copy reads through its reference later */
+            Address held = temporary_object(target);
+            b->copy(held.at, held.align, from.at, from.align, size);
+            from = held;
         }
         if (!address_of(n.a, x))
             return false;
