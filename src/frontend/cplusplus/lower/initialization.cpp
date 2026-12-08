@@ -564,6 +564,9 @@ uint32_t CLowering::reference_temporary_symbol(cc::AstQualifiedType t,
                  cc::AstSymbolFlagComdat;
     else
         storage = cc::AstStorageStatic;
+    /* [class.temporary]/6: it has the reference's storage duration */
+    if (analysis.entity_table[static_owner].c11_thread_local)
+        flags |= cc::AstSymbolFlagThread;
     bool weak = flags & cc::AstSymbolFlagWeak;
     uint32_t depth = 1;
     if (weak)
@@ -1070,7 +1073,8 @@ uint32_t CLowering::static_temporary(const SemanticNode &n,
         if (destructor) {
             uint32_t registered = destructor_registration(
                 special_callee(destructor, n.at), entity_type(destructor, n.at),
-                address_of(c_variable(c, s, t), pointer_to(t)));
+                address_of(c_variable(c, s, t), pointer_to(t)),
+                analysis.entity_table[static_owner].c11_thread_local);
             if (!registered)
                 return 0;
             made = comma(pointer, made, registered);

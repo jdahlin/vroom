@@ -4412,6 +4412,9 @@ bool Emitter::guarded_static(const SemanticNode &n)
             !static_binds_nothing(n.b, static_literal))
             return refuse("a static class initialized by a list");
     }
+    /* (a thread's own temporary: static_reference takes a static's address) */
+    if (per_thread && g.temporaries)
+        return refuse("a temporary bound to a thread_local reference");
     if (per_thread)
         return thread_static(n, g, object_symbol, constant, destructor, s);
     Value guard = b->symbol_address(g.guard);
