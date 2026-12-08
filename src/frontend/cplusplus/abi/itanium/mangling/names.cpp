@@ -2,7 +2,7 @@
  * mangling/names.cpp: [abi:mangle.name] <name>, <nested-name>, <prefix>, <unscoped-name>,
  * <unqualified-name> and <source-name>; [abi:mangling-operator] and
  * [abi:mangling-special-ctor-dtor]'s names of operators, constructors and
- * destructors (doc/PLAN-mangling.md).
+ * destructors.
  */
 #include "mangling-internal.h"
 

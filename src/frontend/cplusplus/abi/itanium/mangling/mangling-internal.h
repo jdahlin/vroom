@@ -11,7 +11,7 @@
  * an alternative not written yet has no symbol (the caller reports it
  * unsupported); nothing is guessed.
  *
- * The files are by the ABI's sections (doc/PLAN-mangling.md 3.1); this header
+ * The files are by the ABI's sections; this header
  * is what they share: the tables of letters, the mangler's class.
  */
 #ifndef VCC_CPLUSPLUS_ABI_ITANIUM_MANGLING_INTERNAL_H

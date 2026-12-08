@@ -1,6 +1,6 @@
 # Code quality: how the plan gets written
 
-**Goal:** before the C++ front end starts, make the toolchain's source sharp:
+**Goal:** make the toolchain's source sharp:
 no duplicated code, shared patterns in one place, one scheduler that scales
 with the machine, one pass per file with no repeated tree walks, and names
 (files, functions, variables) that say what things do.
@@ -11,14 +11,14 @@ are needed first.  P3 turns this file into the plan proper: workstreams,
 steps, verification and status per step, as the other `PLAN-*.md` files.
 
 Paths below are those of the reorganised tree (`src/...`): PR #134
-(`PLAN-tree.md`) is on main and `retarget-paths.py text` rewrote the paths
+(the tree reorganisation) is on main and `retarget-paths.py text` rewrote the paths
 here and in the reviews.  Line numbers are those of the tree the reviews read
 (main at 2e6d3e73).
 
 ## Principles
 
 1. **A sequence of behaviour-preserving steps, not a rewrite.**  The default
-   rule for every step is PLAN-tree's: outputs byte for byte
+   rule for every step is: outputs byte for byte
    (`bench/vcc-same.py --base`), `bench/vbench.py gate` within budget, unity
    and file-by-file builds, premerge green.  A step that is meant to change
    output or speed says so and is reviewed as such.  The test wall (15 k

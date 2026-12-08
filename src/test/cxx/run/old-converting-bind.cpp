@@ -1,6 +1,6 @@
 // a const reference to a class bound to another type: a temporary made by the converting constructor
 // (a string literal for a const std::string &, an int for a class from int); destroyed by the end of the
-// block (vcc destroys temporaries at the block's end, not the full expression's: PLAN-cxx.md)
+// block (vcc destroys temporaries at the block's end, not the full expression's)
 static int live, made;
 struct S { const char *p; unsigned n; S(const char *s) : p(s), n(0) { while (s[n]) n++; live++; made++; } S(const S &o) : p(o.p), n(o.n) { live++; } ~S() { live--; } };
 struct N { int v; N(int x) : v(x * 2) {} };

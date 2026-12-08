@@ -1,5 +1,5 @@
 /*
- * mangling/template-arguments.cpp: [abi:mangle.template-arg] <template-args> and <template-arg> (doc/PLAN-mangling.md).
+ * mangling/template-arguments.cpp: [abi:mangle.template-arg] <template-args> and <template-arg>.
  */
 #include "mangling-internal.h"
 
@@ -35,8 +35,7 @@ bool ItaniumMangler::class_template_args(EntityIndex c)
  * Told apart by a second mangling with each such alias as its type: where
  * that names no <template-param>, nothing else made the type dependent.
  *
- * The one place the mangler writes what it then takes back (doc/
- * PLAN-mangling.md M5): which alias specialization is in a value-dependent
+ * The one place the mangler writes what it then takes back: which alias specialization is in a value-dependent
  * argument, and whether its type is the only dependent part, is what
  * mangling the type finds out; a query apart from it would walk every
  * form type() and the expressions do.  The second mangling sees none of

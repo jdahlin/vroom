@@ -1,7 +1,7 @@
 /*
  * mangling/encoder.cpp: the encoder's candidate table and its marks
  * (mangling-internal.h); the bytes are frontend/itanium/writer.h's
- * (doc/PLAN-mangling.md).
+ *.
  */
 #include "mangling-internal.h"
 

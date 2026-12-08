@@ -1,6 +1,6 @@
 /*
  * mangling/symbols.cpp: [abi:mangling-structure] a symbol's <mangled-name> and <encoding>, and
- * [abi:mangling-special]'s special names; the entry points (sema.h) (doc/PLAN-mangling.md).
+ * [abi:mangling-special]'s special names; the entry points (sema.h).
  */
 #include "mangling-internal.h"
 

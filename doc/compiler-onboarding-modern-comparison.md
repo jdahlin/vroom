@@ -36,7 +36,7 @@ Links to moving source branches establish the design inspected here, not a froze
 release guarantee.
 
 The vcc audit reads code, diagnostic snapshots, explanatory pages, and the existing
-[diagnostic plan](../PLAN-diag.md). Historical green counts in that plan are historical
+[diagnostic plan](PLAN-diag.md). Historical green counts in that plan are historical
 evidence, not fresh validation of the concurrent compiler work. This task runs no
 compiler builds and does not disturb the Csmith workers.
 
@@ -95,9 +95,9 @@ find.
 | Capability found in this checkout | Evidence | Remaining onboarding question |
 |---|---|---|
 | Structured records: ID, severity, warning flag, labels, children, help, edits and applicability | [`pp.h`](../src/include/frontend/pp/pp.h), `vdiag`, `VDA_*` | Do common beginner errors populate these fields with the cause, not just the location? |
-| Default vcc source display, clang-compatible display, narrated display; ASCII/Unicode choices | [`diagtext.c`](../src/frontend/diag/diagtext.c), driver flag parser | Are all three understandable without color, and does help remain useful when read aloud? |
-| JSON records, SARIF and standalone HTML; text reconstruction from JSON | [`diagout.c`](../src/frontend/diag/diagout.c), [`diag-render.py`](../bench/diag-render.py) | Do installation, driver and linker failures have comparable structured evidence? Do not assume frontend coverage proves this. |
-| Parser recovery and invalid nodes/declarations to suppress dependent errors | [`frontend/c/diag.c`](../src/frontend/c/diag.c), diagnostic plan D2 | Does one beginner mistake still expose the next independent mistake? Fewer diagnostics alone can mean premature termination. |
+| Default vcc source display, clang-compatible display, narrated display; ASCII/Unicode choices | [`diagtext.c`](../src/diag), driver flag parser | Are all three understandable without color, and does help remain useful when read aloud? |
+| JSON records, SARIF and standalone HTML; text reconstruction from JSON | [`diagout.c`](../src/diag), [`diag-render.py`](../bench/diag-render.py) | Do installation, driver and linker failures have comparable structured evidence? Do not assume frontend coverage proves this. |
+| Parser recovery and invalid nodes/declarations to suppress dependent errors | [`frontend/c/diag.c`](../src/frontend/c), diagnostic plan D2 | Does one beginner mistake still expose the next independent mistake? Fewer diagnostics alone can mean premature termination. |
 | Known library-header suggestions, typo suggestions, conversion help and format checks | Existing diagnostic tests; plan D5 | Can the hint distinguish an absent declaration from an unavailable header/sysroot? |
 | `--fix`, parseable edits and unified patches; only machine-applicable edits are written by `--fix` | Driver parser and `diagout.c:fix_collect`/`fix_write` | Make the preview/write distinction explicit. A patch can contain speculative suggestions; it is not equivalent to safe automatic repair. |
 | Twelve explain pages, compiled into the executable, each with wrong/fixed examples | [`doc/diag/README.md`](../doc/diag/README.md), [`vcc-explain.py`](../bench/vcc-explain.py) | IDs exist beyond these pages. Teach discovery and grow pages where they add conceptual value. |
@@ -116,7 +116,7 @@ Two concrete audit findings deserve follow-up:
   therefore lose edits. A content/version check should precede any promised editor
   quick-fix workflow. This is a concrete source observation, not a reproduced race.
 
-The older [diagnostics research](../RESEARCH-diagnostics.md) contains a “default text
+The older [diagnostics research](RESEARCH-diagnostics.md) contains a “default text
 stays byte-identical” constraint; the newer plan and renderer intentionally improve
 vcc's default text while retaining the parseable leading location/severity line.
 Use the current plan and code as the design baseline.

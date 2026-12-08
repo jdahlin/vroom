@@ -1,18 +1,23 @@
 # vcc 1.0: first release
 
-**Goal:** vcc is released as a fast C compiler that can be used directly via
-`CC=vcc`, under the MIT license.  It targets those who want a faster
-compiler with modern error messages.  The kernel build (vroom) is our
-reference user, not the product.
+**Goal:** vcc is released as a fast C and C++ toolchain that can be used
+directly via `CC=vcc`, under the MIT license.  It targets those who want a
+faster compiler with modern error messages.  The kernel build is a reference
+user, not the product.
+
+**Scope update (2026-12-08):** 1.0 covers C and C++; the C++ front end is the
+primary focus.  WebAssembly is removed.  Windows x64 is paused and will come
+back.  The gate criteria for C++, and G5's metric now that every level goes
+through VIR, are to be defined.
 
 **Decisions (2026-11-09, round of questions with Johan):**
-- Product: vcc as a C compiler (vcc/vas/vld + vccd).
+- Product: vcc as a C and C++ compiler (vcc/vas/vld + vccd).
 - Quality bar: TODO.md tiers 1-3 empty (tier 4 may remain as known limitations).
-- Language: C up to C23, with GNU extensions.
-- Code: reasonable -O1 (register allocation, simple inlining, constant propagation).
+- Language: C up to C23 with GNU extensions, and C++ (standard level to be defined).
+- Code: optimized code through VIR (target to be defined).
 - Diagnostics: better than clang; clang parity is the floor.
 - Platforms: macOS arm64, Linux arm64, cross-compiling mac->Linux, Linux x86-64
-  (ELF, SysV), macOS x86-64 (Mach-O), wasm, and Windows x64 (MinGW-w64, COFF/PE,
+  (ELF, SysV), macOS x86-64 (Mach-O), and Windows x64 (paused) (MinGW-w64, COFF/PE,
   cross-compiled from Linux; PLAN-win64.md).
 - Drop-in: `CC=vcc` is enough.  configure, meson and cmake get through, and
   unknown gcc/clang flags give a warning, not an error.
@@ -35,12 +40,12 @@ applies to.  Each gate must have a script with a clear green/red result
 | G1 | Correctness | TODO.md tiers 1-3 empty, no `xfail` left that points there. Csmith and YARPGen differentially against clang: N CPU hours per target and optimization level without a diff |
 | G2 | Corpus | The Linux kernel boots Debian to `running`; PostgreSQL `meson test`, SQLite (the TCL tests) and vcc self-built (stage 2 = stage 3; needs vcc's C++ front end since vcc builds as C++ only, 2026-11-27) green; the Debian selection builds and passes its own tests with `CC=vcc` |
 | G3 | Drop-in | autoconf, meson and cmake configure with `CC=vcc` for the whole corpus without project patches. Unknown flags give a warning. Flag table against gcc and clang (`bench/vcc-driver.py` extended) |
-| G4 | Platforms | G1-G3 run on every target: macOS arm64, Linux arm64, mac->Linux arm64, Linux x86-64, macOS x86-64, wasm, Windows x64 (x86_64-w64-mingw32 from Linux; run under Wine and on windows-2025 in CI). ABI tests (`bench/vcc-abi.py`) clang/vcc × caller/callee on every target |
-| G5 | Code quality | `-O1`: run time within X % of clang -O1 on a fixed benchmark suite; `-O0` unchanged in compile speed (the SSA path `-O2` is owned by `PLAN-vir.md`; G5 measures `-O1` and stays with the non-SSA optimizer) |
+| G4 | Platforms | G1-G3 run on every target: macOS arm64, Linux arm64, mac->Linux arm64, Linux x86-64, macOS x86-64, Windows x64 (paused) (x86_64-w64-mingw32 from Linux; run under Wine and on windows-2025 in CI). ABI tests (`bench/vcc-abi.py`) clang/vcc × caller/callee on every target |
+| G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (metric and bound to be defined) |
 | G6 | Diagnostics | `bench/vcc-diag.py` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
 | G7 | Speed | `bench/` publishes compile time per TU and for whole projects: vcc against tcc and clang -O0 (vcc -O0) and against clang -O1 (vcc -O1), both cold in its own process and with vccd. The numbers are in the README |
 | G8 | vccd as default | TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vcc-stress.py --vccd` run for hours; works in CI and containers |
-| G9 | Packaging | A tag yields via CI: source tarball, binary tarballs per platform, Homebrew formula, .deb, container image. README, LICENSE (MIT) and THIRD-PARTY with origin and license for the clang tables (`caps.c`, `ppdata*.inc`), gcc c-torture and tcc tests2 |
+| G9 | Packaging | A tag yields via CI: source tarball, binary tarballs per platform, Homebrew formula, .deb, container image. README, LICENSE (MIT) and THIRD-PARTY with origin and license for the clang tables (`server/capabilities.cpp`, `ppdata*.inc`), gcc c-torture and tcc tests2 |
 
 ## Order
 
@@ -57,15 +62,13 @@ same files can run in parallel.
    (`arch/x86_64/`; the directory structure is prepared).
 4. **G8 tier 2 and vccd as default.**
 5. **Tier 3** (front end, C23, driver flags for G3).
-6. **G5 -O1**, only when tier 1 is empty.  An optimizer on top of incorrect
+6. **G5 code quality**, only when tier 1 is empty.  An optimizer on top of incorrect
    code makes the bugs harder to find.
-7. **The wasm target, the Debian selection (G2), G6's own suite and G7's measurements.**
+7. **The Debian selection (G2), G6's own suite and G7's measurements.**
 8. **G9 packaging**, and then the tag.
 
 ## Open questions
 
-- **wasm:** does it mean a wasm backend (wasm32 or wasm64, WASI?) or vcc
-  run as wasm (`contrib/wasm/`, already exists)?
 - **Full C23:** `_BitInt` with arbitrary width, `#embed`, `constexpr`: the whole
   standard or clang's level?
 - **-O1:** which benchmark suite, and which X in G5?
@@ -117,30 +120,6 @@ PostgreSQL checkout.  G2 and G7 remain open: the harness alone proves
 neither that current main builds PostgreSQL nor that its performance goals
 are met.
 
-### Status 2026-11-11: G5/G7, wasm stores across structured joins
-
-At `1d8e29a`, wasm32/64 use the shared budgeted flow solver for private
-exact 4/8-byte frame cells.  Typed control events and unique block tokens
-describe the flow without text parsing or SSA.  Overwritten stores are
-removed across structured joins; operand evaluations and real barriers are
-preserved.  Loops, dispatchers/goto, asm, SJLJ and dynamic frames abstain.
-Full convergence is required before publication.
-
-114 focused/existing SDK-free level/target/rule checks pass; an
-intentionally incorrect barrier merge is rejected on wasm32 and wasm64.
-Independent review is done.  The full own SDK suites exit with status 0:
-wasm32 178/178 PASS, 36 XFAIL, 16 skips; wasm64 182/182 PASS, 37 XFAIL,
-11 skips.  The exceptions do not count as PASS; categories and logs are in
-`PLAN-fas2.md`/`PLAN-wasm.md`.  The CI step is added, remote run remains.
-Later integration `1458a90` against the exact flow parent `f7327bd` passes
-the same 114 checks and 66 byte-identical O0/noopt pairs.  Matched clang 23
-v3 builds give +0.314-0.552 % Callgrind Ir in unchanged checks,
-+0.106/+0.095 % in a fixed wasm32/64 mix, and +4.494-4.683 % in
-concentrated positive diamond tests.  The latter reduce stores 800/1000
-to 200 and relocatable objects 2.886-3.325 %.  Active analysis costs more than
-1 % there; the result does not replace a full performance gate or measured
-program speed.  Exact corpus exceptions and method are in the plans.  G5/G7,
-general DSE and full O2 remain open.
 ### Status 2026-11-11: G1/G4, semantic follow-up milestone on top of the native stack
 
 Four separate fixes build on the real Git parent `74f6ec4`:
@@ -208,20 +187,6 @@ early returns and live VLA/alloca in the caller, also at `-O0`.
 Results from unity/separate-file build, own run suites and semantics run/batch:
 `work/results/pr113596/validation.json`.  The whole of S4 has not been rerun;
 G1/G4 and other targets remain separate open gates.
-
-### Status 2026-11-11: G5/G7, wasm frame-cell forwarding
-
-Wasm32/64 now use the shared cell/value core for exact
-4/8-byte frame cells and remove overwritten stores.  Typed
-emission events preserve address/RHS effects and the operand stack; no
-SSA graphs or assembler text patterns.  A positive aggregate test goes from six
-to two memory operations.  An eleven-file mixed test gives +0.599 % host Ir,
-controls +0.18-0.30 %, positive test +7.03 %.  This is delimited data,
-not the whole of G7.  16 focused run/code requirements, sanitizers, independent review,
-6120 identical native results and 149 own wasm32 PASS verify the step.
-A local wasm64 reference crash is baseline-reproduced and visible; see
-PLAN-wasm.md.  X86's adapter remains experimental because of cost;
-narrow wasm cells, general unread-DSE, full O2 and G5/G7 remain.
 
 ### Status 2026-11-11: G1/G4, object size on Linux
 
@@ -397,7 +362,7 @@ for x86, arm64 and wasm32/64.  All 16 target/level combinations pass
 code requirements and literal-based run checks, also file-by-file.  Own suites:
 x86 130/130, arm64 135/135.  The wasm test path uses vcc's own objects
 and linker plus the system's Node 24/25, without Emscripten; full
-runtime replacement is W9 in `PLAN-wasm.md`.  Short before/after measurements
+runtime replacement is a later wasm step.  Short before/after measurements
 and the limitations of hardware counters are documented at OPT1
 in `PLAN-fas2.md`.  This is partial progress; G5/G7 remain open.
 

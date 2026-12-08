@@ -256,6 +256,9 @@ equivalence testing remain. Generated programs use no external calls.
 
 ## Status
 
+Since 2026-12-03 VIR is the only code generator: the direct emitter,
+`-fno-vir` and the fallback described below are gone.
+
 VIR is the default backend from `-O0` on arm64 and x86-64. At `-O0` and
 `-O1` it runs the required construction passes by default. The direct emitter
 still covers functions VIR cannot lower and is selectable with `-fno-vir`.

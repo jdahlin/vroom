@@ -12,7 +12,7 @@ target. It settles what in `arch/a64/codegen/` is really generic, what in the
 Linux code is per OS and what is per CPU (TODO.md: "Target-OS code out of the
 generic files").
 
-**Rules:** the same as Phase 2 and PLAN-wasm.md. Clang is the reference
+**Rules:** the same as Phase 2. Clang is the reference
 (`--target=x86_64-linux-gnu`), nothing from clang/LLVM at run time; tables are
 taken from clang once (predefines, `__has_*`, capability tables). arm64 and
 wasm output must not be changed by any step: every commit is verified with
@@ -40,7 +40,7 @@ gate`.  x86_64-apple-darwin is not included.
   (`treg`/`tfree`), local variables in registers (`B_LREG`) or stack slots
   (`B_SLOT`), a post-optimizer (`opt.c`), a printer (`print.c`) and an encoder
   straight to the object model (`obj.c`). Folding, reachability, inlining and
-  `__builtin_constant_p` remain there (W1 in PLAN-wasm.md did not lift them
+  `__builtin_constant_p` remain there (the wasm work did not lift them
   out).
 - The object layer is arm64-bound: `include/obj/obj.h:54` includes `include/arch/a64/reloc.h`,
   and the ELF writer writes `e_machine = 183` (`platform/linux/elf.c:279`) and

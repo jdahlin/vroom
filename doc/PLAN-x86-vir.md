@@ -1,6 +1,7 @@
 # x86 intrinsics through VIR
 
-Status: plan, nothing implemented.  Follows `PLAN-x86-simd.md`, whose
+Status: partly implemented (see the later sections).  The direct emitter it
+mentions was removed on 2026-12-03.  Follows `PLAN-x86-simd.md`, whose
 stencils (XS2b) it replaces.
 
 ## Why

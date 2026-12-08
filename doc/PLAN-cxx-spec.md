@@ -1,8 +1,7 @@
 # C++ front end written against the standard
 
-Status: proof of concept, for review of architecture, naming and comments
-before more is built on it.  Replaces `src/frontend/cxx/` (PLAN-cxx.md) step
-by step once it covers what that front end does.
+Status: the conventions here are the ones the C++ front end
+(`src/frontend/cplusplus/`) is written by.
 
 Since 2026-11-17 the tools this plan names (`cxxlex`, `cxxparse`,
 `cxxsema`) are gone: their outputs are the driver's, `vpp -x c++

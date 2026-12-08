@@ -1082,7 +1082,7 @@ signed/non-power/dynamic control cases, volatile effects, calls,
 comma RHS and compound assignments. `bench/vcc-opt-rules.py` audits
 the functions separately at O0–O3 and can run without libc on all four targets.
 Wasm uses vpp's own C→object path and vlink, not Emscripten; see
-`PLAN-wasm.md` W9. A .s file through vpp -c does not today choose the wasm
+the removed wasm plan. A .s file through vpp -c does not today choose the wasm
 assembler, so the test compiles the same C at the same level to its own object.
 This is a known driver gap, not an LLVM fallback in the test.
 

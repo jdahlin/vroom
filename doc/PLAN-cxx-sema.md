@@ -1,6 +1,7 @@
 # From the C++ syntax tree to code: semantics and lowering
 
-Status: plan, for review before any code (2026-11-17).  Continues
+Status: in progress; the front end is `src/frontend/cplusplus/` (planned
+2026-11-17).  Continues
 `PLAN-cxx-parse.md` after P9; the conventions of `PLAN-cxx-spec.md` hold
 (layout mirrors the standard, the standard's terms as names, comments cite
 and quote, extensions in `ext/`, owners, no conditional operator).
@@ -45,7 +46,7 @@ arguments), so there is no separate name-binding pass to write first.
    `unsupported` result naming the paragraph (section 5), counted and driven
    to zero, as `unparsed` was.
 5. **Designed for speed and caching, tuned later** (PLAN-cxx-parse,
-   "Built to be optimized and cached later").  The goal of `PLAN-cxx.md`
+   "Built to be optimized and cached later").  The goal of the first C++ plan
    (json's tests 30 times faster than clang -O2, through the instantiation
    cache) is why this front end exists; its measurements resume in S8.
 
@@ -184,7 +185,7 @@ between TUs in vccd later.
 One back end input for C and C++: the walker, VIR and every target stay as
 they are.  The old front end did this, so it is known to work; what was
 learnt there is in git history before PR #317 (`src/frontend/cxx/codegen/`)
-and in `PLAN-cxx.md`'s statuses 24-35.
+and in the first C++ plan's statuses 24-35.
 
 - A reference is a pointer; a member function a function with `this`
   first; a virtual call a load from the vtable and an indirect call; a
