@@ -806,6 +806,9 @@ void uses_count(
     const vir::Function *f,
     uint8_t
         *cnt); /* use count per value, saturating at 255; cnt has nins bytes */
+/* the constant table again after constants were edited in place in a way that keeps them
+   distinct (a slotaddr's slot renumbered): the function stays canonical */
+void constants_rehash(vir::Function *f);
 bool canon(
     vir::Function *
         f); /* 2.4; false (function unchanged) when it exceeds a limit or its graph is malformed */
