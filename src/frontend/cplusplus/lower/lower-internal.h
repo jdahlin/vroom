@@ -291,8 +291,6 @@ class CLowering
         uint32_t identifier = 0, label = 0;
     };
     OwnedArray<LabelRecord> labels;
-    /* the body takes a label's address ([ext:gnu_labels_as_values]) */
-    bool label_address_taken = false;
     /* lowering a function's body (else a namespace-scope initializer) */
     bool in_function = false;
     /* its symbol, for -g's static locals (0: none being lowered) */
@@ -524,8 +522,10 @@ class CLowering
                                      codegen::ThreadAccess *out);
     static bool direct_static_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out);
+    static uint32_t direct_label_reference(void *self, uint32_t identifier);
     static bool direct_eh_symbols(void *self, uint32_t *personality,
-                                  uint32_t *begin_catch, uint32_t *terminate);
+                                  uint32_t *begin_catch, uint32_t *terminate,
+                                  uint32_t *end_catch, uint32_t *rethrow);
     static uint32_t direct_base_symbol(void *self, EntityIndex e);
     static uint32_t direct_vtt_symbol(void *self, EntityIndex k);
     static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,

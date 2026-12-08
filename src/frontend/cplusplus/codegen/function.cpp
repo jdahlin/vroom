@@ -86,6 +86,14 @@ struct Pad {
     uint32_t first = 0, count = 0;
 };
 
+/* a try block being built: the cleanups from mark on are inside it, and
+   its pads are try_pads[first_pad ..] */
+struct TryScope {
+    uint32_t mark = 0, first_pad = 0;
+    /* its one handler is catch (...): the only kind a pad is built for */
+    bool catches_all = false;
+};
+
 /* one more for the scope's duration */
 struct Counted {
     explicit Counted(uint32_t &n) : count(n)
@@ -277,6 +285,7 @@ class Emitter
     /* the pad of a function that cannot throw ([except.terminate]) */
     Label terminate_pad;
     uint32_t begin_catch_symbol = 0, terminate_symbol = 0;
+    uint32_t end_catch_symbol = 0, rethrow_symbol = 0;
     /* the unwind label of a call that may throw made now; false: it needs a
        pad not built yet */
     bool unwind_pad(Label &pad);
@@ -535,7 +544,15 @@ class Emitter
     Address named_object;
     /* it is declared and has a destructor (named_destructor) */
     bool named_destroyed = false;
-    bool function_try = false;
+    OwnedArray<TryScope> tries;
+    OwnedArray<Pad> try_pads;
+    /* [except.handle] around what is built between the two, the handlers of
+       node handlers; rethrown: of a constructor's or destructor's
+       function-try-block ([except.handle]/14) */
+    void begin_try(const SemanticNode &handlers);
+    bool end_try(const SemanticNode &handlers, bool rethrown);
+    /* the pad's cleanups, last first */
+    bool run_pad_cleanups(const Pad &p);
     EntityIndex named_destructor;
 
     /* every refusal goes through here: the first reason is kept */
@@ -2130,9 +2147,6 @@ bool Emitter::build(vir::Function *f)
     const SemanticNode &body = node(x.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody)
         return refuse("a function-try-block");
-    /* [except.pre]/1 a function-try-block whose handlers nothing reaches:
-       built without them, and refused where something may throw */
-    function_try = body.d != 0;
     /* (Apple's arm64 constructors and destructors return this) */
     if (r.target == vir::Target::A64Darwin &&
         (x.special == Entity::SpecialMember::Constructor ||
@@ -2272,6 +2286,11 @@ bool Emitter::build(vir::Function *f)
         b->branch(entry);
         b->place(start);
     }
+    /* [except.pre]/1 a function-try-block: around the member
+       initializations, the body and a destructor's destruction of the
+       subobjects */
+    if (body.d)
+        begin_try(node(body.d));
     if (body.b) {
         if (!member_initializations(body.b))
             return false;
@@ -2291,6 +2310,10 @@ bool Emitter::build(vir::Function *f)
         if (!statement(body.c))
             return false;
     }
+    if (body.d && !end_try(node(body.d),
+                           x.special == Entity::SpecialMember::Constructor ||
+                               x.special == Entity::SpecialMember::Destructor))
+        return false;
     if (!b->is_terminated() && !has_result && !leave(0, false))
         return false;
     if (!b->is_terminated()) {
@@ -2318,6 +2341,8 @@ bool Emitter::build(vir::Function *f)
     }
     if (!b->finish())
         return refuse("a VIR limit");
+    if (r.named_blocks)
+        b->take_named_blocks(*r.named_blocks);
     return true;
 }
 
@@ -2347,6 +2372,8 @@ bool Emitter::complete_destructor(const SemanticNode &body)
         return false;
     if (!b->finish())
         return refuse("a VIR limit");
+    if (r.named_blocks)
+        b->take_named_blocks(*r.named_blocks);
     return true;
 }
 
@@ -3426,6 +3453,9 @@ bool Emitter::identifier_label(const SemanticNode &n)
         b->branch(l.label);
     }
     b->place(l.label);
+    uint32_t reference = r.label_reference(r.context, l.identifier);
+    if (reference)
+        b->named_label(l.label, reference);
     return statement(n.a);
 }
 
@@ -3657,6 +3687,22 @@ bool Emitter::statement(uint32_t index)
             b->branch(l.next);
         return true;
     }
+    case SemanticNode::Kind::IndirectGotoStatement: {
+        /* [ext:gnu_labels_as_values]: no destructor runs (the analysis
+           checked that no target leaves an object's scope) */
+        if (!inlined.empty())
+            return refuse("a label in an always_inline function");
+        FullExpression whole(*this);
+        Value target = value(n.a);
+        if (!target || !whole.end())
+            return false;
+        if (!b->is_terminated())
+            b->indirect_branch(target);
+        return true;
+    }
+    case SemanticNode::Kind::TryStatement:
+        begin_try(n);
+        return statement(n.a) && end_try(n, false);
     case SemanticNode::Kind::CaseLabel:
     case SemanticNode::Kind::DefaultLabel: {
         size_t i = case_targets.size();
@@ -4163,7 +4209,7 @@ bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
     if (variable == named_return && named_return)
         return refuse("a cleanup attribute on a named return object");
     const Entity &f = a.entity_table[function];
-    if (function_try && !record(f.type).non_throwing)
+    if (!tries.empty() && !record(f.type).non_throwing)
         return refuse("a cleanup function that may throw");
     uint32_t symbol = r.symbol_of(r.context, function);
     if (!symbol)
@@ -4212,10 +4258,6 @@ bool Emitter::declared_variable(const SemanticNode &n)
             return false;
         if (!inlined.empty())
             return refuse("a static in an always_inline function");
-        /* (its data may name a label, which only the C body defines) */
-        if (r.label_addresses)
-            return refuse("a static in a function that takes a label's "
-                          "address");
         return true;
     }
     if (a.variable_length_array(x.type)) {
@@ -4638,8 +4680,6 @@ bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
     }
     /* [basic.stc.thread]: the wrapper runs the initialization, which may
        throw */
-    if (function_try)
-        return refuse("a function-try-block");
     Signature wrapper;
     wrapper.result(Scalar::Ptr);
     Label pad;
@@ -6553,6 +6593,36 @@ bool Emitter::exit_cleanup(size_t i)
 
 bool Emitter::unwind_pad(Label &pad)
 {
+    /* the innermost try block this point is in (a return's cleanups of
+       what was made before a try are outside it) */
+    for (size_t i = tries.size(); i-- > 0;) {
+        const TryScope &t = tries[i];
+        if (cleanups.size() < t.mark)
+            continue;
+        if (!t.catches_all || constructed_members || allocations ||
+            has_epilogue || partial)
+            return false;
+        for (const Inlined &x : inlined)
+            if (record(a.entity_table[x.function].type).non_throwing)
+                return false;
+        /* (a try between this one and the call has other pads) */
+        if (i + 1 != tries.size())
+            return false;
+        uint32_t personality = 0;
+        if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
+                          &terminate_symbol, &end_catch_symbol,
+                          &rethrow_symbol))
+            return false;
+        b->personality(personality);
+        Pad made = {.label = b->label(),
+                    .first = static_cast<uint32_t>(pad_cleanups.size()),
+                    .count = static_cast<uint32_t>(cleanups.size()) - t.mark};
+        for (size_t j = t.mark; j < cleanups.size(); j++)
+            pad_cleanups.append(cleanups[j]);
+        try_pads.append(made);
+        pad = made.label;
+        return true;
+    }
     bool cannot_throw = record(a.entity_table[r.function].type).non_throwing;
     if (!cannot_throw) {
         /* [except.terminate] the exception may not leave an inlined
@@ -6571,7 +6641,7 @@ bool Emitter::unwind_pad(Label &pad)
     }
     uint32_t personality = 0;
     if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
-                      &terminate_symbol))
+                      &terminate_symbol, &end_catch_symbol, &rethrow_symbol))
         return false;
     b->personality(personality);
     if (cannot_throw) {
@@ -6607,29 +6677,102 @@ bool Emitter::unwind_pad(Label &pad)
     return true;
 }
 
+bool Emitter::run_pad_cleanups(const Pad &p)
+{
+    for (uint32_t i = p.count; i-- > 0;) {
+        const Cleanup c = pad_cleanups[p.first + i];
+        if (c.stack)
+            continue;
+        /* [except.throw]/7: a second exception on the way ends the
+           program */
+        if (may_throw(c)) {
+            if (!terminate_pad.id)
+                terminate_pad = b->label();
+            cleanup_pad = terminate_pad;
+            cleanup_pad_set = true;
+        }
+        bool ok = run(c);
+        cleanup_pad_set = false;
+        if (!ok)
+            return false;
+    }
+    return true;
+}
+
+void Emitter::begin_try(const SemanticNode &handlers)
+{
+    CheckedSpan<const uint32_t> items = a.semantics.items(handlers.first);
+    tries.append(
+        {.mark = static_cast<uint32_t>(cleanups.size()),
+         .first_pad = static_cast<uint32_t>(try_pads.size()),
+         .catches_all = handlers.count == 1 &&
+                        node(items[0]).computation == QualifiedType()});
+}
+
+bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
+{
+    TryScope t = tries.back();
+    tries.resize(tries.size() - 1);
+    /* nothing may throw into the handlers: they have no code */
+    if (try_pads.size() == t.first_pad)
+        return true;
+    Label handler = b->label(), done = b->label();
+    if (!b->is_terminated())
+        b->branch(done);
+    Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    for (size_t i = t.first_pad; i < try_pads.size(); i++) {
+        const Pad p = try_pads[i];
+        Value exception = b->landing_pad(p.label, true);
+        if (!run_pad_cleanups(p))
+            return false;
+        b->store(held, exception);
+        b->branch(handler);
+    }
+    try_pads.resize(t.first_pad);
+    /* what the try made is destroyed by now (a constructor's members,
+       whose cleanups are still listed) */
+    cleanups.resize(t.mark);
+    b->place(handler);
+    Value exception = b->load(held);
+    Signature one;
+    one.parameter(Scalar::Ptr);
+    b->call(b->symbol_address(begin_catch_symbol), one, &exception, 1,
+            Scalar::Ptr, false);
+    /* __cxa_end_catch when the handler is left, by any way (it ignores the
+       argument a cleanup function is given) */
+    auto mark = static_cast<uint32_t>(cleanups.size());
+    cleanups.append({.object = b->integer(vir::Type::Ptr, 0),
+                     .destructor = {},
+                     .function = end_catch_symbol});
+    if (!statement(node(a.semantics.items(handlers.first)[0]).c))
+        return false;
+    if (rethrown && !b->is_terminated()) {
+        Label pad;
+        if (!rethrow_symbol || !unwind_pad(pad))
+            return refuse("a handler that rethrows");
+        Signature none;
+        b->unwind_to(pad);
+        b->call(b->symbol_address(rethrow_symbol), none, nullptr, 0,
+                Scalar::Ptr, false);
+        b->unwind_to({});
+        b->trap();
+    }
+    if (!leave(mark, true))
+        return false;
+    if (!b->is_terminated())
+        b->branch(done);
+    b->place(done);
+    return true;
+}
+
 bool Emitter::emit_pads()
 {
     for (const Pad &p : pads) {
         Value exception = b->landing_pad(p.label, false);
         /* (a named return object is destroyed here alone, so a destructor
            that may throw is first refused here) */
-        for (uint32_t i = p.count; i-- > 0;) {
-            const Cleanup c = pad_cleanups[p.first + i];
-            if (c.stack)
-                continue;
-            /* [except.throw]/7: a second exception on the way ends the
-               program */
-            if (may_throw(c)) {
-                if (!terminate_pad.id)
-                    terminate_pad = b->label();
-                cleanup_pad = terminate_pad;
-                cleanup_pad_set = true;
-            }
-            bool ok = run(c);
-            cleanup_pad_set = false;
-            if (!ok)
-                return false;
-        }
+        if (!run_pad_cleanups(p))
+            return false;
         b->resume(exception);
     }
     if (!terminate_pad.id)
@@ -6753,11 +6896,9 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     if (tail) {
         /* the frame is gone when the callee runs: nothing may be left to
            destroy, here or in a pad */
-        if (!cleanups.empty() || has_epilogue)
+        if (!cleanups.empty() || has_epilogue || !tries.empty())
             return refused("a musttail return with objects to destroy");
         b->musttail_next();
-    } else if (function_try && !non_throwing) {
-        return refused("a function-try-block");
     } else if (cleanup_pad_set) {
         pad = cleanup_pad;
         cleanup_pad_set = false;
@@ -7189,6 +7330,15 @@ Value Emitter::value(uint32_t index)
         if (!made.reference)
             return constant(s, made.number);
         return b->symbol_address(made.reference);
+    }
+    case SemanticNode::Kind::LabelAddress: {
+        uint32_t reference =
+            r.label_reference(r.context, static_cast<uint32_t>(n.value));
+        if (!reference) {
+            refuse("a label address without a label");
+            return {};
+        }
+        return b->symbol_address(reference);
     }
     case SemanticNode::Kind::Allocated:
         if (!allocated)

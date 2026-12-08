@@ -14,7 +14,6 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         cc::ast_builder_symbol_target(c, s, features, strlen(features));
     }
     labels.clear();
-    label_address_taken = false;
     label_paths.clear();
     label_paths_made = false;
     function_root = body.a;
@@ -256,7 +255,8 @@ uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
 }
 
 bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
-                                  uint32_t *begin_catch, uint32_t *terminate)
+                                  uint32_t *begin_catch, uint32_t *terminate,
+                                  uint32_t *end_catch, uint32_t *rethrow)
 {
     auto *l = static_cast<CLowering *>(self);
     const cc::Options *o = cc::ast_builder_options(l->c);
@@ -266,7 +266,19 @@ bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
     cc::ast_builder_exceptions_ready(l->c, true);
     cc::ast_builder_exception_symbols(l->c, personality, begin_catch,
                                       terminate);
+    *end_catch = cc::ast_builder_end_catch_function(l->c);
+    /* (declared by the C lowering of a body that rethrows, 0 else) */
+    *rethrow = l->cxa_rethrow;
     return true;
+}
+
+uint32_t CLowering::direct_label_reference(void *self, uint32_t identifier)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (const LabelRecord &x : l->labels)
+        if (x.identifier == identifier)
+            return cc::ast_builder_label_reference(l->c, x.label);
+    return 0;
 }
 
 bool CLowering::direct_static_initialized(void *self, uint32_t node)
@@ -664,7 +676,9 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.asm_statement = direct_asm_statement;
     request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
-    request.label_addresses = label_address_taken;
+    request.label_reference = direct_label_reference;
+    ::codegen::gen::NamedBlocks named_blocks;
+    request.named_blocks = &named_blocks;
     request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;
     {
@@ -678,7 +692,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     vir::Function f;
     const char *why = nullptr;
     if (codegen::build_function(request, &f, &why)) {
-        cc::ast_builder_prebuilt_functions(c, target)->add(s, &f);
+        cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
         return true;
     }
     return direct_declined(e, why, at);

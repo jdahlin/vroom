@@ -938,13 +938,21 @@ VPRIV void virbuild_jumpr(CodegenContext *e, int r)
     virbuild_branch_emit(e, V->indirect_dispatch);
 }
 
-VPRIV void virbuild_named(CodegenContext *e, uint32_t ref)
+namespace codegen
 {
-    if (e->walk_state->instance)
-        virbuild_fail(e, VIRBUILD_FAILURE(label_address));
+VPRIV void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block)
+{
     VirbuildContext *V = e->vir_builder;
     VIRBUILD_ARRAY_GROW(V->indirect_targets, V->indirect_count,
                         V->indirect_capacity, 1);
     V->indirect_targets[V->indirect_count].reference = ref;
-    V->indirect_targets[V->indirect_count++].block = V->current_block;
+    V->indirect_targets[V->indirect_count++].block = block;
+}
+} // namespace codegen
+
+VPRIV void virbuild_named(CodegenContext *e, uint32_t ref)
+{
+    if (e->walk_state->instance)
+        virbuild_fail(e, VIRBUILD_FAILURE(label_address));
+    codegen::indirect_target_add(e, ref, e->vir_builder->current_block);
 }

@@ -402,7 +402,6 @@ uint32_t CLowering::expression(uint32_t index)
                                     list, 0, 0, 0, 0);
     }
     case SemanticNode::Kind::LabelAddress:
-        label_address_taken = true;
         return cc::ast_builder_label_address(
             c, label(static_cast<uint32_t>(n.value)));
     case SemanticNode::Kind::VtablePointerStore:
