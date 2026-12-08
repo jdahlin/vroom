@@ -4445,6 +4445,8 @@ SemanticAnalysis::derived_object_place(const ConstantEvaluation &state,
         if (place >= state.objects.size())
             return CONST_UNKNOWN;
         const ConstantEvaluation::Object &whole = state.objects[place];
+        if (whole.unknown_referent && !state.potential)
+            return CONST_NOT_CONSTANT_NOTE(rule_note::cast_dynamic_type);
         if (whole.opaque || whole.heap ||
             whole.value.kind != ConstantValue::Kind::ClassObject ||
             !whole.value.designator)
