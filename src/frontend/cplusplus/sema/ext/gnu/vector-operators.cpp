@@ -33,15 +33,16 @@
 namespace cplusplus
 {
 
-/* the signed integer vector of a comparison: elements of the element's
-   size, as many ([impl.clang]: long for 8 bytes where long is 64 bits) */
+/* the integer vector of a comparison: elements of the element's size, as
+   many ([impl.clang]: plain char for 1 byte, unsigned where the target's
+   char is; long for 8 bytes where long is 64 bits) */
 TypeIndex Types::vector_mask_of(const struct Type &vector, uint64_t element,
                                 bool long_is_64)
 {
     FundamentalType t = FundamentalType::Int;
     switch (element) {
     case 1:
-        t = FundamentalType::SignedChar;
+        t = FundamentalType::Char;
         break;
     case 2:
         t = FundamentalType::ShortInt;

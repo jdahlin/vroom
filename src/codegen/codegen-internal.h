@@ -253,7 +253,10 @@ enum {
     CodegenNodeBuiltinSetjmp = 16,
     /* a function's body: it takes a label's address (&&l), which names one place in the
        function (LLVM inlines no function with a blockaddress) */
-    CodegenNodeLabelAddress = 32
+    CodegenNodeLabelAddress = 32,
+    /* a function's body: it declares a cleanup variable, in a statement or in a statement
+       expression (walk: with -fexceptions it gets an exception table) */
+    CodegenNodeHasCleanup = 64
 }; /* per node: statement contains a label or case */
 
 struct CodegenCallEdge {

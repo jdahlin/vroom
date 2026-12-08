@@ -262,9 +262,8 @@ uint32_t CLowering::abort_guard(uint32_t guard_address,
         uint32_t g = c_local(c, vpp);
         cc::ast_builder_symbol_flags_add(c, g, cc::AstSymbolFlagParameter);
         uint32_t argument = dereference(c_variable(c, g, vpp), vp);
-        uint32_t abort = 0;
-        uint32_t call = runtime_call(abort, "__cxa_guard_abort", void_type, &vp,
-                                     &argument, 1);
+        uint32_t call = runtime_call(guard_abort, "__cxa_guard_abort",
+                                     void_type, &vp, &argument, 1);
         if (!call)
             return 0;
         uint32_t guarded =
@@ -615,9 +614,7 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
             return 0;
         /* (a base with virtual bases is destroyed by its base object
            destructor; a member is a complete object) */
-        uint32_t vtt = 0;
-        if (EntityIndex b = base_subobject_of(x.a))
-            vtt = vtt_argument(b, x.at);
+        uint32_t vtt = subobject_vtt(x.a, x.at);
         if (failure.what)
             return 0;
         uint32_t guard = 0;
@@ -695,9 +692,7 @@ void CLowering::guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out)
         uint32_t lvalue = expression(x.a);
         if (!lvalue)
             return;
-        uint32_t vtt = 0;
-        if (EntityIndex b = base_subobject_of(x.a))
-            vtt = vtt_argument(b, x.at);
+        uint32_t vtt = subobject_vtt(x.a, x.at);
         if (failure.what)
             return;
         if (vtt)
@@ -887,6 +882,7 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
     saved_arguments.clear();
     saved_types.clear();
     saved_addresses.clear();
+    saved_guards.clear();
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function || !n.first ||
         !n.b || !temporaries_in_block ||
         node(n.a).kind != SemanticNode::Kind::Call)
@@ -911,6 +907,7 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
         uint32_t kept = analysis.placement_argument_saved(passed[i]);
         bool address = is_glvalue(node(kept));
         uint32_t v = 0;
+        size_t guarded = handed_guards.size();
         if (address) {
             v = object(kept);
         } else if (passed_indirectly(node(kept).type)) {
@@ -929,6 +926,12 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
         }
         if (!v)
             return false;
+        uint32_t guard = 0;
+        if (handed_guards.size() > guarded) {
+            guard = handed_guards[guarded];
+            handed_guards.resize(guarded);
+        }
+        saved_guards.append(guard);
         cc::AstQualifiedType vt = type_of(v);
         saved_types.append(vt);
         if (address) {
@@ -1088,8 +1091,8 @@ uint32_t CLowering::deallocation_guard(uint32_t deallocation, bool cookie,
     unwind_functions.append(f);
     unwind_with_vtt.append(0);
     unwind_counts.append(0);
-    /* (declared before the full-expression, as a temporary's: a cleanup variable inside a statement
-       expression is no landing pad) */
+    /* (declared before the full-expression, as a temporary's: it covers what follows the
+       statement expression) */
     uint32_t guard = c_local(c, vp);
     cc::ast_builder_symbol_cleanup(c, guard, f);
     temporaries.append(

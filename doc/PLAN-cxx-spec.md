@@ -41,9 +41,9 @@ the old names.
   The code is in `ext/VENDOR/` where it can be (`ext/gnu/line-marker.cpp`,
   `ext/clang/feature-checks.cpp`, ...), the standard's file keeping one
   call; a call site, or extension code that cannot move, has the tag
-  `[ext.VENDOR]` in its comment.  A choice the standard leaves open
+  `[ext.VENDOR]` or `[ext:NAME]` in its comment.  A choice the standard leaves open
   (implementation-defined or undefined behavior) made as clang makes it is
-  no extension: its tag is `[impl.clang]`.  `grep -rn '\[ext\.'` lists the
+  no extension: its tag is `[impl.clang]`.  `grep -rn '\[ext[.:]'` lists the
   extensions in the code, `grep -rn '\[impl\.'` the choices.
 - **No conditional operator.**  `a ? b : c` (and GNU's `a ?: b`) is not
   used in the front end's code: an if/else, a switch, a table or a small

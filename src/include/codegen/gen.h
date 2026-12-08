@@ -101,7 +101,7 @@ struct Place {
     uint32_t align = 1;
     bool is_volatile = false;
     /* a bit-field: width bits from bit shift of the bytes at address,
-       which are unit bytes (1, 2, 4 or 8); width 0: none */
+       which are unit bytes (at most 8); width 0: none */
     uint8_t shift = 0, width = 0, unit = 0;
 };
 
@@ -115,6 +115,8 @@ struct Label {
 struct Field {
     uint64_t offset = 0;
     Scalar scalar = Scalar::I64;
+    /* a whole vector of this many bytes (8 or 16), else 0 */
+    uint8_t vector = 0;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
@@ -131,14 +133,18 @@ struct Passing {
     std::array<uint8_t, 4> offsets = {};
     uint64_t size = 0;
     uint32_t align = 1;
+    /* a result on the x87 stack (SPEC-vir.md 7.6.3) */
+    bool x87 = false;
 };
 
 /* the target's classification of an aggregate of size bytes and alignment
-   align made of fields (sorted by offset, not overlapping), as an argument
+   align made of fields (sorted by offset; a union's overlap, a bit-field is
+   one U8 per byte it occupies, a packed class's may be unaligned), as an
+   argument
    or a result: AAPCS64 (Linux and Apple, B.3-C.16) and the SysV x86-64
    psABI (3.2.3); an empty class (no fields, size up to 1) as clang lowers
-   it; false: one these rules do not cover yet (misaligned or overlapping
-   fields, a vector, x87, Windows) */
+   it; false: one these rules do not cover yet (over-aligned, some vector
+   aggregates, x87, Windows) */
 bool classify(vir::Target target, const Field *fields, uint32_t count,
               uint64_t size, uint32_t align, bool result, Passing &out);
 
@@ -192,6 +198,66 @@ enum class Binary : uint8_t {
     Shr,
 };
 
+/* the run-time helpers (compiler-rt's and libgcc's names) of the types VIR
+   has no operations on (SPEC-vir.md 7.6, and __int128) */
+enum class Runtime : uint8_t {
+    Udivti3,
+    Divti3,
+    Umodti3,
+    Modti3,
+    Floattisf,
+    Floattidf,
+    Floatuntisf,
+    Floatuntidf,
+    Fixsfti,
+    Fixdfti,
+    Fixunssfti,
+    Fixunsdfti,
+    Addtf3,
+    Subtf3,
+    Multf3,
+    Divtf3,
+    Eqtf2,
+    Netf2,
+    Lttf2,
+    Letf2,
+    Gttf2,
+    Getf2,
+    Extenddftf2,
+    Extendsftf2,
+    Trunctfdf2,
+    Trunctfsf2,
+    Floatsitf,
+    Floatditf,
+    Floatunsitf,
+    Floatunditf,
+    Floattitf,
+    Floatuntitf,
+    Fixtfsi,
+    Fixtfdi,
+    Fixunstfsi,
+    Fixunstfdi,
+    Fixtfti,
+    Fixunstfti,
+    Extendxftf2,
+    Trunctfxf2,
+    Truncsfbf2,
+    Truncdfbf2,
+    Truncxfbf2,
+    Trunctfbf2,
+    Extendhfsf2,
+    Truncsfhf2,
+    Truncdfhf2,
+    Truncxfhf2,
+    Trunctfhf2,
+    Floattixf,
+    Floatuntixf,
+    Fixxfti,
+    Fixunsxfti,
+};
+/* h as the reference of a symaddr, which the back end resolves */
+uint32_t runtime_reference(Runtime h);
+
 class FunctionBuilder
 {
   public:
@@ -218,8 +284,29 @@ class FunctionBuilder
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
+    /* bytes (an i64) taken from the stack, 16-byte aligned; given back by a
+       stack_restore to a stack_save from before, or at the return
+       (SPEC-vir.md alloca) */
+    Value stack_allocate(Value bytes);
+    Value stack_save();
+    void stack_restore(Value saved);
+    /* SPEC-vir.md 8.6: the asm statement the back end knows as statement,
+       words its descriptor list (the output count, the input count, the
+       register outputs' descriptors, each input's descriptor and value, the
+       integer and float clobbers); t: void, the one register output's type,
+       or multi, whose results asm_result takes right after */
+    Value inline_assembly(uint32_t statement, const uint32_t *words,
+                          uint32_t count, vir::Type t);
+    Value asm_result(Value statement, vir::Type t, uint32_t k);
+    /* the address of this thread's object of thread-local symbol, by TLS
+       model 0 local-exec, 1 initial-exec or 2 general dynamic */
+    Value thread_address(uint32_t symbol, int model);
 
     Value load(const Place &p);
+    /* a 16-byte vector of type t (SPEC-vir.md 7.5) at an address aligned
+       to at least 8 */
+    Value load_vector(Value address, vir::Type t, uint32_t align);
+    void store_vector(Value address, Value v, uint32_t align);
     void store(const Place &p, Value v);
     /* size bytes (a constant) from src to dst: the same or disjoint */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,
@@ -268,6 +355,13 @@ class FunctionBuilder
     void call(Value callee, Signature &signature, const Value *arguments,
               uint32_t count, const Passing *result, Value *results);
 
+    /* the next call is a `call musttail` (SPEC-vir.md): the frame's end and
+       a jump to the callee */
+    void musttail_next()
+    {
+        musttail = true;
+    }
+
     /* exceptions (SPEC-vir.md 8.8): the personality routine; while an unwind
        label is set every call is an invoke that unwinds to it */
     void personality(uint32_t symbol);
@@ -286,14 +380,30 @@ class FunctionBuilder
     void start_list(Value list);
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
-    Value bits(vir::Op op, Value a);
+    Value bits(vir::Op op, Value a, uint16_t flags = 0);
     /* sequentially consistent atomics on a place of 4 or 8 bytes (aload,
        astore, axchg, axadd: the old value) and the full barrier */
     Value atomic_load(const Place &p);
     void atomic_store(const Place &p, Value v);
     Value atomic_exchange(const Place &p, Value v);
     Value atomic_add(const Place &p, Value v);
+    /* desired stored if the place holds expected (acas); the old value */
+    Value atomic_compare_exchange(const Place &p, Value expected,
+                                  Value desired);
+    /* the high 64 bits of the 128-bit product of two i64 */
+    Value multiply_high(Value a, Value b, bool is_signed);
+    /* the same bits as type to (i32 with f32, i64 with f64) */
+    Value bitcast(Value a, vir::Type to);
     void fence();
+    /* __builtin_frame_address, __builtin_return_address */
+    Value frame_address(uint32_t level);
+    Value return_address(uint32_t level);
+    /* an x87 instruction on the 16-byte objects at a (SPEC-vir.md 7.6.3):
+       its result of type t, or none */
+    Value x87(vir::Type t, Value a, Value b, uint32_t code);
+    /* arm64: a half (an i32's low 16 bits) as an f32 or f64, and back */
+    Value half_extend(Value a, vir::Type to);
+    Value half_round(Value a);
 
     /* aggregates: piece p of parameter group g; the sret pointer
        (SPEC-vir.md 9.3) */
@@ -318,6 +428,7 @@ class FunctionBuilder
                   uint32_t b, uint32_t c);
     void terminate(uint32_t i);
     uint16_t memory_flags(const Place &p) const;
+    Place unit_piece(const Place &p, uint32_t done);
     /* the call or, with an unwind label, invoke of a signature and values;
        leaves the block the result is defined in open */
     uint32_t call_instruction(vir::Type t, Value callee, Signature &signature,
@@ -329,6 +440,8 @@ class FunctionBuilder
     Array<uint32_t> argument_words; /* scratch for call and br extras */
     Label unwind;
     bool terminated = false;
+    bool musttail = false;
+    bool x86_64 = false;
 };
 
 /* the functions a front end built while its analysis was alive, kept until

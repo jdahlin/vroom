@@ -374,7 +374,7 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
     uint32_t symbol = held_value(n.a, t, items);
     if (!symbol)
         return 0;
-    std::array<uint32_t, 2> body;
+    std::array<uint32_t, 3> body;
     uint32_t count = 0;
     uint32_t destroyed = 0, deallocated = 0;
     auto variable = [&] { return c_variable(c, symbol, t); };
@@ -393,18 +393,59 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
         items.append(if_statement(truth(variable()), block(body.data(), 1), 0));
         return statement_expression(void_type, block(items));
     }
+    uint32_t freed = symbol;
+    if (n.value == 2) {
+        /* [abi:vtable-components] ::delete: the most derived object's
+           address, p plus the offset to top two entries before the address
+           point, read before the destructor changes the table pointer */
+        cc::AstQualifiedType offset_type =
+            cc::ast_builder_type_basic(cc::AstTypeLong);
+        cc::AstQualifiedType offsets = pointer_to(offset_type);
+        uint32_t table = dereference(
+            cast(variable(), pointer_to(offsets), cc::AstCastPointerToPointer),
+            offsets);
+        uint32_t top =
+            make(cc::AstNodeIndex, offset_type, table,
+                 to_ptrdiff(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AstTypeInt), -2)),
+                 0, 0, cc::AstNodeFlagLvalue);
+        cc::AstQualifiedType character =
+            cc::ast_builder_type_basic(cc::AstTypeChar);
+        cc::AstQualifiedType bytes = pointer_to(character);
+        uint32_t moved =
+            make(cc::AstNodeAddress, bytes,
+                 make(cc::AstNodeIndex, character,
+                      cast(variable(), bytes, cc::AstCastPointerToPointer),
+                      to_ptrdiff(top), 0, 0, cc::AstNodeFlagLvalue),
+                 0, 0, 0, 0);
+        /* (null: the operand is, and the table is not read) */
+        freed = c_local(c, t);
+        items.append(c_declare(c, freed, variable()));
+        body[count++] =
+            c_statement(c, assign(t, c_variable(c, freed, t),
+                                  cast(moved, t, cc::AstCastPointerToPointer)));
+    }
     /* [expr.delete]/7: freed when the destructor throws too */
     OwnedArray<uint32_t> guarded;
     uint32_t guard = 0;
     if (n.b && destructor_may_throw(record(n.computation).operand) &&
         saved_arguments.empty()) {
-        guard = deallocation_guard(n.c, false, symbol, t, guarded);
+        guard = deallocation_guard(n.c, false, freed, t, guarded);
         if (failure.what)
             return 0;
     }
-    Allocation bound(*this, symbol, t, count_symbol);
-    if (n.b)
+    Allocation bound(*this, freed, t, count_symbol);
+    if (n.value == 2) {
+        uint32_t callee =
+            virtual_function(node(n.b).entity_b(), variable(), n.at);
+        if (!callee)
+            return 0;
+        uint32_t argument = variable();
+        destroyed = make(cc::AstNodeCall, void_type, callee,
+                         cc::ast_builder_list(c, &argument, 1), 1, 0, 0);
+    } else if (n.b) {
         destroyed = expression(n.b);
+    }
     deallocated = expression(n.c);
     if ((n.b && !destroyed) || !deallocated)
         return 0;

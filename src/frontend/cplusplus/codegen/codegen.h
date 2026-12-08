@@ -20,13 +20,38 @@
 namespace cplusplus::codegen
 {
 
+/* [abi:guards] a block-scope static's guard variable and the functions its
+   guarded initialization calls, as the C lowering of the body declared
+   them; abort: 0 without exceptions; atexit and dso_handle: 0 without a
+   destructor */
+struct StaticGuard {
+    uint32_t guard = 0, acquire = 0, release = 0, abort = 0;
+    uint32_t atexit = 0, dso_handle = 0;
+};
+
+/* [basic.stc.thread] how this thread's object of a variable is reached: by
+   a call of its wrapper ([abi:mangling-special] _ZTW), or its symbol with a TLS
+   model (SPEC-vir.md tlsaddr: 0 local-exec, 1 initial-exec, 2 general
+   dynamic) */
+struct ThreadAccess {
+    uint32_t wrapper = 0, symbol = 0;
+    int model = 0;
+};
+
 struct FunctionRequest {
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
     EntityIndex function;
+    /* [abi:mangling-special-ctor-dtor] of a constructor or destructor of a
+       class with virtual bases: 1 the complete object constructor, 2 the
+       base object one or destructor (a VTT parameter after this), 3 the
+       complete object destructor; 0 any other function */
+    int variant = 0;
     /* the symbol the code generator compiles it as */
     uint32_t symbol = 0;
     vir::Target target = vir::Target::A64Linux;
+    /* a population count instruction may be used (x86-64: POPCNT) */
+    bool popcount = true;
     /* main: falling off its end returns 0 ([basic.start.main]/5) */
     bool is_main = false;
     /* the TU has exceptions: a call from a function that cannot throw needs
@@ -41,6 +66,18 @@ struct FunctionRequest {
        offset in it of vtable group group's address point; 0 if none */
     uint32_t (*address_point)(void *context, EntityIndex k, uint32_t group,
                               int64_t *offset) = nullptr;
+    /* ... of its base object variant, which takes a VTT */
+    uint32_t (*base_symbol_of)(void *context, EntityIndex e) = nullptr;
+    /* [abi:vtable-ctor-vtt] the VTT of class k */
+    uint32_t (*vtt_symbol_of)(void *context, EntityIndex k) = nullptr;
+    /* the element of class k's VTT that is the sub-VTT of its base
+       subobject b: UINT32_MAX if b takes none; false: not found */
+    bool (*sub_vtt)(void *context, EntityIndex k, EntityIndex b,
+                    uint32_t *index) = nullptr;
+    /* the element of class k's VTT its vtable group group is stored from,
+       UINT32_MAX if none */
+    uint32_t (*vtt_group)(void *context, EntityIndex k,
+                          uint32_t group) = nullptr;
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
     uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
@@ -51,6 +88,28 @@ struct FunctionRequest {
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;
+    /* the guard of static variable e; false: it has none */
+    bool (*static_guard)(void *context, EntityIndex e,
+                         StaticGuard *out) = nullptr;
+    /* [ext:gnu_asm_statements] the back end's record of the asm statement
+       node n, which the C lowering of the body made; false: none */
+    bool (*asm_statement)(void *context, const SemanticNode &n,
+                          uint32_t *index) = nullptr;
+    /* the characters of an asm's string-literal, 0-terminated; false: more
+       than room */
+    bool (*asm_string)(void *context, TokenIndex at, char *out,
+                       size_t room) = nullptr;
+    /* the C library's memset, 0 if it cannot be declared */
+    uint32_t (*memset_symbol)(void *context) = nullptr;
+    /* false: the variable has no symbol or wrapper */
+    bool (*thread_access)(void *context, EntityIndex e,
+                          ThreadAccess *out) = nullptr;
+    /* [abi:dynamic_cast] the type_info objects of two classes and
+       __dynamic_cast; false: not available */
+    bool (*dynamic_cast_symbols)(void *context, TypeIndex source,
+                                 TypeIndex target, uint32_t *source_info,
+                                 uint32_t *target_info,
+                                 uint32_t *function) = nullptr;
     void *context = nullptr;
 };
 

@@ -1,4 +1,4 @@
-// What the direct builder refuses and the C lowering compiles: an
+// Once refused by the direct builder: an
 // overloaded assignment written as an operator, virtual too, whose right
 // operand is evaluated first ([over.match.oper]/2), and a by-value argument
 // aligned above what a VIR signature records.

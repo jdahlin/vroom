@@ -175,6 +175,16 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 
 ## Left over from closed items
 
+- [ ] **No unwinding for a cleanup variable in a statement expression.**
+  Code generation emits no landing pad for one (C with `-fexceptions` too),
+  so the default C++ lowering leaks the temporaries of a loop's condition or
+  step when an exception passes ([except.ctor]/1).  Validate:
+  `src/test/eh/cxx_vir_cleanups.cpp`'s `loops` without its `eh-vflags`.
+- [ ] **C++: a `trivial_abi` argument is not destroyed if a later argument
+  throws** in the default lowering.  Validate: the same test's `trivial_abi`.
+- [ ] **C++: a scope's destructors run before its `cleanup` functions** in
+  the default lowering; clang interleaves them in reverse declaration order.
+  Validate: a scope with a class object, then a `cleanup` variable.
 - vccd tests: cancel on disconnect, SIGTERM, version mismatch, memory after
   N builds, fd leaks into children (`bench/vccd-test.py`).
 - Code-shape checks (`bench/vcc-opt-rules.py`) were written for the direct
@@ -253,7 +263,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   x86-64 System V save the registers clang does; a call is compiled as any
   other, which a caller may).  `preserve_none` passes arguments in other
   registers: both front ends refuse it and answer `__has_attribute` 0, as for
-  the other two on Windows x64 and WebAssembly.  The attribute is not part of
+  the other two on Windows x64.  The attribute is not part of
   the function type, so a pointer of one convention to a function of the other
   is not diagnosed, and a caller does not keep values in the kept registers.
   *Validate:* `bench/vcc-abi.py preserve` (`preserve_most`, done).
@@ -444,9 +454,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   six x86 formats and five ARM formats; dynamic rounding is not implemented.
   Vector elements wider than 128 bits and switch bounds outside signed
   128-bit representation remain explicitly unsupported.
-  Runtime support on other targets remains incomplete. The dirty-padding
-  compound-assignment regression stays a verified Wasm expected failure;
-  Wasm overflow builtins above 64 bits remain explicitly diagnosed.
+  Runtime support on other targets remains incomplete.
   *Validate:* `bench/vcc-bitint.py`, `vcc-bitint-constants.py`,
   `vcc-bitint-abi.py`, `vcc-bitint-replay.py`, `vcc-bitint-float.py`, existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
@@ -517,10 +525,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `pr39343`, `pointer-counted-by-8`) and permanent regressions cover this scope.
   Still missing: general control-flow/alias provenance, transitive inline
   bindings, `alloc_size` inference, and dynamic side-effecting expressions.
-  Wasm inline argument-bound propagation remains unsupported: the unchanged
-  `object_size_inline` regression gives identical assembly and runtime failure
-  with main `9d022c3` and this milestone on wasm32/64; Clang passes. Its
-  expected-failure marker executes the test and rejects XPASS.
   Do not infer a whole allocation from a known subobject or treat unknown as
   known. Full S4 and non-Linux targets remain separate gates.
   *Validate:* unity and file-by-file builds; own x86/ARM runtime suites;
@@ -906,7 +910,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   (`codegen/musttail.cpp`).  Refused: arguments on the stack (x86-64: more than
   the argument registers, or a vector wider than the ISA's registers), results
   returned in memory, arm64 arguments passed by reference to a copy, Windows
-  x64, WebAssembly, builtins.  Other calls in tail position are sibling calls
+  x64, builtins.  Other calls in tail position are sibling calls
   where the frame's address cannot have got out (doc/OPTIMIZATION.md), never at
   `-O0`.  C++ claims `__has_cpp_attribute(clang::musttail)` on x86-64 Linux
   only: there every stage of Skia's raster pipeline (sse2, ml3, ml4) and of

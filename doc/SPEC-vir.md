@@ -1756,7 +1756,7 @@ now than after more passes rely on it.
 | P2 | The interpreter is the specification and precedes the first pass (R7) | Partly followed: passes existed before it; since 2026-12-07 `vir::run` executes one function (13.10) and checks the UB rules, not provenance (6.5) | Provenance per pointer value, data items, whole units (13.2) |
 | P3 | One alias rule, type tags as a reserved field (R5, O7) | Whether the field is enough once type-based aliasing is wanted | Tags are defined (7.2) and used by `hoist-loop-loads`; the interpreter's check (a store of one tag changing bytes a load of another tag read) is not written |
 | P4 | Atomics are sequentially consistent only (O5) | Weaker orderings are reserved bits with no semantics | Define them when the walker passes an ordering |
-| P5 | Optimizations on VIR itself (14) | The passes are in `src/vir/pass/`; the refinement rules of 10 are not all tested per pass, so the refinement rules of 10 have no pass testing them in isolation | Port one row at a time (`quality/DESIGN-vir-optimizer.md`) |
+| P5 | Optimizations on VIR itself (14) | The passes are in `src/vir/pass/`; the refinement rules of 10 are only partly tested pass by pass | Port one row at a time (`quality/DESIGN-vir-optimizer.md`) |
 
 ## 21. Traceability
 

@@ -1296,4 +1296,10 @@ bool ast_builder_exceptions_enabled(cc::Context *c)
     return c->o->eh != 0;
 }
 
+bool ast_builder_has_popcount(cc::Context *c, uint32_t s)
+{
+    return !PP_IS_X86_64(c->o->target) ||
+           x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_POPCNT);
+}
+
 } // namespace cc

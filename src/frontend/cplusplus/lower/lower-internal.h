@@ -29,6 +29,7 @@
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
+#include "../codegen/codegen.h"
 
 namespace cplusplus::lowering
 {
@@ -208,6 +209,8 @@ class CLowering
     uint32_t tls_init = 0;
     OwnedArray<uint32_t> tls_calls;
     bool needs_thread_wrapper(EntityIndex e) const;
+    bool exports_thread_wrapper(EntityIndex e) const;
+    cc::AstQualifiedType thread_result(EntityIndex e, cc::AstQualifiedType t);
     size_t thread_entry(EntityIndex e, TokenIndex at);
     uint32_t thread_wrapper(EntityIndex e, TokenIndex at);
     uint32_t thread_symbol(EntityIndex e, const char *prefix,
@@ -226,7 +229,7 @@ class CLowering
     OwnedArray<uint32_t> guards;
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
-             guard_release = 0, noop_coro_symbol = 0;
+             guard_abort = 0, guard_release = 0, noop_coro_symbol = 0;
     uint32_t runtime_call(uint32_t &slot, const char *name,
                           cc::AstQualifiedType result,
                           const cc::AstQualifiedType *parameters,
@@ -462,6 +465,7 @@ class CLowering
     /* the VTT argument of a base object constructor or destructor call
        on base subobject b, 0 if its class has no virtual bases */
     uint32_t vtt_argument(EntityIndex b, TokenIndex at);
+    uint32_t subobject_vtt(uint32_t n, TokenIndex at);
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
     cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at);
@@ -469,16 +473,34 @@ class CLowering
     bool definition_body(EntityIndex e, uint32_t s, int variant);
     /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
        false: -fvir-cxx=only and it cannot be */
-    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at);
+    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant);
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     static uint32_t direct_symbol(void *self, EntityIndex e);
     static uint32_t direct_special_symbol(void *self, EntityIndex e);
+    static bool direct_dynamic_cast(void *self, TypeIndex source,
+                                    TypeIndex target, uint32_t *source_info,
+                                    uint32_t *target_info, uint32_t *function);
     static uint32_t direct_string(void *self, uint32_t node);
     static bool direct_static_initialized(void *self, uint32_t node);
+    static uint32_t direct_memset(void *self);
+    static bool direct_thread_access(void *self, EntityIndex e,
+                                     codegen::ThreadAccess *out);
+    static bool direct_static_guard(void *self, EntityIndex e,
+                                    codegen::StaticGuard *out);
     static bool direct_eh_symbols(void *self, uint32_t *personality,
                                   uint32_t *begin_catch, uint32_t *terminate);
+    static uint32_t direct_base_symbol(void *self, EntityIndex e);
+    static uint32_t direct_vtt_symbol(void *self, EntityIndex k);
+    static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
+                               uint32_t *index);
+    static uint32_t direct_vtt_group(void *self, EntityIndex k, uint32_t group);
+    /* the element of class k's VTT that is the sub-VTT of its base
+       subobject b, UINT32_MAX if b takes none; false: not found */
+    bool base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const;
+    /* the element of class k's VTT vtable group group is stored from */
+    uint32_t vtt_group_index(EntityIndex k, uint32_t group) const;
     static uint32_t direct_address_point(void *self, EntityIndex k,
                                          uint32_t group, int64_t *offset);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
@@ -667,6 +689,13 @@ class CLowering
     OwnedArray<uint32_t> saved_arguments;
     OwnedArray<cc::AstQualifiedType> saved_types;
     OwnedArray<uint8_t> saved_addresses;
+    /* per saved argument: its guard in handed_guards' sense, or 0 */
+    OwnedArray<uint32_t> saved_guards;
+    /* [except.ctor]/1, [impl.clang] trivial_abi: the guards of the arguments lowered so far that
+       the function called destroys, cleared by hand_over_arguments as it is called */
+    OwnedArray<uint32_t> handed_guards;
+    uint32_t hand_over_arguments(size_t first, OwnedArray<uint32_t> &arguments,
+                                 uint32_t *callee);
     uint32_t saved_frame = 0, saved_frame_pointer = 0;
     cc::AstQualifiedType saved_frame_type = 0;
     bool placement_arguments_save(const SemanticNode &n, cc::AstQualifiedType t,
@@ -1212,6 +1241,16 @@ class CLowering
     /* statements */
     uint32_t statement(uint32_t n);
     uint32_t asm_statement(const SemanticNode &n);
+    /* each asm statement lowered, and the code generator's record of it */
+    struct AsmRecord {
+        const SemanticNode *node = nullptr;
+        uint32_t index = 0;
+    };
+    OwnedArray<AsmRecord> asm_records;
+    static bool direct_asm_statement(void *self, const SemanticNode &n,
+                                     uint32_t *index);
+    static bool direct_asm_string(void *self, TokenIndex at, char *out,
+                                  size_t room);
     bool labels_declaration(uint32_t item) const;
     uint32_t empty_label(uint32_t item);
     void block_items(uint32_t first, uint32_t count, OwnedArray<uint32_t> &out);

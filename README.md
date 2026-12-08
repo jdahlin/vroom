@@ -1,6 +1,6 @@
 <h1 align="center"><a href="doc/logos/hairpin-cartoon.png"><img src="doc/logos/hairpin-cartoon.png" alt="vroom" width="420"></a></h1>
 
-vroom is a fast C and C++ toolchain: compiler, assembler and linker. Its compiler, `vcc`, can run one compile job on its own or share parsed headers across a parallel build through `vccd`. GNU make drives make-based builds; `vbuild` replaces ninja for Ninja-generated ones.
+vroom is a fast C and C++ toolchain: compiler, assembler and linker. Its compiler, `vcc`, can run one compile job on its own or share parsed headers across a parallel build through `vccd`. GNU make drives make-based builds; `vbuild` is meant to replace ninja for Ninja-generated ones and does not support `dyndep` yet.
 
 ## ⏱️ Compile times
 

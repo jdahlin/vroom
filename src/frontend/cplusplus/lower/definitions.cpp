@@ -1,6 +1,5 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
 #include "lower-internal.h"
-#include "../codegen/codegen.h"
 
 namespace cplusplus::lowering
 {
@@ -219,10 +218,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     cc::ast_builder_symbol_body(c, s, block_node);
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     psabi_definition(e, s, body, parameters);
-    if (!variant)
-        return direct_function(e, s, body.at);
-    /* (another variant of a constructor or destructor: not built yet) */
-    return direct_declined(e, "a constructor or destructor variant", body.at);
+    return direct_function(e, s, body.at, variant);
 }
 
 bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
@@ -278,6 +274,131 @@ bool CLowering::direct_static_initialized(void *self, uint32_t node)
     return !node || l->constant_initializer(node);
 }
 
+bool CLowering::direct_asm_statement(void *self, const SemanticNode &n,
+                                     uint32_t *index)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (size_t i = l->asm_records.size(); i-- > 0;)
+        if (l->asm_records[i].node == &n) {
+            *index = l->asm_records[i].index;
+            return true;
+        }
+    return false;
+}
+
+bool CLowering::direct_asm_string(void *self, TokenIndex at, char *out,
+                                  size_t room)
+{
+    auto *l = static_cast<CLowering *>(self);
+    OwnedBuffer text;
+    gnu_asm_string_value(l->tokens, at, text);
+    if (text.size() >= room)
+        return false;
+    memcpy(out, text.data(), text.size());
+    out[text.size()] = 0;
+    return true;
+}
+
+uint32_t CLowering::direct_memset(void *self)
+{
+    auto *l = static_cast<CLowering *>(self);
+    cc::AstQualifiedType v = l->pointer_to(l->void_type);
+    cc::AstQualifiedType size =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
+    std::array<cc::AstQualifiedType, 3> parameters = {
+        v, cc::ast_builder_type_basic(cc::AstTypeInt), size};
+    std::array<uint32_t, 3> arguments = {
+        l->cast(cc::ast_builder_integer(l->c, size, 0), v,
+                cc::AstCastIntegerToPointer),
+        cc::ast_builder_integer(l->c, parameters[1], 0),
+        cc::ast_builder_integer(l->c, size, 0)};
+    /* (made for its declaration of the symbol; the node is not used) */
+    l->runtime_call(l->memset_function, "memset", v, parameters.data(),
+                    arguments.data(), 3);
+    return l->memset_function;
+}
+
+bool CLowering::direct_thread_access(void *self, EntityIndex e,
+                                     codegen::ThreadAccess *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    if (l->needs_thread_wrapper(e)) {
+        size_t i = l->thread_entry(e, TokenIndex());
+        if (i == SIZE_MAX)
+            return false;
+        out->wrapper = l->thread_variables[i].wrapper;
+        cc::ast_builder_symbol_flags_add(l->c, out->wrapper,
+                                         cc::AstSymbolFlagUsed);
+        return true;
+    }
+    out->symbol = l->symbol(e, TokenIndex());
+    if (!out->symbol)
+        return false;
+    /* as the walker (codegen/walk/expression.cpp): the default for the
+       output, or -ftls-model= if stronger */
+    const cc::Options *o = cc::ast_builder_options(l->c);
+    const Entity &x = l->analysis.entity_table[e];
+    int model = cc::CcTlsInitialExec;
+    if (x.defined || x.linkage_of_name == Entity::Linkage::Internal)
+        model = cc::CcTlsLocalExec;
+    if (o->pic == 2)
+        model = cc::CcTlsGlobalDynamic;
+    if (o->tlsmodel > model)
+        model = o->tlsmodel;
+    out->model = 2;
+    if (model == cc::CcTlsLocalExec)
+        out->model = 0;
+    else if (model == cc::CcTlsInitialExec)
+        out->model = 1;
+    return true;
+}
+
+bool CLowering::direct_static_guard(void *self, EntityIndex e,
+                                    codegen::StaticGuard *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (size_t i = 0; i < l->guarded_entities.size(); i++)
+        if (l->guarded_entities[i] == e) {
+            uint32_t registered = l->cxa_atexit;
+            if (l->analysis.entity_table[e].c11_thread_local)
+                registered = l->cxa_thread_atexit;
+            *out = {.guard = l->guards[i],
+                    .acquire = l->guard_acquire,
+                    .release = l->guard_release,
+                    .abort = l->guard_abort,
+                    .atexit = registered,
+                    .dso_handle = l->dso_handle};
+            return true;
+        }
+    return false;
+}
+
+bool CLowering::direct_dynamic_cast(void *self, TypeIndex source,
+                                    TypeIndex target, uint32_t *source_info,
+                                    uint32_t *target_info, uint32_t *function)
+{
+    auto *l = static_cast<CLowering *>(self);
+    *source_info = l->typeinfo(source, TokenIndex());
+    *target_info = l->typeinfo(target, TokenIndex());
+    if (!*source_info || !*target_info)
+        return false;
+    cc::ast_builder_symbol_flags_add(l->c, *source_info, cc::AstSymbolFlagUsed);
+    cc::ast_builder_symbol_flags_add(l->c, *target_info, cc::AstSymbolFlagUsed);
+    cc::AstQualifiedType vp = l->pointer_to(l->void_type);
+    cc::AstQualifiedType ptrdiff = cc::ast_builder_type_basic(cc::AstTypeLong);
+    std::array<cc::AstQualifiedType, 4> parameters = {vp, vp, vp, ptrdiff};
+    std::array<uint32_t, 4> arguments = {};
+    for (uint32_t i = 0; i < 3; i++)
+        arguments[i] = l->cast(cc::ast_builder_integer(l->c, ptrdiff, 0), vp,
+                               cc::AstCastIntegerToPointer);
+    arguments[3] = cc::ast_builder_integer(l->c, ptrdiff, 0);
+    /* (made for its declaration of the symbol; the node is not used) */
+    l->runtime_call(l->cxa_dynamic_cast, "__dynamic_cast", vp,
+                    parameters.data(), arguments.data(), 4);
+    *function = l->cxa_dynamic_cast;
+    return *function != 0;
+}
+
 uint32_t CLowering::direct_string(void *self, uint32_t node)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -285,6 +406,31 @@ uint32_t CLowering::direct_string(void *self, uint32_t node)
        (CodegenReferenceString, codegen-internal.h) */
     uint32_t made = l->expression(node);
     return (1U << 28) | cc::ast_builder_string_index(l->c, made);
+}
+
+uint32_t CLowering::direct_base_symbol(void *self, EntityIndex e)
+{
+    auto *l = static_cast<CLowering *>(self);
+    uint32_t s = l->symbol(e, TokenIndex(), 2);
+    if (s)
+        cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
+    return s;
+}
+
+uint32_t CLowering::direct_vtt_symbol(void *self, EntityIndex k)
+{
+    return static_cast<CLowering *>(self)->vtt(k, TokenIndex());
+}
+
+bool CLowering::direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
+                               uint32_t *index)
+{
+    return static_cast<CLowering *>(self)->base_sub_vtt(k, b, *index);
+}
+
+uint32_t CLowering::direct_vtt_group(void *self, EntityIndex k, uint32_t group)
+{
+    return static_cast<CLowering *>(self)->vtt_group_index(k, group);
 }
 
 uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
@@ -304,7 +450,8 @@ uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
     return s;
 }
 
-bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
+bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
+                                int variant)
 {
     const cc::Options *o = cc::ast_builder_options(c);
     uint8_t mode = o->vir_aid.cxx_vir;
@@ -338,14 +485,26 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
     request.behavior = &tokens.files.behavior;
     request.function = e;
     request.symbol = s;
+    request.variant = variant;
     request.target = target;
+    request.popcount = cc::ast_builder_has_popcount(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.symbol_of = direct_symbol;
     request.special_symbol_of = direct_special_symbol;
     request.address_point = direct_address_point;
+    request.base_symbol_of = direct_base_symbol;
+    request.vtt_symbol_of = direct_vtt_symbol;
+    request.sub_vtt = direct_sub_vtt;
+    request.vtt_group = direct_vtt_group;
     request.string_of = direct_string;
     request.static_initialized = direct_static_initialized;
+    request.static_guard = direct_static_guard;
+    request.thread_access = direct_thread_access;
+    request.memset_symbol = direct_memset;
+    request.asm_statement = direct_asm_statement;
+    request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
+    request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;
     {
         /* [basic.start.main]/1: main in the global namespace */
@@ -658,6 +817,8 @@ bool CLowering::variable_definition(EntityIndex e)
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     if (needs_thread_wrapper(e))
         return thread_initializer(e);
+    if (exports_thread_wrapper(e))
+        return thread_entry(e, TokenIndex()) != SIZE_MAX;
     return true;
 }
 

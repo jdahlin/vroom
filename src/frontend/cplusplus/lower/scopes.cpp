@@ -248,9 +248,7 @@ uint32_t CLowering::construct(const SemanticNode &n)
         uint32_t object = expression(n.a);
         if (!object)
             return 0;
-        uint32_t vtt = 0;
-        if (EntityIndex b = base_subobject_of(n.a))
-            vtt = vtt_argument(b, n.at);
+        uint32_t vtt = subobject_vtt(n.a, n.at);
         if (failure.what)
             return 0;
         return construct_at(n, object, vtt, n.at);

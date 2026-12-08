@@ -81,6 +81,7 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
     const struct Type &ft = record(function_type);
     CheckedSpan<const QualifiedType> parameters =
         analysis.type_table.parameters(function_type.unqualified());
+    size_t guarded = handed_guards.size();
     for (uint32_t i = 0; i < n.count; i++) {
         uint32_t a = 0;
         const SemanticNode &item = node(items[i]);
@@ -123,9 +124,12 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
             return assign(t, object, dereference(arguments[0], t));
         }
     }
+    uint32_t before = hand_over_arguments(guarded, arguments, nullptr);
     uint32_t call = special_call(
         n.entity_b(), address_of(object, pointer_to(type_of(object))),
         {arguments.data(), n.count}, at, vtt);
+    if (call && before)
+        call = comma(type_of(call), before, call);
     if (!call || !n.op)
         return call;
     /* [intro.object]/8: an empty class subobject may share its address
@@ -254,8 +258,8 @@ uint32_t CLowering::zero_in_place(const SemanticNode &x,
 
 /* [dcl.init.aggr]/9, [except.ctor]/3: "If the initialization of an element ... exits via an exception,
    the elements already initialized are destroyed": the guard of the element the glvalue names, a class
-   object with a destructor, declared before the full-expression (a cleanup variable inside the
-   expression's statements is not in the walker's scopes) and set in stmts after the element's
+   object with a destructor, declared before the full-expression (one inside the expression's
+   statements would end with its block) and set in stmts after the element's
    initialization; the caller clears the guards once the whole aggregate is initialized
    ([dcl.init.list]/5 for the array behind an initializer_list) */
 void CLowering::guard_element(uint32_t lvalue, QualifiedType element,
@@ -763,18 +767,67 @@ uint32_t CLowering::class_argument(uint32_t argument, QualifiedType parameter,
 {
     if (passed_indirectly(parameter))
         return indirect_argument(argument, parameter, at);
-    /* a placement argument kept for the deallocation function: its saved bits */
+    /* a placement argument kept for the deallocation function: its saved bits (the allocation
+       function takes them over; the deallocation call is in the guard's function) */
     for (size_t i = 0; i < saved_arguments.size(); i++)
-        if (saved_arguments[i] == argument)
+        if (saved_arguments[i] == argument) {
+            if (saved_guards[i] && !saved_frame_pointer)
+                handed_guards.append(saved_guards[i]);
             return saved_argument(i);
+        }
     const SemanticNode &x = node(argument);
     cc::AstQualifiedType t = type(x.type, at);
     uint32_t held = full_expression_temporary(t);
+    /* [except.ctor]/1: the caller's to destroy until the function is called */
+    uint32_t guard = 0;
+    if (record(x.type).kind == Type::Kind::ClassType) {
+        EntityIndex destructor =
+            analysis.entity_table[record(x.type).entity].details().destructor;
+        if (destructor)
+            guard = guard_temporary(x.type, destructor, at);
+    }
     uint32_t made = initialize_into(held, x.type, t, argument);
     if (!made)
         return 0;
+    if (guard) {
+        made = comma(void_type, made, guard_set(guard, held, t));
+        handed_guards.append(guard);
+    }
     cc::AstQualifiedType value = ast_unqualified_type(t);
     return comma(value, made, c_variable(c, held, t));
+}
+
+/* [expr.call]/7, /8: where an argument from handed_guards[first] on is guarded, the callee and the
+   arguments evaluated in order into locals and the guards cleared: what to evaluate before the
+   call, which then only reads them (0: nothing guarded) */
+uint32_t CLowering::hand_over_arguments(size_t first,
+                                        OwnedArray<uint32_t> &arguments,
+                                        uint32_t *callee)
+{
+    if (handed_guards.size() == first)
+        return 0;
+    uint32_t before = 0;
+    auto then = [&](uint32_t next) {
+        if (before)
+            before = comma(type_of(next), before, next);
+        else
+            before = next;
+    };
+    auto hold = [&](uint32_t &value) {
+        cc::AstQualifiedType t = ast_unqualified_type(type_of(value));
+        uint32_t held = c_local(c, t);
+        temporaries.append(c_declare(c, held));
+        then(assign(t, c_variable(c, held, t), value));
+        value = c_variable(c, held, t);
+    };
+    if (callee && !side_effect_free(*callee))
+        hold(*callee);
+    for (uint32_t &argument : arguments)
+        hold(argument);
+    for (size_t i = first; i < handed_guards.size(); i++)
+        then(guard_clear(handed_guards[i]));
+    handed_guards.resize(first);
+    return before;
 }
 
 /* [expr.call]/7: "When a function is called, each parameter is
@@ -840,11 +893,12 @@ void CLowering::collected(const Collection &k, OwnedArray<uint32_t> &before,
 
 /* [intro.execution]/5: a full-expression where C wants an expression (a
    condition, a for statement's step): ({ temporaries; T r = e;
-   destructions; r; }), a glvalue's address held instead of its value */
+   destructions; r; }), a glvalue's address held instead of its value; the
+   temporaries' unwinding guards in that block ([except.ctor]/1) */
 uint32_t CLowering::full_value(uint32_t e, bool discarded)
 {
     OwnedArray<uint32_t> items, after;
-    uint32_t value = full_expression(e, discarded, items, after);
+    uint32_t value = full_expression(e, discarded, items, after, true);
     if (!value || (items.empty() && after.empty()))
         return value;
     cc::AstQualifiedType t = type_of(value);

@@ -730,7 +730,7 @@ parameters' state re-derived; templates' bodies are analysed for
 
 ### CS11. Record the result.  Status: not started.
 `bench/stockfish/prefix.py` in `AGENTS.md`'s list, the numbers of CS4, CS8 and
-CS10 in this file and in `the first C++ plan`'s 30x table; `ci/premerge.sh` gets
+CS10 in this file; `ci/premerge.sh` gets
 `bench/cxx-prefix.py stop` on `src/test/cxx/run` (needs only the checkout).
 
 Order: CS0, CS1 and CS8 are independent and safe.  CS2, CS3, CS4 are the
