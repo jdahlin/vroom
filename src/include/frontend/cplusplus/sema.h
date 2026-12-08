@@ -5917,6 +5917,9 @@ class SemanticAnalysis
            expression: a null pointer converted to an integer is 0
            (fold_constant) */
         bool folding = false;
+        /* the variables whose initializers a fold is reading: one read
+           again from its own initializer is not folded (a = b, b = a) */
+        OwnedArray<EntityIndex> folding_reads;
         /* [impl.clang] the folding of an enable_if or diagnose_if
            condition: a const variable is read as a constexpr one */
         bool reads_const = false;

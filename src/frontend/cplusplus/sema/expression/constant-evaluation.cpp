@@ -467,6 +467,30 @@ bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
     return true;
 }
 
+/* [impl.clang] a fold's read of a variable's initializer, for as long as
+   it runs; held is false where that variable's initializer is already being
+   read, which clang's fold finds not constant */
+struct FoldingRead {
+    OwnedArray<EntityIndex> &reads;
+    bool held = false;
+    FoldingRead(OwnedArray<EntityIndex> &in_progress, EntityIndex variable)
+        : reads(in_progress)
+    {
+        for (EntityIndex read : reads)
+            if (read == variable)
+                return;
+        reads.append(variable);
+        held = true;
+    }
+    FoldingRead(const FoldingRead &) = delete;
+    FoldingRead &operator=(const FoldingRead &) = delete;
+    ~FoldingRead()
+    {
+        if (held)
+            reads.resize(reads.size() - 1);
+    }
+};
+
 } // namespace
 
 FundamentalType SemanticAnalysis::evaluated_type(QualifiedType t) const
@@ -2664,6 +2688,9 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                    initializer as it is now, though it was not a constant
                    expression where it appeared (recurse2 = recurse1, defined
                    later: "variable length array folded to constant array") */
+                FoldingRead folding_read(state.folding_reads, x.entity_a());
+                if (!folding_read.held)
+                    return CONST_NOT_CONSTANT;
                 object = static_cast<uint32_t>(state.objects.size());
                 append_object(state, o);
                 state.objects[object].read_only = false;
@@ -3858,6 +3885,9 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             !e.gnu_flags.has(GnuFlag::Weak) && !e.automatic && e.definition &&
             e.type.cv().has(cv_const) && !e.type.cv().has(cv_volatile) &&
             is_integral(e.type)) {
+            FoldingRead folding_read(state.folding_reads, x.entity_a());
+            if (!folding_read.held)
+                return CONST_NOT_CONSTANT;
             auto object = static_cast<uint32_t>(state.objects.size());
             ConstantEvaluation::Object o;
             append_object(state, o);
@@ -3878,13 +3908,17 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             if (state.folding && !e.gnu_flags.has(GnuFlag::Weak) &&
                 e.type.cv().has(cv_const) && !e.automatic &&
                 is_floating(e.type) && e.definition) {
+                FoldingRead folding_read(state.folding_reads, x.entity_a());
+                if (!folding_read.held)
+                    return CONST_NOT_CONSTANT;
                 ConstantValue folded;
-                if (evaluate_node(state, e.definition, folded) ==
-                        Constness::Constant &&
-                    is_value(folded)) {
+                Constness read = evaluate_node(state, e.definition, folded);
+                if (read == Constness::Constant && is_value(folded)) {
                     v = folded;
                     return Constness::Constant;
                 }
+                if (read == Constness::NotConstant)
+                    return read;
             }
             Constness refused = unusable_variable_read(e, state.potential);
             if (refused == Constness::NotConstant)
