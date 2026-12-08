@@ -138,11 +138,13 @@ struct Passing {
 };
 
 /* the target's classification of an aggregate of size bytes and alignment
-   align made of fields (sorted by offset, not overlapping), as an argument
+   align made of fields (sorted by offset; a union's overlap, a bit-field is
+   one U8 per byte it occupies, a packed class's may be unaligned), as an
+   argument
    or a result: AAPCS64 (Linux and Apple, B.3-C.16) and the SysV x86-64
    psABI (3.2.3); an empty class (no fields, size up to 1) as clang lowers
-   it; false: one these rules do not cover yet (misaligned or overlapping
-   fields, a vector, x87, Windows) */
+   it; false: one these rules do not cover yet (over-aligned, some vector
+   aggregates, x87, Windows) */
 bool classify(vir::Target target, const Field *fields, uint32_t count,
               uint64_t size, uint32_t align, bool result, Passing &out);
 
@@ -309,6 +311,11 @@ class FunctionBuilder
     /* the same bits as type to (i32 with f32, i64 with f64) */
     Value bitcast(Value a, vir::Type to);
     void fence();
+    /* bytes (an i64) below the stack pointer, freed at the return (alloca),
+       and __builtin_frame_address, __builtin_return_address */
+    Value stack_allocate(Value bytes);
+    Value frame_address(uint32_t level);
+    Value return_address(uint32_t level);
 
     /* aggregates: piece p of parameter group g; the sret pointer
        (SPEC-vir.md 9.3) */

@@ -278,6 +278,24 @@ void FunctionBuilder::fence()
     insn(vir::Op::Afence, vir::Type::Void, 0, 0, 0, 0);
 }
 
+Value FunctionBuilder::stack_allocate(Value bytes)
+{
+    return {insn(vir::Op::Alloca, vir::Type::Ptr, 0, bytes.id, 0, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::frame_address(uint32_t level)
+{
+    return {insn(vir::Op::Frameaddr, vir::Type::Ptr, 0, level, 0, 0),
+            vir::Type::Ptr};
+}
+
+Value FunctionBuilder::return_address(uint32_t level)
+{
+    return {insn(vir::Op::Retaddr, vir::Type::Ptr, 0, level, 0, 0),
+            vir::Type::Ptr};
+}
+
 void FunctionBuilder::open_block()
 {
     vir::block_add(f, 0);
@@ -976,19 +994,27 @@ void FunctionBuilder::call(Value callee, Signature &signature,
 namespace
 {
 /* AAPCS64 B.5: a homogeneous floating-point aggregate of 1 to 4 members of
-   one floating type: its class, else 0 */
+   one floating type: its class, else 0.  The fields are sorted by offset; a
+   union's members repeat offsets */
 uint8_t homogeneous_class(const Field *fields, uint32_t count, uint64_t size)
 {
-    if (!count || count > 4)
+    if (!count)
         return 0;
     Scalar s = fields[0].scalar;
     if (s != Scalar::F32 && s != Scalar::F64)
         return 0;
     uint64_t bytes = scalar_size(s);
-    for (uint32_t i = 0; i < count; i++)
-        if (fields[i].scalar != s || fields[i].offset != i * bytes)
+    uint64_t members = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        if (fields[i].scalar != s || fields[i].offset % bytes)
             return 0;
-    if (size != count * bytes)
+        uint64_t at = fields[i].offset / bytes;
+        if (at > members)
+            return 0;
+        if (at == members)
+            members++;
+    }
+    if (members > 4 || size != members * bytes)
         return 0;
     if (s == Scalar::F32)
         return vir::VirClassF32;
@@ -1052,16 +1078,21 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         return true;
     }
     for (uint32_t i = 0; i < count; i++)
-        if (fields[i].vector)
+        if (fields[i].vector) {
+            /* (a union with a vector member: not yet) */
+            for (uint32_t k = 1; k < count; k++)
+                if (fields[k].offset == fields[k - 1].offset)
+                    return false;
             return classify_vectors(target, fields, count, result, out);
+        }
     if (!count || align > 8)
         return false;
+    bool unaligned = false;
     for (uint32_t i = 0; i < count; i++) {
         uint32_t bytes = scalar_size(fields[i].scalar);
-        if (fields[i].offset % bytes ||
-            (i && fields[i].offset < fields[i - 1].offset +
-                                         scalar_size(fields[i - 1].scalar)) ||
-            fields[i].offset + bytes > size)
+        if (fields[i].offset % bytes)
+            unaligned = true;
+        if (fields[i].offset + bytes > size)
             return false;
     }
     Passing::Kind in_memory = Passing::Kind::Memory;
@@ -1074,9 +1105,9 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         uint8_t h = homogeneous_class(fields, count, size);
         if (h) {
             out.kind = Passing::Kind::Registers;
-            out.pieces = static_cast<uint8_t>(count);
             uint64_t bytes = scalar_size(fields[0].scalar);
-            for (uint32_t i = 0; i < count; i++) {
+            out.pieces = static_cast<uint8_t>(size / bytes);
+            for (uint32_t i = 0; i < out.pieces; i++) {
                 out.classes[i] = h;
                 out.offsets[i] = static_cast<uint8_t>(i * bytes);
             }
@@ -1096,19 +1127,25 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
     }
     if (target != vir::Target::X8664linux)
         return false;
-    /* SysV 3.2.3: over 16 bytes in memory; else each eightbyte INTEGER if a
-       field in it is, else SSE */
-    if (size > 16) {
+    /* SysV 3.2.3: over 16 bytes or with an unaligned field in memory; else
+       each eightbyte INTEGER if a field in it is, else SSE */
+    if (size > 16 || unaligned) {
         out.kind = in_memory;
         return true;
     }
     out.kind = Passing::Kind::Registers;
     out.pieces = static_cast<uint8_t>((size + 7) / 8);
     for (uint32_t i = 0; i < out.pieces; i++) {
-        bool integer = false;
+        bool integer = false, used = false;
         for (uint32_t k = 0; k < count; k++)
-            if (fields[k].offset / 8 == i && !scalar_is_float(fields[k].scalar))
-                integer = true;
+            if (fields[k].offset / 8 == i) {
+                used = true;
+                if (!scalar_is_float(fields[k].scalar))
+                    integer = true;
+            }
+        /* (an eightbyte of padding alone takes no register: not yet) */
+        if (!used)
+            return false;
         out.offsets[i] = static_cast<uint8_t>(i * 8);
         if (integer)
             out.classes[i] = vir::VirClassInt;
