@@ -1277,7 +1277,13 @@ bool Emitter::declaration(const SemanticNode &n)
         return false;
     bool named = named_return && n.entity_a() == named_return;
     QualifiedType returned;
-    if (named && r.exceptions && a.element_destructor(x.type, returned))
+    /* destroyed if an exception leaves, not on return: after the locals
+       built before it, so there must be none */
+    EntityIndex unwound;
+    if (named && r.exceptions)
+        unwound = a.element_destructor(x.type, returned);
+    if (unwound &&
+        (!cleanups.empty() || record(x.type).kind != Type::Kind::ClassType))
         return refuse("a named return object an exception would destroy");
     if (named && result_argument.passing.kind == Passing::Kind::Result) {
         /* (the caller's buffer has the type's alignment alone) */
@@ -1312,6 +1318,8 @@ bool Emitter::declaration(const SemanticNode &n)
                 return refuse("an array with a destructor");
             cleanups.append({.object = at.at, .destructor = d});
         }
+        if (unwound)
+            subobjects.append({.object = at.at, .destructor = unwound});
         return true;
     }
     if (!n.b)
@@ -1740,7 +1748,7 @@ Value Emitter::advance(Value p, QualifiedType t, Value count,
     if (subtract)
         n = b->negate(n);
     if (size != 1)
-        n = b->binary(Binary::Mul, n,
+        n = b->binary(::codegen::gen::Binary::Mul, n,
                       b->integer(vir::Type::I64, static_cast<int64_t>(size)),
                       true, false);
     return b->offset(p, n);
@@ -2356,8 +2364,8 @@ Value Emitter::value(uint32_t index)
         case PreprocessingOpOrPunc::Minus:
             return b->negate(v);
         case PreprocessingOpOrPunc::Tilde:
-            return b->binary(Binary::Xor, v, b->integer(v.type, -1), false,
-                             false);
+            return b->binary(::codegen::gen::Binary::Xor, v,
+                             b->integer(v.type, -1), false, false);
         case PreprocessingOpOrPunc::Exclamation:
             return b->compare(Compare::Eq, v, b->integer(v.type, 0), false);
         default:
@@ -2581,25 +2589,25 @@ Value Emitter::arithmetic(PreprocessingOpOrPunc op, Value x, Value y, Scalar s)
     bool nsw = is_signed;
     switch (op) {
     case PreprocessingOpOrPunc::Plus:
-        return b->binary(Binary::Add, x, y, is_signed, nsw);
+        return b->binary(::codegen::gen::Binary::Add, x, y, is_signed, nsw);
     case PreprocessingOpOrPunc::Minus:
-        return b->binary(Binary::Sub, x, y, is_signed, nsw);
+        return b->binary(::codegen::gen::Binary::Sub, x, y, is_signed, nsw);
     case PreprocessingOpOrPunc::Star:
-        return b->binary(Binary::Mul, x, y, is_signed, nsw);
+        return b->binary(::codegen::gen::Binary::Mul, x, y, is_signed, nsw);
     case PreprocessingOpOrPunc::Slash:
-        return b->binary(Binary::Div, x, y, is_signed, false);
+        return b->binary(::codegen::gen::Binary::Div, x, y, is_signed, false);
     case PreprocessingOpOrPunc::Percent:
-        return b->binary(Binary::Rem, x, y, is_signed, false);
+        return b->binary(::codegen::gen::Binary::Rem, x, y, is_signed, false);
     case PreprocessingOpOrPunc::Ampersand:
-        return b->binary(Binary::And, x, y, is_signed, false);
+        return b->binary(::codegen::gen::Binary::And, x, y, is_signed, false);
     case PreprocessingOpOrPunc::Bar:
-        return b->binary(Binary::Or, x, y, is_signed, false);
+        return b->binary(::codegen::gen::Binary::Or, x, y, is_signed, false);
     case PreprocessingOpOrPunc::Caret:
-        return b->binary(Binary::Xor, x, y, is_signed, false);
+        return b->binary(::codegen::gen::Binary::Xor, x, y, is_signed, false);
     case PreprocessingOpOrPunc::LessLess:
-        return b->binary(Binary::Shl, x, y, is_signed, false);
+        return b->binary(::codegen::gen::Binary::Shl, x, y, is_signed, false);
     case PreprocessingOpOrPunc::GreaterGreater:
-        return b->binary(Binary::Shr, x, y, is_signed, false);
+        return b->binary(::codegen::gen::Binary::Shr, x, y, is_signed, false);
     default:
         return refused("a binary operator");
     }
@@ -2812,6 +2820,50 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name, bool &handled)
         return {};
     if (is("__builtin_assume_aligned") && n.count == 2)
         return value(items[0]);
+    /* [ext:clang_builtin_alignment] the value or pointer moved to a
+       multiple of a power of two */
+    bool up = is("__builtin_align_up");
+    if ((up || is("__builtin_align_down") || is("__builtin_is_aligned")) &&
+        n.count == 2) {
+        Scalar from = Scalar::I64, by = Scalar::I64;
+        if (scalar_of(node(items[0]).type, from) &&
+            scalar_of(node(items[1]).type, by) && from != Scalar::Bool) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            Value boundary = value(items[1]);
+            if (!boundary)
+                return {};
+            Value wide = v;
+            if (from != Scalar::Ptr)
+                wide = b->convert(v, from, Scalar::I64);
+            else
+                wide = b->difference(v, b->integer(vir::Type::Ptr, 0));
+            Value one = b->integer(vir::Type::I64, 1);
+            Value mask = b->binary(::codegen::gen::Binary::Sub,
+                                   b->convert(boundary, by, Scalar::I64), one,
+                                   false, false);
+            Value low = b->binary(::codegen::gen::Binary::And, wide, mask,
+                                  false, false);
+            if (is("__builtin_is_aligned"))
+                return b->compare(Compare::Eq, low,
+                                  b->integer(vir::Type::I64, 0), false);
+            /* the distance to move: -low down, -value & mask up */
+            Value zero = b->integer(vir::Type::I64, 0);
+            Value move =
+                b->binary(::codegen::gen::Binary::Sub, zero, low, false, false);
+            if (up)
+                move = b->binary(::codegen::gen::Binary::And,
+                                 b->binary(::codegen::gen::Binary::Sub, zero,
+                                           wide, false, false),
+                                 mask, false, false);
+            if (from == Scalar::Ptr)
+                return b->offset(v, move);
+            return b->convert(b->binary(::codegen::gen::Binary::Add, wide, move,
+                                        false, false),
+                              Scalar::I64, from);
+        }
+    }
     if (is("__builtin_expect") || is("__builtin_launder")) {
         Value v = value(items[0]);
         /* (the expected value is evaluated) */
