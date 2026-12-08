@@ -119,9 +119,13 @@ void Signature::group(Array<uint32_t> &out, Scalar s, uint32_t flags)
 void Signature::group(Array<uint32_t> &out, const Passing &p, bool result)
 {
     switch (p.kind) {
-    case Passing::Kind::Registers:
+    case Passing::Kind::Registers: {
+        uint32_t flags = 0;
+        if (p.x87)
+            flags = vir::GROUP_X87;
         out.push(VIR_GROUP_WORD0(vir::VirGroupReg, p.pieces, p.classes[0],
-                                 p.classes[1], p.classes[2], p.classes[3], 0));
+                                 p.classes[1], p.classes[2], p.classes[3],
+                                 flags));
         /* (no pieces: an empty group, which has no size) */
         if (!p.pieces) {
             out.push(VIR_GROUP_WORD1(0, 0));
@@ -131,6 +135,7 @@ void Signature::group(Array<uint32_t> &out, const Passing &p, bool result)
         out.push(VIR_GROUP_WORD1((p.size + 7) & ~static_cast<uint64_t>(7),
                                  log2_of(p.align)));
         return;
+    }
     case Passing::Kind::Memory:
     case Passing::Kind::Result: {
         uint32_t kind = vir::VirGroupMem;

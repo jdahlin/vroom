@@ -133,6 +133,8 @@ struct Passing {
     std::array<uint8_t, 4> offsets = {};
     uint64_t size = 0;
     uint32_t align = 1;
+    /* a result on the x87 stack (SPEC-vir.md 7.6.3) */
+    bool x87 = false;
 };
 
 /* the target's classification of an aggregate of size bytes and alignment
