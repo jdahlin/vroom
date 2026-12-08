@@ -862,6 +862,30 @@ Status (2026-12-08): the walker's known values removed, the seventh piece.
   (x86-64 `-O0`: the 5 known -O2-only failures), vir-test, vir-shape,
   vir-run-check 0, Stockfish nodes as clang++'s.
 
+Status (2026-12-08): dead stores by bytes, toward arm64's record pass.
+- arm64's record pass (`arch/a64/codegen/opt.cpp`, `slots`) still changed
+  3,103 records at `-O2` on the suites (`record-passes.py`); turned off, 117
+  arm64 `-O2` outputs grow (+722 instructions; `-O1` 257, +3,168).  The
+  first kind it caught: a record argument stored to a slot of which only
+  some bytes are read (gcc-torture 20000419-1: bytes 8..12 of a 12-byte
+  `struct foo` stored, never read).
+- `dead-stores` now works on bytes: per slot the span its loads read (lowest
+  to highest byte), and a store with no byte in it goes.  The span is one
+  interval: a store between two loaded ranges stays
+  (`keep-bytes-between-loads.vir`).
+- Differences (`vcc-same.py` against #1087's head): 361 of 35,550 outputs,
+  none larger.  Instructions in the changed files: arm64 `-O0` 2,938 ->
+  2,806, `-O1` 48,806 -> 48,674, `-O2` 2,958 -> 2,871; x86-64 (no record
+  pass) `-O0` 32,141 -> 30,808, `-O1` 346,594 -> 344,944, `-O2` 44,667 ->
+  43,143.  `slots` then changes 1,806 records at `-O2` (4,500 at `-O1`).
+- Tests: `dead-stores/change-unread-bytes.vir` (fails on #1087); the overlap
+  test mutated off fails it, `keep-bytes-between-loads.vir` and
+  `keep-read-escaped-pinned.vir`.  Suites with `-fvir-verify -fvir-check`
+  on both targets at `-O0` to `-O3`; `--equiv dead-stores` at `-O0` and
+  `-O2` on both: 0 differ; vir-run-check 0; debug-values, debug-info and
+  vcc-dwarf as before (the `-O0` stores that go are of bytes nothing reads).
+- Compile time (`vir-passes.py -n 200`): `dead-stores` 73 M -> 81 M.
+
 ### P6 Loops: `unroll`, `vectorize`, `carry-placement`
 
 Need the loop forest on VIR (`src/vir/loops.cpp` exists).  `vectorize` is
