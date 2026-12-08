@@ -5986,6 +5986,9 @@ class SemanticAnalysis
             /* ... a member of such an object, designated only (its
                address is a constant, [expr.const]/13): no value */
             bool static_part = false;
+            /* an inactive union member (or subobject thereof), designated
+               without reading or writing ([expr.const]/5.9) */
+            bool inactive_union = false;
             /* a temporary a reference binding materialized
                ([class.temporary]/2), of const-qualified type or not; the
                latter, extended by a variable and read from another

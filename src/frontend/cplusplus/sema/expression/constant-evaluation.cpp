@@ -3190,6 +3190,34 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 return CONST_UNKNOWN_HELD(entity_table[w.entity]);
             return CONST_UNKNOWN;
         }
+        if (!(whole & element_place) && whole < state.objects.size() &&
+            state.objects[whole].inactive_union) {
+            if (state.reading)
+                return CONST_NOT_CONSTANT_NOTE(
+                    rule_note::read_inactive_union_member);
+            if (!state.writing) {
+                for (size_t i = 0; i < state.objects.size(); i++)
+                    if (state.objects[i].inactive_union &&
+                        state.objects[i].part_of == whole &&
+                        state.objects[i].part_key == x.entity_b()) {
+                        object = static_cast<uint32_t>(i);
+                        return Constness::Constant;
+                    }
+                ConstantEvaluation::Object p;
+                p.inactive_union = true;
+                p.part_of = whole;
+                p.part_key = x.entity_b();
+                p.frame = state.objects[whole].frame;
+                p.read_only = state.objects[whole].read_only;
+                object = static_cast<uint32_t>(state.objects.size());
+                append_object(state, p);
+                if (!p.frame)
+                    state.object_floor =
+                        static_cast<uint32_t>(state.objects.size());
+                return Constness::Constant;
+            }
+            return CONST_UNKNOWN;
+        }
         ConstantValue o = place_value(state, whole);
         if (o.kind == ConstantValue::Kind::UnionObject) {
             /* [class.union]/2: only the active member holds a value; an
@@ -3209,7 +3237,42 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                         object = element_place | o.first;
                         return Constness::Constant;
                     }
-                    return CONST_UNKNOWN;
+                    /* [expr.const]/5.9: designating an inactive union member
+                       (e.g. &u.b) is allowed; reading or constructing a
+                       subobject of it is not */
+                    for (size_t i = 0; i < state.objects.size(); i++)
+                        if (state.objects[i].inactive_union &&
+                            state.objects[i].part_of == whole &&
+                            state.objects[i].part_key == x.entity_b()) {
+                            object = static_cast<uint32_t>(i);
+                            return Constness::Constant;
+                        }
+                    ConstantEvaluation::Object p;
+                    p.inactive_union = true;
+                    p.part_of = whole;
+                    p.part_key = x.entity_b();
+                    if (!(whole & element_place) &&
+                        whole < state.objects.size()) {
+                        p.frame = state.objects[whole].frame;
+                        p.read_only = state.objects[whole].read_only;
+                    } else {
+                        p.frame = state.frame;
+                    }
+                    if (!p.frame) {
+                        ExpressionMeaning address;
+                        address.type = QualifiedType::make(
+                            type_table.pointer_to(x.type), cv_none);
+                        address.category = ValueCategory::Prvalue;
+                        address.evaluation = Constness::Unknown;
+                        p.tree = expression_node(SemanticNode::Kind::Address,
+                                                 address, x.at, node);
+                    }
+                    object = static_cast<uint32_t>(state.objects.size());
+                    append_object(state, p);
+                    if (!p.frame)
+                        state.object_floor =
+                            static_cast<uint32_t>(state.objects.size());
+                    return Constness::Constant;
                 }
                 place_value(state, whole).member = x.entity_b();
                 state.elements[o.first] = ConstantValue();
@@ -4803,6 +4866,51 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
         if (!state.potential && p.stamp)
             return CONST_NOT_CONSTANT_RULE;
         return CONST_UNKNOWN;
+    } else if (state.objects[index].inactive_union) {
+        /* [class.union]/2: if the union member has since become active,
+           resolve the chain to its live subobject place */
+        uint32_t chain[16];
+        uint32_t depth = 0;
+        uint32_t cur = index;
+        while (!(cur & element_place) && cur < state.objects.size() &&
+               state.objects[cur].inactive_union && depth < 16) {
+            chain[depth++] = cur;
+            cur = state.objects[cur].part_of;
+        }
+        if (depth > 0 &&
+            place_value(state, cur).kind == ConstantValue::Kind::UnionObject &&
+            place_value(state, cur).member ==
+                state.objects[chain[depth - 1]].part_key) {
+            uint32_t live = element_place | place_value(state, cur).first;
+            bool ok = true;
+            for (uint32_t i = depth - 1; i-- > 0;) {
+                const ConstantValue &cv = place_value(state, live);
+                if (cv.kind != ConstantValue::Kind::ClassObject) {
+                    ok = false;
+                    break;
+                }
+                const Entity &k = entity_table[cv.designator];
+                EntityIndex m = state.objects[chain[i]].part_key;
+                uint32_t found = ~0u;
+                for (uint32_t j = 0; j < k.member_count; j++)
+                    if (class_members[k.first_member + j] == m) {
+                        found = j;
+                        break;
+                    }
+                if (found == ~0u) {
+                    ok = false;
+                    break;
+                }
+                live = element_place | (cv.first + found);
+            }
+            if (ok) {
+                place = live;
+                return Constness::Constant;
+            }
+        }
+        if (state.reading && !state.potential)
+            return CONST_NOT_CONSTANT_NOTE(
+                rule_note::read_inactive_union_member);
     }
     place = index;
     return Constness::Constant;
@@ -8579,7 +8687,11 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
         if (has_root &&
             (state.objects[root].freed || state.objects[root].outside ||
              state.objects[root].mutable_temporary ||
-             state.objects[root].const_temporary))
+             state.objects[root].const_temporary ||
+             (state.objects[root].inactive_union &&
+              !(state.objects[root].part_of & element_place) &&
+              state.objects[root].part_of < state.objects.size() &&
+              state.objects[state.objects[root].part_of].inactive_union)))
             return CONST_NOT_CONSTANT_RULE;
     }
     /* the object's type: the pointer's before its conversions to void *
@@ -9698,7 +9810,8 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
     /* [ext:clang_source_location] __builtin_source_location()'s object
        is of static storage duration */
     if (state.objects[place].SourceLocation ||
-        (state.objects[place].extended_static && state.objects[place].tree))
+        (state.objects[place].extended_static && state.objects[place].tree) ||
+        (state.objects[place].inactive_union && state.objects[place].tree))
         return Constness::Constant;
     if (!state.objects[place].entity && !state.objects[place].literal &&
         !state.objects[place].heap && !state.objects[place].opaque) {
@@ -9844,7 +9957,7 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         /* a designated member of a static object: the tree of its address
            when it is a pointer of the type asked for, or converted to
            cv void* ([conv.ptr]/2) */
-        if (o.static_part && o.tree) {
+        if ((o.static_part || o.inactive_union) && o.tree) {
             if (semantics[o.tree].type.unqualified() == t.unqualified())
                 return o.tree;
             /* [conv.qual]: the same pointee type, more cv-qualified (the
@@ -9953,7 +10066,7 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         QualifiedType array_type;
         if (o.frame)
             return 0;
-        if (o.static_part && o.tree) {
+        if ((o.static_part || o.inactive_union) && o.tree) {
             const struct Type &held =
                 type_table[semantics[o.tree].type.unqualified()];
             if (held.kind != Type::Kind::Pointer)
