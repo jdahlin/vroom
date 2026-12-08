@@ -397,7 +397,12 @@ try/catch, `noexcept` terminate pads, partial array destruction,
 `new` failure cleanups, guard abort.  `vcc-eh.py --lsda` against
 clang++'s tables per function, with no `pass*` difference allowed for a
 function built directly.  lower/'s EH (the generated cleanup functions,
-`ast_builder_try`) stays as the per-function fallback until CV8 removes it.  Status: not started.
+`ast_builder_try`) stays as the per-function fallback until CV8 removes it.  Status: in
+progress.  Done (2026-12-08): calls made with locals to destroy are invokes
+to cleanup landing pads, and calls in a noexcept function unwind to a
+terminate pad (ELF with unwind tables); 2062 functions of cxx/run refused.
+Checked: `vcc-eh.py --vflags -fvir-cxx=on` 240/240.  Left: throw, try,
+partial construction (constructors, arrays, new), destructors' epilogues.
 
 ### CV5 Virtual dispatch and class data
 Virtual calls, `this` adjustment, thunks, vtables/VTTs/RTTI written as

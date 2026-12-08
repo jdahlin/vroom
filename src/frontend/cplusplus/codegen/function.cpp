@@ -40,6 +40,13 @@ struct Cleanup {
     EntityIndex destructor;
 };
 
+/* a landing pad to be emitted after the body: it destroys
+   pad_cleanups[first .. first + count), last first, and resumes */
+struct Pad {
+    Label label;
+    uint32_t first = 0, count = 0;
+};
+
 /* how an argument, parameter or result is passed: a scalar (a reference
    as its address), an aggregate as classified, or a class that is
    non-trivial for calls by the address of the object ([abi:calls]) */
@@ -87,6 +94,15 @@ class Emitter
     OwnedArray<Loop> loops;
     OwnedArray<CaseTarget> case_targets;
     OwnedArray<Cleanup> cleanups;
+    OwnedArray<Pad> pads;
+    OwnedArray<Cleanup> pad_cleanups;
+    /* the pad of a function that cannot throw ([except.terminate]) */
+    Label terminate_pad;
+    uint32_t begin_catch_symbol = 0, terminate_symbol = 0;
+    /* the unwind label of a call that may throw made now; false: it needs a
+       pad not built yet */
+    bool unwind_pad(Label &pad);
+    void emit_pads();
     /* a destructor's member and base destruction, run on every return */
     Label epilogue;
     bool has_epilogue = false;
@@ -791,6 +807,7 @@ bool Emitter::build(vir::Function *f)
                function is undefined */
             b->trap();
     }
+    emit_pads();
     if (!b->finish())
         return refuse("a VIR limit");
     return true;
@@ -1744,18 +1761,81 @@ bool Emitter::leave(uint32_t mark, bool pop)
     return true;
 }
 
+bool Emitter::unwind_pad(Label &pad)
+{
+    bool cannot_throw = record(a.entity_table[r.function].type).non_throwing;
+    if (!cannot_throw) {
+        /* a constructor's, new-expression's and array's partial
+           destruction: not built yet */
+        if (constructed_members || allocations || has_epilogue || partial)
+            return false;
+        if (cleanups.empty())
+            return true;
+    }
+    uint32_t personality = 0;
+    if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
+                      &terminate_symbol))
+        return false;
+    b->personality(personality);
+    if (cannot_throw) {
+        if (!terminate_pad.id)
+            terminate_pad = b->label();
+        pad = terminate_pad;
+        return true;
+    }
+    auto count = static_cast<uint32_t>(cleanups.size());
+    if (!pads.empty()) {
+        const Pad &last = pads[pads.size() - 1];
+        bool same = last.count == count;
+        for (uint32_t i = 0; same && i < count; i++)
+            same =
+                pad_cleanups[last.first + i].object.id == cleanups[i].object.id;
+        if (same) {
+            pad = last.label;
+            return true;
+        }
+    }
+    Pad made = {.label = b->label(),
+                .first = static_cast<uint32_t>(pad_cleanups.size()),
+                .count = count};
+    for (uint32_t i = 0; i < count; i++)
+        pad_cleanups.append(cleanups[i]);
+    pads.append(made);
+    pad = made.label;
+    return true;
+}
+
+void Emitter::emit_pads()
+{
+    for (const Pad &p : pads) {
+        Value exception = b->landing_pad(p.label, false);
+        for (uint32_t i = p.count; i-- > 0;) {
+            const Cleanup &c = pad_cleanups[p.first + i];
+            /* (destroy refuses a destructor that may throw before the pad
+               was made: leave() destroys the same objects) */
+            destroy(c.object, c.destructor);
+        }
+        b->resume(exception);
+    }
+    if (!terminate_pad.id)
+        return;
+    Value exception = b->landing_pad(terminate_pad, true);
+    Signature one, none;
+    one.parameter(Scalar::Ptr);
+    b->call(b->symbol_address(begin_catch_symbol), one, &exception, 1,
+            Scalar::Ptr, false);
+    b->call(b->symbol_address(terminate_symbol), none, nullptr, 0, Scalar::Ptr,
+            false);
+    b->trap();
+}
+
 Value Emitter::call_symbol(Value callee, QualifiedType function_type,
                            bool non_throwing, Value object,
                            CheckedSpan<const uint32_t> items,
                            const Address *into)
 {
-    /* without landing pads (CV4): a call that may throw must not leave a
-       function that cannot throw, nor one with objects to destroy (a
-       destructor's members and bases too, [except.ctor]/3) */
-    if (r.exceptions && !non_throwing &&
-        (record(a.entity_table[r.function].type).non_throwing ||
-         !cleanups.empty() || constructed_members || allocations ||
-         has_epilogue || partial))
+    Label pad;
+    if (r.exceptions && !non_throwing && !unwind_pad(pad))
         return refused("a call that may throw where an exception needs a "
                        "landing pad");
     Signature signature;
@@ -1816,10 +1896,13 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
             return {};
         arguments.append(b->to_piece(v, p.scalar));
     }
+    /* (set around this call only: the arguments' calls chose their own) */
+    b->unwind_to(pad);
     if (!aggregate) {
         Value v = b->call(callee, signature, arguments.data(),
                           static_cast<uint32_t>(arguments.size()),
                           result.scalar, returns);
+        b->unwind_to({});
         if (!returns)
             return {};
         return v;
@@ -1828,6 +1911,7 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     b->call(callee, signature, arguments.data(),
             static_cast<uint32_t>(arguments.size()), &result.passing,
             pieces.data());
+    b->unwind_to({});
     if (result.passing.kind == Passing::Kind::Registers)
         b->store_pieces(result.passing, destination.at, destination.align,
                         pieces.data());

@@ -265,6 +265,18 @@ class FunctionBuilder
     void call(Value callee, Signature &signature, const Value *arguments,
               uint32_t count, const Passing *result, Value *results);
 
+    /* exceptions (SPEC-vir.md 8.8): the personality routine; while an unwind
+       label is set every call is an invoke that unwinds to it */
+    void personality(uint32_t symbol);
+    void unwind_to(Label pad)
+    {
+        unwind = pad;
+    }
+    /* places pad, a landing pad that cleans up or catches everything: the
+       exception's address */
+    Value landing_pad(Label pad, bool catch_all);
+    void resume(Value exception);
+
     /* aggregates: piece p of parameter group g; the sret pointer
        (SPEC-vir.md 9.3) */
     Value parameter_piece(uint32_t g, uint32_t p, uint8_t piece_class);
@@ -288,11 +300,16 @@ class FunctionBuilder
                   uint32_t b, uint32_t c);
     void terminate(uint32_t i);
     uint16_t memory_flags(const Place &p) const;
+    /* the call or, with an unwind label, invoke of a signature and values;
+       leaves the block the result is defined in open */
+    uint32_t call_instruction(vir::Type t, Value callee, Signature &signature,
+                              const Value *arguments, uint32_t count);
 
     vir::Function *f;
     Array<uint32_t> label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */
     Array<uint32_t> terminators;  /* branch instructions to remap */
     Array<uint32_t> argument_words; /* scratch for call and br extras */
+    Label unwind;
     bool terminated = false;
 };
 

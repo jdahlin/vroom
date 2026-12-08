@@ -44,6 +44,10 @@ struct FunctionRequest {
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
     uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
+    /* the unwinder's symbols, and whether this target's tables can be
+       written (false: no landing pads) */
+    bool (*eh_symbols)(void *context, uint32_t *personality,
+                       uint32_t *begin_catch, uint32_t *terminate) = nullptr;
     void *context = nullptr;
 };
 

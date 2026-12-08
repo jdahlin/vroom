@@ -245,6 +245,10 @@ void ast_builder_symbol_preserve(cc::Context *c, uint32_t s,
    routine (C++: __gxx_personality_v0, C: __gcc_personality_v0, as clang).  Once per TU, before a
    function with a cleanup variable is emitted; no effect without options->eh (doc/PLAN-vir-eh.md). */
 void ast_builder_exceptions_ready(cc::Context *c, bool cxx);
+/* after ast_builder_exceptions_ready(c, true): the personality routine,
+   __cxa_begin_catch and std::terminate */
+void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
+                                   uint32_t *begin_catch, uint32_t *terminate);
 /* the functions built as VIR in place of their symbols' bodies
    (doc/PLAN-cxx-vir.md), made at the first call */
 codegen::gen::PrebuiltFunctions *
