@@ -64,12 +64,21 @@ struct Synthesis {
         /* [abi:mangling-special-ctor-dtor] D0: the destructor (target)
            on this, then deallocation(this) and, sized, the size */
         Deleting,
+        /* [basic.start.dynamic] the calls of calls, in order */
+        Calls,
+        /* the dynamic initialization, or with constant only the
+           registration of the destruction, of the static variable
+           request.function; under guard (a weak guard variable), if one */
+        Initialize,
     };
     Kind kind = Kind::None;
     int64_t adjustment = 0, vcall = 0;
     uint32_t target = 0, deallocation = 0;
     bool sized = false;
     uint64_t size = 0;
+    const uint32_t *calls = nullptr;
+    uint32_t call_count = 0, guard = 0;
+    bool constant = false;
 };
 
 struct FunctionRequest {

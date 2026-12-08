@@ -368,6 +368,44 @@ bool CLowering::direct_hooks(void *self, uint32_t *enter, uint32_t *exit)
     return *enter && *exit;
 }
 
+bool CLowering::direct_global_guard(void *self, EntityIndex e,
+                                    codegen::StaticGuard *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    *out = {.atexit = l->cxa_atexit, .dso_handle = l->dso_handle};
+    for (const StaticStorage &made : l->static_storage) {
+        if (made.owner != e)
+            continue;
+        if (!made.temporary) {
+            out->array_destroyer = made.destroyer;
+            continue;
+        }
+        if (!out->temporaries++) {
+            out->temporary = made.temporary;
+            out->temporary_destroyer = made.destroyer;
+        }
+    }
+    return true;
+}
+
+bool CLowering::direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements)
+{
+    if (!cc::ast_builder_options(c)->vir_aid.cxx_vir)
+        return true;
+    OwnedArray<uint32_t> callees;
+    for (uint32_t statement_node : statements) {
+        /* (call_void's: a statement of a call of a function's name) */
+        const struct cc::Node *nodes = cc::ast_builder_ast(c)->nodes;
+        uint32_t call = nodes[statement_node].a;
+        callees.append(nodes[nodes[nodes[call].a].a].a);
+    }
+    return direct_function(
+        0, s, TokenIndex(), 0,
+        {.kind = codegen::Synthesis::Kind::Calls,
+         .calls = callees.data(),
+         .call_count = static_cast<uint32_t>(callees.size())});
+}
+
 uint32_t CLowering::direct_memset(void *self)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -759,6 +797,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.static_initialized = direct_static_initialized;
     request.static_guard = direct_static_guard;
     request.thread_access = direct_thread_access;
+    if (made.kind == codegen::Synthesis::Kind::Initialize)
+        request.static_guard = direct_global_guard;
     request.memset_symbol = direct_memset;
     request.nan_symbol = direct_nan;
     request.thread_pointer_asm = direct_thread_pointer_asm;
@@ -772,7 +812,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.named_blocks = &named_blocks;
     request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;
-    {
+    if (e) {
         /* [basic.start.main]/1: main in the global namespace */
         OwnedBuffer name;
         spelling(e, name);

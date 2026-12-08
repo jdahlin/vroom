@@ -290,6 +290,8 @@ class Emitter
     bool build(vir::Function *f);
     bool build_thunk(vir::Function *f);
     bool build_deleting(vir::Function *f);
+    bool build_calls(vir::Function *f);
+    bool build_initializer(vir::Function *f);
     const char *why = nullptr;
     /* it has an array or class object among its variables: what the stack
        protector guards, with the addresses taken */
@@ -815,17 +817,16 @@ class Emitter
     /* whether an initializer binds nothing that [class.temporary]/6 would
        extend to a static's lifetime, the backing array literal aside */
     bool static_binds_nothing(uint32_t index, uint32_t literal) const;
-    bool static_reference(const SemanticNode &n, const StaticGuard &g,
-                          Value object);
+    bool static_reference(uint32_t init, const StaticGuard &g, Value object);
     void register_destructor(const StaticGuard &g, uint32_t destroyer,
                              Value object);
     /* the compound literal that is a static's initializer_list array, and
        the guard that says where it is */
     uint32_t static_literal = 0;
     const StaticGuard *static_literal_guard = nullptr;
-    bool static_object(const SemanticNode &n, const StaticGuard &g,
-                       Value object, Value aborted, bool constant,
-                       EntityIndex destructor, Scalar s);
+    bool static_object(EntityIndex variable, uint32_t init,
+                       const StaticGuard &g, Value object, Value aborted,
+                       bool constant, EntityIndex destructor, Scalar s);
     bool thread_static(const SemanticNode &n, const StaticGuard &g,
                        uint32_t object_symbol, bool constant,
                        EntityIndex destructor, Scalar s);
@@ -4321,10 +4322,10 @@ bool Emitter::static_binds_nothing(uint32_t index, uint32_t literal) const
 
 /* [dcl.init.ref], [class.temporary]/6: the reference at object bound, a
    prvalue in the static temporary the symbol names */
-bool Emitter::static_reference(const SemanticNode &n, const StaticGuard &g,
+bool Emitter::static_reference(uint32_t init, const StaticGuard &g,
                                Value object)
 {
-    uint32_t bound = n.b;
+    uint32_t bound = init;
     if (node(bound).kind == SemanticNode::Kind::BindReference)
         bound = node(bound).a;
     const SemanticNode &o = node(bound);
@@ -4333,7 +4334,7 @@ bool Emitter::static_reference(const SemanticNode &n, const StaticGuard &g,
         if (g.temporaries || (o.kind != SemanticNode::Kind::Entity &&
                               o.kind != SemanticNode::Kind::Call))
             return refuse("a guarded static reference");
-        address = value(n.b);
+        address = value(init);
         if (!address)
             return false;
     } else {
@@ -4368,11 +4369,11 @@ bool Emitter::static_reference(const SemanticNode &n, const StaticGuard &g,
 
 /* the initialization of static variable n at object, its guard aborted by an
    exception (aborted: none if 0), and its destructor's registration */
-bool Emitter::static_object(const SemanticNode &n, const StaticGuard &g,
-                            Value object, Value aborted, bool constant,
-                            EntityIndex destructor, Scalar s)
+bool Emitter::static_object(EntityIndex variable, uint32_t init,
+                            const StaticGuard &g, Value object, Value aborted,
+                            bool constant, EntityIndex destructor, Scalar s)
 {
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x = a.entity_table[variable];
     if (!constant) {
         bool aborting = aborted.id != 0;
         /* (below the initializer's temporaries, which unwind first) */
@@ -4385,17 +4386,17 @@ bool Emitter::static_object(const SemanticNode &n, const StaticGuard &g,
             align = x.details().alignment;
         QualifiedType referee;
         if (referee_of(x.type, referee)) {
-            if (!static_reference(n, g, object))
+            if (!static_reference(init, g, object))
                 return false;
         } else if (in_memory(x.type) ||
                    record(x.type).kind == Type::Kind::Array) {
             static_literal_guard = &g;
-            bool ok = initialize({.at = object, .align = align}, x.type, n.b);
+            bool ok = initialize({.at = object, .align = align}, x.type, init);
             static_literal_guard = nullptr;
             if (!ok)
                 return false;
         } else {
-            Value v = value(n.b);
+            Value v = value(init);
             if (!v)
                 return false;
             b->store({.address = object,
@@ -4444,7 +4445,8 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     b->branch_if(truth(b->load(guard), Scalar::U8), done, unmade);
     b->place(unmade);
     Value object = b->thread_address(object_symbol, access.model);
-    if (!static_object(n, g, object, {}, constant, destructor, s))
+    if (!static_object(n.entity_a(), n.b, g, object, {}, constant, destructor,
+                       s))
         return false;
     b->store(guard, b->integer(vir::Type::I32, 1));
     b->branch(done);
@@ -4519,7 +4521,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
     Value aborted;
     if (r.exceptions && g.abort)
         aborted = guard;
-    if (!static_object(n, g, object, aborted, constant, destructor, s))
+    if (!static_object(n.entity_a(), n.b, g, object, aborted, constant,
+                       destructor, s))
         return false;
     Signature release;
     release.parameter(Scalar::Ptr);
@@ -11503,9 +11506,81 @@ bool Emitter::build_deleting(vir::Function *f)
     return true;
 }
 
+bool Emitter::build_calls(vir::Function *f)
+{
+    Signature signature, none;
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    for (uint32_t i = 0; i < r.synthesis.call_count; i++)
+        b->call(b->symbol_address(r.synthesis.calls[i]), none, nullptr, 0,
+                Scalar::Ptr, false);
+    b->return_void();
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
+bool Emitter::build_initializer(vir::Function *f)
+{
+    const Entity &x = a.entity_table[r.function];
+    uint32_t init = x.definition;
+    QualifiedType element, referee;
+    EntityIndex destructor = a.element_destructor(x.type, element);
+    bool constant = r.synthesis.constant;
+    Type::Kind k = record(x.type).kind;
+    Scalar s = Scalar::I64;
+    bool reference = referee_of(x.type, referee);
+    bool object_like = in_memory(x.type) || k == Type::Kind::Array;
+    if (!constant && !reference && !object_like && !scalar_of(x.type, s))
+        return refuse("a static of this type with dynamic initialization");
+    StaticGuard g;
+    uint32_t object_symbol = r.symbol_of(r.context, r.function);
+    if (!r.static_guard(r.context, r.function, &g) || !object_symbol)
+        return refuse("a static without a symbol");
+    if (!constant && !reference && object_like &&
+        (g.temporaries || !static_binds_nothing(init, 0)))
+        return refuse("a static class initialized by a list");
+    Signature signature;
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    static_literal = 0;
+    Label done = b->label();
+    if (r.synthesis.guard) {
+        Place guard = {.address = b->symbol_address(r.synthesis.guard),
+                       .scalar = Scalar::I64,
+                       .align = 8};
+        Label first = b->label();
+        b->branch_if(truth(b->load(guard), Scalar::I64), done, first);
+        b->place(first);
+        b->store(guard, word(1));
+    }
+    if (!static_object(r.function, init, g, b->symbol_address(object_symbol),
+                       {}, constant, destructor, s))
+        return false;
+    b->branch(done);
+    b->place(done);
+    b->return_void();
+    if (!emit_pads())
+        return false;
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
 bool build_function(const FunctionRequest &request, vir::Function *f,
                     const char **why)
 {
+    if (request.synthesis.kind == Synthesis::Kind::Calls ||
+        request.synthesis.kind == Synthesis::Kind::Initialize) {
+        Emitter e(request, false);
+        bool built = false;
+        if (request.synthesis.kind == Synthesis::Kind::Calls)
+            built = e.build_calls(f);
+        else
+            built = e.build_initializer(f);
+        *why = e.why;
+        return built;
+    }
     if (request.synthesis.kind == Synthesis::Kind::Deleting) {
         Emitter e(request, false);
         bool built = e.build_deleting(f);

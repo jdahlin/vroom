@@ -418,6 +418,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
     in_function = false;
     if (failure.what || statements.empty())
         return false;
+    uint32_t guarded_by = 0;
     if (x.inline_ && x.linkage_of_name != Entity::Linkage::Internal &&
         !analysis.unit_local(e)) {
         /* [basic.start.dynamic]/1, [abi:guards]: guard an inline variable's
@@ -437,6 +438,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
             0);
         cc::ast_builder_symbol_keep(c, guard);
         cc::ast_builder_toplevel(c, guard);
+        guarded_by = guard;
         OwnedArray<uint32_t> guarded;
         guarded.append(
             c_statement(c, assign(guard_type, c_variable(c, guard, guard_type),
@@ -483,7 +485,10 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
         constant_member_initializers.append(called);
     else
         constant_initializers.append(called);
-    return true;
+    return direct_function(e, f, init.at, 0,
+                           {.kind = codegen::Synthesis::Kind::Initialize,
+                            .guard = guarded_by,
+                            .constant = only_destroy});
 }
 
 bool CLowering::needs_thread_wrapper(EntityIndex e) const
@@ -816,6 +821,8 @@ bool CLowering::dynamic_initialization()
         cc::ast_builder_symbol_flags_add(c, function, cc::AstSymbolFlagDefined);
         cc::ast_builder_symbol_constructor(c, function);
         cc::ast_builder_symbol_priority(c, function, priority);
+        if (!direct_calls(function, calls))
+            return false;
     }
     if (initializers.empty() && constant_initializers.empty() &&
         constant_member_initializers.empty())
@@ -849,7 +856,7 @@ bool CLowering::dynamic_initialization()
     cc::ast_builder_symbol_body(c, start, block(ordered));
     cc::ast_builder_symbol_flags_add(c, start, cc::AstSymbolFlagDefined);
     cc::ast_builder_symbol_constructor(c, start);
-    return true;
+    return direct_calls(start, ordered);
 }
 
 } // namespace cplusplus::lowering

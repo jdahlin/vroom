@@ -514,6 +514,10 @@ class CLowering
     static bool direct_hooks(void *self, uint32_t *enter, uint32_t *exit);
     uint32_t enter_hook = 0, exit_hook = 0;
     static uint32_t direct_memset(void *self);
+    static bool direct_global_guard(void *self, EntityIndex e,
+                                    codegen::StaticGuard *out);
+    /* the function s that only calls what the statements call */
+    bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements);
     static uint32_t direct_nan(void *self, bool single);
     static bool direct_thread_pointer_asm(void *self, uint32_t *index);
     static bool direct_noop_coroutine(void *self, uint32_t *frame,
