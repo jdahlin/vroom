@@ -1,4 +1,5 @@
 /* abi-vflags: -fvir-cxx=only */
+/* abi-cxx-x86_64: and natively */
 #include <stdio.h>
 #include "shared.h"
 
