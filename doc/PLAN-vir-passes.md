@@ -1201,6 +1201,9 @@ the base's own paths):
    replacement chain to its end in the map, and canon reads operands through
    it as it renumbers them, one sweep instead of two: 7101M -> 6924M
    (-2.5 %; +64 % over before the move).
+4. `operand_iterator_init` is inline for the opcodes whose operands are only
+   fields (no list of extra words); the others go out of line as before:
+   6924M -> 6707M (-3.1 %; +59 % over before the move).
 
 ## Validation of each step
 

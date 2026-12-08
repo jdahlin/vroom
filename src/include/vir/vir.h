@@ -31,6 +31,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <array>
 #include <utility>
 
 #include "common/buffer.h"
@@ -827,8 +828,31 @@ struct OperandIterator {
  * may be rewritten while it runs.  Values mode: every operand that is a
  * value (including the lists of call, br, ret, asm); blocks mode: every
  * block id (successors of a terminator, in operand order; labeladdr's) */
-void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
-                           vir::Insn *in, bool blocks);
+void operand_iterator_init_lists(vir::OperandIterator *it, vir::Function *f,
+                                 vir::Insn *in, bool blocks);
+/* per generic opcode: the fields that hold values (bits 0-2), blocks (3-5), and
+   OperandFieldsOnly when it has no list of extra words (vir.cpp fills it at start-up) */
+constexpr uint8_t OperandFieldsOnly = 0x40;
+extern std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
+    operand_field_masks;
+inline void operand_iterator_init(vir::OperandIterator *it, vir::Function *f,
+                                  vir::Insn *in, bool blocks)
+{
+    if (in->op < vir::Op::TargetFirst) {
+        uint8_t mask = vir::operand_field_masks[std::to_underlying(in->op)];
+
+        if (mask & vir::OperandFieldsOnly) {
+            if (blocks)
+                mask >>= 3;
+            *it = vir::OperandIterator{.function = f,
+                                       .insn = in,
+                                       .field_mask = mask & 7u,
+                                       .stride = 1};
+            return;
+        }
+    }
+    vir::operand_iterator_init_lists(it, f, in, blocks);
+}
 uint32_t *operand_iterator_next(
     vir::OperandIterator *
         it); /* the next word (a value index or a block id) to read or rewrite; NULL at the end */
