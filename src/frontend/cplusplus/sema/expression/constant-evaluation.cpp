@@ -3987,13 +3987,17 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         if (e.usable == Constness::NotConstant ||
             e.gnu_flags.has(GnuFlag::Weak)) {
             if (state.folding && !e.gnu_flags.has(GnuFlag::Weak) &&
-                e.type.cv().has(cv_const) && !e.automatic &&
-                is_floating(e.type) && e.definition) {
+                e.type.cv().has(cv_const) && is_floating(e.type) &&
+                e.definition) {
                 FoldingRead folding_read(state.folding_reads, x.entity_a());
                 if (!folding_read.held)
                     return CONST_NOT_CONSTANT;
                 ConstantValue folded;
+                bool saved_not_manifest = state.not_manifest;
+                if (e.automatic)
+                    state.not_manifest = true;
                 Constness read = evaluate_node(state, e.definition, folded);
+                state.not_manifest = saved_not_manifest;
                 if (read == Constness::Constant && is_value(folded)) {
                     v = folded;
                     return Constness::Constant;
