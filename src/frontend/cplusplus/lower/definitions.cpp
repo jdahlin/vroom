@@ -372,7 +372,10 @@ bool CLowering::direct_global_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out)
 {
     auto *l = static_cast<CLowering *>(self);
-    *out = {.atexit = l->cxa_atexit, .dso_handle = l->dso_handle};
+    uint32_t registered = l->cxa_atexit;
+    if (l->analysis.entity_table[e].c11_thread_local)
+        registered = l->cxa_thread_atexit;
+    *out = {.atexit = registered, .dso_handle = l->dso_handle};
     for (const StaticStorage &made : l->static_storage) {
         if (made.owner != e)
             continue;
@@ -390,6 +393,12 @@ bool CLowering::direct_global_guard(void *self, EntityIndex e,
 
 bool CLowering::direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements)
 {
+    return direct_thread_calls(s, 0, statements);
+}
+
+bool CLowering::direct_thread_calls(uint32_t s, uint32_t guard,
+                                    const OwnedArray<uint32_t> &statements)
+{
     if (!cc::ast_builder_options(c)->vir_aid.cxx_vir)
         return true;
     OwnedArray<uint32_t> callees;
@@ -399,11 +408,12 @@ bool CLowering::direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements)
         uint32_t call = nodes[statement_node].a;
         callees.append(nodes[nodes[nodes[call].a].a].a);
     }
-    return direct_function(
-        EntityIndex(), s, TokenIndex(), 0,
-        {.kind = codegen::Synthesis::Kind::Calls,
-         .calls = callees.data(),
-         .call_count = static_cast<uint32_t>(callees.size())});
+    return direct_function(EntityIndex(), s, TokenIndex(), 0,
+                           {.kind = codegen::Synthesis::Kind::Calls,
+                            .calls = callees.data(),
+                            .call_count = static_cast<uint32_t>(callees.size()),
+                            .guard = guard,
+                            .model = thread_model(true)});
 }
 
 bool CLowering::direct_destroy_array(uint32_t s, uint32_t object,
@@ -422,6 +432,25 @@ bool CLowering::direct_destroy_array(uint32_t s, uint32_t object,
                             .size = analysis.size_of_type(element),
                             .object = object,
                             .count = element_count(type, element)});
+}
+
+/* as the walker (codegen/walk/expression.cpp): the default for the
+   output, or -ftls-model= if stronger; as ThreadAccess::model */
+int CLowering::thread_model(bool local) const
+{
+    const cc::Options *o = cc::ast_builder_options(c);
+    int model = cc::CcTlsInitialExec;
+    if (local)
+        model = cc::CcTlsLocalExec;
+    if (o->pic == 2)
+        model = cc::CcTlsGlobalDynamic;
+    if (o->tlsmodel > model)
+        model = o->tlsmodel;
+    if (model == cc::CcTlsLocalExec)
+        return 0;
+    if (model == cc::CcTlsInitialExec)
+        return 1;
+    return 2;
 }
 
 uint32_t CLowering::direct_memset(void *self)
@@ -582,22 +611,9 @@ bool CLowering::direct_thread_access(void *self, EntityIndex e,
     out->symbol = l->symbol(e, TokenIndex());
     if (!out->symbol)
         return false;
-    /* as the walker (codegen/walk/expression.cpp): the default for the
-       output, or -ftls-model= if stronger */
-    const cc::Options *o = cc::ast_builder_options(l->c);
     const Entity &x = l->analysis.entity_table[e];
-    int model = cc::CcTlsInitialExec;
-    if (x.defined || x.linkage_of_name == Entity::Linkage::Internal)
-        model = cc::CcTlsLocalExec;
-    if (o->pic == 2)
-        model = cc::CcTlsGlobalDynamic;
-    if (o->tlsmodel > model)
-        model = o->tlsmodel;
-    out->model = 2;
-    if (model == cc::CcTlsLocalExec)
-        out->model = 0;
-    else if (model == cc::CcTlsInitialExec)
-        out->model = 1;
+    out->model = l->thread_model(x.defined || x.linkage_of_name ==
+                                                  Entity::Linkage::Internal);
     return true;
 }
 
@@ -1346,7 +1362,8 @@ bool CLowering::translation_unit()
         !dynamic_initialization())
         return false;
     /* (after every definition, whose initializers it calls) */
-    thread_initialization();
+    if (!thread_initialization())
+        return false;
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
     for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {

@@ -317,9 +317,17 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
        it builds an address of (an x86-64 lowering does not again) */
     for (uint32_t i = 0; i < V->f.insn_count; i++) {
         const vir::Insn &in = V->f.insns[i];
-        if (in.op == vir::Op::Symaddr)
+        if (in.op == vir::Op::Symaddr || in.op == vir::Op::Tlsaddr) {
             codegen_reference_note(e, in.a);
-        else if (in.op == vir::Op::Landingpad)
+            /* (x86-64's TLS forms of a symbol: the variable too) */
+            uint32_t kind = CODEGEN_REFERENCE_KIND(in.a);
+            if (kind == CodegenReferenceTlsLe ||
+                kind == CodegenReferenceTlsOffset ||
+                kind == CodegenReferenceTlsGd)
+                codegen_reference_note(
+                    e, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol,
+                                              CODEGEN_REFERENCE_INDEX(in.a)));
+        } else if (in.op == vir::Op::Landingpad)
             virbuild_clause_references_note(e, &V->f.extra[in.a]);
     }
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {

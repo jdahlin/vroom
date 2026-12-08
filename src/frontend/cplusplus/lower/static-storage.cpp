@@ -645,6 +645,17 @@ size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
                                            returned, 0, 0, 0, 0));
     cc::ast_builder_symbol_body(c, made.wrapper, block(statements));
     cc::ast_builder_symbol_flags_add(c, made.wrapper, cc::AstSymbolFlagDefined);
+    if (cc::ast_builder_options(c)->vir_aid.cxx_vir &&
+        !direct_function(
+            EntityIndex(), made.wrapper, at, 0,
+            {.kind = codegen::Synthesis::Kind::ThreadWrapper,
+             .target = made.init,
+             .object = s,
+             .model = thread_model(x.defined || x.linkage_of_name ==
+                                                    Entity::Linkage::Internal),
+             .weak = !x.defined,
+             .reference = is_reference(x.type)}))
+        return SIZE_MAX;
     thread_variables.append(made);
     return thread_variables.size() - 1;
 }
@@ -733,7 +744,16 @@ bool CLowering::thread_initializer(EntityIndex e)
     int storage = cc::AstStorageNone;
     uint32_t flags = cc::AstSymbolFlagGlobal;
     symbol_linkage(e, storage, flags);
+    if (!direct_function(
+            e, f, at, 0,
+            {.kind = codegen::Synthesis::Kind::Initialize,
+             .constant = !x.definition || constant_initializer(x.definition),
+             .model = thread_model(true),
+             .per_thread = true}))
+        return false;
     uint32_t body = 0;
+    uint32_t guarded_by = 0;
+    OwnedArray<uint32_t> inner;
     if (flags & cc::AstSymbolFlagWeak) {
         /* unordered or partially ordered ([basic.start.dynamic]/1): its
            own guard, shared by the copies */
@@ -751,26 +771,27 @@ bool CLowering::thread_initializer(EntityIndex e)
             0);
         cc::ast_builder_symbol_keep(c, guard);
         cc::ast_builder_toplevel(c, guard);
-        OwnedArray<uint32_t> call;
-        call.append(call_void(f));
-        body = guarded_by_thread(guard, call);
+        guarded_by = guard;
+        inner.append(call_void(f));
+        body = guarded_by_thread(guard, inner);
     } else {
         tls_calls.append(call_void(f));
         if (!tls_init)
             tls_init = local_function("__tls_init", 10);
         body = call_void(tls_init);
+        inner.append(body);
     }
     cc::ast_builder_symbol_body(c, init, block(&body, 1));
     cc::ast_builder_symbol_flags_add(
         c, init, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_keep(c, init);
-    return true;
+    return direct_thread_calls(init, guarded_by, inner);
 }
 
-void CLowering::thread_initialization()
+bool CLowering::thread_initialization()
 {
     if (!tls_init)
-        return;
+        return true;
     uint32_t guard = cc::ast_builder_symbol(
         c, cc::AstSymbolVariable, "__tls_guard", 11,
         cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstStorageStatic,
@@ -779,6 +800,7 @@ void CLowering::thread_initialization()
     uint32_t body = guarded_by_thread(guard, tls_calls);
     cc::ast_builder_symbol_body(c, tls_init, block(&body, 1));
     cc::ast_builder_symbol_flags_add(c, tls_init, cc::AstSymbolFlagDefined);
+    return direct_thread_calls(tls_init, guard, tls_calls);
 }
 
 bool CLowering::dynamic_initialization()

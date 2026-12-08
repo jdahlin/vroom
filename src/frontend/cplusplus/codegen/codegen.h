@@ -73,6 +73,10 @@ struct Synthesis {
         /* [class.dtor]/13: target on each of the count elements, size
            bytes apart, of the array object, the last first */
         DestroyArray,
+        /* [impl.clang] _ZTW: target (_ZTH) run, if one, and if weak only
+           where another unit defines it; then this thread's object, or
+           what it refers to */
+        ThreadWrapper,
     };
     Kind kind = Kind::None;
     int64_t adjustment = 0, vcall = 0;
@@ -83,6 +87,10 @@ struct Synthesis {
     uint32_t call_count = 0, guard = 0, object = 0;
     uint64_t count = 0;
     bool constant = false;
+    /* a thread-local guard or object: its access model (ThreadAccess);
+       of Calls, guard is then a byte of this thread's */
+    int model = 0;
+    bool weak = false, reference = false, per_thread = false;
 };
 
 struct FunctionRequest {

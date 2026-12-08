@@ -292,6 +292,7 @@ class Emitter
     bool build_deleting(vir::Function *f);
     bool build_calls(vir::Function *f);
     bool build_destroy_array(vir::Function *f);
+    bool build_thread_wrapper(vir::Function *f);
     bool build_initializer(vir::Function *f);
     const char *why = nullptr;
     /* it has an array or class object among its variables: what the stack
@@ -11512,9 +11513,22 @@ bool Emitter::build_calls(vir::Function *f)
     Signature signature, none;
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
+    Label done = b->label();
+    if (r.synthesis.guard) {
+        Place guard = {
+            .address = b->thread_address(r.synthesis.guard, r.synthesis.model),
+            .scalar = Scalar::U8,
+            .align = 1};
+        Label first = b->label();
+        b->branch_if(truth(b->load(guard), Scalar::U8), done, first);
+        b->place(first);
+        b->store(guard, b->integer(vir::Type::I32, 1));
+    }
     for (uint32_t i = 0; i < r.synthesis.call_count; i++)
         b->call(b->symbol_address(r.synthesis.calls[i]), none, nullptr, 0,
                 Scalar::Ptr, false);
+    b->branch(done);
+    b->place(done);
     b->return_void();
     if (!b->finish())
         return refuse("a VIR limit");
@@ -11543,6 +11557,34 @@ bool Emitter::build_destroy_array(vir::Function *f)
     b->branch(again);
     b->place(done);
     b->return_void();
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
+bool Emitter::build_thread_wrapper(vir::Function *f)
+{
+    Signature signature, none;
+    signature.result(Scalar::Ptr);
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    if (r.synthesis.target) {
+        Value init = b->symbol_address(r.synthesis.target);
+        Label done = b->label();
+        if (r.synthesis.weak) {
+            Label there = b->label();
+            b->branch_if(truth(init, Scalar::Ptr), there, done);
+            b->place(there);
+        }
+        b->call(init, none, nullptr, 0, Scalar::Ptr, false);
+        b->branch(done);
+        b->place(done);
+    }
+    Value object = b->thread_address(r.synthesis.object, r.synthesis.model);
+    if (r.synthesis.reference)
+        object =
+            b->load({.address = object, .scalar = Scalar::Ptr, .align = 8});
+    b->return_value(b->to_piece(object, Scalar::Ptr));
     if (!b->finish())
         return refuse("a VIR limit");
     return true;
@@ -11582,8 +11624,13 @@ bool Emitter::build_initializer(vir::Function *f)
         b->place(first);
         b->store(guard, word(1));
     }
-    if (!static_object(r.function, init, g, b->symbol_address(object_symbol),
-                       {}, constant, destructor, s))
+    Value object;
+    if (r.synthesis.per_thread)
+        object = b->thread_address(object_symbol, r.synthesis.model);
+    else
+        object = b->symbol_address(object_symbol);
+    if (!static_object(r.function, init, g, object, {}, constant, destructor,
+                       s))
         return false;
     b->branch(done);
     b->place(done);
@@ -11600,13 +11647,16 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
 {
     if (request.synthesis.kind == Synthesis::Kind::Calls ||
         request.synthesis.kind == Synthesis::Kind::Initialize ||
-        request.synthesis.kind == Synthesis::Kind::DestroyArray) {
+        request.synthesis.kind == Synthesis::Kind::DestroyArray ||
+        request.synthesis.kind == Synthesis::Kind::ThreadWrapper) {
         Emitter e(request, false);
         bool built = false;
         if (request.synthesis.kind == Synthesis::Kind::Calls)
             built = e.build_calls(f);
         else if (request.synthesis.kind == Synthesis::Kind::DestroyArray)
             built = e.build_destroy_array(f);
+        else if (request.synthesis.kind == Synthesis::Kind::ThreadWrapper)
+            built = e.build_thread_wrapper(f);
         else
             built = e.build_initializer(f);
         *why = e.why;
