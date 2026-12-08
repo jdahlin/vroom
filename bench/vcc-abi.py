@@ -25,7 +25,9 @@ A directory of src/test/cxx/abi (listed as cxx/NAME) is a C++ test
 (doc/PLAN-cxx-sema.md C5.3): caller.cpp and callee.cpp, built by clang++ and
 by vcc's C++ front end with bench/cxx-run.py's options; arm64 Linux, and
 --target x86_64 for a test whose caller.cpp says `abi-cxx-x86_64`; skipped
-for the other targets.
+for the other targets.  `/* abi-vflags: FLAGS */` in either half gives
+vcc's build of that half extra flags (-fvir-cxx=only: the C++ front end's
+direct VIR builder).
 --host (macOS only): both halves built for the host (Apple arm64 ABI,
 system headers), linked by clang and run natively.
 --target wasm64 or wasm32: both halves built for wasm*-unknown-emscripten as
@@ -72,8 +74,11 @@ def host_has(feature):
 
 def compile_(cc, src, obj, inc):
     base = HOSTFL if HOST else WASM.BASE if WASM else X86.BASE if X86 else W64.BASE if W64 else ct.BASE
-    flags, _ = ct.exec_marks(open(src).read())
+    text = open(src).read()
+    flags, _ = ct.exec_marks(text)
     base = [*base, *flags]
+    if cc != 'clang':	# (`/* abi-vflags: F */`: flags for vcc's half alone)
+        base += [x for m in re.finditer(r'/\*\s*abi-vflags:(.*?)\*/', text) for x in m.group(1).split()]
     if src.endswith('.cpp'):
         base = [*base, *CXXFL]
     if (X86 or W64) and cc != 'clang':

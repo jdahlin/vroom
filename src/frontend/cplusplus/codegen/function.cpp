@@ -181,22 +181,13 @@ bool Emitter::signature_of(QualifiedType function_type, Signature &signature,
         return false;
     else
         signature.result(result);
-    uint32_t floats = 0, integers = 0;
     for (QualifiedType p :
          a.type_table.parameters(function_type.unqualified())) {
         Scalar s = Scalar::I64;
         if (!scalar_of(p, s))
             return false;
         signature.parameter(s);
-        if (::codegen::gen::scalar_is_float(s))
-            floats++;
-        else
-            integers++;
     }
-    /* (Apple's arm64 packs stack arguments to their size, which the
-       signature's pieces do not say yet: none on the stack) */
-    if (r.target == vir::Target::A64Darwin && (floats > 8 || integers > 8))
-        return false;
     return true;
 }
 

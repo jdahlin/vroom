@@ -110,7 +110,10 @@ void Signature::group(Array<uint32_t> &out, Scalar s, uint32_t flags)
     else if (s == Scalar::F64)
         piece = vir::VirClassF64;
     out.push(VIR_GROUP_WORD0(vir::VirGroupReg, 1, piece, 0, 0, 0, flags));
-    out.push(0);
+    /* (the size and alignment its stack slot takes when the registers run
+       out: Apple's arm64 packs scalars by them) */
+    uint32_t size = scalar_size(s);
+    out.push(VIR_GROUP_WORD1(size, log2_of(size)));
 }
 
 void Signature::result(Scalar s)
