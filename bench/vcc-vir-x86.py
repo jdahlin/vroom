@@ -364,6 +364,10 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-vectors', 'only'),
                        ('vir-direct-fallbacks-assign', 'only'),
                        ('trait-of-specialization-naming-its-class', 'only'),
+                       ('allocation-default-argument', 'only'),
+                       ('allocation-default-placement-delete', 'only'),
+                       ('global-allocation-template', 'only'),
+                       ('vir-direct-placement-delete', 'only'),
                        ('vir-direct-x86-header-calls', 'on')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         for lvl in ('-O0', '-O2'):

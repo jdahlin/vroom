@@ -41,6 +41,20 @@ struct Local {
     QualifiedType referee;
 };
 
+struct Address {
+    Value at;
+    uint32_t align = 1;
+};
+
+/* [expr.new]/28: a placement argument's node, evaluated once for the
+   allocation function and the deallocation one: its value, or a glvalue's
+   address */
+struct Saved {
+    uint32_t node = 0;
+    Value value;
+    Address address;
+};
+
 /* one entry of the stack of what leaving destroys, in the order made
    ([stmt.dcl]/2, [except.ctor]/3) */
 struct Cleanup {
@@ -51,6 +65,8 @@ struct Cleanup {
     /* ... or the deallocation of a new-expression's storage
        ([expr.new]/25): its call node, object the pointer */
     uint32_t deallocation = 0;
+    /* ... its placement arguments: saved[first .. first + count) */
+    uint32_t saved_first = 0, saved_count = 0;
     /* ... an array's, with its element count (ArrayCount nodes) */
     Value elements = {};
     /* a cleanup function that may throw */
@@ -122,10 +138,6 @@ struct Argument {
 };
 
 /* a glvalue's address and the alignment known of it */
-struct Address {
-    Value at;
-    uint32_t align = 1;
-};
 
 /* where break and continue go, and the cleanups live outside the loop */
 struct Loop {
@@ -299,6 +311,18 @@ class Emitter
     OwnedArray<Cleanup> cleanups;
     OwnedArray<Pad> pads;
     OwnedArray<Cleanup> pad_cleanups;
+    /* the placement arguments, and those in use */
+    OwnedArray<Saved> saved;
+    uint32_t saved_first = 0, saved_count = 0;
+    const Saved *saved_node(uint32_t index) const
+    {
+        for (uint32_t i = saved_first; i < saved_first + saved_count; i++)
+            if (saved[i].node == index)
+                return &saved[i];
+        return nullptr;
+    }
+    /* false: an argument that cannot be kept (refused if why is set) */
+    bool save_placement(const SemanticNode &call);
     /* the pad of a function that cannot throw ([except.terminate]) */
     Label terminate_pad;
     uint32_t begin_catch_symbol = 0, terminate_symbol = 0;
@@ -2858,12 +2882,55 @@ bool Emitter::return_object(uint32_t operand)
 /* [expr.new]: the allocation function's call, then the object's
    initialization in the memory it returned (skipped for a null pointer
    when the function may return one, /20) */
+bool Emitter::save_placement(const SemanticNode &call)
+{
+    CheckedSpan<const uint32_t> passed = a.semantics.items(call.first);
+    OwnedArray<Saved> kept;
+    for (size_t i = 1; i < passed.size(); i++) {
+        Saved x = {.node = a.placement_argument_saved(passed[i])};
+        const SemanticNode &item = node(x.node);
+        Scalar s = Scalar::I64;
+        if (item.category != ValueCategory::Prvalue) {
+            if (!address_of(x.node, x.address))
+                return false;
+        } else if (scalar_of(item.type, s)) {
+            x.value = value(x.node);
+            if (!x.value)
+                return false;
+        } else {
+            return false;
+        }
+        kept.append(x);
+    }
+    saved_first = static_cast<uint32_t>(saved.size());
+    saved_count = static_cast<uint32_t>(kept.size());
+    for (const Saved &x : kept)
+        saved.append(x);
+    return true;
+}
+
 Value Emitter::new_object(const SemanticNode &n)
 {
     Counted conditionally(branches);
     if (n.d)
         return new_array(n);
+    /* [expr.new]/28: with exceptions, the arguments a placement
+       deallocation function is passed too, kept first */
+    uint32_t first = saved_first, count = saved_count;
+    bool kept = false;
+    if (r.exceptions && n.first && n.b &&
+        node(n.a).kind == SemanticNode::Kind::Call &&
+        a.semantics.items(node(n.a).first).size() > 1) {
+        kept = save_placement(node(n.a));
+        if (!kept && why)
+            return {};
+    }
+    uint32_t own_first = saved_first, own_count = saved_count;
     Value memory = value(n.a);
+    saved_first = first;
+    saved_count = count;
+    if (!kept)
+        own_count = 0;
     if (!memory)
         return {};
     if (!n.b)
@@ -2885,6 +2952,8 @@ Value Emitter::new_object(const SemanticNode &n)
         placed = call.kind != SemanticNode::Kind::Call ||
                  a.semantics.items(call.first).size() > 1;
     }
+    if (kept)
+        placed = false;
     if (placed)
         allocations++;
     auto mark = cleanups.size();
@@ -2892,6 +2961,8 @@ Value Emitter::new_object(const SemanticNode &n)
         cleanups.append({.object = memory,
                          .destructor = {},
                          .deallocation = n.first,
+                         .saved_first = own_first,
+                         .saved_count = own_count,
                          .eh_only = true});
     bool built = false;
     const SemanticNode &init = node(n.b);
@@ -5111,6 +5182,10 @@ bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
 
 bool Emitter::address_of(uint32_t index, Address &x)
 {
+    if (const Saved *kept = saved_node(index); kept && kept->address.at) {
+        x = kept->address;
+        return true;
+    }
     const SemanticNode &n = node(index);
     switch (n.kind) {
     case SemanticNode::Kind::Entity: {
@@ -7021,7 +7096,12 @@ bool Emitter::run(const Cleanup &c)
         allocated = c.object;
         Value outer = array_count;
         array_count = c.elements;
+        uint32_t first = saved_first, count = saved_count;
+        saved_first = c.saved_first;
+        saved_count = c.saved_count;
         bool ok = discard(c.deallocation);
+        saved_first = first;
+        saved_count = count;
         array_count = outer;
         return ok;
     }
@@ -7185,9 +7265,9 @@ bool Emitter::unwind_pad(Label &pad)
             const Cleanup &y = cleanups[i];
             same = x.object.id == y.object.id && x.destructor == y.destructor &&
                    x.deallocation == y.deallocation && x.abort == y.abort &&
-                   x.function == y.function && x.count == y.count &&
-                   x.built.id == y.built.id && x.flag.id == y.flag.id &&
-                   x.handed_on == y.handed_on;
+                   x.saved_first == y.saved_first && x.function == y.function &&
+                   x.count == y.count && x.built.id == y.built.id &&
+                   x.flag.id == y.flag.id && x.handed_on == y.handed_on;
         }
         if (same) {
             pad = last.label;
@@ -7743,6 +7823,8 @@ Value Emitter::constant(Scalar s, uint64_t value)
 
 Value Emitter::value(uint32_t index)
 {
+    if (const Saved *x = saved_node(index); x && x->value)
+        return x->value;
     const SemanticNode &n = node(index);
     if (n.category != ValueCategory::Prvalue)
         return refused("a glvalue where a value is read");
