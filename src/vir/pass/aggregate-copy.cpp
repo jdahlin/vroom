@@ -404,6 +404,7 @@ struct Retarget {
     uint32_t destination; /* D's value; the result object's for it */
     uint64_t base;        /* D's offset in $T or in the result */
     uint32_t align;       /* what D is known to be aligned to */
+    bool pointer; /* D a pointer parameter: anything may name its bytes */
 };
 
 /* the slotaddr an operand is, else null */
@@ -423,6 +424,8 @@ bool retarget_points_in(const Pass *P, const Retarget *r, uint32_t value,
     const vir::Insn *in = &P->f->insns[P->resolve(value)];
 
     *offset = 0;
+    if (r->pointer)
+        return false; /* (retarget_allowed lets nothing but private slots be touched) */
     if (r->to != NONE) {
         *offset =
             static_cast<int64_t>(static_cast<uint64_t>(in->c) << 32 | in->b);
@@ -495,6 +498,28 @@ bool line_each(const Pass *P, uint32_t count, uint32_t copy, F fn)
     return false;
 }
 
+/* whether instruction q touches no memory but that of slots whose address goes nowhere */
+bool slots_only(const Pass *P, uint32_t q)
+{
+    const vir::Insn &in = P->f->insns[q];
+    auto private_slot = [&](uint32_t operand) {
+        const vir::Insn *at = retarget_address(P, operand);
+        return at && !S.uses[at->a].escaped;
+    };
+
+    switch (in.op) {
+    case vir::Op::Load:
+    case vir::Op::Store:
+    case vir::Op::Memset:
+        return !(in.flags & vir::VirInsnFlagVol) && private_slot(in.a);
+    case vir::Op::Memcpy:
+        return !(in.flags & vir::VirInsnFlagVol) && private_slot(in.a) &&
+               private_slot(in.b);
+    default:
+        return !vir::alias::may_write(in.op);
+    }
+}
+
 /* whether every use of $S is before the copy on its straight line, and such that D serves as
  * well; *references counts them */
 bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
@@ -564,6 +589,9 @@ bool retarget_allowed(Pass *P, uint32_t count, uint32_t copy, const Retarget *r,
         if (!allowed)
             return false;
         started = started || uses;
+        /* D written early: nothing in between may read or write what it points to */
+        if (started && r->pointer && !slots_only(P, q))
+            return false;
         return !(started && destination);
     });
 }
@@ -599,7 +627,8 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
                   .to = NONE,
                   .destination = to,
                   .base = 0,
-                  .align = 1};
+                  .align = 1,
+                  .pointer = false};
 
     if (dst.op == vir::Op::Slotaddr) {
         r.to = dst.a;
@@ -618,9 +647,18 @@ bool temporary_retarget(Pass *P, uint32_t count, uint32_t copy)
             r.destination = P->resolve(dst.a);
             dst = f->insns[r.destination];
         }
-        if (dst.op != vir::Op::Param || dst.a != VIR_GROUP_RESULT ||
-            P->result_escaped)
+        r.base = static_cast<uint64_t>(offset);
+        if (dst.op == vir::Op::Param && dst.a != VIR_GROUP_RESULT && !offset &&
+            dst.type == vir::Type::Ptr) {
+            /* a pointer parameter: defined before every use of $S */
+            r.pointer = true;
+        } else if (dst.op != vir::Op::Param || dst.a != VIR_GROUP_RESULT ||
+                   P->result_escaped) {
             return false;
+        }
+    }
+    if (r.to == NONE && !r.pointer) {
+        int64_t offset = static_cast<int64_t>(r.base);
         uint32_t result = f->extra[f->signature + 2];
 
         int64_t size = VIR_GROUP_SIZE(result);

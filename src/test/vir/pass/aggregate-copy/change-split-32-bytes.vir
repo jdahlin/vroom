@@ -15,6 +15,7 @@ b0:
   store.8 $0+8, v1
   store.8 $0+16, v1
   store.8 $0+24, v1
+  v2:i64 = load.8u v0 ; (a read of the destination: no retarget)
   memcpy v0, $0, 32
   ret v1
 }
@@ -32,17 +33,18 @@ b0:
   store.8 $0+8, v1
   store.8 $0+16, v1
   store.8 $0+24, v1
-  v2:i64 = load.8u $0
-  store.8 v0, v2
-  v3:i64 = load.8u $0+8
-  v4:ptr = ptradd v0, 8
-  store.8 v4, v3
-  v5:i64 = load.8u $0+16
-  v6:ptr = ptradd v0, 16
-  store.8 v6, v5
-  v7:i64 = load.8u $0+24
-  v8:ptr = ptradd v0, 24
-  store.8 v8, v7
+  v2:i64 = load.8u v0
+  v3:i64 = load.8u $0
+  store.8 v0, v3
+  v4:i64 = load.8u $0+8
+  v5:ptr = ptradd v0, 8
+  store.8 v5, v4
+  v6:i64 = load.8u $0+16
+  v7:ptr = ptradd v0, 16
+  store.8 v7, v6
+  v8:i64 = load.8u $0+24
+  v9:ptr = ptradd v0, 24
+  store.8 v9, v8
   ret v1
 }
 ; pass aggregate-copy @f: changed, 1 instructions

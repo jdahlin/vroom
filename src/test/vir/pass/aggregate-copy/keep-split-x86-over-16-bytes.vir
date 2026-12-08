@@ -14,6 +14,7 @@ b0:
   store.8 $0+8, v1
   store.8 $0+16, v1
   store.8 $0+24, v1
+  v2:i64 = load.8u v0 ; (a read of the destination: no retarget)
   memcpy v0, $0, 32
   ret v1
 }
@@ -31,6 +32,7 @@ b0:
   store.8 $0+8, v1
   store.8 $0+16, v1
   store.8 $0+24, v1
+  v2:i64 = load.8u v0
   memcpy v0, $0, 32
   ret v1
 }
