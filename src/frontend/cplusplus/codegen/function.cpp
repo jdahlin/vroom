@@ -4982,12 +4982,25 @@ void Emitter::volatile_unit(EntityIndex m, Scalar s, uint64_t &start,
             if (!o.bit_field && o.details().offset < first + size &&
                 o.details().offset + a.size_of_type(o.type) > first)
                 fits = false;
+            /* [intro.memory]/3: a zero-width one ends the location */
+            if (o.bit_field && !o.details().bit_width &&
+                o.details().bit_offset > first * 8 &&
+                o.details().bit_offset < (first + size) * 8)
+                fits = false;
         }
         if (fits) {
             start = first;
             bytes = size;
             return;
         }
+    }
+    /* a union's members overlap: no run; the field's bytes rounded up to
+       an integer's size, where the union holds that */
+    if (c.union_) {
+        uint64_t whole = std::bit_ceil(bytes);
+        if (start + whole <= a.size_of_type(c.type))
+            bytes = whole;
+        return;
     }
     uint64_t low = 0, high = 0;
     bool found = false;
