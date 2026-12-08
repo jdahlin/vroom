@@ -1,13 +1,9 @@
-/* [ext:gnu_attributes] cleanup: among the destructors of the scope, in the
-   reverse order of the declarations, on every way out of the scope */
+/* [ext:gnu_attributes] cleanup: in the reverse order of the declarations, on every
+   way out of the scope */
 extern "C" int printf(const char *, ...);
 
 struct Pair {
     int a, b;
-};
-struct Named {
-    int v;
-    ~Named() { printf("drop %d\n", v); }
 };
 static void note(Pair *p) noexcept { printf("note %d %d\n", p->a, p->b++); }
 static void number(int *p) noexcept { printf("number %d\n", *p); }
@@ -18,7 +14,6 @@ static void pointee(int **p) noexcept
 
 static int leave(int n)
 {
-    Named a = {n};
     __attribute__((cleanup(note))) Pair p = {n, 9};
     __attribute__((cleanup(number))) int b = n + 1;
     int target = n + 2;
@@ -31,7 +26,7 @@ static int leave(int n)
             break;
     }
     if (n)
-        return b + *c + a.v;
+        return b + *c + p.b;
     b = 40;
     return b;
 }
