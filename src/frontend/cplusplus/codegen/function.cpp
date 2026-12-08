@@ -501,6 +501,16 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
         return true;
     }
     const Type &k = record(t);
+    if (vector(t)) {
+        /* (SysV's one-lane 8-byte vectors and wider ones: not yet) */
+        uint64_t size = a.size_of_type(t);
+        if (size != 16 && (size != 8 || a.size_of_type(k.operand) == 8))
+            return false;
+        out.append({.offset = base,
+                    .scalar = Scalar::I64,
+                    .vector = static_cast<uint8_t>(size)});
+        return true;
+    }
     if (k.kind == Type::Kind::Array) {
         uint64_t element = a.size_of_type(k.operand);
         uint64_t size = a.size_of_type(t);

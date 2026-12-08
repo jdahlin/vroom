@@ -966,6 +966,42 @@ uint8_t homogeneous_class(const Field *fields, uint32_t count, uint64_t size)
         return vir::VirClassF32;
     return vir::VirClassF64;
 }
+/* a class with vector members: AAPCS64's homogeneous short-vector
+   aggregate in as many vector registers (C.2), one of over 16 bytes else by
+   reference; SysV's single vector in one, over 16 bytes in memory */
+bool classify_vectors(vir::Target target, const Field *fields, uint32_t count,
+                      bool result, Passing &out)
+{
+    uint64_t size = out.size;
+    uint32_t bytes = fields[0].vector;
+    bool homogeneous = bytes && count <= 4 && size == uint64_t{count} * bytes;
+    for (uint32_t i = 0; homogeneous && i < count; i++)
+        homogeneous = fields[i].vector == bytes &&
+                      fields[i].offset == uint64_t{i} * bytes;
+    bool a64 =
+        target == vir::Target::A64Linux || target == vir::Target::A64Darwin;
+    if (!a64 && target != vir::Target::X8664linux)
+        return false;
+    if (homogeneous && (a64 || count == 1 || (bytes == 8 && count == 2))) {
+        if (out.align > 16)
+            return false;
+        out.kind = Passing::Kind::Registers;
+        out.pieces = static_cast<uint8_t>(count);
+        for (uint32_t i = 0; i < count; i++) {
+            out.classes[i] = vir::VirClassF64;
+            if (bytes == 16)
+                out.classes[i] = vir::VirClassV128;
+            out.offsets[i] = static_cast<uint8_t>(i * bytes);
+        }
+        return true;
+    }
+    if (size <= 16 || out.align > 16)
+        return false;
+    out.kind = Passing::Kind::Memory;
+    if (result)
+        out.kind = Passing::Kind::Result;
+    return true;
+}
 } // namespace
 
 bool classify(vir::Target target, const Field *fields, uint32_t count,
@@ -987,6 +1023,9 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         }
         return true;
     }
+    for (uint32_t i = 0; i < count; i++)
+        if (fields[i].vector)
+            return classify_vectors(target, fields, count, result, out);
     if (!count || align > 8)
         return false;
     for (uint32_t i = 0; i < count; i++) {

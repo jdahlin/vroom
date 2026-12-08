@@ -115,6 +115,8 @@ struct Label {
 struct Field {
     uint64_t offset = 0;
     Scalar scalar = Scalar::I64;
+    /* a whole vector of this many bytes (8 or 16), else 0 */
+    uint8_t vector = 0;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
