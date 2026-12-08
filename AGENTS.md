@@ -225,6 +225,8 @@ relative to it); `TODO.md` stays at the top.
   - `obj/`: the in-memory object (`obj.h`: sections, frags, symbols, fixups)
     and its layout; with `arch/<cpu>/obj/fixup.cpp` and `platform/linux/elf.cpp`
     one module (`obj_SRC`, internal header `objimpl.h`).
+  - `vir/inline.cpp` (`include/vir/inline.h`): inlining on VIR, today of the
+    directly built C++ functions (doc/PLAN-vir-inline.md).
   - `vir/`: VIR, the SSA IR of `-O2` (SPEC-vir.md; one module `vir_SRC`, a unity
     TU like `as`): `vir.h` the public format
     (instruction, block, slot, function, the opcode table `opcode-table.cpp` that the

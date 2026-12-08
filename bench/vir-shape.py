@@ -4,7 +4,7 @@ Shape tests of the VIR builder's passes (doc/PLAN-vir-passes.md V0): C in, the
 function's VIR after canon (-fvir-dump-after=canon) checked, with the
 verifier after every pass (-fvir-passes=verify).
 
-A test, src/test/vir-shape/NAME.c, says in comments at its top:
+A test, src/test/vir-shape/NAME.c (or .cpp), says in comments at its top:
   // ROW: NAME          the row of codegen/vir/pass-table.cpp whose effect it shows: the
                         checks must hold, and must not all hold with -fvir-passes=-NAME
                         (`none`: a regression test that only has to compile and match)
@@ -152,7 +152,7 @@ def main():
     ap.add_argument('pat', nargs='?')
     a = ap.parse_args()
     a.bin = os.path.abspath(a.bin_dir)
-    names = sorted(f for f in os.listdir(D) if f.endswith('.c') and (not a.pat or a.pat in f))
+    names = sorted(f for f in os.listdir(D) if f.endswith(('.c', '.cpp')) and (not a.pat or a.pat in f))
     bad = 0
     with ThreadPoolExecutor(a.j) as ex:
         for name, msgs in ex.map(lambda n: one(a, n), names):

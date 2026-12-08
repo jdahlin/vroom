@@ -442,6 +442,34 @@ ssa-dominators,to-vir,lower-*,preir-check}.cpp`.  Gate: the full C
 suites at -O0..3 on both targets, `vcc-same.py`, kernel build and boot,
 PostgreSQL, SQLite, zlib parity.  Status: not started.
 
+### Inlining: needed before `on` is the default
+Status: built (2026-12-08, `vir/inline.cpp`; `PLAN-vir-inline.md`), the gate
+not yet met.
+
+Measured (x86-64, Stockfish general-64 `-O2`, `bench 16 1 N default depth`;
+depth 8 is much loading the network, depth 13 search):
+
+| | `off` | `on` before | `on` now |
+|---|---|---|---|
+| depth 8 cycles:u | 4.73 G | 9.8 G | 5.23 G |
+| depth 8 nodes/s | 181k | 80k | 177k |
+| depth 13 cycles:u | 76.7 G | | 80.8 G (+5%) |
+| depth 13 nodes/s | 149k | | 139-145k |
+
+With it came, for the direct builder: constant divisions, remainders and
+shifts folded and divisions by powers of two made shifts (it folds no
+constant expressions itself), and x86-64's block copies from sources aligned
+2 or 8 as moves, not `rep movsb` (the alignment bit was read as volatile).
+
+What is left of the gap is not calls: register allocation in the large
+network-reading function (a loop's index spilled where `off` keeps it), and
+small differences across `transform`, the accumulator updates and search.
+Gate: Stockfish's nodes/s and cycles with `on` no worse than with `off`.
+
+Measuring: `-g` declines every function, so `bench/stockfish/run.py -g`
+and `bench/perf-diff.py` compare two identical builds.  Compare non-`-g`
+builds by symbol (`perf report`) until CV8.
+
 ## Decisions (owner, 2026-12-08: all six recommendations accepted)
 
 1. **Per-function fallback during migration** (section 6): decided, per

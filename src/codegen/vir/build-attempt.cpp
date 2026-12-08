@@ -20,6 +20,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "codegen/gen.h"
+#include "vir/inline.h"
 #include "preir.h"
 #include "pass-table.h"
 #include "port/performance-counters.h"
@@ -169,6 +170,51 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
  */
 namespace codegen
 {
+/* the largest callee inlined into a directly built function
+   (vir::inline_cost): any, an `inline` one (a template or in-class one too),
+   a static one called once; and where a caller stops growing */
+constexpr uint32_t INLINE_COST_MAX = 30;
+constexpr uint32_t INLINE_COST_DECLARED_MAX = 80;
+constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
+constexpr uint32_t INLINE_CALLER_MAX = 12000;
+constexpr uint32_t INLINE_ROUNDS = 8;
+
+static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
+{
+    auto *e = static_cast<CodegenContext *>(context);
+    cc::Context *c = e->compile_context;
+    uint32_t caller = e->walk_state->function_symbol;
+
+    if (s >= c->nsym || s == caller)
+        return nullptr;
+    const vir::Function *g = c->prebuilt_functions->find(s);
+    if (!g)
+        return nullptr;
+    const cc::Sym *y = &c->syms[s];
+    /* a weak definition may be replaced at link time, unless it is one of
+       the one definition's copies, as the walker's rule */
+    bool declared =
+        y->flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+    if ((y->flags & cc::AstSymbolFlagNoinline) ||
+        (!declared && (y->flags & cc::AstSymbolFlagWeak)))
+        return nullptr;
+    if (codegen_symbol_attributes(c, s)->alias)
+        return nullptr;
+    if (CODEGEN_IS_X64(c) &&
+        !x86_features_subset(cc::x86_features_get(c, s),
+                             cc::x86_features_get(c, caller)))
+        return nullptr;
+    uint32_t max = INLINE_COST_MAX;
+    if (declared)
+        max = INLINE_COST_DECLARED_MAX;
+    if (e->unit->once && (e->unit->once[s] & 1) &&
+        y->sc == cc::AstStorageStatic && !codegen_symbol_attributes(c, s)->used)
+        max = INLINE_COST_ONCE_MAX;
+    if (vir::inline_cost(g) > max)
+        return nullptr;
+    return g;
+}
+
 static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
@@ -197,6 +243,24 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     V->indirect_count = 0;
     for (uint32_t k = 0; k < c->prebuilt_functions->label_count(s); k++)
         indirect_target_add(e, c->prebuilt_functions->label_reference(s, k), 0);
+    if (e->unit->options->opt >= 2 && !e->vir_local_variable_max) {
+        vir::InlineHost host = {.context = e,
+                                .callee = virbuild_inline_callee,
+                                .caller_max = INLINE_CALLER_MAX,
+                                .rounds = INLINE_ROUNDS};
+        uint32_t inlined = vir::inline_calls(&V->f, host);
+        if (vir::is_failed()) {
+            e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
+            return true;
+        }
+        if (inlined &&
+            (virbuild_mode_get(e->unit->options) & VirbuildModeReport)) {
+            std::array<char, 128> name;
+            virbuild_function_name_get(e, s, name.data(), name.size());
+            fprintf(stderr, "vir: %s: inlined %u calls\n", name.data(),
+                    inlined);
+        }
+    }
     /* the symbols it refers to are emitted, as the walker notes each one
        it builds an address of (an x86-64 lowering does not again) */
     for (uint32_t i = 0; i < V->f.insn_count; i++)
@@ -384,7 +448,8 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
         return; /* the walker reported it */
     /* a function past a limit of VIR (a block's parameters, an instruction's
        operands for the allocator) built again with most of its locals in
-       their slots */
+       their slots; one directly built also without inlining, which can leave
+       the allocator a value it cannot move on an unwind edge */
     e->vir_local_variable_max = VIRBUILD_LOCAL_VARIABLE_RETRY_MAX;
     bool built = virbuild_function_try(e, s);
     e->vir_local_variable_max = 0;

@@ -457,6 +457,7 @@ class FunctionBuilder
     bool finish();
 
   private:
+    Value divide_by_power_of_two(vir::Op o, Value a, Value b);
     void open_block();
     uint32_t insn(vir::Op op, vir::Type t, uint32_t flags, uint32_t a,
                   uint32_t b, uint32_t c);
@@ -509,6 +510,13 @@ class PrebuiltFunctions
     vir::Target target() const
     {
         return unit.target;
+    }
+    /* s's function as added, unchanging while code is generated; null: none */
+    const vir::Function *find(uint32_t s) const
+    {
+        if (s >= by_symbol.size() || !by_symbol[s])
+            return nullptr;
+        return &unit.functions[by_symbol[s] - 1];
     }
 
   private:
