@@ -38,11 +38,11 @@ struct Arrays {
         *constant_table, *new_constants, *path_marks, *path_queue;
     ValueEntry *value_entries;
     vir::Insn *original; /* the instructions as they came */
-    uint32_t *first, *end_generations, *dominator_first_child,
-        *dominator_next_sibling, *block_end_positions, *loop_innermost,
-        *loop_start, *loop_end, *loop_parent; /* per block */
-    uint8_t *loop_is_merged, *reordered;      /* per block */
-    uint8_t *escaped;                         /* per slot */
+    uint32_t *first, *end_generations, *end_slot_generations,
+        *dominator_first_child, *dominator_next_sibling, *block_end_positions,
+        *loop_innermost, *loop_start, *loop_end, *loop_parent; /* per block */
+    uint8_t *loop_is_merged, *reordered;                       /* per block */
+    uint8_t *escaped;                                          /* per slot */
     bool
         ready; /* every array reserved (a failed reservation ends the job half way) */
 };
@@ -79,6 +79,7 @@ void arrays_init()
     a->original = reserve<vir::Insn>(values);
     a->first = reserve<uint32_t>(blocks);
     a->end_generations = reserve<uint32_t>(blocks);
+    a->end_slot_generations = reserve<uint32_t>(blocks);
     a->dominator_first_child = reserve<uint32_t>(blocks);
     a->dominator_next_sibling = reserve<uint32_t>(blocks);
     a->block_end_positions = reserve<uint32_t>(blocks);
@@ -121,6 +122,7 @@ void state_init(State *S, vir::Function *f, const vir::PassContext *ctx)
     S->table_log = a->table_log, S->value_entries = a->value_entries;
     S->new_constants = a->new_constants, S->first = a->first;
     S->end_generations = a->end_generations;
+    S->end_slot_generations = a->end_slot_generations;
     S->dominator_first_child = a->dominator_first_child;
     S->dominator_next_sibling = a->dominator_next_sibling;
     S->block_end_positions = a->block_end_positions;
@@ -240,11 +242,15 @@ void dominator_tree_walk(State *S)
             continue;
         }
         stack[top++] = b, stack[top++] = S->table_log_count + 1;
-        if (f->blocks[b].predecessor_count == 1)
-            S->memory_generation =
-                S->end_generations[f->extra[f->blocks[b].predecessor_first]];
-        else
+        if (f->blocks[b].predecessor_count == 1) {
+            uint32_t p = f->extra[f->blocks[b].predecessor_first];
+
+            S->memory_generation = S->end_generations[p];
+            S->slot_generation = S->end_slot_generations[p];
+        } else {
             S->memory_generation = ++S->block_generations;
+            S->slot_generation = ++S->block_generations;
+        }
         S->block = ++S->block_generations;
         block_values_number(S, b);
         /* a terminator that writes (an invoke: a call that may unwind) ends the memory state
@@ -254,6 +260,7 @@ void dominator_tree_walk(State *S)
                     (vir::VirEffectW | vir::VirEffectC | vir::VirEffectA)))
             S->memory_generation = ++S->block_generations;
         S->end_generations[b] = S->memory_generation;
+        S->end_slot_generations[b] = S->slot_generation;
         for (uint32_t c = S->dominator_first_child[b]; c != NONE;
              c = S->dominator_next_sibling[c])
             stack[top++] = c, stack[top++] = 0;
