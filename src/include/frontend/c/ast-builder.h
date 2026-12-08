@@ -398,6 +398,8 @@ uint32_t ast_builder_floating_literal(cc::Context *c, cc::AstQualifiedType t,
 uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
                             const void *bytes, uint32_t count, uint8_t size,
                             uint8_t kind);
+/* the code generator's number of the string node ast_builder_string made */
+uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node);
 /* a label (AST_NODE_LABEL's a, AST_NODE_GOTO's a); defined by the
    AST_NODE_LABEL node made with ast_builder_label_define */
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length);

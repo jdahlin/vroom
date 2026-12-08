@@ -431,9 +431,11 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
                            OwnedArray<Argument> &parameters) const
 {
     const Type &f = record(function_type);
-    signature_reason = "a variadic function";
-    if (f.kind != Type::Kind::Function || f.variadic)
+    signature_reason = "not a function type";
+    if (f.kind != Type::Kind::Function)
         return false;
+    if (f.variadic)
+        signature.variadic();
     returns = true;
     const Type &rt = record(f.operand);
     if (rt.kind == Type::Kind::Fundamental &&
@@ -668,6 +670,8 @@ bool Emitter::build(vir::Function *f)
     if (!signature_of(x.type, with_this, signature, result_argument, has_result,
                       declared_arguments))
         return refuse(signature_reason);
+    if (record(a.entity_table[r.function].type).variadic)
+        return refuse("a variadic function definition");
     result_scalar = result_argument.scalar;
     if (has_result && result_argument.indirect)
         return refuse("a result of a class non-trivial for calls");
@@ -1382,6 +1386,13 @@ bool Emitter::address_of(uint32_t index, Address &x)
         x = {.at = address, .align = align_of(n.type)};
         return true;
     }
+    case SemanticNode::Kind::StringLiteral:
+    case SemanticNode::Kind::PredefinedName: {
+        uint32_t symbol = r.string_of(r.context, index);
+        x = {.at = b->symbol_address(symbol),
+             .align = align_of(record(n.type).operand)};
+        return true;
+    }
     case SemanticNode::Kind::Member:
         return member(n, x);
     case SemanticNode::Kind::Subscript:
@@ -1755,8 +1766,10 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     if (!signature_of(function_type, with_this, signature, result, returns,
                       parameters))
         return refused(signature_reason);
-    if (items.size() != parameters.size())
-        return refused("default or variadic arguments");
+    bool variadic = record(function_type).variadic;
+    if (items.size() < parameters.size() ||
+        (items.size() > parameters.size() && !variadic))
+        return refused("default arguments");
     Address destination;
     bool aggregate = returns && result.aggregate;
     if (aggregate) {
@@ -1775,6 +1788,18 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     if (with_this)
         arguments.append(object);
     for (uint32_t i = 0; i < items.size(); i++) {
+        if (i >= parameters.size()) {
+            /* [expr.call]/12: through the ellipsis, already promoted */
+            Scalar s = Scalar::I64;
+            if (!scalar_of(node(items[i]).type, s))
+                return refused("a variadic argument that is not a scalar");
+            Value v = value(items[i]);
+            if (!v)
+                return {};
+            signature.parameter(s, true);
+            arguments.append(b->to_piece(v, s));
+            continue;
+        }
         const Argument &p = parameters[i];
         if (p.aggregate) {
             if (!class_argument(p, items[i], arguments))

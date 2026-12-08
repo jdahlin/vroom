@@ -1096,6 +1096,11 @@ uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
     return r;
 }
 
+uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node)
+{
+    return c->nodes[node].a;
+}
+
 uint32_t ast_builder_label(cc::Context *c, const char *name, size_t length)
 {
     uint32_t l = c->nlabel++;

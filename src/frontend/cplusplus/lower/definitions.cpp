@@ -258,6 +258,15 @@ uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
     return l->special_callee(e, TokenIndex());
 }
 
+uint32_t CLowering::direct_string(void *self, uint32_t node)
+{
+    auto *l = static_cast<CLowering *>(self);
+    /* the code generator's reference of kind 1, a string
+       (CodegenReferenceString, codegen-internal.h) */
+    uint32_t made = l->expression(node);
+    return (1U << 28) | cc::ast_builder_string_index(l->c, made);
+}
+
 uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
                                          uint32_t group, int64_t *offset)
 {
@@ -314,6 +323,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
     request.symbol_of = direct_symbol;
     request.special_symbol_of = direct_special_symbol;
     request.address_point = direct_address_point;
+    request.string_of = direct_string;
     request.context = this;
     {
         /* [basic.start.main]/1: main in the global namespace */
