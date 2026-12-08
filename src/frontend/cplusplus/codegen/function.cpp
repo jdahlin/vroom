@@ -5347,7 +5347,9 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     case SemanticNode::Kind::DefaultMemberInitializer: {
         CallSite site(*this, n);
         size_t mark = locals.size();
-        bool ok = bind_aggregate_this(n) && initialize(x, t, n.a);
+        bool ok = (n.kind == SemanticNode::Kind::DefaultArgument ||
+                   bind_aggregate_this(n)) &&
+                  initialize(x, t, n.a);
         locals.resize(mark);
         return ok;
     }
@@ -6273,7 +6275,10 @@ Value Emitter::value(uint32_t index)
         CallSite site(*this, n);
         size_t mark = locals.size();
         Value v;
-        if (bind_aggregate_this(n))
+        /* (a default argument's second operand is its call site, not a
+           `this`) */
+        if (n.kind == SemanticNode::Kind::DefaultArgument ||
+            bind_aggregate_this(n))
             v = value(n.a);
         locals.resize(mark);
         return v;
