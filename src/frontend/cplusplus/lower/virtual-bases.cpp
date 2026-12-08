@@ -119,6 +119,21 @@ uint32_t CLowering::vtt_argument(EntityIndex b, TokenIndex at)
     return element_address(s, array, index);
 }
 
+/* the VTT argument of the construction or destruction of the object at n,
+   0 if it takes none: a base subobject's sub-VTT; [class.base.init]/6 in a
+   base object constructor, *this itself (a delegation) takes the VTT this
+   one was given, so that no virtual base is constructed again */
+uint32_t CLowering::subobject_vtt(uint32_t n, TokenIndex at)
+{
+    if (EntityIndex b = base_subobject_of(n))
+        return vtt_argument(b, at);
+    if (structor_variant != 2 ||
+        node(n).kind != SemanticNode::Kind::Indirection || !at_this(n))
+        return 0;
+    return c_variable(c, vtt_parameter,
+                      pointer_to(cc::ast_builder_type_pointer(c, void_type)));
+}
+
 cc::AstQualifiedType CLowering::structor_type(EntityIndex e, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];

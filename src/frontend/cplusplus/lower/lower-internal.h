@@ -462,6 +462,7 @@ class CLowering
     /* the VTT argument of a base object constructor or destructor call
        on base subobject b, 0 if its class has no virtual bases */
     uint32_t vtt_argument(EntityIndex b, TokenIndex at);
+    uint32_t subobject_vtt(uint32_t n, TokenIndex at);
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
     cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at);
