@@ -13,7 +13,8 @@ local, weak), COMDAT group and visibility (hidden or protected; a test of
 the export rules has /* cxx-run-flags: -fvisibility=hidden ... */).  A program of several translation units names the others in
 /* cxx-run-units: FILE... */ (files of src/test/cxx/run/units, which hold
 their headers too); /* cxx-run-vflags: F */ adds flags for vcc alone
-(-fvir-cxx=only: every function built as VIR from the analysis); each compiler compiles them as the program and links
+(-fvir-cxx=only: every function built as VIR from the analysis;
+cxx-run-refused: NAME one the direct lowering must decline); each compiler compiles them as the program and links
 them with it.  /* cxx-run-local-names-differ: why */ compares only the
 symbols that are not local; /* cxx-run-symbols-differ: why */ none at all
 (vcc runs code where clang has constant data).
@@ -207,13 +208,22 @@ def one(job):
         # -fvir-cxx=only: the code generator must compile the prebuilt
         # functions, not walk their C bodies (-fvir-report says which)
         only = '-fvir-cxx=only' in vflags
-        report = ['-fvir-report'] if only else []
+        # /* cxx-run-refused: NAME */: the direct lowering must decline NAME
+        refused = re.findall(r'cxx-run-refused:\s*(\S+)\s*\*/', head)
+        report = []
+        if only or (refused and '-fvir-cxx=on' in vflags):
+            report = ['-fvir-report']
         rc, _, err = ct.sh([VPP] + cxx + vflags + report + [f'-O{level}', '-c', src, '-o', o])
         if rc:
             results.append((level, 'vcc: ' + (err.decode().strip().splitlines() or ['exit %s' % rc])[-1]))
             continue
         if only and b'prebuilt by the front end' not in err:
             results.append((level, 'vcc: -fvir-cxx=only and no function prebuilt'))
+            continue
+        built = [n for n in refused
+                 if report and f'vir: {n}: not prebuilt'.encode() not in err]
+        if built:
+            results.append((level, f'vcc: {built[0]} not declined by the direct lowering'))
             continue
         objs, why = others(VPP, vflags + [f'-O{level}'], f'O{level}')
         if why:

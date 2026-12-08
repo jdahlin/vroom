@@ -204,6 +204,52 @@ FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
     open_block();
 }
 
+void FunctionBuilder::variadic()
+{
+    f->flags |= vir::VirFunctionFlagVariadic;
+}
+
+void FunctionBuilder::start_list(Value list)
+{
+    insn(vir::Op::VaStart, vir::Type::Void, 0, list.id, 0, 0);
+}
+
+Value FunctionBuilder::bits(vir::Op op, Value a)
+{
+    return {insn(op, a.type, 0, a.id, 0, 0), a.type};
+}
+
+Value FunctionBuilder::atomic_load(const Place &p)
+{
+    vir::Type t = scalar_type(p.scalar);
+    return {insn(vir::Op::Aload, t, memory_flags(p), p.address.id, 0, 0), t};
+}
+
+void FunctionBuilder::atomic_store(const Place &p, Value v)
+{
+    insn(vir::Op::Astore, vir::Type::Void, memory_flags(p), p.address.id, v.id,
+         0);
+}
+
+Value FunctionBuilder::atomic_exchange(const Place &p, Value v)
+{
+    return {
+        insn(vir::Op::Axchg, v.type, memory_flags(p), p.address.id, v.id, 0),
+        v.type};
+}
+
+Value FunctionBuilder::atomic_add(const Place &p, Value v)
+{
+    return {
+        insn(vir::Op::Axadd, v.type, memory_flags(p), p.address.id, v.id, 0),
+        v.type};
+}
+
+void FunctionBuilder::fence()
+{
+    insn(vir::Op::Afence, vir::Type::Void, 0, 0, 0, 0);
+}
+
 void FunctionBuilder::open_block()
 {
     vir::block_add(f, 0);
@@ -295,8 +341,47 @@ uint16_t FunctionBuilder::memory_flags(const Place &p) const
     return static_cast<uint16_t>(flags);
 }
 
+namespace
+{
+
+Scalar unit_scalar(uint32_t bytes)
+{
+    switch (bytes) {
+    case 1:
+        return Scalar::U8;
+    case 2:
+        return Scalar::U16;
+    case 4:
+        return Scalar::U32;
+    default:
+        return Scalar::U64;
+    }
+}
+
+} // namespace
+
 Value FunctionBuilder::load(const Place &p)
 {
+    if (p.width) {
+        /* the bits shifted to the top, then down, extended as the
+           field's type says */
+        Scalar unit = unit_scalar(p.unit);
+        Place whole = p;
+        whole.scalar = unit;
+        whole.width = 0;
+        Value bits = convert(load(whole), unit, Scalar::U64);
+        bool is_signed = scalar_is_signed(p.scalar);
+        Value top = binary(Binary::Shl, bits,
+                           integer(vir::Type::I64, 64 - p.shift - p.width),
+                           false, false);
+        Value down =
+            binary(Binary::Shr, top, integer(vir::Type::I64, 64 - p.width),
+                   is_signed, false);
+        Scalar wide = Scalar::U64;
+        if (is_signed)
+            wide = Scalar::I64;
+        return convert(down, wide, p.scalar);
+    }
     uint32_t flags = memory_flags(p);
     vir::Type t = scalar_type(p.scalar);
     /* (an integer narrower than its register is loaded into an i64, extended
@@ -317,6 +402,26 @@ Value FunctionBuilder::load(const Place &p)
 
 void FunctionBuilder::store(const Place &p, Value v)
 {
+    if (p.width) {
+        Scalar unit = unit_scalar(p.unit);
+        Place whole = p;
+        whole.scalar = unit;
+        whole.width = 0;
+        uint64_t ones = ~uint64_t{0} >> (64 - p.width);
+        uint64_t mask = ones << p.shift;
+        Value old = convert(load(whole), unit, Scalar::U64);
+        Value kept = binary(
+            Binary::And, old,
+            integer(vir::Type::I64, static_cast<int64_t>(~mask)), false, false);
+        Value moved = binary(Binary::Shl, convert(v, p.scalar, Scalar::U64),
+                             integer(vir::Type::I64, p.shift), false, false);
+        Value added = binary(
+            Binary::And, moved,
+            integer(vir::Type::I64, static_cast<int64_t>(mask)), false, false);
+        store(whole, convert(binary(Binary::Or, kept, added, false, false),
+                             Scalar::U64, unit));
+        return;
+    }
     insn(vir::Op::Store, vir::Type::Void, memory_flags(p), p.address.id, v.id,
          0);
 }

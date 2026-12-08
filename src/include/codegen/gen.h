@@ -100,6 +100,9 @@ struct Place {
     Scalar scalar = Scalar::I64;
     uint32_t align = 1;
     bool is_volatile = false;
+    /* a bit-field: width bits from bit shift of the bytes at address,
+       which are unit bytes (1, 2, 4 or 8); width 0: none */
+    uint8_t shift = 0, width = 0, unit = 0;
 };
 
 struct Label {
@@ -276,6 +279,21 @@ class FunctionBuilder
        exception's address */
     Value landing_pad(Label pad, bool catch_all);
     void resume(Value exception);
+
+    /* a function with ... (VF_VARIADIC), and the va_list at list initialized
+       (SPEC-vir.md 7, va_start; va_arg is not lowered for a built function) */
+    void variadic();
+    void start_list(Value list);
+
+    /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
+    Value bits(vir::Op op, Value a);
+    /* sequentially consistent atomics on a place of 4 or 8 bytes (aload,
+       astore, axchg, axadd: the old value) and the full barrier */
+    Value atomic_load(const Place &p);
+    void atomic_store(const Place &p, Value v);
+    Value atomic_exchange(const Place &p, Value v);
+    Value atomic_add(const Place &p, Value v);
+    void fence();
 
     /* aggregates: piece p of parameter group g; the sret pointer
        (SPEC-vir.md 9.3) */
