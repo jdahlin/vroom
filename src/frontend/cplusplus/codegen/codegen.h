@@ -37,6 +37,10 @@ struct FunctionRequest {
     /* the symbol a call of constructor or destructor e names (its complete
        object variant, or the base object one it is an alias of) */
     uint32_t (*special_symbol_of)(void *context, EntityIndex e) = nullptr;
+    /* [abi:vtable] the symbol of class k's virtual table and the byte
+       offset in it of vtable group group's address point; 0 if none */
+    uint32_t (*address_point)(void *context, EntityIndex k, uint32_t group,
+                              int64_t *offset) = nullptr;
     void *context = nullptr;
 };
 

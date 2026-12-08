@@ -1277,7 +1277,14 @@ uint32_t CLowering::call(const SemanticNode &n)
         uint32_t from = c_local(c, st);
         temporaries.append(c_declare(c, from));
         uint32_t first = assign(st, c_variable(c, from, st), arguments[1]);
-        arguments[0] = comma(type_of(arguments[0]), first, arguments[0]);
+        /* (a virtual one reads the object for its callee too, perhaps
+           from the temporary that before_call sets) */
+        if (!n.c)
+            arguments[0] = comma(type_of(arguments[0]), first, arguments[0]);
+        else if (before_call)
+            before_call = comma(type_of(before_call), first, before_call);
+        else
+            before_call = first;
         arguments[1] = c_variable(c, from, st);
     }
     QualifiedType result = record(function_type).operand;

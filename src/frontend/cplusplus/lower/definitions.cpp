@@ -258,6 +258,23 @@ uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
     return l->special_callee(e, TokenIndex());
 }
 
+uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
+                                         uint32_t group, int64_t *offset)
+{
+    auto *l = static_cast<CLowering *>(self);
+    uint32_t s = l->vtable(k, TokenIndex());
+    if (!s)
+        return 0;
+    TableSpec t;
+    t.k = k;
+    t.layout = k;
+    Shape sh;
+    l->table_shape(t, sh);
+    cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
+    *offset = static_cast<int64_t>(sh.points[group]) * 8;
+    return s;
+}
+
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
 {
     const cc::Options *o = cc::ast_builder_options(c);
@@ -296,6 +313,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at)
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.symbol_of = direct_symbol;
     request.special_symbol_of = direct_special_symbol;
+    request.address_point = direct_address_point;
     request.context = this;
     {
         /* [basic.start.main]/1: main in the global namespace */

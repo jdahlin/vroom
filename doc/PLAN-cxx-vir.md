@@ -362,9 +362,12 @@ around a body).  Checked: `bench/cxx-run.py -j 6 --vflags -fvir-cxx=on`
 `src/test/cxx/run` at -O2 are built directly.  Then (2026-12-08):
 references (parameters, results, locals, members), `this` and member
 calls, data members, globals, `&`, subscripts, pointer arithmetic;
-`-fvir-report` says why a function was not prebuilt.  Next: switch,
-calls through pointers, virtual calls, builtins, then make `on` the
-default.
+`-fvir-report` says why a function was not prebuilt.  Then: switch,
+calls through pointers, if constexpr, if consteval, init-statements,
+pointer/integer casts, non-virtual base conversions, virtual table pointer
+stores; over `src/test/cxx/run` (arm64 -O2) 7862 functions are built
+directly (virtual calls too), 2800 refused.  Next: builtins, variadic
+functions, landing pads (CV4), then make `on` the default.
 
 ### CV3 Class objects without exceptions
 Trivially copyable classes by value through `classify`, non-trivial ones
