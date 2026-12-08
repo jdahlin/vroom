@@ -127,6 +127,8 @@ class Emitter
        throws ([except.ctor]/3); constructed_members: one in a form no pad
        destroys yet */
     uint32_t late_object = 0;
+    /* the enclosing array loop's index */
+    Value array_index;
     /* inside an expression statement, whose temporaries are destroyed at
        its end ([class.temporary]/4), and not in a part of it evaluated
        conditionally or repeatedly */
@@ -1050,6 +1052,41 @@ bool Emitter::statement(uint32_t index)
             FullExpression whole(*this);
             return discard(n.a) && whole.end();
         }
+    case SemanticNode::Kind::ArrayLoop: {
+        /* body (a) for each of value elements, last first when b */
+        Value slot = b->slot(8, 8);
+        Place counter = {.address = slot, .scalar = Scalar::I64, .align = 8};
+        auto count = static_cast<int64_t>(n.value);
+        int64_t first = 0, step = 1, end = count;
+        if (n.b) {
+            first = count - 1;
+            step = -1;
+            end = -1;
+        }
+        b->store(counter, b->integer(vir::Type::I64, first));
+        Label head = b->label(), body = b->label(), done = b->label();
+        b->place(head);
+        b->branch_if(b->compare(Compare::Ne, b->load(counter),
+                                b->integer(vir::Type::I64, end), true),
+                     body, done);
+        b->place(body);
+        Value outer = array_index;
+        array_index = b->load(counter);
+        /* (the elements built are destroyed if a later one throws: no pad
+           for that yet) */
+        Counted guarded(partial);
+        Counted repeated(branches);
+        bool ok = statement(n.a);
+        array_index = outer;
+        if (!ok)
+            return false;
+        b->store(counter,
+                 b->binary(::codegen::gen::Binary::Add, b->load(counter),
+                           b->integer(vir::Type::I64, step), false, false));
+        b->branch(head);
+        b->place(done);
+        return true;
+    }
     case SemanticNode::Kind::DeclarationStatement:
         return declaration(n);
     case SemanticNode::Kind::IfStatement:
@@ -1554,6 +1591,8 @@ bool Emitter::address_of(uint32_t index, Address &x)
              .align = align_of(record(n.type).operand)};
         return true;
     }
+    case SemanticNode::Kind::DefaultArgument:
+        return address_of(n.a, x);
     case SemanticNode::Kind::Member:
         return member(n, x);
     case SemanticNode::Kind::CompoundLiteral: {
@@ -1808,6 +1847,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     }
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
+    case SemanticNode::Kind::DefaultArgument:
+        return initialize(x, t, n.a);
     case SemanticNode::Kind::Conditional: {
         Counted conditionally(branches);
         if (!n.b)
@@ -2321,6 +2362,12 @@ Value Emitter::value(uint32_t index)
     }
     case SemanticNode::Kind::NewObject:
         return new_object(n);
+    case SemanticNode::Kind::ArrayIndex:
+        if (!array_index)
+            return refused("an array index outside an array loop");
+        return b->convert(array_index, Scalar::I64, s);
+    case SemanticNode::Kind::DefaultArgument:
+        return value(n.a);
     case SemanticNode::Kind::Allocated:
         if (!allocated)
             return refused("an allocated pointer outside new or delete");
