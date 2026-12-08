@@ -3420,6 +3420,10 @@ bool Emitter::asm_statement(const SemanticNode &n)
         } else if (!in_register) {
             return refuse("an asm immediate that is not an integer constant");
         }
+        /* (the trampoline's stores name general registers on x86-64) */
+        if (x64 && label_count && made.output &&
+            made.kind == AsmKind::VectorRegister)
+            return refuse("a vector output of asm goto");
         if (fixed >= 0 && made.kind == AsmKind::Register) {
             made.reg = static_cast<uint32_t>(fixed);
             uint32_t bit = 1U << made.reg;
