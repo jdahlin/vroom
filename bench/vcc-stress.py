@@ -172,6 +172,12 @@ def cases(d):
     case('c-address-space-64M', 'ok', cc, 'a.c', ['-O2'], address_space=64 << 20)
     case('cxx-address-space-25M', 'error', cxx, 'a.cpp', ['-x', 'c++'], regex='out of (memory|address space)|Cannot allocate memory',
          address_space=25 << 20)
+    # arm64 asm clobbers of no register, in both consumers (codegen/vir/lower-asm.cpp and the C++
+    # direct builder): refused, and no shift by the number (the sanitizer build's UBSan)
+    for reg in ('x99', 'v99'):
+        for mode in ('off', 'only'):
+            case(f'cxx-asm-clobber-{reg}-{mode}', 'error', {'a.cpp': f'void f() {{ asm("" ::: "{reg}"); }}\n'},
+                 'a.cpp', ['-x', 'c++', '-O2', f'-fvir-cxx={mode}'], regex='clobber')
     # control: a normal TU
     case('normal', 'ok', {'a.c': 'int f(int a) { return a * 2 + 1; }\n'}, 'a.c')
     return C
