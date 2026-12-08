@@ -209,6 +209,7 @@ class Emitter
     Value binary(const SemanticNode &n);
     Value logical(const SemanticNode &n);
     Value conditional(const SemanticNode &n);
+    Value virtual_call(const SemanticNode &n, const Address *into);
     Value call(const SemanticNode &n, const Address *into = nullptr);
     Value increment(const SemanticNode &n, Place &p);
     bool assignment(const SemanticNode &n, Place &p);
@@ -2220,10 +2221,33 @@ Value Emitter::conditional(const SemanticNode &n)
     return b->load(slot);
 }
 
+/* [class.virtual]/16: the final overrider, whose address the object's
+   virtual table holds at the function's slot ([abi:vtable-components]);
+   read before the arguments ([expr.call]/8) */
+Value Emitter::virtual_call(const SemanticNode &n, const Address *into)
+{
+    if (node(n.a).kind != SemanticNode::Kind::Entity || !n.b)
+        return refused("a virtual call of what is not a named function");
+    const Entity &f = a.entity_table[node(n.a).entity_a()];
+    Value object = value(n.b);
+    if (!object)
+        return {};
+    Value table =
+        b->load({.address = object, .scalar = Scalar::Ptr, .align = 8});
+    auto slot = static_cast<int64_t>(f.details().vtable_slot);
+    Value callee = b->load({.address = b->offset(table, slot * 8),
+                            .scalar = Scalar::Ptr,
+                            .align = 8});
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    return call_symbol(callee, f.type, record(f.type).non_throwing, object,
+                       CheckedSpan<const uint32_t>(items.data(), n.count),
+                       into);
+}
+
 Value Emitter::call(const SemanticNode &n, const Address *into)
 {
     if (n.c)
-        return refused("a virtual call");
+        return virtual_call(n, into);
     /* the function named, or its address ([conv.func]) */
     uint32_t named = n.a;
     if (node(named).kind == SemanticNode::Kind::Conversion &&

@@ -365,8 +365,8 @@ calls, data members, globals, `&`, subscripts, pointer arithmetic;
 `-fvir-report` says why a function was not prebuilt.  Then: switch,
 calls through pointers, if constexpr, if consteval, init-statements,
 pointer/integer casts, non-virtual base conversions, virtual table pointer
-stores; over `src/test/cxx/run` (arm64 -O2) 7557 functions are built
-directly, 2992 refused.  Next: virtual calls, builtins, variadic
+stores; over `src/test/cxx/run` (arm64 -O2) 7862 functions are built
+directly (virtual calls too), 2800 refused.  Next: builtins, variadic
 functions, landing pads (CV4), then make `on` the default.
 
 ### CV3 Class objects without exceptions
