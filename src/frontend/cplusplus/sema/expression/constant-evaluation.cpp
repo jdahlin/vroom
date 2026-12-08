@@ -4048,6 +4048,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             type_table[et.unqualified()].kind == Type::Kind::RvalueReference)
             et = type_table[et.unqualified()].operand;
         if (e.kind == Entity::Kind::Variable && e.automatic && !e.constexpr_ &&
+            !usable_referent(tokens.files.behavior, e) &&
             type_table[et.unqualified()].kind == Type::Kind::ClassType &&
             !empty_class(type_table[et.unqualified()].entity))
             return CONST_NOT_CONSTANT_NOTE(
