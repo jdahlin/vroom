@@ -1202,6 +1202,10 @@ bool CLowering::function_definition(EntityIndex e)
     t.aux = static_cast<uint16_t>(body.count);
     cc::ast_builder_symbol_body(c, complete, thunk);
     cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
+    /* Apple's returns this, which the forwarding above does not: built from
+       the same body, as clang does without constructor aliases */
+    if (target_id == pp::PpDarwin)
+        return direct_function(e, complete, body.at, 0);
     return true;
 }
 

@@ -739,6 +739,9 @@ struct CodegenContext {
     uint32_t canary_spans[CODEGEN_CANARY_SPAN_MAX][2],
         canary_span_count; /* [first, end) */
     bool canary_needed;
+    /* the VIR returns a value the C function type has not (Apple's C++
+       constructors and destructors return this) */
+    bool returns_in_register;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
     int64_t variadic_register_save_slot; /* variadic register save area */

@@ -414,6 +414,11 @@ class Emitter
     /* [over.match.oper]/2: the next call_symbol's arguments are an
        assignment operator's, the right one evaluated first */
     bool right_first = false;
+    /* the next call_symbol is of a constructor or destructor */
+    bool pending_structor = false;
+    /* [abi] Apple's arm64 constructors and destructors return this: the
+       incoming this of one being built, else none */
+    Value returned_this;
     /* a virtual call whose object is evaluated after the arguments: the
        vtable slot the callee is then loaded from */
     int64_t late_slot = -1;
@@ -731,6 +736,10 @@ class Emitter
     Value lane_mask(Value truth_value, Scalar to);
     /* a fundamental type kept as an object: __int128, long double,
        __float128 and the halves */
+    bool structors_return_this() const
+    {
+        return r.target == vir::Target::A64Darwin;
+    }
     bool wide(QualifiedType t) const;
     Wide wide_kind(QualifiedType t) const;
     /* a call of helper h: its wide result stored at into, or its scalar
@@ -1003,6 +1012,8 @@ class Emitter
     Value constant(Scalar s, uint64_t value);
     Value temporary(Scalar s, Label &done, Place &slot);
     bool return_void();
+    /* the return instruction of a function without a result */
+    void leave_void();
     Value new_object(const SemanticNode &n);
     bool delete_object(const SemanticNode &n);
     bool delete_array(const SemanticNode &n);
@@ -2599,11 +2610,6 @@ bool Emitter::build(vir::Function *f)
     const SemanticNode &body = node(x.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody)
         return refuse("a function-try-block");
-    /* (Apple's arm64 constructors and destructors return this) */
-    if (r.target == vir::Target::A64Darwin &&
-        (x.special == Entity::SpecialMember::Constructor ||
-         x.special == Entity::SpecialMember::Destructor))
-        return refuse("a constructor or destructor returning this");
     /* [class.this]/1: a non-static member function's `this` is the first
        parameter entity */
     uint32_t declared = record(x.type).parameter_count;
@@ -2617,6 +2623,11 @@ bool Emitter::build(vir::Function *f)
                       declared_arguments, with_vtt))
         return refuse(signature_reason);
     result_scalar = result_argument.scalar;
+    bool returns_this = structors_return_this() &&
+                        (x.special == Entity::SpecialMember::Constructor ||
+                         x.special == Entity::SpecialMember::Destructor);
+    if (returns_this)
+        signature.result(Scalar::Ptr);
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
     /* -g: what runs before the first statement is the prologue's, at the
@@ -2691,6 +2702,8 @@ bool Emitter::build(vir::Function *f)
     }
     if (with_vtt)
         vtt_parameter = pieces[first_piece[1]];
+    if (returns_this)
+        returned_this = pieces[first_piece[0]];
     for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
         if (!entities[i])
@@ -2788,7 +2801,7 @@ bool Emitter::build(vir::Function *f)
         return false;
     if (!b->is_terminated()) {
         if (!has_result)
-            b->return_void();
+            leave_void();
         else if (r.is_main)
             b->return_value(b->to_piece(
                 b->integer(::codegen::gen::scalar_type(result_scalar), 0),
@@ -2832,12 +2845,13 @@ bool Emitter::complete_destructor(const SemanticNode &body)
     for (const Local &l : locals)
         if (l.entity == structor_this)
             self = l;
+    pending_structor = true;
     call_symbol(b->symbol_address(base), x.type, true, b->load(self.place), {},
                 nullptr, b->symbol_address(table));
     if (why || !statement(body.c))
         return false;
     if (!b->is_terminated())
-        b->return_void();
+        leave_void();
     if (!emit_pads())
         return false;
     if (!b->finish())
@@ -2916,8 +2930,16 @@ bool Emitter::return_void()
     if (has_epilogue)
         b->branch(epilogue);
     else
-        b->return_void();
+        leave_void();
     return true;
+}
+
+void Emitter::leave_void()
+{
+    if (returned_this.id)
+        b->return_value(returned_this);
+    else
+        b->return_void();
 }
 
 bool Emitter::member_initializations(uint32_t block)
@@ -7624,6 +7646,7 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
         symbol = r.special_symbol_of(r.context, ctor);
     if (!symbol)
         return refuse("a constructor without a symbol");
+    pending_structor = true;
     call_symbol(b->symbol_address(symbol), f.type, record(f.type).non_throwing,
                 object, CheckedSpan<const uint32_t>(items.data(), n.count),
                 nullptr, vtt);
@@ -7646,6 +7669,7 @@ bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
     bool non_throwing = record(f.type).non_throwing;
     if (r.exceptions && !non_throwing && destroying_subobjects)
         return refuse("a destructor that may throw");
+    pending_structor = true;
     call_symbol(b->symbol_address(symbol), f.type, non_throwing, object, {},
                 nullptr, vtt);
     return !why;
@@ -8242,6 +8266,8 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         tails++;
     bool reversed = right_first;
     right_first = false;
+    bool returns_this = pending_structor && structors_return_this();
+    pending_structor = false;
     bool with_this = object.id != 0 || after;
     OwnedArray<Argument> parameters;
     if (!signature_of(function_type, with_this, signature, result, returns,
@@ -8338,6 +8364,14 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     }
     /* (set around this call only: the arguments' calls chose their own) */
     b->unwind_to(pad);
+    if (returns_this) {
+        /* declared as the callee has it (the inliner's match), not used */
+        signature.result(Scalar::Ptr);
+        b->call(callee, signature, arguments.data(),
+                static_cast<uint32_t>(arguments.size()), Scalar::Ptr, true);
+        b->unwind_to({});
+        return {};
+    }
     if (!aggregate) {
         Value v = b->call(callee, signature, arguments.data(),
                           static_cast<uint32_t>(arguments.size()),

@@ -217,6 +217,7 @@ generic)
 	step vir-exposure python3 bench/vir-exposure.py --bin-dir "$BUILD"
 	step vir-dump python3 bench/vir-dump.py -j "$J" --equiv compact,redundant-extensions --bin-dir "$BUILD"
 	step vir-shape python3 bench/vir-shape.py -j "$J" --bin-dir "$BUILD"
+	step cxx-apple python3 bench/cxx-apple.py --bin-dir "$BUILD"
 	step vir-dump-x86 python3 bench/vir-dump.py -j "$J" --target x86_64-linux-gnu --equiv compact,redundant-extensions --bin-dir "$BUILD"
 	step asm-shape    python3 bench/asm-shape.py --bin-dir "$BUILD"
 	step vir-vectorize python3 bench/vir-vectorize.py --bin-dir "$BUILD"
