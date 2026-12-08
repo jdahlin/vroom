@@ -325,8 +325,13 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        destructor": [abi:vtable-components] the deleting destructor in the
        slot after the complete object one destroys and deallocates */
     if (!array && c && entity_table[c].details().destructor &&
-        entity_table[entity_table[c].details().destructor].virtual_)
+        entity_table[entity_table[c].details().destructor].virtual_) {
+        /* ... but ::delete's global deallocation function is called here,
+           after the complete object destructor */
         semantics[m.node].value = 1;
+        if (global)
+            semantics[m.node].value = 2;
+    }
     semantics[m.node].d = static_cast<uint32_t>(cookie);
     return AnalysisResult::WellFormed;
 }

@@ -209,6 +209,8 @@ class CLowering
     uint32_t tls_init = 0;
     OwnedArray<uint32_t> tls_calls;
     bool needs_thread_wrapper(EntityIndex e) const;
+    bool exports_thread_wrapper(EntityIndex e) const;
+    cc::AstQualifiedType thread_result(EntityIndex e, cc::AstQualifiedType t);
     size_t thread_entry(EntityIndex e, TokenIndex at);
     uint32_t thread_wrapper(EntityIndex e, TokenIndex at);
     uint32_t thread_symbol(EntityIndex e, const char *prefix,

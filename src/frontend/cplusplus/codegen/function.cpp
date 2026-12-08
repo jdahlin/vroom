@@ -47,6 +47,8 @@ struct Cleanup {
     /* ... or the deallocation of a new-expression's storage
        ([expr.new]/25): its call node, object the pointer */
     uint32_t deallocation = 0;
+    /* ... or the function of a cleanup attribute, given object */
+    uint32_t function = 0;
     /* ... or the __cxa_guard_abort of a static's guard (object) */
     uint32_t abort = 0;
     /* an array (step not 0): count elements step bytes apart, or as many
@@ -111,6 +113,9 @@ struct Address {
 struct Loop {
     Label exit, next;
     uint32_t cleanups = 0;
+    /* ... those live outside what continue leaves: with them a variable
+       the loop's condition declares */
+    uint32_t next_cleanups = 0;
     /* a switch: break only ([stmt.break]); continue is its loop's */
     bool is_switch = false;
 };
@@ -390,6 +395,8 @@ class Emitter
     uint32_t allocations = 0;
     /* the enclosing new or delete's pointer (allocated nodes) */
     Value allocated;
+    /* the class object whose elements a list is initializing */
+    Value aggregate_object;
     /* ... and an array's element count (ArrayCount nodes), an i64 */
     Value array_count;
     Scalar result_scalar = Scalar::I64;
@@ -533,6 +540,7 @@ class Emitter
     /* the case and default labels of a switch's statement, not those of a
        switch nested in it */
     void collect_cases(uint32_t statement);
+    bool has_label(uint32_t statement) const;
     bool switch_statement(const SemanticNode &n);
     /* an if or switch statement after its init-statement */
     bool selection(const SemanticNode &n);
@@ -545,6 +553,7 @@ class Emitter
     bool vector_convert(const Address &x, QualifiedType t,
                         const SemanticNode &n);
     Value dynamic_cast_pointer(const SemanticNode &n);
+    bool bind_aggregate_this(const SemanticNode &n);
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
     bool initialize(const Address &x, QualifiedType t, uint32_t init);
@@ -589,6 +598,8 @@ class Emitter
     /* statements */
     bool statement(uint32_t n);
     bool declaration(const SemanticNode &n);
+    bool declared_variable(const SemanticNode &n);
+    bool attribute_cleanup(EntityIndex variable, EntityIndex function);
     bool guarded_static(const SemanticNode &n);
     bool static_object(const SemanticNode &n, const StaticGuard &g,
                        Value object, Value aborted, bool constant,
@@ -597,7 +608,7 @@ class Emitter
                        uint32_t object_symbol, bool constant,
                        EntityIndex destructor, Scalar s);
     /* the address of this thread's object of variable e */
-    bool thread_object(EntityIndex e, Value &at);
+    bool thread_object(EntityIndex e, Value &at, bool &wrapped);
     bool condition(uint32_t n, Label if_true, Label if_false);
 
     /* expressions */
@@ -1644,6 +1655,41 @@ void Emitter::collect_cases(uint32_t statement)
     collect_cases(n.d);
 }
 
+/* whether control can enter the statement other than at its start */
+bool Emitter::has_label(uint32_t statement) const
+{
+    if (!statement)
+        return false;
+    /* only a statement's substatements: the other fields are not all
+       nodes */
+    const SemanticNode &n = node(statement);
+    switch (n.kind) {
+    case SemanticNode::Kind::CaseLabel:
+    case SemanticNode::Kind::DefaultLabel:
+    case SemanticNode::Kind::IdentifierLabel:
+        return true;
+    case SemanticNode::Kind::Block:
+    case SemanticNode::Kind::Declarations: {
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        for (uint32_t i = 0; i < n.count; i++)
+            if (has_label(items[i]))
+                return true;
+        return false;
+    }
+    case SemanticNode::Kind::IfStatement:
+        return has_label(n.b) || has_label(n.c);
+    case SemanticNode::Kind::WhileStatement:
+    case SemanticNode::Kind::SwitchStatement:
+        return has_label(n.b);
+    case SemanticNode::Kind::DoStatement:
+        return has_label(n.a);
+    case SemanticNode::Kind::ForStatement:
+        return has_label(n.d);
+    default:
+        return false;
+    }
+}
+
 /* [stmt.switch]/5: control goes to the case label whose constant equals
    the condition's value, else to the default label, else past the
    statement */
@@ -1655,16 +1701,29 @@ bool Emitter::selection(const SemanticNode &n)
     if (n.op == 2)
         return statement(n.c);
     if (n.op == 1) {
-        /* [stmt.if]/2: if constexpr, the substatement the condition
-           selects (a case label in the other is not built yet) */
-        for (const Loop &l : loops)
-            if (l.is_switch)
-                return refuse("if constexpr inside a switch");
-        if (n.value)
-            return statement(n.b);
-        return statement(n.c);
+        /* [stmt.if]/2: if constexpr, or [impl.clang] a constant
+           condition: the substatement it selects */
+        uint32_t selected = n.c, other = n.b;
+        if (n.value) {
+            selected = n.b;
+            other = n.c;
+        }
+        if (!has_label(other))
+            return statement(selected);
+        /* a jump reaches into the other: built too, entered only so */
+        Label done = b->label();
+        if (!statement(selected))
+            return false;
+        if (!b->is_terminated())
+            b->branch(done);
+        b->place(b->label());
+        if (!statement(other))
+            return false;
+        b->place(done);
+        return true;
     }
     Label then = b->label(), otherwise = b->label(), done = b->label();
+    auto declared = static_cast<uint32_t>(cleanups.size());
     if (!condition(n.a, then, otherwise))
         return false;
     b->place(then);
@@ -1676,15 +1735,21 @@ bool Emitter::selection(const SemanticNode &n)
     if (!statement(n.c))
         return false;
     b->place(done);
-    return true;
+    return leave(declared, true);
 }
 
 bool Emitter::switch_statement(const SemanticNode &n)
 {
-    if (node(n.a).kind == SemanticNode::Kind::ConditionDeclaration)
-        return refuse("a switch condition that declares");
-    /* [impl.clang]: a constant condition (c) is the condition's value */
+    /* [stmt.pre]/5: a variable the condition declares lives to the end of
+       the statement */
+    auto declared = static_cast<uint32_t>(cleanups.size());
     uint32_t selector = n.a;
+    if (node(n.a).kind == SemanticNode::Kind::ConditionDeclaration) {
+        if (!declaration(node(node(n.a).a)))
+            return false;
+        selector = node(n.a).b;
+    }
+    /* [impl.clang]: a constant condition (c) is the condition's value */
     if (n.c)
         selector = n.c;
     Scalar s = Scalar::I64;
@@ -1753,7 +1818,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
     if (!built)
         return false;
     b->place(exit);
-    return true;
+    return leave(declared, true);
 }
 
 bool Emitter::declares(uint32_t block, EntityIndex e) const
@@ -2273,6 +2338,26 @@ bool Emitter::delete_object(const SemanticNode &n)
         call_symbol(virtual_callee(p, slot), d.type,
                     record(d.type).non_throwing, p, {});
         ok = !why;
+    } else if (n.value == 2) {
+        /* ::delete: the complete object destructor through the table, then
+           the global deallocation function on the most derived object,
+           whose offset to top is read first */
+        const Entity &d = a.entity_table[node(n.b).entity_b()];
+        if (!record(d.type).non_throwing && r.exceptions) {
+            ok = refuse("a destructor that may throw");
+        } else {
+            Value table =
+                b->load({.address = p, .scalar = Scalar::Ptr, .align = 8});
+            Value top = b->load({.address = b->offset(table, -16),
+                                 .scalar = Scalar::I64,
+                                 .align = 8});
+            Value whole = b->offset(p, top);
+            auto slot = static_cast<int64_t>(d.details().vtable_slot);
+            call_symbol(virtual_callee(p, slot), d.type,
+                        record(d.type).non_throwing, p, {});
+            allocated = whole;
+            ok = !why && (!n.c || discard(n.c));
+        }
     } else {
         ok = (!n.b || discard(n.b)) && (!n.c || discard(n.c));
     }
@@ -2867,16 +2952,28 @@ bool Emitter::statement(uint32_t index)
             body = n.d;
         }
         Label head = b->label(), enter = b->label(), next = b->label(),
-              exit = b->label();
+              exit = b->label(), ended = b->label();
+        /* [stmt.while]/2: a variable the condition declares is made and
+           destroyed each iteration (a for's after its expression,
+           [stmt.for]/1), and when the condition is false */
+        auto declared = static_cast<uint32_t>(cleanups.size());
         b->place(head);
         if (cond) {
-            if (!condition(cond, enter, exit))
+            if (!condition(cond, enter, ended))
                 return false;
+        }
+        auto held = static_cast<uint32_t>(cleanups.size());
+        if (cond) {
+            b->place(ended);
+            if (!leave(declared, false))
+                return false;
+            b->branch(exit);
         }
         b->place(enter);
         loops.append({.exit = exit,
                       .next = next,
-                      .cleanups = static_cast<uint32_t>(cleanups.size())});
+                      .cleanups = declared,
+                      .next_cleanups = held});
         if (!statement(body))
             return false;
         loops.resize(loops.size() - 1);
@@ -2886,6 +2983,8 @@ bool Emitter::statement(uint32_t index)
             if (!discard(step) || !whole.end())
                 return false;
         }
+        if (!leave(declared, true))
+            return false;
         b->branch(head);
         b->place(exit);
         return leave(outer, true);
@@ -2893,9 +2992,11 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::DoStatement: {
         Label top = b->label(), next = b->label(), exit = b->label();
         b->place(top);
+        auto inside = static_cast<uint32_t>(cleanups.size());
         loops.append({.exit = exit,
                       .next = next,
-                      .cleanups = static_cast<uint32_t>(cleanups.size())});
+                      .cleanups = inside,
+                      .next_cleanups = inside});
         if (!statement(n.a))
             return false;
         loops.resize(loops.size() - 1);
@@ -2914,7 +3015,10 @@ bool Emitter::statement(uint32_t index)
         if (!i)
             return refuse("a break or continue outside a loop");
         const Loop &l = loops[i - 1];
-        if (!leave(l.cleanups, false))
+        uint32_t mark = l.cleanups;
+        if (n.kind == SemanticNode::Kind::ContinueStatement)
+            mark = l.next_cleanups;
+        if (!leave(mark, false))
             return false;
         if (n.kind == SemanticNode::Kind::BreakStatement)
             b->branch(l.exit);
@@ -3228,7 +3332,49 @@ bool Emitter::guarded_static(const SemanticNode &n)
     return true;
 }
 
+/* [ext:gnu_attributes] cleanup: the function is called with the variable's
+   address when its scope is left, before its destructor */
+bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
+{
+    if (variable == named_return && named_return)
+        return refuse("a cleanup attribute on a named return object");
+    const Entity &f = a.entity_table[function];
+    if (r.exceptions && !record(f.type).non_throwing) {
+        /* no landing pad is made around the call: right only where an
+           exception from it has nothing to destroy on its way out */
+        bool needs_pad = record(a.entity_table[r.function].type).non_throwing ||
+                         constructed_members || allocations || has_epilogue ||
+                         partial ||
+                         std::any_of(cleanups.begin(), cleanups.end(),
+                                     [](const Cleanup &c) { return !c.stack; });
+        if (needs_pad)
+            return refuse("a cleanup function that may throw");
+    }
+    uint32_t symbol = r.symbol_of(r.context, function);
+    if (!symbol)
+        return refuse("a cleanup function without a symbol");
+    Value object;
+    for (size_t i = locals.size(); i-- > 0 && !object;)
+        if (locals[i].entity == variable)
+            object = locals[i].place.address;
+    if (!object)
+        return refuse("a variable with a cleanup attribute");
+    cleanups.append({.object = object, .destructor = {}, .function = symbol});
+    return true;
+}
+
 bool Emitter::declaration(const SemanticNode &n)
+{
+    if (!declared_variable(n))
+        return false;
+    const Entity &x = a.entity_table[n.entity_a()];
+    if (x.kind != Entity::Kind::Variable || !x.automatic ||
+        !x.details().gnu_cleanup)
+        return true;
+    return attribute_cleanup(n.entity_a(), x.details().gnu_cleanup);
+}
+
+bool Emitter::declared_variable(const SemanticNode &n)
 {
     const Entity &x = a.entity_table[n.entity_a()];
     if (x.kind != Entity::Kind::Variable)
@@ -3248,9 +3394,9 @@ bool Emitter::declaration(const SemanticNode &n)
     }
     if (x.details().asm_label)
         register_variables = true;
-    if (x.details().gnu_cleanup)
-        return refuse("a variable with a cleanup attribute");
     if (a.variable_length_array(x.type)) {
+        if (x.details().gnu_cleanup)
+            return refuse("a variable with a cleanup attribute");
         if (n.b)
             return refuse("an initialized variable length array");
         return variable_array(n.entity_a(), x.type);
@@ -3346,10 +3492,6 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
     if (node(index).kind == SemanticNode::Kind::ConditionDeclaration) {
         /* [stmt.pre]/5: the variable, then the condition on it */
         const SemanticNode &d = node(index);
-        const Entity &x = a.entity_table[node(d.a).entity_a()];
-        QualifiedType element;
-        if (a.element_destructor(x.type, element))
-            return refuse("a condition variable with a destructor");
         if (!declaration(node(d.a)))
             return false;
         index = d.b;
@@ -3607,11 +3749,12 @@ uint64_t Emitter::copy_size(QualifiedType t) const
     return a.entity_table[k.entity].details().data_size;
 }
 
-bool Emitter::thread_object(EntityIndex e, Value &at)
+bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
 {
     ThreadAccess access;
     if (!r.thread_access(r.context, e, &access))
         return refuse("a thread-local variable without a symbol");
+    wrapped = access.wrapper != 0;
     if (!access.wrapper) {
         at = b->thread_address(access.symbol, access.model);
         return true;
@@ -3655,9 +3798,11 @@ bool Emitter::address_of(uint32_t index, Address &x)
             (v.kind != Entity::Kind::Variable &&
              v.kind != Entity::Kind::Function))
             return refuse("a name of an object that is not a local scalar");
+        /* a wrapper returns what a reference refers to */
+        bool wrapped = false;
         if (v.kind == Entity::Kind::Variable &&
             (v.c11_thread_local || v.cxx_thread_local)) {
-            if (!thread_object(e, x.at))
+            if (!thread_object(e, x.at, wrapped))
                 return false;
             x.align = std::max(align_of(v.type), v.details().alignment);
         } else {
@@ -3671,7 +3816,9 @@ bool Emitter::address_of(uint32_t index, Address &x)
            without an odr-use, which the C lowering folds: not yet) */
         if (referee_of(v.type, to) && v.usable == Constness::Constant)
             return refuse("a constant reference variable");
-        if (referee_of(v.type, to)) {
+        if (referee_of(v.type, to) && wrapped) {
+            x.align = align_of(to);
+        } else if (referee_of(v.type, to)) {
             Place held = {.address = x.at,
                           .scalar = Scalar::Ptr,
                           .align = align_of(v.type)};
@@ -3739,10 +3886,34 @@ bool Emitter::address_of(uint32_t index, Address &x)
         if (n.category == ValueCategory::Prvalue)
             return materialize(index, x);
         /* [expr.cond]/4: the object either operand names */
-        if (!n.b)
-            return refuse("a conditional without a second operand");
         Place held = {
             .address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+        if (!n.b) {
+            /* [ext:gnu_conditional_omitted] the first operand's object,
+               its address taken once, when its value is nonzero */
+            Scalar s = Scalar::I64;
+            if (!scalar_of(n.type, s))
+                return refuse("a conditional without a second operand");
+            Address first, second;
+            if (!address_of(n.d, first))
+                return false;
+            b->store(held, first.at);
+            Label otherwise = b->label(), done = b->label();
+            Value tested =
+                b->load({.address = first.at,
+                         .scalar = s,
+                         .align = first.align,
+                         .is_volatile = n.type.cv().has(cv_volatile)});
+            b->branch_if(truth(tested, s), done, otherwise);
+            b->place(otherwise);
+            if (!address_of(n.c, second))
+                return false;
+            b->store(held, second.at);
+            b->place(done);
+            x = {.at = b->load(held),
+                 .align = std::min(first.align, second.align)};
+            return true;
+        }
         Label then = b->label(), otherwise = b->label(), done = b->label();
         if (!condition(n.a, then, otherwise))
             return false;
@@ -4964,8 +5135,13 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     case SemanticNode::Kind::Call:
         return call(n, &x).id != 0;
     case SemanticNode::Kind::DefaultArgument:
-    case SemanticNode::Kind::DefaultMemberInitializer:
         return initialize(x, t, n.a);
+    case SemanticNode::Kind::DefaultMemberInitializer: {
+        size_t mark = locals.size();
+        bool ok = bind_aggregate_this(n) && initialize(x, t, n.a);
+        locals.resize(mark);
+        return ok;
+    }
     case SemanticNode::Kind::Comma:
         return discard(n.a) && initialize(x, t, n.b);
     case SemanticNode::Kind::Conditional: {
@@ -5038,6 +5214,21 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
     return true;
 }
 
+/* [dcl.init.aggr]/5.1: the `this` a default member initializer of an
+   aggregate's element was analysed with (n.b) is the aggregate being
+   initialized */
+bool Emitter::bind_aggregate_this(const SemanticNode &n)
+{
+    if (!aggregate_object)
+        return refuse("a default member initializer with no aggregate object");
+    Local self;
+    self.entity = n.entity_b();
+    self.place = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    b->store(self.place, aggregate_object);
+    locals.append(self);
+    return true;
+}
+
 bool Emitter::initialize_list(const Address &x, QualifiedType t,
                               const SemanticNode &n)
 {
@@ -5094,6 +5285,9 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
     const Entity &c = a.entity_table[k.entity];
     if (c.details().virtual_base_count)
         return refuse("a list of a class with virtual bases");
+    /* (restored when the list is done; a failure ends the function) */
+    Value enclosing = aggregate_object;
+    aggregate_object = x.at;
     if (c.union_) {
         /* [dcl.init.aggr]/19: one member, the first or the designated one
            (n.a), at the start; the bytes beyond it zero, as C's */
@@ -5150,6 +5344,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             return false;
         built_element(member.type, at.at);
     }
+    aggregate_object = enclosing;
     return true;
 }
 
@@ -5284,6 +5479,13 @@ bool Emitter::run(const Cleanup &c)
                 false);
         return true;
     }
+    if (c.function) {
+        Signature one;
+        one.parameter(Scalar::Ptr);
+        b->call(b->symbol_address(c.function), one, &c.object, 1, Scalar::Ptr,
+                false);
+        return true;
+    }
     if (c.deallocation) {
         allocated = c.object;
         return discard(c.deallocation);
@@ -5374,8 +5576,8 @@ bool Emitter::unwind_pad(Label &pad)
             const Cleanup &y = cleanups[i];
             same = x.object.id == y.object.id && x.destructor == y.destructor &&
                    x.deallocation == y.deallocation && x.abort == y.abort &&
-                   x.count == y.count && x.built.id == y.built.id &&
-                   x.flag.id == y.flag.id;
+                   x.function == y.function && x.count == y.count &&
+                   x.built.id == y.built.id && x.flag.id == y.flag.id;
         }
         if (same) {
             pad = last.label;
@@ -5828,8 +6030,14 @@ Value Emitter::value(uint32_t index)
             return refused("an array index outside an array loop");
         return b->convert(array_index, Scalar::I64, s);
     case SemanticNode::Kind::DefaultArgument:
-    case SemanticNode::Kind::DefaultMemberInitializer:
-        return value(n.a);
+    case SemanticNode::Kind::DefaultMemberInitializer: {
+        size_t mark = locals.size();
+        Value v;
+        if (bind_aggregate_this(n))
+            v = value(n.a);
+        locals.resize(mark);
+        return v;
+    }
     case SemanticNode::Kind::Allocated:
         if (!allocated)
             return refused("an allocated pointer outside new or delete");
@@ -6600,11 +6808,26 @@ Value Emitter::conditional(const SemanticNode &n)
     Counted conditionally(branches);
     Scalar s = Scalar::I64;
     scalar_of(n.type, s);
-    if (!n.b)
-        return refused("a conditional without a second operand");
     Label done;
     Place slot;
     temporary(s, done, slot);
+    if (!n.b) {
+        /* [ext:gnu_conditional_omitted] the first operand, converted (d)
+           and evaluated once, is the result when it is nonzero */
+        Value first = value(n.d);
+        if (!first)
+            return {};
+        b->store(slot, first);
+        Label otherwise = b->label();
+        b->branch_if(truth(first, s), done, otherwise);
+        b->place(otherwise);
+        Value second = value(n.c);
+        if (!second)
+            return {};
+        b->store(slot, second);
+        b->place(done);
+        return b->load(slot);
+    }
     Label then = b->label(), otherwise = b->label();
     if (!condition(n.a, then, otherwise))
         return {};
