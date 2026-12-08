@@ -3262,6 +3262,9 @@ bool Emitter::asm_statement(const SemanticNode &n)
             !::codegen::gen::asm_clobber(r.target, text.data(), clobbered,
                                          clobbered_vector))
             return refuse("an asm clobber of this register");
+        /* (an asm here has no unwind edge) */
+        if (r.exceptions && !strcmp(text.data(), "unwind"))
+            return refuse("an asm that may unwind");
     }
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     OwnedArray<AsmOperand> operands;
