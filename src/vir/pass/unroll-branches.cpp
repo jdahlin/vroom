@@ -459,6 +459,29 @@ void copy_insn(Copier *C, uint32_t q)
     C->value[q] = C->ed->insert(in, q);
 }
 
+/* the records before q, for the copy being made (D5a) */
+void copy_debug_values(const Copier *C, uint32_t q)
+{
+    vir::Function *f = C->ed->f;
+
+    for (uint32_t k = 0; k < C->ed->old_debug_value_count; k++) {
+        vir::DebugValue d = f->debug_values[k];
+
+        if (d.before != q)
+            continue;
+        if (d.value) {
+            uint32_t v = d.value;
+
+            if (loop_value(*C, v))
+                v = C->value[v];
+            C->ed->debug_value_add(d.variable, v);
+        } else if (f->debug_value_count < VIR_MAX_DEBUG_VALUE) {
+            d.before = f->insn_count;
+            f->debug_values[f->debug_value_count++] = d;
+        }
+    }
+}
+
 bool loop_unroll(vir::Function *f, BranchLoop *L, vir::PassContext *ctx)
 {
     uint32_t old_blocks = f->block_count, old_count = f->insn_count;
@@ -484,6 +507,17 @@ bool loop_unroll(vir::Function *f, BranchLoop *L, vir::PassContext *ctx)
              .value = f->scratch,
              .old_count = old_count,
              .first_block = old_blocks};
+    /* (D5a: outside the loop a record of a loop value is none: no copy's is the one) */
+    for (uint32_t b = 0; b < old_blocks; b++) {
+        if (in_loop(*L, b))
+            continue;
+        const vir::Block &k = f->blocks[b];
+
+        for (auto &d : common::vspan(f->debug_values, ed.old_debug_value_count))
+            if (d.before >= k.first && d.before < k.first + k.insn_count &&
+                d.value && loop_value(C, d.value))
+                d.value = 0;
+    }
     for (uint32_t i = 0; i < L->trips * L->block_count; i++)
         if (ed.block_add(f->blocks[L->block[i % L->block_count]].flags &
                          ~vir::VirBlockFlagCold) != old_blocks + i)
@@ -524,6 +558,7 @@ bool loop_unroll(vir::Function *f, BranchLoop *L, vir::PassContext *ctx)
                 demoted_store(&C, q, C.value[q]);
             for (uint32_t q = old.first + old.parameter_count;
                  q < old.first + old.insn_count; q++) {
+                copy_debug_values(&C, q);
                 copy_insn(&C, q);
                 demoted_store(&C, q, C.value[q]);
             }

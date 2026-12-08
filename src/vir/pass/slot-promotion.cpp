@@ -723,13 +723,14 @@ bool rebuilds_to_nothing(const vir::Function *f, uint32_t x)
     const Field &g = S.fields[fo - 1];
     const vir::Insn &in = f->insns[x];
 
-    if (g.mixed)
-        return false; /* (shifts and merges) */
     if (in.op == vir::Op::Store) {
-        vir::Type from = f->insns[in.b].type;
-
-        return from == g.type; /* (else a conversion: stored_value) */
+        /* (else a conversion, or a merge into the field: stored_value) */
+        return f->insns[in.b].type == g.type &&
+               (!g.mixed || vir::alias::access_bytes(f, &in) >= g.range.size);
     }
+    /* (a mixed field's load: a shift, a truncation, then the conversion) */
+    if ((g.mixed && inner_shift(f, x, g)) || load_carrier(g, &in) != g.type)
+        return false;
     vir::Op op = vir::Op::Nop;
 
     load_conversion(g.type, in.type, in.flags, &op);

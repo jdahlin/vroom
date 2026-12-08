@@ -1,0 +1,46 @@
+; PASSES: canon,join-blocks
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 5 ; @f -3
+; the editing layer, through tails that are only a br: the record before each br that goes ends
+; up before the last tail's first instruction, in order
+vir 1
+target arm64-linux
+sig %i = (int) -> int
+func @f %i {
+b0:
+  v0:i64 = param 0.0
+  brif v0, b1, b2
+b1:
+  dbg 1 = v0
+  br b3
+b2:
+  ret v0
+b3:
+  dbg 2 = v0
+  br b4
+b4:
+  dbg 3 = v0
+  br b5
+b5:
+  v1:i64 = add v0, 1
+  ret v1
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  brif v0, b1, b2
+b1:
+  dbg 1 = v0
+  dbg 2 = v0
+  dbg 3 = v0
+  v1:i64 = add v0, 1
+  ret v1
+b2:
+  ret v0
+}
+; pass join-blocks @f: changed, 3 instructions

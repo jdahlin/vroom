@@ -1,0 +1,45 @@
+; PASSES: canon,promote
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 7
+; a full-width load of a mixed field leaves nothing, so the later record, 9, supersedes the
+; removed store's (PLAN-debuginfo D5b)
+vir 1
+target arm64-linux
+sig %s = (int) -> int
+func @f %s {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  store.8 $1, v0 align 8
+  dbg 1 = mem $0
+  store.8 $0, 5:i64 align 8
+  v1:i64 = load.8u $1 align 8
+  dbg 1 = 9:i64
+  v2:i64 = add v0, v1
+  v3:i64 = load.4s $1 align 8
+  v4:i64 = load.8u $0 align 8
+  v5:i64 = add v2, v3
+  v6:i64 = add v5, v4
+  ret v6
+}
+; ---
+vir 1
+target arm64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  dbg 1 = none
+  dbg 1 = 9:i64
+  v1:i64 = add v0, v0
+  v2:i32 = trunc v0
+  v3:i64 = ext.4s v2
+  v4:i64 = add v1, v3
+  v5:i64 = add v4, 5
+  ret v5
+}
+; pass promote @f: changed, 5 instructions

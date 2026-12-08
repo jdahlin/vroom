@@ -1,0 +1,144 @@
+; PASSES: canon,unroll-branches
+; CHANGES: yes
+; EQUIV: @f 0 ; @f 1 ; @f 6 ; @f 255 ; @f -1
+; every copy keeps the loop's debug records, with that round's values; a record after the loop of a
+; value of the loop becomes none
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  br b1(v0, 0, 0)
+b1(v1:i64, v2:i64, v3:i64):
+  dbg 1 = v2
+  dbg 2 = v3
+  v4:i64 = and v1, 1
+  v5:i32 = icmp.ne v4, 0
+  brif v5, b2, b3
+b2:
+  v6:i64 = add v2, v3
+  br b4(v6)
+b3:
+  v7:i64 = xor v2, v3
+  br b4(v7)
+b4(v8:i64):
+  dbg 1 = v8
+  v9:i64 = lshr v1, 1
+  dbg 3 = 7:i64
+  v10:i64 = add v3, 5
+  v11:i32 = icmp.eq v9, 0
+  brif v11, b7, b5
+b5:
+  v12:i32 = icmp.slt v10, 15
+  brif v12, b6, b8
+b6:
+  br b1(v9, v8, v10)
+b7:
+  br b9
+b8:
+  br b9
+b9:
+  dbg 2 = v10
+  v13:i64 = add v8, v10
+  ret v13
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+  slot $0 size 8 align 8
+  slot $1 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  br b1(v0, 0, 0)
+b1(v1:i64, v2:i64, v3:i64):
+  dbg 1 = v2
+  dbg 2 = 0:i64
+  v4:i64 = and v1, 1
+  v5:i32 = icmp.ne v4, 0
+  brif v5, b2, b3
+b2:
+  v6:i64 = add v2, 0
+  br b4(v6)
+b3:
+  v7:i64 = xor v2, 0
+  br b4(v7)
+b4(v8:i64):
+  store.8 $0, v8 align 8
+  dbg 1 = v8
+  v9:i64 = lshr v1, 1
+  dbg 3 = 7:i64
+  v10:i64 = add 0, 5
+  store.8 $1, v10 align 8
+  v11:i32 = icmp.eq v9, 0
+  brif v11, b17, b5
+b5:
+  v12:i32 = icmp.slt v10, 15
+  br b6
+b6:
+  br b7(v9, v8, v10)
+b7(v13:i64, v14:i64, v15:i64):
+  dbg 1 = v14
+  dbg 2 = 5:i64
+  v16:i64 = and v13, 1
+  v17:i32 = icmp.ne v16, 0
+  brif v17, b8, b9
+b8:
+  v18:i64 = add v14, 5
+  br b10(v18)
+b9:
+  v19:i64 = xor v14, 5
+  br b10(v19)
+b10(v20:i64):
+  store.8 $0, v20 align 8
+  dbg 1 = v20
+  v21:i64 = lshr v13, 1
+  dbg 3 = 7:i64
+  v22:i64 = add 5, 5
+  store.8 $1, v22 align 8
+  v23:i32 = icmp.eq v21, 0
+  brif v23, b17, b11
+b11:
+  v24:i32 = icmp.slt v22, 15
+  br b12
+b12:
+  br b13(v21, v20, v22)
+b13(v25:i64, v26:i64, v27:i64):
+  dbg 1 = v26
+  dbg 2 = 10:i64
+  v28:i64 = and v25, 1
+  v29:i32 = icmp.ne v28, 0
+  brif v29, b14, b15
+b14:
+  v30:i64 = add v26, 10
+  br b16(v30)
+b15:
+  v31:i64 = xor v26, 10
+  br b16(v31)
+b16(v32:i64):
+  store.8 $0, v32 align 8
+  dbg 1 = v32
+  v33:i64 = lshr v25, 1
+  dbg 3 = 7:i64
+  v34:i64 = add 10, 5
+  store.8 $1, v34 align 8
+  v35:i32 = icmp.eq v33, 0
+  brif v35, b17, b18
+b17:
+  br b20
+b18:
+  v36:i32 = icmp.slt v34, 15
+  br b19
+b19:
+  br b20
+b20:
+  v37:i64 = load.8u $0 align 8
+  v38:i64 = load.8u $1 align 8
+  v39:i64 = add v37, v38
+  dbg 2 = none
+  ret v39
+}
+; pass unroll-branches @f: changed, 79 instructions

@@ -85,9 +85,13 @@ uint32_t virbuild_records(const VirbuildLowering *d)
 /* -g: instruction i's lowering added no record to those before it: unless it only renames its
    operand's register, its value is never made (folded into what reads it) */
 void virbuild_folded_note(const VirbuildLowering *d, uint32_t i,
-                          uint32_t records)
+                          uint32_t records, uint8_t operand, uint8_t result)
 {
     if (!d->record_count || *d->record_count != records)
+        return;
+    /* (an extension in its operand's register, whose upper half is clear already) */
+    if (d->f->insns[i].op == vir::Op::Ext && operand == result &&
+        result != vir::VirRegisterNone)
         return;
     switch (d->f->insns[i].op) {
     case vir::Op::Load:
@@ -220,7 +224,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
             uint32_t records = virbuild_records(d);
 
             t->instruction(ctx, b, i, d->operand_reg, n, res);
-            virbuild_folded_note(d, i, records);
+            virbuild_folded_note(d, i, records, d->operand_reg[0], res);
         } else {
             while ((p = vir::operand_iterator_next(&it)))
                 n += f->insns[*p].type != vir::Type::Multi;
@@ -229,7 +233,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
             uint32_t records = virbuild_records(d);
 
             t->instruction(ctx, b, i, &o->operand_registers[pos], n, res);
-            virbuild_folded_note(d, i, records);
+            virbuild_folded_note(d, i, records, o->operand_registers[pos], res);
             pos += n + result;
         }
         if (terminator) {
