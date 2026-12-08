@@ -161,6 +161,10 @@ struct FunctionRequest {
        than room */
     bool (*asm_string)(void *context, TokenIndex at, char *out,
                        size_t room) = nullptr;
+    /* x86-64's CPU runtime: a table of that many words, or (0) the
+       function that fills them */
+    uint32_t (*cpu_symbol)(void *context, const char *name,
+                           uint32_t words) = nullptr;
     /* a call of e is an instruction, not a call (x86-64's _mm_pause and
        kin, declared and never defined) */
     bool (*instruction_call)(void *context, EntityIndex e,

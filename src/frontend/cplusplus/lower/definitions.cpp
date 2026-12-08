@@ -333,6 +333,31 @@ uint32_t CLowering::direct_typeinfo_symbol(void *self, TypeIndex t,
     return static_cast<CLowering *>(self)->typeinfo(t, at);
 }
 
+uint32_t CLowering::direct_cpu_symbol(void *self, const char *name,
+                                      uint32_t words)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (const CpuSymbol &x : l->cpu_symbols)
+        if (!strcmp(x.name, name))
+            return x.symbol;
+    cc::AstQualifiedType t =
+        cc::ast_builder_type_function(l->c, l->void_type, nullptr, 0, false);
+    int kind = cc::AstSymbolFunction;
+    if (words) {
+        kind = cc::AstSymbolVariable;
+        t = cc::ast_builder_type_array(
+            l->c, cc::ast_builder_type_basic(cc::AstTypeUnsignedInt), words,
+            true);
+    }
+    uint32_t s =
+        cc::ast_builder_symbol(l->c, kind, name, strlen(name), t,
+                               cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
+    cc::ast_builder_toplevel(l->c, s);
+    cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
+    l->cpu_symbols.append({.name = name, .symbol = s});
+    return s;
+}
+
 uint32_t CLowering::direct_label_reference(void *self, uint32_t identifier)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -838,6 +863,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.asm_statement = direct_asm_statement;
     request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
+    request.cpu_symbol = direct_cpu_symbol;
     request.throw_symbols = direct_throw_symbols;
     request.typeinfo_symbol = direct_typeinfo_symbol;
     request.label_reference = direct_label_reference;

@@ -536,6 +536,13 @@ class CLowering
                                   uint32_t *end_catch, uint32_t *rethrow);
     static bool direct_throw_symbols(void *self, const SemanticNode *n,
                                      codegen::ThrowSymbols *out);
+    static uint32_t direct_cpu_symbol(void *self, const char *name,
+                                      uint32_t words);
+    struct CpuSymbol {
+        const char *name;
+        uint32_t symbol;
+    };
+    OwnedArray<CpuSymbol> cpu_symbols;
     static uint32_t direct_typeinfo_symbol(void *self, TypeIndex t,
                                            TokenIndex at);
     static uint32_t direct_base_symbol(void *self, EntityIndex e);

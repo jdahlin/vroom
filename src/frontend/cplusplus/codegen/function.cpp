@@ -4,6 +4,7 @@
  * glvalues ([basic.lval]/1); every object is a slot, which VIR's `promote`
  * makes SSA at -O1 and up.
  */
+#include "frontend/c/ast-builder.h"
 #include "codegen.h"
 
 #include <algorithm>
@@ -911,6 +912,7 @@ class Emitter
     Value mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
                          ::codegen::gen::Scalar to, Value &stored);
     Value bit_builtin(const SemanticNode &n, Name name, bool &handled);
+    Value cpu_builtin(const SemanticNode &n, Name name);
     Value population(Value x);
     Value count_zeros(vir::Op bit, Value y);
     /* the type an atomic builtin's object holds, and an operand of it,
@@ -9743,6 +9745,49 @@ Value Emitter::count_zeros(vir::Op bit, Value y)
     return op(::codegen::gen::Binary::Add, counted, none);
 }
 
+/* [ext:clang_builtin_functions] __builtin_cpu_init, _supports and _is: as
+   clang, reads of the tables libgcc or compiler-rt fills */
+Value Emitter::cpu_builtin(const SemanticNode &n, Name name)
+{
+    using ::codegen::gen::Binary;
+    using ::codegen::gen::Scalar;
+    if (name == "cpu_init") {
+        Signature none;
+        b->call(b->symbol_address(
+                    r.cpu_symbol(r.context, "__cpu_indicator_init", 0)),
+                none, nullptr, 0, Scalar::Ptr, false);
+        return {};
+    }
+    bool is = name == "cpu_is";
+    if ((!is && !(name == "cpu_supports")) || n.count != 1)
+        return refused("a CPU builtin");
+    uint32_t literal = a.semantics.items(n.first)[0];
+    while (node(literal).kind == SemanticNode::Kind::Conversion)
+        literal = node(literal).a;
+    std::array<char, 64> text = {};
+    cc::AstCpuQuery q;
+    if (node(literal).kind != SemanticNode::Kind::StringLiteral ||
+        !r.asm_string(r.context, node(literal).at, text.data(), text.size()) ||
+        !cc::ast_builder_x86_cpu_query(text.data(), is, &q))
+        return refused("a CPU builtin's name");
+    if (!q.table[0])
+        return b->integer(vir::Type::I32, 0);
+    uint32_t words = 3;
+    if (!strcmp(q.table, "__cpu_model"))
+        words = 4;
+    Value at =
+        b->offset(b->symbol_address(r.cpu_symbol(r.context, q.table, words)),
+                  int64_t{4} * q.word);
+    Value word = b->load({.address = at, .scalar = Scalar::U32, .align = 4});
+    if (is)
+        return b->compare(::codegen::gen::Compare::Eq, word,
+                          b->integer(vir::Type::I32, q.value), false);
+    word = b->binary(Binary::Shr, word, b->integer(vir::Type::I32, q.value),
+                     false, false);
+    return b->binary(Binary::And, word, b->integer(vir::Type::I32, 1), false,
+                     false);
+}
+
 Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
 {
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
@@ -10773,6 +10818,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     Name rest = whole;
     if (whole.starts_with("__builtin_"))
         rest = whole.from(10);
+    if (r.target == vir::Target::X8664linux && rest.starts_with("cpu_")) {
+        handled = true;
+        return cpu_builtin(n, rest);
+    }
     Value of_family = overflow_builtin(n, rest, handled);
     if (handled)
         return of_family;
