@@ -470,10 +470,20 @@ static bool liveness(CodegenContext *e)
         }
         opt_scratch.out[b] = 0;
     }
+    /* a block entered from outside the records (a landing pad, a label whose address is taken)
+       has no branch to it: what it reads is live wherever it may be entered, so after every
+       block (an unwind leaves the callee-saved registers as the call's block had them) */
+    RecordRegisterMask entered = 0;
     do {
         changed = false;
+        for (uint32_t b = 0; b < nb; b++) {
+            const A64Record *l = &in[opt_scratch.bs[b]];
+            if (l->opcode == A64OpLabel &&
+                (e->label_reference_counts[l->label] & CODEGEN_LABEL_EXTERNAL))
+                entered |= opt_scratch.in[b];
+        }
         for (uint32_t b = nb; b-- > 0;) {
-            RecordRegisterMask o = 0, i;
+            RecordRegisterMask o = entered, i;
 
             if (b == nb - 1 && brkind(&in[opt_scratch.be[b]]) != BrUncond)
                 o |= retreads; /* falls into the epilogue: the return value */
