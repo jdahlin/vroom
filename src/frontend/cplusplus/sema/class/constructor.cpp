@@ -1260,6 +1260,8 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                 n, "class.mem", "a second defaulted default constructor");
         x.defaulted_default_constructor = true;
         x.explicit_default_constructor = explicit_specified;
+        entity_table.set(x, &EntityDetails::defaulted_default_ctor_at,
+                         n.first_token());
         if (access != Access::Public) {
             declare_implicit(c, ImplicitMember::DefaultConstructor);
             EntityIndex constructor =
@@ -2112,6 +2114,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
 {
     EntityIndex c = current_class();
     TokenIndex at = current_declaration.first_token();
+    if (defining_defaulted_member &&
+        entity_table[c].details().defaulted_default_ctor_at)
+        at = entity_table[c].details().defaulted_default_ctor_at;
     OwnedArray<SyntaxElement> items;
     OwnedArray<bool> item_expands;
     for (uint32_t i = 0; list && i < list.size(); i++) {
@@ -4330,6 +4335,10 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
                                   "dcl.fct.def.default");
     }
     TokenIndex at = n.first_token();
+    if (entity_table[f].special == Entity::SpecialMember::Constructor &&
+        !type_table[entity_table[f].type.unqualified()].parameter_count &&
+        entity_table[c].details().defaulted_default_ctor_at)
+        at = entity_table[c].details().defaulted_default_ctor_at;
     struct DefiningScope {
         bool &flag;
         bool before;

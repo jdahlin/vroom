@@ -9145,9 +9145,11 @@ Constness SemanticAnalysis::evaluate_invocation(
         if (!literal)
             return CONST_NOT_CONSTANT_RULE;
     }
-    /* a defaulted constructor's default member initializers with a
-       location builtin were folded at the wrong place */
-    if (e.implicit && e.enclosing) {
+    /* an implicitly-declared default constructor's default member initializers
+       with a location builtin were folded at the wrong place; an explicitly
+       defaulted one (S() = default;) is folded at its declaration */
+    if (e.implicit && e.enclosing &&
+        !entity_table[e.enclosing].defaulted_default_constructor) {
         const Entity &k = entity_table[e.enclosing];
         for (EntityIndex member_index : members_of(k))
             if (entity_table[member_index].initializer_located)

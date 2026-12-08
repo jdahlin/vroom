@@ -826,6 +826,9 @@ struct EntityDetails {
     EntityIndex constructor_templates = 0;
     /* a class that is defined: the class-key of its class-specifier */
     TokenIndex class_key = 0;
+    /* a class with an explicitly defaulted default constructor (S() = default;):
+       the first token of its declaration, for source_location builtins */
+    TokenIndex defaulted_default_ctor_at = 0;
     TokenIndex section = 0;
     /* ... gnu_constructor's or gnu_destructor's priority (0: the default)
        and gnu_cleanup's function */
