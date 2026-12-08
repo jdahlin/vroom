@@ -322,16 +322,32 @@ class Emitter
     struct NamedLabel {
         uint32_t identifier = 0;
         Label label;
+        /* once placed: the cleanups live there, and whether the named
+           return object is */
+        bool placed = false, named = false;
+        uint32_t depth = 0;
     };
     OwnedArray<NamedLabel> named_labels;
-    Label named_label(uint32_t identifier)
+    NamedLabel &named_label(uint32_t identifier)
     {
-        for (const NamedLabel &l : named_labels)
+        for (NamedLabel &l : named_labels)
             if (l.identifier == identifier)
-                return l.label;
+                return l;
         named_labels.append({.identifier = identifier, .label = b->label()});
-        return named_labels.back().label;
+        return named_labels.back();
     }
+    /* a goto forward that may leave objects: what was live at it, run on a
+       way of its own once its label says what stays */
+    struct ForwardGoto {
+        uint32_t identifier = 0;
+        Label from;
+        uint32_t first = 0, count = 0;
+        bool named = false;
+    };
+    OwnedArray<ForwardGoto> forward_gotos;
+    OwnedArray<Cleanup> goto_cleanups;
+    bool goto_statement(const SemanticNode &n);
+    bool identifier_label(const SemanticNode &n);
     /* the enclosing array loop's index */
     Value array_index;
     /* [ext:clang_vla] the byte size of each variable length array declared,
@@ -425,8 +441,9 @@ class Emitter
        caller's, or the slot its pieces are returned from) */
     EntityIndex named_return;
     Address named_object;
-    /* it is declared and has a destructor, which no goto runs yet */
+    /* it is declared and has a destructor (named_destructor) */
     bool named_destroyed = false;
+    EntityIndex named_destructor;
 
     /* every refusal goes through here: the first reason is kept */
     bool refuse(const char *reason)
@@ -2812,6 +2829,78 @@ bool Emitter::asm_statement(const SemanticNode &n)
 
 /* ---- statements ---- */
 
+/* [stmt.dcl]/2: a jump destroys what is live where it is made and not at
+   its label, which is what was made after the label's last (no jump may
+   enter an object's scope) */
+bool Emitter::goto_statement(const SemanticNode &n)
+{
+    /* (a body inlined twice would place a label twice) */
+    if (!inlined.empty())
+        return refuse("a label in an always_inline function");
+    labelled = true;
+    if (has_static)
+        return refuse("a label in a function with a static variable");
+    NamedLabel &target = named_label(static_cast<uint32_t>(n.value));
+    if (b->is_terminated())
+        return true;
+    if (target.placed) {
+        if (!leave(target.depth, false))
+            return false;
+        if (named_destroyed && !target.named &&
+            !destroy(named_object.at, named_destructor, {}))
+            return false;
+        b->branch(target.label);
+        return true;
+    }
+    if (!named_destroyed &&
+        std::all_of(cleanups.begin(), cleanups.end(),
+                    [](const Cleanup &c) { return c.eh_only; })) {
+        b->branch(target.label);
+        return true;
+    }
+    ForwardGoto g = {.identifier = target.identifier,
+                     .from = b->label(),
+                     .first = static_cast<uint32_t>(goto_cleanups.size()),
+                     .count = static_cast<uint32_t>(cleanups.size()),
+                     .named = named_destroyed};
+    for (const Cleanup &c : cleanups)
+        goto_cleanups.append(c);
+    forward_gotos.append(g);
+    b->branch(g.from);
+    return true;
+}
+
+bool Emitter::identifier_label(const SemanticNode &n)
+{
+    if (!inlined.empty())
+        return refuse("a label in an always_inline function");
+    labelled = true;
+    if (has_static)
+        return refuse("a label in a function with a static variable");
+    NamedLabel &l = named_label(static_cast<uint32_t>(n.value));
+    l.placed = true;
+    l.named = named_destroyed;
+    l.depth = static_cast<uint32_t>(cleanups.size());
+    for (const ForwardGoto &g : forward_gotos) {
+        if (g.identifier != l.identifier)
+            continue;
+        if (!b->is_terminated())
+            b->branch(l.label);
+        b->place(g.from);
+        for (uint32_t i = g.count; i-- > l.depth;) {
+            const Cleanup &c = goto_cleanups[g.first + i];
+            if (!c.eh_only && !run(c))
+                return false;
+        }
+        if (g.named && !l.named &&
+            !destroy(named_object.at, named_destructor, {}))
+            return false;
+        b->branch(l.label);
+    }
+    b->place(l.label);
+    return statement(n.a);
+}
+
 bool Emitter::statement(uint32_t index)
 {
     if (!index)
@@ -2930,32 +3019,12 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::GnuAsmStatement:
         return asm_statement(n);
     case SemanticNode::Kind::IdentifierLabel:
-    case SemanticNode::Kind::GotoStatement: {
-        /* ([stmt.dcl]/2: a jump out of an object's scope destroys it: not
-           built yet) */
-        for (const Cleanup &c : cleanups)
-            if (!c.eh_only)
-                return refuse("a label or goto with objects to destroy");
-        /* ([stmt.jump]/2: one back over its declaration destroys the named
-           return object, which cleanups does not hold) */
-        if (n.kind == SemanticNode::Kind::GotoStatement && named_destroyed)
-            return refuse("a goto with a named return object to destroy");
-        /* (a static may hold a label's address, which only the C body
-           defines) */
-        /* (a body inlined twice would place a label twice) */
-        if (!inlined.empty())
-            return refuse("a label in an always_inline function");
-        labelled = true;
-        if (has_static)
-            return refuse("a label in a function with a static variable");
-        Label target = named_label(static_cast<uint32_t>(n.value));
-        if (n.kind == SemanticNode::Kind::GotoStatement) {
-            b->branch(target);
-            return true;
-        }
-        b->place(target);
-        return statement(n.a);
-    }
+        return identifier_label(n);
+    case SemanticNode::Kind::GotoStatement:
+        return goto_statement(n);
+    case SemanticNode::Kind::AssumeStatement:
+        /* [dcl.attr.assume]: not evaluated, and may be ignored */
+        return true;
     case SemanticNode::Kind::IfStatement:
     case SemanticNode::Kind::SwitchStatement: {
         /* [stmt.if]/3, [stmt.switch]/7: an init-statement before the
@@ -3473,8 +3542,10 @@ bool Emitter::declared_variable(const SemanticNode &n)
            that runs is a construct node) */
         QualifiedType element;
         EntityIndex d = a.element_destructor(x.type, element);
-        if (d && named)
+        if (d && named) {
             named_destroyed = true;
+            named_destructor = d;
+        }
         Cleanup c;
         if ((unwound || !named) && cleanup_of(x.type, at.at, c)) {
             c.eh_only = named;
