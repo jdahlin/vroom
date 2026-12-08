@@ -395,3 +395,34 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-') as tmp:
     if not re.search(r'\bldrb\b', asm) or not re.search(r'\bstrb\b', asm):
         raise SystemExit(f'separator.cpp: not a byte access\n{asm}')
 print('C++ direct builder: ok')
+
+# what the options around a body do to a directly built function
+with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-options-') as tmp:
+    source = cxx / 'options.cpp'
+
+    def functions(option, level):
+        """the assembly of each function of options.cpp"""
+        asm = run(x86 + [option, level, '-S', source, '-o', '-']).stdout
+        return {m[1]: m[0] for m in
+                re.finditer(r'^(\w+):.*?\.cfi_endproc', asm, re.M | re.S)}
+
+    for level in ('-O0', '-O2'):
+        got = functions('-fstack-protector-strong', level)
+        guarded = {n for n in ('scalar', 'array', 'address')
+                   if '__stack_chk_fail' in got[n]}
+        if guarded != {'array', 'address'}:
+            raise SystemExit(f'-fstack-protector-strong {level}: guards {guarded}')
+        if '__stack_chk_fail' not in functions('-fstack-protector-all', level)['scalar']:
+            raise SystemExit(f'-fstack-protector-all {level}: scalar unguarded')
+        if 'endbr64' not in functions('-fcf-protection=branch', level)['scalar']:
+            raise SystemExit(f'-fcf-protection=branch {level}: no endbr64')
+        if functions('-fpatchable-function-entry=3', level)['scalar'].count('\tnop\n') < 3:
+            raise SystemExit(f'-fpatchable-function-entry {level}: no nops')
+        functions('-finstrument-functions', level)
+        run(x86 + ['-ftrivial-auto-var-init=zero', level, '-c', source,
+                   '-o', f'{tmp}/o.o'])
+        run([llvm('clang++'), '-no-pie', f'{tmp}/o.o', '-o', f'{tmp}/o'])
+        out = run([f'{tmp}/o']).stdout
+        if out != '2 2 3 1\n':
+            raise SystemExit(f'-ftrivial-auto-var-init=zero {level}: {out}')
+print('C++ direct builder options: ok')

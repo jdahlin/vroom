@@ -204,6 +204,19 @@ uint32_t CLowering::terminating_body(uint32_t block_node, TokenIndex at)
  * exception allowed is thrown on, another is replaced by std::bad_exception when the specification
  * allows that (C++14 15.5.2 except.unexpected, paragraphs 2-3), else std::terminate().
  */
+uint32_t CLowering::filter_type(const ExceptionSpecification &allowed,
+                                uint32_t i, TokenIndex at)
+{
+    QualifiedType t =
+        QualifiedType::make(analysis.exception_type(allowed, i), cv_none);
+    /* ([except.handle]/3: a type T& matches as one of T) */
+    const struct Type &r = record(t);
+    if (r.kind == Type::Kind::LvalueReference ||
+        r.kind == Type::Kind::RvalueReference)
+        t = r.operand;
+    return typeinfo(t.unqualified(), at);
+}
+
 uint32_t CLowering::unexpected_filter(uint32_t block_node,
                                       const ExceptionSpecification &allowed,
                                       TokenIndex at)
@@ -211,14 +224,7 @@ uint32_t CLowering::unexpected_filter(uint32_t block_node,
     cc::AstQualifiedType vp = pointer_to(void_type);
     OwnedArray<uint32_t> types;
     for (uint32_t i = 0; i < allowed.type_count; i++) {
-        QualifiedType t =
-            QualifiedType::make(analysis.exception_type(allowed, i), cv_none);
-        /* ([except.handle]/3: a type T& matches as one of T) */
-        const struct Type &r = record(t);
-        if (r.kind == Type::Kind::LvalueReference ||
-            r.kind == Type::Kind::RvalueReference)
-            t = r.operand;
-        uint32_t info = typeinfo(t.unqualified(), at);
+        uint32_t info = filter_type(allowed, i, at);
         if (!info)
             return 0;
         types.append(info);

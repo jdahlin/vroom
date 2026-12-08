@@ -326,6 +326,26 @@ bool CLowering::direct_asm_string(void *self, TokenIndex at, char *out,
     return true;
 }
 
+bool CLowering::direct_filter(void *self, EntityIndex e, uint32_t *types,
+                              uint32_t room, uint32_t *count,
+                              uint32_t *unexpected)
+{
+    auto *l = static_cast<CLowering *>(self);
+    const Entity &x = l->analysis.entity_table[e];
+    TokenIndex at = l->node(x.definition).at;
+    if (x.exceptions.type_count > room)
+        return false;
+    for (uint32_t i = 0; i < x.exceptions.type_count; i++) {
+        types[i] = l->filter_type(x.exceptions, i, at);
+        if (!types[i])
+            return false;
+    }
+    *count = x.exceptions.type_count;
+    /* (declared by the C lowering of this body's filter) */
+    *unexpected = l->call_unexpected_function;
+    return *unexpected != 0;
+}
+
 uint32_t CLowering::direct_memset(void *self)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -637,26 +657,17 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     if (!mode)
         return true;
     /* (what the walker does around a body the builder does not yet: -g's
-       variables, the stack protector, instrumentation, patchable entries,
-       control-flow protection; Windows x64's prologues) */
+       variables; Windows x64's prologues) */
     vir::Target target = vir::Target::A64Linux;
     const char *declined = nullptr;
-    const Entity &x = analysis.entity_table[e];
     if (o->target == pp::PpLinuxX8664)
         target = vir::Target::X8664linux;
     else if (o->target == pp::PpDarwin)
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
         declined = "a target other than arm64 and x86-64 Linux, Apple arm64";
-    if (o->debug || o->sprot || o->instrument || o->pfe_n || o->xcf ||
-        o->autozero)
-        declined = "-g, the stack protector, instrumentation, patchable "
-                   "entries or control-flow protection";
-    /* (definition_body puts the C body in an exception filter) */
-    if (cc::ast_builder_exceptions_enabled(c) &&
-        (x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
-         x.exceptions.unexpected_on_violation))
-        declined = "a dynamic exception specification's filter";
+    if (o->debug)
+        declined = "-g";
     if (declined)
         return direct_declined(e, declined, at);
     codegen::FunctionRequest request;
@@ -669,6 +680,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.wrapv = o->wrapv != 0;
+    request.auto_zero = o->autozero != 0;
+    request.filter_symbols = direct_filter;
     request.builtin_functions = !o->no_builtin;
     std::array<uint64_t, cc::CcDisabledBuiltinWords> memcpy_bit = {};
     cc::builtin_disable(memcpy_bit.data(), "memcpy");

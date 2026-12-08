@@ -1123,6 +1123,25 @@ void FunctionBuilder::personality(uint32_t symbol)
     f->personality = symbol;
 }
 
+Value FunctionBuilder::filter_pad(Label pad, const uint32_t *types,
+                                  uint32_t count, Value *selector)
+{
+    place(pad);
+    f->blocks[f->block_count - 1].flags |= vir::VirBlockFlagLpad;
+    /* cleanup, the words of the one clause, the filter and its types */
+    std::array<uint32_t, 3 + 64> clauses = {1, 1 + count,
+                                            vir::LANDINGPAD_FILTER | count};
+    for (uint32_t i = 0; i < count; i++)
+        clauses[3 + i] = types[i] + 1;
+    uint32_t list = vir::extra_add(f, clauses.data(), 3 + count);
+    uint32_t made = insn(vir::Op::Landingpad, vir::Type::Multi, 0, list, 0, 0);
+    Value exception = {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0),
+                       vir::Type::Ptr};
+    *selector = {insn(vir::Op::Proj, vir::Type::I32, 0, made, 1, 0),
+                 vir::Type::I32};
+    return exception;
+}
+
 Value FunctionBuilder::landing_pad(Label pad, bool catch_all)
 {
     place(pad);
@@ -1638,6 +1657,7 @@ void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
     vir::unit_free(&p->unit);
     p->by_symbol.~Array();
     p->labels.~Array();
+    p->stack_objects.~Array();
     free(p);
 }
 
@@ -1680,8 +1700,16 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     }
     while (by_symbol.size() <= s)
         by_symbol.push(0);
+    while (stack_objects.size() <= s)
+        stack_objects.push(0);
+    stack_objects[s] = named.stack_object;
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.function_count;
+}
+
+bool PrebuiltFunctions::stack_object(uint32_t s) const
+{
+    return s < stack_objects.size() && stack_objects[s];
 }
 
 bool PrebuiltFunctions::load(uint32_t s, vir::Function *f) const

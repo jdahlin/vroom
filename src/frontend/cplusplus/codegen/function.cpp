@@ -275,6 +275,8 @@ bool comparison_of(PreprocessingOpOrPunc op, Compare &c)
 /* the integer place of s's bits at at */
 Place atomic_place(Value at, Scalar s);
 
+bool has_filter(const Entity &x);
+
 class Emitter
 {
   public:
@@ -287,6 +289,9 @@ class Emitter
     bool needs_flags = false;
     bool build(vir::Function *f);
     const char *why = nullptr;
+    /* it has an array or class object among its variables: what the stack
+       protector guards, with the addresses taken */
+    bool stack_object = false;
 
   private:
     const FunctionRequest &r;
@@ -301,6 +306,11 @@ class Emitter
     OwnedArray<Cleanup> pad_cleanups;
     /* the pad of a function that cannot throw ([except.terminate]) */
     Label terminate_pad;
+    /* [except.spec] a dynamic exception specification: every pad has its
+       filter, and calls std::unexpected for what it does not allow */
+    std::array<uint32_t, 64> filter_types = {};
+    uint32_t filter_count = 0, unexpected_symbol = 0;
+    bool filtered() const;
     uint32_t begin_catch_symbol = 0, terminate_symbol = 0;
     uint32_t end_catch_symbol = 0, rethrow_symbol = 0;
     /* the unwind label of a call that may throw made now; false: it needs a
@@ -2500,6 +2510,7 @@ bool Emitter::build(vir::Function *f)
             /* the parameter object: the incoming bytes or the caller's
                temporary, or a slot the pieces are stored to */
             Local l;
+            stack_object = true;
             l.entity = entity_index_in(entities[i]);
             l.object = true;
             l.reference = true;
@@ -4211,6 +4222,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         l.entity = e;
         l.object = true;
         l.referee = t;
+        stack_object = true;
         l.place = {.address = b->slot(size, align),
                    .scalar = Scalar::I8,
                    .align = align};
@@ -4574,6 +4586,15 @@ bool Emitter::declared_variable(const SemanticNode &n)
     }
     if (named)
         named_object = {.at = l.place.address, .align = l.place.align};
+    /* (an object is zeros before its constructor too, as clang) */
+    if (r.auto_zero && l.object) {
+        uint64_t size = a.size_of_type(x.type);
+        if (size)
+            b->fill(l.place.address, l.place.align, 0, size);
+    } else if (r.auto_zero && !n.b) {
+        b->store(l.place, b->convert(b->integer(vir::Type::I32, 0), Scalar::I32,
+                                     l.place.scalar));
+    }
     if (l.object) {
         Address at = {.at = l.place.address, .align = l.place.align};
         if (n.b) {
@@ -7073,6 +7094,18 @@ bool Emitter::exit_cleanup(size_t i)
     return ok;
 }
 
+/* (as the C lowering's definition_body) */
+bool has_filter(const Entity &x)
+{
+    return x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
+           x.exceptions.unexpected_on_violation;
+}
+
+bool Emitter::filtered() const
+{
+    return r.exceptions && has_filter(a.entity_table[r.function]);
+}
+
 bool Emitter::unwind_pad(Label &pad)
 {
     /* the innermost try block this point is in (a return's cleanups of
@@ -7105,7 +7138,8 @@ bool Emitter::unwind_pad(Label &pad)
         pad = made.label;
         return true;
     }
-    bool cannot_throw = record(a.entity_table[r.function].type).non_throwing;
+    bool cannot_throw =
+        !filtered() && record(a.entity_table[r.function].type).non_throwing;
     if (!cannot_throw) {
         /* [except.terminate] the exception may not leave an inlined
            noexcept function: no terminate scope inside a function that can
@@ -7117,7 +7151,8 @@ bool Emitter::unwind_pad(Label &pad)
            partial destruction: not built yet */
         if (constructed_members || allocations || has_epilogue || partial)
             return false;
-        if (std::all_of(cleanups.begin(), cleanups.end(),
+        if (!filtered() &&
+            std::all_of(cleanups.begin(), cleanups.end(),
                         [](const Cleanup &c) { return c.stack; }))
             return true;
     }
@@ -7126,6 +7161,11 @@ bool Emitter::unwind_pad(Label &pad)
                       &terminate_symbol, &end_catch_symbol, &rethrow_symbol))
         return false;
     b->personality(personality);
+    if (filtered() && !unexpected_symbol &&
+        !r.filter_symbols(r.context, r.function, filter_types.data(),
+                          static_cast<uint32_t>(filter_types.size()),
+                          &filter_count, &unexpected_symbol))
+        return false;
     if (cannot_throw) {
         if (!terminate_pad.id)
             terminate_pad = b->label();
@@ -7251,11 +7291,30 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
 bool Emitter::emit_pads()
 {
     for (const Pad &p : pads) {
-        Value exception = b->landing_pad(p.label, false);
+        Value exception, selector;
+        if (filtered())
+            exception = b->filter_pad(p.label, filter_types.data(),
+                                      filter_count, &selector);
+        else
+            exception = b->landing_pad(p.label, false);
         /* (a named return object is destroyed here alone, so a destructor
            that may throw is first refused here) */
         if (!run_pad_cleanups(p))
             return false;
+        if (selector.id) {
+            /* (a filter's selector is negative) */
+            Label refused_type = b->label(), onward = b->label();
+            b->branch_if(b->compare(Compare::Lt, selector,
+                                    b->integer(vir::Type::I32, 0), true),
+                         refused_type, onward);
+            b->place(refused_type);
+            Signature one;
+            one.parameter(Scalar::Ptr);
+            b->call(b->symbol_address(unexpected_symbol), one, &exception, 1,
+                    Scalar::Ptr, false);
+            b->trap();
+            b->place(onward);
+        }
         b->resume(exception);
     }
     if (!terminate_pad.id)
@@ -10498,6 +10557,9 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     bool class_result = returns && result.aggregate;
     if (class_result && !plain(type.operand))
         return refused_here("an always_inline function of a class result");
+    if (r.exceptions && has_filter(f))
+        return refused_here("an always_inline function with a dynamic "
+                            "exception specification");
     CheckedSpan<const QualifiedType> types =
         a.type_table.parameters(f.type.unqualified());
     for (uint32_t i = 0; i < declared; i++)
@@ -11320,12 +11382,17 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
         Emitter e(request, false);
         bool built = e.build(f);
         *why = e.why;
-        if (!built || !e.needs_flags)
+        if (!built || !e.needs_flags) {
+            if (request.named_blocks)
+                request.named_blocks->stack_object = e.stack_object;
             return built;
+        }
     }
     Emitter again(request, true);
     bool built = again.build(f);
     *why = again.why;
+    if (request.named_blocks)
+        request.named_blocks->stack_object = again.stack_object;
     return built;
 }
 

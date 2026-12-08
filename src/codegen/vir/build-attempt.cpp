@@ -20,6 +20,7 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "codegen/gen.h"
+#include "vir/alias.h"
 #include "vir/inline.h"
 #include "preir.h"
 #include "pass-table.h"
@@ -212,7 +213,37 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
         max = INLINE_COST_ONCE_MAX;
     if (vir::inline_cost(g) > max)
         return nullptr;
+    /* (its objects become this function's, which the protector guards) */
+    if (e->unit->options->sprot && c->prebuilt_functions->stack_object(s))
+        e->walk_state->stack_pointer_needed = true;
     return g;
+}
+
+/* a variable's address taken, or the stack moved (alloca) */
+static bool virbuild_address_taken(const vir::Function *f)
+{
+    for (uint32_t i = f->constant_count; i < f->insn_count; i++)
+        if (f->insns[i].op == vir::Op::Alloca)
+            return true;
+    if (!f->slot_count)
+        return false;
+    VAUTOFREE uint8_t *escaped = static_cast<uint8_t *>(malloc(f->slot_count));
+    if (!escaped)
+        return true;
+    vir::alias::slots_escaping(f, escaped);
+    return memchr(escaped, 1, f->slot_count) != nullptr;
+}
+
+/* the type_info symbols of a landingpad's clauses: referred to by the
+   exception table alone */
+static void virbuild_clause_references_note(CodegenContext *e,
+                                            const uint32_t *clauses)
+{
+    for (uint32_t k = 0; k < clauses[1]; k++) {
+        uint32_t word = clauses[2 + k];
+        if (word && !(word & vir::LANDINGPAD_FILTER))
+            codegen_reference_note(e, word - 1);
+    }
 }
 
 static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
@@ -225,8 +256,12 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         return false;
     WalkState *W = codegen::virbuild_walk_state(e);
     W->function_symbol = s;
-    W->canary = 0;
-    W->stack_pointer_needed = false;
+    /* -fstack-protector*: the lowerings guard a function with a canary
+       that asks for one, as the walker's walk_local_slot_t does */
+    int protector = e->unit->options->sprot;
+    W->canary = protector != 0;
+    W->stack_pointer_needed =
+        protector == 3 || (protector && c->prebuilt_functions->stack_object(s));
     e->top_symbol = s;
     e->is_reachable = true;
     e->has_calls = false;
@@ -261,11 +296,17 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
                     inlined);
         }
     }
+    if (protector && virbuild_address_taken(&V->f))
+        W->stack_pointer_needed = true;
     /* the symbols it refers to are emitted, as the walker notes each one
        it builds an address of (an x86-64 lowering does not again) */
-    for (uint32_t i = 0; i < V->f.insn_count; i++)
-        if (V->f.insns[i].op == vir::Op::Symaddr)
-            codegen_reference_note(e, V->f.insns[i].a);
+    for (uint32_t i = 0; i < V->f.insn_count; i++) {
+        const vir::Insn &in = V->f.insns[i];
+        if (in.op == vir::Op::Symaddr)
+            codegen_reference_note(e, in.a);
+        else if (in.op == vir::Op::Landingpad)
+            virbuild_clause_references_note(e, &V->f.extra[in.a]);
+    }
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
         virbuild_function_name_get(e, s, name.data(), name.size());

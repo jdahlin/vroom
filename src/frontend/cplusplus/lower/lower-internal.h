@@ -300,6 +300,9 @@ class CLowering
     /* [except.spec]/5, [except.terminate]/1.4: block of a function that
        cannot throw, with a handler that calls std::terminate */
     uint32_t terminating_body(uint32_t block_node, TokenIndex at);
+    /* the std::type_info symbol of the specification's i-th type */
+    uint32_t filter_type(const ExceptionSpecification &allowed, uint32_t i,
+                         TokenIndex at);
     uint32_t unexpected_filter(uint32_t block_node,
                                const ExceptionSpecification &allowed,
                                TokenIndex at);
@@ -504,6 +507,9 @@ class CLowering
        generator's reference */
     uint32_t location_reference = 0;
     static bool direct_static_initialized(void *self, uint32_t node);
+    static bool direct_filter(void *self, EntityIndex e, uint32_t *types,
+                              uint32_t room, uint32_t *count,
+                              uint32_t *unexpected);
     static uint32_t direct_memset(void *self);
     static uint32_t direct_nan(void *self, bool single);
     static bool direct_thread_pointer_asm(void *self, uint32_t *index);

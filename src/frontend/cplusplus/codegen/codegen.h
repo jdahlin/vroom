@@ -81,6 +81,15 @@ struct FunctionRequest {
     /* [ext:gnu_labels_as_values] the code generator's reference to the
        label of an identifier whose address is taken, 0 if it is not */
     uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;
+    /* -ftrivial-auto-var-init=zero: a local without an initializer is
+       zeros */
+    bool auto_zero = false;
+    /* the std::type_info symbols a dynamic exception specification of the
+       function allows (at most room of them) and __cxa_call_unexpected's;
+       false: no filter can be made */
+    bool (*filter_symbols)(void *context, EntityIndex e, uint32_t *types,
+                           uint32_t room, uint32_t *count,
+                           uint32_t *unexpected) = nullptr;
     /* the labels the built function names, filled in with it */
     ::codegen::gen::NamedBlocks *named_blocks = nullptr;
     /* the symbol of an entity the function refers to, 0 if none */

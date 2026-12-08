@@ -115,6 +115,8 @@ struct Label {
 struct NamedBlocks {
     Array<uint32_t> references;
     bool dispatches = false;
+    /* an array or class object among the function's variables */
+    bool stack_object = false;
 };
 
 /* a scalar of an aggregate, at its offset: what the calling conventions
@@ -401,6 +403,10 @@ class FunctionBuilder
     /* places pad, a landing pad that cleans up or catches everything: the
        exception's address */
     Value landing_pad(Label pad, bool catch_all);
+    /* ... one that cleans up, with the filter of the types allowed (an
+       exception specification's): the selector too */
+    Value filter_pad(Label pad, const uint32_t *types, uint32_t count,
+                     Value *selector);
     void resume(Value exception);
 
     /* a function with ... (VF_VARIADIC), and the va_list at list initialized
@@ -500,6 +506,8 @@ class PrebuiltFunctions
     static void destroy(PrebuiltFunctions *p);
     /* f, built for the front end's symbol s, replaces s's body */
     void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
+    /* whether s has an array or class object (NamedBlocks) */
+    bool stack_object(uint32_t s) const;
     /* loads s's function into f (the thread's context); false: none */
     bool load(uint32_t s, vir::Function *f) const;
     /* the count of labels s's function names, label k's reference, and
@@ -521,7 +529,8 @@ class PrebuiltFunctions
 
   private:
     vir::Unit unit;
-    Array<uint32_t> by_symbol; /* symbol -> function + 1 */
+    Array<uint8_t> stack_objects; /* by symbol */
+    Array<uint32_t> by_symbol;    /* symbol -> function + 1 */
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
     Array<uint32_t> labels;
