@@ -533,7 +533,13 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         SubstitutionMark mark = mark_substitution();
         substituting++;
         unevaluated++;
+        /* (__is_constructible asks only whether the copy can be made, a
+           memberwise one included: not what it throws) */
+        if (!nothrow)
+            constructible_trait_depth++;
         r = class_direct_initialization(n, c, arguments, m);
+        if (!nothrow)
+            constructible_trait_depth--;
         unevaluated--;
         substituting--;
         if (r == AnalysisResult::IllFormed && undo_substitution(mark))

@@ -254,6 +254,8 @@ class CLowering
     uint32_t initialization(EntityIndex e, uint32_t init, TokenIndex at);
     void static_initialization(EntityIndex e, uint32_t init,
                                OwnedArray<uint32_t> &out, TokenIndex at);
+    uint32_t guard_symbol(EntityIndex e, EntityIndex function, TokenIndex at);
+    bool guarded_static_symbols(EntityIndex e);
     void guarded_initialization(const SemanticNode &n, EntityIndex destructor,
                                 OwnedArray<uint32_t> &out);
     uint32_t local_function(const char *name, size_t length);

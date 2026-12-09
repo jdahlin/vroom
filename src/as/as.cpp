@@ -1312,9 +1312,26 @@ int as_end(as::Context *a)
                 }
             } else if (!v.add && !v.sub)
                 obj::elf_define_abs(o, vr->symbol, static_cast<uint64_t>(v.c));
-            else if (o->format == obj::ObjCoff && v.add && !v.sub && !v.c)
-                s->alias = v.add; /* (COFF: x = undefined, MC's variable) */
-            else {
+            else if (v.add && !v.sub && !v.c) {
+                /* x = undefined, MC's variable: uses of x are of the other
+                   symbol; a local one nothing refers to is not written
+                   (clang's aliases of members never defined) */
+                s->alias = v.add;
+                /* (a use already made, `.quad x; .set x, y`, is of y) */
+                auto *fixes = static_cast<obj::ElfFix *>(
+                    static_cast<void *>(o->fixes.base));
+                ELF_EACH_FIXUP_IN_LAYOUT(o, fixes, fi)
+                {
+                    if (fixes[fi].v.add == vr->symbol)
+                        fixes[fi].v.add = v.add;
+                    if (fixes[fi].v.sub == vr->symbol)
+                        fixes[fi].v.sub = v.add;
+                }
+                if (s->bind == obj::StbLocal) {
+                    s->flags &= ~static_cast<uint32_t>(obj::EsymUsed);
+                    s->flags |= obj::EsymNosymtab;
+                }
+            } else {
                 as::error_report(a, "unsupported variable '%s'", s->name);
                 break;
             }

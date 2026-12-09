@@ -169,9 +169,11 @@ bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
    or a result: AAPCS64 (Linux and Apple, B.3-C.16) and the SysV x86-64
    psABI (3.2.3); an empty class (no fields, size up to 1) as clang lowers
    it; false: one these rules do not cover yet (some vector aggregates, x87,
-   Windows) */
+   Windows).  vector_bytes: the widest vector register the function uses
+   (SysV: a class of one wider vector is in that register when it fits) */
 bool classify(vir::Target target, const Field *fields, uint32_t count,
-              uint64_t size, uint32_t align, bool result, Passing &out);
+              uint64_t size, uint32_t align, bool result, Passing &out,
+              uint32_t vector_bytes = 16);
 
 /* a signature (SPEC-vir.md 9) under construction: scalars in registers and
    aggregates as classify says */
@@ -352,6 +354,11 @@ class FunctionBuilder
     /* x86's operator code (vir::Op::X86) of vectors or of a vector and
        another, giving type t */
     Value x86(vir::Type t, Value a, Value b, uint32_t code);
+    /* v is a constant of the function (an address of a slot or symbol, a
+       number): a landing pad may read it where it stands */
+    bool is_constant(Value v) const;
+    /* per bit: mask ? a : b, on 16-byte vectors of type t */
+    Value bit_select(vir::Type t, Value mask, Value a, Value b);
     /* a 16-byte vector of zeros with the i32 v in lane 0 */
     Value low_lane(Value v);
     /* a 16-byte vector with the i64 v in both lanes */
@@ -369,6 +376,8 @@ class FunctionBuilder
     Value binary(Binary op, Value a, Value b, bool is_signed,
                  bool no_signed_wrap);
     Value negate(Value a);
+    /* the square root of a float (f32 or f64) */
+    Value square_root(Value a);
     /* the address bytes (an i64) past p, and the same for a constant */
     Value offset(Value p, Value bytes);
     Value offset(Value p, int64_t bytes);

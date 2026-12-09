@@ -380,8 +380,26 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-handlers', 'only'),
                        ('except.throw-unwind', 'only'),
                        ('vir-direct-avx-values', 'only'),
-                       ('vir-direct-vector-minmax', 'only'), ('vir-direct-half-union', 'only'),
+                       ('vir-direct-vector-minmax', 'only'),
+                       ('vir-direct-half-union', 'only'),
                        ('vir-direct-always-inline-asm', 'only'),
+                       ('vir-direct-ldexp-builtins', 'only'),
+                       ('vir-direct-avx-class', 'only'),
+                       ('vir-direct-blendvb', 'only'),
+                       ('vir-direct-pad-parameter', 'only'),
+                       ('vir-direct-member-function-conditional', 'only'),
+                       ('vir-direct-unnamed-trivial-abi-parameter', 'only'),
+                       ('vir-direct-elementwise-popcount', 'only'),
+                       ('vir-direct-named-return-throwing-scope', 'only'),
+                       ('vir-direct-by-callee-argument-throws', 'only'),
+                       ('vir-direct-reference-init-temporary', 'only'),
+                       ('vir-direct-static-unused', 'only'),
+                       ('vir-direct-named-return-destructor', 'only'),
+                       ('vir-direct-always-inline-trivial-abi', 'only'),
+                       ('vir-direct-volatile-wide-assign', 'only'),
+                       ('vir-direct-elementwise-sqrt', 'only'),
+                       ('vir-direct-long-double-unsigned', 'only'),
+                       ('vir-direct-object-size-unknown', 'only'),
                        ('../thread/thread-local-static-member', 'only'),
                        ('../thread/vir-direct-thread-local-reference', 'only'),
                        ('vir-direct-cpu-builtins', 'only')):
@@ -396,7 +414,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                  '-fvir-verify', '-fvir-check', '-c', str(source), '-o', str(obj)])
             run([llvm('clang++'), '-no-pie', str(obj), '-o', str(exe)])
             # (compiled everywhere; run only where the CPU has what it uses)
-            if name == 'vir-direct-avx-values' and not has_avx2:
+            if name in ('vir-direct-avx-values', 'vir-direct-avx-class') and not has_avx2:
                 print(f'skip running {name} {lvl}: no AVX2')
                 continue
             if run([str(exe)]).stdout != run([str(ref)]).stdout:

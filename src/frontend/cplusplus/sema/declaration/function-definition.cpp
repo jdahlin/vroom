@@ -498,8 +498,6 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                            {&parameter_entities[0], parameter_entities.size()});
     }
     entity_table[f].definition = body;
-    require_parameter_destructors(parameter_entities.data(),
-                                  parameter_entities.size());
     /* [dcl.fct.def.general]/2: "The type of a parameter or the return
        type for a function definition shall not be a (possibly
        cv-qualified) class type that is incomplete": a specialization
@@ -517,6 +515,14 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         for (QualifiedType t : by_value)
             if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
                 require_complete(t);
+        /* [impl.clang] the parameters the function destroys (an unnamed
+           one too), now that their classes are complete */
+        for (uint32_t i = 0; i < type_table[ft].parameter_count; i++) {
+            /* (a copy: the instantiations above may move the table) */
+            QualifiedType t = type_table.parameters(ft)[i];
+            if (!depends_on_template_parameter(t) && destroyed_by_callee(t))
+                require_destructor_definition(t);
+        }
     }
     /* a body analysed in part has a tree the evaluator cannot run */
     if (result != AnalysisResult::WellFormed)

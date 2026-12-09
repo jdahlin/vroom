@@ -786,6 +786,16 @@ Value FunctionBuilder::x86(vir::Type t, Value a, Value b, uint32_t code)
     return {insn(vir::Op::X86, t, 0, a.id, b.id, code), t};
 }
 
+bool FunctionBuilder::is_constant(Value v) const
+{
+    return v.id < f->constant_count;
+}
+
+Value FunctionBuilder::bit_select(vir::Type t, Value mask, Value x, Value y)
+{
+    return {insn(vir::Op::Vbitsel, t, 0, mask.id, x.id, y.id), t};
+}
+
 Value FunctionBuilder::splat(Value v)
 {
     return {insn(vir::Op::Vsplat, vir::Type::I64x2, 0, v.id, 0, 0),
@@ -943,6 +953,11 @@ Value FunctionBuilder::negate(Value a)
     if (a.type == vir::Type::F32 || a.type == vir::Type::F64)
         o = vir::Op::Fneg;
     return {insn(o, a.type, 0, a.id, 0, 0), a.type};
+}
+
+Value FunctionBuilder::square_root(Value a)
+{
+    return {insn(vir::Op::Fsqrt, a.type, 0, a.id, 0, 0), a.type};
 }
 
 /* the log2 of an alignment as an access's flags hold it: at most 32768 */
@@ -1590,7 +1605,7 @@ uint8_t homogeneous_class(const Field *fields, uint32_t count, uint64_t size)
    aggregate in as many vector registers (C.2), one of over 16 bytes else by
    reference; SysV's single vector in one, over 16 bytes in memory */
 bool classify_vectors(vir::Target target, const Field *fields, uint32_t count,
-                      bool result, Passing &out)
+                      bool result, Passing &out, uint32_t vector_bytes)
 {
     uint64_t size = out.size;
     uint32_t bytes = fields[0].vector;
@@ -1602,6 +1617,17 @@ bool classify_vectors(vir::Target target, const Field *fields, uint32_t count,
         target == vir::Target::A64Linux || target == vir::Target::A64Darwin;
     if (!a64 && target != vir::Target::X8664linux)
         return false;
+    /* SysV 3.2.3: a class of one 256- or 512-bit vector is SSE, SSEUP...:
+       in one register of that width, as the vector itself */
+    if (!a64 && homogeneous && count == 1 && (bytes == 32 || bytes == 64) &&
+        out.align == bytes && bytes <= vector_bytes) {
+        out.kind = Passing::Kind::Registers;
+        out.pieces = 1;
+        out.classes[0] = vir::VirClassV256;
+        if (bytes == 64)
+            out.classes[0] = vir::VirClassV512;
+        return true;
+    }
     if (homogeneous && (a64 || count == 1 || (bytes == 8 && count == 2))) {
         if (out.align > 16)
             return false;
@@ -1625,7 +1651,8 @@ bool classify_vectors(vir::Target target, const Field *fields, uint32_t count,
 } // namespace
 
 bool classify(vir::Target target, const Field *fields, uint32_t count,
-              uint64_t size, uint32_t align, bool result, Passing &out)
+              uint64_t size, uint32_t align, bool result, Passing &out,
+              uint32_t vector_bytes)
 {
     out = {};
     out.size = size;
@@ -1650,7 +1677,8 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
             for (uint32_t k = 1; k < count && size <= 16; k++)
                 if (fields[k].offset == fields[k - 1].offset)
                     return false;
-            return classify_vectors(target, fields, count, result, out);
+            return classify_vectors(target, fields, count, result, out,
+                                    vector_bytes);
         }
     bool unaligned = false;
     for (uint32_t i = 0; i < count; i++) {
