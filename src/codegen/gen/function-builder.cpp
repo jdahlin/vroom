@@ -1699,7 +1699,7 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         for (uint32_t k = 0; k < count; k++)
             if (fields[k].offset / 8 == i) {
                 used = true;
-                if (!scalar_is_float(fields[k].scalar))
+                if (!scalar_is_float(fields[k].scalar) && !fields[k].half)
                     integer = true;
             }
         /* (an eightbyte of padding alone is NO_CLASS: no register.  A
