@@ -5778,9 +5778,6 @@ bool Emitter::statement(uint32_t index)
    until its scope is left */
 bool Emitter::variable_array(EntityIndex e, QualifiedType t)
 {
-    if (!inlined.empty())
-        return refuse("an asm or variable length array in an always_inline "
-                      "function");
     const Type &k = record(t);
     QualifiedType destructible;
     if ((!a.has_variable_bound(k.operand) && !a.size_of_type(k.operand)) ||
