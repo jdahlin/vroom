@@ -30,6 +30,7 @@
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "../vir-build/codegen.h"
+#include "frontend/cplusplus/string-literal-data.h"
 #include "frontend/cplusplus/symbol-attributes.h"
 #include "frontend/cplusplus/symbol-linkage.h"
 #include "frontend/cplusplus/symbol-rules.h"

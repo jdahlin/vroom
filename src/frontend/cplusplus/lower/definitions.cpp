@@ -795,10 +795,17 @@ bool CLowering::direct_dynamic_cast(void *self, TypeIndex source,
 uint32_t CLowering::direct_string(void *self, uint32_t node)
 {
     auto *l = static_cast<CLowering *>(self);
+    const SemanticNode &n = l->node(node);
+    StringLiteralData data;
+    if (n.kind == SemanticNode::Kind::PredefinedName)
+        predefined_name_data(l->analysis, n, data);
+    else
+        string_literal_data(l->analysis, n, data);
     /* the code generator's reference of kind 1, a string
        (CodegenReferenceString, codegen-internal.h) */
-    uint32_t made = l->expression(node);
-    return (1U << 28) | cc::ast_builder_string_index(l->c, made);
+    return (1U << 28) | cc::ast_builder_string_data(l->c, data.bytes.data(),
+                                                    data.count, data.size,
+                                                    data.kind);
 }
 
 uint32_t CLowering::direct_referent(void *self, EntityIndex e)

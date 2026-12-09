@@ -2981,6 +2981,16 @@ class SemanticAnalysis
     {
         gnu_asm_string_value(tokens, t, out);
     }
+    /* the code units of every string literal, and the value of the one at t
+       (its offset and length in them) */
+    const uint32_t *string_code_units() const
+    {
+        return tokens.files.phase7().string_code_units();
+    }
+    const LiteralValue &literal_value(TokenIndex t) const
+    {
+        return tokens.files.value_of(tokens[t]);
+    }
 
     /* the closure numbers of the translation unit [impl.clang] gives a
        lambda whose closure has no mangling number ($_N, in the order the

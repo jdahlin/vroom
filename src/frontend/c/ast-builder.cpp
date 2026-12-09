@@ -1100,18 +1100,25 @@ uint32_t ast_builder_floating_literal(cc::Context *c, cc::AstQualifiedType t,
     return cc::node_float_new(c, common::softfloat_to_double(q), t, 0);
 }
 
+uint32_t ast_builder_string_data(cc::Context *c, const void *bytes,
+                                 uint32_t count, uint8_t size, uint8_t kind)
+{
+    size_t n = static_cast<size_t>(count) * size;
+    char *keep = static_cast<char *>(cc::heap_allocate(c, n));
+    uint32_t i = c->nstr++;
+
+    memcpy(keep, bytes, n);
+    c->strs[i] = VCC_LITERAL(Cstr, keep, count, size, kind);
+    return i;
+}
+
 uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
                             const void *bytes, uint32_t count, uint8_t size,
                             uint8_t kind)
 {
-    size_t n = static_cast<size_t>(count) * size;
-    char *keep = static_cast<char *>(cc::heap_allocate(c, n));
-    uint32_t i = c->nstr++, r;
-
-    memcpy(keep, bytes, n);
-    c->strs[i] = VCC_LITERAL(Cstr, keep, count, size, kind);
-    r = cc::node_new(c, cc::AstNodeString, cc::type_array(c, element, count, 0),
-                     0);
+    uint32_t i = ast_builder_string_data(c, bytes, count, size, kind);
+    uint32_t r = cc::node_new(c, cc::AstNodeString,
+                              cc::type_array(c, element, count, 0), 0);
     c->nodes[r].a = i;
     c->nodes[r].flags = cc::AstNodeFlagLvalue;
     return r;

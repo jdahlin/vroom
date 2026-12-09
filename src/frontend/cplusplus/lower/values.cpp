@@ -295,46 +295,11 @@ uint32_t CLowering::constant(const SemanticNode &n)
 /* [lex.string]: an lvalue array of the literal's code units and a '\0' */
 uint32_t CLowering::string_literal(const SemanticNode &n)
 {
-    const Token &t = tokens[n.at];
-    QualifiedType element = record(n.type).operand;
-    const struct Type &e = record(element);
-    uint8_t size = 1;
-    uint8_t kind = lex::LexTokenString;
-    switch (e.fundamental) {
-    case FundamentalType::Char16T:
-        size = 2;
-        kind = lex::LexTokenUtf16String;
-        break;
-    case FundamentalType::Char32T:
-        size = 4;
-        kind = lex::LexTokenUtf32String;
-        break;
-    case FundamentalType::WcharT:
-        size = 4;
-        kind = lex::LexTokenWideString;
-        break;
-    case FundamentalType::Char8T:
-        kind = lex::LexTokenUtf8String;
-        break;
-    default:
-        break;
-    }
-    const uint32_t *units = tokens.files.phase7().string_code_units();
-    const LiteralValue &v = tokens.files.value_of(t);
-    OwnedArray<uint8_t> bytes;
-    uint32_t count = v.string_length + 1;
-    bytes.resize(static_cast<size_t>(count) * size);
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t u = 0;
-        if (i < v.string_length)
-            u = units[v.string_offset + i];
-        /* little-endian, as the targets are */
-        for (uint8_t b = 0; b < size; b++)
-            bytes[static_cast<size_t>(i) * size + b] =
-                static_cast<uint8_t>(u >> (8 * b));
-    }
-    return cc::ast_builder_string(c, type(element, n.at), bytes.data(), count,
-                                  size, kind);
+    StringLiteralData data;
+    string_literal_data(analysis, n, data);
+    return cc::ast_builder_string(c, type(record(n.type).operand, n.at),
+                                  data.bytes.data(), data.count, data.size,
+                                  data.kind);
 }
 
 /* [ext:clang_source_location] the place is the call's inside a default
@@ -461,18 +426,11 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
 /* [dcl.fct.def.general]/8: the function's name as a string constant */
 uint32_t CLowering::predefined_name(const SemanticNode &n)
 {
-    OwnedBuffer text;
-    analysis.predefined_name_text(
-        n.entity_b(), static_cast<PredefinedNameForm>(n.op), text, n.at);
-    OwnedArray<uint8_t> bytes;
-    bytes.resize(text.size() + 1);
-    for (size_t i = 0; i < text.size(); i++)
-        bytes[i] = static_cast<uint8_t>(text.data()[i]);
-    bytes[text.size()] = 0;
-    QualifiedType element = record(n.type).operand;
-    return cc::ast_builder_string(c, type(element, n.at), bytes.data(),
-                                  static_cast<uint32_t>(bytes.size()), 1,
-                                  lex::LexTokenString);
+    StringLiteralData data;
+    predefined_name_data(analysis, n, data);
+    return cc::ast_builder_string(c, type(record(n.type).operand, n.at),
+                                  data.bytes.data(), data.count, data.size,
+                                  data.kind);
 }
 
 /* [dcl.fct.default]/5: the argument's builtins are those of the call */

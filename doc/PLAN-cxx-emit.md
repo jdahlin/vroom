@@ -146,6 +146,14 @@ at -O0..3 on both targets for every step, since C goes through the same
 table.  The `SymbolIndex` handle of U0 is that table's index type.
 
 ### U3 Data objects without the C AST
+Status 2026-12-09: string literals and predefined names are first.
+`emit/string-literal-data.cpp` makes their bytes from the analysis
+(`StringLiteralData`); `ast_builder_string_data` puts them in the code
+generator's string table with no C node and no C type (the direct builder's
+`string_of` no longer builds a C AST string; `CLowering` still makes the
+node for the walker).  1386 compiles byte for byte, `cxx-run.py` -O0123 and
+the vcc suite pass.  Next consumers by fewest readers: the source-location
+objects, typeinfo names, then vtables.
 VIR's unit model already has `Data` and `ThreadData` entries whose items
 include `ptr @x+4`, `bytes`, `zero` (`include/vir/vir.h` `Item`), so no new
 record kind is needed first; what is not checked is whether it covers
