@@ -1717,6 +1717,13 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 if (s.kind == ConversionSequence::Form::Bad)
                     implicit_viable = false;
             }
+            /* [over.match.viable]/4: nor where it takes X& and the right
+               operand, of type X, is const or an rvalue */
+            if (implicit_viable && operands.size() == 2 &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                !assignment_source_binds(c, operands[1]))
+                implicit_viable = false;
             /* [class.copy.assign]/2, /9: the implicit copy assignment of
                a class assigned bitwise, its right operand of the class's
                own type, where no declared operator= is viable (libc++'s
