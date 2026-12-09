@@ -5,10 +5,12 @@
  * the lowering hands it the symbols of the entities it refers to, which the
  * code generator resolves.
  *
- * Today (CV2) it builds functions of scalars: parameters, locals and results
- * of arithmetic, enumeration and pointer types, their expressions, control
- * flow and direct calls.  Anything else is refused with the reason, and the
- * function is compiled from its C lowering as before.
+ * It builds functions of every kind the analysis covers: scalars, classes,
+ * structors, exceptions, virtual calls, builtins, statics and the functions
+ * the lowering synthesizes.  What it does not handle yet is refused with
+ * the reason (-fvir-report prints it); whether the function is then
+ * compiled from its C lowering depends on -fvir-cxx (CLowering::
+ * direct_declined: `only` makes it an error).
  */
 #ifndef VCC_CPLUSPLUS_CODEGEN_H
 #define VCC_CPLUSPLUS_CODEGEN_H
