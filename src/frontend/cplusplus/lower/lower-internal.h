@@ -548,6 +548,8 @@ class CLowering
     static bool direct_machine_asm(void *self, const char *text,
                                    uint32_t outputs, bool input,
                                    uint32_t *index);
+    /* the symbol of the function the direct builder is on */
+    uint32_t direct_built = 0;
     static bool direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
                                codegen::Stencil *out);
     static bool direct_thread_access(void *self, EntityIndex e,

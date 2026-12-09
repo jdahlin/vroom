@@ -347,6 +347,13 @@ class FunctionBuilder
        to at least 8 */
     Value load_vector(Value address, vir::Type t, uint32_t align);
     void store_vector(Value address, Value v, uint32_t align);
+    /* x86's operator code (vir::Op::X86) of vectors or of a vector and
+       another, giving type t */
+    Value x86(vir::Type t, Value a, Value b, uint32_t code);
+    /* a 16-byte vector of zeros with the i32 v in lane 0 */
+    Value low_lane(Value v);
+    /* a 16-byte vector with the i64 v in both lanes */
+    Value splat(Value v);
     void store(const Place &p, Value v);
     /* size bytes (a constant) from src to dst: the same or disjoint */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,

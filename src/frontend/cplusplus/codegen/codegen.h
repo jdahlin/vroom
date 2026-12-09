@@ -13,6 +13,7 @@
 #ifndef VCC_CPLUSPLUS_CODEGEN_H
 #define VCC_CPLUSPLUS_CODEGEN_H
 
+#include "codegen/x86-stencil.h"
 #include "codegen/gen.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -60,6 +61,7 @@ struct SourceLocationValue {
    end's record of the call, and the arguments its code reads from memory */
 struct Stencil {
     uint32_t record = 0, in_block = 0;
+    ::codegen::X86Operator op;
 };
 
 /* what a throw-expression calls and names: __cxa_allocate_exception,
@@ -130,6 +132,8 @@ struct FunctionRequest {
     bool popcount = true;
     /* the widest vector register's bytes */
     uint32_t vector_bytes = 16;
+    /* ... and of those with integer instructions */
+    uint32_t integer_vector_bytes = 16;
     /* main: falling off its end returns 0 ([basic.start.main]/5) */
     bool is_main = false;
     /* the TU has exceptions: a call from a function that cannot throw needs

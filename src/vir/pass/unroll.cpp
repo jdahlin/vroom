@@ -396,6 +396,22 @@ bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
     }
 }
 
+/* v behind the pairs that give a value back, trunc(ext(x)) of x's type: a
+   counter that was a slot (promote's values, before the simplifier) */
+uint32_t same_value(const vir::Function *f, uint32_t v)
+{
+    while (f->insns[v].op == vir::Op::Trunc) {
+        const vir::Insn &wide = f->insns[f->insns[v].a];
+        /* (an extension of fewer bits than trunc keeps changes x) */
+        if (wide.op != vir::Op::Ext ||
+            f->insns[wide.a].type != f->insns[v].type ||
+            (8u << VIR_INSN_FLAG_WIDTH_LOG2(wide.flags)) < 32)
+            break;
+        v = wide.a;
+    }
+    return v;
+}
+
 /* the loop's counter and trip count from the header's branch; false when not constant */
 bool unroll_trips(const vir::Function *f, Loop *L, bool continues_when_true)
 {
@@ -415,13 +431,13 @@ bool unroll_trips(const vir::Function *f, Loop *L, bool continues_when_true)
     for (uint32_t i = 0; i < L->parameter_count; i++) {
         uint32_t p = h->first + i;
 
-        if (p != compare.a)
+        if (p != same_value(f, compare.a))
             continue;
         uint32_t first = br_argument(f, entry, i),
                  next = br_argument(f, latch, i);
         vir::Insn add = f->insns[next];
 
-        if (add.op != vir::Op::Add || add.a != p ||
+        if (add.op != vir::Op::Add || same_value(f, add.a) != p ||
             !integer_constant(f, add.b, &L->step) ||
             !integer_constant(f, first, &L->first))
             return false;

@@ -23,7 +23,7 @@ static void may_throw(int k)
         throw k;
 }
 
-static int block(int k)
+__attribute__((noinline)) static int block(int k)
 {
     Note outer{1};
     int r = 0;
@@ -48,7 +48,7 @@ static int block(int k)
     return r;
 }
 
-static int rethrowing(int k)
+__attribute__((noinline)) static int rethrowing(int k)
 {
     try {
         try {
@@ -63,7 +63,7 @@ static int rethrowing(int k)
     return 6;
 }
 
-static int whole(int k)
+__attribute__((noinline)) static int whole(int k)
 try {
     Note n{5};
     may_throw(k);
@@ -87,7 +87,7 @@ struct Two {
     }
 };
 
-static bool constructs(int k, int expected)
+__attribute__((noinline)) static bool constructs(int k, int expected)
 {
     trace = 0;
     bool caught = false;

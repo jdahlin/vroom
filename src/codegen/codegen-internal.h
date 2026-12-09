@@ -63,6 +63,7 @@
  * record buffer, text buffer and binding tables (mmap'd, indexed by 32-bit
  * sym/label/node numbers); chunks are stitched in a fixed order at the end.
  */
+#include "codegen/x86-stencil.h"
 #include <pthread.h>
 #include <stdarg.h>
 #include <atomic>
@@ -917,12 +918,7 @@ VPRIV bool x64_x86_shift_immediate_code(uint32_t code, uint32_t count,
                                         uint32_t *out);
 VPRIV bool x64_x86_operator_is(uint32_t code, const char *is);
 VPRIV uint32_t x64_x86_operator_code(const char *mnemonic);
-struct X64X86Shuffle {
-    int first, second; /* the operands, 0 or 1; second < 0: one operand */
-    int steps;
-    uint32_t before[2][2]; /* [operand][step] */
-    uint32_t code;
-};
+using X64X86Shuffle = codegen::X86Shuffle;
 
 /* ---------------- object backend: records -> machine code ---------------- */
 

@@ -296,6 +296,7 @@ bool ast_builder_exceptions_enabled(cc::Context *c);
 bool ast_builder_has_popcount(cc::Context *c, uint32_t s);
 /* the bytes of function s's widest vector register (x86-64: AVX, AVX-512) */
 uint32_t ast_builder_vector_bytes(cc::Context *c, uint32_t s);
+uint32_t ast_builder_integer_vector_bytes(cc::Context *c, uint32_t s);
 /* __builtin_cpu_supports(name), or _is: the runtime table's name (empty: a
    feature that reads as 0), the word in it and the bit or the value; false:
    no such feature */

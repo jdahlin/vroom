@@ -655,7 +655,7 @@ VPRIV void virbuild_vector_shuffled(CodegenContext *e, const X64X86Shuffle *s,
             value[static_cast<size_t>(i)] = virbuild_insn_append(
                 e, vir::Op::X86, vir::Type::I64x2, 0,
                 value[static_cast<size_t>(i)], value[static_cast<size_t>(i)],
-                s->before[static_cast<size_t>(i)][k]);
+                s->before[static_cast<size_t>(i)][static_cast<size_t>(k)]);
     }
     if (count == 1)
         value[1] = value[0];
