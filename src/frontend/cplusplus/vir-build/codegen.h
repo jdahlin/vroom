@@ -274,8 +274,8 @@ struct FunctionRequest {
        __dynamic_cast; false: not available */
     bool (*dynamic_cast_symbols)(void *context, TypeIndex source,
                                  TypeIndex target, uint32_t *source_info,
-                                 uint32_t *target_info,
-                                 uint32_t *function) = nullptr;
+                                 uint32_t *target_info, uint32_t *function,
+                                 uint32_t *bad_cast) = nullptr;
     /* the stencil of call node n of builtin e; false: it is not one */
     bool (*stencil)(void *context, const SemanticNode &n, EntityIndex e,
                     Stencil *out) = nullptr;

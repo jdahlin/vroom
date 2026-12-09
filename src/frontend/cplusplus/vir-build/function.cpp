@@ -907,6 +907,7 @@ class Emitter
     bool vector_convert(const Address &x, QualifiedType t,
                         const SemanticNode &n);
     Value dynamic_cast_pointer(const SemanticNode &n);
+    Value dynamic_cast_reference(const SemanticNode &n);
     bool bind_aggregate_this(const SemanticNode &n);
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
@@ -10096,6 +10097,8 @@ Value Emitter::conversion(const SemanticNode &n)
     }
     case ConversionKind::DynamicCast:
         return dynamic_cast_pointer(n);
+    case ConversionKind::DynamicCastReference:
+        return dynamic_cast_reference(n);
     case ConversionKind::NullMemberPointer:
         if (!data_member_pointer(n.type))
             return refused("a conversion");
@@ -10154,11 +10157,11 @@ Value Emitter::dynamic_cast_pointer(const SemanticNode &n)
     const Type &to = record(record(n.type).operand);
     bool to_void = to.kind == Type::Kind::Fundamental &&
                    to.fundamental == FundamentalType::Void;
-    uint32_t source_info = 0, target_info = 0, function = 0;
+    uint32_t source_info = 0, target_info = 0, function = 0, bad_cast = 0;
     if (!to_void && !r.dynamic_cast_symbols(
                         r.context, record(node(n.a).type).operand.unqualified(),
                         record(n.type).operand.unqualified(), &source_info,
-                        &target_info, &function))
+                        &target_info, &function, &bad_cast))
         return refused("a dynamic_cast without type information");
     Value v = value(n.a);
     if (!v)
@@ -10191,6 +10194,47 @@ Value Emitter::dynamic_cast_pointer(const SemanticNode &n)
     b->branch(done);
     b->place(done);
     return b->load(result);
+}
+
+/* [expr.dynamic.cast]/9: on the object's address, never null; where
+   __dynamic_cast finds no object, __cxa_bad_cast throws ([abi:dynamic_cast]) */
+Value Emitter::dynamic_cast_reference(const SemanticNode &n)
+{
+    uint32_t source_info = 0, target_info = 0, function = 0, bad_cast = 0;
+    if (!r.dynamic_cast_symbols(
+            r.context, record(node(n.a).type).operand.unqualified(),
+            record(n.type).operand.unqualified(), &source_info, &target_info,
+            &function, &bad_cast))
+        return refused("a dynamic_cast without type information");
+    Value v = value(n.a);
+    if (!v)
+        return {};
+    Signature signature;
+    signature.result(Scalar::Ptr);
+    for (int i = 0; i < 3; i++)
+        signature.parameter(Scalar::Ptr);
+    signature.parameter(Scalar::I64);
+    std::array<Value, 4> arguments = {v, b->symbol_address(source_info),
+                                      b->symbol_address(target_info),
+                                      b->integer(vir::Type::I64, -1)};
+    Value found = b->call(b->symbol_address(function), signature,
+                          arguments.data(), 4, Scalar::Ptr, true);
+    Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    b->store(held, found);
+    Label missing = b->label(), done = b->label();
+    b->branch_if(truth(found, Scalar::Ptr), done, missing);
+    b->place(missing);
+    Label pad;
+    if (r.exceptions && !unwind_pad(pad))
+        return refused("a call that may throw where an exception needs a "
+                       "landing pad");
+    Signature none;
+    b->unwind_to(pad);
+    b->call(b->symbol_address(bad_cast), none, nullptr, 0, Scalar::Ptr, false);
+    b->unwind_to({});
+    b->trap();
+    b->place(done);
+    return b->load(held);
 }
 
 /* [class.mi]/4: a virtual base is where the object's virtual table says

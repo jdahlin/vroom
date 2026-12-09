@@ -857,7 +857,8 @@ bool CLowering::direct_static_guard(void *self, EntityIndex e,
 
 bool CLowering::direct_dynamic_cast(void *self, TypeIndex source,
                                     TypeIndex target, uint32_t *source_info,
-                                    uint32_t *target_info, uint32_t *function)
+                                    uint32_t *target_info, uint32_t *function,
+                                    uint32_t *bad_cast)
 {
     auto *l = static_cast<CLowering *>(self);
     *source_info = l->typeinfo(source, TokenIndex());
@@ -878,7 +879,11 @@ bool CLowering::direct_dynamic_cast(void *self, TypeIndex source,
     l->runtime_call(l->cxa_dynamic_cast, "__dynamic_cast", vp,
                     parameters.data(), arguments.data(), 4);
     *function = l->cxa_dynamic_cast;
-    return *function != 0;
+    /* [expr.dynamic.cast]/9 (made for its declaration too) */
+    l->runtime_call(l->cxa_bad_cast, "__cxa_bad_cast", l->void_type, nullptr,
+                    nullptr, 0);
+    *bad_cast = l->cxa_bad_cast;
+    return *function != 0 && *bad_cast != 0;
 }
 
 uint32_t CLowering::direct_string(void *self, uint32_t node)

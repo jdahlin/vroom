@@ -511,7 +511,8 @@ class CLowering
                                                       EntityIndex e);
     static bool direct_dynamic_cast(void *self, TypeIndex source,
                                     TypeIndex target, uint32_t *source_info,
-                                    uint32_t *target_info, uint32_t *function);
+                                    uint32_t *target_info, uint32_t *function,
+                                    uint32_t *bad_cast);
     static uint32_t direct_string(void *self, uint32_t node);
     static uint32_t direct_referent(void *self, EntityIndex e);
     static bool direct_integer_value(void *self, uint32_t node,
