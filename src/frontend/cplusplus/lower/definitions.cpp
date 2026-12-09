@@ -1791,21 +1791,9 @@ void CLowering::non_throwing_inference()
 bool CLowering::lower_waiting_functions()
 {
     ScopedValue<bool> waiting(lowering_waiting, true);
-    for (bool progress = true; progress;) {
-        progress = false;
-        /* by index: a function's lowering appends to waiting_functions */
-        for (size_t i = 0; i < waiting_functions.size(); i++) {
-            EntityIndex e = waiting_functions[i];
-            if (!e || !used_symbols[e])
-                continue;
-            waiting_functions[i] = 0;
-            is_waiting[e] = 0;
-            progress = true;
-            if (!function_definition_or_drop(e))
-                return false;
-        }
-    }
-    return true;
+    return drain_waiting_functions(
+        waiting_functions, used_symbols, is_waiting,
+        [&](EntityIndex e) { return function_definition_or_drop(e); });
 }
 
 } // namespace cplusplus::lowering

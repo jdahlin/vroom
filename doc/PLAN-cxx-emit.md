@@ -187,8 +187,12 @@ Status 2026-12-09: the nounwind inference's fixpoint is `infer_may_throw`
 wrappers.  693 compiles byte for byte, `vcc-eh.py` 344/344.  The drop decision too: `definition_policy` and `definition_waits_for_use`
 (`emit/definition-policy.cpp`; 1584 compiles byte for byte, `cxx-prefix.py`
 0 differ); `function_definition_or_drop` keeps the use bookkeeping
-(`used_symbols`, waiting list, dropped failures).  Left: that bookkeeping,
-`lower_waiting_functions`, `complete_variants`.
+(`used_symbols`, waiting list, dropped failures).  The two worklist loops (`lower_waiting_functions`,
+`complete_variants`) are `drain_waiting_functions` / `drain_variants`
+(`include/frontend/cplusplus/emission-worklist.h`), `CLowering` passing its
+definition as a callback (700 compiles equal modulo labels, `cxx-reuse.py`
+2682 identical).  Left: the use bookkeeping (`used_symbols`, waiting list,
+dropped failures) and the callback bodies, which lower to C.
 Emission order and linkage decisions (`function_definition_or_drop`,
 `lower_waiting_functions`, `complete_variants`, `non_throwing_inference`,
 explicit instantiations) out of `CLowering` into `emit/`.  Risk: symbol order

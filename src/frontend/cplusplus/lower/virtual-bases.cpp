@@ -651,20 +651,10 @@ bool CLowering::complete_variant(EntityIndex e)
 
 bool CLowering::complete_variants()
 {
-    for (bool again = true; again;) {
-        again = false;
-        /* by index: a variant's lowering appends to inline_structors */
-        for (uint32_t i = 0; i < inline_structors.size(); i++) {
-            EntityIndex e = inline_structors[i];
-            if (!e || !complete_symbols[e])
-                continue;
-            inline_structors[i] = 0;
-            again = true;
-            if (!complete_variant(e))
-                return false;
-        }
-    }
-    return true;
+    return drain_variants(
+        inline_structors,
+        [&](EntityIndex e) { return complete_symbols[e] != 0; },
+        [&](EntityIndex e) { return complete_variant(e); });
 }
 
 bool CLowering::with_virtual_bases(EntityIndex e) const

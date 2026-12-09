@@ -30,6 +30,7 @@
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "../vir-build/codegen.h"
+#include "frontend/cplusplus/emission-worklist.h"
 #include "frontend/cplusplus/definition-policy.h"
 #include "frontend/cplusplus/nothrow-inference.h"
 #include "frontend/cplusplus/string-literal-data.h"
