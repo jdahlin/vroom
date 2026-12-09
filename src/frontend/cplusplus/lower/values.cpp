@@ -295,46 +295,11 @@ uint32_t CLowering::constant(const SemanticNode &n)
 /* [lex.string]: an lvalue array of the literal's code units and a '\0' */
 uint32_t CLowering::string_literal(const SemanticNode &n)
 {
-    const Token &t = tokens[n.at];
-    QualifiedType element = record(n.type).operand;
-    const struct Type &e = record(element);
-    uint8_t size = 1;
-    uint8_t kind = lex::LexTokenString;
-    switch (e.fundamental) {
-    case FundamentalType::Char16T:
-        size = 2;
-        kind = lex::LexTokenUtf16String;
-        break;
-    case FundamentalType::Char32T:
-        size = 4;
-        kind = lex::LexTokenUtf32String;
-        break;
-    case FundamentalType::WcharT:
-        size = 4;
-        kind = lex::LexTokenWideString;
-        break;
-    case FundamentalType::Char8T:
-        kind = lex::LexTokenUtf8String;
-        break;
-    default:
-        break;
-    }
-    const uint32_t *units = tokens.files.phase7().string_code_units();
-    const LiteralValue &v = tokens.files.value_of(t);
-    OwnedArray<uint8_t> bytes;
-    uint32_t count = v.string_length + 1;
-    bytes.resize(static_cast<size_t>(count) * size);
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t u = 0;
-        if (i < v.string_length)
-            u = units[v.string_offset + i];
-        /* little-endian, as the targets are */
-        for (uint8_t b = 0; b < size; b++)
-            bytes[static_cast<size_t>(i) * size + b] =
-                static_cast<uint8_t>(u >> (8 * b));
-    }
-    return cc::ast_builder_string(c, type(element, n.at), bytes.data(), count,
-                                  size, kind);
+    StringLiteralData data;
+    string_literal_data(analysis, n, data);
+    return cc::ast_builder_string(c, type(record(n.type).operand, n.at),
+                                  data.bytes.data(), data.count, data.size,
+                                  data.kind);
 }
 
 /* [ext:clang_source_location] the place is the call's inside a default
@@ -395,30 +360,44 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
                 location_reference = e.symbol;
                 return address_of(var, t);
             }
-        cc::AstQualifiedType cchar_p =
-            pointer_to(cc::ast_builder_type_qualified(
-                c, cc::ast_builder_type_basic(cc::AstTypeChar),
-                cc::AstQualifierConst));
         const char *fname = "";
         if (p.file_name)
             fname = p.file_name;
-        uint32_t file_expr = make_cstr(fname, strlen(fname), cchar_p);
         /* (the function's name as __PRETTY_FUNCTION__ has it) */
         OwnedBuffer func_text;
         if (function &&
             !analysis.predefined_name_text(function, PredefinedNameForm::Pretty,
                                            func_text, n.at))
             spelling(function, func_text);
-        uint32_t func_expr =
-            make_cstr(func_text.data(), func_text.size(), cchar_p);
-        cc::AstQualifiedType uint_t =
-            cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
-        std::array<uint32_t, 4> values = {
-            file_expr,
-            func_expr,
-            cc::ast_builder_integer(c, uint_t, p.line),
-            cc::ast_builder_integer(c, uint_t, p.column),
+        /* the object is { const char *file, *function; unsigned line,
+           column; }: the strings' addresses and the numbers, little-endian */
+        auto string_reference = [&](const char *str, size_t len) {
+            OwnedArray<uint8_t> chars;
+            chars.resize(len + 1);
+            for (size_t i = 0; i < len; i++)
+                chars[i] = static_cast<uint8_t>(str[i]);
+            chars[len] = 0;
+            /* (CodegenReferenceString, codegen-internal.h) */
+            return (1U << 28) |
+                   cc::ast_builder_string_data(
+                       c, chars.data(), static_cast<uint32_t>(chars.size()), 1,
+                       lex::LexTokenString);
         };
+        std::array<cc::RawRelocation, 2> addresses = {};
+        addresses[0] = {.offset = 0,
+                        .reference = string_reference(fname, strlen(fname)),
+                        .addend = 0,
+                        .size = 8};
+        addresses[1] = {
+            .offset = 8,
+            .reference = string_reference(func_text.data(), func_text.size()),
+            .addend = 0,
+            .size = 8};
+        std::array<uint8_t, 24> object = {};
+        for (uint32_t i = 0; i < 4; i++) {
+            object[16 + i] = static_cast<uint8_t>(p.line >> (8 * i));
+            object[20 + i] = static_cast<uint8_t>(p.column >> (8 * i));
+        }
         OwnedBuffer sym_name;
         common::buffer_format_append(sym_name.get(), ".L__srcloc.%u",
                                      ++generated_suffix);
@@ -426,10 +405,8 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
                                             sym_name.data(), sym_name.size(),
                                             impl_t, cc::AstStorageStatic, 0, 0);
         cc::ast_builder_toplevel(c, s);
-        uint32_t init =
-            make(cc::AstNodeInitializer, impl_t, 0,
-                 cc::ast_builder_list(c, values.data(), 4), 4, 0, 0);
-        cc::ast_builder_symbol_body(c, s, init);
+        cc::ast_builder_symbol_raw_data(c, s, object.data(), object.size(),
+                                        addresses.data(), addresses.size());
         cc::ast_builder_symbol_flags_add(
             c, s, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
         source_locations.append({.file = p.file_name,
@@ -461,18 +438,11 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
 /* [dcl.fct.def.general]/8: the function's name as a string constant */
 uint32_t CLowering::predefined_name(const SemanticNode &n)
 {
-    OwnedBuffer text;
-    analysis.predefined_name_text(
-        n.entity_b(), static_cast<PredefinedNameForm>(n.op), text, n.at);
-    OwnedArray<uint8_t> bytes;
-    bytes.resize(text.size() + 1);
-    for (size_t i = 0; i < text.size(); i++)
-        bytes[i] = static_cast<uint8_t>(text.data()[i]);
-    bytes[text.size()] = 0;
-    QualifiedType element = record(n.type).operand;
-    return cc::ast_builder_string(c, type(element, n.at), bytes.data(),
-                                  static_cast<uint32_t>(bytes.size()), 1,
-                                  lex::LexTokenString);
+    StringLiteralData data;
+    predefined_name_data(analysis, n, data);
+    return cc::ast_builder_string(c, type(record(n.type).operand, n.at),
+                                  data.bytes.data(), data.count, data.size,
+                                  data.kind);
 }
 
 /* [dcl.fct.default]/5: the argument's builtins are those of the call */

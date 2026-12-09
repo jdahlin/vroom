@@ -23,86 +23,19 @@ void CLowering::spelling(EntityIndex e, OwnedBuffer &out)
 void CLowering::symbol_linkage(EntityIndex e, int &storage,
                                uint32_t &flags) const
 {
-    const Entity &x = analysis.entity_table[e];
+    SymbolLinkage l = symbol_linkage_of(analysis, e);
     storage = cc::AstStorageNone;
-    if (x.linkage_of_name == Entity::Linkage::Internal &&
-        !analysis.specialization_visible(e))
+    if (l.storage == SymbolStorage::Local)
         storage = cc::AstStorageStatic;
-    /* [impl.clang] clang gives an overloadable function a mangled
-       name even with C language linkage; its definition here (glibc's
-       static fortify printf, beside the library's printf) keeps the plain
-       name, so it must be local.  Not an extern inline gnu_inline one
-       (glibc's fortify read): it is never emitted, its address and calls
-       are the library's; local, it was emitted where its address was
-       taken, and its __read_alias call (asm "read") bound to itself */
-    else if (x.defined && x.c_language_linkage &&
-             x.gnu_flags.has(GnuFlag::Overloadable) &&
-             !(x.gnu_flags.has(GnuFlag::InlineDefinition) && x.inline_))
-        storage = cc::AstStorageStatic;
-    /* [impl.clang]: an entity whose type has no linkage (an unnamed
-       class's) cannot be named in another translation unit, so its symbol
-       is local, its name unmangled as an external one's */
-    /* (a deduced return type is not part of the declared type,
-       [dcl.spec.auto]/3: a function returning a closure keeps its
-       linkage) */
-    else if (x.defined && !x.placeholder_return && without_linkage(x.type))
-        storage = cc::AstStorageStatic;
-    else if (!x.defined && x.kind == Entity::Kind::Variable)
+    if (l.storage == SymbolStorage::Declared)
         storage = cc::AstStorageExtern;
     flags = cc::AstSymbolFlagGlobal;
-    /* [basic.def.odr]/11: an inline function or variable is defined in
-       every translation unit that odr-uses it: emitted where referenced,
-       weak so that the copies link as one, in a COMDAT group
-       ([abi:vague-inline]) */
-    EntityDetails::InstantiationKind explicit_ =
-        analysis.explicitly_instantiated(e);
-    if (explicit_ == EntityDetails::InstantiationKind::Definition)
-        /* [temp.explicit]/10's explicit instantiation definition: emitted
-           whether used or not, weak (clang's weak_odr) */
-        flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
-    else if (x.inline_ &&
-             explicit_ != EntityDetails::InstantiationKind::Declaration &&
-             !x.gnu_flags.has(GnuFlag::InlineDefinition))
-        /* (an inline gnu_inline function is not emitted at all: a plain
-           global symbol, C's GNU extern inline, gnu_attributes) */
-        flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
-                 cc::AstSymbolFlagComdat;
-    /* [depr.static.constexpr]/1, [dcl.constexpr]/1 [impl.clang]: an inline
-       member's redeclaration at namespace scope, and a definition there
-       that adds constexpr, emitted here, weak (weak_odr) */
-    for (EntityIndex member : analysis.weak_static_members)
-        if (member == e)
-            flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagWeak |
-                    cc::AstSymbolFlagComdat;
-    /* [class.local]: a member of a local class has no linkage
-       ([basic.link]/8); [impl.clang] its symbol is local unless the
-       outermost function the class is in is inline or templated (then
-       its copies link as one); so is a member of a closure type of
-       namespace scope, unless an inline variable's initializer has it */
-    /* [impl.clang] a friend defined with a local type in its signature has
-       a local symbol (no other translation unit has the type) */
-    if (analysis.defined_by_friend(e) &&
-        analysis.type_without_external_linkage(x.type)) {
-        storage = cc::AstStorageStatic;
-        flags = cc::AstSymbolFlagGlobal;
-    }
-    if ((local_class_function(e) ||
-         (x.enclosing &&
-          (analysis.entity_table[x.enclosing].details().lambda ||
-           (analysis.entity_table[x.enclosing].kind ==
-                Entity::Kind::ClassType &&
-            analysis.entity_table[x.enclosing].instantiation &&
-            analysis.type_without_external_linkage(
-                analysis.entity_table[x.enclosing].type, true, true))))) &&
-        !visible_local_class(analysis.entity_table, x.enclosing)) {
-        storage = cc::AstStorageStatic;
-        flags = cc::AstSymbolFlagGlobal;
-    }
-    if (x.defined && analysis.unit_local(e))
-        storage = cc::AstStorageStatic;
-    /* a local symbol is nothing another unit's replaces */
-    if (storage == cc::AstStorageStatic)
-        flags = cc::AstSymbolFlagGlobal;
+    if (l.linkonce)
+        flags |= cc::AstSymbolFlagLinkonce;
+    if (l.weak)
+        flags |= cc::AstSymbolFlagWeak;
+    if (l.comdat)
+        flags |= cc::AstSymbolFlagComdat;
 }
 
 /* [abi:rtti]: the std::type_info objects of the fundamental types and of
@@ -209,9 +142,8 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
     cover_tables();
     /* (a copy: mangling the symbol makes entities, which moves the table) */
     const Entity x = analysis.entity_table[e];
-    if (x.details().unsupported_body && !declaring_symbols) {
-        /* [temp.inst]/4: the definition of a member function used: its body
-           has a construct the analysis has no rules for */
+    switch (symbol_refusal_early(analysis, e, declaring_symbols, symbols[e])) {
+    case SymbolRefusal::UnsupportedBody: {
         const UnsupportedConstruct &u =
             analysis.body_failures[x.details().unsupported_body - 1];
         failure.subclause = u.subclause;
@@ -223,22 +155,20 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         return fail("a function whose body is not supported",
                     u.node.first_token());
     }
-    if (x.kind == Entity::Kind::Variable && x.automatic && !x.defined &&
-        !declaring_symbols && !symbols[e])
-        /* [dcl.init.aggr]/5.1: the `this` of a default member initializer
-           analysed for an aggregate's value: no object of it is made */
+    case SymbolRefusal::AggregateMemberInitializer:
         return fail("a default member initializer that names members of the "
                     "aggregate it initializes",
                     at);
-    if (x.member_body_deferred && !declaring_symbols &&
-        analysis.explicitly_instantiated(e) !=
-            EntityDetails::InstantiationKind::Declaration) {
+    case SymbolRefusal::DeferredMemberBody: {
         fail("a template member whose definition was not instantiated", at);
         OwnedBuffer why;
         common::buffer_string_append(why.get(),
                                      "the analysis found no use that needs it");
         describe_entity(e, "", why);
         return 0;
+    }
+    default:
+        break;
     }
     if (!declaring_symbols)
         for (const DroppedFunction &d : dropped_functions)
@@ -253,15 +183,9 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
        base is not an alias but the base object one itself (clang replaces
        a discardable symbol's uses, ItaniumCXXABI's RAUW): there is no C1
        or D1 symbol (function_definition) */
-    if (variant == 1 && x.special != Entity::SpecialMember::None &&
-        !x.inline_ && target_id != pp::PpDarwin && target_id != pp::PpWin64 &&
-        !with_virtual_bases(e)) {
-        int storage = cc::AstStorageNone;
-        uint32_t linkage_flags = 0;
-        symbol_linkage(e, storage, linkage_flags);
-        if (storage == cc::AstStorageStatic)
-            variant = 2;
-    }
+    variant = structor_variant_used(analysis, e, variant,
+                                    target_id != pp::PpDarwin &&
+                                        target_id != pp::PpWin64);
     /* the table this variant's symbol is kept in, found again for each
        write: what runs below (the type, the mangling) may have the
        analysis add entities, which grows the tables (cover_tables) */
@@ -272,15 +196,18 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         table = &deleting_symbols;
     if ((*table)[e])
         return (*table)[e];
-    if (x.kind != Entity::Kind::Function && x.kind != Entity::Kind::Variable)
+    switch (symbol_refusal_entity(analysis, e)) {
+    case SymbolRefusal::NotFunctionOrVariable:
         return fail("an entity that is not a function or variable", at);
-    /* [dcl.fct.def.delete]/2: a deleted function is never called in a
-       well-formed program (a deleted destructor's object destroyed: the
-       analysis does not see each destruction) */
-    if (x.kind == Entity::Kind::Function && x.deleted)
+    case SymbolRefusal::DeletedFunction:
+        /* (a deleted destructor's object destroyed: the analysis does not
+           see each destruction) */
         return fail("a call of a deleted function", at);
-    if (x.kind == Entity::Kind::Variable && x.nonstatic_member)
+    case SymbolRefusal::NonstaticDataMember:
         return fail("a non-static data member as an object", at);
+    default:
+        break;
+    }
     cc::AstQualifiedType t = entity_type(e, at);
     if (variant == 2 && with_virtual_bases(e))
         t = structor_type(e, at);
@@ -472,293 +399,86 @@ uint32_t CLowering::parameter_object_symbol(EntityIndex e,
 
 /* [ext:gnu_attributes] what the entity's GNU attributes ask of its
    symbol, as C's front end gives them */
-/* ELF's symbol visibilities (STV_*), as the code generator takes them */
-constexpr int stv_default = 0, stv_protected = 3, stv_hidden = 2;
-
-/* STV_* by how restrictive: default, protected, hidden */
-static int visibility_rank(int v)
-{
-    if (v == stv_hidden)
-        return 2;
-    if (v == stv_protected)
-        return 1;
-    return 0;
-}
-
-static int more_restrictive(int a, int b)
-{
-    if (visibility_rank(b) > visibility_rank(a))
-        return b;
-    return a;
-}
-
-static int flag_visibility(GnuFlags gnu_flags)
-{
-    if (gnu_flags.has(GnuFlag::HiddenVisibility))
-        return stv_hidden;
-    if (gnu_flags.has(GnuFlag::DefaultVisibility))
-        return stv_default;
-    return -1;
-}
-
-int CLowering::attributed_visibility(EntityIndex k, bool classes) const
-{
-    for (; k; k = analysis.entity_table[k].enclosing) {
-        const Entity &x = analysis.entity_table[k];
-        if (!classes && x.kind == Entity::Kind::ClassType)
-            continue;
-        int v = flag_visibility(x.gnu_flags);
-        if (v >= 0)
-            return v;
-    }
-    return -1;
-}
-
-int CLowering::type_visibility(QualifiedType t, uint32_t depth) const
-{
-    /* (a bound on the types inside template arguments of types) */
-    if (depth > 8)
-        return stv_default;
-    const struct Type &y = analysis.type_table[t.unqualified()];
-    switch (y.kind) {
-    case Type::Kind::Array:
-    case Type::Kind::Pointer:
-    case Type::Kind::LvalueReference:
-    case Type::Kind::RvalueReference:
-    case Type::Kind::Atomic:
-        return type_visibility(y.operand, depth + 1);
-    case Type::Kind::PointerToMember: {
-        int v = type_visibility(y.operand, depth + 1);
-        if (y.entity)
-            v = more_restrictive(
-                v, type_visibility(analysis.entity_table[y.entity].type,
-                                   depth + 1));
-        return v;
-    }
-    case Type::Kind::ClassType:
-    case Type::Kind::Enumeration: {
-        if (!y.entity)
-            return stv_default;
-        int v = attributed_visibility(y.entity, true);
-        if (v < 0 && (analysis.entity_table[y.entity].gnu_flags &
-                      gnu_type_visibility_default))
-            v = stv_default;
-        /* [impl.clang]: a namespace's type_visibility("default")
-           (libc++'s namespace std) is its types' */
-        for (EntityIndex k = analysis.entity_table[y.entity].enclosing;
-             v < 0 && k; k = analysis.entity_table[k].enclosing)
-            if (analysis.entity_table[k].gnu_flags &
-                gnu_type_visibility_default)
-                v = stv_default;
-        if (v < 0)
-            v = default_visibility;
-        for (EntityIndex k = y.entity; k;
-             k = analysis.entity_table[k].enclosing)
-            v = more_restrictive(v, arguments_visibility(k, depth + 1));
-        return v;
-    }
-    default:
-        return stv_default;
-    }
-}
-
-/* [impl.clang]: an explicitly instantiated or specialized class with an
-   explicit visibility (the attribute or type_visibility of its template, or
-   its own) takes none from its template arguments' types (clang's
-   hasExplicitVisibilityAlready; libc++'s extern template class
-   _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS basic_filebuf<char>).  An implicit
-   instantiation is still narrowed by them (Box<H> of a hidden H) */
-static bool instantiation_visibility_decides(const SemanticAnalysis &a,
-                                             EntityIndex k)
-{
-    const Entity &x = a.entity_table[k];
-    if (x.kind != Entity::Kind::ClassType)
-        return false;
-    if (x.details().explicitly_instantiated ==
-            EntityDetails::InstantiationKind::None &&
-        !a.is_explicit_specialization(k))
-        return false;
-    return flag_visibility(x.gnu_flags) >= 0 ||
-           x.gnu_flags.any(gnu_type_visibility_default);
-}
-
-int CLowering::arguments_visibility(EntityIndex k, uint32_t depth) const
-{
-    int v = stv_default;
-    if (!analysis.entity_table[k].instantiation ||
-        instantiation_visibility_decides(analysis, k))
-        return v;
-    uint32_t count = analysis.specialization_argument_count(k);
-    for (uint32_t i = 0; i < count; i++)
-        if (analysis.specialization_argument_is_type(k, i))
-            v = more_restrictive(
-                v,
-                type_visibility(analysis.specialization_argument(k, i), depth));
-    return v;
-}
-
 void CLowering::symbol_visibility(EntityIndex e, uint32_t s)
 {
-    const Entity &x = analysis.entity_table[e];
-    /* [ext:gnu_attributes] [impl.clang]: the declaration's own
-       visibility attribute decides */
-    int v = flag_visibility(x.gnu_flags);
-    /* [ext:gnu_attributes] [impl.clang]: an explicit instantiation's own
-       visibility("default") (libc++'s extern template
-       _LIBCPP_EXPORTED_FROM_ABI of a hidden function template) is over the
-       template's, which instantiating the definition merges back in */
-    if (x.gnu_flags.has(GnuFlag::DefaultVisibility) &&
-        x.gnu_flags.has(GnuFlag::HiddenVisibility) &&
-        x.details().explicitly_instantiated !=
-            EntityDetails::InstantiationKind::None)
-        v = stv_default;
-    bool decided = v >= 0;
-    if (!decided) {
-        /* -fvisibility-inlines-hidden: an inline function is hidden; a
-           member function whatever its class says, one at namespace
-           scope unless its namespace has a visibility attribute */
-        bool member = x.enclosing && analysis.entity_table[x.enclosing].kind ==
-                                         Entity::Kind::ClassType;
-        /* [impl.clang]: a member of an explicitly instantiated class
-           specialization whose class has a visibility attribute (the
-           template's or the instantiation's) keeps it, inline or not */
-        /* (a member template's specialization is not the class's to
-           instantiate, [temp.explicit]/10: x.instantiation) */
-        bool explicit_class = member && !x.implicit && !x.instantiation &&
-                              analysis.entity_table[x.enclosing]
-                                      .details()
-                                      .explicitly_instantiated !=
-                                  EntityDetails::InstantiationKind::None &&
-                              attributed_visibility(x.enclosing, true) >= 0;
-        /* [impl.clang]: not an inline gnu_inline function (glibc's
-           <ctype.h> at -O): its symbol is the external definition's */
-        bool gnu_inline = x.gnu_flags.has(GnuFlag::InlineDefinition);
-        if (inlines_hidden && x.kind == Entity::Kind::Function && x.inline_ &&
-            !x.inline_for_linkage && !explicit_class && !gnu_inline) {
-            if (!member)
-                v = attributed_visibility(x.enclosing, false);
-            if (v < 0)
-                v = stv_hidden;
-        } else {
-            v = attributed_visibility(x.enclosing, true);
-        }
-        decided = v >= 0;
-        if (!decided)
-            v = default_visibility;
-        /* a specialization's (and a member of one's) is no wider than
-           its template arguments' types' */
-        for (EntityIndex k = e; k; k = analysis.entity_table[k].enclosing) {
-            int narrowed = more_restrictive(v, arguments_visibility(k, 0));
-            if (narrowed != v)
-                decided = true;
-            v = narrowed;
-        }
-    }
-    if (!decided)
-        return;
-    if (v == stv_hidden)
-        cc::ast_builder_symbol_visibility(c, s, "hidden", 6);
-    else if (v == stv_protected)
-        cc::ast_builder_symbol_visibility(c, s, "protected", 9);
-    else
-        cc::ast_builder_symbol_visibility(c, s, "default", 7);
+    apply_visibility(visibility.of_entity(e), s);
 }
 
 void CLowering::class_symbol_visibility(TypeIndex t, uint32_t s)
 {
-    int v = type_visibility(QualifiedType::make(t, cv_none), 0);
-    if (v == default_visibility &&
-        !(analysis.type_table[t].kind == Type::Kind::ClassType &&
-          analysis.type_table[t].entity &&
-          (attributed_visibility(analysis.type_table[t].entity, true) >= 0 ||
-           (analysis.entity_table[analysis.type_table[t].entity].gnu_flags &
-            gnu_type_visibility_default))))
+    apply_visibility(visibility.of_class(t), s);
+}
+
+void CLowering::apply_visibility(Optional<SymbolVisibility> v, uint32_t s)
+{
+    if (!v)
         return;
-    if (v == stv_hidden)
+    switch (v.value()) {
+    case SymbolVisibility::Hidden:
         cc::ast_builder_symbol_visibility(c, s, "hidden", 6);
-    else if (v == stv_protected)
+        break;
+    case SymbolVisibility::Protected:
         cc::ast_builder_symbol_visibility(c, s, "protected", 9);
-    else
+        break;
+    case SymbolVisibility::Default:
         cc::ast_builder_symbol_visibility(c, s, "default", 7);
+        break;
+    }
 }
 
 void CLowering::gnu_attributes(EntityIndex e, uint32_t s)
 {
-    const Entity &x = analysis.entity_table[e];
+    SymbolAttributes a = symbol_attributes_of(analysis, e);
     uint32_t flags = 0;
-    if (x.gnu_flags.has(GnuFlag::Noinline))
+    if (a.noinline)
         flags |= cc::AstSymbolFlagNoinline;
-    if (x.gnu_flags.has(GnuFlag::AlwaysInline))
+    if (a.always_inline)
         flags |= cc::AstSymbolFlagAlwaysInline;
-    if (x.gnu_flags.has(GnuFlag::Nodebug))
+    if (a.nodebug)
         flags |= cc::AstSymbolFlagNodebug;
-    if (x.gnu_flags.has(GnuFlag::Noreturn))
+    if (a.noreturn)
         flags |= cc::AstSymbolFlagNoreturn;
-    /* [except.spec]/1-2: no exception leaves a non-throwing function (one that reaches it there
-       calls std::terminate, [except.terminate]/1): its calls need no landing pad, as clang's
-       nounwind */
-    if (x.kind == Entity::Kind::Function && record(x.type).non_throwing)
+    if (a.nothrow)
         flags |= cc::AstSymbolFlagNothrow;
-    /* a weak definition may be replaced at link time, an inline one too:
-       a call to it stays a call, as clang's */
-    if (x.gnu_flags.has(GnuFlag::Weak))
-        flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagNoinline;
-    /* an inline gnu_inline function: C's GNU extern inline, which the
-       code generator inlines and never emits */
-    if (x.gnu_flags.has(GnuFlag::InlineDefinition) && x.inline_)
+    if (a.weak)
+        flags |= cc::AstSymbolFlagWeak;
+    if (a.gnu_inline)
         flags |= cc::AstSymbolFlagGnuInline;
     if (flags)
         cc::ast_builder_symbol_flags_add(c, s, flags);
-    if (x.gnu_flags.has(GnuFlag::PreserveAll))
+    if (a.preserve == PreserveRegisters::All)
         cc::ast_builder_symbol_preserve(c, s, AstPreserveAll);
-    else if (x.gnu_flags.has(GnuFlag::PreserveMost))
+    else if (a.preserve == PreserveRegisters::Most)
         cc::ast_builder_symbol_preserve(c, s, AstPreserveMost);
-    if (x.gnu_flags.has(GnuFlag::Used))
+    if (a.keep)
         cc::ast_builder_symbol_keep(c, s);
-    /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
-       an inline member at namespace scope is a definition clang emits
-       whether used or not, internal in an unnamed namespace */
-    if (x.kind == Entity::Kind::Variable &&
-        x.linkage_of_name == Entity::Linkage::Internal)
-        for (EntityIndex member : analysis.weak_static_members)
-            if (member == e)
-                cc::ast_builder_symbol_keep(c, s);
-    /* [ext:gnu_attributes] constructor and destructor: an entry of the
-       program's .init_array or .fini_array, ordered by the priority, where
-       the function is defined; it is emitted though nothing refers to it */
-    if ((x.gnu_flags & (GnuFlag::Constructor | GnuFlag::Destructor)) &&
-        x.defined) {
-        if (x.gnu_flags.has(GnuFlag::Constructor))
-            cc::ast_builder_symbol_constructor(c, s);
-        else
-            cc::ast_builder_symbol_destructor(c, s);
-        if (x.details().gnu_priority)
-            cc::ast_builder_symbol_priority(c, s, x.details().gnu_priority);
-        cc::ast_builder_symbol_keep(c, s);
-    }
+    if (a.constructor)
+        cc::ast_builder_symbol_constructor(c, s);
+    if (a.destructor)
+        cc::ast_builder_symbol_destructor(c, s);
+    if (a.priority)
+        cc::ast_builder_symbol_priority(c, s, a.priority);
     /* cleanup: the function of a local variable, called with its address
        when it goes out of scope (C's code generator does it at each way
        out of the scope) */
-    if (x.gnu_flags.has(GnuFlag::Cleanup)) {
-        uint32_t function = symbol(x.details().gnu_cleanup, 0);
+    if (a.cleanup) {
+        uint32_t function = symbol(a.cleanup, 0);
         if (function)
             cc::ast_builder_symbol_cleanup(c, s, function);
         /* (the enclosing function calls it) */
-        note_call_may_throw(
-            x.details().gnu_cleanup,
-            analysis.entity_table[x.details().gnu_cleanup].type);
+        note_call_may_throw(a.cleanup, analysis.entity_table[a.cleanup].type);
     }
     symbol_visibility(e, s);
-    if (x.details().section) {
+    if (a.section) {
         /* the string-literal's characters between its quotes (sema took
            one with no escape sequence) */
         OwnedBuffer written;
-        tokens.spelling(x.details().section, written.get());
+        tokens.spelling(a.section, written.get());
         cc::ast_builder_symbol_section(c, s, written.data() + 1,
                                        written.size() - 2);
     }
-    if (x.kind == Entity::Kind::Variable && x.details().alignment)
-        cc::ast_builder_symbol_align(c, s, x.details().alignment);
+    if (a.alignment)
+        cc::ast_builder_symbol_align(c, s, a.alignment);
 }
 
 /* [abi:mangling-special-ctor-dtor]: an inline constructor or destructor
@@ -787,12 +507,7 @@ uint32_t CLowering::special_callee(EntityIndex e, TokenIndex at)
    nothing, so nothing calls it and, as clang, no code is made for it */
 bool CLowering::trivial_default_constructor_entity(EntityIndex e) const
 {
-    const Entity &x = analysis.entity_table[e];
-    if (x.special != Entity::SpecialMember::Constructor || !x.implicit ||
-        analysis.type_table[x.type.unqualified()].parameter_count)
-        return false;
-    bool known = true;
-    return analysis.trivial_default_constructor(x.enclosing, known) && known;
+    return implicit_trivial_default_constructor(analysis, e);
 }
 
 uint32_t CLowering::special_call(EntityIndex e, uint32_t object,

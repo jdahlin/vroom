@@ -214,7 +214,7 @@ the walker's target operations and `codegen/vir/lower-*.cpp`:
 
 Rule: the library knows layouts, VIR types and target ABI, never a
 front end's AST.  C++-only knowledge (Itanium class ABI, mangling,
-vtables, RTTI, guards) lives in `frontend/cplusplus/codegen/` (new) and
+vtables, RTTI, guards) lives in `frontend/cplusplus/vir-build/` (new) and
 calls the library.  The C walker becomes a second client in CV9.
 
 ## 4. SSA construction
@@ -339,14 +339,14 @@ in registers and memory on AAPCS64, Apple arm64 and SysV x86-64, and
 or overlapping fields, vectors, x87, Windows x64).
 
 ### CV2 Scalar C++ functions
-`frontend/cplusplus/codegen/`: functions whose bodies use only scalars,
+`frontend/cplusplus/vir-build/`: functions whose bodies use only scalars,
 references, pointers, control flow (no class objects with non-trivial
 destructors, no exceptions).  Value/place/into split; references as
 places; bool as i1; declarations in conditions as scopes.  Gate as above,
 plus: these functions produce VIR that `-fvir-verify` accepts and, at
 -O2, identical code to today's path on `cxx/run` (`vcc-same.py`-style
 check by function).  Status: in progress.  Done (2026-12-08):
-`frontend/cplusplus/codegen/` (`codegen.h`, `function.cpp`) builds a
+`frontend/cplusplus/vir-build/` (`codegen.h`, `function.cpp`) builds a
 function whose parameters, locals and result are arithmetic, enumeration
 or pointer scalars: blocks, declarations, if, while, for, do, break,
 continue, return; constants, lvalue-to-rvalue, integral, floating and

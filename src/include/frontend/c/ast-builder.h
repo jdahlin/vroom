@@ -429,6 +429,17 @@ uint32_t ast_builder_floating_literal(cc::Context *c, cc::AstQualifiedType t,
 uint32_t ast_builder_string(cc::Context *c, cc::AstQualifiedType element,
                             const void *bytes, uint32_t count, uint8_t size,
                             uint8_t kind);
+/* the bytes of variable s (size of them, the rest of its type zero) and the
+   addresses stored in them, with no initializer tree */
+void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
+                                 const uint8_t *bytes, uint32_t size,
+                                 const cc::RawRelocation *relocations,
+                                 uint32_t relocation_count);
+
+/* the same string with no node: the code generator's number of the string
+   (the direct C++ builder, which refers to it by number) */
+uint32_t ast_builder_string_data(cc::Context *c, const void *bytes,
+                                 uint32_t count, uint8_t size, uint8_t kind);
 /* the code generator's number of the string node ast_builder_string made */
 uint32_t ast_builder_string_index(const cc::Context *c, uint32_t node);
 /* a label (AST_NODE_LABEL's a, AST_NODE_GOTO's a); defined by the

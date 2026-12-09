@@ -420,14 +420,31 @@ uint32_t CLowering::table_length(const TableSpec &t) const
 
 /* an array variable s of type array defined by its (index, index, value)
    runs */
-void CLowering::define_array(uint32_t s, cc::AstQualifiedType array,
-                             const OwnedArray<uint32_t> &runs)
+/* a table of pointer-sized entries as bytes and addresses: an entry with a
+   symbol is that symbol's address plus value, else the number value */
+void CLowering::define_table(uint32_t s, const OwnedArray<TableEntry> &entries)
 {
-    auto count = static_cast<uint32_t>(runs.size());
-    cc::ast_builder_symbol_body(
-        c, s,
-        make(cc::AstNodeInitializer, array, 0,
-             cc::ast_builder_list(c, runs.data(), count), count / 3, 1, 0));
+    OwnedArray<uint8_t> bytes;
+    bytes.resize(entries.size() * 8);
+    OwnedArray<cc::RawRelocation> relocations;
+    for (size_t i = 0; i < entries.size(); i++) {
+        const TableEntry &e = entries[i];
+        if (e.symbol) {
+            cc::ast_builder_symbol_flags_add(c, e.symbol,
+                                             cc::AstSymbolFlagUsed);
+            relocations.append({.offset = static_cast<uint32_t>(i * 8),
+                                .reference = e.symbol,
+                                .addend = e.value,
+                                .size = 8});
+            continue;
+        }
+        for (uint32_t k = 0; k < 8; k++)
+            bytes[i * 8 + k] =
+                static_cast<uint8_t>(static_cast<uint64_t>(e.value) >> (8 * k));
+    }
+    cc::ast_builder_symbol_raw_data(
+        c, s, bytes.data(), static_cast<uint32_t>(bytes.size()),
+        relocations.data(), static_cast<uint32_t>(relocations.size()));
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
 }
 
@@ -597,20 +614,12 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
     const DynamicClass *d = analysis.dynamic_of(t.k);
     Shape sh;
     table_shape(t, sh);
-    OwnedArray<uint32_t> runs;
-    cc::AstQualifiedType vp = pointer_to(void_type);
-    auto entry = [&](uint32_t index, uint32_t value) {
-        runs.append(index);
-        runs.append(index);
-        runs.append(value);
-    };
+    OwnedArray<TableEntry> entries;
+    entries.resize(sh.length);
+    for (TableEntry &e : entries)
+        e = {};
     auto integer = [&](uint32_t index, int64_t value) {
-        if (value)
-            entry(index,
-                  cast(cc::ast_builder_integer(
-                           c, cc::ast_builder_type_ptrdiff(c),
-                           static_cast<int64_t>(static_cast<uint64_t>(value))),
-                       vp, cc::AstCastIntegerToPointer));
+        entries[index] = {.value = value};
     };
     for (uint32_t g = 0; g < d->group_count; g++) {
         uint32_t point = sh.points[g];
@@ -629,11 +638,11 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
            object of the class whose table this is ([impl.clang]: the same
            in each of its groups) */
         if (rtti) {
-            uint32_t ti = typeinfo_address(
-                analysis.entity_table[t.k].type.unqualified(), at);
+            uint32_t ti =
+                typeinfo(analysis.entity_table[t.k].type.unqualified(), at);
             if (!ti)
                 return false;
-            entry(point - 1, ti);
+            entries[point - 1] = {.symbol = ti};
         }
         for (uint32_t i = 0; i < group.slot_count; i++) {
             uint32_t slot = group.first_slot + i;
@@ -650,27 +659,26 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                               Entity::SpecialMember::Destructor;
             bool deleting =
                 destructor && i && analysis.vtable_slots[slot - 1] == f;
-            cc::AstQualifiedType ft = entity_type(f, at);
             uint32_t target = 0;
             if (destructor && analysis.entity_table[f].deleted) {
                 /* [abi:pure-virtual]: a deleted virtual function's slot
                    points at __cxa_deleted_virtual, as for a destructor
                    defined as deleted ([class.dtor]/6) */
-                ft = cc::ast_builder_type_function(c, void_type, nullptr, 0,
-                                                   false);
                 if (!deleted_virtual) {
                     deleted_virtual = cc::ast_builder_symbol(
                         c, cc::AstSymbolFunction, "__cxa_deleted_virtual", 21,
-                        ft, cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
+                        cc::ast_builder_type_function(c, void_type, nullptr, 0,
+                                                      false),
+                        cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
                     cc::ast_builder_toplevel(c, deleted_virtual);
                 }
                 target = deleted_virtual;
             } else if (analysis.entity_table[f].pure && !destructor) {
-                ft = cc::ast_builder_type_function(c, void_type, nullptr, 0,
-                                                   false);
                 if (!pure_virtual) {
                     pure_virtual = cc::ast_builder_symbol(
-                        c, cc::AstSymbolFunction, "__cxa_pure_virtual", 18, ft,
+                        c, cc::AstSymbolFunction, "__cxa_pure_virtual", 18,
+                        cc::ast_builder_type_function(c, void_type, nullptr, 0,
+                                                      false),
                         cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
                     cc::ast_builder_toplevel(c, pure_virtual);
                 }
@@ -703,17 +711,14 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
             cc::ast_builder_symbol_flags_add(c, target,
                                              cc::AstSymbolFlagUsed |
                                                  cc::AstSymbolFlagAddressTaken);
-            uint32_t function =
-                cast(make(cc::AstNodeVariable, ft, target, 0, 0, 0, 0),
-                     pointer_to(ft), cc::AstCastFunctionDecay);
-            entry(point + i, cast(function, vp, cc::AstCastPointerToPointer));
+            entries[point + i] = {.symbol = target};
         }
     }
     if (vcall_unknown)
         return fail("a vcall offset whose final overrider's subobject is not "
                     "found once",
                     at);
-    define_array(s, cc::ast_builder_type_array(c, vp, sh.length, true), runs);
+    define_table(s, entries);
     return true;
 }
 
@@ -783,19 +788,19 @@ uint32_t CLowering::vtt_define(EntityIndex k, uint32_t table, int storage,
         symbols_of.append(ts);
         types_of.append(ta);
     }
-    OwnedArray<uint32_t> runs;
+    OwnedArray<TableEntry> entries;
+    entries.resize(layout.entries.size());
+    for (TableEntry &e : entries)
+        e = {};
     Shape sh;
     for (uint32_t i = 0; i < layout.entries.size(); i++) {
         const VttEntry &e = layout.entries[i];
         table_shape(layout.tables[e.table], sh);
         uint32_t point = sh.points[e.group];
-        runs.append(i);
-        runs.append(i);
-        runs.append(
-            cast(element_address(symbols_of[e.table], types_of[e.table], point),
-                 vp, cc::AstCastPointerToPointer));
+        entries[i] = {.symbol = symbols_of[e.table],
+                      .value = static_cast<int64_t>(point) * 8};
     }
-    define_array(s, array, runs);
+    define_table(s, entries);
     return s;
 }
 

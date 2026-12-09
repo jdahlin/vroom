@@ -268,38 +268,26 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     for (size_t i = 0; i < text.size(); i++)
         bytes[i] = static_cast<uint8_t>(text.data()[i]);
     bytes[text.size()] = 0;
-    cc::ast_builder_symbol_body(
-        c, ns,
-        cc::ast_builder_string(c, element, bytes.data(),
-                               static_cast<uint32_t>(bytes.size()), 1,
-                               lex::LexTokenString));
+    cc::ast_builder_symbol_raw_data(
+        c, ns, bytes.data(), static_cast<uint32_t>(bytes.size()), nullptr, 0);
     cc::ast_builder_symbol_flags_add(c, ns, cc::AstSymbolFlagDefined);
 
-    OwnedArray<uint32_t> runs;
-    auto entry = [&](uint32_t index, uint32_t value) {
-        runs.append(index);
-        runs.append(index);
-        runs.append(value);
-    };
+    OwnedArray<TableEntry> entries;
+    entries.resize(length);
+    for (TableEntry &e : entries)
+        e = {};
     auto integer = [&](uint32_t index, uint64_t value) {
-        entry(index,
-              cast(cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c),
-                                           static_cast<int64_t>(value)),
-                   vp, cc::AstCastIntegerToPointer));
+        entries[index] = {.value = static_cast<int64_t>(value)};
     };
     /* the address point of the library's virtual table: after the offset
        to top and the type_info pointer ... [abi:rtti]'s "+ 16" */
-    uint32_t library_vtable = typeinfo_class_vtable(library);
-    entry(0,
-          cast(element_address(library_vtable,
-                               cc::ast_builder_type_array(c, vp, 3, true), 2),
-               vp, cc::AstCastPointerToPointer));
-    entry(1, string_symbol_pointer(ns, string_type, element));
+    entries[0] = {.symbol = typeinfo_class_vtable(library), .value = 16};
+    entries[1] = {.symbol = ns};
     auto pointee = [&](uint32_t index, TypeIndex p) {
-        uint32_t address = typeinfo_address(p, at);
+        uint32_t address = typeinfo(p, at);
         if (!address)
             return false;
-        entry(index, address);
+        entries[index] = {.symbol = address};
         return true;
     };
     switch (r.kind) {
@@ -371,7 +359,7 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     default:
         break;
     }
-    define_array(s, array, runs);
+    define_table(s, entries);
     return s;
 }
 
@@ -414,8 +402,6 @@ bool CLowering::fundamental_typeinfos()
     cc::AstQualifiedType element = cc::ast_builder_type_qualified(
         c, cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstQualifierConst);
     uint32_t flags = cc::AstSymbolFlagGlobal;
-    cc::AstQualifiedType vtable_array =
-        cc::ast_builder_type_array(c, vp, 3, true);
     OwnedArray<uint32_t> plain_objects;
     for (int pass = 0; pass < 2; pass++) {
         for (size_t at = 0; at < sizeof codes / sizeof *codes; at++) {
@@ -452,40 +438,27 @@ bool CLowering::fundamental_typeinfos()
                 for (size_t i = 0; i < text.size(); i++)
                     bytes[i] = static_cast<uint8_t>(text.data()[i]);
                 bytes[text.size()] = 0;
-                cc::ast_builder_symbol_body(
-                    c, ns,
-                    cc::ast_builder_string(c, element, bytes.data(),
-                                           static_cast<uint32_t>(bytes.size()),
-                                           1, lex::LexTokenString));
+                cc::ast_builder_symbol_raw_data(
+                    c, ns, bytes.data(), static_cast<uint32_t>(bytes.size()),
+                    nullptr, 0);
                 cc::ast_builder_symbol_flags_add(c, ns,
                                                  cc::AstSymbolFlagDefined);
-                OwnedArray<uint32_t> runs;
-                auto entry = [&](uint32_t index, uint32_t value) {
-                    runs.append(index);
-                    runs.append(index);
-                    runs.append(value);
-                };
-                uint32_t library_vtable = typeinfo_class_vtable(
-                    library_names[static_cast<size_t>(form)]);
-                entry(0, cast(element_address(library_vtable, vtable_array, 2),
-                              vp, cc::AstCastPointerToPointer));
-                entry(1, string_symbol_pointer(ns, string_type, element));
+                OwnedArray<TableEntry> entries;
+                entries.resize(lengths[static_cast<size_t>(form)]);
+                for (TableEntry &e : entries)
+                    e = {};
+                entries[0] = {.symbol = typeinfo_class_vtable(
+                                  library_names[static_cast<size_t>(form)]),
+                              .value = 16};
+                entries[1] = {.symbol = ns};
                 if (form != 0) {
-                    entry(2,
-                          cast(cc::ast_builder_integer(
-                                   c, cc::ast_builder_type_ptrdiff(c),
-                                   qualifier_bits[static_cast<size_t>(form)]),
-                               vp, cc::AstCastIntegerToPointer));
+                    entries[2] = {
+                        .value = qualifier_bits[static_cast<size_t>(form)]};
                     /* the pointee's object, the plain type's, made in the
                        first pass */
-                    uint32_t base = plain_objects[at];
-                    entry(3, cast(element_address(base,
-                                                  cc::ast_builder_type_array(
-                                                      c, vp, 2, true),
-                                                  0),
-                                  vp, cc::AstCastPointerToPointer));
+                    entries[3] = {.symbol = plain_objects[at]};
                 }
-                define_array(s, array, runs);
+                define_table(s, entries);
                 if (pass == 0)
                     plain_objects.append(s);
             }

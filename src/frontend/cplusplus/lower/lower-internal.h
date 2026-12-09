@@ -29,7 +29,14 @@
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
-#include "../codegen/codegen.h"
+#include "../vir-build/codegen.h"
+#include "frontend/cplusplus/definition-policy.h"
+#include "frontend/cplusplus/nothrow-inference.h"
+#include "frontend/cplusplus/string-literal-data.h"
+#include "frontend/cplusplus/symbol-attributes.h"
+#include "frontend/cplusplus/symbol-linkage.h"
+#include "frontend/cplusplus/symbol-rules.h"
+#include "frontend/cplusplus/symbol-visibility.h"
 
 namespace cplusplus::lowering
 {
@@ -102,8 +109,8 @@ class CLowering
               cc::Context *c, int target, const char *main_path, bool rtti,
               bool inlines_hidden, int default_visibility)
         : analysis(analysis), tokens(tokens), c(c), target_id(target),
-          main_path(main_path), rtti(rtti), inlines_hidden(inlines_hidden),
-          default_visibility(default_visibility)
+          main_path(main_path), rtti(rtti),
+          visibility(analysis, inlines_hidden, default_visibility)
     {
         cover_tables();
     }
@@ -165,10 +172,8 @@ class CLowering
     const char *main_path;
     /* -frtti: classes' type_info objects are made */
     bool rtti;
-    /* -fvisibility-inlines-hidden [impl.clang]: inline functions are hidden */
-    bool inlines_hidden;
-    /* -fvisibility=: the STV_* of what no visibility attribute decides */
-    int default_visibility;
+    /* -fvisibility-inlines-hidden, -fvisibility= */
+    VisibilityRules visibility;
     /* [basic.start.dynamic]: the calls of the functions initializing the
        variables of namespace scope dynamically, in the order of their
        definitions ([basic.start.term]/1: or registering the destruction
@@ -321,15 +326,14 @@ class CLowering
        through its callees, the callees (throw_record_callees[first, first
        + count)) and, for a non-throwing function, its terminate handler
        (the block holding it and the body it guards) */
-    struct ThrowRecord {
-        EntityIndex function;
-        bool direct = false;
-        uint32_t first = 0, count = 0;
+    struct ThrowRecord : ThrowSummary {
         uint32_t wrapper = 0, guarded = 0;
         /* the C function the body is (0: none) */
         uint32_t symbol = 0;
     };
     OwnedArray<ThrowRecord> throw_records;
+    /* the same records for infer_may_throw */
+    OwnedArray<ThrowSummary> throw_summaries;
     OwnedArray<EntityIndex> throw_record_callees;
     /* [except.spec]/5: the functions that cannot throw though not declared
        so (no throw, every call to one that cannot either), as LLVM infers
@@ -408,8 +412,11 @@ class CLowering
     };
     void table_shape(const TableSpec &t, Shape &out) const;
     uint32_t table_length(const TableSpec &t) const;
-    void define_array(uint32_t s, cc::AstQualifiedType array,
-                      const OwnedArray<uint32_t> &runs);
+    struct TableEntry {
+        uint32_t symbol = 0;
+        int64_t value = 0;
+    };
+    void define_table(uint32_t s, const OwnedArray<TableEntry> &entries);
     /* the table's initializer, its symbol s defined with it */
     bool table_definition(const TableSpec &t, uint32_t s, TokenIndex at);
     /* &table[index], a void ** */
@@ -495,12 +502,11 @@ class CLowering
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
-    static uint32_t direct_symbol(void *self, EntityIndex e);
+    static codegen::SymbolIndex direct_symbol(void *self, EntityIndex e);
     static uint32_t direct_location(void *self, TokenIndex at);
     static uint32_t direct_variable(void *self, EntityIndex e);
-    static bool direct_instruction_call(void *self, EntityIndex e,
-                                        uint32_t arguments);
-    static uint32_t direct_special_symbol(void *self, EntityIndex e);
+    static codegen::SymbolIndex direct_special_symbol(void *self,
+                                                      EntityIndex e);
     static bool direct_dynamic_cast(void *self, TypeIndex source,
                                     TypeIndex target, uint32_t *source_info,
                                     uint32_t *target_info, uint32_t *function);
@@ -520,7 +526,7 @@ class CLowering
                               uint32_t *unexpected);
     static bool direct_hooks(void *self, uint32_t *enter, uint32_t *exit);
     uint32_t enter_hook = 0, exit_hook = 0;
-    static uint32_t direct_memset(void *self);
+    static codegen::SymbolIndex direct_memset(void *self);
     static bool direct_global_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out);
     /* the access model of a thread-local variable defined here or not */
@@ -534,7 +540,7 @@ class CLowering
                               TokenIndex at, bool per_thread);
     /* the function s that only calls what the statements call */
     bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements);
-    static uint32_t direct_nan(void *self, bool single);
+    static codegen::SymbolIndex direct_nan(void *self, bool single);
     static bool direct_thread_pointer_asm(void *self, uint32_t *index);
     static bool direct_noop_coroutine(void *self, uint32_t *frame,
                                       uint32_t *function);
@@ -567,17 +573,17 @@ class CLowering
                                   uint32_t *end_catch, uint32_t *rethrow);
     static bool direct_throw_symbols(void *self, const SemanticNode *n,
                                      codegen::ThrowSymbols *out);
-    static uint32_t direct_cpu_symbol(void *self, const char *name,
-                                      uint32_t words);
+    static codegen::SymbolIndex direct_cpu_symbol(void *self, const char *name,
+                                                  uint32_t words);
     struct CpuSymbol {
         const char *name;
         uint32_t symbol;
     };
     OwnedArray<CpuSymbol> cpu_symbols;
-    static uint32_t direct_typeinfo_symbol(void *self, TypeIndex t,
-                                           TokenIndex at);
-    static uint32_t direct_base_symbol(void *self, EntityIndex e);
-    static uint32_t direct_vtt_symbol(void *self, EntityIndex k);
+    static codegen::SymbolIndex direct_typeinfo_symbol(void *self, TypeIndex t,
+                                                       TokenIndex at);
+    static codegen::SymbolIndex direct_base_symbol(void *self, EntityIndex e);
+    static codegen::SymbolIndex direct_vtt_symbol(void *self, EntityIndex k);
     static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
                                uint32_t *index);
     static uint32_t direct_vtt_group(void *self, EntityIndex k, uint32_t group);
@@ -586,8 +592,9 @@ class CLowering
     bool base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const;
     /* the element of class k's VTT vtable group group is stored from */
     uint32_t vtt_group_index(EntityIndex k, uint32_t group) const;
-    static uint32_t direct_address_point(void *self, EntityIndex k,
-                                         uint32_t group, int64_t *offset);
+    static codegen::SymbolIndex direct_address_point(void *self, EntityIndex k,
+                                                     uint32_t group,
+                                                     int64_t *offset);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
     /* and the virtual thunk ([abi:mangling-special-thunks] _ZTv): this
@@ -893,19 +900,17 @@ class CLowering
     /* [impl.clang] visibility (STV_*): what a visibility attribute of k,
        or of the nearest class (when classes) or namespace around it,
        says; -1: none */
-    int attributed_visibility(EntityIndex k, bool classes) const;
     /* a type's: its class's or enumeration's (attributed, else
        -fvisibility='s), restricted by its template arguments'; a
        pointer's, reference's or array's is its operand's */
-    int type_visibility(QualifiedType t, uint32_t depth) const;
     /* the most restrictive of the type arguments of specialization k's */
-    int arguments_visibility(EntityIndex k, uint32_t depth) const;
     /* entity e's symbol s: its visibility attribute, the class's and
        namespace's around it, -fvisibility-inlines-hidden, its template
        arguments' (and its classes'); s's visibility when one decides */
     void symbol_visibility(EntityIndex e, uint32_t s);
     /* class k's virtual table, VTT or type_info object s: the class's */
     void class_symbol_visibility(TypeIndex t, uint32_t s);
+    void apply_visibility(Optional<SymbolVisibility> v, uint32_t s);
     void spelling(EntityIndex e, OwnedBuffer &out);
     /* a constructor or destructor called: its symbol for a call */
     uint32_t special_callee(EntityIndex e, TokenIndex at);
@@ -1340,8 +1345,6 @@ class CLowering
     OwnedArray<AsmRecord> asm_records;
     static bool direct_asm_statement(void *self, const SemanticNode &n,
                                      uint32_t *index);
-    static bool direct_asm_string(void *self, TokenIndex at, char *out,
-                                  size_t room);
     bool labels_declaration(uint32_t item) const;
     uint32_t empty_label(uint32_t item);
     void block_items(uint32_t first, uint32_t count, OwnedArray<uint32_t> &out);

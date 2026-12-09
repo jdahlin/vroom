@@ -1,0 +1,240 @@
+# Plan: the unit layer of the C++ front end (steps U0-U6)
+
+Status: proposal, 2026-12-09.  Nothing built.  Scoping facts below were read
+from the source, not measured.
+
+This plan is the structure behind PLAN-cxx-vir.md's CV5, CV6 and CV8: what
+`lower/` (`CLowering`, 15,973 lines) still gives the direct builder
+(`codegen/function.cpp`, class `Emitter`), and how to move it into typed code
+that does not build C's AST, so `lower/` can be deleted.
+
+## Why
+
+`direct_function` (`lower/definitions.cpp:911`) hands the builder about 35
+`request.*` callbacks, each a `void *self` function reading `CLowering`
+state.  Three problems:
+
+1. The symbols (`symbol_of`, `special_symbol_of`, `base_symbol_of`), strings,
+   vtable/VTT/typeinfo symbols, guards and thread-local wrappers are C AST
+   symbols created in `frontend/c/ast-builder.cpp`.  The back end emits them
+   from there, so `lower/` cannot go while they stay.
+2. Some callbacks exist for a side effect (`direct_throw_symbols`,
+   `direct_hooks`, `direct_dynamic_cast` build dummy C calls so that `__cxa_*`
+   is declared).
+3. Everything is a bare `uint32_t` (symbol, C expression, label, string with
+   a `1U << 28` tag), `0` means failure, and results come back through
+   out-parameters.
+
+## Target shape
+
+```
+sema/                     meaning (lookup gathered in sema/lookup/, U5)
+abi/                      layout, mangling, vtable and typeinfo contents:
+                          pure data from sema
+emit/                     the unit layer (new): symbol table, data objects,
+                          strings, guards, emission order and linkage
+vir-build/ (today codegen/)   function bodies to VIR; reads emit/ through
+                          one typed interface
+lower/                    old C-AST path, deleted at U6
+```
+
+`vir/` keeps depending on nothing in `frontend/`.  Symbol and data knowledge
+reaches the builder through an interface the builder owns (`SymbolSource`),
+not through VIR.
+
+## Rules for every step
+
+- Typed handles (`SymbolIndex`, `StringIndex`, `LabelIndex`, as `EntityIndex`
+  and `TypeIndex`), absence as a type and not `0` or an out-parameter,
+  `enum class`, designated initializers, `override`, no `void *` context, no
+  ternaries.  Only the `bench/std-headers.py` allowlist's headers.
+- A step cuts lines as well (the net count goes in the step's status).
+- Object output stays byte for byte: `cxx-mangle-same.py --against`,
+  `cxx-reuse.py`, `cxx-run.py` `-O0` symbols = clang's.
+- Renames are their own commits (`git mv`, no content change), made when no
+  PR on those files is in flight (#1154 and the V8 fix PRs are today).
+
+## Steps
+
+### U0 This plan and the typed interface
+`SymbolSource` (abstract, in the builder's directory), the handle types, and
+a `CLowering` adapter implementing it; `FunctionRequest`'s function pointers
+become calls on it, one callback group at a time (symbols, vtables and VTTs,
+typeinfo, throw and filter symbols, guards, strings, labels and asm records).
+No behaviour change.  Status 2026-12-09: `SymbolIndex` done for
+`symbol_of`, `special_symbol_of`, `base_symbol_of`, `vtt_symbol_of`,
+`address_point`, `typeinfo_symbol`, `cpu_symbol`, `memset_symbol`,
+`nan_symbol` (`cxx-run.py` -O0123 passes); left: `StringIndex` and
+`LabelIndex`, the guard/throw/filter structs' raw fields, `SymbolSource`.
+Gate: `cxx-run.py -O 0123`, `cxx-mangle-same.py`,
+`cxx-fe-bench.py` (+0.5% budget).
+
+### U1 Callbacks that need no symbol
+Status 2026-12-09: `asm_string` and `instruction_call` done (now `Emitter`
+members over the analysis).  The rest of this list cannot move before U2:
+`filter`, `eh`, `throw` and `hooks` need the typeinfo and `__cxa_*` symbols,
+`integer_value` and `static_initialized` need the C folder's verdicts to be
+reproduced exactly, `source_location` builds a C object for the non-numeric
+kinds.
+Computed from `SemanticAnalysis` alone: `asm_string`, `instruction_call`,
+`machine_asm`, `stencil`, `object_size`, `filter` types, the `eh`, `throw` and
+`hooks` symbol names (no dummy `runtime_call`), `source_location` numbers,
+`integer_value` and `static_initialized` (one evaluator, the analysis's, not
+the C folder: check they agree on cxx/run and the spec examples).  Gate as U0
+plus `cxx-spec-conformance.py --check`, `vcc-eh.py`.
+
+### U2 Symbol table from sema
+Name, linkage, flags and mangled name per entity as plain data (`emit/`);
+the builder's `symbol_of` family reads it.  Gate: `cxx-mangle-same.py`
+identity over cxx/run, clang's mangling tests, json, Stockfish.
+
+Scoping of U2 (read `lower/symbols.cpp:207-442`, 2026-12-09): `CLowering::symbol`
+is not a table lookup but 230 lines that (1) refuse by failure records
+(`unsupported_body`, `dropped_functions`, deleted functions, deferred
+member bodies), (2) mark `used_symbols` (an input of the drop decision, U4),
+(3) pick the structor variant (clang's RAUW rule for internal structors),
+(4) build the C type (`entity_type`, `structor_type`, `writable_type`: const
+dropped when the initializer is dynamic or the class has a destructor or a
+mutable member), (5) mangle (`itanium_symbol_name`), (6) choose storage,
+linkage, COMDAT and thread flags (`symbol_linkage`, static locals of inline
+functions weak), (7) set visibility, attributes and `asm` labels, and (8)
+record debug type, scope, owner, class and name, then `toplevel` it.  A
+sema-only symbol record therefore needs, in this order: the refusal and
+drop rules as analysis queries (U4's inputs), the "writable" test, and a
+debug-info record in the analysis's types; the back end must then accept
+that record where it takes an `AstSymbol` (C and the C walker still make
+those).  Status 2026-12-09: U2b's first piece is done: `symbol_linkage_of` and
+`type_without_linkage` are in `frontend/cplusplus/emit/symbol-linkage.cpp`
+(typed `SymbolLinkage`, no `cc::` constants); `CLowering::symbol_linkage` maps
+it.  `cxx-run.py` -O0123 passes (a first version that reset storage in the
+weak-static-member case failed one program: the harness caught it).  Visibility is done too (`emit/symbol-visibility.cpp`, `VisibilityRules`,
+`SymbolVisibility`; objects byte for byte with the main build over 796
+compiles of cxx/run, default and `-fvisibility=hidden
+-fvisibility-inlines-hidden`).  Attributes too (`emit/symbol-attributes.cpp`, `SymbolAttributes`: flags,
+preserve, keep, constructor/destructor and priority, cleanup, section,
+alignment; 996 compiles byte for byte).  U2a's analysis-only rules are done too (`emit/symbol-rules.cpp`:
+`symbol_refusal_early`, `symbol_refusal_entity`, `structor_variant_used`,
+`structor_with_virtual_bases`; 593 compiles byte for byte); the
+`dropped_functions` and `used_symbols` parts stay with `CLowering` until U4.
+Left in U2b: the type of the symbol, the mangled name call.
+
+So U2 is split: U2a refusal/drop/variant rules as pure functions
+with the old `symbol` calling them; U2b linkage/visibility/flags as a
+`SymbolInfo` computed from the entity; U2c the back end taking a
+`SymbolInfo` beside `AstSymbol`; U2d debug records.  Each keeps
+`cxx-mangle-same.py` identity.
+
+Scoping of U2c (read 2026-12-09): a symbol reference in a built function is
+`vir::Op::Symaddr` whose operand is the C builder's symbol index
+(`FunctionBuilder::symbol_address(uint32_t)`, `gen/function-builder.cpp:661`);
+the back end resolves it through the code generator's symbol machinery
+(`codegen/symbol-name.cpp`, `unit-emit.cpp`, `data-objects.cpp`,
+`function-output.cpp`, `eh-table.cpp`, `debug-unit.cpp`, and the arch
+`func.cpp`/`eh.cpp`/`lower.cpp`), which read `AstSymbol`.  VIR's own
+`vir::Unit` has a `UnitSymbol` table (name, kind, alignment, data items) but
+it serves the text form and virtest, not the compiler's output.  So U2c is:
+make one unit symbol table the compiler's (name, linkage, visibility,
+`SymbolAttributes`, debug record, data items) that the C builder fills when
+it makes an `AstSymbol` and `emit/` fills without it; `Symaddr` indexes it;
+the code generator files above read it.  Measured: the code generator reads `cc::Sym` (the C builder's symbol
+record, with its `flags`, `kind`, `body`) through the `AST_SYMBOL`/`Sym`
+accessors at 279 places in `codegen/` and `arch/*/codegen/`, and it reads
+the C AST's types (`T(c,t)`, `KIND(c,t)`, `codegen_type_size`) for sizes
+and layout, so U3's data objects need a type model that is not the C AST's
+as well as a symbol table.  Run `vcc-ctests.py`
+at -O0..3 on both targets for every step, since C goes through the same
+table.  The `SymbolIndex` handle of U0 is that table's index type.
+
+### U3 Data objects without the C AST
+Status 2026-12-09: string literals and predefined names are first.
+`emit/string-literal-data.cpp` makes their bytes from the analysis
+(`StringLiteralData`); `ast_builder_string_data` puts them in the code
+generator's string table with no C node and no C type (the direct builder's
+`string_of` no longer builds a C AST string; `CLowering` still makes the
+node for the walker).  1386 compiles byte for byte, `cxx-run.py` -O0123 and
+the vcc suite pass.  Second: the source-location objects (`.L__srcloc.N`): `cc::RawData`
+(bytes and `RawRelocation`s, `ast_builder_symbol_raw_data`, `Sym::raw`) is a
+variable's content with no initializer tree; `codegen_data_object_emit`
+stores it before the body.  `CLowering::SourceLocation` builds the object
+from it (assumes the library's `{const char *, const char *, unsigned,
+unsigned}`, as its four initializer values did).  Objects byte for byte
+(24 compiles of the source-location tests, -O0/-O1/-O2 -g), `cxx-run.py`
+-O0123 and the vcc suite pass.  Third: the typeinfo name strings (`_ZTS...`) are raw data too, so they no
+longer take a number in the string table: `.L.str.N` labels after a typeinfo
+name are numbered lower and contiguous (clang's are `.L.str`, `.L.str.1`,
+...; the first still differs).  Objects differ from the main build in those
+local labels on 34 of 314 compiles of tests with classes; `cxx-run.py`
+-O0123 and `cxx-reuse.py` pass.  Fourth: the typeinfo objects (`_ZTI...`, also the fundamental ones) are
+raw data: `CLowering::define_table` takes `TableEntry`s (a symbol and an
+addend, or a number) and makes the bytes and `RawRelocation`s; no C
+cast/index nodes.  `-S` text equal to the main build's modulo `.L.str`
+numbers over 750 compiles (x86-64 and arm64, -O0 and -O2 -fexceptions).
+Fifth: virtual tables, construction tables and VTTs use `define_table` too
+(`cxx-run.py` -O0123 10744 passed; -S equal modulo `.L.str` over 558
+compiles).  Next: the noop frame and the static initializers.
+VIR's unit model already has `Data` and `ThreadData` entries whose items
+include `ptr @x+4`, `bytes`, `zero` (`include/vir/vir.h` `Item`), so no new
+record kind is needed first; what is not checked is whether it covers
+COMDAT groups, alignment and section choice.  Then, one at a time and each a CV step's content: string
+pool, typeinfo, vtables and VTTs (CV5), static storage, guards,
+thread-locals, COMDAT (CV6).  Gate: objects byte for byte, `cxx-reuse.py`,
+`cxx-thread.py`, `vcc-abi.py cxx`.
+
+### U4 The unit driver
+Status 2026-12-09: the nounwind inference's fixpoint is `infer_may_throw`
+(`emit/nothrow-inference.cpp`, over `ThrowSummary` records);
+`CLowering::non_throwing_inference` applies its result to the C symbols and
+wrappers.  693 compiles byte for byte, `vcc-eh.py` 344/344.  The drop decision too: `definition_policy` and `definition_waits_for_use`
+(`emit/definition-policy.cpp`; 1584 compiles byte for byte, `cxx-prefix.py`
+0 differ); `function_definition_or_drop` keeps the use bookkeeping
+(`used_symbols`, waiting list, dropped failures).  Left: that bookkeeping,
+`lower_waiting_functions`, `complete_variants`.
+Emission order and linkage decisions (`function_definition_or_drop`,
+`lower_waiting_functions`, `complete_variants`, `non_throwing_inference`,
+explicit instantiations) out of `CLowering` into `emit/`.  Risk: symbol order
+in the object.  Gate: `cxx-reuse.py` byte for byte, Stockfish, json, Highway.
+
+### U5 Directory split
+Status 2026-12-09: `emit/` exists (U2); `frontend/cplusplus/codegen/` is
+renamed `vir-build/` (pure rename; `cxx-run.py`, `cxx-nullptr.py`,
+`cxx-layering.py` unchanged).  `abi/` already is the mangler's; layout and
+vtable shape stay in `lower/` until U3.
+`git mv` into `abi/`, `emit/`, `vir-build/`; gather name lookup into
+`sema/lookup/` only if reading `sema/basic/name-lookup.cpp` and its
+neighbours shows it scattered (not read).  `bench/cxx-layering.py` extended:
+`abi/` and `emit/` never include `lower/`.
+
+### U6 Delete `lower/` (= CV8)
+When `-fvir-report` prints no `not prebuilt` on cxx/run, the C++ suites,
+Stockfish, json, Highway and V8's d8 TUs.  Report net lines.
+
+## What blocks removing the pre-IR (CV9)
+
+The C front end builds the pre-IR through `codegen/walk/` and
+`codegen/vir/preir.h`.  Before they go: the C walker as a client of
+`codegen/gen/` (CV9) and nothing in `emit/` using `ast-builder.h`.
+`direct_asm_statement` and `direct_label_reference` read walker-shaped
+records (`asm_records`, `labels`) and move with the C walker.
+
+## Risks
+
+- Conflicts with the open V8 fix PRs on `lower/` and `codegen/` files.
+- `integer_value` and `static_initialized` must agree exactly with the C
+  folder or object bytes change.
+- Symbol order changes break `cxx-reuse.py` identity.
+- Step sizes: U3 is the largest and may split.
+
+## U2c measurement (2026-12-09)
+
+Reads of `cc::Sym` fields by the code generators (`codegen/`, `arch/*/codegen`,
+`arch/*/vir`; a grep for `sym.FIELD`, `y->FIELD`, `syms[i].FIELD`): `ty` 167,
+`flags` 122, `kind` 108, `sc` 104, `body` 80, `name` 70, `loc` 19, `depth` 16,
+`next` 9, `val` 8, `align` 6, `raw` 5, `attrs` 4, `tdef` 3; the front end's
+scope fields (`shadow`, `psyms`, `plb`, `ple`, `ovl`, `nref`, `defloc`,
+`asmname`) none.  So a unit symbol record needs `name`, `kind`, storage,
+`flags`, `align`, `attrs`, `raw` and `loc` (cheap, plain data), and two hard
+parts: `ty` (a C type: 167 reads, layout through the C AST types) and `body`
+(80 reads: function and initializer bodies as C AST).  Order for U2c: the
+plain fields first behind an accessor (`SymbolView`), switching consumers
+file by file; `ty` next, through a type record the back end owns; `body` last
+(it goes away with the walker, PLAN-cxx-vir.md).

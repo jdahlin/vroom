@@ -83,6 +83,8 @@ relative to it); `TODO.md` stays at the top.
 - `PLAN-cxx-vir.md` (steps CV0-CV9, a proposal): the C++ front end lowered
   straight to VIR through a shared, front-end-neutral building library
   instead of C's AST and the walker; the C walker follows, then the pre-IR goes.
+- `PLAN-cxx-emit.md` (steps U0-U6, a proposal): the unit layer behind CV5, CV6
+  and CV8: typed symbols and data objects from sema in place of `lower/`.
 - `PLAN-vir-eh.md` (steps E0-E8): Itanium exceptions in VIR, both lowerings
   (`invoke`, landing pads, LSDA), and the AST nodes the C++
   front end will produce; RTTI and modules need nothing from VIR.

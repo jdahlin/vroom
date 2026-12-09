@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(ROOT, "bench", "cxx-nullptr.baseline")
 ALLOWED = (
     "src/frontend/cplusplus/lower/",
-    "src/frontend/cplusplus/codegen/",
+    "src/frontend/cplusplus/vir-build/",
     "src/frontend/cplusplus/driver/",
     "src/include/frontend/cplusplus/owned.h",
     "src/include/frontend/cplusplus/stable-array.h",
