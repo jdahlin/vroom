@@ -1382,8 +1382,10 @@ struct SymbolInfo {
     bool has_body; /* a function with a body, a variable with an initializer */
     uint32_t body; /* its node (0: none) */
     cc::AstQualifiedType type;
-    const cc::RawData *raw; /* a variable's bytes instead of a body */
-    uint32_t location;      /* token of the declaration */
+    const cc::RawData *raw;  /* a variable's bytes instead of a body */
+    uint32_t location;       /* token of the declaration */
+    uint32_t name_id;        /* the interned identifier (0: unnamed) */
+    uint32_t typedef_symbol; /* declared with exactly this typedef's type */
     const Attrs *attributes;
     /* canonical: the symbol's first declaration (a redeclaration at block
        scope names it), else exactly s */

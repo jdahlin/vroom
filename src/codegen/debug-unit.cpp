@@ -631,16 +631,16 @@ static void debug_complex_write(DebugWriter *w, cc::AstQualifiedType t)
 static void debug_member_write(DebugWriter *w, uint32_t s)
 {
     cc::Context *c = w->c;
-    const cc::Sym *y = &c->syms[s];
+    SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool function = y->kind == cc::AstSymbolFunction;
+    bool function = y.kind == cc::AstSymbolFunction;
     int tag_of = DebugTagVariable;
 
     if (function)
         tag_of = DebugTagSubprogram;
     else if (w->version < 5)
         tag_of = DebugTagMember;
-    const cc::Ctype *type = T(c, y->ty);
+    const cc::Ctype *type = T(c, y.type);
     DebugDie d = debug_die_new(tag_of, function && type->n);
 
     common::vtext_format_append(w->b, ".Ldbg_m%u:\n", s);
@@ -649,8 +649,8 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
         debug_die_text(&d, DebugAtLinkageName, c->strs[a->asmname - 1].s,
                        strlen(c->strs[a->asmname - 1].s));
     else
-        debug_die_text(&d, DebugAtLinkageName, common::intern_ents[y->name].s,
-                       common::intern_ents[y->name].len);
+        debug_die_text(&d, DebugAtLinkageName, common::intern_ents[y.name_id].s,
+                       common::intern_ents[y.name_id].len);
     if (function) {
         cc::AstQualifiedType result = type->base;
 
@@ -669,8 +669,8 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
         DebugDie p = debug_die_new(DebugTagFormalParameter, false);
         bool object = false;
 
-        if (!i && N(y->body)->aux) {
-            uint32_t first = c->lists[N(y->body)->a];
+        if (!i && N(y.body)->aux) {
+            uint32_t first = c->lists[N(y.body)->a];
             const Attrs *f = codegen_symbol_attributes(c, first);
 
             object =
@@ -946,11 +946,11 @@ static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
 static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
 {
     cc::Context *c = w->c;
-    const cc::Sym *y = &c->syms[s];
+    SymbolInfo y = SymbolInfo::of(c, s, false);
 
-    if (y->kind != cc::AstSymbolVariable || y->depth || !y->name ||
+    if (y.kind != cc::AstSymbolVariable || y.local || !y.name_id ||
         codegen_symbol_attributes(c, s)->debug_owner ||
-        (coff && (y->flags & cc::AstSymbolFlagWeak)))
+        (coff && (y.flags & cc::AstSymbolFlagWeak)))
         return;
     DebugDie d = debug_die_new(DebugTagVariable, false);
 
@@ -966,9 +966,10 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
         depth = debug_scope_open(w, a->debug_scope);
         debug_die_source_name(c, &d, s);
         debug_die_declared(w, &d, debug_type_of(c, s),
-                           debug_typedef_of(c, y->tdef, y->ty), a->debug_kind);
+                           debug_typedef_of(c, y.typedef_symbol, y.type),
+                           a->debug_kind);
         debug_die_number(&d, DebugAtExternal, DebugFormFlag,
-                         y->sc != cc::AstStorageStatic);
+                         y.storage != cc::AstStorageStatic);
     }
     debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
@@ -1081,13 +1082,14 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
                                const CodegenDebugLocal *l, uint32_t function,
                                const CodegenDebugFrame *frame)
 {
-    const cc::Sym *y = &w->c->syms[s];
+    SymbolInfo y = SymbolInfo::of(w->c, s, false);
     const Attrs *a = codegen_symbol_attributes(w->c, s);
     DebugDie d = debug_die_new(tag, false);
 
     debug_die_source_name(w->c, &d, s);
     debug_die_declared(w, &d, debug_type_of(w->c, s),
-                       debug_typedef_of(w->c, y->tdef, y->ty), a->debug_kind);
+                       debug_typedef_of(w->c, y.typedef_symbol, y.type),
+                       a->debug_kind);
     if (l && !l->is_placed) {
         uint32_t list = debug_location_list_add(w, function, frame, s);
 
@@ -1175,11 +1177,12 @@ static uint32_t debug_statics_first(const DebugWriter *w, uint32_t function)
 static void debug_static_write(DebugWriter *w, uint32_t s)
 {
     cc::Context *c = w->c;
-    const cc::Sym *y = &c->syms[s];
+    SymbolInfo y = SymbolInfo::of(c, s, false);
     DebugDie d = debug_die_new(DebugTagVariable, false);
 
     debug_die_source_name(c, &d, s);
-    debug_die_declared(w, &d, y->ty, debug_typedef_of(c, y->tdef, y->ty), 0);
+    debug_die_declared(w, &d, y.type,
+                       debug_typedef_of(c, y.typedef_symbol, y.type), 0);
     debug_die_storage(w, &d, s);
     debug_die_write(w, &d);
 }
@@ -1406,12 +1409,12 @@ static void debug_inlines_write(DebugWriter *w, uint32_t function,
 static void debug_abstract_write(DebugWriter *w, uint32_t function)
 {
     cc::Context *c = w->c;
-    const cc::Sym *y = &c->syms[function];
+    SymbolInfo y = SymbolInfo::of(c, function, false);
     const Attrs *a = codegen_symbol_attributes(c, function);
     DebugDie d = debug_die_new(DebugTagSubprogram, false);
 
     if (!c->describe_location) {
-        debug_die_identifier(&d, y->name);
+        debug_die_identifier(&d, y.name_id);
     } else {
         if (a->debug_name)
             debug_die_text(&d, DebugAtName, c->strs[a->debug_name - 1].s,
@@ -1421,8 +1424,8 @@ static void debug_abstract_write(DebugWriter *w, uint32_t function)
                            strlen(c->strs[a->asmname - 1].s));
         else
             debug_die_text(&d, DebugAtLinkageName,
-                           common::intern_ents[y->name].s,
-                           common::intern_ents[y->name].len);
+                           common::intern_ents[y.name_id].s,
+                           common::intern_ents[y.name_id].len);
     }
     debug_die_number(&d, DebugAtInline, DebugFormUdata, 1); /* DW_INL_inlined */
     common::vtext_format_append(w->b, ".Ldbg_a%u:\n", function);
@@ -1576,13 +1579,13 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
                                   const codegen::DebugInlineTree *inlines)
 {
     cc::Context *c = w->c;
-    const cc::Sym *y = &c->syms[function];
+    SymbolInfo y = SymbolInfo::of(c, function, false);
     const Attrs *a = codegen_symbol_attributes(c, function);
     bool other = c->describe_location != nullptr;
     uint32_t parameters = 0;
 
-    parameters = N(y->body)->aux;
-    const cc::Ctype *type = T(c, y->ty);
+    parameters = N(y.body)->aux;
+    const cc::Ctype *type = T(c, y.type);
     bool variadic = (type->flags & cc::AstTypeFlagVariadic);
     uint32_t first = debug_statics_first(w, function);
     bool has_statics =
@@ -1602,7 +1605,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
         debug_member_note(w, function, a->debug_class);
         debug_die_number(&d, DebugAtSpecification, DebugFormMember, function);
     } else if (!other) {
-        debug_die_identifier(&d, y->name);
+        debug_die_identifier(&d, y.name_id);
     } else {
         if (a->debug_name)
             debug_die_text(&d, DebugAtName, c->strs[a->debug_name - 1].s,
@@ -1612,8 +1615,8 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
                            strlen(c->strs[a->asmname - 1].s));
         else
             debug_die_text(&d, DebugAtLinkageName,
-                           common::intern_ents[y->name].s,
-                           common::intern_ents[y->name].len);
+                           common::intern_ents[y.name_id].s,
+                           common::intern_ents[y.name_id].len);
     }
     debug_die_number(&d, DebugAtLowPc, DebugFormAddress, function);
     if (version >= 4)
@@ -1622,7 +1625,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
         debug_die_number(&d, DebugAtHighPc, DebugFormEnd, function);
     if (!member)
         debug_die_number(&d, DebugAtExternal, DebugFormFlag,
-                         y->sc != cc::AstStorageStatic);
+                         y.storage != cc::AstStorageStatic);
     if (!member) {
         cc::AstQualifiedType result = type->base;
 
@@ -1643,7 +1646,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
 
     debug_die_write(w, &d);
     for (uint32_t i = 0; i < parameters; i++) {
-        uint32_t p = c->lists[N(y->body)->a + i];
+        uint32_t p = c->lists[N(y.body)->a + i];
         const CodegenDebugLocal *l = nullptr;
 
         /* (the parameters are the first the walker noted) */

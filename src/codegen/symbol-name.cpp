@@ -161,6 +161,8 @@ SymbolInfo SymbolInfo::of(cc::Context *c, uint32_t s, bool canonical)
                        .type = y.ty,
                        .raw = y.raw,
                        .location = y.loc,
+                       .name_id = y.name,
+                       .typedef_symbol = y.tdef,
                        .attributes = codegen_symbol_attributes(c, s)};
     if (y.name) {
         info.name = common::intern_ents[y.name].s;
