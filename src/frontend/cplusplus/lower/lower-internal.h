@@ -30,6 +30,7 @@
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "../codegen/codegen.h"
+#include "frontend/cplusplus/symbol-linkage.h"
 
 namespace cplusplus::lowering
 {

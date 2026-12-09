@@ -91,40 +91,9 @@ bool CLowering::is_reference(QualifiedType t) const
     return k == Type::Kind::LvalueReference || k == Type::Kind::RvalueReference;
 }
 
-/* whether t is made from a class with no linkage (an unnamed class no
-   typedef names, [basic.link]/4) */
 bool CLowering::without_linkage(QualifiedType t) const
 {
-    for (;;) {
-        const struct Type &r = record(t);
-        switch (r.kind) {
-        case Type::Kind::ClassType: {
-            const Entity &x = analysis.entity_table[r.entity];
-            /* (an unnamed member class of a class with linkage has its
-               class's, class_specifier) */
-            return !x.name && !x.details().linkage_name &&
-                   x.linkage_of_name != Entity::Linkage::External &&
-                   !visible_local_class(analysis.entity_table, r.entity);
-        }
-        case Type::Kind::Pointer:
-        case Type::Kind::LvalueReference:
-        case Type::Kind::RvalueReference:
-        case Type::Kind::Array:
-            t = r.operand;
-            continue;
-        case Type::Kind::Function: {
-            CheckedSpan<const QualifiedType> p =
-                analysis.type_table.parameters(t.unqualified());
-            for (uint32_t i = 0; i < r.parameter_count; i++)
-                if (!parameter_repeats(p, i) && without_linkage(p[i]))
-                    return true;
-            t = r.operand;
-            continue;
-        }
-        default:
-            return false;
-        }
-    }
+    return type_without_linkage(analysis, t);
 }
 
 /* the C type of a C++ type; a reference is a pointer to what it refers to */

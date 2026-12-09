@@ -103,7 +103,14 @@ sema-only symbol record therefore needs, in this order: the refusal and
 drop rules as analysis queries (U4's inputs), the "writable" test, and a
 debug-info record in the analysis's types; the back end must then accept
 that record where it takes an `AstSymbol` (C and the C walker still make
-those).  So U2 is split: U2a refusal/drop/variant rules as pure functions
+those).  Status 2026-12-09: U2b's first piece is done: `symbol_linkage_of` and
+`type_without_linkage` are in `frontend/cplusplus/emit/symbol-linkage.cpp`
+(typed `SymbolLinkage`, no `cc::` constants); `CLowering::symbol_linkage` maps
+it.  `cxx-run.py` -O0123 passes (a first version that reset storage in the
+weak-static-member case failed one program: the harness caught it).  Left in
+U2b: visibility and attributes.
+
+So U2 is split: U2a refusal/drop/variant rules as pure functions
 with the old `symbol` calling them; U2b linkage/visibility/flags as a
 `SymbolInfo` computed from the entity; U2c the back end taking a
 `SymbolInfo` beside `AstSymbol`; U2d debug records.  Each keeps

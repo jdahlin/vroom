@@ -23,86 +23,19 @@ void CLowering::spelling(EntityIndex e, OwnedBuffer &out)
 void CLowering::symbol_linkage(EntityIndex e, int &storage,
                                uint32_t &flags) const
 {
-    const Entity &x = analysis.entity_table[e];
+    SymbolLinkage l = symbol_linkage_of(analysis, e);
     storage = cc::AstStorageNone;
-    if (x.linkage_of_name == Entity::Linkage::Internal &&
-        !analysis.specialization_visible(e))
+    if (l.storage == SymbolStorage::Local)
         storage = cc::AstStorageStatic;
-    /* [impl.clang] clang gives an overloadable function a mangled
-       name even with C language linkage; its definition here (glibc's
-       static fortify printf, beside the library's printf) keeps the plain
-       name, so it must be local.  Not an extern inline gnu_inline one
-       (glibc's fortify read): it is never emitted, its address and calls
-       are the library's; local, it was emitted where its address was
-       taken, and its __read_alias call (asm "read") bound to itself */
-    else if (x.defined && x.c_language_linkage &&
-             x.gnu_flags.has(GnuFlag::Overloadable) &&
-             !(x.gnu_flags.has(GnuFlag::InlineDefinition) && x.inline_))
-        storage = cc::AstStorageStatic;
-    /* [impl.clang]: an entity whose type has no linkage (an unnamed
-       class's) cannot be named in another translation unit, so its symbol
-       is local, its name unmangled as an external one's */
-    /* (a deduced return type is not part of the declared type,
-       [dcl.spec.auto]/3: a function returning a closure keeps its
-       linkage) */
-    else if (x.defined && !x.placeholder_return && without_linkage(x.type))
-        storage = cc::AstStorageStatic;
-    else if (!x.defined && x.kind == Entity::Kind::Variable)
+    if (l.storage == SymbolStorage::Declared)
         storage = cc::AstStorageExtern;
     flags = cc::AstSymbolFlagGlobal;
-    /* [basic.def.odr]/11: an inline function or variable is defined in
-       every translation unit that odr-uses it: emitted where referenced,
-       weak so that the copies link as one, in a COMDAT group
-       ([abi:vague-inline]) */
-    EntityDetails::InstantiationKind explicit_ =
-        analysis.explicitly_instantiated(e);
-    if (explicit_ == EntityDetails::InstantiationKind::Definition)
-        /* [temp.explicit]/10's explicit instantiation definition: emitted
-           whether used or not, weak (clang's weak_odr) */
-        flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagComdat;
-    else if (x.inline_ &&
-             explicit_ != EntityDetails::InstantiationKind::Declaration &&
-             !x.gnu_flags.has(GnuFlag::InlineDefinition))
-        /* (an inline gnu_inline function is not emitted at all: a plain
-           global symbol, C's GNU extern inline, gnu_attributes) */
-        flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
-                 cc::AstSymbolFlagComdat;
-    /* [depr.static.constexpr]/1, [dcl.constexpr]/1 [impl.clang]: an inline
-       member's redeclaration at namespace scope, and a definition there
-       that adds constexpr, emitted here, weak (weak_odr) */
-    for (EntityIndex member : analysis.weak_static_members)
-        if (member == e)
-            flags = cc::AstSymbolFlagGlobal | cc::AstSymbolFlagWeak |
-                    cc::AstSymbolFlagComdat;
-    /* [class.local]: a member of a local class has no linkage
-       ([basic.link]/8); [impl.clang] its symbol is local unless the
-       outermost function the class is in is inline or templated (then
-       its copies link as one); so is a member of a closure type of
-       namespace scope, unless an inline variable's initializer has it */
-    /* [impl.clang] a friend defined with a local type in its signature has
-       a local symbol (no other translation unit has the type) */
-    if (analysis.defined_by_friend(e) &&
-        analysis.type_without_external_linkage(x.type)) {
-        storage = cc::AstStorageStatic;
-        flags = cc::AstSymbolFlagGlobal;
-    }
-    if ((local_class_function(e) ||
-         (x.enclosing &&
-          (analysis.entity_table[x.enclosing].details().lambda ||
-           (analysis.entity_table[x.enclosing].kind ==
-                Entity::Kind::ClassType &&
-            analysis.entity_table[x.enclosing].instantiation &&
-            analysis.type_without_external_linkage(
-                analysis.entity_table[x.enclosing].type, true, true))))) &&
-        !visible_local_class(analysis.entity_table, x.enclosing)) {
-        storage = cc::AstStorageStatic;
-        flags = cc::AstSymbolFlagGlobal;
-    }
-    if (x.defined && analysis.unit_local(e))
-        storage = cc::AstStorageStatic;
-    /* a local symbol is nothing another unit's replaces */
-    if (storage == cc::AstStorageStatic)
-        flags = cc::AstSymbolFlagGlobal;
+    if (l.linkonce)
+        flags |= cc::AstSymbolFlagLinkonce;
+    if (l.weak)
+        flags |= cc::AstSymbolFlagWeak;
+    if (l.comdat)
+        flags |= cc::AstSymbolFlagComdat;
 }
 
 /* [abi:rtti]: the std::type_info objects of the fundamental types and of
