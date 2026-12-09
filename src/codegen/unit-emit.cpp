@@ -175,6 +175,10 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *E,
     /* exceptions (arm64): call sites (at most one per two labels) and cleanup nodes (at most one
        per declaration of a cleanup variable: by node, as reached, so nsym) */
     e->eh_node_capacity = c->nsym + 64;
+    /* (VIR's lowering makes a node for each landing pad, at most one for each
+       call site) */
+    if (e->eh_node_capacity < e->label_capacity / 2)
+        e->eh_node_capacity = e->label_capacity / 2;
     e->eh_sites = static_cast<CodegenEhSite *>(port::job_region_acquire(
         &r[16],
         static_cast<size_t>(e->label_capacity / 2) * sizeof(CodegenEhSite) +
