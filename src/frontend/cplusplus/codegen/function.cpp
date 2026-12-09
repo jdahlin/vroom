@@ -9137,6 +9137,11 @@ bool Emitter::materialize(uint32_t index, Address &x)
 Value Emitter::reference(uint32_t index)
 {
     const SemanticNode &n = node(index);
+    /* [dcl.fct.default]/5: bound at the call, whose builtins it reads */
+    if (n.kind == SemanticNode::Kind::DefaultArgument) {
+        CallSite site(*this, n);
+        return reference(n.a);
+    }
     uint32_t bound = index;
     if (n.kind == SemanticNode::Kind::BindReference)
         bound = n.a;
