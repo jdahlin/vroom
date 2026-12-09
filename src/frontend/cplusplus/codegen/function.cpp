@@ -377,6 +377,7 @@ class Emitter
     /* the unwind label of a call that may throw made now; false: it needs a
        pad not built yet */
     bool unwind_pad(Label &pad);
+    bool pad_runs(const Pad &p, uint32_t mark) const;
     bool stays_inside(size_t i) const;
     bool emit_pads();
     /* where the call a cleanup makes unwinds to, in place of unwind_pad's:
@@ -5176,8 +5177,8 @@ bool Emitter::variable_array(EntityIndex e, QualifiedType t)
         three.parameter(Scalar::Ptr);
         three.parameter(Scalar::I32);
         three.parameter(Scalar::U64);
-        std::array<Value, 3> arguments = {at, b->integer(vir::Type::I32, 0),
-                                          bytes};
+        std::array<Value, 3> arguments = {
+            at, b->to_piece(b->integer(vir::Type::I32, 0), Scalar::I32), bytes};
         b->call(b->symbol_address(r.memset_symbol(r.context)), three,
                 arguments.data(), 3, Scalar::Ptr, false);
     }
@@ -8302,6 +8303,24 @@ bool Emitter::filtered() const
     return r.exceptions && has_filter(a.entity_table[r.function]);
 }
 
+/* whether pad p runs the cleanups there are from mark on */
+bool Emitter::pad_runs(const Pad &p, uint32_t mark) const
+{
+    if (p.count != cleanups.size() - mark)
+        return false;
+    for (uint32_t i = 0; i < p.count; i++) {
+        const Cleanup &x = pad_cleanups[p.first + i];
+        const Cleanup &y = cleanups[mark + i];
+        if (x.object.id != y.object.id || x.destructor != y.destructor ||
+            x.deallocation != y.deallocation || x.abort != y.abort ||
+            x.saved_first != y.saved_first || x.function != y.function ||
+            x.count != y.count || x.built.id != y.built.id ||
+            x.flag.id != y.flag.id || x.handed_on != y.handed_on)
+            return false;
+    }
+    return true;
+}
+
 bool Emitter::unwind_pad(Label &pad)
 {
     /* the innermost try block this point is in (a return's cleanups of
@@ -8325,6 +8344,12 @@ bool Emitter::unwind_pad(Label &pad)
                           &rethrow_symbol))
             return false;
         b->personality(personality);
+        /* (a pad for each call would be too many for a long block) */
+        if (try_pads.size() > t.first_pad && try_pads.back().scope == i &&
+            pad_runs(try_pads.back(), t.mark)) {
+            pad = try_pads.back().label;
+            return true;
+        }
         Pad made = {.label = b->label(),
                     .first = static_cast<uint32_t>(pad_cleanups.size()),
                     .count = static_cast<uint32_t>(cleanups.size()) - t.mark,
@@ -8370,22 +8395,9 @@ bool Emitter::unwind_pad(Label &pad)
         return true;
     }
     auto count = static_cast<uint32_t>(cleanups.size());
-    if (!pads.empty()) {
-        const Pad &last = pads[pads.size() - 1];
-        bool same = last.count == count;
-        for (uint32_t i = 0; same && i < count; i++) {
-            const Cleanup &x = pad_cleanups[last.first + i];
-            const Cleanup &y = cleanups[i];
-            same = x.object.id == y.object.id && x.destructor == y.destructor &&
-                   x.deallocation == y.deallocation && x.abort == y.abort &&
-                   x.saved_first == y.saved_first && x.function == y.function &&
-                   x.count == y.count && x.built.id == y.built.id &&
-                   x.flag.id == y.flag.id && x.handed_on == y.handed_on;
-        }
-        if (same) {
-            pad = last.label;
-            return true;
-        }
+    if (!pads.empty() && pad_runs(pads.back(), 0)) {
+        pad = pads.back().label;
+        return true;
     }
     Pad made = {.label = b->label(),
                 .first = static_cast<uint32_t>(pad_cleanups.size()),
