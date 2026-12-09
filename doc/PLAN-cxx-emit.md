@@ -70,6 +70,12 @@ Gate: `cxx-run.py` -O0..3, `cxx-mangle-same.py`,
 `cxx-fe-bench.py` (+0.5% budget).
 
 ### U1 Callbacks that need no symbol
+Status 2026-12-09: `asm_string` and `instruction_call` done (now `Emitter`
+members over the analysis).  The rest of this list cannot move before U2:
+`filter`, `eh`, `throw` and `hooks` need the typeinfo and `__cxa_*` symbols,
+`integer_value` and `static_initialized` need the C folder's verdicts to be
+reproduced exactly, `source_location` builds a C object for the non-numeric
+kinds.
 Computed from `SemanticAnalysis` alone: `asm_string`, `instruction_call`,
 `machine_asm`, `stencil`, `object_size`, `filter` types, the `eh`, `throw` and
 `hooks` symbol names (no dummy `runtime_call`), `source_location` numbers,
@@ -83,9 +89,10 @@ the builder's `symbol_of` family reads it.  Gate: `cxx-mangle-same.py`
 identity over cxx/run, clang's mangling tests, json, Stockfish.
 
 ### U3 Data objects without the C AST
-Needs first: whether VIR's unit model holds initialized data with
-relocations.  Not checked.  If not, VIR data records come first
-(SPEC-vir.md).  Then, one at a time and each a CV step's content: string
+VIR's unit model already has `Data` and `ThreadData` entries whose items
+include `ptr @x+4`, `bytes`, `zero` (`include/vir/vir.h` `Item`), so no new
+record kind is needed first; what is not checked is whether it covers
+COMDAT groups, alignment and section choice.  Then, one at a time and each a CV step's content: string
 pool, typeinfo, vtables and VTTs (CV5), static storage, guards,
 thread-locals, COMDAT (CV6).  Gate: objects byte for byte, `cxx-reuse.py`,
 `cxx-thread.py`, `vcc-abi.py cxx`.
