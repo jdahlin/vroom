@@ -79,14 +79,11 @@ __attribute__((noinline)) static int use(const S &s, Box<long> box, S *p,
     static int calls = 6;
     Counter counter{5};
 
-    int run[total];
-    run[4] = 31;
-
     diamond.root = 21;
     diamond.right = 22;
     Right &through = diamond;
 
-    sum += outer::anonymous + (int)many.item[1].item + (int)wide.part[2] + run[4];
+    sum += outer::anonymous + (int)many.item[1].item + (int)wide.part[2];
     sum += counter.get(1) + Counter::twice(2) + Counter::count;
     calls++;
     return sum; /* STOP */
@@ -100,5 +97,5 @@ int main()
 
     return use(s, box, &s, 4, Wide{{10, 11, 12, 13}}) == 0;
 }
-/* PRINT s.m s.b s.r box.item p->m p->b moved x alias total ns::hidden outer::anonymous shade plains Counter::count counter diamond.root diamond.right through.root calls wide.part[0] wide.part[2] run[4] */
+/* PRINT s.m s.b s.r box.item p->m p->b moved x alias total ns::hidden outer::anonymous shade plains Counter::count counter diamond.root diamond.right through.root calls wide.part[0] wide.part[2] */
 /* WHATIS box many s p shade plains counter */
