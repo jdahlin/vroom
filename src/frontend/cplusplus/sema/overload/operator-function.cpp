@@ -421,6 +421,89 @@ bool SemanticAnalysis::restricted_trivial_assignment(EntityIndex c)
     return false;
 }
 
+/*
+ * [class.copy.assign]/2: class c's copy assignment operator takes X& (a
+ * const source does not bind): defaulted or declared so, or implicit with a
+ * subobject whose operator is.  A trivial one is no entity, so its owner's
+ * form is found through the subobjects.
+ */
+bool SemanticAnalysis::copy_assignment_needs_non_const(EntityIndex c)
+{
+    const Entity &x = entity_table[c];
+    if (x.kind != Entity::Kind::ClassType)
+        return false;
+    if (x.defaulted_copy_assignment)
+        return x.defaulted_copy_assignment_non_const;
+    bool declared = false;
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
+    for (EntityIndex f = entity_table.find(c, name);
+         f && entity_table[f].enclosing == c;
+         f = entity_table[f].details().next_overload) {
+        if (entity_table[f].constraint_unsatisfied ||
+            !copy_assignment_operator(f, c))
+            continue;
+        QualifiedType p =
+            type_table.parameters(entity_table[f].type.unqualified())[0];
+        const struct Type &r = type_table[p.unqualified()];
+        if (r.kind != Type::Kind::LvalueReference ||
+            r.operand.cv().has(cv_const))
+            return false;
+        declared = true;
+    }
+    if (declared)
+        return true;
+    OwnedArray<EntityIndex> classes;
+    subobject_classes(c, classes);
+    for (EntityIndex k : classes)
+        if (copy_assignment_needs_non_const(k))
+            return true;
+    return false;
+}
+
+/*
+ * [class.copy.assign]/3, /7: a non-const rvalue of class c is assigned: by a
+ * move assignment operator, an implicit one that is not deleted (each
+ * subobject's rvalue is assigned), or a copy one taking const X&.
+ */
+bool SemanticAnalysis::rvalue_assignment_binds(EntityIndex c)
+{
+    const Entity &x = entity_table[c];
+    if (x.kind != Entity::Kind::ClassType || x.defaulted_move_assignment ||
+        !copy_assignment_needs_non_const(c))
+        return true;
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
+    for (EntityIndex f = entity_table.find(c, name);
+         f && entity_table[f].enclosing == c;
+         f = entity_table[f].details().next_overload)
+        if (!entity_table[f].implicit && !entity_table[f].deleted &&
+            move_assignment_operator(f, c))
+            return true;
+    /* /3: no implicit move assignment operator beside these */
+    if (x.defaulted_copy_assignment || x.details().user_copy_assignments ||
+        x.defaulted_copy_constructor || declares_copy_constructor(c) ||
+        x.defaulted_move_constructor || user_declares_move_constructor(c) ||
+        (x.details().destructor &&
+         !entity_table[x.details().destructor].implicit))
+        return false;
+    OwnedArray<EntityIndex> classes;
+    subobject_classes(c, classes);
+    for (EntityIndex k : classes)
+        if (!rvalue_assignment_binds(k))
+            return false;
+    return true;
+}
+
+/* [dcl.init.ref]/5: whether class c's copy or move assignment operator
+   binds the right operand, of type c */
+bool SemanticAnalysis::assignment_source_binds(EntityIndex c,
+                                               const ExpressionMeaning &right)
+{
+    if (right.type.cv().has(cv_const))
+        return !copy_assignment_needs_non_const(c);
+    return right.category == ValueCategory::Lvalue ||
+           rvalue_assignment_binds(c);
+}
+
 bool SemanticAnalysis::assigned_bitwise(EntityIndex c)
 {
     /* [class.copy.assign]/9.1: a class with virtual functions: its
@@ -457,13 +540,36 @@ bool SemanticAnalysis::assigned_bitwise(EntityIndex c)
              move_assignment_operator(overload, c)))
             return false;
     }
+    return !assignment_not_trivial(c);
+}
+
+/* [class.copy.assign]/9, /12: a non-const lvalue of class c, as an X&
+   operator= assigns its subobjects, chooses a user-provided
+   operator=(C&), c's or a subobject's, over a defaulted const C& one */
+bool SemanticAnalysis::non_const_source_calls_function(EntityIndex c)
+{
+    if (entity_table[c].kind != Entity::Kind::ClassType)
+        return false;
+    uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
+    for (EntityIndex f = entity_table.find(c, name);
+         f && entity_table[f].enclosing == c;
+         f = entity_table[f].details().next_overload) {
+        const Entity &x = entity_table[f];
+        if (x.implicit || x.trivial_assignment || x.constraint_unsatisfied ||
+            !copy_assignment_operator(f, c))
+            continue;
+        QualifiedType p = type_table.parameters(x.type.unqualified())[0];
+        const struct Type &r = type_table[p.unqualified()];
+        if (r.kind == Type::Kind::LvalueReference &&
+            !r.operand.cv().has(cv_const))
+            return true;
+    }
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     for (EntityIndex k : classes)
-        if (entity_table[k].kind == Entity::Kind::ClassType &&
-            !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
-            return false;
-    return true;
+        if (non_const_source_calls_function(k))
+            return true;
+    return false;
 }
 
 /* [class.copy.assign]/9.2: a subobject's class whose copy and move

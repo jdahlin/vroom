@@ -10667,6 +10667,10 @@ class SemanticAnalysis
        assigned bitwise: an rvalue is assigned by the bytes too */
     bool moved_bitwise(EntityIndex c);
     bool assigned_bitwise(EntityIndex c);
+    bool copy_assignment_needs_non_const(EntityIndex c);
+    bool rvalue_assignment_binds(EntityIndex c);
+    bool non_const_source_calls_function(EntityIndex c);
+    bool assignment_source_binds(EntityIndex c, const ExpressionMeaning &right);
     bool subobject_assigned_by_defaults(EntityIndex c);
     bool subobject_moved_by_template(EntityIndex c);
     bool template_moves_assignment(EntityIndex k, EntityIndex held);
