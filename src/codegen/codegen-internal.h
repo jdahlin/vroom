@@ -1389,10 +1389,11 @@ struct SymbolInfo {
     const Attrs *attributes;
     /* canonical: the symbol's first declaration (a redeclaration at block
        scope names it), else exactly s */
-    static SymbolInfo of(cc::Context *c, uint32_t s, bool canonical = true);
+    static SymbolInfo of(const cc::Context *c, uint32_t s,
+                         bool canonical = true);
 };
-VPRIV uint32_t codegen_symbol_canonical(cc::Context *c, uint32_t s);
-VPRIV const Attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s);
+VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
+VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s);
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */
 static inline const uint32_t *codegen_catch_scope(cc::Context *c, uint32_t s,
                                                   uint32_t *count)

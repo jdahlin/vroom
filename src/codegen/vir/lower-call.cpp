@@ -1359,10 +1359,10 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
     uint32_t unwind = VIRBUILD_BLOCK_NONE, successor_words = 0;
 
     /* (a direct call to a function no exception leaves needs no landing pad) */
-    bool nothrow = !fn &&
-                   CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceSymbol &&
-                   (c->syms[CODEGEN_REFERENCE_INDEX(ref)].flags &
-                    cc::AstSymbolFlagNothrow);
+    bool nothrow =
+        !fn && CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceSymbol &&
+        (SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(ref), false).flags &
+         cc::AstSymbolFlagNothrow);
     if (!musttail && !nothrow)
         unwind = virbuild_eh_unwind_block(e);
 
@@ -1645,7 +1645,8 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
 {
     VirbuildContext *V = e->vir_builder;
     cc::Context *c = e->compile_context;
-    const cc::Node *body = N(c->syms[e->walk_state->function_symbol].body);
+    const cc::Node *body =
+        N(SymbolInfo::of(c, e->walk_state->function_symbol, false).body);
 
     /* (a boolean vector result through x8: kept as a record's, the walker
        copies its object there) */
@@ -1689,7 +1690,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
     uint32_t group = 0;
     for (int k = 0; k < n; k++) {
         uint32_t sym = c->lists[body->a + static_cast<uint32_t>(k)];
-        cc::AstQualifiedType ty = c->syms[sym].ty;
+        cc::AstQualifiedType ty = SymbolInfo::of(c, sym, false).type;
         if (a[k].bool_lane_count) {
             for (unsigned i = 0; i < a[k].bool_lane_count; i++)
                 virbuild_insn_append(e, vir::Op::Param, vir::Type::I64, 0,
@@ -1714,7 +1715,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
     uint32_t next = pv0;
     for (int k = 0; k < n; k++) {
         uint32_t sym = c->lists[body->a + static_cast<uint32_t>(k)];
-        cc::AstQualifiedType ty = c->syms[sym].ty;
+        cc::AstQualifiedType ty = SymbolInfo::of(c, sym, false).type;
         uint32_t pc = vir::VirClassInt;
         if (a[k].classes[0] == WalkArgumentSse)
             pc = virbuild_piece_class(&a[k], 0);
@@ -1948,9 +1949,11 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
             e, groups, count, variadic, e->walk_state->return_type, &rpc);
     }
     if (CODEGEN_IS_WIN64(c) &&
-        c->syms[e->walk_state->function_symbol].sc != cc::AstStorageStatic &&
-        CODEGEN_IDENTIFIER_IS(c->syms[e->walk_state->function_symbol].name,
-                              "main")) {
+        SymbolInfo::of(c, e->walk_state->function_symbol, false).storage !=
+            cc::AstStorageStatic &&
+        CODEGEN_IDENTIFIER_IS(
+            SymbolInfo::of(c, e->walk_state->function_symbol, false).name_id,
+            "main")) {
         /* MinGW: main calls __main first (the constructors), as clang */
         e->has_calls = true;
         virbuild_call(e, CODEGEN_FIXED_REFERENCE(FnMain), nullptr, nullptr, 0,

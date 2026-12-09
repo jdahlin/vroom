@@ -177,7 +177,8 @@ static bool debug_chunk_is_function(const cc::Context *c,
     uint64_t key = chunk->key;
 
     return !(key & 1) && key < (static_cast<uint64_t>(1) << 62) &&
-           c->syms[key >> 1].kind == cc::AstSymbolFunction;
+           SymbolInfo::of(c, static_cast<uint32_t>(key >> 1), false).kind ==
+               cc::AstSymbolFunction;
 }
 
 /* "NAME, the label after function s's last instruction */
@@ -477,7 +478,7 @@ static void debug_die_source_name(cc::Context *c, DebugDie *d, uint32_t s)
         debug_die_text(d, DebugAtName, c->strs[a->debug_name - 1].s,
                        strlen(c->strs[a->debug_name - 1].s));
     else
-        debug_die_identifier(d, c->syms[s].name);
+        debug_die_identifier(d, SymbolInfo::of(c, s, false).name_id);
 }
 
 /* the type a debugger is told symbol s has */
@@ -487,7 +488,7 @@ static cc::AstQualifiedType debug_type_of(cc::Context *c, uint32_t s)
 
     if (a->debug_type)
         return a->debug_type;
-    return c->syms[s].ty;
+    return SymbolInfo::of(c, s, false).type;
 }
 
 static uint32_t debug_type_queue(DebugWriter *w, uint32_t *slot, DebugType t)
@@ -550,7 +551,7 @@ static void debug_die_declared(DebugWriter *w, DebugDie *d,
 static uint32_t debug_typedef_of(const cc::Context *c, uint32_t tdef,
                                  cc::AstQualifiedType t)
 {
-    if (tdef && c->syms[tdef].ty == t)
+    if (tdef && SymbolInfo::of(c, tdef, false).type == t)
         return tdef;
     return 0;
 }
@@ -889,8 +890,9 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
         debug_wrapper_write(w, kind, y->base, 0, y->size);
     } else if (tdef) {
         /* the typedef's own qualifiers are in its type already */
-        debug_wrapper_write(w, DebugTagTypedef, c->syms[tdef].ty,
-                            c->syms[tdef].name, 0);
+        debug_wrapper_write(w, DebugTagTypedef,
+                            SymbolInfo::of(c, tdef, false).type,
+                            SymbolInfo::of(c, tdef, false).name_id, 0);
     } else if (q & cc::AstQualifierConst) {
         debug_wrapper_write(
             w, DebugTagConstType,
@@ -936,7 +938,7 @@ static void debug_die_storage(DebugWriter *w, DebugDie *d, uint32_t s)
 {
     cc::Context *c = w->c;
 
-    if (!(c->syms[s].flags & cc::AstSymbolFlagThread))
+    if (!(SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagThread))
         debug_die_number(d, DebugAtLocation, DebugFormSymbol, s);
     else if (CODEGEN_IS_X64(c))
         debug_die_number(d, DebugAtLocation, DebugFormThread, s);
@@ -1113,7 +1115,7 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
 static bool debug_is_parameter(const cc::Context *c, uint32_t function,
                                uint32_t s)
 {
-    const cc::Node *body = N(c->syms[function].body);
+    const cc::Node *body = N(SymbolInfo::of(c, function, false).body);
 
     for (uint32_t i = 0; i < body->aux; i++)
         if (c->lists[body->a + i] == s)
@@ -1713,7 +1715,8 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
             ranges =
                 (o->sections & 1) || codegen_symbol_attributes(c, s)->section;
         else
-            ranges = c->syms[s].flags & cc::AstSymbolFlagComdat;
+            ranges =
+                SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagComdat;
     }
     const char *selected;
     if (w) {
@@ -1857,7 +1860,8 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
         /* (COFF: a weak function's name is a weak external, whose address in
            the object is not the code's: no entry) */
         if (debug_chunk_is_function(c, &chunk) &&
-            !(w && (c->syms[function].flags & cc::AstSymbolFlagWeak))) {
+            !(w && (SymbolInfo::of(c, function, false).flags &
+                    cc::AstSymbolFlagWeak))) {
             const CodegenDebugFrame *frame = nullptr;
 
             if (frames)

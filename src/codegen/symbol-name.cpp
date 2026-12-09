@@ -126,14 +126,14 @@ static const auto codegen_fixed_function_names =
         "__stack_chk_fail",
     });
 
-VPRIV uint32_t codegen_symbol_canonical(cc::Context *c, uint32_t s)
+VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s)
 {
     while (c->syms[s].next && c->syms[s].depth > 0)
         s = c->syms[s].next;
     return s;
 }
 
-VPRIV const Attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
+VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s)
 {
     static const Attrs none = {.x86_features.bits[0] = 0};
 
@@ -144,7 +144,7 @@ VPRIV const Attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
     }
 }
 
-SymbolInfo SymbolInfo::of(cc::Context *c, uint32_t s, bool canonical)
+SymbolInfo SymbolInfo::of(const cc::Context *c, uint32_t s, bool canonical)
 {
     if (canonical)
         s = codegen_symbol_canonical(c, s);
