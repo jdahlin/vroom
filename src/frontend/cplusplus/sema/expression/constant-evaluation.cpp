@@ -9864,6 +9864,23 @@ Constness SemanticAnalysis::evaluate_variable(QualifiedType t, uint32_t init,
         value = reference_tree(state, t, state.objects[0].value, at);
     } else if (c == Constness::Constant)
         value = value_tree(state, t, state.objects[0].value, at);
+    /* [expr.const]/13.1: nor is a reference to an automatic object, or to
+       a subobject of one (obj.*&C::i of a local obj) */
+    if (c == Constness::Constant &&
+        (variable_kind == Type::Kind::LvalueReference ||
+         variable_kind == Type::Kind::RvalueReference) &&
+        state.objects[0].value.kind == ConstantValue::Kind::Pointer &&
+        state.objects[0].value.count) {
+        uint32_t root = state.objects[0].value.first;
+        uint64_t offset = 0;
+        bool found = !(root & element_place);
+        if (!found)
+            found = place_in_object(state, root, root, offset);
+        if (found && root < state.objects.size() &&
+            state.objects[root].entity &&
+            entity_table[state.objects[root].entity].automatic)
+            c = CONST_NOT_CONSTANT_RULE;
+    }
     /* a member of a static object designated, and no data for it: lowering
        would have none either */
     if (c == Constness::Constant && !value)
