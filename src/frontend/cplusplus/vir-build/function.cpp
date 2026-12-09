@@ -887,6 +887,18 @@ class Emitter
     bool wide_increment(const SemanticNode &n, Address &object,
                         const Address *old);
     bool wide_compound(const SemanticNode &n, Place &p);
+    /* [class.bit] a bit-field of __int128 type: its bytes, read and written
+       as 128-bit values, only the bytes the field spans (up to 17) */
+    struct WideBits {
+        Address base;
+        uint32_t shift = 0, width = 0, bytes = 0;
+        bool is_signed = false;
+    };
+    bool wide_bit_field(const SemanticNode &n) const;
+    bool wide_bit_field_of(const SemanticNode &n, WideBits &f);
+    WideBits wide_bits_for(EntityIndex m, const Address &at) const;
+    void wide_bits_load(const Address &out, const WideBits &f);
+    void wide_bits_store(const WideBits &f, const Address &from);
     bool three_way(const Address &x, QualifiedType t, const SemanticNode &n);
     bool wide_passing(QualifiedType t, bool result, Passing &out) const;
     /* the pair at x initialized by node init */
@@ -7546,7 +7558,9 @@ bool Emitter::address_of(uint32_t index, Address &x)
 bool Emitter::member(const SemanticNode &n, Address &x)
 {
     const Entity &m = a.entity_table[n.entity_b()];
-    if (m.bit_field && !bits_wanted)
+    /* (a wide bit-field read is a copy of its value) */
+    bool snapshot = m.bit_field && !bits_wanted && wide_bit_field(n);
+    if (m.bit_field && !bits_wanted && !snapshot)
         return refuse("a bit-field");
     bits_wanted = false;
     Address object;
@@ -7559,6 +7573,12 @@ bool Emitter::member(const SemanticNode &n, Address &x)
     /* [class.mem]/19: the member's offset in its class */
     x = {.at = b->offset(object.at, static_cast<int64_t>(m.details().offset)),
          .align = align_at(object.align, m.details().offset)};
+    if (snapshot) {
+        Address held = temporary_object(unqualified(n.type));
+        wide_bits_load(held, wide_bits_for(n.entity_b(), x));
+        x = held;
+        return true;
+    }
     QualifiedType to;
     if (referee_of(m.type, to)) {
         /* (a reference member being initialized is the pointer itself) */
@@ -8409,8 +8429,16 @@ bool Emitter::wide_increment(const SemanticNode &n, Address &object,
 {
     QualifiedType t = node(n.a).type;
     Wide w = wide_kind(t);
-    if (w == Wide::None || !address_of(n.a, object))
+    WideBits field;
+    bool in_field = w != Wide::None && wide_bit_field(node(n.a));
+    if (in_field) {
+        if (!wide_bit_field_of(node(n.a), field))
+            return false;
+        object = temporary_object(unqualified(t));
+        wide_bits_load(object, field);
+    } else if (w == Wide::None || !address_of(n.a, object)) {
         return refuse("an increment of this wide object");
+    }
     auto k = static_cast<IncrementKind>(n.op);
     Address before = temporary_object(t);
     b->copy(before.at, before.align, object.at, object.align, copy_size(t));
@@ -8425,6 +8453,10 @@ bool Emitter::wide_increment(const SemanticNode &n, Address &object,
         o = PreprocessingOpOrPunc::Minus;
     if (!wide_apply(object, w, o, before, one, {}))
         return false;
+    if (in_field) {
+        wide_bits_store(field, object);
+        wide_bits_load(object, field);
+    }
     if (!old)
         return true;
     const Address *result = &object;
@@ -8470,7 +8502,15 @@ bool Emitter::wide_compound(const SemanticNode &n, Place &p)
             return false;
     }
     Address x;
-    if (to != Wide::None) {
+    WideBits field;
+    bool in_field = to != Wide::None && wide_bit_field(node(n.a));
+    if (in_field) {
+        if (!wide_bit_field_of(node(n.a), field))
+            return false;
+        x = temporary_object(unqualified(target));
+        wide_bits_load(x, field);
+        p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
+    } else if (to != Wide::None) {
         if (!address_of(n.a, x))
             return false;
         p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
@@ -8478,6 +8518,15 @@ bool Emitter::wide_compound(const SemanticNode &n, Place &p)
         if (!place(n.a, p))
             return false;
     }
+    /* (a bit-field holds the result truncated, which is the assignment's
+       value) */
+    auto finish = [&](bool ok) {
+        if (ok && in_field) {
+            wide_bits_store(field, x);
+            wide_bits_load(x, field);
+        }
+        return ok;
+    };
     if (in == Wide::None) {
         Value held;
         if (to != Wide::None)
@@ -8492,7 +8541,7 @@ bool Emitter::wide_compound(const SemanticNode &n, Place &p)
         if (!result)
             return false;
         if (to != Wide::None)
-            return wide_from_scalar(x, to, result, computation);
+            return finish(wide_from_scalar(x, to, result, computation));
         if (scalar == Scalar::Bool)
             b->store(p, truth(result, computation));
         else
@@ -8510,7 +8559,7 @@ bool Emitter::wide_compound(const SemanticNode &n, Place &p)
     if (!wide_apply(result, in, o, held, right, count))
         return false;
     if (to != Wide::None)
-        return wide_convert(x, to, result, in);
+        return finish(wide_convert(x, to, result, in));
     Value narrowed = wide_to_scalar(result, in, scalar);
     if (!narrowed)
         return false;
@@ -9076,6 +9125,13 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             bool is_volatile =
                 t.cv().has(cv_volatile) || member.type.cv().has(cv_volatile);
             Place p;
+            if (is_int128(wide_kind(member.type))) {
+                Address held = temporary_object(unqualified(member.type));
+                if (!initialize(held, unqualified(member.type), items[i++]))
+                    return false;
+                wide_bits_store(wide_bits_for(m, at), held);
+                continue;
+            }
             if (!scalar_of(member.type, field) ||
                 !bit_field_place(m, at, field, is_volatile, p))
                 return refuse("a bit-field of an odd shape");
@@ -11346,6 +11402,147 @@ Value Emitter::logical(const SemanticNode &n)
     b->store(slot, truth(v, s));
     b->place(done);
     return b->load(slot);
+}
+
+bool Emitter::wide_bit_field(const SemanticNode &n) const
+{
+    return n.kind == SemanticNode::Kind::Member &&
+           a.entity_table[n.entity_b()].bit_field &&
+           is_int128(wide_kind(n.type));
+}
+
+/* the first byte of the field at is the one its bit offset is in */
+Emitter::WideBits Emitter::wide_bits_for(EntityIndex m, const Address &at) const
+{
+    const Entity &f = a.entity_table[m];
+    WideBits w;
+    w.base = at;
+    w.shift = static_cast<uint32_t>(f.details().bit_offset % 8);
+    w.width = static_cast<uint32_t>(f.details().bit_width);
+    w.bytes = (w.shift + w.width + 7) / 8;
+    w.is_signed = wide_kind(f.type) == Wide::Signed128;
+    return w;
+}
+
+/* the place of the wide bit-field member n names, not its value */
+bool Emitter::wide_bit_field_of(const SemanticNode &n, WideBits &f)
+{
+    Address x;
+    bits_wanted = true;
+    if (!member(n, x))
+        return false;
+    f = wide_bits_for(n.entity_b(), x);
+    return true;
+}
+
+namespace
+{
+
+/* a 128-bit integer as two words */
+struct Words {
+    Value low, high;
+};
+
+} // namespace
+
+/* out = the field's value, extended as its type says */
+void Emitter::wide_bits_load(const Address &out, const WideBits &f)
+{
+    Address raw = {.at = b->slot(32, 16), .align = 16};
+    b->fill(raw.at, 16, 0, 32);
+    b->copy(raw.at, 16, f.base.at, f.base.align, f.bytes);
+    auto shift_right = [&](Words v, uint32_t n, bool is_signed) {
+        auto arithmetic = [&](Value x, uint32_t by) {
+            return b->binary(Binary::Shr, x, word(by), is_signed, false);
+        };
+        if (!n)
+            return v;
+        if (n < 64)
+            return Words{.low = op(Binary::Or, op(Binary::Shr, v.low, word(n)),
+                                   op(Binary::Shl, v.high, word(64 - n))),
+                         .high = arithmetic(v.high, n)};
+        Value filled = word(0);
+        if (is_signed)
+            filled = arithmetic(v.high, 63);
+        if (n == 64)
+            return Words{.low = v.high, .high = filled};
+        return Words{.low = arithmetic(v.high, n - 64), .high = filled};
+    };
+    auto shift_left = [&](Words v, uint32_t n) {
+        if (!n)
+            return v;
+        if (n < 64)
+            return Words{.low = op(Binary::Shl, v.low, word(n)),
+                         .high =
+                             op(Binary::Or, op(Binary::Shl, v.high, word(n)),
+                                op(Binary::Shr, v.low, word(64 - n)))};
+        if (n == 64)
+            return Words{.low = word(0), .high = v.low};
+        return Words{.low = word(0),
+                     .high = op(Binary::Shl, v.low, word(n - 64))};
+    };
+    Words v = shift_right({.low = word_at(raw, 0), .high = word_at(raw, 1)},
+                          f.shift, false);
+    if (f.bytes == 17) {
+        /* the bits past the 16th byte: above 128 - shift */
+        Value last = b->convert(b->load({.address = b->offset(raw.at, 16),
+                                         .scalar = Scalar::U8,
+                                         .align = 16}),
+                                Scalar::U8, Scalar::U64);
+        v.high =
+            op(Binary::Or, v.high, op(Binary::Shl, last, word(64 - f.shift)));
+    }
+    if (f.width < 128) {
+        v = shift_left(v, 128 - f.width);
+        v = shift_right(v, 128 - f.width, f.is_signed);
+    }
+    store_words(out, v.low, v.high);
+}
+
+/* the bits of the value at from (16 bytes) in the field, the rest of its
+   bytes kept */
+void Emitter::wide_bits_store(const WideBits &f, const Address &from)
+{
+    unsigned __int128 ones = ~static_cast<unsigned __int128>(0);
+    if (f.width < 128)
+        ones = (static_cast<unsigned __int128>(1) << f.width) - 1;
+    unsigned __int128 mask = ones << f.shift;
+    auto low_of = [](unsigned __int128 v) { return static_cast<uint64_t>(v); };
+    auto high_of = [](unsigned __int128 v) {
+        return static_cast<uint64_t>(v >> 64);
+    };
+    Value low = op(Binary::And, word_at(from, 0), word(low_of(ones)));
+    Value high = op(Binary::And, word_at(from, 1), word(high_of(ones)));
+    Address raw = {.at = b->slot(32, 16), .align = 16};
+    b->fill(raw.at, 16, 0, 32);
+    b->copy(raw.at, 16, f.base.at, f.base.align, f.bytes);
+    Value shifted_low = low, shifted_high = high;
+    if (f.shift) {
+        shifted_low = op(Binary::Shl, low, word(f.shift));
+        shifted_high = op(Binary::Or, op(Binary::Shl, high, word(f.shift)),
+                          op(Binary::Shr, low, word(64 - f.shift)));
+    }
+    Value new_low =
+        op(Binary::Or, op(Binary::And, word_at(raw, 0), word(~low_of(mask))),
+           shifted_low);
+    Value new_high =
+        op(Binary::Or, op(Binary::And, word_at(raw, 1), word(~high_of(mask))),
+           shifted_high);
+    store_words(raw, new_low, new_high);
+    if (f.bytes == 17) {
+        /* the bits shifted out of the 128: the field's top shift + width -
+           128 bits, in the 17th byte */
+        uint64_t last_mask = (uint64_t{1} << (f.shift + f.width - 128)) - 1;
+        Place last = {.address = b->offset(raw.at, 16),
+                      .scalar = Scalar::U8,
+                      .align = 16};
+        Value old = b->convert(b->load(last), Scalar::U8, Scalar::U64);
+        Value top = op(Binary::Shr, high, word(64 - f.shift));
+        Value merged = op(Binary::Or, op(Binary::And, old, word(~last_mask)),
+                          op(Binary::And, top, word(last_mask)));
+        b->store(last, b->convert(merged, Scalar::U64, Scalar::U8));
+    }
+    b->copy(f.base.at, f.base.align, raw.at, 16, f.bytes);
 }
 
 bool Emitter::names_bit_field(uint32_t index) const
@@ -14590,6 +14787,19 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         static_cast<PreprocessingOpOrPunc>(n.op));
     if (is_vector_kind(k) && target.cv().has(cv_volatile))
         return refuse("a volatile vector");
+    if (wide_bit_field(left) && assigned == PreprocessingOpOrPunc::Equal) {
+        /* [expr.ass]/1: the right operand first; the value of the
+           assignment is the field read back */
+        Address held = temporary_object(unqualified(target));
+        WideBits f;
+        if (!initialize(held, unqualified(target), n.b) ||
+            !wide_bit_field_of(left, f))
+            return false;
+        wide_bits_store(f, held);
+        wide_bits_load(held, f);
+        p = {.address = held.at, .scalar = Scalar::I8, .align = held.align};
+        return true;
+    }
     if (volatile_wide(target) && !(n.c || n.d) &&
         assigned == PreprocessingOpOrPunc::Equal) {
         /* [expr.ass]/1: the right operand first, then each word stored once
@@ -14613,7 +14823,7 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         return refuse("a compound assignment to a complex");
     if (!(n.c || n.d) && assigned != PreprocessingOpOrPunc::Equal &&
         (wide(target) || wide(n.computation) || wide(node(n.b).type))) {
-        if (bits)
+        if (bits && !wide_bit_field(left))
             return refuse("a bit-field of an odd shape");
         return wide_compound(n, p);
     }
