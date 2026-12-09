@@ -1439,8 +1439,10 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
                           "take a reference",
                           "dcl.fct.def.default");
     if (!((first.kind == Type::Kind::LvalueReference &&
-           first.operand ==
-               QualifiedType::make(x.type.unqualified(), cv_const)) ||
+           (first.operand ==
+                QualifiedType::make(x.type.unqualified(), cv_const) ||
+            first.operand ==
+                QualifiedType::make(x.type.unqualified(), cv_none))) ||
           /* [class.copy.assign]/3: X& operator=(X&&) = default */
           (first.kind == Type::Kind::RvalueReference &&
            first.operand ==
@@ -1481,6 +1483,8 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
                          access);
     } else {
         entity_table[c].defaulted_copy_assignment = true;
+        entity_table[c].defaulted_copy_assignment_non_const =
+            !first.operand.cv().has(cv_const);
         entity_table.set(entity_table[c], &EntityDetails::defaulted_copy_access,
                          access);
     }

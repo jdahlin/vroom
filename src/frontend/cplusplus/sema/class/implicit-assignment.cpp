@@ -533,9 +533,11 @@ bool SemanticAnalysis::assignment_not_trivial(EntityIndex c)
         return true;
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
+    bool from_non_const = copy_assignment_needs_non_const(c);
     for (EntityIndex k : classes)
         if (entity_table[k].kind == Entity::Kind::ClassType &&
-            !assigned_bitwise(k) && !subobject_assigned_by_defaults(k))
+            ((!assigned_bitwise(k) && !subobject_assigned_by_defaults(k)) ||
+             (from_non_const && non_const_source_calls_function(k))))
             return true;
     return false;
 }
@@ -791,7 +793,7 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
     construction_order(c, order);
     bool copy_deleted = false, move_deleted = false;
     bool copy_non_throwing = true, move_non_throwing = true;
-    bool nonconst_form = false;
+    bool nonconst_form = copy_assignment_needs_non_const(c);
     bool copy_unknown = false;
     for (EntityIndex e : order) {
         QualifiedType t = entity_table[e].type;

@@ -1261,11 +1261,23 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         part_count++;
     }
     size_t part_index = 0;
+    size_t position = 0;
+    /* only this specifier's own last component may be a scalar: not the
+       analyses it starts (alias expansion, typename-specifiers) */
+    bool scalar_allowed = scalar_qualifier_allowed;
+    scalar_qualifier_allowed = false;
     if (n.global()) {
         scope.global = true;
         qualified = true;
     }
     for (auto part : n.parts()) {
+        bool final_part = ++position == part_count;
+        if (scope.scalar)
+            return ill_formed(n,
+                              "a nested-name-specifier component before :: "
+                              "shall name a namespace, class, enumeration or "
+                              "dependent type",
+                              "basic.lookup.qual");
         /* [dcl.mptr]/2: the class of a pointer to member may be incomplete:
            only its name is looked up, not its members ([basic.lookup.qual]/1) */
         bool incomplete_allowed = member_pointer && ++part_index == part_count;
@@ -1356,6 +1368,11 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 continue;
             }
             if (st.kind != Type::Kind::ClassType) {
+                if (st.kind != Type::Kind::Dependent && scalar_allowed &&
+                    final_part && template_id) {
+                    scope.scalar = named;
+                    continue;
+                }
                 if (st.kind != Type::Kind::Dependent)
                     return ill_formed(n,
                                       "a nested-name-specifier shall name a "
@@ -1565,7 +1582,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         scope.global = false;
         qualified = true;
     }
-    if (!qualified)
+    if (!qualified && !scope.scalar)
         return not_supported_because(
             n, "basic.lookup.qual",
             "a nested-name-specifier with no named part");

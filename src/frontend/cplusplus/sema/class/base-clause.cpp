@@ -1064,18 +1064,12 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
             return not_supported_because(current_declaration, "conv.ptr",
                                          "a pointer conversion to a base with "
                                          "no route through a virtual base");
-        if (!virtual_base_accessible(from, v)) {
-            if (current_class())
-                return not_supported_because(
-                    current_declaration, "class.access.base",
-                    "a pointer conversion in a member of some class to an "
-                    "inaccessible virtual base");
+        if (!virtual_base_accessible(from, v))
             return ill_formed_at_token(at,
                                        "if B is an inaccessible base class of "
                                        "D, a program that necessitates this "
                                        "conversion is ill-formed",
                                        "conv.ptr");
-        }
         if (v == to) {
             m.type = type;
             converted(m, ConversionKind::DerivedToBase);
@@ -1334,18 +1328,40 @@ EntityIndex SemanticAnalysis::virtual_route(EntityIndex c,
 bool SemanticAnalysis::virtual_base_accessible(EntityIndex c,
                                                EntityIndex v) const
 {
-    bool inside = current_class() == c || in_friend_of(c);
-    const Entity &x = entity_table[c];
-    for (EntityIndex b : bases_of(x)) {
-        if (entity_table[b].access != Access::Public && !inside)
-            continue;
-        EntityIndex of = type_table[entity_table[b].type.unqualified()].entity;
-        if (of == v && entity_table[b].virtual_base)
-            return true;
-        if (of != v && virtual_base_of(of, v) && public_path_to(of, v))
-            return true;
-    }
-    return false;
+    auto walk = [&](auto &&self, EntityIndex cur_class,
+                    bool friend_of_derived) -> bool {
+        bool inside = in_friend_of(cur_class);
+        bool derived = inside || friend_of_derived;
+        for (EntityIndex enc = current_class(); enc;
+             enc = entity_table[enc].enclosing) {
+            if (entity_table[enc].kind != Entity::Kind::ClassType)
+                continue;
+            if (enc == cur_class) {
+                inside = true;
+                derived = true;
+                break;
+            }
+            if (!derived && base_subobjects(enc, cur_class) > 0)
+                derived = true;
+        }
+        const Entity &x = entity_table[cur_class];
+        for (EntityIndex b : bases_of(x)) {
+            Access acc = entity_table[b].access;
+            if (acc == Access::Private && !inside)
+                continue;
+            if (acc == Access::Protected && !derived)
+                continue;
+            EntityIndex of =
+                type_table[entity_table[b].type.unqualified()].entity;
+            if (of == v && entity_table[b].virtual_base)
+                return true;
+            if (of != v && virtual_base_of(of, v) &&
+                self(self, of, friend_of_derived || inside))
+                return true;
+        }
+        return false;
+    };
+    return walk(walk, c, false);
 }
 
 /* whether a path of public bases leads from c to its virtual base v */
@@ -1397,17 +1413,11 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
         return not_supported_because(
             current_declaration, "class.temporary",
             "a conversion of a non-glvalue to a virtual base");
-    if (!virtual_base_accessible(c, v)) {
-        if (current_class())
-            return not_supported_because(
-                current_declaration, "class.access.base",
-                "a conversion in a member of some class to an inaccessible "
-                "virtual base");
+    if (!virtual_base_accessible(c, v))
         return ill_formed_at_token(at,
                                    "a base class is accessible only if an "
                                    "invented public member of it is",
                                    "class.access.base");
-    }
     ExpressionMeaning result;
     result.type =
         QualifiedType::make(entity_table[v].type.unqualified(), m.type.cv());

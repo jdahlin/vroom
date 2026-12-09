@@ -177,6 +177,10 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
                 value = k == Triviality::Trivial &&
                         !(lk.kind == Type::Kind::ClassType &&
                           left.type.unqualified() == right.type.unqualified() &&
+                          copy_assignment_needs_non_const(lk.entity) &&
+                          assignment_not_trivial(lk.entity)) &&
+                        !(lk.kind == Type::Kind::ClassType &&
+                          left.type.unqualified() == right.type.unqualified() &&
                           type_table[u.unqualified()].kind ==
                               Type::Kind::LvalueReference &&
                           mutable_member_assigns_by_template(lk.entity));

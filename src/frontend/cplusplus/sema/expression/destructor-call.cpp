@@ -268,15 +268,26 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 in_scope = true;
             }
         } else {
-            VTRY_VALUE(nominated, nested_name_specifier(specifier));
-            if (!nominated.entity ||
-                entity_table[nominated.entity].kind != Entity::Kind::ClassType)
-                return not_supported_because(n, "basic.lookup.qual",
-                                             "a nested-name-specifier before ~ "
-                                             "that does not name a class");
-            scope = nominated.entity;
-            in_scope = true;
-            qualifier = entity_table[scope].type.unqualified();
+            scalar_qualifier_allowed = true;
+            Analysed<NominatedScope> analysed =
+                nested_name_specifier(specifier);
+            scalar_qualifier_allowed = false;
+            VTRY_VALUE(nominated, analysed);
+            if (nominated.scalar) {
+                qualifier = nominated.scalar;
+                scope = nominated.entity;
+                in_scope = scope || nominated.global;
+            } else {
+                if (!nominated.entity || entity_table[nominated.entity].kind !=
+                                             Entity::Kind::ClassType)
+                    return not_supported_because(
+                        n, "basic.lookup.qual",
+                        "a nested-name-specifier before ~ that does not name "
+                        "a class");
+                scope = nominated.entity;
+                in_scope = true;
+                qualifier = entity_table[scope].type.unqualified();
+            }
         }
         VTRY(r5, destructor_type_name(n, name, in_scope, scope, named, found));
         if (!found || named != qualifier)
