@@ -107,11 +107,12 @@ inline uint32_t c_local(cc::Context *c, cc::AstQualifiedType t)
 class CLowering
 {
   public:
-    CLowering(const SemanticAnalysis &analysis, TokenStream &tokens,
-              cc::Context *c, int target, const char *main_path, bool rtti,
-              bool inlines_hidden, int default_visibility)
-        : analysis(analysis), tokens(tokens), c(c), target_id(target),
-          main_path(main_path), rtti(rtti), constants(analysis),
+    CLowering(SemanticAnalysis &analysis, TokenStream &tokens, cc::Context *c,
+              int target, const char *main_path, bool rtti, bool inlines_hidden,
+              int default_visibility)
+        : analysis(analysis), evaluator(analysis), tokens(tokens), c(c),
+          target_id(target), main_path(main_path), rtti(rtti),
+          constants(analysis),
           visibility(analysis, inlines_hidden, default_visibility)
     {
         cover_tables();
@@ -168,6 +169,9 @@ class CLowering
 
   private:
     const SemanticAnalysis &analysis;
+    /* the same analysis, for a question that evaluates (integer_value): the
+       callbacks run one at a time, as the C AST they build requires */
+    SemanticAnalysis &evaluator;
     TokenStream &tokens;
     cc::Context *c;
     int target_id;

@@ -1116,6 +1116,16 @@ bool SemanticAnalysis::immediate_function_address(
            entity_table[e].immediate;
 }
 
+bool SemanticAnalysis::integer_constant(uint32_t n, uint64_t &value)
+{
+    ConstantValue v;
+    if (evaluate_value(n, v, false) != Constness::Constant ||
+        v.kind != ConstantValue::Kind::Integer)
+        return false;
+    value = static_cast<uint64_t>(v.integer);
+    return true;
+}
+
 Constness SemanticAnalysis::evaluate_value(uint32_t node, ConstantValue &v,
                                            bool manifestly_constant_evaluated)
 {

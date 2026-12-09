@@ -2854,6 +2854,12 @@ class SemanticAnalysis
                                           bool source_const) const;
     bool copies_bytes(EntityIndex c) const;
     bool copy_copies_bytes(EntityIndex c) const;
+    /* [expr.const]: the value of the integer, enumeration or bool expression
+       n when its evaluation (not manifestly constant-evaluated) is a
+       constant expression; false: it is not one.  Evaluates, so no other
+       thread may use the analysis meanwhile (lowering to VIR asks one at a
+       time) */
+    bool integer_constant(uint32_t n, uint64_t &value);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructed(EntityIndex c, EntityIndex k) const;

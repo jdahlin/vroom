@@ -59,9 +59,8 @@ bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why);
    With inlines_hidden (-fvisibility-inlines-hidden) inline functions are
    hidden; default_visibility (-fvisibility=, STV_*) is what no visibility
    attribute decides */
-bool lower_translation_unit(const SemanticAnalysis &analysis,
-                            TokenStream &tokens, cc::Context *c, int target,
-                            LoweringFailure &why,
+bool lower_translation_unit(SemanticAnalysis &analysis, TokenStream &tokens,
+                            cc::Context *c, int target, LoweringFailure &why,
                             const char *main_path = nullptr, bool rtti = false,
                             bool inlines_hidden = false,
                             int default_visibility = 0);

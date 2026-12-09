@@ -1046,12 +1046,10 @@ bool CLowering::direct_source_location(void *self, const SemanticNode &n,
 bool CLowering::direct_integer_value(void *self, uint32_t node, uint64_t *value)
 {
     auto *l = static_cast<CLowering *>(self);
-    /* (only a question: what cannot be built outside its function does not
-       fold, and is not the unit's error) */
-    LoweringFailure before = l->failure;
-    uint32_t made = l->expression(node);
-    l->failure = before;
-    return made && cc::ast_builder_integer_value(l->c, made, value);
+    /* [expr.const]: the node's value as the analysis evaluates it (not
+       manifestly constant-evaluated: std::is_constant_evaluated() is
+       false), where it is no constant expression nothing folds */
+    return l->evaluator.integer_constant(node, *value);
 }
 
 codegen::SymbolIndex CLowering::direct_base_symbol(void *self, EntityIndex e)
@@ -2142,11 +2140,10 @@ bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why)
     return true;
 }
 
-bool lower_translation_unit(const SemanticAnalysis &analysis,
-                            TokenStream &tokens, cc::Context *c, int target,
-                            LoweringFailure &why, const char *main_path,
-                            bool rtti, bool inlines_hidden,
-                            int default_visibility)
+bool lower_translation_unit(SemanticAnalysis &analysis, TokenStream &tokens,
+                            cc::Context *c, int target, LoweringFailure &why,
+                            const char *main_path, bool rtti,
+                            bool inlines_hidden, int default_visibility)
 {
     CLowering lowering(analysis, tokens, c, target, main_path, rtti,
                        inlines_hidden, default_visibility);
