@@ -1175,7 +1175,7 @@ uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
  * its bytes, as the target stores them (both targets are little-endian),
  * with no C node (PLAN-cxx-emit.md U3).  Written at `base` in `bytes`
  * (zeros already): a constant integer, enumeration, bool, float or double; a
- * Zero value; an array of such; a plain class of such (no bases, no virtual
+ * Zero value; an array of such; a null pointer, a plain class of such (no bases, no virtual
  * functions, no union, no bit-field, no const member).  False for anything
  * else, with `bytes` to be dropped.
  */
@@ -1230,6 +1230,11 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
         n.evaluation != Constness::Constant ||
         n.type.unqualified() != object.unqualified())
         return false;
+    /* a null pointer: zero bits, as the walker's null pointer constant */
+    if (r.kind == Type::Kind::Pointer ||
+        (r.kind == Type::Kind::Fundamental &&
+         r.fundamental == FundamentalType::StdNullptrT))
+        return !n.value && size == 8;
     bool scalar = r.kind == Type::Kind::Enumeration;
     uint64_t value = n.value;
     if (r.kind == Type::Kind::Fundamental) {
