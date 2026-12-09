@@ -1130,6 +1130,7 @@ class Emitter
     /* a condition on such a read that the C lowering folds, as clang does,
        dropping an internal object (elsewhere the object is kept) */
     bool folded_comparison(uint32_t index, uint64_t &folded) const;
+    bool known_condition(uint32_t index, bool &holds);
     /* [ext:gnu_complex] _Complex float or double */
     bool complex(QualifiedType t) const;
     bool complex_initialize(const Address &x, QualifiedType t, uint32_t init,
@@ -1425,6 +1426,54 @@ bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
     };
     return (constexpr_member_read(n.a) || constexpr_member_read(n.b)) &&
            inert(n.a) && inert(n.b) && r.unit->integer_value(index, &folded);
+}
+
+/* whether a condition is decided without evaluating anything, as clang
+   decides it even at -O0: the arm not taken may name what no one defines */
+bool Emitter::known_condition(uint32_t index, bool &holds)
+{
+    const SemanticNode &n = node(index);
+    Scalar s = Scalar::I64;
+    if (!scalar_of(n.type, s) || ::codegen::gen::scalar_is_float(s) ||
+        s == Scalar::Ptr)
+        return false;
+    if (n.evaluation == Constness::Constant) {
+        holds = n.value != 0;
+        return true;
+    }
+    switch (n.kind) {
+    case SemanticNode::Kind::Conversion: {
+        auto k = static_cast<ConversionKind>(n.op);
+        return (k == ConversionKind::Integral ||
+                k == ConversionKind::Boolean) &&
+               known_condition(n.a, holds);
+    }
+    case SemanticNode::Kind::Unary:
+        if (preprocessing_op_or_punc_primary(static_cast<PreprocessingOpOrPunc>(
+                n.op)) != PreprocessingOpOrPunc::Exclamation ||
+            !known_condition(n.a, holds))
+            return false;
+        holds = !holds;
+        return true;
+    case SemanticNode::Kind::LogicalAnd:
+    case SemanticNode::Kind::LogicalOr: {
+        /* [expr.log.and]/1: the left operand alone decides it, or the
+           right one after a left one that does not */
+        bool decides = n.kind == SemanticNode::Kind::LogicalOr;
+        if (!known_condition(n.a, holds))
+            return false;
+        if (holds == decides)
+            return true;
+        return known_condition(n.b, holds);
+    }
+    default:
+        break;
+    }
+    uint64_t folded = 0;
+    if (!folded_comparison(index, folded))
+        return false;
+    holds = folded != 0;
+    return true;
 }
 
 bool Emitter::complex(QualifiedType t) const
@@ -6512,9 +6561,9 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
     Scalar s = Scalar::I64;
     if (!scalar_of(n.type, s))
         return refuse("a condition that is not a scalar");
-    uint64_t folded = 0;
-    if (folded_comparison(index, folded)) {
-        if (folded)
+    bool holds = false;
+    if (known_condition(index, holds)) {
+        if (holds)
             b->branch(if_true);
         else
             b->branch(if_false);
