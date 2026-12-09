@@ -521,6 +521,11 @@ class CLowering
         uint32_t made = 0;
     };
     OwnedArray<ObjectSizeRecord> object_sizes;
+    static bool direct_machine_asm(void *self, const char *text,
+                                   uint32_t outputs, bool input,
+                                   uint32_t *index);
+    static bool direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
+                               codegen::Stencil *out);
     static bool direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out);
     static bool direct_static_guard(void *self, EntityIndex e,
@@ -529,6 +534,17 @@ class CLowering
     static bool direct_eh_symbols(void *self, uint32_t *personality,
                                   uint32_t *begin_catch, uint32_t *terminate,
                                   uint32_t *end_catch, uint32_t *rethrow);
+    static bool direct_throw_symbols(void *self, const SemanticNode *n,
+                                     codegen::ThrowSymbols *out);
+    static uint32_t direct_cpu_symbol(void *self, const char *name,
+                                      uint32_t words);
+    struct CpuSymbol {
+        const char *name;
+        uint32_t symbol;
+    };
+    OwnedArray<CpuSymbol> cpu_symbols;
+    static uint32_t direct_typeinfo_symbol(void *self, TypeIndex t,
+                                           TokenIndex at);
     static uint32_t direct_base_symbol(void *self, EntityIndex e);
     static uint32_t direct_vtt_symbol(void *self, EntityIndex k);
     static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
@@ -640,7 +656,7 @@ class CLowering
        destroys the object its guard points to */
     uint32_t call_unexpected_function = 0;
     uint32_t cxa_allocate_exception = 0, cxa_throw = 0, cxa_rethrow = 0,
-             cxa_begin_catch = 0;
+             cxa_begin_catch = 0, cxa_free_exception = 0;
     uint32_t exception_symbol = 0;
     OwnedArray<EntityIndex> unwind_destructors;
     OwnedArray<uint32_t> unwind_functions;

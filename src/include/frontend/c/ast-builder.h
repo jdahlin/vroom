@@ -294,6 +294,16 @@ bool ast_builder_exceptions_enabled(cc::Context *c);
 /* whether function s may use a population count instruction: false for
    x86-64 without POPCNT */
 bool ast_builder_has_popcount(cc::Context *c, uint32_t s);
+/* the bytes of function s's widest vector register (x86-64: AVX, AVX-512) */
+uint32_t ast_builder_vector_bytes(cc::Context *c, uint32_t s);
+/* __builtin_cpu_supports(name), or _is: the runtime table's name (empty: a
+   feature that reads as 0), the word in it and the bit or the value; false:
+   no such feature */
+struct AstCpuQuery {
+    const char *table = nullptr;
+    int word = 0, value = 0;
+};
+bool ast_builder_x86_cpu_query(const char *name, bool is, AstCpuQuery *out);
 /* void __cxa_end_catch(void *): the cleanup function of a handler's variable (it ignores the argument) */
 uint32_t ast_builder_end_catch_function(cc::Context *c);
 /* GNU C's __attribute__((section(name))): the section the symbol is

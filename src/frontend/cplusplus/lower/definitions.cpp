@@ -1,4 +1,5 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
+#include "codegen/x86-stencil.h"
 #include "lower-internal.h"
 
 namespace cplusplus::lowering
@@ -286,6 +287,77 @@ bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
     return true;
 }
 
+bool CLowering::direct_throw_symbols(void *self, const SemanticNode *n,
+                                     codegen::ThrowSymbols *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    cc::AstQualifiedType v = l->pointer_to(l->void_type);
+    cc::AstQualifiedType size =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
+    std::array<cc::AstQualifiedType, 3> pointers = {v, v, v};
+    uint32_t null = l->cast(cc::ast_builder_integer(l->c, size, 0), v,
+                            cc::AstCastIntegerToPointer);
+    std::array<uint32_t, 3> nulls = {null, null, null};
+    /* (the calls are made for their declarations; the nodes are not used) */
+    l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type, nullptr,
+                    nullptr, 0);
+    out->rethrow = l->cxa_rethrow;
+    if (!n)
+        return out->rethrow != 0;
+    uint32_t bytes = cc::ast_builder_integer(l->c, size, 0);
+    l->runtime_call(l->cxa_allocate_exception, "__cxa_allocate_exception", v,
+                    &size, &bytes, 1);
+    l->runtime_call(l->cxa_free_exception, "__cxa_free_exception", l->void_type,
+                    pointers.data(), nulls.data(), 1);
+    l->runtime_call(l->cxa_throw, "__cxa_throw", l->void_type, pointers.data(),
+                    nulls.data(), 3);
+    out->allocate = l->cxa_allocate_exception;
+    out->free = l->cxa_free_exception;
+    out->thrown = l->cxa_throw;
+    out->type = l->typeinfo(n->computation.unqualified(), n->at);
+    QualifiedType element;
+    EntityIndex destructor = l->element_destructor(n->computation, element);
+    if (destructor) {
+        out->destructor = l->special_callee(destructor, n->at);
+        if (!out->destructor)
+            return false;
+        cc::ast_builder_symbol_flags_add(l->c, out->destructor,
+                                         cc::AstSymbolFlagAddressTaken);
+    }
+    return out->type != 0;
+}
+
+uint32_t CLowering::direct_typeinfo_symbol(void *self, TypeIndex t,
+                                           TokenIndex at)
+{
+    return static_cast<CLowering *>(self)->typeinfo(t, at);
+}
+
+uint32_t CLowering::direct_cpu_symbol(void *self, const char *name,
+                                      uint32_t words)
+{
+    auto *l = static_cast<CLowering *>(self);
+    for (const CpuSymbol &x : l->cpu_symbols)
+        if (!strcmp(x.name, name))
+            return x.symbol;
+    cc::AstQualifiedType t =
+        cc::ast_builder_type_function(l->c, l->void_type, nullptr, 0, false);
+    int kind = cc::AstSymbolFunction;
+    if (words) {
+        kind = cc::AstSymbolVariable;
+        t = cc::ast_builder_type_array(
+            l->c, cc::ast_builder_type_basic(cc::AstTypeUnsignedInt), words,
+            true);
+    }
+    uint32_t s =
+        cc::ast_builder_symbol(l->c, kind, name, strlen(name), t,
+                               cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
+    cc::ast_builder_toplevel(l->c, s);
+    cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
+    l->cpu_symbols.append({.name = name, .symbol = s});
+    return s;
+}
+
 uint32_t CLowering::direct_label_reference(void *self, uint32_t identifier)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -366,6 +438,32 @@ uint32_t CLowering::direct_nan(void *self, bool single)
     l->runtime_call(*slot, name, cc::ast_builder_type_basic(result), &text,
                     &argument, 1);
     return *slot;
+}
+
+bool CLowering::direct_machine_asm(void *self, const char *text,
+                                   uint32_t outputs, bool input,
+                                   uint32_t *index)
+{
+    auto *l = static_cast<CLowering *>(self);
+    static const auto fixed =
+        std::to_array<const char *const>({"=a", "=d", "=c"});
+    cc::AstQualifiedType word = cc::ast_builder_type_basic(cc::AstTypeLong);
+    std::array<cc::AstBuilderAsmOperand, 4> operands = {};
+    uint32_t count = 0;
+    for (; count < outputs && count < fixed.size(); count++) {
+        operands[count].constraint = {.text = fixed[count], .length = 2};
+        operands[count].expr = c_variable(l->c, c_local(l->c, word), word);
+    }
+    if (input) {
+        operands[count].constraint = {.text = "r", .length = 1};
+        operands[count].expr = c_variable(l->c, c_local(l->c, word), word);
+        count++;
+    }
+    uint32_t made = cc::ast_builder_asm(
+        l->c, {.text = text, .length = strlen(text)}, true, false, true,
+        operands.data(), outputs, count, nullptr, 0);
+    *index = cc::ast_builder_ast(l->c)->nodes[made].a;
+    return true;
 }
 
 bool CLowering::direct_thread_pointer_asm(void *self, uint32_t *index)
@@ -463,6 +561,39 @@ bool CLowering::direct_object_size(void *self, const SemanticNode &n,
             return cc::ast_builder_integer_value(l->c, l->object_sizes[i].made,
                                                  size);
     return false;
+}
+
+bool CLowering::direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
+                               codegen::Stencil *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    const Entity &f = l->analysis.entity_table[e];
+    if (!f.name || n.count > 32)
+        return false;
+    size_t length = 0;
+    const char *name = l->tokens.pp.identifier_spelling(f.name - 1, &length);
+    if (!memmem(name, length, "_ia32_", 6))
+        return false;
+    CheckedSpan<const uint32_t> items = l->analysis.semantics.items(n.first);
+    OwnedArray<uint32_t> arguments;
+    for (uint32_t i = 0; i < n.count; i++) {
+        /* a constant is itself; another stands for the value by its type */
+        const SemanticNode &x = l->node(items[i]);
+        cc::AstQualifiedType t = l->type(x.type, n.at);
+        if (x.evaluation == Constness::Constant &&
+            l->record(x.type).kind == Type::Kind::Fundamental)
+            arguments.append(cc::ast_builder_integer(
+                l->c, t, static_cast<int64_t>(x.value)));
+        else
+            arguments.append(c_variable(l->c, c_local(l->c, t), t));
+    }
+    cc::AstQualifiedType result =
+        ast_unqualified_type(l->type(l->record(f.type).operand, n.at));
+    out->record = cc::ast_builder_builtin_call(l->c, name, length, result,
+                                               arguments.data(), n.count);
+    if (l->failure.what || !out->record)
+        return false;
+    return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
 }
 
 bool CLowering::direct_thread_access(void *self, EntityIndex e,
@@ -694,6 +825,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.variant = variant;
     request.target = target;
     request.popcount = cc::ast_builder_has_popcount(c, s);
+    request.vector_bytes = cc::ast_builder_vector_bytes(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.wrapv = o->wrapv != 0;
     request.builtin_functions = !o->no_builtin;
@@ -723,9 +855,14 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.thread_pointer_asm = direct_thread_pointer_asm;
     request.noop_coroutine = direct_noop_coroutine;
     request.object_size = direct_object_size;
+    request.stencil = direct_stencil;
+    request.machine_asm = direct_machine_asm;
     request.asm_statement = direct_asm_statement;
     request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
+    request.cpu_symbol = direct_cpu_symbol;
+    request.throw_symbols = direct_throw_symbols;
+    request.typeinfo_symbol = direct_typeinfo_symbol;
     request.label_reference = direct_label_reference;
     ::codegen::gen::NamedBlocks named_blocks;
     request.named_blocks = &named_blocks;

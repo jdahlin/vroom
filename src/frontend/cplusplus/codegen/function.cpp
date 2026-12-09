@@ -4,6 +4,7 @@
  * glvalues ([basic.lval]/1); every object is a slot, which VIR's `promote`
  * makes SSA at -O1 and up.
  */
+#include "frontend/c/ast-builder.h"
 #include "codegen.h"
 
 #include <algorithm>
@@ -41,6 +42,20 @@ struct Local {
     QualifiedType referee;
 };
 
+struct Address {
+    Value at;
+    uint32_t align = 1;
+};
+
+/* [expr.new]/28: a placement argument's node, evaluated once for the
+   allocation function and the deallocation one: its value, or a glvalue's
+   address */
+struct Saved {
+    uint32_t node = 0;
+    Value value;
+    Address address;
+};
+
 /* one entry of the stack of what leaving destroys, in the order made
    ([stmt.dcl]/2, [except.ctor]/3) */
 struct Cleanup {
@@ -51,6 +66,8 @@ struct Cleanup {
     /* ... or the deallocation of a new-expression's storage
        ([expr.new]/25): its call node, object the pointer */
     uint32_t deallocation = 0;
+    /* ... its placement arguments: saved[first .. first + count) */
+    uint32_t saved_first = 0, saved_count = 0;
     /* ... an array's, with its element count (ArrayCount nodes) */
     Value elements = {};
     /* a cleanup function that may throw */
@@ -86,14 +103,20 @@ struct Cleanup {
 struct Pad {
     Label label;
     uint32_t first = 0, count = 0;
+    /* of a try's pad: the innermost try it is in */
+    uint32_t scope = 0;
 };
 
 /* a try block being built: the cleanups from mark on are inside it, and
-   its pads are try_pads[first_pad ..] */
+   its pads are try_pads[first_pad ..].  A pad leaves the exception and the
+   selector in the two places and goes to dispatch */
 struct TryScope {
     uint32_t mark = 0, first_pad = 0;
-    /* its one handler is catch (...): the only kind a pad is built for */
-    bool catches_all = false;
+    const SemanticNode *handlers = nullptr;
+    Label dispatch;
+    Place exception, selector;
+    /* an inner try's dispatch goes on to this one's */
+    bool reached = false;
 };
 
 /* one more for the scope's duration */
@@ -122,10 +145,6 @@ struct Argument {
 };
 
 /* a glvalue's address and the alignment known of it */
-struct Address {
-    Value at;
-    uint32_t align = 1;
-};
 
 /* where break and continue go, and the cleanups live outside the loop */
 struct Loop {
@@ -299,6 +318,29 @@ class Emitter
     OwnedArray<Cleanup> cleanups;
     OwnedArray<Pad> pads;
     OwnedArray<Cleanup> pad_cleanups;
+    /* the placement arguments, and those in use */
+    OwnedArray<Saved> saved;
+    uint32_t saved_first = 0, saved_count = 0;
+    const Saved *saved_node(uint32_t index) const
+    {
+        for (uint32_t i = saved_first; i < saved_first + saved_count; i++)
+            if (saved[i].node == index)
+                return &saved[i];
+        return nullptr;
+    }
+    /* the x86 builtin n as its stencil's asm: the result and the operands in
+       one block at multiples of 16, the result first, its address in rdi */
+    Value stencil_call(const SemanticNode &n, const Stencil &s,
+                       const Address *into);
+    /* x86-64's functions that are one instruction without vector operands
+       (_mm_pause, rdtsc), as asm; false: name is none of them */
+    bool x86_instruction(const SemanticNode &n, const Name &name, Value &out);
+    /* the SSE builtins the C front end expands into lanes
+       (builtins-x86.cpp); false: name is none of them, or refused */
+    bool x86_lanes(const SemanticNode &n, const Name &name, const Address *into,
+                   Value &out);
+    /* false: an argument that cannot be kept (refused if why is set) */
+    bool save_placement(const SemanticNode &call);
     /* the pad of a function that cannot throw ([except.terminate]) */
     Label terminate_pad;
     uint32_t begin_catch_symbol = 0, terminate_symbol = 0;
@@ -306,6 +348,7 @@ class Emitter
     /* the unwind label of a call that may throw made now; false: it needs a
        pad not built yet */
     bool unwind_pad(Label &pad);
+    bool stays_inside(size_t i) const;
     bool emit_pads();
     /* where the call a cleanup makes unwinds to, in place of unwind_pad's:
        taken by that call */
@@ -408,11 +451,14 @@ class Emitter
         uint32_t depth = 0;
     };
     OwnedArray<NamedLabel> named_labels;
+    /* where the labels and forward gotos of the body being built begin: an
+       inlined body's are its own, made anew at each call */
+    size_t label_scope = 0, goto_scope = 0;
     NamedLabel &named_label(uint32_t identifier)
     {
-        for (NamedLabel &l : named_labels)
-            if (l.identifier == identifier)
-                return l;
+        for (size_t i = label_scope; i < named_labels.size(); i++)
+            if (named_labels[i].identifier == identifier)
+                return named_labels[i];
         named_labels.append({.identifier = identifier, .label = b->label()});
         return named_labels.back();
     }
@@ -575,6 +621,14 @@ class Emitter
        node handlers; rethrown: of a constructor's or destructor's
        function-try-block ([except.handle]/14) */
     void begin_try(const SemanticNode &handlers);
+    /* the catch types of the tries around this point, innermost first,
+       0 (catch (...)) last */
+    bool catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses);
+    bool handler(const SemanticNode &h, Value exception, bool rethrown);
+    bool rethrow();
+    bool throw_expression(const SemanticNode &n);
+    /* what __cxa_begin_catch gave the handler being built */
+    Value caught;
     bool end_try(const SemanticNode &handlers, bool rethrown);
     /* the pad's cleanups, last first */
     /* handled: the pad branches to a handler of this frame, so a variable
@@ -700,6 +754,7 @@ class Emitter
     /* a scalar, or a reference passed as its address */
     bool piece_of(QualifiedType t, Scalar &s) const;
     uint32_t align_of(QualifiedType t) const;
+    QualifiedType sole_member(QualifiedType t) const;
     /* the scalars of a class at base, its bases and members flattened */
     bool fields_of(QualifiedType t, uint64_t base,
                    OwnedArray<Field> &out) const;
@@ -854,7 +909,14 @@ class Emitter
     Value atomic_bits(uint32_t item, QualifiedType held, uint32_t size);
     /* builtin()'s families; name: the spelling, after __builtin_ */
     Value overflow_builtin(const SemanticNode &n, Name name, bool &handled);
+    struct Signed {
+        Value value;
+        bool is_signed = false;
+    };
+    Value mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
+                         ::codegen::gen::Scalar to, Value &stored);
     Value bit_builtin(const SemanticNode &n, Name name, bool &handled);
+    Value cpu_builtin(const SemanticNode &n, Name name);
     Value population(Value x);
     Value count_zeros(vir::Op bit, Value y);
     /* the type an atomic builtin's object holds, and an operand of it,
@@ -1447,6 +1509,31 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
     return !unnamed || out.size() - before > unnamed;
 }
 
+/* the type of the one member that is all of a class (of classes so, one
+   inside another), else t */
+QualifiedType Emitter::sole_member(QualifiedType t) const
+{
+    const Type &k = record(t);
+    if (k.kind != Type::Kind::ClassType)
+        return t;
+    const Entity &c = a.entity_table[k.entity];
+    if (c.details().virtual_base_count || !a.bases_of(c).empty())
+        return t;
+    QualifiedType only = t;
+    uint32_t members = 0;
+    for (EntityIndex m : a.members_of(c)) {
+        const Entity &member = a.entity_table[m];
+        if (member.bit_field)
+            return t;
+        only = member.type;
+        members++;
+    }
+    if (members != 1 || a.size_of_type(only) != a.size_of_type(t) ||
+        align_of(only) != align_of(t))
+        return t;
+    return sole_member(only);
+}
+
 bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
 {
     out = {};
@@ -1461,6 +1548,15 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     uint32_t align = align_of(t);
     /* (a signature group holds the size in 28 bits and the alignment's
        log2 in 4, SPEC-vir.md 9) */
+    /* (SysV: an argument in memory, at the most alignment a group says, as
+       the C lowering's) */
+    if (r.target == vir::Target::X8664linux && !result && align == 65536 &&
+        size < uint64_t{1} << 28 && k.kind == Type::Kind::ClassType &&
+        a.passes_in_registers(k.entity)) {
+        out.passing = {
+            .kind = Passing::Kind::Memory, .size = size, .align = 32768};
+        return true;
+    }
     if (size >= uint64_t{1} << 28 || align > 32768) {
         /* AAPCS64 B.4: by the address of a copy, which a signature's group
            cannot say for such an alignment */
@@ -1488,8 +1584,10 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         out.passing.align = align;
         return true;
     }
+    /* (x86-64 passes up to 64 packed bits as it does 8 bytes) */
     if (bool_vector(t))
-        return false;
+        return r.target == vir::Target::X8664linux && size <= 8 &&
+               vector_passing(t, result, out.passing);
     if (lone_half(t)) {
         out.passing =
             passing_of(Wide::Half, r.target == vir::Target::X8664linux, result);
@@ -1499,6 +1597,9 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         return vector_passing(t, result, out.passing);
     if (wide(t))
         return wide_passing(t, result, out.passing);
+    /* a class of one __int128 or quad word alone travels as it does */
+    if (QualifiedType only = sole_member(t); only != t && wide(only))
+        return wide_passing(only, result, out.passing);
     if (size > 64) {
         /* larger than any register aggregate (AAPCS64's homogeneous
            aggregate of four quad words, SysV's two eightbytes): in memory,
@@ -1537,9 +1638,61 @@ bool Emitter::vector_passing(QualifiedType t, bool result, Passing &out) const
     out = {};
     out.size = size;
     out.align = align_of(t);
-    /* (SysV's one-lane 8-byte vectors and wider registers: not yet) */
     uint64_t element = a.size_of_type(record(t).operand);
-    if (size == 16 || (size == 8 && (a64 || element < 8))) {
+    if (!a64) {
+        /* clang's classes: up to 4 bytes INTEGER, 8 bytes SSE (a
+           <1 x double> argument in memory); past the widest register, an
+           argument in memory and a result in up to four of them */
+        if (size <= 4) {
+            out.kind = Passing::Kind::Registers;
+            out.pieces = 1;
+            out.classes[0] = vir::VirClassInt;
+            return true;
+        }
+        Scalar s = Scalar::I64;
+        bool one_double = size == 8 && element == 8 &&
+                          scalar_of(record(t).operand, s) &&
+                          ::codegen::gen::scalar_is_float(s);
+        if (one_double && !result) {
+            out.kind = Passing::Kind::Memory;
+            return true;
+        }
+        if (size > 16) {
+            /* (a vector of __int128: not yet) */
+            if (element > 8 || out.align > 256 || !std::has_single_bit(size))
+                return false;
+            /* one AVX or AVX-512 register holds it */
+            uint8_t whole = vir::VirClassV256;
+            if (size == 64)
+                whole = vir::VirClassV512;
+            if (size <= r.vector_bytes) {
+                out.kind = Passing::Kind::Registers;
+                out.pieces = 1;
+                out.classes[0] = whole;
+                return true;
+            }
+            out.kind = Passing::Kind::Memory;
+            if (!result)
+                return true;
+            if (size > uint64_t{4} * r.vector_bytes) {
+                out.kind = Passing::Kind::Result;
+                return true;
+            }
+            out.kind = Passing::Kind::Registers;
+            out.pieces = static_cast<uint8_t>(size / r.vector_bytes);
+            uint8_t each = vir::VirClassV128;
+            if (r.vector_bytes == 32)
+                each = vir::VirClassV256;
+            else if (r.vector_bytes == 64)
+                each = vir::VirClassV512;
+            for (uint32_t i = 0; i < out.pieces; i++) {
+                out.classes[i] = each;
+                out.offsets[i] = static_cast<uint8_t>(i * r.vector_bytes);
+            }
+            return true;
+        }
+    }
+    if (size == 16 || size == 8) {
         out.kind = Passing::Kind::Registers;
         out.pieces = 1;
         out.classes[0] = vir::VirClassF64;
@@ -2814,12 +2967,455 @@ bool Emitter::return_object(uint32_t operand)
 /* [expr.new]: the allocation function's call, then the object's
    initialization in the memory it returned (skipped for a null pointer
    when the function may return one, /20) */
+Value Emitter::stencil_call(const SemanticNode &n, const Stencil &s,
+                            const Address *into)
+{
+    auto rounded = [this](QualifiedType t) {
+        return (a.size_of_type(t) + 15) & ~uint64_t{15};
+    };
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    bool returns = !(record(n.type).kind == Type::Kind::Fundamental &&
+                     record(n.type).fundamental == FundamentalType::Void);
+    uint64_t result_size = 0;
+    if (returns)
+        result_size = rounded(n.type);
+    uint64_t size = result_size;
+    for (uint32_t i = 0; i < n.count; i++)
+        if (s.in_block & (1u << i))
+            size += rounded(node(items[i]).type);
+    if (!size)
+        size = 16;
+    Value block = b->slot(size, 16);
+    uint64_t at = result_size;
+    for (uint32_t i = 0; i < n.count; i++) {
+        if (!(s.in_block & (1u << i)))
+            continue;
+        QualifiedType t = node(items[i]).type;
+        Value to = b->offset(block, static_cast<int64_t>(at));
+        Scalar piece = Scalar::I64;
+        if (in_memory(t)) {
+            if (!initialize({.at = to, .align = 16}, t, items[i]))
+                return {};
+        } else if (scalar_of(t, piece)) {
+            Value v = value(items[i]);
+            if (!v)
+                return {};
+            b->store({.address = to, .scalar = piece, .align = 16}, v);
+        } else {
+            return refused("a builtin's argument of this type");
+        }
+        at += rounded(t);
+    }
+    b->stencil(s.record, block);
+    if (!returns)
+        return {};
+    Scalar piece = Scalar::I64;
+    if (!in_memory(n.type)) {
+        if (!scalar_of(n.type, piece))
+            return refused("a builtin's result of this type");
+        return b->load({.address = block, .scalar = piece, .align = 16});
+    }
+    Address out;
+    if (into)
+        out = *into;
+    else
+        out = temporary_object(n.type);
+    b->copy(out.at, out.align, block, 16, a.size_of_type(n.type));
+    return out.at;
+}
+
+/* the template, the registers of the outputs (rax 0, rcx 1, rdx 2) in
+   order, and how the one argument is passed */
+struct X86Instruction {
+    const char *name, *text;
+    uint8_t arguments, outputs;
+    /* the argument is a value whose address the template is given */
+    bool by_address;
+};
+
+static constexpr std::array<X86Instruction, 12> x86_instructions = {{
+    {.name = "_mm_pause",
+     .text = "pause",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_lfence",
+     .text = "lfence",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_mfence",
+     .text = "mfence",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_sfence",
+     .text = "sfence",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_clflush",
+     .text = "clflush (%0)",
+     .arguments = 1,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_m_prefetch",
+     .text = "prefetcht0 (%0)",
+     .arguments = 1,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_m_prefetchw",
+     .text = "prefetchw (%0)",
+     .arguments = 1,
+     .outputs = 0,
+     .by_address = false},
+    {.name = "_mm_setcsr",
+     .text = "ldmxcsr (%0)",
+     .arguments = 1,
+     .outputs = 0,
+     .by_address = true},
+    {.name = "_mm_getcsr",
+     .text = "stmxcsr (%0)",
+     .arguments = 0,
+     .outputs = 0,
+     .by_address = true},
+    {.name = "__rdtsc",
+     .text = "rdtsc",
+     .arguments = 0,
+     .outputs = 2,
+     .by_address = false},
+    {.name = "__builtin_ia32_rdtsc",
+     .text = "rdtsc",
+     .arguments = 0,
+     .outputs = 2,
+     .by_address = false},
+    {.name = "__builtin_ia32_rdtscp",
+     .text = "rdtscp",
+     .arguments = 1,
+     .outputs = 3,
+     .by_address = false},
+}};
+
+bool Emitter::x86_instruction(const SemanticNode &n, const Name &name,
+                              Value &out)
+{
+    const X86Instruction *k = nullptr;
+    for (const X86Instruction &x : x86_instructions)
+        if (name == x.name && n.count == x.arguments)
+            k = &x;
+    if (!k)
+        return false;
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    /* (rax, rdx, then rdtscp's rcx) */
+    constexpr std::array<uint32_t, 3> registers = {0, 2, 1};
+    bool getcsr = k->by_address && !k->arguments;
+    /* rdtscp's argument is stored to, not read by the template */
+    bool input = (k->arguments && !k->outputs) || getcsr;
+    Value held, argument_value;
+    if (k->arguments) {
+        argument_value = value(items[0]);
+        if (!argument_value)
+            return true;
+        held = argument_value;
+    }
+    if (k->by_address) {
+        held = b->slot(4, 4);
+        if (!getcsr)
+            b->store({.address = held, .scalar = Scalar::U32, .align = 4},
+                     argument_value);
+    }
+    uint32_t statement = 0;
+    if (!r.machine_asm(r.context, k->text, k->outputs, input, &statement)) {
+        refuse("an instruction of this target");
+        return true;
+    }
+    OwnedArray<uint32_t> words;
+    words.append(k->outputs);
+    words.append(static_cast<uint32_t>(input));
+    uint32_t clobbered = 0;
+    for (uint32_t i = 0; i < k->outputs; i++) {
+        words.append(i | registers[i] << 8);
+        clobbered |= 1U << registers[i];
+    }
+    if (input) {
+        words.append(0);
+        words.append(held.id);
+    }
+    words.append(clobbered);
+    words.append(0);
+    vir::Type type = vir::Type::Void;
+    if (k->outputs)
+        type = vir::Type::Multi;
+    Value made = b->inline_assembly(statement, words.data(),
+                                    static_cast<uint32_t>(words.size()), type);
+    if (getcsr)
+        out = b->load({.address = held, .scalar = Scalar::U32, .align = 4});
+    if (!k->outputs)
+        return true;
+    std::array<Value, 3> result;
+    for (uint32_t i = 0; i < k->outputs; i++)
+        result[i] = b->asm_result(made, vir::Type::I32, i);
+    if (k->arguments)
+        b->store({.address = argument_value, .scalar = Scalar::U32, .align = 4},
+                 result[2]);
+    Value low = b->convert(result[0], Scalar::U32, Scalar::U64);
+    Value high = b->convert(result[1], Scalar::U32, Scalar::U64);
+    out = b->binary(::codegen::gen::Binary::Or, low,
+                    b->binary(::codegen::gen::Binary::Shl, high,
+                              b->integer(vir::Type::I64, 32), false, false),
+                    false, false);
+    return true;
+}
+
+bool Emitter::x86_lanes(const SemanticNode &n, const Name &whole,
+                        const Address *into, Value &out)
+{
+    constexpr size_t prefix = sizeof("__builtin_ia32_") - 1;
+    if (!whole.starts_with("__builtin_ia32_"))
+        return false;
+    Name name = {.text = whole.text + prefix, .length = whole.length - prefix};
+    bool extract = name.starts_with("vec_ext_");
+    bool insert = name.starts_with("vec_set_");
+    bool dword = name == "pshufd", low = name == "pshuflw";
+    bool high = name == "pshufhw", two = name == "shufps";
+    bool left_bytes = name == "pslldqi128_byteshift";
+    bool right_bytes = name == "psrldqi128_byteshift";
+    bool to_int = name == "cvttps2dq" || name == "cvttpd2dq";
+    bool left =
+        name == "psllwi128" || name == "pslldi128" || name == "psllqi128";
+    bool right =
+        name == "psrlwi128" || name == "psrldi128" || name == "psrlqi128";
+    bool arithmetic = name == "psrawi128" || name == "psradi128";
+    bool largest = name == "maxps", smallest = name == "minps";
+    bool not_le = name == "cmpnleps", undefined = name == "undef128";
+    if (name == "emms")
+        return true;
+    if (!(extract || insert || dword || low || high || two || left_bytes ||
+          right_bytes || to_int || left || right || arithmetic || largest ||
+          smallest || not_le || undefined))
+        return false;
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    auto fail = [this] {
+        refuse("an operator on this vector");
+        return false;
+    };
+    /* the vector operands, and the immediate or count that follows them */
+    std::array<Address, 2> x;
+    uint32_t vectors = 0;
+    while (vectors < n.count && vectors < 2 &&
+           vector(node(items[vectors]).type)) {
+        if (!materialize(items[vectors], x[vectors]))
+            return false;
+        vectors++;
+    }
+    uint64_t immediate = 0;
+    bool needs_immediate = extract || insert || dword || low || high || two ||
+                           left_bytes || right_bytes;
+    if (needs_immediate) {
+        const SemanticNode &last = node(items[n.count - 1]);
+        if (last.evaluation != Constness::Constant)
+            return fail();
+        immediate = last.value;
+    }
+    QualifiedType t = n.type;
+    if (vectors)
+        t = node(items[0]).type;
+    Scalar s = Scalar::U8;
+    if (!undefined && !scalar_of(record(t).operand, s))
+        return fail();
+    if (extract) {
+        out = load_lane(x[0], s, immediate & (record(t).bound - 1));
+        return true;
+    }
+    QualifiedType result = n.type;
+    Address to;
+    if (into)
+        to = *into;
+    else
+        to = temporary_object(result);
+    out = to.at;
+    auto put = [&](uint64_t i, Scalar as, Value v) {
+        uint64_t at = i * ::codegen::gen::scalar_size(as);
+        b->store({.address = b->offset(to.at, static_cast<int64_t>(at)),
+                  .scalar = as,
+                  .align = align_at(to.align, at)},
+                 v);
+    };
+    if (undefined) {
+        for (uint64_t i = 0; i < 2; i++)
+            put(i, Scalar::U64, b->integer(vir::Type::I64, 0));
+        return true;
+    }
+    uint64_t lanes = record(t).bound;
+    if (to_int) {
+        /* (cvttpd2dq: the upper two lanes are zero) */
+        for (uint64_t i = 0; i < 4; i++) {
+            if (i >= lanes) {
+                put(i, Scalar::I32, b->integer(vir::Type::I32, 0));
+                continue;
+            }
+            /* out of range or NaN: the integer indefinite value */
+            Value v = load_lane(x[0], s, i);
+            vir::Type from = ::codegen::gen::scalar_type(s);
+            double below = -2147483904.0;
+            if (s == Scalar::F64)
+                below = -2147483649.0;
+            Value in = b->binary(
+                ::codegen::gen::Binary::And,
+                b->compare(Compare::Gt, v, b->floating(from, below), true),
+                b->compare(Compare::Lt, v, b->floating(from, 2147483648.0),
+                           true),
+                false, false);
+            put(i, Scalar::I32,
+                choose(in, b->convert(v, s, Scalar::I32),
+                       b->integer(vir::Type::I32, INT32_MIN)));
+        }
+        return true;
+    }
+    if (left || right || arithmetic) {
+        uint64_t width = uint64_t{8} * ::codegen::gen::scalar_size(s);
+        Scalar as = Scalar::U16;
+        if (width == 32)
+            as = Scalar::U32;
+        else if (width == 64)
+            as = Scalar::U64;
+        if (arithmetic && width == 16)
+            as = Scalar::I16;
+        else if (arithmetic)
+            as = Scalar::I32;
+        Value count = value(items[1]);
+        if (!count)
+            return false;
+        Value over = b->compare(
+            Compare::Gt, count,
+            b->integer(vir::Type::I32, static_cast<int64_t>(width - 1)), false);
+        if (arithmetic)
+            count = choose(
+                over,
+                b->integer(vir::Type::I32, static_cast<int64_t>(width - 1)),
+                count);
+        Value amount = b->convert(count, Scalar::U32, as);
+        for (uint64_t i = 0; i < lanes; i++) {
+            Value v = load_lane(x[0], as, i);
+            auto op = ::codegen::gen::Binary::Shr;
+            if (left)
+                op = ::codegen::gen::Binary::Shl;
+            v = b->binary(op, v, amount, arithmetic, false);
+            if (!arithmetic)
+                v = choose(over, b->integer(::codegen::gen::scalar_type(as), 0),
+                           v);
+            put(i, as, v);
+        }
+        return true;
+    }
+    if (largest || smallest || not_le) {
+        Compare c = Compare::Gt;
+        if (smallest)
+            c = Compare::Lt;
+        else if (not_le)
+            c = Compare::Le;
+        for (uint64_t i = 0; i < lanes; i++) {
+            Value p = load_lane(x[0], s, i), q = load_lane(x[1], s, i);
+            Value truth_value = b->compare(c, p, q, true);
+            if (not_le)
+                put(i, Scalar::I32,
+                    b->binary(::codegen::gen::Binary::Xor,
+                              lane_mask(truth_value, Scalar::I32),
+                              b->integer(vir::Type::I32, -1), false, false));
+            else
+                put(i, Scalar::I32,
+                    choose(truth_value, b->bitcast(p, vir::Type::I32),
+                           b->bitcast(q, vir::Type::I32)));
+        }
+        return true;
+    }
+    if (left_bytes || right_bytes) {
+        uint64_t by = immediate & 0xff;
+        for (uint64_t i = 0; i < 16; i++) {
+            Value v = b->integer(vir::Type::I32, 0);
+            if (left_bytes && i >= by)
+                v = load_lane(x[0], Scalar::U8, i - by);
+            else if (right_bytes && i + by < 16)
+                v = load_lane(x[0], Scalar::U8, i + by);
+            put(i, Scalar::U8, v);
+        }
+        return true;
+    }
+    Value inserted;
+    if (insert) {
+        inserted = value(items[1]);
+        if (!inserted)
+            return false;
+    }
+    for (uint64_t i = 0; i < lanes; i++) {
+        const Address *source = &x[0];
+        uint64_t from = i;
+        if (dword || (low && i < 4))
+            from = immediate >> (2 * i) & 3;
+        else if (high && i >= 4)
+            from = 4 + (immediate >> (2 * (i - 4)) & 3);
+        else if (two) {
+            from = immediate >> (2 * i) & 3;
+            if (i >= 2)
+                source = &x[1];
+        }
+        if (insert && i == (immediate & (lanes - 1)))
+            put(i, s, inserted);
+        else
+            put(i, s, load_lane(*source, s, from));
+    }
+    return true;
+}
+
+bool Emitter::save_placement(const SemanticNode &call)
+{
+    CheckedSpan<const uint32_t> passed = a.semantics.items(call.first);
+    OwnedArray<Saved> kept;
+    for (size_t i = 1; i < passed.size(); i++) {
+        Saved x = {.node = a.placement_argument_saved(passed[i])};
+        const SemanticNode &item = node(x.node);
+        Scalar s = Scalar::I64;
+        if (item.category != ValueCategory::Prvalue) {
+            if (!address_of(x.node, x.address))
+                return false;
+        } else if (scalar_of(item.type, s)) {
+            x.value = value(x.node);
+            if (!x.value)
+                return false;
+        } else {
+            return false;
+        }
+        kept.append(x);
+    }
+    saved_first = static_cast<uint32_t>(saved.size());
+    saved_count = static_cast<uint32_t>(kept.size());
+    for (const Saved &x : kept)
+        saved.append(x);
+    return true;
+}
+
 Value Emitter::new_object(const SemanticNode &n)
 {
     Counted conditionally(branches);
     if (n.d)
         return new_array(n);
+    /* [expr.new]/28: with exceptions, the arguments a placement
+       deallocation function is passed too, kept first */
+    uint32_t first = saved_first, count = saved_count;
+    bool kept = false;
+    if (r.exceptions && n.first && n.b &&
+        node(n.a).kind == SemanticNode::Kind::Call &&
+        a.semantics.items(node(n.a).first).size() > 1) {
+        kept = save_placement(node(n.a));
+        if (!kept && why)
+            return {};
+    }
+    uint32_t own_first = saved_first, own_count = saved_count;
     Value memory = value(n.a);
+    saved_first = first;
+    saved_count = count;
+    if (!kept)
+        own_count = 0;
     if (!memory)
         return {};
     if (!n.b)
@@ -2841,6 +3437,8 @@ Value Emitter::new_object(const SemanticNode &n)
         placed = call.kind != SemanticNode::Kind::Call ||
                  a.semantics.items(call.first).size() > 1;
     }
+    if (kept)
+        placed = false;
     if (placed)
         allocations++;
     auto mark = cleanups.size();
@@ -2848,6 +3446,8 @@ Value Emitter::new_object(const SemanticNode &n)
         cleanups.append({.object = memory,
                          .destructor = {},
                          .deallocation = n.first,
+                         .saved_first = own_first,
+                         .saved_count = own_count,
                          .eh_only = true});
     bool built = false;
     const SemanticNode &init = node(n.b);
@@ -3664,9 +4264,6 @@ bool Emitter::jump_allowed()
    enter an object's scope) */
 bool Emitter::goto_statement(const SemanticNode &n)
 {
-    /* (a body inlined twice would place a label twice) */
-    if (!inlined.empty())
-        return refuse("a label in an always_inline function");
     NamedLabel &target = named_label(static_cast<uint32_t>(n.value));
     if (b->is_terminated())
         return true;
@@ -3700,13 +4297,12 @@ bool Emitter::goto_statement(const SemanticNode &n)
 
 bool Emitter::identifier_label(const SemanticNode &n)
 {
-    if (!inlined.empty())
-        return refuse("a label in an always_inline function");
     NamedLabel &l = named_label(static_cast<uint32_t>(n.value));
     l.placed = true;
     l.named = named_destroyed;
     l.depth = static_cast<uint32_t>(cleanups.size());
-    for (const ForwardGoto &g : forward_gotos) {
+    for (size_t k = goto_scope; k < forward_gotos.size(); k++) {
+        const ForwardGoto g = forward_gotos[k];
         if (g.identifier != l.identifier)
             continue;
         if (!b->is_terminated())
@@ -3736,7 +4332,10 @@ bool Emitter::identifier_label(const SemanticNode &n)
         b->branch(l.label);
     }
     b->place(l.label);
-    uint32_t reference = r.label_reference(r.context, l.identifier);
+    /* (an inlined body's label has no address) */
+    uint32_t reference = 0;
+    if (inlined.empty())
+        reference = r.label_reference(r.context, l.identifier);
     if (reference)
         b->named_label(l.label, reference);
     return statement(n.a);
@@ -4288,16 +4887,26 @@ bool Emitter::static_reference(const SemanticNode &n, const StaticGuard &g,
     const SemanticNode &o = node(bound);
     Value address;
     if (o.category != ValueCategory::Prvalue) {
-        if (g.temporaries || (o.kind != SemanticNode::Kind::Entity &&
-                              o.kind != SemanticNode::Kind::Call))
+        /* (a glvalue with no temporary to extend) */
+        if (g.temporaries)
             return refuse("a guarded static reference");
-        address = value(n.b);
+        address = reference(n.b);
         if (!address)
             return false;
     } else {
         if (g.temporaries != 1 || !static_binds_nothing(bound, 0))
             return refuse("a guarded static reference");
-        address = b->symbol_address(g.temporary);
+        const Entity &x = a.entity_table[n.entity_a()];
+        if (x.c11_thread_local || x.cxx_thread_local) {
+            /* [basic.stc.thread]: the temporary is the thread's own */
+            ThreadAccess access;
+            if (!r.thread_access(r.context, n.entity_a(), &access) ||
+                access.wrapper)
+                return refuse("a temporary bound to a thread_local reference");
+            address = b->thread_address(g.temporary, access.model);
+        } else {
+            address = b->symbol_address(g.temporary);
+        }
         Scalar s = Scalar::I64;
         uint32_t align = align_of(o.type);
         if (in_memory(o.type)) {
@@ -4452,9 +5061,6 @@ bool Emitter::guarded_static(const SemanticNode &n)
             !static_binds_nothing(n.b, static_literal))
             return refuse("a static class initialized by a list");
     }
-    /* (a thread's own temporary: static_reference takes a static's address) */
-    if (per_thread && g.temporaries)
-        return refuse("a temporary bound to a thread_local reference");
     if (per_thread)
         return thread_static(n, g, object_symbol, constant, destructor, s);
     Value guard = b->symbol_address(g.guard);
@@ -4763,6 +5369,8 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
 bool Emitter::discard(uint32_t index)
 {
     const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::ThrowException)
+        return throw_expression(n);
     if (n.category != ValueCategory::Prvalue) {
         /* an object of class or array type: its address is evaluated */
         Scalar kept = Scalar::I64;
@@ -5067,6 +5675,10 @@ bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
 
 bool Emitter::address_of(uint32_t index, Address &x)
 {
+    if (const Saved *kept = saved_node(index); kept && kept->address.at) {
+        x = kept->address;
+        return true;
+    }
     const SemanticNode &n = node(index);
     switch (n.kind) {
     case SemanticNode::Kind::Entity: {
@@ -5130,6 +5742,18 @@ bool Emitter::address_of(uint32_t index, Address &x)
         x = {.at = address, .align = align_of(n.type)};
         return true;
     }
+    case SemanticNode::Kind::ExceptionObject:
+        /* [except.handle]/10; a pointer is what __cxa_begin_catch gave
+           itself ([abi:eh-2.5.1]) */
+        if (!caught)
+            return refuse("an exception object outside a handler");
+        x = {.at = caught, .align = align_of(n.type)};
+        if (record(n.type).kind == Type::Kind::Pointer) {
+            x = {.at = b->slot(8, 8), .align = 8};
+            b->store({.address = x.at, .scalar = Scalar::Ptr, .align = 8},
+                     caught);
+        }
+        return true;
     case SemanticNode::Kind::StringLiteral:
     case SemanticNode::Kind::PredefinedName: {
         uint32_t symbol = r.string_of(r.context, index);
@@ -5617,7 +6241,7 @@ Value Emitter::wide_to_scalar(const Address &x, Wide from, Scalar to)
         return called(h, to);
     }
     if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
-        from != Wide::Quad)
+        from == Wide::X87)
         return refused("a floating conversion to unsigned 64 bits");
     if (from == Wide::Half || from == Wide::Bfloat) {
         if (floating)
@@ -6626,10 +7250,6 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
         !scalar_of(record(t).operand, to) ||
         !scalar_of(record(source_type).operand, from))
         return refuse("a conversion of this vector");
-    /* (as the scalar conversion's) */
-    if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
-        ::codegen::gen::scalar_is_float(from))
-        return refuse("a floating conversion to unsigned 64 bits");
     Address source;
     if (!materialize(n.a, source))
         return false;
@@ -6974,7 +7594,12 @@ bool Emitter::run(const Cleanup &c)
         allocated = c.object;
         Value outer = array_count;
         array_count = c.elements;
+        uint32_t first = saved_first, count = saved_count;
+        saved_first = c.saved_first;
+        saved_count = c.saved_count;
         bool ok = discard(c.deallocation);
+        saved_first = first;
+        saved_count = count;
         array_count = outer;
         return ok;
     }
@@ -7070,6 +7695,22 @@ bool Emitter::exit_cleanup(size_t i)
     return ok;
 }
 
+/* whether no exception from inside try i leaves the function: a handler
+   catch (...) there or around it, or the function is non-throwing */
+bool Emitter::stays_inside(size_t i) const
+{
+    if (record(a.entity_table[r.function].type).non_throwing)
+        return true;
+    for (size_t j = 0; j <= i; j++) {
+        const SemanticNode &n = *tries[j].handlers;
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        for (uint32_t k = 0; k < n.count; k++)
+            if (node(items[k]).computation == QualifiedType())
+                return true;
+    }
+    return false;
+}
+
 bool Emitter::unwind_pad(Label &pad)
 {
     /* the innermost try block this point is in (a return's cleanups of
@@ -7078,15 +7719,15 @@ bool Emitter::unwind_pad(Label &pad)
         const TryScope &t = tries[i];
         if (cleanups.size() < t.mark)
             continue;
-        if (!t.catches_all || constructed_members || allocations ||
-            has_epilogue || partial)
+        if (allocations || partial)
+            return false;
+        /* a constructor's or destructor's subobjects are not destroyed by
+           a pad yet: no exception from here may leave the body */
+        if ((constructed_members || has_epilogue) && !stays_inside(i))
             return false;
         for (const Inlined &x : inlined)
             if (record(a.entity_table[x.function].type).non_throwing)
                 return false;
-        /* (a try between this one and the call has other pads) */
-        if (i + 1 != tries.size())
-            return false;
         uint32_t personality = 0;
         if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
                           &terminate_symbol, &end_catch_symbol,
@@ -7095,7 +7736,8 @@ bool Emitter::unwind_pad(Label &pad)
         b->personality(personality);
         Pad made = {.label = b->label(),
                     .first = static_cast<uint32_t>(pad_cleanups.size()),
-                    .count = static_cast<uint32_t>(cleanups.size()) - t.mark};
+                    .count = static_cast<uint32_t>(cleanups.size()) - t.mark,
+                    .scope = static_cast<uint32_t>(i)};
         for (size_t j = t.mark; j < cleanups.size(); j++)
             pad_cleanups.append(cleanups[j]);
         try_pads.append(made);
@@ -7138,9 +7780,9 @@ bool Emitter::unwind_pad(Label &pad)
             const Cleanup &y = cleanups[i];
             same = x.object.id == y.object.id && x.destructor == y.destructor &&
                    x.deallocation == y.deallocation && x.abort == y.abort &&
-                   x.function == y.function && x.count == y.count &&
-                   x.built.id == y.built.id && x.flag.id == y.flag.id &&
-                   x.handed_on == y.handed_on;
+                   x.saved_first == y.saved_first && x.function == y.function &&
+                   x.count == y.count && x.built.id == y.built.id &&
+                   x.flag.id == y.flag.id && x.handed_on == y.handed_on;
         }
         if (same) {
             pad = last.label;
@@ -7181,66 +7823,216 @@ bool Emitter::run_pad_cleanups(const Pad &p, bool handled)
 
 void Emitter::begin_try(const SemanticNode &handlers)
 {
-    CheckedSpan<const uint32_t> items = a.semantics.items(handlers.first);
-    tries.append(
-        {.mark = static_cast<uint32_t>(cleanups.size()),
-         .first_pad = static_cast<uint32_t>(try_pads.size()),
-         .catches_all = handlers.count == 1 &&
-                        node(items[0]).computation == QualifiedType()});
+    tries.append({.mark = static_cast<uint32_t>(cleanups.size()),
+                  .first_pad = static_cast<uint32_t>(try_pads.size()),
+                  .handlers = &handlers,
+                  .dispatch = b->label(),
+                  .exception = {.address = b->slot(8, 8),
+                                .scalar = Scalar::Ptr,
+                                .align = 8},
+                  .selector = {.address = b->slot(4, 4),
+                               .scalar = Scalar::I32,
+                               .align = 4}});
 }
 
-bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
+bool Emitter::catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses)
 {
-    TryScope t = tries.back();
-    tries.resize(tries.size() - 1);
-    /* nothing may throw into the handlers: they have no code */
-    if (try_pads.size() == t.first_pad)
-        return true;
-    Label handler = b->label(), done = b->label();
-    if (!b->is_terminated())
-        b->branch(done);
-    Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
-    for (size_t i = t.first_pad; i < try_pads.size(); i++) {
-        const Pad p = try_pads[i];
-        Value exception = b->landing_pad(p.label, true);
-        if (!run_pad_cleanups(p, true))
-            return false;
-        b->store(held, exception);
-        b->branch(handler);
+    for (size_t i = innermost + 1; i-- > 0;) {
+        const SemanticNode &n = *tries[i].handlers;
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        for (uint32_t k = 0; k < n.count; k++) {
+            const SemanticNode &h = node(items[k]);
+            uint32_t type = 0;
+            if (h.computation != QualifiedType()) {
+                type = r.typeinfo_symbol(r.context, h.computation.unqualified(),
+                                         h.at);
+                if (!type)
+                    return refuse("a handler's std::type_info object");
+            }
+            clauses.append(type);
+            if (!type)
+                return true;
+        }
     }
-    try_pads.resize(t.first_pad);
-    /* what the try made is destroyed by now (a constructor's members,
-       whose cleanups are still listed) */
-    cleanups.resize(t.mark);
-    b->place(handler);
-    Value exception = b->load(held);
-    Signature one;
-    one.parameter(Scalar::Ptr);
-    b->call(b->symbol_address(begin_catch_symbol), one, &exception, 1,
+    /* [except.spec]/5: nothing leaves a non-throwing function */
+    if (record(a.entity_table[r.function].type).non_throwing)
+        clauses.append(0);
+    return true;
+}
+
+bool Emitter::rethrow()
+{
+    ThrowSymbols symbols;
+    Label pad;
+    if (!r.exceptions || !r.throw_symbols(r.context, nullptr, &symbols) ||
+        !unwind_pad(pad))
+        return refuse("a rethrow where an exception needs a landing pad");
+    Signature none;
+    b->unwind_to(pad);
+    b->call(b->symbol_address(symbols.rethrow), none, nullptr, 0, Scalar::Ptr,
+            false);
+    b->unwind_to({});
+    b->trap();
+    return true;
+}
+
+bool Emitter::throw_expression(const SemanticNode &n)
+{
+    if (!n.a)
+        return rethrow();
+    ThrowSymbols symbols;
+    if (!r.exceptions || !r.throw_symbols(r.context, &n, &symbols))
+        return refuse("a throw-expression's runtime symbols");
+    Signature allocate;
+    allocate.parameter(Scalar::U64);
+    allocate.result(Scalar::Ptr);
+    Value size = b->integer(
+        vir::Type::I64, static_cast<int64_t>(a.size_of_type(n.computation)));
+    Value object = b->call(b->symbol_address(symbols.allocate), allocate, &size,
+                           1, Scalar::Ptr, true);
+    /* an exception from the initialization frees the exception object */
+    auto mark = cleanups.size();
+    cleanups.append(
+        {.object = object, .destructor = {}, .function = symbols.free});
+    /* a constructor's call names the object (the tree's Allocated) */
+    Value outer = allocated;
+    allocated = object;
+    const SemanticNode &x = node(n.a);
+    bool made = false;
+    if (x.kind == SemanticNode::Kind::Construct && x.a)
+        made = discard(n.a);
+    else
+        made = initialize({.at = object, .align = 16}, n.computation, n.a);
+    allocated = outer;
+    if (!made)
+        return false;
+    uint32_t free = symbols.free;
+    forget(mark, [free](const Cleanup &c) { return c.function == free; });
+    Label pad;
+    if (!unwind_pad(pad))
+        return refuse("a throw where an exception needs a landing pad");
+    Signature thrown;
+    for (int i = 0; i < 3; i++)
+        thrown.parameter(Scalar::Ptr);
+    Value destructor = b->integer(vir::Type::Ptr, 0);
+    if (symbols.destructor)
+        destructor = b->symbol_address(symbols.destructor);
+    const std::array<Value, 3> arguments = {
+        object, b->symbol_address(symbols.type), destructor};
+    b->unwind_to(pad);
+    b->call(b->symbol_address(symbols.thrown), thrown, arguments.data(), 3,
             Scalar::Ptr, false);
+    b->unwind_to({});
+    b->trap();
+    return true;
+}
+
+bool Emitter::handler(const SemanticNode &h, Value exception, bool rethrown)
+{
+    Signature begin;
+    begin.parameter(Scalar::Ptr);
+    begin.result(Scalar::Ptr);
+    Value outer = caught;
+    caught = b->call(b->symbol_address(begin_catch_symbol), begin, &exception,
+                     1, Scalar::Ptr, true);
     /* __cxa_end_catch when the handler is left, by any way (it ignores the
        argument a cleanup function is given) */
     auto mark = static_cast<uint32_t>(cleanups.size());
     cleanups.append({.object = b->integer(vir::Type::Ptr, 0),
                      .destructor = {},
                      .function = end_catch_symbol});
-    if (!statement(node(a.semantics.items(handlers.first)[0]).c))
-        return false;
-    if (rethrown && !b->is_terminated()) {
-        Label pad;
-        if (!rethrow_symbol || !unwind_pad(pad))
-            return refuse("a handler that rethrows");
-        Signature none;
-        b->unwind_to(pad);
-        b->call(b->symbol_address(rethrow_symbol), none, nullptr, 0,
-                Scalar::Ptr, false);
-        b->unwind_to({});
-        b->trap();
+    bool ok = (!h.a || statement(h.a)) && statement(h.c);
+    if (ok && rethrown && !b->is_terminated())
+        ok = rethrow();
+    caught = outer;
+    return ok && leave(mark, true);
+}
+
+bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
+{
+    TryScope t = tries.back();
+    /* nothing may throw into the handlers: they have no code */
+    if (try_pads.size() == t.first_pad && !t.reached) {
+        tries.resize(tries.size() - 1);
+        return true;
     }
-    if (!leave(mark, true))
-        return false;
+    Label done = b->label();
     if (!b->is_terminated())
         b->branch(done);
+    for (size_t i = t.first_pad; i < try_pads.size(); i++) {
+        const Pad p = try_pads[i];
+        OwnedArray<uint32_t> clauses;
+        if (!catch_clauses(p.scope, clauses))
+            return false;
+        Value selector;
+        Value exception = b->landing_pad(p.label, clauses.data(),
+                                         static_cast<uint32_t>(clauses.size()),
+                                         p.count || t.mark, selector);
+        if (!run_pad_cleanups(p, true))
+            return false;
+        b->store(t.exception, exception);
+        b->store(t.selector, selector);
+        b->branch(t.dispatch);
+    }
+    try_pads.resize(t.first_pad);
+    tries.resize(tries.size() - 1);
+    /* what the try made is destroyed by now (a constructor's members,
+       whose cleanups are still listed) */
+    cleanups.resize(t.mark);
+    b->place(t.dispatch);
+    CheckedSpan<const uint32_t> items = a.semantics.items(handlers.first);
+    bool all = false;
+    for (uint32_t k = 0; k < handlers.count && !all; k++) {
+        const SemanticNode &h = node(items[k]);
+        Label next;
+        if (h.computation == QualifiedType()) {
+            all = true;
+        } else {
+            uint32_t type =
+                r.typeinfo_symbol(r.context, h.computation.unqualified(), h.at);
+            Label match = b->label();
+            next = b->label();
+            b->branch_if(b->selects(b->load(t.selector), type), match, next);
+            b->place(match);
+        }
+        if (!handler(h, b->load(t.exception), rethrown))
+            return false;
+        if (!b->is_terminated())
+            b->branch(done);
+        if (!all)
+            b->place(next);
+    }
+    if (!all) {
+        /* on to the try around this one, or out of the function */
+        uint32_t outer_mark = 0;
+        if (!tries.empty())
+            outer_mark = tries.back().mark;
+        Pad between = {.label = {},
+                       .first = static_cast<uint32_t>(pad_cleanups.size()),
+                       .count = t.mark - outer_mark};
+        for (uint32_t i = outer_mark; i < t.mark; i++)
+            pad_cleanups.append(cleanups[i]);
+        Value exception = b->load(t.exception);
+        if (!run_pad_cleanups(between, !tries.empty()))
+            return false;
+        if (!tries.empty()) {
+            TryScope &outer = tries.back();
+            outer.reached = true;
+            b->store(outer.exception, exception);
+            b->store(outer.selector, b->load(t.selector));
+            b->branch(outer.dispatch);
+        } else if (record(a.entity_table[r.function].type).non_throwing) {
+            Signature one, none;
+            one.parameter(Scalar::Ptr);
+            b->call(b->symbol_address(begin_catch_symbol), one, &exception, 1,
+                    Scalar::Ptr, false);
+            b->call(b->symbol_address(terminate_symbol), none, nullptr, 0,
+                    Scalar::Ptr, false);
+            b->trap();
+        } else {
+            b->resume(exception);
+        }
+    }
     b->place(done);
     return true;
 }
@@ -7515,10 +8307,11 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
                 c.handed_on = true;
         /* (a half's piece is 4 bytes: only from a temporary's whole word) */
     } else if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
-               p.passing.size != 2 && !node(n.a).type.cv().has(cv_volatile) &&
-               !folded_wide(n.a) && n.kind == SemanticNode::Kind::Conversion &&
+               p.passing.size != 2 &&
+               n.kind == SemanticNode::Kind::Conversion &&
                static_cast<ConversionKind>(n.op) ==
-                   ConversionKind::LvalueToRvalue) {
+                   ConversionKind::LvalueToRvalue &&
+               !node(n.a).type.cv().has(cv_volatile) && !folded_wide(n.a)) {
         if (!address_of(n.a, x))
             return false;
     } else {
@@ -7690,6 +8483,8 @@ Value Emitter::constant(Scalar s, uint64_t value)
 
 Value Emitter::value(uint32_t index)
 {
+    if (const Saved *x = saved_node(index); x && x->value)
+        return x->value;
     const SemanticNode &n = node(index);
     if (n.category != ValueCategory::Prvalue)
         return refused("a glvalue where a value is read");
@@ -7810,6 +8605,10 @@ Value Emitter::value(uint32_t index)
         return b->symbol_address(made.reference);
     }
     case SemanticNode::Kind::LabelAddress: {
+        if (!inlined.empty()) {
+            refuse("a label's address in an always_inline function");
+            return {};
+        }
         uint32_t reference =
             r.label_reference(r.context, static_cast<uint32_t>(n.value));
         if (!reference) {
@@ -8259,11 +9058,6 @@ Value Emitter::conversion(const SemanticNode &n)
         }
         if (!scalar_of(node(n.a).type, from))
             return refused("a conversion from a type that is not a scalar");
-        /* (x86-64's lowering has no f2u to a 64-bit integer: the walker's
-           sequence around 2^63 is not built yet) */
-        if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
-            ::codegen::gen::scalar_is_float(from))
-            return refused("a floating conversion to unsigned 64 bits");
         Value v = value(n.a);
         if (!v)
             return {};
@@ -8697,6 +9491,71 @@ Value Emitter::virtual_callee(Value object, int64_t slot)
                     .align = 8});
 }
 
+/* ... of operands of different signedness, one of them 64 bits: each as a
+   sign and a magnitude, so that no 64-bit type need hold the exact result */
+Value Emitter::mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
+                              ::codegen::gen::Scalar to, Value &stored)
+{
+    using ::codegen::gen::Binary;
+    using ::codegen::gen::Compare;
+    using ::codegen::gen::Scalar;
+    Value zero = word(0);
+    auto wide = [&](Value flag) {
+        return b->convert(flag, Scalar::U32, Scalar::I64);
+    };
+    auto below = [&](Value l, Value m) {
+        return wide(b->compare(Compare::Lt, l, m, false));
+    };
+    auto differs = [&](Value l, Value m) {
+        return wide(b->compare(Compare::Ne, l, m, false));
+    };
+    /* v, negated if negative (0 or 1) */
+    auto negated = [&](Value v, Value negative) {
+        Value m = op(Binary::Sub, zero, negative);
+        return op(Binary::Sub, op(Binary::Xor, v, m), m);
+    };
+    auto sign = [&](const Signed &v) {
+        if (!v.is_signed)
+            return zero;
+        return wide(b->compare(Compare::Lt, v.value, zero, true));
+    };
+    Value xs = sign(x), ys = sign(y);
+    Value xm = negated(x.value, xs), ym = negated(y.value, ys);
+    if (o == Binary::Sub)
+        ys = op(Binary::Xor, ys, word(1));
+    Value magnitude, negative, over;
+    if (o == Binary::Mul) {
+        magnitude = op(Binary::Mul, xm, ym);
+        negative = op(Binary::Xor, xs, ys);
+        over = differs(b->multiply_high(xm, ym, false), zero);
+    } else {
+        Value apart = op(Binary::Xor, xs, ys);
+        Value sum = op(Binary::Add, xm, ym);
+        Value less = below(xm, ym);
+        Value difference = negated(op(Binary::Sub, xm, ym), less);
+        Value m = op(Binary::Sub, zero, apart);
+        magnitude = op(Binary::Xor, sum,
+                       op(Binary::And, op(Binary::Xor, sum, difference), m));
+        /* of opposite signs: that of the larger */
+        negative = op(Binary::Xor, xs, op(Binary::And, apart, less));
+        over = op(Binary::And, below(sum, xm), op(Binary::Xor, apart, word(1)));
+    }
+    stored = negated(magnitude, negative);
+    uint32_t bits = ::codegen::gen::scalar_size(to) * 8;
+    uint64_t largest = ~uint64_t{0} >> (64 - bits);
+    Value out_of_range;
+    if (::codegen::gen::scalar_is_signed(to)) {
+        largest >>= 1;
+        out_of_range =
+            below(op(Binary::Add, word(largest), negative), magnitude);
+    } else {
+        out_of_range = op(Binary::Or, below(word(largest), magnitude),
+                          op(Binary::And, negative, differs(magnitude, zero)));
+    }
+    over = op(Binary::Or, over, out_of_range);
+    return b->convert(over, Scalar::I64, Scalar::U32);
+}
+
 /* [ext:gnu_library_builtins] __builtin_{,s,u}{add,sub,mul}{,l,ll}_overflow
    and __builtin_addc: the exact result stored truncated, true if it does
    not fit */
@@ -8744,9 +9603,6 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
     bool same = left_signed == right_signed && left_signed == to_signed;
     bool narrow = ::codegen::gen::scalar_size(left) <= 4 &&
                   ::codegen::gen::scalar_size(right) <= 4;
-    /* (mixed signedness with a 64-bit operand: not built yet) */
-    if (!carry && !same && !narrow)
-        return {};
     handled = true;
     Value x = value(items[0]);
     if (!x)
@@ -8787,8 +9643,16 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
     }
     x = b->convert(b->convert(x, written_left, left), left, Scalar::I64);
     y = b->convert(b->convert(y, written_right, right), right, Scalar::I64);
-    Value exact = op(o, x, y);
     Value zero = word(0);
+    if (!same && !narrow) {
+        Value stored;
+        Value over =
+            mixed_overflow(o, {.value = x, .is_signed = left_signed},
+                           {.value = y, .is_signed = right_signed}, to, stored);
+        b->store(result, b->convert(stored, Scalar::I64, to));
+        return over;
+    }
+    Value exact = op(o, x, y);
     /* whether exact is read as a signed number: a sum or difference of
        narrow operands of unsigned types is when the result is */
     bool exact_signed = left_signed || right_signed;
@@ -8885,6 +9749,49 @@ Value Emitter::count_zeros(vir::Op bit, Value y)
     return op(::codegen::gen::Binary::Add, counted, none);
 }
 
+/* [ext:clang_builtin_functions] __builtin_cpu_init, _supports and _is: as
+   clang, reads of the tables libgcc or compiler-rt fills */
+Value Emitter::cpu_builtin(const SemanticNode &n, Name name)
+{
+    using ::codegen::gen::Binary;
+    using ::codegen::gen::Scalar;
+    if (name == "cpu_init") {
+        Signature none;
+        b->call(b->symbol_address(
+                    r.cpu_symbol(r.context, "__cpu_indicator_init", 0)),
+                none, nullptr, 0, Scalar::Ptr, false);
+        return {};
+    }
+    bool is = name == "cpu_is";
+    if ((!is && !(name == "cpu_supports")) || n.count != 1)
+        return refused("a CPU builtin");
+    uint32_t literal = a.semantics.items(n.first)[0];
+    while (node(literal).kind == SemanticNode::Kind::Conversion)
+        literal = node(literal).a;
+    std::array<char, 64> text = {};
+    cc::AstCpuQuery q;
+    if (node(literal).kind != SemanticNode::Kind::StringLiteral ||
+        !r.asm_string(r.context, node(literal).at, text.data(), text.size()) ||
+        !cc::ast_builder_x86_cpu_query(text.data(), is, &q))
+        return refused("a CPU builtin's name");
+    if (!q.table[0])
+        return b->integer(vir::Type::I32, 0);
+    uint32_t words = 3;
+    if (!strcmp(q.table, "__cpu_model"))
+        words = 4;
+    Value at =
+        b->offset(b->symbol_address(r.cpu_symbol(r.context, q.table, words)),
+                  int64_t{4} * q.word);
+    Value word = b->load({.address = at, .scalar = Scalar::U32, .align = 4});
+    if (is)
+        return b->compare(::codegen::gen::Compare::Eq, word,
+                          b->integer(vir::Type::I32, q.value), false);
+    word = b->binary(Binary::Shr, word, b->integer(vir::Type::I32, q.value),
+                     false, false);
+    return b->binary(Binary::And, word, b->integer(vir::Type::I32, 1), false,
+                     false);
+}
+
 Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
 {
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
@@ -8903,6 +9810,26 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     if (!n.count || n.count > 2 || (n.count == 2 && !counted))
         return {};
     Scalar from = Scalar::U32, to = Scalar::U32;
+    /* [ext:clang_bit_int] std::bitset's popcountg of an integer converted
+       to unsigned _BitInt(N): the operand's low N bits */
+    if (popcountg && record(node(items[0]).type).kind == Type::Kind::BitInt) {
+        uint64_t bits = record(node(items[0]).type).bound;
+        uint32_t operand = items[0];
+        while (node(operand).a &&
+               record(node(operand).type).kind == Type::Kind::BitInt)
+            operand = node(operand).a;
+        if (bits > 64 || !scalar_of(node(operand).type, from) ||
+            !scalar_of(n.type, to) || ::codegen::gen::scalar_is_float(from) ||
+            ::codegen::gen::scalar_size(from) * 8 < bits)
+            return {};
+        handled = true;
+        Value v = value(operand);
+        if (!v)
+            return {};
+        Value low = op(Binary::And, b->convert(v, from, Scalar::I64),
+                       word(~uint64_t{0} >> (64 - bits)));
+        return b->convert(population(low), Scalar::I64, to);
+    }
     if (!scalar_of(node(items[0]).type, from) || !scalar_of(n.type, to) ||
         ::codegen::gen::scalar_is_float(from) || from == Scalar::Ptr ||
         from == Scalar::Bool)
@@ -9894,6 +10821,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     Name rest = whole;
     if (whole.starts_with("__builtin_"))
         rest = whole.from(10);
+    if (r.target == vir::Target::X8664linux && rest.starts_with("cpu_")) {
+        handled = true;
+        return cpu_builtin(n, rest);
+    }
     Value of_family = overflow_builtin(n, rest, handled);
     if (handled)
         return of_family;
@@ -10586,6 +11517,9 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     initializing_members = false;
     branches = 0;
     inlined.append(frame);
+    size_t outer_labels = label_scope, outer_gotos = goto_scope;
+    label_scope = named_labels.size();
+    goto_scope = forward_gotos.size();
     bool ok = statement(body.a);
     if (ok && !b->is_terminated()) {
         /* [stmt.return]/2: flowing off the end of a value-returning
@@ -10596,6 +11530,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
             b->branch(frame.exit);
     }
     inlined.resize(inlined.size() - 1);
+    named_labels.resize(label_scope);
+    forward_gotos.resize(goto_scope);
+    label_scope = outer_labels;
+    goto_scope = outer_gotos;
     full_expression = outer_full;
     initializing_members = outer_members;
     branches = outer_branches;
@@ -10867,16 +11805,39 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     auto changing = f.gnu_flags.raw() & ~harmless.raw();
     if (always)
         changing &= ~inlinable.raw();
-    if (changing)
+    if (changing) {
+        Stencil stencil;
+        if (r.target == vir::Target::X8664linux &&
+            f.gnu_flags.has(GnuFlag::CompilerBuiltin)) {
+            OwnedBuffer spelled;
+            a.token_spelling(node(named).at, spelled.get());
+            Name whole = {.text = spelled.data(), .length = spelled.size()};
+            Value made;
+            if (x86_instruction(n, whole, made) ||
+                x86_lanes(n, whole, into, made))
+                return made;
+            if (why)
+                return {};
+            if (r.stencil(r.context, n, e, &stencil))
+                return stencil_call(n, stencil, into);
+        }
         return refused("a call of a builtin or attributed function");
+    }
     if (always && f.definition) {
         Value inlined_value;
         if (inline_call(n, e, into, inlined_value))
             return inlined_value;
     }
     if (r.target == vir::Target::X8664linux &&
-        r.instruction_call(r.context, e, n.count))
+        r.instruction_call(r.context, e, n.count)) {
+        OwnedBuffer spelled;
+        a.token_spelling(node(named).at, spelled.get());
+        Value made;
+        if (x86_instruction(
+                n, {.text = spelled.data(), .length = spelled.size()}, made))
+            return made;
         return refused("a call of an instruction's header function");
+    }
     uint32_t symbol = r.symbol_of(r.context, e);
     if (!symbol)
         return refused("a callee without a symbol");

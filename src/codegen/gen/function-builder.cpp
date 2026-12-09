@@ -547,6 +547,18 @@ Value FunctionBuilder::inline_assembly(uint32_t statement,
     return {insn(vir::Op::Asm, t, 0, statement, list, 0), t};
 }
 
+void FunctionBuilder::stencil(uint32_t record, Value block)
+{
+    /* rdi in (register 7); every caller-saved register clobbered, as the
+       walker's stencils */
+    constexpr uint32_t rdi = 7;
+    constexpr uint32_t caller_saved = 0x0fc7;
+    std::array<uint32_t, 6> words = {
+        0, 1, rdi << 8, block.id, caller_saved, UINT32_MAX};
+    /* (VIR_ASM_STENCIL: record is not an asm statement's) */
+    inline_assembly(1U << 31 | record, words.data(), 6, vir::Type::Void);
+}
+
 Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)
 {
     return {insn(vir::Op::Proj, t, 0, statement.id, k, 0), t};
@@ -701,7 +713,8 @@ Value FunctionBuilder::load(const Place &p)
 static uint16_t vector_flags(vir::Type t, uint32_t align)
 {
     uint32_t lane = 4;
-    if (t == vir::Type::I64x2 || t == vir::Type::F64x2)
+    if (t == vir::Type::I64x2 || t == vir::Type::F64x2 ||
+        t == vir::Type::I64x4 || t == vir::Type::I64x8)
         lane = 8;
     else if (t == vir::Type::I16x8)
         lane = 2;
@@ -959,6 +972,21 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
             o = vir::Op::S2f;
         return {insn(o, t, 0, a.id, 0, 0), t};
     }
+    /* (x86-64 has no f2u to 64 bits: clang's x | (y & x >> 63), x the
+       signed conversion and y that of the number less 2^63, whose top bit x
+       already has when the number is that large) */
+    if (float_from && x86_64 && to == Scalar::U64) {
+        Value limit = floating(a.type, 0x1p63);
+        Value low = {insn(vir::Op::F2s, t, 0, a.id, 0, 0), t};
+        Value less = {insn(vir::Op::Fsub, a.type, 0, a.id, limit.id, 0),
+                      a.type};
+        Value high = {insn(vir::Op::F2s, t, 0, less.id, 0, 0), t};
+        Value large =
+            binary(Binary::Shr, low, integer(vir::Type::I64, 63), true, false);
+        return binary(Binary::Or, low,
+                      binary(Binary::And, high, large, false, false), false,
+                      false);
+    }
     if (float_from) {
         vir::Type wide = vir::Type::I64;
         vir::Op o = vir::Op::F2u;
@@ -1139,6 +1167,37 @@ Value FunctionBuilder::landing_pad(Label pad, bool catch_all)
     return {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0), vir::Type::Ptr};
 }
 
+Value FunctionBuilder::landing_pad(Label pad, const uint32_t *types,
+                                   uint32_t count, bool cleanup,
+                                   Value &selector)
+{
+    place(pad);
+    f->blocks[f->block_count - 1].flags |= vir::VirBlockFlagLpad;
+    uint32_t flags = 0;
+    if (cleanup)
+        flags = 1;
+    uint32_t list = vir::extra_add(f, &flags, 1);
+    vir::extra_add(f, &count, 1);
+    for (uint32_t i = 0; i < count; i++) {
+        /* a clause is the symbol's reference + 1 */
+        uint32_t clause = 0;
+        if (types[i])
+            clause = types[i] + 1;
+        vir::extra_add(f, &clause, 1);
+    }
+    uint32_t made = insn(vir::Op::Landingpad, vir::Type::Multi, 0, list, 0, 0);
+    selector = {insn(vir::Op::Proj, vir::Type::I32, 0, made, 1, 0),
+                vir::Type::I32};
+    return {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0), vir::Type::Ptr};
+}
+
+Value FunctionBuilder::selects(Value selector, uint32_t type)
+{
+    Value id = {insn(vir::Op::Ehtypeid, vir::Type::I32, 0, type, 0, 0),
+                vir::Type::I32};
+    return compare(Compare::Eq, selector, id, true);
+}
+
 void FunctionBuilder::resume(Value exception)
 {
     insn(vir::Op::Resume, vir::Type::Void, 0, exception.id, 0, 0);
@@ -1160,6 +1219,18 @@ Value FunctionBuilder::call(Value callee, Signature &signature,
 
 /* ---- aggregates ---- */
 
+/* the bytes of a vector register piece, 0 of another class */
+static uint32_t vector_piece_bytes(uint8_t piece_class)
+{
+    if (piece_class == vir::VirClassV128)
+        return 16;
+    if (piece_class == vir::VirClassV256)
+        return 32;
+    if (piece_class == vir::VirClassV512)
+        return 64;
+    return 0;
+}
+
 static vir::Type class_type(uint8_t piece_class)
 {
     if (piece_class == vir::VirClassF32)
@@ -1168,6 +1239,10 @@ static vir::Type class_type(uint8_t piece_class)
         return vir::Type::F64;
     if (piece_class == vir::VirClassV128)
         return vir::Type::I64x2;
+    if (piece_class == vir::VirClassV256)
+        return vir::Type::I64x4;
+    if (piece_class == vir::VirClassV512)
+        return vir::Type::I64x8;
     return vir::Type::I64;
 }
 
@@ -1208,15 +1283,15 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
         uint32_t a = align;
         while (a > 1 && p.offsets[i] % a)
             a /= 2;
-        if (p.classes[i] == vir::VirClassV128) {
+        if (uint32_t bytes = vector_piece_bytes(p.classes[i])) {
             Value from = at;
             uint32_t from_align = a;
             if (from_align < 8) {
-                from = slot(16, 16);
-                from_align = 16;
-                copy(from, from_align, at, a, 16);
+                from = slot(bytes, bytes);
+                from_align = bytes;
+                copy(from, from_align, at, a, bytes);
             }
-            pieces[i] = load_vector(from, vir::Type::I64x2, from_align);
+            pieces[i] = load_vector(from, class_type(p.classes[i]), from_align);
             continue;
         }
         if (p.classes[i] == vir::VirClassF32) {
@@ -1277,14 +1352,14 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
         uint32_t a = align;
         while (a > 1 && p.offsets[i] % a)
             a /= 2;
-        if (p.classes[i] == vir::VirClassV128) {
+        if (uint32_t bytes = vector_piece_bytes(p.classes[i])) {
             if (a >= 8) {
                 store_vector(at, pieces[i], a);
                 continue;
             }
-            Value held = slot(16, 16);
-            store_vector(held, pieces[i], 16);
-            copy(at, a, held, 16, 16);
+            Value held = slot(bytes, bytes);
+            store_vector(held, pieces[i], bytes);
+            copy(at, a, held, bytes, bytes);
             continue;
         }
         if (p.classes[i] == vir::VirClassF32) {
@@ -1444,14 +1519,14 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
     out = {};
     out.size = size;
     out.align = align;
-    if (!count && size <= 1) {
+    if (!count) {
         /* an empty class (clang's ABI lowering): a result is nothing on
            every target, an argument too on Apple's arm64 and SysV x86-64
            (no INTEGER or SSE eightbyte); AAPCS64 elsewhere passes it as
            one byte in a general register, as GCC does (one of size 0,
            [ext:gnu_zero_length_array]'s, nothing) */
         out.kind = Passing::Kind::Registers;
-        if (!result && target == vir::Target::A64Linux && size == 1) {
+        if (!result && target == vir::Target::A64Linux && size) {
             out.pieces = 1;
             out.classes[0] = vir::VirClassInt;
         }
@@ -1465,8 +1540,6 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
                     return false;
             return classify_vectors(target, fields, count, result, out);
         }
-    if (!count)
-        return false;
     bool unaligned = false;
     for (uint32_t i = 0; i < count; i++) {
         uint32_t bytes = scalar_size(fields[i].scalar);
@@ -1514,8 +1587,8 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         return true;
     }
     out.kind = Passing::Kind::Registers;
-    out.pieces = static_cast<uint8_t>((size + 7) / 8);
-    for (uint32_t i = 0; i < out.pieces; i++) {
+    out.pieces = 0;
+    for (uint32_t i = 0; i < (size + 7) / 8; i++) {
         bool integer = false, used = false;
         for (uint32_t k = 0; k < count; k++)
             if (fields[k].offset / 8 == i) {
@@ -1523,16 +1596,20 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
                 if (!scalar_is_float(fields[k].scalar))
                     integer = true;
             }
-        /* (an eightbyte of padding alone takes no register: not yet) */
-        if (!used)
+        /* (an eightbyte of padding alone is NO_CLASS: no register.  A
+           leading one: not yet) */
+        if (!used && !out.pieces)
             return false;
-        out.offsets[i] = static_cast<uint8_t>(i * 8);
+        if (!used)
+            continue;
+        uint32_t piece = out.pieces++;
+        out.offsets[piece] = static_cast<uint8_t>(i * 8);
         if (integer)
-            out.classes[i] = vir::VirClassInt;
+            out.classes[piece] = vir::VirClassInt;
         else if (size - i * 8 <= 4)
-            out.classes[i] = vir::VirClassF32;
+            out.classes[piece] = vir::VirClassF32;
         else
-            out.classes[i] = vir::VirClassF64;
+            out.classes[piece] = vir::VirClassF64;
     }
     return true;
 }

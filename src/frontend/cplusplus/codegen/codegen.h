@@ -52,6 +52,20 @@ struct SourceLocationValue {
     uint64_t number = 0;
 };
 
+/* [ext:clang_builtin_functions] an x86 builtin that is a stencil: the back
+   end's record of the call, and the arguments its code reads from memory */
+struct Stencil {
+    uint32_t record = 0, in_block = 0;
+};
+
+/* what a throw-expression calls and names: __cxa_allocate_exception,
+   __cxa_free_exception, __cxa_throw, __cxa_rethrow, the thrown type's
+   std::type_info and destructor (0: none) */
+struct ThrowSymbols {
+    uint32_t allocate = 0, free = 0, thrown = 0, rethrow = 0;
+    uint32_t type = 0, destructor = 0;
+};
+
 struct FunctionRequest {
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
@@ -66,6 +80,8 @@ struct FunctionRequest {
     vir::Target target = vir::Target::A64Linux;
     /* a population count instruction may be used (x86-64: POPCNT) */
     bool popcount = true;
+    /* the widest vector register's bytes */
+    uint32_t vector_bytes = 16;
     /* main: falling off its end returns 0 ([basic.start.main]/5) */
     bool is_main = false;
     /* the TU has exceptions: a call from a function that cannot throw needs
@@ -125,6 +141,12 @@ struct FunctionRequest {
     bool (*eh_symbols)(void *context, uint32_t *personality,
                        uint32_t *begin_catch, uint32_t *terminate,
                        uint32_t *end_catch, uint32_t *rethrow) = nullptr;
+    /* of throw-expression n (null: a rethrow, only that symbol) */
+    bool (*throw_symbols)(void *context, const SemanticNode *n,
+                          ThrowSymbols *out) = nullptr;
+    /* the std::type_info object of t, 0: none */
+    uint32_t (*typeinfo_symbol)(void *context, TypeIndex t,
+                                TokenIndex at) = nullptr;
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;
@@ -139,6 +161,10 @@ struct FunctionRequest {
        than room */
     bool (*asm_string)(void *context, TokenIndex at, char *out,
                        size_t room) = nullptr;
+    /* x86-64's CPU runtime: a table of that many words, or (0) the
+       function that fills them */
+    uint32_t (*cpu_symbol)(void *context, const char *name,
+                           uint32_t words) = nullptr;
     /* a call of e is an instruction, not a call (x86-64's _mm_pause and
        kin, declared and never defined) */
     bool (*instruction_call)(void *context, EntityIndex e,
@@ -168,6 +194,13 @@ struct FunctionRequest {
                                  TypeIndex target, uint32_t *source_info,
                                  uint32_t *target_info,
                                  uint32_t *function) = nullptr;
+    /* the stencil of call node n of builtin e; false: it is not one */
+    bool (*stencil)(void *context, const SemanticNode &n, EntityIndex e,
+                    Stencil *out) = nullptr;
+    /* the back end's record of an asm of one instruction: outputs in fixed
+       registers, and a register input */
+    bool (*machine_asm)(void *context, const char *text, uint32_t outputs,
+                        bool input, uint32_t *index) = nullptr;
     void *context = nullptr;
 };
 

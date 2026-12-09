@@ -350,15 +350,45 @@ print('x86 VIR: leaf/call/vector coverage, NaN comparisons, SSE2 multiply/conver
 # The C++ front end's own VIR (-fvir-cxx=only): cxx-run runs these on arm64 only
 with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     d = Path(tmp)
-    # (the header calls are instructions: the C lowering's, so =on)
     for name, mode in (('vir-direct-bit-counts', 'only'), ('vir-direct-half-store', 'only'),
                        ('vir-direct-unsigned-to-float', 'only'),
-                       ('vir-direct-x86-header-calls', 'on')):
+                       ('vir-direct-scalar-semantics', 'only'),
+                       ('local-statics', 'only'),
+                       ('function-pack-reference-pattern', 'only'),
+                       ('ext-vector-bool', 'only'),
+                       ('ext.gnu-vector-lax-integer-conversion-overload', 'only'),
+                       ('gnu-vector-values', 'only'),
+                       ('vir-direct-fallbacks-types', 'only'),
+                       ('vir-direct-vector-operators', 'only'),
+                       ('vir-direct-vectors', 'only'),
+                       ('vir-direct-fallbacks-assign', 'only'),
+                       ('trait-of-specialization-naming-its-class', 'only'),
+                       ('allocation-default-argument', 'only'),
+                       ('allocation-default-placement-delete', 'only'),
+                       ('global-allocation-template', 'only'),
+                       ('vir-direct-placement-delete', 'only'),
+                       ('dcl.attr.grammar-gnu-function-hints', 'only'),
+                       ('ext.clang-pragma-attribute-target', 'only'),
+                       ('x86-builtin-constexpr-immediate', 'only'),
+                       ('x86-header-calls', 'only'),
+                       ('x86-sse2-intrinsics', 'only'),
+                       ('x86-sse2-ops', 'only'),
+                       ('vir-direct-x86-builtins', 'only'),
+                       ('vir-direct-x86-header-calls', 'only'),
+                       ('vir-direct-handlers', 'only'),
+                       ('except.throw-unwind', 'only'),
+                       ('vir-direct-avx-values', 'only'),
+                       ('../thread/thread-local-static-member', 'only'),
+                       ('../thread/vir-direct-thread-local-reference', 'only'),
+                       ('vir-direct-cpu-builtins', 'only')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
+        std = []
+        if name.startswith('../thread/'):
+            std = ['-std=gnu++20']
         for lvl in ('-O0', '-O2'):
             ref, obj, exe = d / 'ref', d / 'cxx.o', d / 'cxx'
-            run([llvm('clang++'), lvl, str(source), '-o', str(ref)])
-            run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', lvl, '-fno-pie', f'-fvir-cxx={mode}',
+            run([llvm('clang++'), *std, lvl, str(source), '-o', str(ref)])
+            run([vpp, '-x', 'c++', *std, '--target=x86_64-linux-gnu', lvl, '-fno-pie', f'-fvir-cxx={mode}',
                  '-fvir-verify', '-fvir-check', '-c', str(source), '-o', str(obj)])
             run([llvm('clang++'), '-no-pie', str(obj), '-o', str(exe)])
             if run([str(exe)]).stdout != run([str(ref)]).stdout:
