@@ -1250,7 +1250,7 @@ Constness SemanticAnalysis::evaluate_reference_binding(uint32_t node,
         /* [impl.clang] a lifetime-extended temporary with a non-trivial
            destructor is not a constant expression */
         QualifiedType destroyed;
-        if (element_destructor(semantics[root].type, destroyed) != 0)
+        if (element_destructor(semantics[root].type, destroyed))
             return CONST_NOT_CONSTANT_RULE;
         ConstantEvaluation state;
         evaluation_trace.forget_refusal();
@@ -7428,10 +7428,15 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 truth = v.integer != 0;
             else if (v.kind == ConstantValue::Kind::Floating)
                 truth = v.floating != 0.0;
-            else if (v.kind == ConstantValue::Kind::Pointer)
+            else if (v.kind == ConstantValue::Kind::Pointer) {
+                if (weak_address(state, v)) {
+                    if (state.potential)
+                        return CONST_UNKNOWN;
+                    return CONST_NOT_CONSTANT;
+                }
                 truth = v.count != 0;
-            else if (v.kind == ConstantValue::Kind::MemberPointer)
-                truth = v.designator != 0;
+            } else if (v.kind == ConstantValue::Kind::MemberPointer)
+                truth = static_cast<bool>(v.designator);
             else
                 return CONST_UNKNOWN;
             if (truth)
@@ -7991,16 +7996,12 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::modify_outside_object);
                     }
-                    uint32_t elem =
-                        static_cast<uint32_t>(state.elements.size());
-                    state.elements.append(ConstantValue());
-                    uint8_t ro = 0;
-                    if (place_read_only(state, u_place))
-                        ro = 1;
-                    state.element_read_only.append(ro);
+                    /* [basic.life]/8: in the union's one slot, as an
+                       assignment's, so a pointer to the member designates
+                       its replacement */
                     ConstantValue &uv = place_value(state, u_place);
                     uv.member = m;
-                    uv.first = elem;
+                    state.elements[uv.first] = ConstantValue();
                 }
             }
             c = pointed_place(state, where, place);
