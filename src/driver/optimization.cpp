@@ -95,6 +95,8 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         v->stats = !no;
     else if (!strcmp(name, "vir-vectorize-report"))
         v->vectorize_report = !no;
+    else if (!strcmp(name, "vir-cxx-skip-body"))
+        v->cxx_skip_body = !no;
     else if (!no && !strncmp(name, "vir-cxx=", 8)) {
         static constexpr std::array<const char *, 3> modes = {"off", "on",
                                                               "only"};

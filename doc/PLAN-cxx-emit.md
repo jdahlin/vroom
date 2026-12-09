@@ -353,3 +353,15 @@ class a direct path (U3's dynamic initializers and member pointers, then
 registration), then make `only` skip the C body, then `on`, then delete
 `lower/`'s body files (expression, statements, initialization,
 operators-and-calls, exceptions, scopes, new-delete: ~7k lines).
+
+U6, the C body skipped (2026-12-09): `-fvir-cxx-skip-body` (developer option,
+with `-fvir-cxx=only`) lowers no C body for a C++ function: the direct builder
+alone, the static locals' definitions made from the statement tree
+(`define_static_locals`).  `cxx-run.py --vflags -fvir-cxx-skip-body`: 10728 of
+10752 pass (-O0..3); at -O2 2681 of 2688.  The 7 left: `gnu-asm-operands`
+(asm statement record), `labels-as-values` and `gnu-labels-always-inline`
+(label addresses), `gnu-builtin-object-size`, `vir-direct-exception-specification`
+and `vir-direct-many-handlers` (landing pads for calls that may throw in a
+function with a dynamic exception specification or many handlers) and
+`vir-direct-thread-local-init` (a VIR limit).  When these pass the option is
+the default and the body files of `lower/` go.

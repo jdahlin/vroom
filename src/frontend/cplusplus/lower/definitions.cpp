@@ -123,6 +123,31 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     }
     OwnedArray<uint32_t> initializations, ending;
     destruction_guards.clear();
+    if (cc::ast_builder_options(c)->vir_aid.cxx_vir == 2 &&
+        cc::ast_builder_options(c)->vir_aid.cxx_skip_body) {
+        /* the direct builder only: no C body, but the static locals'
+           definitions (their symbols hold their initializers) */
+        define_static_locals(body.a);
+        if (failure.what)
+            return false;
+        uint32_t empty = block(nullptr, 0);
+        cc::ast_builder_node_location(c, empty,
+                                      tokens.location(node(body.a).at));
+        struct cc::Node &nb = cc::ast_builder_ast(c)->nodes[empty];
+        auto n = static_cast<uint32_t>(parameters.size());
+        nb.a = cc::ast_builder_list(c, parameters.data(), n);
+        nb.aux = static_cast<uint16_t>(n);
+        cc::ast_builder_symbol_body(c, s, empty);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+        live.clear();
+        in_function = false;
+        defining_symbol = 0;
+        structor_variant = 0;
+        structor_class = 0;
+        structor_this = 0;
+        vtt_parameter = 0;
+        return direct_function(e, s, body.at, variant);
+    }
     if (body.c) {
         /* (in the scope the destructions are in) */
         guard_subobjects(body.c, ending);
@@ -221,6 +246,63 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     psabi_definition(e, s, body, parameters);
     return direct_function(e, s, body.at, variant);
+}
+
+/* the static locals declared in the statement n: defined as the C body's
+   declarations would */
+void CLowering::define_static_locals(uint32_t n)
+{
+    if (!n || failure.what || n >= analysis.semantics.size())
+        return;
+    using Kind = SemanticNode::Kind;
+    const SemanticNode &x = node(n);
+    switch (x.kind) {
+    case Kind::DeclarationStatement:
+        if (analysis.entity_table[x.entity_a()].kind ==
+                Entity::Kind::Variable &&
+            !analysis.entity_table[x.entity_a()].automatic) {
+            OwnedArray<uint32_t> discarded;
+            declaration_items(x, discarded);
+        }
+        return;
+    case Kind::Block:
+    case Kind::Declarations:
+    case Kind::TryStatement: {
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
+        for (uint32_t i = 0; i < x.count; i++)
+            define_static_locals(items[i]);
+        if (x.kind == Kind::TryStatement)
+            define_static_locals(x.a);
+        return;
+    }
+    case Kind::Handler:
+        define_static_locals(x.c);
+        return;
+    case Kind::IfStatement:
+        define_static_locals(x.d);
+        define_static_locals(x.b);
+        define_static_locals(x.c);
+        return;
+    case Kind::WhileStatement:
+        define_static_locals(x.b);
+        return;
+    case Kind::DoStatement:
+    case Kind::CaseLabel:
+    case Kind::DefaultLabel:
+    case Kind::IdentifierLabel:
+        define_static_locals(x.a);
+        return;
+    case Kind::ForStatement:
+        define_static_locals(x.a);
+        define_static_locals(x.d);
+        return;
+    case Kind::SwitchStatement:
+        define_static_locals(x.d);
+        define_static_locals(x.b);
+        return;
+    default:
+        return;
+    }
 }
 
 bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
