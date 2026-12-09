@@ -1390,6 +1390,8 @@ class CLowering
     bool lowering_waiting = false;
     bool lower_waiting_functions();
     bool variable_definition(EntityIndex e);
+    bool raw_bit_field(uint32_t index, const Entity &m, uint64_t base,
+                       OwnedArray<uint8_t> &bytes);
     bool raw_object(uint32_t s, QualifiedType object, uint32_t definition);
     bool raw_object_bytes(uint32_t index, QualifiedType object, uint64_t base,
                           EntityIndex complete, uint64_t at,

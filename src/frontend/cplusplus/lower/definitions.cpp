@@ -1288,8 +1288,12 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             EntityIndex member_complete;
             if (m.base_subobject)
                 member_complete = complete;
-            if (m.bit_field ||
-                !raw_object_bytes(items[item++], m.type,
+            if (m.bit_field) {
+                if (!raw_bit_field(items[item++], m, base, bytes))
+                    return false;
+                continue;
+            }
+            if (!raw_object_bytes(items[item++], m.type,
                                   base + m.details().offset, member_complete,
                                   member_at, bytes, relocations))
                 return false;
@@ -1365,6 +1369,28 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
         return false;
     for (uint64_t i = 0; i < size; i++)
         bytes[base + i] = static_cast<uint8_t>(value >> (8 * i));
+    return true;
+}
+
+/* a bit-field's constant, its width in bits written at the field's bit
+   offset in the class at byte `base` (the bytes are zero already) */
+bool CLowering::raw_bit_field(uint32_t index, const Entity &m, uint64_t base,
+                              OwnedArray<uint8_t> &bytes)
+{
+    const SemanticNode &n = node(index);
+    const Type &r = analysis.type_table[m.type.unqualified()];
+    bool integral = r.kind == Type::Kind::Enumeration ||
+                    (r.kind == Type::Kind::Fundamental &&
+                     fundamental_type_is_integral(r.fundamental));
+    uint64_t width = m.details().bit_width;
+    uint64_t at = base * 8 + m.details().bit_offset;
+    if (!integral || n.kind != SemanticNode::Kind::Constant ||
+        n.evaluation != Constness::Constant || !width || width > 64 ||
+        (at + width + 7) / 8 > bytes.size())
+        return false;
+    for (uint64_t i = 0; i < width; i++)
+        if ((n.value >> i) & 1)
+            bytes[(at + i) / 8] |= static_cast<uint8_t>(1u << ((at + i) % 8));
     return true;
 }
 
