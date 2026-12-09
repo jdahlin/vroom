@@ -20,3 +20,18 @@ template <typename X> constexpr bool test(X i) {
 }
 static_assert(test(21));
 } // namespace escalate
+
+// A second default member initializer finds the function already immediate.
+namespace escalate_twice {
+consteval int dbl(int i) { return 2 * i; }
+struct T {
+    int a = 0;
+    int b = dbl(a);
+    int c = dbl(a);
+};
+template <typename X> constexpr bool test(X i) {
+    T t{i};
+    return t.b == 2 * i && t.c == 2 * i;
+}
+static_assert(test(21));
+} // namespace escalate_twice
