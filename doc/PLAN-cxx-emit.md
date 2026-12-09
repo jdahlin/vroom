@@ -539,6 +539,17 @@ Objects byte for byte against the previous commit's binary over all of
 cxx/run (-O0), `cxx-mangle-same` 2845 inputs 0 differ, `cxx-reuse` 2690
 identical, cxx-run -O0123 10780/10780, vcc-eh 344/344, --lsda 74/74.
 
+Where U2c-U6 stand (2026-12-09, after 4bcefd9c1): analysis-only parts of the
+data objects are in emit/ and ConstantData (VtableLayout, plan_typeinfo,
+needs_/exports_thread_wrapper); the back end asks codegen_symbol_count and
+codegen_label_count, not c->nsym/c->nlabel.  What is left is one coupled
+change: a C++ unit symbol table (a tag bit on the symbol index, or a
+separate store) that SymbolInfo::of reads, the driver's per-symbol arrays
+(unit-emit.cpp, prepass.cpp: sized by the count) and per-label arrays on it,
+then define_table, the vtable/VTT definitions and static storage emitting
+into it (they still call cc::ast_builder_symbol), U4's unit driver, U5's
+directory split, U6's deletion of lower/ (~14k lines) and the off/on options.
+
 PR #1165 CI and review round (2026-12-09): `__sync_*` and/or/xor/nand (and
 the `_N`-suffixed names) in the Emitter, a CAS loop as `__atomic_*`'s;
 `__builtin_object_size`'s kind through `small_constant` (conversions and
