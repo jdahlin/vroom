@@ -315,6 +315,10 @@ class Emitter
     bool build_destroy_array(vir::Function *f);
     bool build_thread_wrapper(vir::Function *f);
     bool build_initializer(vir::Function *f);
+    /* the entry block that clears the conditional temporaries' flags (when
+       this build clears them) and the tail every built function shares */
+    void open_entry(Label &entry, Label &start);
+    bool finish_function(Label entry, Label start);
     const char *why = nullptr;
     /* it has an array or class object among its variables: what the stack
        protector guards, with the addresses taken */
@@ -400,8 +404,9 @@ class Emitter
     bool filtered() const;
     uint32_t begin_catch_symbol = 0, terminate_symbol = 0;
     uint32_t end_catch_symbol = 0, rethrow_symbol = 0;
-    /* the unwind label of a call that may throw made now; false: it needs a
-       pad not built yet */
+    /* the unwind label of a call that may throw made now; false: no pad can
+       run the cleanups from here (a partly built object, subobjects of a
+       structor, an inlined non-throwing function, no EH symbols) */
     bool unwind_pad(Label &pad);
     bool pad_runs(const Pad &p, uint32_t mark) const;
     bool stays_inside(size_t i) const;
@@ -2952,14 +2957,15 @@ const char *Emitter::passing_reason(QualifiedType t) const
 {
     switch (record(t).kind) {
     case Type::Kind::Fundamental:
-        return "a parameter or result of a fundamental type not built yet";
+        return "a parameter or result of a fundamental type with no scalar "
+               "form";
     case Type::Kind::ClassType:
         return "a parameter or result of a class the calling convention "
                "rules do not cover yet";
     case Type::Kind::PointerToMember:
         return "a parameter or result of a pointer to member";
     default:
-        return "a parameter or result of a type not built yet";
+        return "a parameter or result of a type of a kind with no passing rule";
     }
 }
 
@@ -2980,7 +2986,7 @@ bool Emitter::build(vir::Function *f)
         return refuse("not a function definition");
     const SemanticNode &body = node(x.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody)
-        return refuse("a function-try-block");
+        return refuse("a definition whose body is not a function body");
     /* [class.this]/1: a non-static member function's `this` is the first
        parameter entity */
     uint32_t declared = record(x.type).parameter_count;
@@ -3135,18 +3141,16 @@ bool Emitter::build(vir::Function *f)
         instrumented = true;
         b->instrument(enter, exit, r.symbol);
     }
-    if (r.variant == 3)
-        return complete_destructor(body);
+    Label entry, start;
+    open_entry(entry, start);
+    if (r.variant == 3) {
+        if (!complete_destructor(body))
+            return false;
+        return finish_function(entry, start);
+    }
     /* [class.base.init]/13: the members and bases, then the body; a
        destructor's ([class.dtor]/13): the body, then its members and
        bases */
-    Label entry, start;
-    if (clears_flags) {
-        entry = b->label();
-        start = b->label();
-        b->branch(entry);
-        b->place(start);
-    }
     /* [except.pre]/1 a function-try-block: around the member
        initializations, the body and a destructor's destruction of the
        subobjects */
@@ -3189,6 +3193,21 @@ bool Emitter::build(vir::Function *f)
                function is undefined */
             b->trap();
     }
+    return finish_function(entry, start);
+}
+
+void Emitter::open_entry(Label &entry, Label &start)
+{
+    if (!clears_flags)
+        return;
+    entry = b->label();
+    start = b->label();
+    b->branch(entry);
+    b->place(start);
+}
+
+bool Emitter::finish_function(Label entry, Label start)
+{
     if (tails != tail_wanted)
         return refuse("a musttail call of this form");
     if (!emit_pads())
@@ -3231,12 +3250,6 @@ bool Emitter::complete_destructor(const SemanticNode &body)
         return false;
     if (!b->is_terminated())
         leave_void();
-    if (!emit_pads())
-        return false;
-    if (!b->finish())
-        return refuse("a VIR limit");
-    if (r.named_blocks)
-        b->take_named_blocks(*r.named_blocks);
     return true;
 }
 
@@ -5896,8 +5909,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
         !inlined.empty() && inlined.back().named == n.entity_a();
     bool named = inline_named || (named_return && n.entity_a() == named_return);
     QualifiedType returned;
-    /* destroyed if an exception leaves, not on return: after the locals
-       built before it, so there must be none */
+    /* destroyed if an exception leaves, not on return */
     EntityIndex unwound;
     if (named && r.exceptions)
         unwound = a.element_destructor(x.type, returned);
@@ -8523,7 +8535,7 @@ bool Emitter::exit_cleanup(size_t i)
     for (const Cleanup &x : above)
         cleanups.append(x);
     if (!ok)
-        return refuse("a cleanup function that may throw");
+        return refuse("a landing pad for the call of a cleanup here");
     cleanup_pad = pad;
     cleanup_pad_set = true;
     ok = run(c);
@@ -13666,12 +13678,7 @@ bool Emitter::build_initializer(vir::Function *f)
     b = &builder;
     static_root = init;
     Label entry, start;
-    if (clears_flags) {
-        entry = b->label();
-        start = b->label();
-        b->branch(entry);
-        b->place(start);
-    }
+    open_entry(entry, start);
     Label done = b->label();
     if (r.synthesis.guard) {
         Place guard = {.address = b->symbol_address(r.synthesis.guard),
@@ -13693,18 +13700,7 @@ bool Emitter::build_initializer(vir::Function *f)
     b->branch(done);
     b->place(done);
     b->return_void();
-    if (!emit_pads())
-        return false;
-    if (clears_flags) {
-        b->place(entry);
-        for (Value flag : temporary_flags)
-            b->store({.address = flag, .scalar = Scalar::U8, .align = 1},
-                     b->integer(vir::Type::I32, 0));
-        b->branch(start);
-    }
-    if (!b->finish())
-        return refuse("a VIR limit");
-    return true;
+    return finish_function(entry, start);
 }
 
 bool build_function(const FunctionRequest &request, vir::Function *f,
@@ -13714,22 +13710,23 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
         request.synthesis.kind == Synthesis::Kind::Initialize ||
         request.synthesis.kind == Synthesis::Kind::DestroyArray ||
         request.synthesis.kind == Synthesis::Kind::ThreadWrapper) {
+        auto synthesize = [&](Emitter &e) {
+            if (request.synthesis.kind == Synthesis::Kind::Calls)
+                return e.build_calls(f);
+            if (request.synthesis.kind == Synthesis::Kind::DestroyArray)
+                return e.build_destroy_array(f);
+            if (request.synthesis.kind == Synthesis::Kind::ThreadWrapper)
+                return e.build_thread_wrapper(f);
+            return e.build_initializer(f);
+        };
         Emitter e(request, false);
-        bool built = false;
-        if (request.synthesis.kind == Synthesis::Kind::Calls)
-            built = e.build_calls(f);
-        else if (request.synthesis.kind == Synthesis::Kind::DestroyArray)
-            built = e.build_destroy_array(f);
-        else if (request.synthesis.kind == Synthesis::Kind::ThreadWrapper)
-            built = e.build_thread_wrapper(f);
-        else
-            built = e.build_initializer(f);
+        bool built = synthesize(e);
         *why = e.why;
         if (built && e.needs_flags) {
             /* (built again, with the conditional temporaries' flags
                cleared at entry) */
             Emitter again(request, true);
-            built = again.build_initializer(f);
+            built = synthesize(again);
             *why = again.why;
         }
         return built;
