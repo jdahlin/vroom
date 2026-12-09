@@ -1,6 +1,7 @@
 /* vcc front end: x86 SSE and pcmpstr builtins in ordinary vector lanes; see builtin-table.c for where a builtin's other facts live */
 #include <array>
 #include "cc-internal.h"
+#include "frontend/c/ast-builder.h"
 #include "common/span.h"
 
 namespace cc

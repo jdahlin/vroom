@@ -316,7 +316,14 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
             e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
             return true;
         }
-        if (inlined) {
+        bool join = inlined != 0;
+        uint32_t rows = 0;
+        const VirbuildPass *table = virbuild_pass_list(&rows);
+        for (uint32_t i = 0; i < rows; i++)
+            if (!strcmp(table[i].name, "join-blocks") &&
+                (e->unit->vir_pass_switch.skip >> i & 1))
+                join = false;
+        if (join) {
             /* the chains of blocks inlining leaves are joined before the
                pass table: `unroll` takes a loop of one block, and the
                arrays it indexes then become values at `promote-again` */

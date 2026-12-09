@@ -25,15 +25,22 @@ def main():
     bad = 0
     for t in tests:
         checks = re.findall(r'^// CHECK: (\S+): (.*?)\s*$', open(t).read(), re.M)
+        prebuilt = re.findall(r'^// PREBUILT: (\S+)', open(t).read(), re.M)
         for level in ('-O0', '-O2'):
             c = subprocess.run(
                 [f'{a.bin_dir}/vpp', '--target=arm64-apple-macos', '-x', 'c++',
                  '-std=c++20', level, '-w', '-nostdinc', '-fvir-cxx=only',
-                 '-fvir-verify', '-fvir-check', '-S', '-o', '-', t],
+                 '-fvir-verify', '-fvir-check', '-fvir-report', '-S', '-o', '-', t],
                 capture_output=True, text=True, timeout=60)
             where = f'{os.path.basename(t)} {level}'
-            if c.returncode or c.stderr:
-                print(f'FAIL {where}: {c.stderr.strip()[:500]}')
+            other = [l for l in c.stderr.splitlines() if not l.startswith('vir: ')]
+            for symbol in prebuilt:
+                # (-O2 inlines some of them away)
+                if level == '-O0' and not re.search(rf'^vir: _?{re.escape(symbol)}\S*: prebuilt', c.stderr, re.M):
+                    print(f'FAIL {where}: {symbol}: not prebuilt')
+                    bad += 1
+            if c.returncode or other:
+                print(f'FAIL {where}: {chr(10).join(other)[:500]}')
                 bad += 1
                 continue
             for symbol, rx in checks:

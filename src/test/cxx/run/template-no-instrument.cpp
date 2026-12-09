@@ -13,7 +13,17 @@ struct S {
     }
 };
 
+struct Q {
+    int f();
+};
+__attribute__((no_instrument_function, no_stack_protector)) int Q::f()
+{
+    return 4;
+}
+
 int main()
 {
+    if (Q().f() != 4)
+        return 1;
     printf("%d %d %d\n", one(1), two(2), S().f());
 }
