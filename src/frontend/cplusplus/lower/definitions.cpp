@@ -229,6 +229,9 @@ bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
     uint8_t mode = o->vir_aid.cxx_vir;
     if (!mode)
         return true;
+    /* (a failure path that did not say why: an internal defect to find) */
+    if (!why)
+        why = "internal: the direct builder refused without a reason";
     if (o->vir_aid.report) {
         /* -fvir-report: why the C lowering compiles it */
         OwnedBuffer name;
