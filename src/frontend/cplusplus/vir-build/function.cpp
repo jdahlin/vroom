@@ -5934,10 +5934,24 @@ bool Emitter::static_reference(uint32_t init, Value object)
     if (node(bound).kind == SemanticNode::Kind::BindReference)
         bound = node(bound).a;
     Value address;
-    if (node(bound).category != ValueCategory::Prvalue)
+    if (node(bound).category != ValueCategory::Prvalue) {
+        /* [class.temporary]/6: a temporary extended through a member lives
+           as the static does, which a frame slot would not */
+        uint32_t root = bound;
+        bool member = false;
+        while (node(root).kind == SemanticNode::Kind::Member ||
+               node(root).kind == SemanticNode::Kind::Conversion) {
+            member = member || node(root).kind == SemanticNode::Kind::Member;
+            root = node(root).a;
+        }
+        if (member && node(root).category == ValueCategory::Prvalue &&
+            record(node(root).type).kind == Type::Kind::ClassType)
+            return refuse(
+                "a temporary extended through a member at static storage");
         address = reference(init);
-    else
+    } else {
         address = static_bound(bound);
+    }
     if (!address)
         return false;
     b->store({.address = object, .scalar = Scalar::Ptr, .align = 8}, address);

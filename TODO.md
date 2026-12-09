@@ -1063,7 +1063,7 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   virtual base, any `noexcept(false)` destructor under `-fexceptions`) is
   refused (`vir-build/function.cpp` `complete_destructor`; six "a destructor
   that may throw" sites).
-- `static const int &r = S{get()}.x;` in a function: the temporary S is bound
+- (Declined as the C lowering did, since 2026-12-09) `static const int &r = S{get()}.x;` in a function: the temporary S is bound
   to the static; the C initializer refused it, the VIR initializer takes a
   frame slot (wrong lifetime).
 - Integer vector builtins through `x86_generic_build`'s lane body are refused by
