@@ -492,3 +492,7 @@ U2c, fourth slice (2026-12-09): `SymbolInfo` gains `value` (an enumerator's);
 `SymbolInfo::of`).  debug-info, cxx-debug-lines and vcc-dwarf (1699/1699)
 unchanged.  Left of the direct path's readers: the alias block of
 `unit-emit.cpp` and the three VIR files.
+
+U2c, fifth slice (2026-12-09): VIR's `virbuild_inline_callee` reads the
+callee's flags, storage and attributes through `SymbolInfo`.  vcc suite
+532/532, inline suite, host-dispatch unchanged.

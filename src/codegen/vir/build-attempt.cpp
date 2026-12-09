@@ -193,15 +193,15 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     const vir::Function *g = c->prebuilt_functions->find(s);
     if (!g)
         return nullptr;
-    const cc::Sym *y = &c->syms[s];
+    SymbolInfo y = SymbolInfo::of(c, s, false);
     /* a weak definition may be replaced at link time, unless it is one of
        the one definition's copies, as the walker's rule */
     bool declared =
-        y->flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
-    if ((y->flags & cc::AstSymbolFlagNoinline) ||
-        (!declared && (y->flags & cc::AstSymbolFlagWeak)))
+        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+    if ((y.flags & cc::AstSymbolFlagNoinline) ||
+        (!declared && (y.flags & cc::AstSymbolFlagWeak)))
         return nullptr;
-    if (codegen_symbol_attributes(c, s)->alias)
+    if (y.attributes->alias)
         return nullptr;
     if (CODEGEN_IS_X64(c) &&
         !x86_features_subset(cc::x86_features_get(c, s),
@@ -211,7 +211,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     if (declared)
         max = INLINE_COST_DECLARED_MAX;
     if (e->unit->once && (e->unit->once[s] & 1) &&
-        y->sc == cc::AstStorageStatic && !codegen_symbol_attributes(c, s)->used)
+        y.storage == cc::AstStorageStatic && !y.attributes->used)
         max = INLINE_COST_ONCE_MAX;
     if (vir::inline_cost(g) > max)
         return nullptr;
