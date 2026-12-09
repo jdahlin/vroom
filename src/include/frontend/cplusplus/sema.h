@@ -1264,6 +1264,7 @@ struct Entity {
     bool explicit_default_constructor : 1 = false;
     /* X& operator=(const X&) = default (defaulted_copy_assignment) */
     bool defaulted_copy_assignment : 1 = false;
+    bool defaulted_copy_assignment_non_const : 1 = false;
     /* ... declared with the ref-qualifier & (or a move assignment's),
        which the defaulted member's type does not keep */
     bool defaulted_assignment_ref_qualified : 1 = false;
@@ -4128,7 +4129,12 @@ class SemanticAnalysis
            template X's specialization with X's own parameters (its members
            are X's declarations); only when keep_instantiation_uses */
         EntityIndex pattern = {};
+        /* [expr.prim.id.qual]/1, [basic.lookup.qual]/6: the type of a last
+           template-id naming a non-class type (an alias template's), only
+           with scalar_qualifier_allowed (a pseudo-destructor's) */
+        TypeIndex scalar = {};
     };
+    bool scalar_qualifier_allowed = false;
     EntityIndex pattern_class(SyntaxRef template_id, EntityIndex scope,
                               bool qualified);
     Analysed<NominatedScope>
@@ -10677,6 +10683,10 @@ class SemanticAnalysis
        assigned bitwise: an rvalue is assigned by the bytes too */
     bool moved_bitwise(EntityIndex c);
     bool assigned_bitwise(EntityIndex c);
+    bool copy_assignment_needs_non_const(EntityIndex c);
+    bool rvalue_assignment_binds(EntityIndex c);
+    bool non_const_source_calls_function(EntityIndex c);
+    bool assignment_source_binds(EntityIndex c, const ExpressionMeaning &right);
     bool subobject_assigned_by_defaults(EntityIndex c);
     bool subobject_moved_by_template(EntityIndex c);
     bool template_moves_assignment(EntityIndex k, EntityIndex held);

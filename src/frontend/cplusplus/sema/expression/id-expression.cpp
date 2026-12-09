@@ -408,7 +408,10 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                 const bool known_constant = x.usable == Constness::Constant &&
                                             (kind == Type::Kind::Fundamental ||
                                              kind == Type::Kind::Enumeration);
-                if (!unevaluated && !forced_odr_use && known_constant) {
+                if (unevaluated) {
+                    /* [basic.def.odr]/3: an unevaluated operand does not
+                       odr-use the enclosing function's local variable */
+                } else if (!forced_odr_use && known_constant) {
                     deferred_use = true;
                     not_odr_usable_in = function_state.function;
                 } else {

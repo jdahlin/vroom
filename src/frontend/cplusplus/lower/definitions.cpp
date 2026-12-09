@@ -392,7 +392,13 @@ bool CLowering::direct_asm_statement(void *self, const SemanticNode &n,
             *index = l->asm_records[i].index;
             return true;
         }
-    return false;
+    /* an always_inline callee's: its record apart from the operands */
+    if (n.value >> 8)
+        return false;
+    if (!l->asm_statement(n, true))
+        return false;
+    *index = l->asm_records.back().index;
+    return true;
 }
 
 bool CLowering::direct_asm_string(void *self, TokenIndex at, char *out,

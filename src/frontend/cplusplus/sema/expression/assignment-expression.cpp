@@ -367,14 +367,25 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
                                          "an assignment from another type to a "
                                          "class not assigned bytewise");
         }
-        VTRY_VALUE(converted,
-                   initialize_with(
-                       n, right,
-                       QualifiedType::make(left.type.unqualified(), cv_none),
-                       InitForm::Copy));
-        right.type = QualifiedType::make(left.type.unqualified(), cv_none);
-        right.category = ValueCategory::Prvalue;
-        right.node = converted.node;
+        EntityIndex derived = EntityIndex();
+        if (type_table[right.type.unqualified()].kind == Type::Kind::ClassType)
+            derived = type_table[right.type.unqualified()].entity;
+        if (right.category == ValueCategory::Lvalue && derived &&
+            !right.type.cv().has(cv_volatile) &&
+            copy_assignment_needs_non_const(c) && derived_from(derived, c)) {
+            /* [dcl.init.ref]/5: an X& parameter binds the base subobject of
+               a derived lvalue; no copy is made */
+            VTRY(r, to_base(n.first_token(), c, right));
+        } else {
+            VTRY_VALUE(converted,
+                       initialize_with(n, right,
+                                       QualifiedType::make(
+                                           left.type.unqualified(), cv_none),
+                                       InitForm::Copy));
+            right.type = QualifiedType::make(left.type.unqualified(), cv_none);
+            right.category = ValueCategory::Prvalue;
+            right.node = converted.node;
+        }
     }
     /* [class.copy.assign]/2: the implicit operators take const X& and
        X&&, which bind no volatile X ([dcl.init.ref]/5) */
@@ -400,6 +411,10 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     bool by_move = right.category != ValueCategory::Lvalue &&
                    !right.type.cv().has(cv_const) &&
                    entity_table[c].defaulted_move_assignment;
+    /* [class.copy.assign]/2: X& operator=(X&), defaulted or implicit for
+       such a subobject, binds no const source */
+    if (!assignment_source_binds(c, right))
+        return ill_formed(n, "no viable overloaded '='", "over.match.oper");
     if ((!by_move && copy_assignment_deleted(c)) || bytewise_const_member(c)) {
         /* [impl.clang] -fms-compatibility keeps the copy assignment
            operator beside a user-declared move constructor */

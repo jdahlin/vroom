@@ -2965,9 +2965,11 @@ bool Emitter::build(vir::Function *f)
         result_object = b->result_pointer();
     if (has_result && result_argument.aggregate) {
         named_return = a.named_return_variable(body.a);
-        /* (one in an inner block is destroyed when its block is left
-           without a return: not built yet) */
-        if (named_return && !declares(body.a, named_return))
+        /* (one in an inner block with a destructor is destroyed when its
+           block is left without a return: not built yet) */
+        QualifiedType destructible;
+        if (named_return && !declares(body.a, named_return) &&
+            a.element_destructor(result_argument.type, destructible))
             return refuse("a named return value in an inner block");
     }
     OwnedArray<Value> pieces;
@@ -4420,9 +4422,6 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
    codegen/vir/lower-asm.cpp does for C.  Anything else is refused. */
 bool Emitter::asm_statement(const SemanticNode &n)
 {
-    if (!inlined.empty())
-        return refuse("an asm or variable length array in an always_inline "
-                      "function");
     uint32_t statement = 0;
     if (!r.asm_statement(r.context, n, &statement))
         return refuse("an asm statement without a record");
@@ -12227,17 +12226,6 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     if (!signature_of(f.type, with_this, signature, result, returns, parameters,
                       false))
         return refused_here(signature_reason);
-    /* classes whose copies are their bytes: no constructor or destructor
-       tells a parameter or result from an elided one */
-    auto plain = [this](QualifiedType t) {
-        QualifiedType destructible;
-        /* (a vector, complex or wide value held in memory: bytes) */
-        if (record(t).kind != Type::Kind::ClassType)
-            return record(t).kind != Type::Kind::Array;
-        return a.trivial_copy_constructor(record(t).entity) &&
-               a.copy_copies_bytes(record(t).entity) &&
-               !a.element_destructor(t, destructible);
-    };
     bool class_result = returns && result.aggregate;
     CheckedSpan<const QualifiedType> types =
         a.type_table.parameters(f.type.unqualified());
@@ -12298,13 +12286,12 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
             .address = x.at, .scalar = Scalar::I8, .align = x.align};
         frame.in_object = true;
         frame.named = a.named_return_variable(body.a);
-        /* (one in an inner block: copied out at its returns, as another
-           variable, if copies are bytes) */
-        if (frame.named && !declares(body.a, frame.named)) {
-            if (!plain(type.operand))
-                return refused_here("a named return value in an inner block");
-            frame.named = {};
-        }
+        /* (one in an inner block with a destructor is destroyed when its
+           block is left without a return: not built yet) */
+        QualifiedType destructible;
+        if (frame.named && !declares(body.a, frame.named) &&
+            a.element_destructor(type.operand, destructible))
+            return refused_here("a named return value in an inner block");
     } else if (returns) {
         uint32_t size = ::codegen::gen::scalar_size(result.scalar);
         frame.result = {.address = b->slot(size, size),
