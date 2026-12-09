@@ -139,7 +139,9 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *E,
             4096,
         "emit.b"));
     e->label_map = static_cast<CodegenLabel *>(port::job_region_acquire(
-        &r[6], static_cast<size_t>(c->nlabel) * sizeof(CodegenLabel) + 4096,
+        &r[6],
+        static_cast<size_t>(codegen_label_count(c)) * sizeof(CodegenLabel) +
+            4096,
         "emit.lm"));
     e->case_labels = static_cast<uint32_t *>(port::job_region_acquire(
         &r[7], static_cast<size_t>(c->nnode) * sizeof(uint32_t) + 4096,
@@ -208,8 +210,10 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
                              static_cast<size_t>(codegen_symbol_count(c)) *
                                      sizeof(CodegenBinding) +
                                  4096);
-    port::job_region_release(
-        &r[6], static_cast<size_t>(c->nlabel) * sizeof(CodegenLabel) + 4096);
+    port::job_region_release(&r[6],
+                             static_cast<size_t>(codegen_label_count(c)) *
+                                     sizeof(CodegenLabel) +
+                                 4096);
     port::job_region_release(&r[7], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[8], VJOB_REGION_SCRATCH);
     port::job_region_release(&r[9], VJOB_REGION_SCRATCH);
@@ -400,7 +404,7 @@ static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
     static _Thread_local CodegenCommitPendingBranch *pend;
     static _Thread_local CodegenCommitPatch *pt;
     size_t need = static_cast<size_t>(codegen_symbol_count(c)) + c->nstr +
-                  c->nlabel + 192;
+                  codegen_label_count(c) + 192;
     CodegenCommitContext R = {
         .compile_context = c, .assembler = o->as, .object = o->obj};
     port::JobRegion *rr = port::job_region_pool_take(&codegen_commit_pool);
@@ -617,10 +621,11 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         port::job_region_acquire(&er[3], c->nstr + 64, "emit.strdone"));
     E.node_flags = static_cast<uint8_t *>(
         port::job_region_acquire(&er[4], c->nnode + 64, "emit.nflags"));
-    E.label_flags = static_cast<uint8_t *>(
-        port::job_region_acquire(&er[5], c->nlabel + 64, "emit.lref"));
+    E.label_flags = static_cast<uint8_t *>(port::job_region_acquire(
+        &er[5], codegen_label_count(c) + 64, "emit.lref"));
     E.label_cleanup_depth = static_cast<uint16_t *>(port::job_region_acquire(
-        &er[6], static_cast<size_t>(c->nlabel) * 2 + 64, "emit.lcdepth"));
+        &er[6], static_cast<size_t>(codegen_label_count(c)) * 2 + 64,
+        "emit.lcdepth"));
     E.queue = static_cast<uint32_t *>(port::job_region_acquire(
         &er[7],
         (static_cast<size_t>(codegen_symbol_count(c)) + c->nstr + 64) *
@@ -1101,8 +1106,9 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     port::job_region_release(&er[2], codegen_symbol_count(c) + 64);
     port::job_region_release(&er[3], c->nstr + 64);
     port::job_region_release(&er[4], c->nnode + 64);
-    port::job_region_release(&er[5], c->nlabel + 64);
-    port::job_region_release(&er[6], static_cast<size_t>(c->nlabel) * 2 + 64);
+    port::job_region_release(&er[5], codegen_label_count(c) + 64);
+    port::job_region_release(
+        &er[6], static_cast<size_t>(codegen_label_count(c)) * 2 + 64);
     port::job_region_release(
         &er[7],
         VJOB_REGION_SCRATCH); /* the queue and the chunks: written before read */

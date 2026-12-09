@@ -1404,6 +1404,11 @@ static inline uint32_t codegen_symbol_count(const cc::Context *c)
 {
     return c->nsym;
 }
+/* ... and how many labels, the size of every per-label array */
+static inline uint32_t codegen_label_count(const cc::Context *c)
+{
+    return c->nlabel;
+}
 VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s);
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */
 static inline const uint32_t *codegen_catch_scope(cc::Context *c, uint32_t s,
