@@ -372,7 +372,11 @@ uint32_t CLowering::direct_location(void *self, TokenIndex at)
 
 uint32_t CLowering::direct_variable(void *self, EntityIndex e)
 {
-    return static_cast<CLowering *>(self)->symbols[e];
+    auto *l = static_cast<CLowering *>(self);
+    if (l->symbols[e])
+        return l->symbols[e];
+    /* (made here when the C body is not lowered: -g's variables) */
+    return l->symbol(e, TokenIndex());
 }
 
 codegen::SymbolIndex CLowering::direct_symbol(void *self, EntityIndex e)

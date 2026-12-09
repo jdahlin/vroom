@@ -119,7 +119,16 @@ struct NamedBlocks {
     bool stack_object = false;
     /* no_stack_protector */
     bool unprotected = false;
+    /* -g: what the debug records need of the body, in order: a block entered
+       (DebugEnter), left (DebugLeave), a variable declared (DebugLocal: its
+       symbol), a statement at a location (DebugPosition), each as
+       kind << 28 | payload */
+    Array<uint32_t> debug_events;
 };
+namespace DebugEvent
+{
+inline constexpr uint32_t Enter = 1, Leave = 2, Local = 3, Position = 4;
+} // namespace DebugEvent
 
 /* a scalar of an aggregate, at its offset: what the calling conventions
    classify ([abi:calls]'s C rules; a front end flattens its classes, bases
@@ -562,6 +571,8 @@ class PrebuiltFunctions
     uint32_t label_count(uint32_t s) const;
     uint32_t label_reference(uint32_t s, uint32_t k) const;
     bool dispatches(uint32_t s) const;
+    /* s's debug events (NamedBlocks); null: none, count set */
+    const uint32_t *debug_events(uint32_t s, uint32_t &count) const;
     vir::Target target() const
     {
         return unit.target;
@@ -582,6 +593,8 @@ class PrebuiltFunctions
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
     Array<uint32_t> labels;
+    /* the debug events: symbol, count, then the events */
+    Array<uint32_t> events;
     /* where s's entry starts in labels, plus 1; 0: none */
     uint32_t label_entry(uint32_t s) const;
 };

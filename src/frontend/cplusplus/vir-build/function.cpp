@@ -911,6 +911,9 @@ class Emitter
     /* -g: tell the debugger local l of the function's own body is at its
        slot */
     void describe(const Local &l);
+    /* -g: an event for the debug records (NamedBlocks::debug_events) */
+    void debug_event(uint32_t kind, uint32_t payload);
+    uint32_t debug_body = 0; /* the function's body block: no scope */
     /* ... or, at -O0, of one whose address a parameter passed */
     void describe_indirect(EntityIndex e, Value address);
     /* whether a constructor's initializations construct an object with a
@@ -3302,6 +3305,7 @@ bool Emitter::build(vir::Function *f)
         epilogue_cleaned =
             r.exceptions && !body.d && subobject_cleanups(body.c);
     }
+    debug_body = body.a;
     if (!statement(body.a))
         return false;
     if (has_epilogue) {
@@ -5303,7 +5307,11 @@ bool Emitter::statement(uint32_t index)
         n.kind != SemanticNode::Kind::Declarations) {
         location = r.location_of(r.context, n.at);
         b->location(location);
+        debug_event(::codegen::gen::DebugEvent::Position, location);
     }
+    bool scoped = n.kind == SemanticNode::Kind::Block && index != debug_body;
+    if (scoped)
+        debug_event(::codegen::gen::DebugEvent::Enter, 0);
     switch (n.kind) {
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
@@ -5315,6 +5323,8 @@ bool Emitter::statement(uint32_t index)
         /* (a declarations node's variables are the enclosing block's) */
         if (n.kind == SemanticNode::Kind::Declarations)
             return true;
+        if (scoped)
+            debug_event(::codegen::gen::DebugEvent::Leave, 0);
         return leave(mark, true);
     }
     case SemanticNode::Kind::NullStatement:
@@ -5435,10 +5445,22 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::SwitchStatement: {
         /* [stmt.if]/3, [stmt.switch]/7: an init-statement before the
            statement, in a block around both */
-        if (!n.d)
-            return selection(n);
-        auto mark = static_cast<uint32_t>(cleanups.size());
-        return statement(n.d) && selection(n) && leave(mark, true);
+        /* (-g: the C lowering's block around them) */
+        bool wrapped =
+            n.d ||
+            (n.a && node(n.a).kind == SemanticNode::Kind::ConditionDeclaration);
+        if (wrapped)
+            debug_event(::codegen::gen::DebugEvent::Enter, 0);
+        bool done;
+        if (!n.d) {
+            done = selection(n);
+        } else {
+            auto mark = static_cast<uint32_t>(cleanups.size());
+            done = statement(n.d) && selection(n) && leave(mark, true);
+        }
+        if (wrapped)
+            debug_event(::codegen::gen::DebugEvent::Leave, 0);
+        return done;
     }
     case SemanticNode::Kind::WhileStatement:
     case SemanticNode::Kind::ForStatement: {
@@ -5446,6 +5468,10 @@ bool Emitter::statement(uint32_t index)
         auto outer = static_cast<uint32_t>(cleanups.size());
         uint32_t cond = n.a, step = 0, body = n.b;
         if (is_for) {
+            /* (-g: the C lowering's block around the init-statement and the
+               loop) */
+            if (n.a && node(n.a).kind != SemanticNode::Kind::NullStatement)
+                debug_event(::codegen::gen::DebugEvent::Enter, 0);
             if (!statement(n.a))
                 return false;
             cond = n.b;
@@ -5488,6 +5514,9 @@ bool Emitter::statement(uint32_t index)
             return false;
         b->branch(head);
         b->place(exit);
+        if (is_for && n.a &&
+            node(n.a).kind != SemanticNode::Kind::NullStatement)
+            debug_event(::codegen::gen::DebugEvent::Leave, 0);
         return leave(outer, true);
     }
     case SemanticNode::Kind::DoStatement: {
@@ -5759,6 +5788,13 @@ bool Emitter::take_extended(uint32_t index)
 }
 
 /* a slot for e, a scalar or a reference, in scope from now */
+void Emitter::debug_event(uint32_t kind, uint32_t payload)
+{
+    /* (an inlined body's are not the function's) */
+    if (r.named_blocks && r.location_of && !nodebug_inline && inlined.empty())
+        r.named_blocks->debug_events.push(kind << 28 | payload);
+}
+
 void Emitter::describe(const Local &l)
 {
     /* (an inlined body's are not the function's) */
@@ -5767,17 +5803,23 @@ void Emitter::describe(const Local &l)
     uint32_t symbol = 0;
     if (r.variable_of)
         symbol = r.variable_of(r.context, l.entity);
+    if (symbol)
+        debug_event(::codegen::gen::DebugEvent::Local, symbol);
     b->describe(l.place.address, symbol, r.keep_variables);
 }
 
 void Emitter::describe_indirect(EntityIndex e, Value address)
 {
     /* (above -O0 it has no location, as the walker's) */
-    if (!r.keep_variables || !e)
+    if (!e)
         return;
     uint32_t symbol = 0;
     if (r.variable_of)
         symbol = r.variable_of(r.context, e);
+    if (symbol)
+        debug_event(::codegen::gen::DebugEvent::Local, symbol);
+    if (!r.keep_variables)
+        return;
     Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
     b->describe(held.address, symbol, true, true);
     b->store(held, address);

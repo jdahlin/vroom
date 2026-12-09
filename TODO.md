@@ -1078,3 +1078,15 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   the gate accepts (typeid-ref `_ZTI1X`, ...), to be fixed, not kept.
 - `__builtin_ia32_reduce_fadd_ph128/fmul_ph256` (C++, `vcc-x86intrinsics.py
   --stride 8`) are refused.
+
+## C++ direct builder: -g without the C body (U2d, slice 1)
+
+- Done 2026-12-09: the direct builder notes scopes, variables and statement
+  positions (`NamedBlocks::debug_events`), the back end replays them
+  (`debug_prebuilt_replay`), and `-g` no longer turns `cxx_skip_body` off.
+  Over `src/test/cxx/run` the DWARF subprograms match the C-body path except
+  for thunks and deleting destructors (the direct ones have no unnamed `this`
+  parameter, as clang's thunks) and one static local of a destructor variant
+  (`abi.mangle-local-in-constructor`: listed under another variant).
+- Still the C lowering's: the symbol of each variable (`direct_variable` makes
+  it on demand), which U2c replaces.

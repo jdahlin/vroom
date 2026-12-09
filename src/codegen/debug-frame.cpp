@@ -5,6 +5,7 @@
  * offsets from.  debug-unit.cpp writes them.
  */
 #include "codegen-internal.h"
+#include "codegen/gen.h"
 #include <algorithm>
 #include "common/span.h"
 
@@ -325,12 +326,49 @@ static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
     e->debug_scope_current = scope;
 }
 
+/* the events the direct builder noted for the function, in place of its C
+   body's walk (the same calls, in the same order) */
+static void debug_prebuilt_replay(CodegenContext *e, const uint32_t *events,
+                                  uint32_t count)
+{
+
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t kind = events[i] >> 28, payload = events[i] & 0x0fffffffu;
+        switch (kind) {
+        case gen::DebugEvent::Enter:
+            codegen_debug_scope_open(e);
+            break;
+        case gen::DebugEvent::Leave:
+            e->debug_scope_current =
+                e->debug_scopes[e->debug_scope_current].parent;
+            break;
+        case gen::DebugEvent::Local:
+            codegen_debug_local_add(e, payload, 0, false, false);
+            break;
+        case gen::DebugEvent::Position:
+            codegen_debug_position_add(e, payload);
+            break;
+        }
+    }
+}
+
 VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
 {
     cc::Context *c = e->compile_context;
     uint32_t body = c->syms[function].body;
 
     codegen_debug_function_begin(e);
+    uint32_t count = 0;
+    const uint32_t *events =
+        c->prebuilt_functions->debug_events(function, count);
+    if (events && e->unit->debug_frames) {
+        bool reachable = e->is_reachable;
+
+        e->is_reachable = false;
+        debug_prebuilt_replay(e, events, count);
+        e->is_reachable = reachable;
+        return;
+    }
     if (!e->unit->debug_frames || !body)
         return;
     bool reachable = e->is_reachable;
@@ -423,6 +461,42 @@ VPRIV uint32_t debug_location_decode(const CodegenContext *e,
 }
 } // namespace codegen
 
+/* a new block scope, current, inside the current one */
+VPRIV void codegen_debug_scope_open(CodegenContext *e)
+{
+    uint32_t outer = e->debug_scope_current;
+
+    if (e->debug_scope_count + 2 > e->debug_scope_capacity) {
+        e->debug_scope_capacity = 2 * e->debug_scope_capacity + 32;
+        e->debug_scopes = static_cast<CodegenDebugScope *>(
+            realloc(e->debug_scopes,
+                    e->debug_scope_capacity * sizeof *e->debug_scopes));
+        if (!e->debug_scopes)
+            common::out_of_memory();
+    }
+    CodegenDebugScope *s = &e->debug_scopes[++e->debug_scope_count];
+
+    *s = VCC_LITERAL(CodegenDebugScope, outer, 0, 0, false, false, 0);
+    e->debug_scope_current = e->debug_scope_count;
+}
+
+/* a statement's location, noted in the current block */
+VPRIV void codegen_debug_position_add(CodegenContext *e, uint32_t location)
+{
+    if (!e->debug_scope_current)
+        return;
+    if (e->debug_position_count == e->debug_position_capacity) {
+        e->debug_position_capacity = 2 * e->debug_position_capacity + 64;
+        e->debug_positions = static_cast<CodegenDebugPosition *>(
+            realloc(e->debug_positions,
+                    e->debug_position_capacity * sizeof *e->debug_positions));
+        if (!e->debug_positions)
+            common::out_of_memory();
+    }
+    e->debug_positions[e->debug_position_count++] =
+        VCC_LITERAL(CodegenDebugPosition, e->debug_scope_current, location);
+}
+
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
                                              uint32_t function)
 {
@@ -434,32 +508,12 @@ VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
     if (c->nodes[n].op == cc::AstNodeBlock) {
         if (n == c->syms[function].body)
             return outer;
-        if (e->debug_scope_count + 2 > e->debug_scope_capacity) {
-            e->debug_scope_capacity = 2 * e->debug_scope_capacity + 32;
-            e->debug_scopes = static_cast<CodegenDebugScope *>(
-                realloc(e->debug_scopes,
-                        e->debug_scope_capacity * sizeof *e->debug_scopes));
-            if (!e->debug_scopes)
-                common::out_of_memory();
-        }
-        CodegenDebugScope *s = &e->debug_scopes[++e->debug_scope_count];
-
-        *s = VCC_LITERAL(CodegenDebugScope, outer, 0, 0, false, false, 0);
-        e->debug_scope_current = e->debug_scope_count;
+        codegen_debug_scope_open(e);
         return outer;
     }
     if (!outer)
         return outer;
-    if (e->debug_position_count == e->debug_position_capacity) {
-        e->debug_position_capacity = 2 * e->debug_position_capacity + 64;
-        e->debug_positions = static_cast<CodegenDebugPosition *>(
-            realloc(e->debug_positions,
-                    e->debug_position_capacity * sizeof *e->debug_positions));
-        if (!e->debug_positions)
-            common::out_of_memory();
-    }
-    e->debug_positions[e->debug_position_count++] =
-        VCC_LITERAL(CodegenDebugPosition, outer, c->nodes[n].loc);
+    codegen_debug_position_add(e, c->nodes[n].loc);
     return outer;
 }
 

@@ -294,7 +294,12 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
                                    local_flags, 1);
         cc::ast_builder_symbol_assembler_name(c, s, written.data(),
                                               written.size());
-        cc::ast_builder_symbol_debug_owner(c, s, defining_symbol);
+        /* (a static local of a static's initializer: the function's own
+           symbol, as defining_symbol is none there) */
+        uint32_t owner = defining_symbol;
+        if (!owner)
+            owner = symbols[function];
+        cc::ast_builder_symbol_debug_owner(c, s, owner);
         (*table)[e] = s;
         gnu_attributes(e, s);
         return s;

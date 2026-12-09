@@ -1683,6 +1683,8 @@ namespace codegen
 {
 VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
 }
+VPRIV void codegen_debug_scope_open(CodegenContext *e);
+VPRIV void codegen_debug_position_add(CodegenContext *e, uint32_t location);
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
                                              uint32_t function);
 VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope);

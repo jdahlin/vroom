@@ -1900,9 +1900,27 @@ bool PrebuiltFunctions::dispatches(uint32_t s) const
     return at && labels[at + 1];
 }
 
+const uint32_t *PrebuiltFunctions::debug_events(uint32_t s,
+                                                uint32_t &count) const
+{
+    for (uint32_t i = 0; i < events.size(); i += 2 + events[i + 1])
+        if (events[i] == s) {
+            count = events[i + 1];
+            return &events[i + 2];
+        }
+    count = 0;
+    return nullptr;
+}
+
 void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
                             const NamedBlocks &named)
 {
+    if (named.debug_events.size()) {
+        events.push(s);
+        events.push(named.debug_events.size());
+        for (uint32_t k = 0; k < named.debug_events.size(); k++)
+            events.push(named.debug_events[k]);
+    }
     if (named.references.size()) {
         labels.push(s);
         labels.push(named.references.size());
