@@ -1582,6 +1582,13 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
         out.append({.offset = base + 8, .scalar = Scalar::I64});
         return true;
     }
+    /* SysV: a half is SSE class, but INTEGER if another member shares its
+       eightbyte (a union with its bits) */
+    if ((w == Wide::Half || w == Wide::Bfloat) &&
+        r.target == vir::Target::X8664linux) {
+        out.append({.offset = base, .scalar = Scalar::U16, .half = true});
+        return true;
+    }
     /* a quad is a vector register's, like a 16-byte vector but another
        base type of a homogeneous aggregate: marked F64 (argument_of) */
     if (w == Wide::Quad) {
@@ -4415,9 +4422,6 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
    codegen/vir/lower-asm.cpp does for C.  Anything else is refused. */
 bool Emitter::asm_statement(const SemanticNode &n)
 {
-    if (!inlined.empty())
-        return refuse("an asm or variable length array in an always_inline "
-                      "function");
     uint32_t statement = 0;
     if (!r.asm_statement(r.context, n, &statement))
         return refuse("an asm statement without a record");

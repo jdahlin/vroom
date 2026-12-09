@@ -1640,8 +1640,9 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
     }
     for (uint32_t i = 0; i < count; i++)
         if (fields[i].vector) {
-            /* (a union with a vector member: not yet) */
-            for (uint32_t k = 1; k < count; k++)
+            /* (a union with a vector member in a register: not yet; one over
+               16 bytes is in memory whatever its members) */
+            for (uint32_t k = 1; k < count && size <= 16; k++)
                 if (fields[k].offset == fields[k - 1].offset)
                     return false;
             return classify_vectors(target, fields, count, result, out);
@@ -1699,7 +1700,7 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         for (uint32_t k = 0; k < count; k++)
             if (fields[k].offset / 8 == i) {
                 used = true;
-                if (!scalar_is_float(fields[k].scalar))
+                if (!scalar_is_float(fields[k].scalar) && !fields[k].half)
                     integer = true;
             }
         /* (an eightbyte of padding alone is NO_CLASS: no register.  A

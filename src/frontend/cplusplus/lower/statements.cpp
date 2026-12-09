@@ -933,7 +933,7 @@ uint32_t CLowering::label(uint32_t identifier)
  * operand that is not a scalar (a class or union object, which C's code
  * generator cannot put in a register).
  */
-uint32_t CLowering::asm_statement(const SemanticNode &n)
+uint32_t CLowering::asm_statement(const SemanticNode &n, bool detached)
 {
     /* the labels of asm goto, which destroys nothing on its way out
        (clang: "cannot jump from this asm goto statement to one of its
@@ -1003,7 +1003,9 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
         t.length = ends[index + 1] - ends[index];
         return t;
     };
-    Collection k = collect();
+    Collection k;
+    if (!detached)
+        k = collect();
     OwnedArray<cc::AstBuilderAsmOperand> operands;
     for (uint32_t i = 0; i < n.count; i++) {
         const SemanticNode &o = node(items[i]);
@@ -1014,7 +1016,10 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
         made.constraint = text(2 + 2 * i);
         /* an output is the object itself, an input the value read (an
            lvalue stays one for the code generator to give in memory) */
-        if (o.value)
+        if (detached)
+            made.expr = cc::ast_builder_integer(
+                c, cc::ast_builder_type_basic(cc::AstTypeInt), 0);
+        else if (o.value)
             made.expr = object(o.a);
         else
             made.expr = read(o.a);
@@ -1031,6 +1036,8 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
     asm_records.append(
         {.node = &n, .index = cc::ast_builder_ast(c)->nodes[made].a});
     OwnedArray<uint32_t> before, after;
+    if (detached)
+        return made;
     collected(k, before, after);
     if (before.empty() && after.empty())
         return made;

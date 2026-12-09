@@ -1326,7 +1326,10 @@ class CLowering
 
     /* statements */
     uint32_t statement(uint32_t n);
-    uint32_t asm_statement(const SemanticNode &n);
+    /* detached: the record alone (its template, constraints and clobbers),
+       for the direct builder's inlined copy of a body this lowering did not
+       walk; the operands are the builder's own */
+    uint32_t asm_statement(const SemanticNode &n, bool detached = false);
     /* each asm statement lowered, and the code generator's record of it */
     struct AsmRecord {
         const SemanticNode *node = nullptr;
