@@ -1264,6 +1264,7 @@ struct Entity {
     bool explicit_default_constructor : 1 = false;
     /* X& operator=(const X&) = default (defaulted_copy_assignment) */
     bool defaulted_copy_assignment : 1 = false;
+    bool defaulted_copy_assignment_non_const : 1 = false;
     /* ... declared with the ref-qualifier & (or a move assignment's),
        which the defaulted member's type does not keep */
     bool defaulted_assignment_ref_qualified : 1 = false;

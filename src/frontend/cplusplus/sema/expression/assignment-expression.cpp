@@ -400,6 +400,12 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     bool by_move = right.category != ValueCategory::Lvalue &&
                    !right.type.cv().has(cv_const) &&
                    entity_table[c].defaulted_move_assignment;
+    /* [dcl.fct.def.default]/2, [dcl.init.ref]/5: X& operator=(X&) = default
+       binds only to a non-const lvalue */
+    if (!by_move && entity_table[c].defaulted_copy_assignment_non_const &&
+        (right.category != ValueCategory::Lvalue ||
+         right.type.cv().has(cv_const)))
+        return ill_formed(n, "no viable overloaded '='", "over.match.oper");
     if ((!by_move && copy_assignment_deleted(c)) || bytewise_const_member(c)) {
         /* [impl.clang] -fms-compatibility keeps the copy assignment
            operator beside a user-declared move constructor */

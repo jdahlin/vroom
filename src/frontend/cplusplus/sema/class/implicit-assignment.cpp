@@ -791,7 +791,7 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
     construction_order(c, order);
     bool copy_deleted = false, move_deleted = false;
     bool copy_non_throwing = true, move_non_throwing = true;
-    bool nonconst_form = false;
+    bool nonconst_form = x.defaulted_copy_assignment_non_const;
     bool copy_unknown = false;
     for (EntityIndex e : order) {
         QualifiedType t = entity_table[e].type;
