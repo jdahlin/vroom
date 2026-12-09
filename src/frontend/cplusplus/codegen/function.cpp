@@ -294,6 +294,8 @@ bool comparison_of(PreprocessingOpOrPunc op, Compare &c)
 /* the integer place of s's bits at at */
 Place atomic_place(Value at, Scalar s);
 
+bool has_filter(const Entity &x);
+
 class Emitter
 {
   public:
@@ -305,12 +307,34 @@ class Emitter
        entry: to be built again */
     bool needs_flags = false;
     bool build(vir::Function *f);
+    bool build_thunk(vir::Function *f);
+    bool build_deleting(vir::Function *f);
+    bool build_calls(vir::Function *f);
+    bool build_destroy_array(vir::Function *f);
+    bool build_thread_wrapper(vir::Function *f);
+    bool build_initializer(vir::Function *f);
     const char *why = nullptr;
+    /* it has an array or class object among its variables: what the stack
+       protector guards, with the addresses taken */
+    bool stack_object = false;
+    /* what the stack protector needs to know of the built function */
+    void protector_facts(::codegen::gen::NamedBlocks &out) const
+    {
+        out.stack_object = stack_object;
+        out.unprotected =
+            a.entity_table[r.function].gnu_flags.has(GnuFlag::NoStackProtector);
+    }
 
   private:
     const FunctionRequest &r;
     const SemanticAnalysis &a;
     bool clears_flags;
+    /* -ftrivial-auto-var-init=zero applies to the local x */
+    bool auto_zeroed(const Entity &x) const
+    {
+        return r.auto_zero && !x.gnu_flags.has(GnuFlag::Uninitialized);
+    }
+    bool instrumented = false;
     FunctionBuilder *b = nullptr;
     OwnedArray<Local> locals;
     OwnedArray<Loop> loops;
@@ -343,6 +367,11 @@ class Emitter
     bool save_placement(const SemanticNode &call);
     /* the pad of a function that cannot throw ([except.terminate]) */
     Label terminate_pad;
+    /* [except.spec] a dynamic exception specification: every pad has its
+       filter, and calls std::unexpected for what it does not allow */
+    std::array<uint32_t, 64> filter_types = {};
+    uint32_t filter_count = 0, unexpected_symbol = 0;
+    bool filtered() const;
     uint32_t begin_catch_symbol = 0, terminate_symbol = 0;
     uint32_t end_catch_symbol = 0, rethrow_symbol = 0;
     /* the unwind label of a call that may throw made now; false: it needs a
@@ -858,17 +887,17 @@ class Emitter
     /* whether an initializer binds nothing that [class.temporary]/6 would
        extend to a static's lifetime, the backing array literal aside */
     bool static_binds_nothing(uint32_t index, uint32_t literal) const;
-    bool static_reference(const SemanticNode &n, const StaticGuard &g,
-                          Value object);
+    bool static_reference(EntityIndex variable, uint32_t init,
+                          const StaticGuard &g, Value object);
     void register_destructor(const StaticGuard &g, uint32_t destroyer,
                              Value object);
     /* the compound literal that is a static's initializer_list array, and
        the guard that says where it is */
     uint32_t static_literal = 0;
     const StaticGuard *static_literal_guard = nullptr;
-    bool static_object(const SemanticNode &n, const StaticGuard &g,
-                       Value object, Value aborted, bool constant,
-                       EntityIndex destructor, Scalar s);
+    bool static_object(EntityIndex variable, uint32_t init,
+                       const StaticGuard &g, Value object, Value aborted,
+                       bool constant, EntityIndex destructor, Scalar s);
     bool thread_static(const SemanticNode &n, const StaticGuard &g,
                        uint32_t object_symbol, bool constant,
                        EntityIndex destructor, Scalar s);
@@ -2670,6 +2699,7 @@ bool Emitter::build(vir::Function *f)
             /* the parameter object: the incoming bytes or the caller's
                temporary, or a slot the pieces are stored to */
             Local l;
+            stack_object = true;
             l.entity = entity_index_in(entities[i]);
             l.object = true;
             l.reference = true;
@@ -2704,6 +2734,15 @@ bool Emitter::build(vir::Function *f)
         if (!add_local(e, a.entity_table[e].type, l))
             return false;
         b->store(l.place, v);
+    }
+    /* (always_inline too is left out, as by the C front end) */
+    if (r.instrument_symbols && !x.gnu_flags.has(GnuFlag::NoInstrument) &&
+        !x.gnu_flags.has(GnuFlag::AlwaysInline)) {
+        uint32_t enter = 0, exit = 0;
+        if (!r.instrument_symbols(r.context, &enter, &exit))
+            return refuse("the instrumentation hooks");
+        instrumented = true;
+        b->instrument(enter, exit, r.symbol);
     }
     if (r.variant == 3)
         return complete_destructor(body);
@@ -4698,6 +4737,16 @@ bool Emitter::variable_array(EntityIndex e, QualifiedType t)
         at = b->offset(at, op(Binary::And, op(Binary::Sub, word(0), address),
                               word(align - 1)));
     }
+    if (auto_zeroed(a.entity_table[e])) {
+        Signature three;
+        three.parameter(Scalar::Ptr);
+        three.parameter(Scalar::I32);
+        three.parameter(Scalar::U64);
+        std::array<Value, 3> arguments = {at, b->integer(vir::Type::I32, 0),
+                                          bytes};
+        b->call(b->symbol_address(r.memset_symbol(r.context)), three,
+                arguments.data(), 3, Scalar::Ptr, false);
+    }
     Local l;
     l.entity = e;
     l.object = true;
@@ -4863,6 +4912,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         l.entity = e;
         l.object = true;
         l.referee = t;
+        stack_object = true;
         l.place = {.address = b->slot(size, align),
                    .scalar = Scalar::I8,
                    .align = align};
@@ -4929,10 +4979,10 @@ bool Emitter::static_binds_nothing(uint32_t index, uint32_t literal) const
 
 /* [dcl.init.ref], [class.temporary]/6: the reference at object bound, a
    prvalue in the static temporary the symbol names */
-bool Emitter::static_reference(const SemanticNode &n, const StaticGuard &g,
-                               Value object)
+bool Emitter::static_reference(EntityIndex variable, uint32_t init,
+                               const StaticGuard &g, Value object)
 {
-    uint32_t bound = n.b;
+    uint32_t bound = init;
     if (node(bound).kind == SemanticNode::Kind::BindReference)
         bound = node(bound).a;
     const SemanticNode &o = node(bound);
@@ -4941,17 +4991,17 @@ bool Emitter::static_reference(const SemanticNode &n, const StaticGuard &g,
         /* (a glvalue with no temporary to extend) */
         if (g.temporaries)
             return refuse("a guarded static reference");
-        address = reference(n.b);
+        address = reference(init);
         if (!address)
             return false;
     } else {
         if (g.temporaries != 1 || !static_binds_nothing(bound, 0))
             return refuse("a guarded static reference");
-        const Entity &x = a.entity_table[n.entity_a()];
+        const Entity &x = a.entity_table[variable];
         if (x.c11_thread_local || x.cxx_thread_local) {
             /* [basic.stc.thread]: the temporary is the thread's own */
             ThreadAccess access;
-            if (!r.thread_access(r.context, n.entity_a(), &access) ||
+            if (!r.thread_access(r.context, variable, &access) ||
                 access.wrapper)
                 return refuse("a temporary bound to a thread_local reference");
             address = b->thread_address(g.temporary, access.model);
@@ -4986,11 +5036,11 @@ bool Emitter::static_reference(const SemanticNode &n, const StaticGuard &g,
 
 /* the initialization of static variable n at object, its guard aborted by an
    exception (aborted: none if 0), and its destructor's registration */
-bool Emitter::static_object(const SemanticNode &n, const StaticGuard &g,
-                            Value object, Value aborted, bool constant,
-                            EntityIndex destructor, Scalar s)
+bool Emitter::static_object(EntityIndex variable, uint32_t init,
+                            const StaticGuard &g, Value object, Value aborted,
+                            bool constant, EntityIndex destructor, Scalar s)
 {
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x = a.entity_table[variable];
     if (!constant) {
         bool aborting = aborted.id != 0;
         /* (below the initializer's temporaries, which unwind first) */
@@ -5003,17 +5053,17 @@ bool Emitter::static_object(const SemanticNode &n, const StaticGuard &g,
             align = x.details().alignment;
         QualifiedType referee;
         if (referee_of(x.type, referee)) {
-            if (!static_reference(n, g, object))
+            if (!static_reference(variable, init, g, object))
                 return false;
         } else if (in_memory(x.type) ||
                    record(x.type).kind == Type::Kind::Array) {
             static_literal_guard = &g;
-            bool ok = initialize({.at = object, .align = align}, x.type, n.b);
+            bool ok = initialize({.at = object, .align = align}, x.type, init);
             static_literal_guard = nullptr;
             if (!ok)
                 return false;
         } else {
-            Value v = value(n.b);
+            Value v = value(init);
             if (!v)
                 return false;
             b->store({.address = object,
@@ -5062,7 +5112,8 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     b->branch_if(truth(b->load(guard), Scalar::U8), done, unmade);
     b->place(unmade);
     Value object = b->thread_address(object_symbol, access.model);
-    if (!static_object(n, g, object, {}, constant, destructor, s))
+    if (!static_object(n.entity_a(), n.b, g, object, {}, constant, destructor,
+                       s))
         return false;
     b->store(guard, b->integer(vir::Type::I32, 1));
     b->branch(done);
@@ -5134,7 +5185,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
     Value aborted;
     if (r.exceptions && g.abort)
         aborted = guard;
-    if (!static_object(n, g, object, aborted, constant, destructor, s))
+    if (!static_object(n.entity_a(), n.b, g, object, aborted, constant,
+                       destructor, s))
         return false;
     Signature release;
     release.parameter(Scalar::Ptr);
@@ -5235,6 +5287,16 @@ bool Emitter::declared_variable(const SemanticNode &n)
     }
     if (named)
         named_object = {.at = l.place.address, .align = l.place.align};
+    /* (an object is zeros before its constructor too, as clang) */
+    bool zeroed = auto_zeroed(x);
+    if (zeroed && l.object) {
+        uint64_t size = a.size_of_type(x.type);
+        if (size)
+            b->fill(l.place.address, l.place.align, 0, size);
+    } else if (zeroed && !n.b) {
+        b->store(l.place, b->convert(b->integer(vir::Type::I32, 0), Scalar::I32,
+                                     l.place.scalar));
+    }
     if (l.object) {
         Address at = {.at = l.place.address, .align = l.place.align};
         if (n.b) {
@@ -7750,7 +7812,7 @@ bool Emitter::exit_cleanup(size_t i)
    catch (...) there or around it, or the function is non-throwing */
 bool Emitter::stays_inside(size_t i) const
 {
-    if (record(a.entity_table[r.function].type).non_throwing)
+    if (!filtered() && record(a.entity_table[r.function].type).non_throwing)
         return true;
     for (size_t j = 0; j <= i; j++) {
         const SemanticNode &n = *tries[j].handlers;
@@ -7760,6 +7822,18 @@ bool Emitter::stays_inside(size_t i) const
                 return true;
     }
     return false;
+}
+
+/* (as the C lowering's definition_body) */
+bool has_filter(const Entity &x)
+{
+    return x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
+           x.exceptions.unexpected_on_violation;
+}
+
+bool Emitter::filtered() const
+{
+    return r.exceptions && has_filter(a.entity_table[r.function]);
 }
 
 bool Emitter::unwind_pad(Label &pad)
@@ -7795,7 +7869,8 @@ bool Emitter::unwind_pad(Label &pad)
         pad = made.label;
         return true;
     }
-    bool cannot_throw = record(a.entity_table[r.function].type).non_throwing;
+    bool cannot_throw =
+        !filtered() && record(a.entity_table[r.function].type).non_throwing;
     if (!cannot_throw) {
         /* [except.terminate] the exception may not leave an inlined
            noexcept function: no terminate scope inside a function that can
@@ -7807,7 +7882,8 @@ bool Emitter::unwind_pad(Label &pad)
            partial destruction: not built yet */
         if (constructed_members || allocations || has_epilogue || partial)
             return false;
-        if (std::all_of(cleanups.begin(), cleanups.end(),
+        if (!filtered() &&
+            std::all_of(cleanups.begin(), cleanups.end(),
                         [](const Cleanup &c) { return c.stack; }))
             return true;
     }
@@ -7816,6 +7892,11 @@ bool Emitter::unwind_pad(Label &pad)
                       &terminate_symbol, &end_catch_symbol, &rethrow_symbol))
         return false;
     b->personality(personality);
+    if (filtered() && !unexpected_symbol &&
+        !r.filter_symbols(r.context, r.function, filter_types.data(),
+                          static_cast<uint32_t>(filter_types.size()),
+                          &filter_count, &unexpected_symbol))
+        return false;
     if (cannot_throw) {
         if (!terminate_pad.id)
             terminate_pad = b->label();
@@ -7905,6 +7986,11 @@ bool Emitter::catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses)
                 return true;
         }
     }
+    /* (no handler takes every exception: one that leaves would need the
+       exception specification's filter in these pads) */
+    if (filtered())
+        return refuse("typed handlers under a dynamic exception "
+                      "specification");
     /* [except.spec]/5: nothing leaves a non-throwing function */
     if (record(a.entity_table[r.function].type).non_throwing)
         clauses.append(0);
@@ -8091,11 +8177,30 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
 bool Emitter::emit_pads()
 {
     for (const Pad &p : pads) {
-        Value exception = b->landing_pad(p.label, false);
+        Value exception, selector;
+        if (filtered())
+            exception = b->filter_pad(p.label, filter_types.data(),
+                                      filter_count, &selector);
+        else
+            exception = b->landing_pad(p.label, false);
         /* (a named return object is destroyed here alone, so a destructor
            that may throw is first refused here) */
         if (!run_pad_cleanups(p, false))
             return false;
+        if (selector.id) {
+            /* (a filter's selector is negative) */
+            Label refused_type = b->label(), onward = b->label();
+            b->branch_if(b->compare(Compare::Lt, selector,
+                                    b->integer(vir::Type::I32, 0), true),
+                         refused_type, onward);
+            b->place(refused_type);
+            Signature one;
+            one.parameter(Scalar::Ptr);
+            b->call(b->symbol_address(unexpected_symbol), one, &exception, 1,
+                    Scalar::Ptr, false);
+            b->trap();
+            b->place(onward);
+        }
         b->resume(exception);
     }
     if (!terminate_pad.id)
@@ -8131,6 +8236,8 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
     late_slot = -1;
     bool tail = pending_tail;
     pending_tail = false;
+    if (tail && instrumented)
+        return refused("a musttail call under -finstrument-functions");
     if (tail)
         tails++;
     bool reversed = right_first;
@@ -11845,6 +11952,9 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     }
     bool always = f.gnu_flags.has(GnuFlag::AlwaysInline) &&
                   !f.gnu_flags.has(GnuFlag::CompilerBuiltin);
+    /* (one with a dynamic exception specification is called: its filter is
+       a frame's own) */
+    bool filtering = always && r.exceptions && has_filter(f);
     /* what changes nothing about how a call is made */
     GnuFlags harmless = {
         GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
@@ -11853,6 +11963,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         GnuFlag::Weak, GnuFlag::Section, GnuFlag::Aligned, GnuFlag::AbiTag,
         GnuFlag::ExcludeFromExplicitInstantiation, GnuFlag::Nonnull,
         GnuFlag::NonnullAll, GnuFlag::DiagnoseIf, GnuFlag::Nodebug,
+        GnuFlag::NoInstrument, GnuFlag::NoStackProtector,
         /* (the callee keeps more registers than the
                             caller counts on) */
         GnuFlag::PreserveMost, GnuFlag::PreserveAll,
@@ -11883,7 +11994,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         }
         return refused("a call of a builtin or attributed function");
     }
-    if (always && f.definition) {
+    if (always && !filtering && f.definition) {
         Value inlined_value;
         if (inline_call(n, e, into, inlined_value))
             return inlined_value;
@@ -12325,19 +12436,289 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
 
 } // namespace
 
+/* the parameters forwarded as they came, so that no object is copied */
+bool Emitter::build_thunk(vir::Function *f)
+{
+    const Entity &x = a.entity_table[r.function];
+    Signature signature, called;
+    Argument result;
+    bool returns = false;
+    OwnedArray<Argument> parameters, again;
+    if (record(x.type).variadic)
+        return refuse("a thunk of a variadic function");
+    if (r.target == vir::Target::A64Darwin &&
+        x.special == Entity::SpecialMember::Destructor)
+        return refuse("a destructor's thunk returning this");
+    if (!signature_of(x.type, true, signature, result, returns, parameters) ||
+        !signature_of(x.type, true, called, result, returns, again))
+        return refuse(signature_reason);
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    OwnedArray<Value> arguments;
+    bool in_result = returns && result.aggregate &&
+                     result.passing.kind == Passing::Kind::Result;
+    if (in_result)
+        arguments.append(b->result_pointer());
+    size_t object = arguments.size();
+    arguments.append(b->parameter(0, Scalar::Ptr));
+    for (uint32_t i = 0; i < parameters.size(); i++) {
+        const Argument &p = parameters[i];
+        if (!p.aggregate || p.indirect) {
+            arguments.append(b->parameter(i + 1, p.scalar));
+        } else if (p.passing.kind == Passing::Kind::Registers) {
+            for (uint32_t k = 0; k < p.passing.pieces; k++)
+                arguments.append(
+                    b->parameter_piece(i + 1, k, p.passing.classes[k]));
+        } else {
+            arguments.append(b->parameter(i + 1, Scalar::Ptr));
+        }
+    }
+    Value self = arguments[object];
+    Value adjusted = self;
+    if (r.synthesis.adjustment)
+        adjusted = b->offset(self, r.synthesis.adjustment);
+    if (r.synthesis.vcall) {
+        Value table =
+            b->load({.address = self, .scalar = Scalar::Ptr, .align = 8});
+        Value by = b->load({.address = b->offset(table, r.synthesis.vcall),
+                            .scalar = Scalar::I64,
+                            .align = 8});
+        adjusted = b->offset(adjusted, by);
+    }
+    arguments[object] = adjusted;
+    Value callee = b->symbol_address(r.synthesis.target);
+    auto count = static_cast<uint32_t>(arguments.size());
+    if (returns && result.aggregate) {
+        std::array<Value, 4> pieces;
+        b->call(callee, called, arguments.data(), count, &result.passing,
+                pieces.data());
+        b->return_pieces(result.passing, pieces.data());
+    } else {
+        Value v = b->call(callee, called, arguments.data(), count,
+                          result.scalar, returns);
+        if (returns)
+            b->return_value(b->to_piece(v, result.scalar));
+        else
+            b->return_void();
+    }
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
+bool Emitter::build_deleting(vir::Function *f)
+{
+    const Entity &x = a.entity_table[r.function];
+    /* (the storage of one that throws is released on the way out) */
+    if (r.exceptions && !record(x.type).non_throwing)
+        return refuse("a deleting destructor that may throw");
+    if (r.target == vir::Target::A64Darwin)
+        return refuse("a constructor or destructor returning this");
+    Signature signature, one, released;
+    signature.parameter(Scalar::Ptr);
+    one.parameter(Scalar::Ptr);
+    released.parameter(Scalar::Ptr);
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    Value self = b->parameter(0, Scalar::Ptr);
+    b->call(b->symbol_address(r.synthesis.target), one, &self, 1, Scalar::Ptr,
+            false);
+    std::array<Value, 2> arguments = {self, {}};
+    uint32_t count = 1;
+    if (r.synthesis.sized) {
+        released.parameter(Scalar::U64);
+        arguments[1] = word(r.synthesis.size);
+        count = 2;
+    }
+    b->call(b->symbol_address(r.synthesis.deallocation), released,
+            arguments.data(), count, Scalar::Ptr, false);
+    b->return_void();
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
+bool Emitter::build_calls(vir::Function *f)
+{
+    Signature signature, none;
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    Label done = b->label();
+    if (r.synthesis.guard) {
+        Place guard = {
+            .address = b->thread_address(r.synthesis.guard, r.synthesis.model),
+            .scalar = Scalar::U8,
+            .align = 1};
+        Label first = b->label();
+        b->branch_if(truth(b->load(guard), Scalar::U8), done, first);
+        b->place(first);
+        b->store(guard, b->integer(vir::Type::I32, 1));
+    }
+    for (uint32_t i = 0; i < r.synthesis.call_count; i++)
+        b->call(b->symbol_address(r.synthesis.calls[i]), none, nullptr, 0,
+                Scalar::Ptr, false);
+    b->branch(done);
+    b->place(done);
+    b->return_void();
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
+bool Emitter::build_destroy_array(vir::Function *f)
+{
+    Signature signature, one;
+    one.parameter(Scalar::Ptr);
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    Value first = b->symbol_address(r.synthesis.object);
+    Place left = {.address = b->slot(8, 8), .scalar = Scalar::U64, .align = 8};
+    b->store(left, word(r.synthesis.count));
+    Label again = b->label(), body = b->label(), done = b->label();
+    b->branch(again);
+    b->place(again);
+    b->branch_if(truth(b->load(left), Scalar::U64), body, done);
+    b->place(body);
+    Value i = op(Binary::Sub, b->load(left), word(1));
+    b->store(left, i);
+    Value at = b->offset(first, op(Binary::Mul, i, word(r.synthesis.size)));
+    b->call(b->symbol_address(r.synthesis.target), one, &at, 1, Scalar::Ptr,
+            false);
+    b->branch(again);
+    b->place(done);
+    b->return_void();
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
+bool Emitter::build_thread_wrapper(vir::Function *f)
+{
+    Signature signature, none;
+    signature.result(Scalar::Ptr);
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    if (r.synthesis.target) {
+        Value init = b->symbol_address(r.synthesis.target);
+        Label done = b->label();
+        if (r.synthesis.weak) {
+            Label there = b->label();
+            b->branch_if(truth(init, Scalar::Ptr), there, done);
+            b->place(there);
+        }
+        b->call(init, none, nullptr, 0, Scalar::Ptr, false);
+        b->branch(done);
+        b->place(done);
+    }
+    Value object = b->thread_address(r.synthesis.object, r.synthesis.model);
+    if (r.synthesis.reference)
+        object =
+            b->load({.address = object, .scalar = Scalar::Ptr, .align = 8});
+    b->return_value(b->to_piece(object, Scalar::Ptr));
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
+bool Emitter::build_initializer(vir::Function *f)
+{
+    const Entity &x = a.entity_table[r.function];
+    uint32_t init = x.definition;
+    QualifiedType element, referee;
+    EntityIndex destructor = a.element_destructor(x.type, element);
+    bool constant = r.synthesis.constant;
+    Type::Kind k = record(x.type).kind;
+    Scalar s = Scalar::I64;
+    bool reference = referee_of(x.type, referee);
+    bool object_like = in_memory(x.type) || k == Type::Kind::Array;
+    if (!constant && !reference && !object_like && !scalar_of(x.type, s))
+        return refuse("a static of this type with dynamic initialization");
+    StaticGuard g;
+    uint32_t object_symbol = r.symbol_of(r.context, r.function);
+    if (!r.static_guard(r.context, r.function, &g) || !object_symbol)
+        return refuse("a static without a symbol");
+    if (!constant && !reference && object_like &&
+        (g.temporaries || !static_binds_nothing(init, 0)))
+        return refuse("a static class initialized by a list");
+    Signature signature;
+    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    b = &builder;
+    static_literal = 0;
+    Label done = b->label();
+    if (r.synthesis.guard) {
+        Place guard = {.address = b->symbol_address(r.synthesis.guard),
+                       .scalar = Scalar::I64,
+                       .align = 8};
+        Label first = b->label();
+        b->branch_if(truth(b->load(guard), Scalar::I64), done, first);
+        b->place(first);
+        b->store(guard, word(1));
+    }
+    Value object;
+    if (r.synthesis.per_thread)
+        object = b->thread_address(object_symbol, r.synthesis.model);
+    else
+        object = b->symbol_address(object_symbol);
+    if (!static_object(r.function, init, g, object, {}, constant, destructor,
+                       s))
+        return false;
+    b->branch(done);
+    b->place(done);
+    b->return_void();
+    if (!emit_pads())
+        return false;
+    if (!b->finish())
+        return refuse("a VIR limit");
+    return true;
+}
+
 bool build_function(const FunctionRequest &request, vir::Function *f,
                     const char **why)
 {
+    if (request.synthesis.kind == Synthesis::Kind::Calls ||
+        request.synthesis.kind == Synthesis::Kind::Initialize ||
+        request.synthesis.kind == Synthesis::Kind::DestroyArray ||
+        request.synthesis.kind == Synthesis::Kind::ThreadWrapper) {
+        Emitter e(request, false);
+        bool built = false;
+        if (request.synthesis.kind == Synthesis::Kind::Calls)
+            built = e.build_calls(f);
+        else if (request.synthesis.kind == Synthesis::Kind::DestroyArray)
+            built = e.build_destroy_array(f);
+        else if (request.synthesis.kind == Synthesis::Kind::ThreadWrapper)
+            built = e.build_thread_wrapper(f);
+        else
+            built = e.build_initializer(f);
+        *why = e.why;
+        return built;
+    }
+    if (request.synthesis.kind == Synthesis::Kind::Deleting) {
+        Emitter e(request, false);
+        bool built = e.build_deleting(f);
+        *why = e.why;
+        return built;
+    }
+    if (request.synthesis.kind == Synthesis::Kind::Thunk) {
+        Emitter e(request, false);
+        bool built = e.build_thunk(f);
+        *why = e.why;
+        return built;
+    }
     {
         Emitter e(request, false);
         bool built = e.build(f);
         *why = e.why;
-        if (!built || !e.needs_flags)
+        if (!built || !e.needs_flags) {
+            if (request.named_blocks)
+                e.protector_facts(*request.named_blocks);
             return built;
+        }
     }
     Emitter again(request, true);
     bool built = again.build(f);
     *why = again.why;
+    if (request.named_blocks)
+        again.protector_facts(*request.named_blocks);
     return built;
 }
 

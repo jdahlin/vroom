@@ -219,7 +219,7 @@ class CLowering
     uint32_t guarded_by_thread(uint32_t guard,
                                const OwnedArray<uint32_t> &calls);
     bool thread_initializer(EntityIndex e);
-    void thread_initialization();
+    bool thread_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and
        __dso_handle, 0 until declared */
     uint32_t memset_function = 0;
@@ -300,6 +300,9 @@ class CLowering
     /* [except.spec]/5, [except.terminate]/1.4: block of a function that
        cannot throw, with a handler that calls std::terminate */
     uint32_t terminating_body(uint32_t block_node, TokenIndex at);
+    /* the std::type_info symbol of the specification's i-th type */
+    uint32_t filter_type(const ExceptionSpecification &allowed, uint32_t i,
+                         TokenIndex at);
     uint32_t unexpected_filter(uint32_t block_node,
                                const ExceptionSpecification &allowed,
                                TokenIndex at);
@@ -482,7 +485,8 @@ class CLowering
     bool definition_body(EntityIndex e, uint32_t s, int variant);
     /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
        false: -fvir-cxx=only and it cannot be */
-    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant);
+    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant,
+                         const codegen::Synthesis &made = {});
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
@@ -506,7 +510,25 @@ class CLowering
        generator's reference */
     uint32_t location_reference = 0;
     static bool direct_static_initialized(void *self, uint32_t node);
+    static bool direct_filter(void *self, EntityIndex e, uint32_t *types,
+                              uint32_t room, uint32_t *count,
+                              uint32_t *unexpected);
+    static bool direct_hooks(void *self, uint32_t *enter, uint32_t *exit);
+    uint32_t enter_hook = 0, exit_hook = 0;
     static uint32_t direct_memset(void *self);
+    static bool direct_global_guard(void *self, EntityIndex e,
+                                    codegen::StaticGuard *out);
+    /* the access model of a thread-local variable defined here or not */
+    int thread_model(bool local) const;
+    /* the function s that only calls what the statements call, once per
+       thread under the guard byte */
+    bool direct_thread_calls(uint32_t s, uint32_t guard,
+                             const OwnedArray<uint32_t> &statements);
+    /* the function s that destroys the array object of this type */
+    bool direct_destroy_array(uint32_t s, uint32_t object, QualifiedType type,
+                              TokenIndex at);
+    /* the function s that only calls what the statements call */
+    bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements);
     static uint32_t direct_nan(void *self, bool single);
     static bool direct_thread_pointer_asm(void *self, uint32_t *index);
     static bool direct_noop_coroutine(void *self, uint32_t *frame,

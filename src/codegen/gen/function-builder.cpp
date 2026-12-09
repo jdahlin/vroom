@@ -1082,8 +1082,26 @@ void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
                    if_false.id));
 }
 
+void FunctionBuilder::hook(uint32_t symbol, uint32_t self)
+{
+    Signature two;
+    two.parameter(Scalar::Ptr);
+    two.parameter(Scalar::Ptr);
+    std::array<Value, 2> arguments = {symbol_address(self), return_address(0)};
+    call(symbol_address(symbol), two, arguments.data(), 2, Scalar::Ptr, false);
+}
+
+void FunctionBuilder::instrument(uint32_t enter, uint32_t exit, uint32_t self)
+{
+    exit_hook = exit;
+    hooked = self;
+    hook(enter, self);
+}
+
 void FunctionBuilder::return_value(Value v)
 {
+    if (exit_hook)
+        hook(exit_hook, hooked);
     std::array<uint32_t, 2> words = {1, v.id};
     insn(vir::Op::Ret, vir::Type::Void, 0, 0, 0,
          vir::extra_add(f, words.data(), 2));
@@ -1092,6 +1110,8 @@ void FunctionBuilder::return_value(Value v)
 
 void FunctionBuilder::return_void()
 {
+    if (exit_hook)
+        hook(exit_hook, hooked);
     uint32_t none = 0;
     insn(vir::Op::Ret, vir::Type::Void, 0, 0, 0, vir::extra_add(f, &none, 1));
     terminated = true;
@@ -1171,6 +1191,25 @@ void FunctionBuilder::personality(uint32_t symbol)
 {
     f->flags |= vir::VirFunctionFlagEh;
     f->personality = symbol;
+}
+
+Value FunctionBuilder::filter_pad(Label pad, const uint32_t *types,
+                                  uint32_t count, Value *selector)
+{
+    place(pad);
+    f->blocks[f->block_count - 1].flags |= vir::VirBlockFlagLpad;
+    /* cleanup, the words of the one clause, the filter and its types */
+    std::array<uint32_t, 3 + 64> clauses = {1, 1 + count,
+                                            vir::LANDINGPAD_FILTER | count};
+    for (uint32_t i = 0; i < count; i++)
+        clauses[3 + i] = types[i] + 1;
+    uint32_t list = vir::extra_add(f, clauses.data(), 3 + count);
+    uint32_t made = insn(vir::Op::Landingpad, vir::Type::Multi, 0, list, 0, 0);
+    Value exception = {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0),
+                       vir::Type::Ptr};
+    *selector = {insn(vir::Op::Proj, vir::Type::I32, 0, made, 1, 0),
+                 vir::Type::I32};
+    return exception;
 }
 
 Value FunctionBuilder::landing_pad(Label pad, bool catch_all)
@@ -1751,6 +1790,7 @@ void PrebuiltFunctions::destroy(PrebuiltFunctions *p)
     vir::unit_free(&p->unit);
     p->by_symbol.~Array();
     p->labels.~Array();
+    p->stack_objects.~Array();
     free(p);
 }
 
@@ -1793,8 +1833,23 @@ void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
     }
     while (by_symbol.size() <= s)
         by_symbol.push(0);
+    while (stack_objects.size() <= s)
+        stack_objects.push(0);
+    stack_objects[s] =
+        static_cast<uint8_t>(static_cast<unsigned>(named.stack_object) |
+                             static_cast<unsigned>(named.unprotected) << 1);
     vir::function_save(&unit, f, s);
     by_symbol[s] = unit.function_count;
+}
+
+bool PrebuiltFunctions::stack_object(uint32_t s) const
+{
+    return s < stack_objects.size() && (stack_objects[s] & 1);
+}
+
+bool PrebuiltFunctions::unprotected(uint32_t s) const
+{
+    return s < stack_objects.size() && (stack_objects[s] & 2);
 }
 
 bool PrebuiltFunctions::load(uint32_t s, vir::Function *f) const

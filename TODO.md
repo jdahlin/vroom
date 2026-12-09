@@ -227,12 +227,11 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   if 32 bits).  x86-64's walker does it right.
   *Validate:* `src/test/vcc/vec_wide_lanes.c` (xfail on arm64).
 
-- [ ] **arm64: the hardening options are accepted and ignored.**
-  `-ftrivial-auto-var-init=zero`, `-fstack-protector*`, `-fpatchable-function-entry`
-  (and on x86 only `-fcf-protection`, `-mfunction-return=`, `-mretpoline-external-thunk`)
-  are implemented for x86-64 (cc_options.xcf ...); arm64 accepts them silently,
-  so a kernel built with them lacks the protection.
-  *Validate:* `src/test/vcc/autoinit_zero.c` (xfail on arm64).
+- [ ] **arm64: `-fpatchable-function-entry` is accepted and ignored.**
+  Implemented for x86-64 only (`pfe_n`; `-fcf-protection`, `-mfunction-return=`
+  and `-mretpoline-external-thunk` are x86 options).
+  *Validate:* a function's nops and `__patchable_function_entries` against
+  clang's.
 
 - [ ] **arm64: asm flag outputs (`"=@cc<cond>"`) are not implemented.**
   The output gets an unset register (`cmp w9, #0` then `str w10`): any

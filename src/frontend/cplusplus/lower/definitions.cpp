@@ -408,6 +408,139 @@ bool CLowering::direct_asm_string(void *self, TokenIndex at, char *out,
     return true;
 }
 
+bool CLowering::direct_filter(void *self, EntityIndex e, uint32_t *types,
+                              uint32_t room, uint32_t *count,
+                              uint32_t *unexpected)
+{
+    auto *l = static_cast<CLowering *>(self);
+    const Entity &x = l->analysis.entity_table[e];
+    TokenIndex at = l->node(x.definition).at;
+    if (x.exceptions.type_count > room)
+        return false;
+    for (uint32_t i = 0; i < x.exceptions.type_count; i++) {
+        types[i] = l->filter_type(x.exceptions, i, at);
+        if (!types[i])
+            return false;
+    }
+    *count = x.exceptions.type_count;
+    /* (declared by the C lowering of this body's filter) */
+    *unexpected = l->call_unexpected_function;
+    return *unexpected != 0;
+}
+
+bool CLowering::direct_hooks(void *self, uint32_t *enter, uint32_t *exit)
+{
+    auto *l = static_cast<CLowering *>(self);
+    cc::AstQualifiedType v = l->pointer_to(l->void_type);
+    std::array<cc::AstQualifiedType, 2> parameters = {v, v};
+    std::array<uint32_t, 2> arguments = {};
+    for (uint32_t &x : arguments)
+        x = l->cast(
+            cc::ast_builder_integer(
+                l->c, cc::ast_builder_type_basic(cc::AstTypeUnsignedLong), 0),
+            v, cc::AstCastIntegerToPointer);
+    /* (made for their declarations of the symbols; the nodes are not
+       used) */
+    l->runtime_call(l->enter_hook, "__cyg_profile_func_enter", l->void_type,
+                    parameters.data(), arguments.data(), 2);
+    l->runtime_call(l->exit_hook, "__cyg_profile_func_exit", l->void_type,
+                    parameters.data(), arguments.data(), 2);
+    *enter = l->enter_hook;
+    *exit = l->exit_hook;
+    return *enter && *exit;
+}
+
+bool CLowering::direct_global_guard(void *self, EntityIndex e,
+                                    codegen::StaticGuard *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    uint32_t registered = l->cxa_atexit;
+    if (l->analysis.entity_table[e].c11_thread_local)
+        registered = l->cxa_thread_atexit;
+    *out = {.atexit = registered, .dso_handle = l->dso_handle};
+    for (const StaticStorage &made : l->static_storage) {
+        if (made.owner != e)
+            continue;
+        if (!made.temporary) {
+            out->array_destroyer = made.destroyer;
+            continue;
+        }
+        if (!out->temporaries++) {
+            out->temporary = made.temporary;
+            out->temporary_destroyer = made.destroyer;
+        }
+    }
+    return true;
+}
+
+bool CLowering::direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements)
+{
+    return direct_thread_calls(s, 0, statements);
+}
+
+bool CLowering::direct_thread_calls(uint32_t s, uint32_t guard,
+                                    const OwnedArray<uint32_t> &statements)
+{
+    if (!cc::ast_builder_options(c)->vir_aid.cxx_vir)
+        return true;
+    OwnedArray<uint32_t> callees;
+    for (uint32_t statement_node : statements) {
+        /* (call_void's: a statement of a call of a function's name) */
+        const struct cc::Node *nodes = cc::ast_builder_ast(c)->nodes;
+        uint32_t call = nodes[statement_node].a;
+        callees.append(nodes[nodes[nodes[call].a].a].a);
+    }
+    return direct_function(EntityIndex(), s, TokenIndex(), 0,
+                           {.kind = codegen::Synthesis::Kind::Calls,
+                            .calls = callees.data(),
+                            .call_count = static_cast<uint32_t>(callees.size()),
+                            .guard = guard,
+                            .model = thread_model(true)});
+}
+
+bool CLowering::direct_destroy_array(uint32_t s, uint32_t object,
+                                     QualifiedType type, TokenIndex at)
+{
+    if (!cc::ast_builder_options(c)->vir_aid.cxx_vir)
+        return true;
+    QualifiedType element;
+    EntityIndex destructor = element_destructor(type, element);
+    uint32_t target = special_callee(destructor, at);
+    if (!target)
+        return false;
+    /* ([except.ctor]/3: the elements before one whose destructor throws
+       are destroyed while unwinding: a landing pad not built yet) */
+    if (cc::ast_builder_exceptions_enabled(c) &&
+        !record(analysis.entity_table[destructor].type).non_throwing)
+        return direct_declined(destructor, "an array destructor that may throw",
+                               at);
+    return direct_function(EntityIndex(), s, at, 0,
+                           {.kind = codegen::Synthesis::Kind::DestroyArray,
+                            .target = target,
+                            .size = analysis.size_of_type(element),
+                            .object = object,
+                            .count = element_count(type, element)});
+}
+
+/* as the walker (codegen/walk/expression.cpp): the default for the
+   output, or -ftls-model= if stronger; as ThreadAccess::model */
+int CLowering::thread_model(bool local) const
+{
+    const cc::Options *o = cc::ast_builder_options(c);
+    int model = cc::CcTlsInitialExec;
+    if (local)
+        model = cc::CcTlsLocalExec;
+    if (o->pic == 2)
+        model = cc::CcTlsGlobalDynamic;
+    if (o->tlsmodel > model)
+        model = o->tlsmodel;
+    if (model == cc::CcTlsLocalExec)
+        return 0;
+    if (model == cc::CcTlsInitialExec)
+        return 1;
+    return 2;
+}
+
 uint32_t CLowering::direct_memset(void *self)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -622,22 +755,9 @@ bool CLowering::direct_thread_access(void *self, EntityIndex e,
     out->symbol = l->symbol(e, TokenIndex());
     if (!out->symbol)
         return false;
-    /* as the walker (codegen/walk/expression.cpp): the default for the
-       output, or -ftls-model= if stronger */
-    const cc::Options *o = cc::ast_builder_options(l->c);
     const Entity &x = l->analysis.entity_table[e];
-    int model = cc::CcTlsInitialExec;
-    if (x.defined || x.linkage_of_name == Entity::Linkage::Internal)
-        model = cc::CcTlsLocalExec;
-    if (o->pic == 2)
-        model = cc::CcTlsGlobalDynamic;
-    if (o->tlsmodel > model)
-        model = o->tlsmodel;
-    out->model = 2;
-    if (model == cc::CcTlsLocalExec)
-        out->model = 0;
-    else if (model == cc::CcTlsInitialExec)
-        out->model = 1;
+    out->model = l->thread_model(x.defined || x.linkage_of_name ==
+                                                  Entity::Linkage::Internal);
     return true;
 }
 
@@ -798,31 +918,22 @@ uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
 }
 
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
-                                int variant)
+                                int variant, const codegen::Synthesis &made)
 {
     const cc::Options *o = cc::ast_builder_options(c);
     uint8_t mode = o->vir_aid.cxx_vir;
     if (!mode)
         return true;
-    /* (what the walker does around a body the builder does not yet: the stack protector, instrumentation, patchable entries,
-       control-flow protection; Windows x64's prologues) */
+    /* (what the walker does around a body the builder does not yet: Windows
+       x64's prologues) */
     vir::Target target = vir::Target::A64Linux;
     const char *declined = nullptr;
-    const Entity &x = analysis.entity_table[e];
     if (o->target == pp::PpLinuxX8664)
         target = vir::Target::X8664linux;
     else if (o->target == pp::PpDarwin)
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
         declined = "a target other than arm64 and x86-64 Linux, Apple arm64";
-    if (o->sprot || o->instrument || o->pfe_n || o->xcf || o->autozero)
-        declined = "the stack protector, instrumentation, patchable "
-                   "entries or control-flow protection";
-    /* (definition_body puts the C body in an exception filter) */
-    if (cc::ast_builder_exceptions_enabled(c) &&
-        (x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
-         x.exceptions.unexpected_on_violation))
-        declined = "a dynamic exception specification's filter";
     if (declined)
         return direct_declined(e, declined, at);
     codegen::FunctionRequest request;
@@ -833,17 +944,23 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.keep_variables = !o->opt;
     if (o->debug)
         request.variable_of = direct_variable;
+    const Entity &x = analysis.entity_table[e];
     /* (a nodebug function has no line rows of its own, so an inlined copy
        is at its caller's line) */
     if (o->debug && !(x.gnu_flags & GnuFlag::Nodebug)) {
         request.location_of = direct_location;
     }
     request.variant = variant;
+    request.synthesis = made;
     request.target = target;
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.vector_bytes = cc::ast_builder_vector_bytes(c, s);
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.wrapv = o->wrapv != 0;
+    request.auto_zero = o->autozero != 0;
+    request.filter_symbols = direct_filter;
+    if (o->instrument)
+        request.instrument_symbols = direct_hooks;
     request.builtin_functions = !o->no_builtin;
     std::array<uint64_t, cc::CcDisabledBuiltinWords> memcpy_bit = {};
     cc::builtin_disable(memcpy_bit.data(), "memcpy");
@@ -866,6 +983,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.static_initialized = direct_static_initialized;
     request.static_guard = direct_static_guard;
     request.thread_access = direct_thread_access;
+    if (made.kind == codegen::Synthesis::Kind::Initialize)
+        request.static_guard = direct_global_guard;
     request.memset_symbol = direct_memset;
     request.nan_symbol = direct_nan;
     request.thread_pointer_asm = direct_thread_pointer_asm;
@@ -884,7 +1003,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.named_blocks = &named_blocks;
     request.dynamic_cast_symbols = direct_dynamic_cast;
     request.context = this;
-    {
+    if (e) {
         /* [basic.start.main]/1: main in the global namespace */
         OwnedBuffer name;
         spelling(e, name);
@@ -1400,7 +1519,8 @@ bool CLowering::translation_unit()
         !dynamic_initialization())
         return false;
     /* (after every definition, whose initializers it calls) */
-    thread_initialization();
+    if (!thread_initialization())
+        return false;
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
     for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {

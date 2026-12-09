@@ -66,7 +66,49 @@ struct ThrowSymbols {
     uint32_t type = 0, destructor = 0;
 };
 
+/* a function the implementation makes, with no body of the program's:
+   request.function is what it is made for */
+struct Synthesis {
+    enum class Kind : uint8_t {
+        None,
+        /* [abi:mangling-special-thunks]: target(this adjusted by
+           adjustment and then by the vcall offset at vcall in the object's
+           virtual table, the parameters) */
+        Thunk,
+        /* [abi:mangling-special-ctor-dtor] D0: the destructor (target)
+           on this, then deallocation(this) and, sized, the size */
+        Deleting,
+        /* [basic.start.dynamic] the calls of calls, in order */
+        Calls,
+        /* the dynamic initialization, or with constant only the
+           registration of the destruction, of the static variable
+           request.function; under guard (a weak guard variable), if one */
+        Initialize,
+        /* [class.dtor]/13: target on each of the count elements, size
+           bytes apart, of the array object, the last first */
+        DestroyArray,
+        /* [impl.clang] _ZTW: target (_ZTH) run, if one, and if weak only
+           where another unit defines it; then this thread's object, or
+           what it refers to */
+        ThreadWrapper,
+    };
+    Kind kind = Kind::None;
+    int64_t adjustment = 0, vcall = 0;
+    uint32_t target = 0, deallocation = 0;
+    bool sized = false;
+    uint64_t size = 0;
+    const uint32_t *calls = nullptr;
+    uint32_t call_count = 0, guard = 0, object = 0;
+    uint64_t count = 0;
+    bool constant = false;
+    /* a thread-local guard or object: its access model (ThreadAccess);
+       of Calls, guard is then a byte of this thread's */
+    int model = 0;
+    bool weak = false, reference = false, per_thread = false;
+};
+
 struct FunctionRequest {
+    Synthesis synthesis;
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
     EntityIndex function;
@@ -104,6 +146,18 @@ struct FunctionRequest {
     /* [ext:gnu_labels_as_values] the code generator's reference to the
        label of an identifier whose address is taken, 0 if it is not */
     uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;
+    /* -ftrivial-auto-var-init=zero: a local without an initializer is
+       zeros */
+    bool auto_zero = false;
+    /* the std::type_info symbols a dynamic exception specification of the
+       function allows (at most room of them) and __cxa_call_unexpected's;
+       false: no filter can be made */
+    bool (*filter_symbols)(void *context, EntityIndex e, uint32_t *types,
+                           uint32_t room, uint32_t *count,
+                           uint32_t *unexpected) = nullptr;
+    /* -finstrument-functions: the hooks' symbols; null: none */
+    bool (*instrument_symbols)(void *context, uint32_t *enter,
+                               uint32_t *exit) = nullptr;
     /* the labels the built function names, filled in with it */
     ::codegen::gen::NamedBlocks *named_blocks = nullptr;
     /* the symbol of an entity the function refers to, 0 if none */

@@ -467,7 +467,11 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
     b.aux = static_cast<uint16_t>(count);
     cc::ast_builder_symbol_body(c, r.symbol, body);
     cc::ast_builder_symbol_flags_add(c, r.symbol, cc::AstSymbolFlagDefined);
-    return true;
+    return direct_function(f, r.symbol, at, 0,
+                           {.kind = codegen::Synthesis::Kind::Thunk,
+                            .adjustment = r.adjustment,
+                            .vcall = r.vcall,
+                            .target = target});
 }
 
 /*
@@ -532,7 +536,15 @@ bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
     b.aux = 1;
     cc::ast_builder_symbol_body(c, s, body);
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-    return true;
+    uint32_t destructor = special_callee(e, at);
+    if (!destructor)
+        return false;
+    return direct_function(e, s, at, 0,
+                           {.kind = codegen::Synthesis::Kind::Deleting,
+                            .target = destructor,
+                            .deallocation = target,
+                            .sized = d->deallocation_sized,
+                            .size = analysis.entity_table[k].details().size});
 }
 
 /* the final overrider of virtual function f for the object at the address
