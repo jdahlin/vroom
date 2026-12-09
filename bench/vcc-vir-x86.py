@@ -383,6 +383,9 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-vector-minmax', 'only'),
                        ('vir-direct-half-union', 'only'),
                        ('vir-direct-always-inline-asm', 'only'),
+                       ('vir-direct-ldexp-builtins', 'only'),
+                       ('vir-direct-long-double-unsigned', 'only'),
+                       ('vir-direct-object-size-unknown', 'only'),
                        ('../thread/thread-local-static-member', 'only'),
                        ('../thread/vir-direct-thread-local-reference', 'only'),
                        ('vir-direct-cpu-builtins', 'only')):

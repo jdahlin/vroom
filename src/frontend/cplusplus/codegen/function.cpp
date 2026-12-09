@@ -778,6 +778,7 @@ class Emitter
     Value half_to_float(Wide w, const Address &x, Scalar to);
     bool round_half(const Address &out, Wide w, Value v, Scalar from);
     bool wide_from_scalar(const Address &out, Wide to, Value v, Scalar from);
+    Value x87_power_of_two(uint32_t bits);
     Value wide_to_scalar(const Address &x, Wide from, Scalar to);
     Value wide_truth(const Address &x, Wide w);
     bool wide_convert(const Address &out, Wide to, const Address &x, Wide from);
@@ -6788,10 +6789,21 @@ bool Emitter::wide_from_scalar(const Address &out, Wide to, Value v,
                    vir::x87_operand(vir::X87Op::FromFloat));
             return true;
         }
-        if (!is_signed && size == 8)
-            return refuse("an unsigned 64-bit conversion to long double");
-        b->x87(vir::Type::Void, out.at, b->convert(v, from, Scalar::I64),
+        Value signed_value = b->convert(v, from, Scalar::I64);
+        b->x87(vir::Type::Void, out.at, signed_value,
                vir::x87_operand(vir::X87Op::FromInt));
+        if (!is_signed && size == 8) {
+            /* (the top bit set: it was read as negative, 2**64 less) */
+            Label negative = b->label(), done = b->label();
+            b->branch_if(b->compare(Compare::Lt, signed_value, word(0), true),
+                         negative, done);
+            b->place(negative);
+            Value power = x87_power_of_two(64);
+            b->x87(vir::Type::Void, out.at, power,
+                   vir::x87_operand(vir::X87Op::Add));
+            b->branch(done);
+            b->place(done);
+        }
         return true;
     }
     Runtime h = Runtime::Extendsftf2;
@@ -6835,6 +6847,19 @@ Value Emitter::wide_truth(const Address &x, Wide w)
                       false);
 }
 
+/* the address of a 16-byte slot holding 2**bits as an x87 value (bits 63 or
+   64: two copies of 2**62 added) */
+Value Emitter::x87_power_of_two(uint32_t bits)
+{
+    Value power = b->slot(16, 16);
+    b->x87(vir::Type::Void, power, b->integer(vir::Type::I64, int64_t{1} << 62),
+           vir::x87_operand(vir::X87Op::FromInt));
+    for (uint32_t at = 62; at < bits; at++)
+        b->x87(vir::Type::Void, power, power,
+               vir::x87_operand(vir::X87Op::Add));
+    return power;
+}
+
 Value Emitter::wide_to_scalar(const Address &x, Wide from, Scalar to)
 {
     if (to == Scalar::Bool)
@@ -6861,8 +6886,25 @@ Value Emitter::wide_to_scalar(const Address &x, Wide from, Scalar to)
         return called(h, to);
     }
     if (r.target == vir::Target::X8664linux && to == Scalar::U64 &&
-        from == Wide::X87)
-        return refused("a floating conversion to unsigned 64 bits");
+        from == Wide::X87) {
+        /* fistp is signed: from 2**63 up, convert x - 2**63 and add it back */
+        Value scratch = b->slot(16, 16);
+        Value half = x87_power_of_two(63);
+        Value lower = b->x87(vir::Type::I64, x.at, scratch,
+                             vir::x87_operand(vir::X87Op::ToInt, 8));
+        Value shifted = b->slot(16, 16);
+        b->copy(shifted, 16, x.at, x.align, 16);
+        b->x87(vir::Type::Void, shifted, half,
+               vir::x87_operand(vir::X87Op::Subtract));
+        Value upper = b->x87(vir::Type::I64, shifted, scratch,
+                             vir::x87_operand(vir::X87Op::ToInt, 8));
+        upper = op(Binary::Add, upper, word(uint64_t{1} << 63));
+        Value above =
+            b->x87(vir::Type::I32, x.at, half,
+                   vir::x87_operand(vir::X87Op::Compare,
+                                    static_cast<uint32_t>(Compare::Ge)));
+        return b->convert(choose(above, upper, lower), Scalar::U64, to);
+    }
     if (from == Wide::Half || from == Wide::Bfloat) {
         if (floating)
             return half_to_float(from, x, to);
@@ -11591,11 +11633,20 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         n.count == 2) {
         Scalar to = Scalar::U64;
         uint64_t size = 0;
-        if (n.evaluation == Constness::Constant || !scalar_of(n.type, to) ||
-            !r.object_size(r.context, n, &size))
+        if (n.evaluation == Constness::Constant || !scalar_of(n.type, to))
             return {};
         handled = true;
-        return constant(to, size);
+        if (r.object_size(r.context, n, &size))
+            return constant(to, size);
+        /* [ext:clang_builtin_functions] not known (a parameter's pointer):
+           the largest size, or 0 for the minimum of types 2 and 3; the
+           arguments are not evaluated */
+        const SemanticNode &kind = node(a.semantics.items(n.first)[1]);
+        if (kind.kind != SemanticNode::Kind::Constant)
+            return refused("an object size of an unknown kind");
+        if (kind.value & 2)
+            return constant(to, 0);
+        return constant(to, ~uint64_t{0});
     }
     return {};
 }
@@ -12388,6 +12439,20 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     return true;
 }
 
+/* a builtin that is a call of the C library's function of that name: the
+   name, else null */
+static const char *library_builtin(const Name &whole)
+{
+    static constexpr std::array<const char *, 6> names = {
+        "ldexp", "ldexpf", "ldexpl", "frexp", "frexpf", "frexpl"};
+    if (!whole.starts_with("__builtin_"))
+        return nullptr;
+    for (const char *name : names)
+        if (whole.from(10) == name)
+            return name;
+    return nullptr;
+}
+
 /* the binary128 value rounded up to an integer (an unsigned literal: not
    negative) */
 static common::F128U ceiling(common::F128U q)
@@ -12593,7 +12658,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
                 return out.at;
             }
         }
-        if (whole.starts_with("__builtin_"))
+        if (whole.starts_with("__builtin_") && !library_builtin(whole))
             return refused("a call of a builtin or attributed function");
     }
     /* [ext:gnu_library_builtins] memcpy of a constant size is the copy: no
@@ -12648,6 +12713,18 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     auto changing = f.gnu_flags.raw() & ~harmless.raw();
     if (always)
         changing &= ~inlinable.raw();
+    /* a builtin that is a call of the C library's function of that name */
+    uint32_t library_symbol = 0;
+    if (changing == GnuFlags{GnuFlag::CompilerBuiltin}.raw()) {
+        OwnedBuffer spelled;
+        a.token_spelling(node(named).at, spelled.get());
+        Name whole = {.text = spelled.data(), .length = spelled.size()};
+        const char *library_name = library_builtin(whole);
+        if (library_name && r.cpu_symbol)
+            library_symbol = r.cpu_symbol(r.context, library_name, 0);
+        if (library_symbol)
+            changing = 0;
+    }
     if (changing) {
         Stencil stencil;
         if (r.target == vir::Target::X8664linux &&
@@ -12684,7 +12761,9 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             return made;
         return refused("a call of an instruction's header function");
     }
-    uint32_t symbol = r.symbol_of(r.context, e);
+    uint32_t symbol = library_symbol;
+    if (!symbol)
+        symbol = r.symbol_of(r.context, e);
     if (!symbol)
         return refused("a callee without a symbol");
     /* [expr.call]/7: the object argument and the arguments are
