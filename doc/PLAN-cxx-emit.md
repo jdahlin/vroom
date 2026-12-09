@@ -390,3 +390,13 @@ throw", 8 "a throw where ... a landing pad", 8 "a conversion" (CV4's left
 list: partial construction of arrays and new, delegating constructors,
 destructors' epilogues), and `cxx-mangle-unit.py` 1 (`_Z6bitintDB7_DU9_` not
 emitted).  These come first; then the default, then the deletion.
+
+U6, exceptions (2026-12-09): `dynamic_cast` to a reference is built directly;
+`vcc-eh.py --vflags "-fvir-cxx=only -fvir-cxx-skip-body"` passes 276 of 344.
+Nine programs are left (68 runs): `cxx_array_dtor`, `cxx_member_array_dtor`
+(an element's destructor that may throw: the other elements need a pad),
+`cxx_ctor_throw`, `cxx_placement_array_new`, `cxx_placement_class_argument`,
+`cxx_placement_trivial_abi`, `cxx_trivial_abi_arguments` (partial construction
+of members, arrays and new-expressions on a pad), `cxx_function_try`
+(a function-try-block with a dynamic exception specification) and
+`cxx_many_blocks` (one -O level).  These are PLAN-cxx-vir.md CV4's left list.
