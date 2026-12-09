@@ -243,5 +243,10 @@ U2c, first slice (2026-12-09): `SymbolInfo` / `SymbolInfo::of(c, s)`
 (`codegen/codegen-internal.h`, `symbol-name.cpp`): the canonical symbol's
 name, kind, storage, block-scope flag and attributes in one value, built from
 `cc::Sym` today and from the unit's symbol table later.  `symbol-name.cpp`
-reads only that.  Next consumers by reads: `prepass.cpp` (43), `debug-unit.cpp`
-(18), `unit-emit.cpp`, `psabi-warnings.cpp`; then the walker's 87.
+reads only that.  Next consumers: only those the direct C++ path reaches.  `prepass.cpp` (43
+reads) and the walker (`walk/`, 87) read `ty`, `body` and the C nodes
+throughout and go with the pre-IR (PLAN-cxx-vir.md), so converting their
+`kind`/`sc`/`flags` reads is churn; they stay on `cc::Sym`.  The direct path
+reaches `symbol-name.cpp` (done), `data-objects.cpp`, `unit-emit.cpp`,
+`debug-unit.cpp` (18) and VIR's `lower-call.cpp`/`build-attempt.cpp`/
+`lowering-driver.cpp`: those are the ones to move, then `ty`.
