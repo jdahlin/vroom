@@ -11707,6 +11707,15 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
     if (!name.starts_with("__sync_"))
         return {};
     Name what = name.from(7);
+    /* (__sync_fetch_and_add_8: the size is the pointer's pointee's) */
+    for (const char *suffix : {"_1", "_2", "_4", "_8", "_16"}) {
+        size_t length = strlen(suffix);
+        if (what.length > length &&
+            !memcmp(what.text + what.length - length, suffix, length)) {
+            what.length -= length;
+            break;
+        }
+    }
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     if (what == "synchronize" && !n.count) {
         handled = true;
@@ -11721,8 +11730,41 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
     bool release = what == "lock_release" && n.count == 1;
     bool whether = what == "bool_compare_and_swap" && n.count == 3;
     bool seen = what == "val_compare_and_swap" && n.count == 3;
+    /* and, or, xor and nand: the operator, and whether the value before is
+       the result */
+    struct Bitwise {
+        const char *before, *after;
+        Binary op;
+        bool invert;
+    };
+    static constexpr std::array<Bitwise, 4> bitwise = {
+        {{.before = "fetch_and_and",
+          .after = "and_and_fetch",
+          .op = Binary::And,
+          .invert = false},
+         {.before = "fetch_and_or",
+          .after = "or_and_fetch",
+          .op = Binary::Or,
+          .invert = false},
+         {.before = "fetch_and_xor",
+          .after = "xor_and_fetch",
+          .op = Binary::Xor,
+          .invert = false},
+         {.before = "fetch_and_nand",
+          .after = "nand_and_fetch",
+          .op = Binary::And,
+          .invert = true}}};
+    bool bits = false, bits_before = false, nand = false;
+    Binary bit = Binary::And;
+    for (const auto &x : bitwise)
+        if ((what == x.before || what == x.after) && n.count == 2) {
+            bits = true;
+            bits_before = what == x.before;
+            bit = x.op;
+            nand = x.invert;
+        }
     if (!(add || subtract || added || subtracted || swap || release ||
-          whether || seen))
+          whether || seen || bits))
         return {};
     QualifiedType held = atomic_held(items[0]);
     Scalar s = Scalar::I64;
@@ -11753,6 +11795,43 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
     };
     if (swap)
         return extended(b->atomic_exchange(p, first));
+    if (bits) {
+        /* a compare and swap until no other write came between */
+        Scalar same_size = atomic_scalar(size);
+        Value operand = b->convert(first, s, same_size);
+        auto narrowed = [&](Value v) {
+            if (size >= 4)
+                return v;
+            return b->convert(v, Scalar::I32, same_size);
+        };
+        Place held_old = {
+            .address = b->slot(size, size), .scalar = same_size, .align = size};
+        b->store(held_old, narrowed(b->atomic_load(p)));
+        Label again = b->label(), done = b->label();
+        b->branch(again);
+        b->place(again);
+        Value old = b->load(held_old);
+        if (size < 4)
+            old = b->convert(old, same_size, Scalar::U32);
+        vir::Type word_type = vir::Type::I32;
+        if (size == 8)
+            word_type = vir::Type::I64;
+        Value made = b->binary(bit, old, operand, false, false);
+        if (nand)
+            made = b->binary(Binary::Xor, made, b->integer(word_type, -1),
+                             false, false);
+        Value seen_now = b->atomic_compare_exchange(p, old, narrowed(made));
+        b->store(held_old, narrowed(seen_now));
+        b->branch_if(b->compare(Compare::Eq, seen_now, old, false), done,
+                     again);
+        b->place(done);
+        Value result = made;
+        if (bits_before)
+            result = old;
+        if (size >= 4)
+            return result;
+        return b->convert(result, Scalar::I32, s);
+    }
     if (add || added || subtract || subtracted) {
         Value delta = first;
         if (subtract || subtracted)
@@ -12264,37 +12343,69 @@ bool Emitter::small_constant(uint32_t index, uint64_t &value) const
         value = n.value;
         return true;
     }
+    Scalar s = Scalar::I64;
+    if (!scalar_of(n.type, s) || ::codegen::gen::scalar_is_float(s) ||
+        s == Scalar::Ptr || ::codegen::gen::scalar_size(s) > 8)
+        return false;
+    /* [conv.integral]: the value in the type's width and signedness */
+    auto fit = [&](uint64_t v, Scalar t) {
+        unsigned bits = 8 * ::codegen::gen::scalar_size(t);
+        if (bits < 64)
+            v &= (uint64_t{1} << bits) - 1;
+        if (bits < 64 && ::codegen::gen::scalar_is_signed(t) &&
+            (v >> (bits - 1) & 1))
+            v |= ~uint64_t{0} << bits;
+        return v;
+    };
     if (n.kind == SemanticNode::Kind::Conversion &&
-        static_cast<ConversionKind>(n.op) == ConversionKind::Integral)
-        return small_constant(n.a, value);
+        static_cast<ConversionKind>(n.op) == ConversionKind::Integral) {
+        uint64_t from = 0;
+        if (!small_constant(n.a, from))
+            return false;
+        value = fit(from, s);
+        return true;
+    }
     if (n.kind != SemanticNode::Kind::Binary)
         return false;
     uint64_t left = 0, right = 0;
     if (!small_constant(n.a, left) || !small_constant(n.b, right))
         return false;
+    /* (the operands have the common type [expr.arith.conv]: compare in it) */
+    Scalar common = Scalar::I64;
+    if (!scalar_of(node(n.a).type, common) ||
+        ::codegen::gen::scalar_is_float(common) || common == Scalar::Ptr)
+        return false;
+    left = fit(left, common);
+    right = fit(right, common);
+    bool is_signed = ::codegen::gen::scalar_is_signed(common);
     auto l = static_cast<int64_t>(left), r2 = static_cast<int64_t>(right);
+    auto less = [&] {
+        if (is_signed)
+            return l < r2;
+        return left < right;
+    };
     switch (preprocessing_op_or_punc_primary(
         static_cast<PreprocessingOpOrPunc>(n.op))) {
     case PreprocessingOpOrPunc::Greater:
-        value = l > r2;
+        value = less() == false && left != right;
         return true;
     case PreprocessingOpOrPunc::GreaterEqual:
-        value = l >= r2;
+        value = !less();
         return true;
     case PreprocessingOpOrPunc::Less:
-        value = l < r2;
+        value = less();
         return true;
     case PreprocessingOpOrPunc::LessEqual:
-        value = l <= r2;
+        value = less() || left == right;
         return true;
     case PreprocessingOpOrPunc::EqualEqual:
-        value = l == r2;
+        value = left == right;
         return true;
     case PreprocessingOpOrPunc::ExclamationEqual:
-        value = l != r2;
+        value = left != right;
         return true;
     case PreprocessingOpOrPunc::Plus:
-        value = left + right;
+        value = fit(left + right, s);
         return true;
     default:
         return false;

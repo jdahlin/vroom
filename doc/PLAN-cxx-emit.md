@@ -496,3 +496,12 @@ unchanged.  Left of the direct path's readers: the alias block of
 U2c, fifth slice (2026-12-09): VIR's `virbuild_inline_callee` reads the
 callee's flags, storage and attributes through `SymbolInfo`.  vcc suite
 532/532, inline suite, host-dispatch unchanged.
+
+PR #1165 CI and review round (2026-12-09): `__sync_*` and/or/xor/nand (and
+the `_N`-suffixed names) in the Emitter, a CAS loop as `__atomic_*`'s;
+`__builtin_object_size`'s kind through `small_constant` (conversions and
+unsigned order of [conv.integral], [expr.arith.conv]); the x86 stencil probe
+only for x86-64; static locals of function-try handlers and statement
+expressions defined; `-g` keeps the C body until U2d moves the scopes and
+variable list to the builder; `-Wpsabi` calls stay with `-fvir-cxx=off`
+(TODO.md); consistency baseline blessed (direct default refusals listed).

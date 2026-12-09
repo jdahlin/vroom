@@ -1047,3 +1047,35 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   validate with `bench/debug-values.py`.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
+
+## C++ direct builder: -Wpsabi on calls (2026-12-09)
+`-Wpsabi` for a call that passes or returns a vector over 16 bytes
+(x86-64) is found by `codegen_psabi_warn` walking the C bodies of the C
+lowering; the direct builder has none, so `src/test/diag/psabi_x86_vector_cxx.cpp`
+runs with `-fvir-cxx=off`.  Done when the direct path reports the same
+warnings (walk semantic trees, or report at the call in the Emitter) and the
+test drops the flag.
+
+## C++ direct builder as the default: what it still refuses or changes (2026-12-09)
+Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before
+`-fvir-cxx=only` plus skip-body became the default.
+- A complete-object destructor that may throw (`~D() noexcept(false)` with a
+  virtual base, any `noexcept(false)` destructor under `-fexceptions`) is
+  refused (`vir-build/function.cpp` `complete_destructor`; six "a destructor
+  that may throw" sites).
+- `static const int &r = S{get()}.x;` in a function: the temporary S is bound
+  to the static; the C initializer refused it, the VIR initializer takes a
+  frame slot (wrong lifetime).
+- Integer vector builtins through `x86_generic_build`'s lane body are refused by
+  `direct_generic_stencil` (`x64_stencil_operands` accepts only builtin nodes
+  with a stencil).
+- `-g` keeps the C body: its scopes and variables are read from it (U2d).
+- `-Wpsabi` on calls (above).
+- `src/test/builtins/consistency-failures.txt`: ~110 builtins (long double
+  functions, `__sync_swap`, `__sync_fetch_and_min/max`, `__c11_atomic_fetch_min/max`,
+  `__builtin_setjmp`, ...) are not compiled for C++ by the direct builder;
+  listed so that a new one is an error.
+- `src/test/cxx/sema/clang-failures.txt` rows 118-124: lowering regressions
+  the gate accepts (typeid-ref `_ZTI1X`, ...), to be fixed, not kept.
+- `__builtin_ia32_reduce_fadd_ph128/fmul_ph256` (C++, `vcc-x86intrinsics.py
+  --stride 8`) are refused.

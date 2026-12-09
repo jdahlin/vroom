@@ -128,6 +128,14 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         /* the direct builder only: no C body, but the static locals'
            definitions (their symbols hold their initializers) */
         define_static_locals(body.a);
+        /* (a function-try-block's handlers, [except.pre]/1) */
+        if (body.d) {
+            const SemanticNode &handlers = node(body.d);
+            CheckedSpan<const uint32_t> catches =
+                analysis.semantics.items(handlers.first);
+            for (uint32_t i = 0; i < handlers.count; i++)
+                define_static_locals(catches[i]);
+        }
         if (failure.what)
             return false;
         uint32_t empty = block(nullptr, 0);
@@ -265,6 +273,10 @@ void CLowering::define_static_locals(uint32_t n)
             declaration_items(x, discarded);
         }
         return;
+    case Kind::ExpressionStatement:
+    case Kind::ReturnStatement:
+        define_static_locals_in(x.a);
+        return;
     case Kind::Block:
     case Kind::Declarations:
     case Kind::TryStatement: {
@@ -299,6 +311,33 @@ void CLowering::define_static_locals(uint32_t n)
     case Kind::SwitchStatement:
         define_static_locals(x.d);
         define_static_locals(x.b);
+        return;
+    default:
+        return;
+    }
+}
+
+/* the static locals of the statement expressions in the expression n
+   ([ext:gnu_statement_expression]), through the operators that hold them */
+void CLowering::define_static_locals_in(uint32_t n)
+{
+    if (!n || failure.what || n >= analysis.semantics.size())
+        return;
+    using Kind = SemanticNode::Kind;
+    const SemanticNode &x = node(n);
+    switch (x.kind) {
+    case Kind::StatementExpression:
+        define_static_locals(x.a);
+        define_static_locals_in(x.b);
+        return;
+    case Kind::Comma:
+    case Kind::Binary:
+        define_static_locals_in(x.a);
+        define_static_locals_in(x.b);
+        return;
+    case Kind::Conversion:
+    case Kind::Unary:
+        define_static_locals_in(x.a);
         return;
     default:
         return;
@@ -809,7 +848,10 @@ bool CLowering::direct_generic_stencil(void *self, const SemanticNode &n,
                                        codegen::Stencil *out)
 {
     auto *l = static_cast<CLowering *>(self);
-    if (n.count > 3 || n.op < 15)
+    /* (x86-64's lane bodies and stencils: other targets build the builtin
+       themselves, and x86_generic_build reports an error there) */
+    if (cc::ast_builder_options(l->c)->target != pp::PpLinuxX8664 ||
+        n.count > 3 || n.op < 15)
         return false;
     CheckedSpan<const uint32_t> items = l->analysis.semantics.items(n.first);
     std::array<uint32_t, 3> arguments = {0, 0, 0};

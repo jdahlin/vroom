@@ -517,6 +517,7 @@ class CLowering
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     void define_static_locals(uint32_t n);
+    void define_static_locals_in(uint32_t n);
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     static codegen::SymbolIndex direct_symbol(void *self, EntityIndex e);
     static uint32_t direct_location(void *self, TokenIndex at);

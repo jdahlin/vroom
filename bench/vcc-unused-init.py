@@ -28,7 +28,7 @@ bool codegen_symbol_is_local_variable(Context *c, uint32_t s)
     return y->kind==AstSymbolVariable && y->depth && (y->sc==AstStorageAuto || y->sc==AstStorageRegister ||
         (y->flags&AstSymbolFlagParameter) || (y->sc==AstStorageNone && !(y->flags&AstSymbolFlagGlobal)));
 }
-const Attrs *codegen_symbol_attributes(Context *c, uint32_t s) { return &c->attr[c->syms[s].attrs]; }
+const Attrs *codegen_symbol_attributes(const Context *c, uint32_t s) { return &c->attr[c->syms[s].attrs]; }
 static void reset(void)
 {
     memset(types,0,sizeof types); memset(symbols,0,sizeof symbols);

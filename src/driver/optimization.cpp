@@ -156,8 +156,9 @@ VPRIV cc::VirAids vir_aids_resolve(const struct driver::Job *job)
         return v;
     if (!v.cxx_vir_given)
         v.cxx_vir = 2;
+    /* (-g's scopes and variables are read from the C body: U2d, PLAN-cxx-emit.md) */
     if (!v.cxx_skip_given)
-        v.cxx_skip_body = v.cxx_vir == 2;
+        v.cxx_skip_body = v.cxx_vir == 2 && !job->debug;
     return v;
 }
 
