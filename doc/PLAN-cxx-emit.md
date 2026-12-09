@@ -375,3 +375,18 @@ before it), and the thread wrappers are made before any function.
 between this and deleting the body files of `lower/`: `-fvir-cxx=only` and
 the option become the default (today off), which needs the other suites
 under them: -g, Windows, Stockfish, json, Highway, V8's TUs, vccd.
+
+U6, making it the default (2026-12-09, tried and not kept): with
+`-fvir-cxx=only` and `-fvir-cxx-skip-body` as the C++ default for Linux and
+Apple targets, cxx-run, cxx-reuse, cxx-depfile, cxx-thread, cxx-debug-lines,
+cxx-include-guard and Stockfish's 18 TUs (-c) pass; Windows keeps the C path.
+What fails: `vcc-eh.py` 76 of 344 (10 programs: `cxx_array_dtor`,
+`cxx_ctor_throw`, `cxx_dynamic_cast_reference`, `cxx_function_try`,
+`cxx_many_blocks`, `cxx_member_array_dtor`, `cxx_placement_array_new`,
+`cxx_placement_class_argument`, `cxx_placement_trivial_abi`,
+`cxx_trivial_abi_arguments`), by the direct builder's refusals: 32 "a call that
+may throw where an exception needs a landing pad", 24 "a destructor that may
+throw", 8 "a throw where ... a landing pad", 8 "a conversion" (CV4's left
+list: partial construction of arrays and new, delegating constructors,
+destructors' epilogues), and `cxx-mangle-unit.py` 1 (`_Z6bitintDB7_DU9_` not
+emitted).  These come first; then the default, then the deletion.
