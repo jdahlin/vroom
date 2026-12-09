@@ -170,6 +170,9 @@ struct Passing {
     /* a scalar passed as a record's pieces (a half): on the stack it takes
        its size, not whole words (Apple's arm64 packs scalars) */
     bool scalar = false;
+    /* a vector returned with each lane (of this many bytes; 0: not so) in
+       an equal part of the one 8-byte piece */
+    uint8_t lane = 0;
 };
 
 /* [ext:gnu_asm_statements] the register a clobber or a register variable

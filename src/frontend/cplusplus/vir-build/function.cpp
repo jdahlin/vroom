@@ -866,6 +866,7 @@ class Emitter
     /* node index (wide or scalar) converted to the wide type at out */
     bool wide_converted(const Address &out, Wide to, uint32_t index);
     bool wide_operand(uint32_t index, Address &x);
+    Address wide_case(Wide w, uint64_t value);
     /* a shift count, of a scalar or an __int128 operand, as an i32 */
     Value shift_count(uint32_t index);
     /* out = x op y; a shift's count is count, not y */
@@ -2119,6 +2120,25 @@ bool Emitter::vector_passing(QualifiedType t, bool result, Passing &out) const
             out.classes[0] = vir::VirClassV128;
         return true;
     }
+    /* [impl.clang] AAPCS64: a vector of 2 or 4 bytes, which is no short
+       vector, is an argument as the integer of its bytes; a result in a
+       vector register, one lane as it is, more widened to fill 8 bytes */
+    if (a64 && (size == 2 || size == 4)) {
+        out.kind = Passing::Kind::Registers;
+        out.pieces = 1;
+        out.classes[0] = vir::VirClassInt;
+        if (!result)
+            return true;
+        if (element == 4) {
+            out.classes[0] = vir::VirClassF32;
+            return true;
+        }
+        if (element == size)
+            return false;
+        out.classes[0] = vir::VirClassF64;
+        out.lane = static_cast<uint8_t>(element);
+        return true;
+    }
     if (!a64 || size <= 16 || out.align > 16)
         return false;
     out.kind = Passing::Kind::Memory;
@@ -3345,15 +3365,22 @@ bool Emitter::switch_statement(const SemanticNode &n)
     if (n.c)
         selector = n.c;
     Scalar s = Scalar::I64;
-    if (!scalar_of(node(selector).type, s) ||
-        ::codegen::gen::scalar_is_float(s))
+    Wide w = wide_kind(node(selector).type);
+    if (!is_int128(w) && (!scalar_of(node(selector).type, s) ||
+                          ::codegen::gen::scalar_is_float(s)))
         return refuse("a switch condition that is not an integer");
     Value v;
+    Address held;
     {
         FullExpression whole(*this);
-        v = value(selector);
-        if (!v || !whole.end())
-            return false;
+        if (is_int128(w)) {
+            if (!wide_operand(selector, held) || !whole.end())
+                return false;
+        } else {
+            v = value(selector);
+            if (!v || !whole.end())
+                return false;
+        }
     }
     vir::Type t = ::codegen::gen::scalar_type(s);
     auto first = static_cast<uint32_t>(case_targets.size());
@@ -3370,6 +3397,21 @@ bool Emitter::switch_statement(const SemanticNode &n)
         if (c.kind == SemanticNode::Kind::DefaultLabel)
             continue;
         auto lo = static_cast<int64_t>(c.value);
+        if (is_int128(w)) {
+            Label next = b->label();
+            Value hit;
+            if (c.b)
+                hit = op(
+                    Binary::And,
+                    wide_compare(Compare::Ge, w, held, wide_case(w, c.value)),
+                    wide_compare(Compare::Le, w, held,
+                                 wide_case(w, node(c.b).value)));
+            else
+                hit = wide_compare(Compare::Eq, w, held, wide_case(w, c.value));
+            b->branch_if(hit, case_targets[i].label, next);
+            b->place(next);
+            continue;
+        }
         /* an empty GNU range lo ... hi matches nothing */
         if (c.b) {
             auto top = node(c.b).value;
@@ -3442,6 +3484,22 @@ bool Emitter::declares(uint32_t block, EntityIndex e) const
             return true;
     }
     return false;
+}
+
+/* an __int128 case value, which the analysis holds in 64 bits: the signed
+   type's sign-extended ([dcl.init.list]/7 leaves an unsigned one no negative
+   value) */
+Address Emitter::wide_case(Wide w, uint64_t value)
+{
+    Address x = {.at = b->slot(16, 16), .align = 16};
+    uint64_t high = 0;
+    if (w == Wide::Signed128 && static_cast<int64_t>(value) < 0)
+        high = ~uint64_t{0};
+    b->store({.address = x.at, .scalar = Scalar::I64, .align = 16},
+             word(value));
+    b->store({.address = b->offset(x.at, 8), .scalar = Scalar::I64, .align = 8},
+             word(high));
+    return x;
 }
 
 const char *Emitter::passing_reason(QualifiedType t) const
@@ -10066,7 +10124,7 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
                 c.handed_on = true;
         /* (a half's piece is 4 bytes: only from a temporary's whole word) */
     } else if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
-               p.passing.size != 2 &&
+               p.passing.size >= 4 &&
                n.kind == SemanticNode::Kind::Conversion &&
                static_cast<ConversionKind>(n.op) ==
                    ConversionKind::LvalueToRvalue &&

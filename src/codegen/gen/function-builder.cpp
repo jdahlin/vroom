@@ -1509,6 +1509,17 @@ static uint64_t piece_bytes(const Passing &p, uint32_t i)
 void FunctionBuilder::load_pieces(const Passing &p, Value address,
                                   uint32_t align, Value *pieces)
 {
+    if (p.lane) {
+        Value held = slot(8, 8);
+        store({.address = held, .scalar = Scalar::I64, .align = 8},
+              integer(vir::Type::I64, 0));
+        uint64_t lanes = p.size / p.lane;
+        for (uint64_t i = 0; i < lanes; i++)
+            copy(offset(held, static_cast<int64_t>(i * (8 / lanes))), 1,
+                 offset(address, static_cast<int64_t>(i * p.lane)), 1, p.lane);
+        pieces[0] = load({.address = held, .scalar = Scalar::F64, .align = 8});
+        return;
+    }
     for (uint32_t i = 0; i < p.pieces; i++) {
         Value at = offset(address, static_cast<int64_t>(p.offsets[i]));
         uint32_t a = align;
@@ -1580,6 +1591,16 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
 void FunctionBuilder::store_pieces(const Passing &p, Value address,
                                    uint32_t align, const Value *pieces)
 {
+    if (p.lane) {
+        Value held = slot(8, 8);
+        store({.address = held, .scalar = Scalar::F64, .align = 8}, pieces[0]);
+        uint64_t lanes = p.size / p.lane;
+        for (uint64_t i = 0; i < lanes; i++)
+            copy(offset(address, static_cast<int64_t>(i * p.lane)), 1,
+                 offset(held, static_cast<int64_t>(i * (8 / lanes))), 1,
+                 p.lane);
+        return;
+    }
     for (uint32_t i = 0; i < p.pieces; i++) {
         Value at = offset(address, static_cast<int64_t>(p.offsets[i]));
         uint32_t a = align;
