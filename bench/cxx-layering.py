@@ -27,7 +27,7 @@ SEMA_INCLUDE = re.compile(
     r'^\s*#\s*include\s*"(frontend/cplusplus/sema(\.h|/[^"]*)|[./]*sema/[^"]*)"')
 
 
-LOWER_INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]*/)?lower/[^"]*"')
+LOWER_INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]*/)?(lower/[^"]*|lower\.h)"')
 KEEP_APART = ("emit", "abi")
 
 
