@@ -169,8 +169,9 @@ raw data: `CLowering::define_table` takes `TableEntry`s (a symbol and an
 addend, or a number) and makes the bytes and `RawRelocation`s; no C
 cast/index nodes.  `-S` text equal to the main build's modulo `.L.str`
 numbers over 750 compiles (x86-64 and arm64, -O0 and -O2 -fexceptions).
-Next: the vtables and VTTs (`define_array` callers in `vtables.cpp`) on
-`define_table`.
+Fifth: virtual tables, construction tables and VTTs use `define_table` too
+(`cxx-run.py` -O0123 10744 passed; -S equal modulo `.L.str` over 558
+compiles).  Next: the noop frame and the static initializers.
 VIR's unit model already has `Data` and `ThreadData` entries whose items
 include `ptr @x+4`, `bytes`, `zero` (`include/vir/vir.h` `Item`), so no new
 record kind is needed first; what is not checked is whether it covers

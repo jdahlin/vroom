@@ -274,6 +274,8 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
 
     OwnedArray<TableEntry> entries;
     entries.resize(length);
+    for (TableEntry &e : entries)
+        e = {};
     auto integer = [&](uint32_t index, uint64_t value) {
         entries[index] = {.value = static_cast<int64_t>(value)};
     };
@@ -443,6 +445,8 @@ bool CLowering::fundamental_typeinfos()
                                                  cc::AstSymbolFlagDefined);
                 OwnedArray<TableEntry> entries;
                 entries.resize(lengths[static_cast<size_t>(form)]);
+                for (TableEntry &e : entries)
+                    e = {};
                 entries[0] = {.symbol = typeinfo_class_vtable(
                                   library_names[static_cast<size_t>(form)]),
                               .value = 16};
