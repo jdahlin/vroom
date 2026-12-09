@@ -466,6 +466,9 @@ bool CLowering::direct_global_guard(void *self, EntityIndex e,
             continue;
         }
         if (!out->temporaries++) {
+            out->temporary_per_thread =
+                l->analysis.entity_table[e].c11_thread_local;
+            out->temporary_model = l->thread_model(true);
             out->temporary = made.temporary;
             out->temporary_destroyer = made.destroyer;
         }
@@ -787,6 +790,9 @@ bool CLowering::direct_static_guard(void *self, EntityIndex e,
                     continue;
                 }
                 if (!out->temporaries++) {
+                    out->temporary_per_thread =
+                        l->analysis.entity_table[e].c11_thread_local;
+                    out->temporary_model = l->thread_model(true);
                     out->temporary = made.temporary;
                     out->temporary_destroyer = made.destroyer;
                 }

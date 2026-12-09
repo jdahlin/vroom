@@ -623,7 +623,9 @@ uint32_t CLowering::static_array(uint32_t n)
         cc::ast_builder_symbol_body(c, f, block(&loop, 1));
         cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagDefined);
         static_storage[entry].destroyer = f;
-        if (!direct_destroy_array(f, s, x.type, x.at))
+        if (!direct_destroy_array(
+                f, s, x.type, x.at,
+                analysis.entity_table[static_owner].c11_thread_local))
             return 0;
         uint32_t registered = destructor_registration(
             f, cc::ast_builder_type_function(c, void_type, nullptr, 0, false),

@@ -1042,3 +1042,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] `-g -O0` with `-fvir-cxx`: a named return object built in the caller's
   storage has no location (CodeRabbit on #1147); validate with
   `bench/debug-values.py` on an NRVO local.
+- [ ] `-g -O0` with `-fvir-cxx`: locals of a statement expression in a
+  variable length array's bound are not described (CodeRabbit on #1147);
+  validate with `bench/debug-values.py`.

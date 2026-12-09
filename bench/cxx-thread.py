@@ -11,6 +11,7 @@ it checks itself and prints how many mismatches it saw.  Where the program has n
 the host (x86's builtins on arm64) it returns 0.  vcc's tools: build/linux/src (or build/src);
 VCC_BIN picks another directory.
 """
+import re
 import glob, os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,9 +31,11 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         for f in files:
             name = os.path.basename(f)[:-4]
+            with open(f) as text:
+                vflags = [x for line in re.findall(r'cxx-run-vflags:\s*(.*?)\s*\*/', text.read()) for x in line.split()]
             for level in ('-O0', '-O2'):
                 obj, exe = f'{d}/{name}{level}.o', f'{d}/{name}{level}'
-                r = subprocess.run([f'{BIN}/vpp', '-x', 'c++', '-std=gnu++20', level, '-c', '-w', f, '-o', obj],
+                r = subprocess.run([f'{BIN}/vpp', '-x', 'c++', '-std=gnu++20', level, '-c', '-w', *vflags, f, '-o', obj],
                                    capture_output=True, text=True)
                 if r.returncode:
                     print(f'FAIL {name} {level}: vpp: {r.stderr.strip().splitlines()[0] if r.stderr else r.returncode}')

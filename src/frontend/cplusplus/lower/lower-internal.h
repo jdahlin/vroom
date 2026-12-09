@@ -526,7 +526,7 @@ class CLowering
                              const OwnedArray<uint32_t> &statements);
     /* the function s that destroys the array object of this type */
     bool direct_destroy_array(uint32_t s, uint32_t object, QualifiedType type,
-                              TokenIndex at, bool per_thread = false);
+                              TokenIndex at, bool per_thread);
     /* the function s that only calls what the statements call */
     bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements);
     static uint32_t direct_nan(void *self, bool single);

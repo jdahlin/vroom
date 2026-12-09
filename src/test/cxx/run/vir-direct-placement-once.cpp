@@ -1,5 +1,6 @@
 // [expr.new]/28: a placement argument is evaluated once, also where a later
 // one cannot be kept for the deallocation function
+/* cxx-run-flags: -fexceptions */
 /* cxx-run-vflags: -fvir-cxx=on */
 #include <stddef.h>
 #include <stdio.h>

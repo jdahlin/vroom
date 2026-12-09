@@ -5987,8 +5987,12 @@ bool Emitter::address_of(uint32_t index, Address &x)
             /* [class.temporary]/6: it lives as the static does */
             const StaticGuard &g = *static_literal_guard;
             static_literal_guard = nullptr;
-            x = {.at = b->symbol_address(g.temporary),
-                 .align = align_of(n.type)};
+            Value at;
+            if (g.temporary_per_thread)
+                at = b->thread_address(g.temporary, g.temporary_model);
+            else
+                at = b->symbol_address(g.temporary);
+            x = {.at = at, .align = align_of(n.type)};
             if (!initialize(x, n.type, n.a))
                 return false;
             if (g.temporary_destroyer) {

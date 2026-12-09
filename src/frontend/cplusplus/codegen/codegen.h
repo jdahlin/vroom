@@ -34,6 +34,10 @@ struct StaticGuard {
        initialization makes, and the first one's symbol and the function
        that destroys its elements (0: none) */
     uint32_t temporaries = 0, temporary = 0, temporary_destroyer = 0;
+    /* the temporary is the thread's own, reached by this ThreadAccess
+       model */
+    bool temporary_per_thread = false;
+    int temporary_model = 0;
 };
 
 /* [basic.stc.thread] how this thread's object of a variable is reached: by
