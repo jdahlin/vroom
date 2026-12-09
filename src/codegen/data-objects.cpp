@@ -82,7 +82,9 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                 "initializer element is not a compile-time constant");
         codegen_fatal_report(
             e, 0, "initializer element of '%s' is not a compile-time constant",
-            common::intern_ents[c->syms[e->data_object].name].s);
+            common::intern_ents[SymbolInfo::of(c, e->data_object, false)
+                                    .name_id]
+                .s);
     };
     cc::Value cv;
 
@@ -251,8 +253,10 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         /* a const aggregate object as the initializer (clang extension) */
         uint32_t m = codegen_expression_casts_strip(c, init);
 
-        if (N(m)->op == cc::AstNodeVariable && c->syms[N(m)->a].body) {
-            codegen_data_initializer_store(e, off, ty, c->syms[N(m)->a].body);
+        if (N(m)->op == cc::AstNodeVariable &&
+            SymbolInfo::of(c, N(m)->a, false).body) {
+            codegen_data_initializer_store(
+                e, off, ty, SymbolInfo::of(c, N(m)->a, false).body);
             return;
         }
         not_constant();
