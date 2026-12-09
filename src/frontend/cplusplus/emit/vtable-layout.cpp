@@ -54,7 +54,7 @@ bool VtableLayout::group_included(const TableSpec &t, uint32_t group) const
  * the virtual base.
  */
 void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
-                                 OwnedArray<int64_t> &out) const
+                                 OwnedArray<int64_t> &out, bool &unknown) const
 {
     const VtableGroup &g =
         analysis.vtable_groups[analysis.dynamic_of(t.k)->first_group + group];
@@ -65,10 +65,10 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
        (its vbase offsets, then its vcall offsets) are nearest the address
        point, "the vcall and vbase offsets added by the derived class all
        come before" them.  (A table of a virtual base whose own primary
-       base is virtual is not laid out: vcall_unknown) */
+       base is virtual is not laid out: unknown) */
     EntityIndex primary_virtual = primary_virtual_class(g.subobject_class);
     if (primary_virtual && g.in_virtual_base) {
-        vcall_unknown = true;
+        unknown = true;
         primary_virtual = {};
     }
     uint32_t shared = 0;
@@ -80,7 +80,7 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
         const DynamicClass *vd = analysis.dynamic_of(primary_virtual);
         for (const VcallEntry &e : entries) {
             if (e.group) {
-                vcall_unknown = true;
+                unknown = true;
                 out.append(0);
                 continue;
             }
@@ -94,7 +94,7 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
             }
             if (!subobject_location(t, analysis.entity_table[f].enclosing,
                                     location))
-                vcall_unknown = true;
+                unknown = true;
             out.append(location - at);
         }
     };
@@ -109,7 +109,7 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
         primary_vcalls();
     /* the primary table of a virtual base: in the layout's table, or the
        construction table of a virtual base */
-    EntityIndex virtual_class = 0;
+    EntityIndex virtual_class = {};
     if (g.virtual_primary)
         virtual_class = g.in_virtual_base;
     else if (!group && t.is_virtual)
@@ -142,7 +142,7 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
         }
         if (!subobject_location(t, analysis.entity_table[f].enclosing,
                                 location))
-            vcall_unknown = true;
+            unknown = true;
         out.append(location - at);
     }
 }
@@ -182,7 +182,7 @@ EntityIndex VtableLayout::virtual_slot_own(const VtableGroup &g,
             vg.subobject_class == g.subobject_class)
             return analysis.vtable_slots[vg.first_slot + i];
     }
-    return 0;
+    return {};
 }
 
 /* the virtual base that ends k's primary base chain, whose virtual table
@@ -291,6 +291,7 @@ void VtableLayout::table_shape(const TableSpec &t, TableShape &out) const
 {
     const DynamicClass *d = analysis.dynamic_of(t.k);
     out.length = 0;
+    out.vcall_unknown = false;
     out.points.clear();
     out.offsets.clear();
     out.first_offset.clear();
@@ -301,7 +302,7 @@ void VtableLayout::table_shape(const TableSpec &t, TableShape &out) const
             continue;
         }
         size_t before = out.offsets.size();
-        group_offsets(t, g, out.offsets);
+        group_offsets(t, g, out.offsets, out.vcall_unknown);
         out.length += static_cast<uint32_t>(out.offsets.size() - before) + 2;
         out.points.append(out.length);
         out.length += analysis.vtable_groups[d->first_group + g].slot_count;

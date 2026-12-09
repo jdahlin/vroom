@@ -268,7 +268,7 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
             entries[point + i] = {.symbol = target};
         }
     }
-    if (vtable_layout.vcall_unknown)
+    if (sh.vcall_unknown)
         return fail("a vcall offset whose final overrider's subobject is not "
                     "found once",
                     at);

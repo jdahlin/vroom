@@ -31,6 +31,8 @@ struct TableShape {
     uint32_t length = 0;
     OwnedArray<uint32_t> points, first_offset;
     OwnedArray<int64_t> offsets;
+    /* a vcall offset's overrider was not located: the table is refused */
+    bool vcall_unknown = false;
 };
 
 /* [abi:vtable-ctor-vtt]: the VTT of class k: its virtual tables (the first
@@ -73,7 +75,7 @@ class VtableLayout
     /* [abi:vtable-components]: the vbase and vcall offsets before group's
        offset to top, nearest the address point first */
     void group_offsets(const TableSpec &t, uint32_t group,
-                       OwnedArray<int64_t> &out) const;
+                       OwnedArray<int64_t> &out, bool &unknown) const;
     void table_shape(const TableSpec &t, TableShape &out) const;
     uint32_t table_length(const TableSpec &t) const;
     void vtt_of(EntityIndex k, VttLayout &out) const;
@@ -92,9 +94,6 @@ class VtableLayout
        table's coordinates); false if not found once */
     bool subobject_location(const TableSpec &t, EntityIndex f,
                             int64_t &out) const;
-    /* set when a vcall offset's overrider was not located (the table is
-       then refused) */
-    mutable bool vcall_unknown = false;
 
   private:
     const SemanticAnalysis &analysis;
