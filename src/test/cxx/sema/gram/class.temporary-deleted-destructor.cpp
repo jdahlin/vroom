@@ -27,3 +27,12 @@ int e = W<int>{1}.k;         // expected-error {{attempt to use a deleted functi
 int f = W<int>{1};           // expected-error {{attempt to use a deleted function}}
 int g = P{1}.n;              // expected-error {{temporary of type 'P' has private destructor}}
 void h() { int i = X{1}.n; } // expected-error {{attempt to use a deleted function}}
+struct B {
+    int n;
+
+  protected:
+    ~B() {}
+};
+struct D : B {
+    static int f() { return B{1}.n; } // expected-error {{temporary of type 'B' has protected destructor}}
+};

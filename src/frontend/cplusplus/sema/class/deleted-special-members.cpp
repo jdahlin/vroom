@@ -42,7 +42,7 @@ bool SemanticAnalysis::temporary_destructor_unusable(EntityIndex c)
     if (destructor_deleted(c))
         return true;
     EntityIndex destructor = entity_table[c].details().destructor;
-    return destructor && !accessible(destructor);
+    return destructor && !accessible(destructor, c);
 }
 
 /*
