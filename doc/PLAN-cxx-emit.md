@@ -88,6 +88,27 @@ Name, linkage, flags and mangled name per entity as plain data (`emit/`);
 the builder's `symbol_of` family reads it.  Gate: `cxx-mangle-same.py`
 identity over cxx/run, clang's mangling tests, json, Stockfish.
 
+Scoping of U2 (read `lower/symbols.cpp:207-442`, 2026-12-09): `CLowering::symbol`
+is not a table lookup but 230 lines that (1) refuse by failure records
+(`unsupported_body`, `dropped_functions`, deleted functions, deferred
+member bodies), (2) mark `used_symbols` (an input of the drop decision, U4),
+(3) pick the structor variant (clang's RAUW rule for internal structors),
+(4) build the C type (`entity_type`, `structor_type`, `writable_type`: const
+dropped when the initializer is dynamic or the class has a destructor or a
+mutable member), (5) mangle (`itanium_symbol_name`), (6) choose storage,
+linkage, COMDAT and thread flags (`symbol_linkage`, static locals of inline
+functions weak), (7) set visibility, attributes and `asm` labels, and (8)
+record debug type, scope, owner, class and name, then `toplevel` it.  A
+sema-only symbol record therefore needs, in this order: the refusal and
+drop rules as analysis queries (U4's inputs), the "writable" test, and a
+debug-info record in the analysis's types; the back end must then accept
+that record where it takes an `AstSymbol` (C and the C walker still make
+those).  So U2 is split: U2a refusal/drop/variant rules as pure functions
+with the old `symbol` calling them; U2b linkage/visibility/flags as a
+`SymbolInfo` computed from the entity; U2c the back end taking a
+`SymbolInfo` beside `AstSymbol`; U2d debug records.  Each keeps
+`cxx-mangle-same.py` identity.
+
 ### U3 Data objects without the C AST
 VIR's unit model already has `Data` and `ThreadData` entries whose items
 include `ptr @x+4`, `bytes`, `zero` (`include/vir/vir.h` `Item`), so no new
