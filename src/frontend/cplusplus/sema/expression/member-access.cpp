@@ -212,6 +212,13 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
                 "a member of an aggregate prvalue at namespace scope");
         }
     }
+    if (aggregate_prvalue(m) && !unevaluated &&
+        temporary_destructor_unusable(object_class))
+        return ill_formed_at_token(at,
+                                   "the destructor of a temporary object is "
+                                   "potentially invoked and it is deleted or "
+                                   "inaccessible",
+                                   "class.temporary");
     /* [class.access]/4: of an overloaded function called, "access control
        is applied to the function selected by overload resolution"
        (call_function), not to the name's first declaration */

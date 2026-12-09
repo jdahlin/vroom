@@ -907,6 +907,13 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
     }
     /* (a captureless lambda's closure object has no members: its
        temporary is the call's object argument, as for its call operator) */
+    if (aggregate_prvalue(m) && !unevaluated &&
+        temporary_destructor_unusable(c))
+        return ill_formed(at,
+                          "the destructor of a temporary object is "
+                          "potentially invoked and it is deleted or "
+                          "inaccessible",
+                          "class.temporary");
     if (aggregate_prvalue(m) && !entity_table[c].details().lambda) {
         const char *why = "";
         /* (at namespace scope too: the temporary is the initializer's own,
