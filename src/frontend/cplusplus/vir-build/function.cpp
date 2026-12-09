@@ -404,8 +404,9 @@ class Emitter
     bool filtered() const;
     uint32_t begin_catch_symbol = 0, terminate_symbol = 0;
     uint32_t end_catch_symbol = 0, rethrow_symbol = 0;
-    /* the unwind label of a call that may throw made now; false: it needs a
-       pad not built yet */
+    /* the unwind label of a call that may throw made now; false: no pad can
+       run the cleanups from here (a partly built object, subobjects of a
+       structor, an inlined non-throwing function, no EH symbols) */
     bool unwind_pad(Label &pad);
     bool pad_runs(const Pad &p, uint32_t mark) const;
     bool stays_inside(size_t i) const;
@@ -2956,14 +2957,15 @@ const char *Emitter::passing_reason(QualifiedType t) const
 {
     switch (record(t).kind) {
     case Type::Kind::Fundamental:
-        return "a parameter or result of a fundamental type not built yet";
+        return "a parameter or result of a fundamental type with no scalar "
+               "form";
     case Type::Kind::ClassType:
         return "a parameter or result of a class the calling convention "
                "rules do not cover yet";
     case Type::Kind::PointerToMember:
         return "a parameter or result of a pointer to member";
     default:
-        return "a parameter or result of a type not built yet";
+        return "a parameter or result of a type of a kind with no passing rule";
     }
 }
 
@@ -2984,7 +2986,7 @@ bool Emitter::build(vir::Function *f)
         return refuse("not a function definition");
     const SemanticNode &body = node(x.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody)
-        return refuse("a function-try-block");
+        return refuse("a definition whose body is not a function body");
     /* [class.this]/1: a non-static member function's `this` is the first
        parameter entity */
     uint32_t declared = record(x.type).parameter_count;
@@ -5907,8 +5909,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
         !inlined.empty() && inlined.back().named == n.entity_a();
     bool named = inline_named || (named_return && n.entity_a() == named_return);
     QualifiedType returned;
-    /* destroyed if an exception leaves, not on return: after the locals
-       built before it, so there must be none */
+    /* destroyed if an exception leaves, not on return */
     EntityIndex unwound;
     if (named && r.exceptions)
         unwound = a.element_destructor(x.type, returned);
@@ -8534,7 +8535,7 @@ bool Emitter::exit_cleanup(size_t i)
     for (const Cleanup &x : above)
         cleanups.append(x);
     if (!ok)
-        return refuse("a cleanup function that may throw");
+        return refuse("a landing pad for the call of a cleanup here");
     cleanup_pad = pad;
     cleanup_pad_set = true;
     ok = run(c);
