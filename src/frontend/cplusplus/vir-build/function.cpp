@@ -781,6 +781,15 @@ class Emitter
     /* a GNU or extended vector kept as an object (not volatile, whose
        copies would not be one access) */
     bool vector(QualifiedType t) const;
+    /* a vector of __int128, long double or __float128: its lanes are wide
+       objects, operated on one at a time */
+    bool lane_vector(QualifiedType t) const;
+    bool vector_wide_lanes(const Address &x, QualifiedType t,
+                           PreprocessingOpOrPunc op, const Address &first,
+                           QualifiedType first_type, const Address &second);
+    bool lane_vector_unary(const Address &x, QualifiedType t,
+                           PreprocessingOpOrPunc op, uint32_t operand);
+    bool lane_vector_splat(const Address &x, QualifiedType t, uint32_t scalar);
     /* the VIR type of a vector of that many bytes held in one register,
        else Void */
     vir::Type whole_vector(uint64_t bytes) const;
@@ -1270,7 +1279,7 @@ bool Emitter::in_memory(QualifiedType t) const
     return record(t).kind == Type::Kind::ClassType ||
            member_function_pointer(t) || vector(t) || wide(t) ||
            va_list_record(t) || complex(t) || bool_vector(t) ||
-           half_vector(t) || volatile_wide(t);
+           half_vector(t) || volatile_wide(t) || lane_vector(t);
 }
 
 /* [ext:clang_ext_vector_type] packed bits, here up to 64 lanes */
@@ -1592,6 +1601,15 @@ void Emitter::copy_object(const Address &to, const Address &from,
         }
     }
     b->copy(to.at, to.align, from.at, from.align, copy_size(t));
+}
+
+bool Emitter::lane_vector(QualifiedType t) const
+{
+    const Type &k = record(t);
+    if (!is_vector_kind(k.kind) || t.cv().has(cv_volatile))
+        return false;
+    Wide w = wide_kind(k.operand);
+    return w != Wide::None && w != Wide::Half && w != Wide::Bfloat;
 }
 
 bool Emitter::vector(QualifiedType t) const
@@ -1999,8 +2017,7 @@ bool Emitter::vector_passing(QualifiedType t, bool result, Passing &out) const
             return true;
         }
         if (size > 16) {
-            /* (a vector of __int128: not yet) */
-            if (element > 8 || out.align > 256 || !std::has_single_bit(size))
+            if (out.align > 256 || !std::has_single_bit(size))
                 return false;
             /* one AVX or AVX-512 register holds it */
             uint8_t whole = vir::VirClassV256;
@@ -2065,7 +2082,7 @@ bool Emitter::vector_binary(const Address &x, QualifiedType t,
 {
     if (op == PreprocessingOpOrPunc::Spaceship)
         return refuse("a three-way comparison");
-    if (!vector(t))
+    if (!vector(t) && !lane_vector(t))
         return refuse("an operator on this vector");
     Address first, second;
     QualifiedType first_type, second_type;
@@ -2082,8 +2099,13 @@ bool Emitter::vector_side(uint32_t index, QualifiedType other, Address &x,
                           QualifiedType &type)
 {
     type = node(index).type;
-    if (vector(type))
+    if (vector(type) || lane_vector(type))
         return vector_operand(index, x);
+    if (lane_vector(other)) {
+        type = other;
+        x = temporary_object(other);
+        return lane_vector_splat(x, other, index);
+    }
     Scalar element = Scalar::I64, scalar = Scalar::I64;
     if (!vector(other) || !scalar_of(record(other).operand, element) ||
         !scalar_of(type, scalar) || scalar == Scalar::Ptr)
@@ -2188,6 +2210,8 @@ bool Emitter::vector_apply(const Address &x, QualifiedType t,
                            QualifiedType second_type)
 {
     Scalar element = Scalar::I64;
+    if (lane_vector(t))
+        return vector_wide_lanes(x, t, op, first, first_type, second);
     if (!vector(t) || !vector(first_type) || !vector(second_type) ||
         !scalar_of(record(t).operand, element))
         return refuse("an operator on this vector");
@@ -2386,6 +2410,144 @@ bool Emitter::vector_lanes(const Address &x, QualifiedType t,
                   .scalar = to,
                   .align = align_at(x.align, i * step)},
                  made);
+    }
+    return true;
+}
+
+/* [ext:gnu_vector_size] scalar, converted to the lanes' type, in every lane
+   of x */
+bool Emitter::lane_vector_splat(const Address &x, QualifiedType t,
+                                uint32_t scalar)
+{
+    QualifiedType element = record(t).operand;
+    Address one = temporary_object(element);
+    if (!wide_converted(one, wide_kind(element), scalar))
+        return false;
+    uint64_t step = a.size_of_type(element);
+    for (uint64_t i = 0; i < record(t).bound; i++)
+        b->copy(b->offset(x.at, static_cast<int64_t>(i * step)),
+                align_at(x.align, i * step), one.at, one.align, step);
+    return true;
+}
+
+/* x = first op second, lane by lane, each lane a wide object: a comparison
+   is an all-ones or zero integer lane */
+bool Emitter::vector_wide_lanes(const Address &x, QualifiedType t,
+                                PreprocessingOpOrPunc op, const Address &first,
+                                QualifiedType first_type, const Address &second)
+{
+    QualifiedType element = record(first_type).operand;
+    Wide w = wide_kind(element);
+    uint64_t step = a.size_of_type(element);
+    Compare c = Compare::Eq;
+    bool comparison = true, logical = false;
+    Binary o = Binary::And;
+    switch (op) {
+    case PreprocessingOpOrPunc::EqualEqual:
+        break;
+    case PreprocessingOpOrPunc::ExclamationEqual:
+        c = Compare::Ne;
+        break;
+    case PreprocessingOpOrPunc::Less:
+        c = Compare::Lt;
+        break;
+    case PreprocessingOpOrPunc::LessEqual:
+        c = Compare::Le;
+        break;
+    case PreprocessingOpOrPunc::Greater:
+        c = Compare::Gt;
+        break;
+    case PreprocessingOpOrPunc::GreaterEqual:
+        c = Compare::Ge;
+        break;
+    case PreprocessingOpOrPunc::AmpersandAmpersand:
+        logical = true;
+        break;
+    case PreprocessingOpOrPunc::BarBar:
+        logical = true;
+        o = Binary::Or;
+        break;
+    default:
+        comparison = false;
+        break;
+    }
+    for (uint64_t i = 0; i < record(t).bound; i++) {
+        auto at = [&](const Address &v) {
+            return Address{.at =
+                               b->offset(v.at, static_cast<int64_t>(i * step)),
+                           .align = align_at(v.align, i * step)};
+        };
+        Address out = at(x), l = at(first), m = at(second);
+        if (comparison || logical) {
+            Value truth;
+            if (logical) {
+                Value p =
+                    b->convert(wide_truth(l, w), Scalar::I32, Scalar::U64);
+                Value q =
+                    b->convert(wide_truth(m, w), Scalar::I32, Scalar::U64);
+                truth = b->convert(this->op(o, p, q), Scalar::U64, Scalar::I32);
+            } else {
+                truth = wide_compare(c, w, l, m);
+            }
+            Value mask = lane_mask(truth, Scalar::U64);
+            store_words(out, mask, mask);
+            continue;
+        }
+        Value count;
+        if (op == PreprocessingOpOrPunc::LessLess ||
+            op == PreprocessingOpOrPunc::GreaterGreater)
+            count = b->convert(word_at(m, 0), Scalar::U64, Scalar::I32);
+        if (!wide_apply(out, w, op, l, m, count))
+            return false;
+    }
+    return true;
+}
+
+/* [expr.unary.op] on a vector of wide lanes, lane by lane */
+bool Emitter::lane_vector_unary(const Address &x, QualifiedType t,
+                                PreprocessingOpOrPunc op, uint32_t operand)
+{
+    QualifiedType element = record(t).operand;
+    Wide w = wide_kind(element);
+    if (!lane_vector(node(operand).type) ||
+        record(node(operand).type).bound != record(t).bound)
+        return refuse("an operator on this vector");
+    Address held;
+    if (!vector_operand(operand, held))
+        return false;
+    uint64_t step = a.size_of_type(element);
+    for (uint64_t i = 0; i < record(t).bound; i++) {
+        Address out = {.at = b->offset(x.at, static_cast<int64_t>(i * step)),
+                       .align = align_at(x.align, i * step)};
+        Address from = {.at =
+                            b->offset(held.at, static_cast<int64_t>(i * step)),
+                        .align = align_at(held.align, i * step)};
+        if (op == PreprocessingOpOrPunc::Plus) {
+            b->copy(out.at, out.align, from.at, from.align, step);
+        } else if (op == PreprocessingOpOrPunc::Exclamation) {
+            Value mask =
+                lane_mask(b->compare(Compare::Eq, wide_truth(from, w),
+                                     b->integer(vir::Type::I32, 0), false),
+                          Scalar::U64);
+            store_words(out, mask, mask);
+        } else if (op == PreprocessingOpOrPunc::Tilde && is_int128(w)) {
+            Value ones = word(~uint64_t{0});
+            store_words(out, this->op(Binary::Xor, word_at(from, 0), ones),
+                        this->op(Binary::Xor, word_at(from, 1), ones));
+        } else if (op == PreprocessingOpOrPunc::Minus && is_int128(w)) {
+            Address zero = temporary_object(element);
+            store_words(zero, word(0), word(0));
+            wide_apply(out, w, PreprocessingOpOrPunc::Minus, zero, from, {});
+        } else if (op == PreprocessingOpOrPunc::Minus && w == Wide::X87) {
+            b->x87(vir::Type::Void, out.at, from.at,
+                   vir::x87_operand(vir::X87Op::Negate));
+        } else if (op == PreprocessingOpOrPunc::Minus && w == Wide::Quad) {
+            store_words(out, word_at(from, 0),
+                        this->op(Binary::Xor, word_at(from, 1),
+                                 word(uint64_t{1} << 63)));
+        } else {
+            return refuse("an operator on this vector");
+        }
     }
     return true;
 }
@@ -6722,7 +6884,7 @@ bool Emitter::discard(uint32_t index)
         Value vtt = subobject_vtt(n.a);
         return !why && destroy(x.at, n.entity_b(), vtt);
     }
-    if ((vector(n.type) || wide(n.type)) &&
+    if ((vector(n.type) || wide(n.type) || lane_vector(n.type)) &&
         n.kind != SemanticNode::Kind::Assignment &&
         n.kind != SemanticNode::Kind::Comma) {
         Address x;
@@ -7263,7 +7425,7 @@ bool Emitter::subscript(const SemanticNode &n, Address &x)
     Scalar index = Scalar::I64;
     if (!scalar_of(node(n.b).type, index))
         return refuse("a subscript that is not an integer");
-    if (vector(node(n.a).type)) {
+    if (vector(node(n.a).type) || lane_vector(node(n.a).type)) {
         /* [ext:gnu_vector_size] a lane of the vector object */
         Address object;
         if (node(n.a).category == ValueCategory::Prvalue) {
@@ -8332,12 +8494,26 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         return vector_binary(x, t, op, n.a, n.b);
     }
     case SemanticNode::Kind::Unary:
+        if (lane_vector(t))
+            return lane_vector_unary(
+                x, t,
+                preprocessing_op_or_punc_primary(
+                    static_cast<PreprocessingOpOrPunc>(n.op)),
+                n.a);
         return vector_unary(x, t,
                             preprocessing_op_or_punc_primary(
                                 static_cast<PreprocessingOpOrPunc>(n.op)),
                             n.a);
     case SemanticNode::Kind::VectorShuffle:
         return vector_builtin(x, t, n);
+    case SemanticNode::Kind::Subscript: {
+        /* [ext:gnu_vector_size] a wide lane of a prvalue vector */
+        Address lane;
+        if (!lane_vector(node(n.a).type) || !subscript(n, lane))
+            return refuse("an object initialized from what is not built yet");
+        copy_object(x, lane, t);
+        return true;
+    }
     case SemanticNode::Kind::Zero: {
         /* [dcl.init]/6: zero-initialization (a null pointer to data
            member is not all zero bytes; an empty class has no bytes of
@@ -8416,6 +8592,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorSplat) {
             /* [ext:clang_ext_vector_type] the scalar once, in every lane */
             Scalar element = Scalar::I64;
+            if (lane_vector(t))
+                return lane_vector_splat(x, t, n.a);
             if (!vector(t) || !scalar_of(record(t).operand, element))
                 return refuse("a conversion");
             Value v = value(n.a);
@@ -8675,16 +8853,18 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
                     size - n.count * element);
         return true;
     }
-    if (vector(t)) {
+    if (vector(t) || lane_vector(t)) {
         /* [ext:gnu_vector_size] the lanes in order, the rest zero; or one
            vector, the whole value */
-        if (n.count == 1 && vector(node(items[0]).type))
+        if (n.count == 1 &&
+            (vector(node(items[0]).type) || lane_vector(node(items[0]).type)))
             return initialize(x, t, items[0]);
         uint64_t element = a.size_of_type(k.operand);
         b->fill(x.at, x.align, 0, size);
         for (uint32_t i = 0; i < n.count; i++) {
             Scalar lane = Scalar::I64;
-            if (!scalar_of(node(items[i]).type, lane))
+            if (!scalar_of(node(items[i]).type, lane) &&
+                !wide(node(items[i]).type))
                 return refuse("a vector list of vectors");
             Address at = {
                 .at = b->offset(x.at, static_cast<int64_t>(i * element)),
@@ -14265,7 +14445,8 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         assigned != PreprocessingOpOrPunc::Equal) {
         /* [expr.ass]/6: E1 op= E2, the right operand first (/1) */
         PreprocessingOpOrPunc base = assigned;
-        if (!vector(target) || !compound_operator(assigned, base))
+        if (!(vector(target) || lane_vector(target)) ||
+            !compound_operator(assigned, base))
             return refuse("a compound assignment to a vector");
         Address from, x;
         QualifiedType from_type;
