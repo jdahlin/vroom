@@ -1090,8 +1090,8 @@ codegen::SymbolIndex CLowering::direct_address_point(void *self, EntityIndex k,
     TableSpec t;
     t.k = k;
     t.layout = k;
-    Shape sh;
-    l->table_shape(t, sh);
+    TableShape sh;
+    l->vtable_layout.table_shape(t, sh);
     cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
     *offset = static_cast<int64_t>(sh.points[group]) * 8;
     return {.index = s};
@@ -1488,8 +1488,8 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             uint32_t table = vtable(complete, n.at);
             if (!table)
                 return false;
-            Shape sh;
-            table_shape(t, sh);
+            TableShape sh;
+            vtable_layout.table_shape(t, sh);
             cc::ast_builder_symbol_flags_add(c, table, cc::AstSymbolFlagUsed);
             relocations.append(
                 {.offset = static_cast<uint32_t>(base),

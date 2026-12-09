@@ -89,17 +89,17 @@ bool CLowering::base_sub_vtt(EntityIndex k, EntityIndex b,
         return true;
     uint64_t offset = base.details().offset;
     if (base.virtual_base)
-        offset = virtual_base_offset(k, of);
+        offset = vtable_layout.virtual_base_offset(k, of);
     else if (base.enclosing != k)
         return true;
-    index = sub_vtt_index(k, of, offset);
+    index = vtable_layout.sub_vtt_index(k, of, offset);
     return index != UINT32_MAX;
 }
 
 uint32_t CLowering::vtt_group_index(EntityIndex k, uint32_t group) const
 {
     VttLayout layout;
-    vtt_of(k, layout);
+    vtable_layout.vtt_of(k, layout);
     for (uint32_t i = 0; i < layout.entries.size(); i++)
         if (!layout.entries[i].table && layout.entries[i].group == group)
             return i;
@@ -134,7 +134,7 @@ uint32_t CLowering::vtt_argument(EntityIndex b, TokenIndex at)
     if (!s)
         return 0;
     VttLayout layout;
-    vtt_of(structor_class, layout);
+    vtable_layout.vtt_of(structor_class, layout);
     cc::AstQualifiedType array = cc::ast_builder_type_array(
         c, pointer_to(void_type), layout.entries.size(), true);
     return element_address(s, array, index);
@@ -352,7 +352,7 @@ bool CLowering::thunk_definitions(EntityIndex f, TokenIndex at)
         for (uint32_t i = 0; i < group.slot_count; i++) {
             uint32_t slot = group.first_slot + i;
             int64_t adjustment = analysis.vtable_adjustments[slot];
-            int64_t vcall = vcall_offset_offset(group, i);
+            int64_t vcall = vtable_layout.vcall_offset_offset(group, i);
             if (analysis.vtable_slots[slot] != f || (!adjustment && !vcall))
                 continue;
             int variant = 2;
@@ -670,7 +670,7 @@ bool CLowering::complete_variant(EntityIndex e)
     if (!table)
         return false;
     VttLayout layout;
-    vtt_of(k, layout);
+    vtable_layout.vtt_of(k, layout);
     cc::AstQualifiedType array = cc::ast_builder_type_array(
         c, pointer_to(void_type), layout.entries.size(), true);
     cc::AstQualifiedType pointer =

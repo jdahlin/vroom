@@ -520,6 +520,16 @@ pre-IR.  (2) is the step that frees U3's data objects from the C AST; it is
 done together with U3's first slice, not before, so the record has its
 first consumer.
 
+U3, vtables, first commit (2026-12-09): the layout of virtual tables and VTTs
+(`group_*`, `table_shape`, `vtt_*`, `vcall_*`, `subobject_location`) is
+`VtableLayout` (`emit/vtable-layout.cpp`, `include/frontend/cplusplus/
+vtable-layout.h`), computed from the analysis alone; `lower/vtables.cpp`
+807 -> 361 lines and keeps the definitions (`vtable`, `define_table`,
+`table_definition`, `vtt_define`), which still make C symbols.  Gates:
+`cxx-mangle-same` 2845 inputs, 0 differ; `cxx-reuse` 2690 identical; cxx-run
+-O0123 10780/10780; vcc-eh 344/344; vcc-abi 60 pass; cxx-thread 42/42.
+Next: the definitions onto the unit symbol table, then typeinfo.
+
 PR #1165 CI and review round (2026-12-09): `__sync_*` and/or/xor/nand (and
 the `_N`-suffixed names) in the Emitter, a CAS loop as `__atomic_*`'s;
 `__builtin_object_size`'s kind through `small_constant` (conversions and
