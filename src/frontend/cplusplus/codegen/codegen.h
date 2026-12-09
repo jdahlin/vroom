@@ -13,6 +13,7 @@
 #ifndef VCC_CPLUSPLUS_CODEGEN_H
 #define VCC_CPLUSPLUS_CODEGEN_H
 
+#include "codegen/x86-stencil.h"
 #include "codegen/gen.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -60,6 +61,7 @@ struct SourceLocationValue {
    end's record of the call, and the arguments its code reads from memory */
 struct Stencil {
     uint32_t record = 0, in_block = 0;
+    ::codegen::X86Operator op;
 };
 
 /* what a throw-expression calls and names: __cxa_allocate_exception,

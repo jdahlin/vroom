@@ -742,6 +742,7 @@ bool CLowering::direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
                                                arguments.data(), n.count);
     if (l->failure.what || !out->record)
         return false;
+    out->op = ::codegen::x64_operator_of(l->c, out->record, l->direct_built);
     return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
 }
 
@@ -959,6 +960,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     if (o->debug && !(x.gnu_flags & GnuFlag::Nodebug)) {
         request.location_of = direct_location;
     }
+    direct_built = s;
     request.variant = variant;
     request.synthesis = made;
     request.target = target;

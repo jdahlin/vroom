@@ -375,6 +375,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('x86-sse2-intrinsics', 'only'),
                        ('x86-sse2-ops', 'only'),
                        ('vir-direct-x86-builtins', 'only'),
+                       ('vir-direct-x86-operators', 'only'),
                        ('vir-direct-x86-header-calls', 'only'),
                        ('vir-direct-handlers', 'only'),
                        ('except.throw-unwind', 'only'),
@@ -398,6 +399,17 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                 continue
             if run([str(exe)]).stdout != run([str(ref)]).stdout:
                 raise SystemExit(f'{name} {lvl}: output differs from clang++')
+
+# ... its intrinsics as instructions, not asm blocks or lanes, and a static
+# helper of them inlined
+shape = run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', '-O2', '-fvir-cxx=only',
+             '-S', ROOT / 'src/test/cxx/run/vir-direct-x86-operators.cpp', '-o', '-']).stdout
+for instruction in ('punpcklbw', 'pmaxsw', 'pminub', 'paddsb', 'pcmpgtd', 'vpmaddubsw',
+                    'vpcmpgtd', 'vpminsw', 'vpmaxub', 'vpaddsw', 'vmovmskps'):
+    if not re.search(rf'\b{instruction}\b', shape):
+        raise SystemExit(f'vir-direct-x86-operators: no {instruction}')
+if re.search(r'\bcall\w*\s.*add_dot', shape):
+    raise SystemExit('vir-direct-x86-operators: add_dot not inlined')
 
 # the C++ direct builder (src/test/cxx/vir-direct)
 cxx = ROOT / 'src/test/cxx/vir-direct'

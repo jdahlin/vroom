@@ -5,6 +5,7 @@
 #ifndef VCC_CODEGEN_X86_STENCIL_H
 #define VCC_CODEGEN_X86_STENCIL_H
 
+#include <array>
 #include <cstdint>
 
 namespace cc
@@ -19,6 +20,40 @@ namespace codegen
    instruction: in_block, the operands its asm reads from the block (the
    others are its constants) */
 bool x64_stencil_operands(cc::Context *c, uint32_t n, uint32_t *in_block);
+
+/* a builtin as one x86 operator (vir::Op::X86) on vectors */
+struct X86Operator {
+    enum class Kind : uint8_t {
+        None,
+        Whole,  /* the operands as wide as the result, in one instruction */
+        Halved, /* each 128-bit part alone, or the whole in a wide register */
+        Count,  /* ... the second operand a shift count */
+        Scalar, /* one 16-byte vector to a general register */
+    };
+    uint32_t code = 0;
+    Kind kind = Kind::None;
+    uint8_t operands = 0;
+};
+
+/* the operator of builtin call n (a C AST node) in function symbol fn; kind
+   None: it is not one, or the function lacks the feature */
+X86Operator x64_operator_of(cc::Context *c, uint32_t n, uint32_t fn);
+
+/* the code of the operator named mnemonic; with count >= 0, of the shift by
+   that constant */
+bool x64_operator_named(const char *mnemonic, int count, uint32_t *code);
+
+/* a 16-byte shuffle as instructions */
+struct X86Shuffle {
+    int first = 0, second = -1; /* the operands, 0 or 1; second < 0: one */
+    int steps = 0;
+    std::array<std::array<uint32_t, 2>, 2> before = {}; /* [operand][step] */
+    uint32_t code = 0;
+};
+
+/* the instructions that pick byte bytes[i] of the two operands (-1: any)
+   into byte i; false: no plan */
+bool x64_shuffle_of(const int *bytes, X86Shuffle *out);
 
 } // namespace codegen
 

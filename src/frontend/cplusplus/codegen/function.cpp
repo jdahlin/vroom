@@ -711,6 +711,26 @@ class Emitter
     /* a GNU or extended vector kept as an object (not volatile, whose
        copies would not be one access) */
     bool vector(QualifiedType t) const;
+    /* the VIR type of a vector of that many bytes held in one register,
+       else Void */
+    vir::Type whole_vector(uint64_t bytes) const;
+    void copy_object(const Address &to, const Address &from, QualifiedType t);
+    /* the x86 instruction of elementwise builtin kind on a vector of
+       lanes s */
+    bool elementwise_operator(uint8_t kind, Scalar s, uint64_t bytes,
+                              uint32_t &code) const;
+    /* a builtin that is one x86 operator on its operands */
+    Value operator_call(const SemanticNode &n, const ::codegen::X86Operator &op,
+                        const Address *into);
+    void shuffled(const Address &x, const ::codegen::X86Shuffle &s,
+                  const Address &first, const Address &second);
+    bool vector_compare(const Address &x, vir::Type type,
+                        PreprocessingOpOrPunc op, const Address &first,
+                        QualifiedType first_type, const Address &second,
+                        Scalar mask);
+    /* x = the operator code of the vectors at first and second */
+    void vector_operator(const Address &x, vir::Type type, uint32_t code,
+                         const Address &first, const Address &second);
     bool vector_passing(QualifiedType t, bool result, Passing &out) const;
     bool vector_binary(const Address &x, QualifiedType t,
                        PreprocessingOpOrPunc op, uint32_t left, uint32_t right);
@@ -1370,6 +1390,34 @@ bool Emitter::wide_passing(QualifiedType t, bool result, Passing &out) const
     return true;
 }
 
+vir::Type Emitter::whole_vector(uint64_t bytes) const
+{
+    if (r.target != vir::Target::X8664linux || bytes > r.vector_bytes)
+        return vir::Type::Void;
+    if (bytes == 16)
+        return vir::Type::I64x2;
+    if (bytes == 32)
+        return vir::Type::I64x4;
+    if (bytes == 64)
+        return vir::Type::I64x8;
+    return vir::Type::Void;
+}
+
+/* an object of type t copied: a vector's bytes as one value */
+void Emitter::copy_object(const Address &to, const Address &from,
+                          QualifiedType t)
+{
+    if (vector(t) && to.align >= 8 && from.align >= 8) {
+        vir::Type whole = whole_vector(a.size_of_type(t));
+        if (whole != vir::Type::Void) {
+            b->store_vector(to.at, b->load_vector(from.at, whole, from.align),
+                            to.align);
+            return;
+        }
+    }
+    b->copy(to.at, to.align, from.at, from.align, copy_size(t));
+}
+
 bool Emitter::vector(QualifiedType t) const
 {
     const Type &k = record(t);
@@ -1851,6 +1899,83 @@ bool Emitter::vector_side(uint32_t index, QualifiedType other, Address &x,
     return true;
 }
 
+/* the x86 instruction of a vector operator on lanes of element, else null */
+static const char *lane_mnemonic(PreprocessingOpOrPunc op, Scalar element)
+{
+    uint32_t lane = ::codegen::gen::scalar_size(element);
+    uint32_t width = 0;
+    if (lane == 2)
+        width = 1;
+    else if (lane == 4)
+        width = 2;
+    else if (lane == 8)
+        width = 3;
+    static constexpr std::array<const char *, 4> adds = {"paddb", "paddw",
+                                                         "paddd", "paddq"};
+    static constexpr std::array<const char *, 4> subs = {"psubb", "psubw",
+                                                         "psubd", "psubq"};
+    if (::codegen::gen::scalar_is_float(element))
+        return nullptr;
+    switch (op) {
+    case PreprocessingOpOrPunc::Plus:
+        return adds[width];
+    case PreprocessingOpOrPunc::Minus:
+        return subs[width];
+    case PreprocessingOpOrPunc::Star:
+        if (lane == 2)
+            return "pmullw";
+        if (lane == 4)
+            return "pmulld";
+        return nullptr;
+    case PreprocessingOpOrPunc::Ampersand:
+        return "pand";
+    case PreprocessingOpOrPunc::Bar:
+        return "por";
+    case PreprocessingOpOrPunc::Caret:
+        return "pxor";
+    default:
+        return nullptr;
+    }
+}
+
+/* ==, > and < of integer lanes of up to 4 bytes: pcmpeq and pcmpgt (the
+   order is the signed one), the mask as wide as the lanes */
+bool Emitter::vector_compare(const Address &x, vir::Type type,
+                             PreprocessingOpOrPunc op, const Address &first,
+                             QualifiedType first_type, const Address &second,
+                             Scalar mask)
+{
+    Scalar s = Scalar::I64;
+    if (!scalar_of(record(first_type).operand, s) ||
+        ::codegen::gen::scalar_is_float(s) ||
+        ::codegen::gen::scalar_size(s) != ::codegen::gen::scalar_size(mask) ||
+        ::codegen::gen::scalar_size(s) > 4)
+        return false;
+    size_t lane = ::codegen::gen::scalar_size(s) / 2;
+    static constexpr std::array<const char *, 3> equal = {"pcmpeqb", "pcmpeqw",
+                                                          "pcmpeqd"};
+    static constexpr std::array<const char *, 3> greater = {
+        "pcmpgtb", "pcmpgtw", "pcmpgtd"};
+    const char *mnemonic = nullptr;
+    bool swapped = false;
+    if (op == PreprocessingOpOrPunc::EqualEqual) {
+        mnemonic = equal[lane];
+    } else if (::codegen::gen::scalar_is_signed(s) &&
+               (op == PreprocessingOpOrPunc::Greater ||
+                op == PreprocessingOpOrPunc::Less)) {
+        mnemonic = greater[lane];
+        swapped = op == PreprocessingOpOrPunc::Less;
+    }
+    uint32_t code = 0;
+    if (!mnemonic || !::codegen::x64_operator_named(mnemonic, -1, &code))
+        return false;
+    if (swapped)
+        vector_operator(x, type, code, second, first);
+    else
+        vector_operator(x, type, code, first, second);
+    return true;
+}
+
 /* x = first op second, the operands vector objects: one instruction where
    VIR has the lanes' operation (SPEC-vir.md 7.5.2), else lane by lane */
 bool Emitter::vector_apply(const Address &x, QualifiedType t,
@@ -1863,6 +1988,25 @@ bool Emitter::vector_apply(const Address &x, QualifiedType t,
         !scalar_of(record(t).operand, element))
         return refuse("an operator on this vector");
     Scalar of_first = Scalar::I64;
+    vir::Type wide = whole_vector(a.size_of_type(t));
+    if (wide != vir::Type::Void && x.align >= 8 &&
+        a.size_of_type(first_type) == a.size_of_type(t) &&
+        vector_compare(x, wide, op, first, first_type, second, element))
+        return true;
+    if (wide != vir::Type::Void && x.align >= 8 &&
+        a.size_of_type(first_type) == a.size_of_type(t)) {
+        const char *mnemonic = lane_mnemonic(op, element);
+        uint32_t code = 0;
+        if (mnemonic &&
+            (a.size_of_type(t) != 16 || vir::type_size(wide) != 16 ||
+             (::codegen::gen::scalar_size(element) == 1 &&
+              (op == PreprocessingOpOrPunc::Plus ||
+               op == PreprocessingOpOrPunc::Minus))) &&
+            ::codegen::x64_operator_named(mnemonic, -1, &code)) {
+            vector_operator(x, wide, code, first, second);
+            return true;
+        }
+    }
     if (a.size_of_type(t) != 16 || a.size_of_type(first_type) != 16 ||
         !scalar_of(record(first_type).operand, of_first) ||
         ::codegen::gen::scalar_size(of_first) !=
@@ -1926,7 +2070,7 @@ bool Emitter::vector_apply(const Address &x, QualifiedType t,
     }
     Address held = temporary_object(t);
     b->store_vector(held.at, made, held.align);
-    b->copy(x.at, x.align, held.at, held.align, 16);
+    copy_object(x, held, t);
     return true;
 }
 
@@ -2308,6 +2452,40 @@ Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
     return elementwise(n.op, x, y, s);
 }
 
+bool Emitter::elementwise_operator(uint8_t kind, Scalar s, uint64_t bytes,
+                                   uint32_t &code) const
+{
+    uint32_t lane = ::codegen::gen::scalar_size(s);
+    if (whole_vector(bytes) == vir::Type::Void ||
+        ::codegen::gen::scalar_is_float(s) || lane > 2)
+        return false;
+    bool is_signed = ::codegen::gen::scalar_is_signed(s);
+    const char *mnemonic = nullptr;
+    /* (min and max of 16 bytes: SSE2 has signed words and unsigned bytes,
+       the others come with a wider register's AVX2) */
+    bool baseline = bytes != 16 || (lane == 2) == is_signed;
+    if (kind == 2 && baseline) {
+        if (lane == 2)
+            mnemonic = "pminsw";
+        else if (!is_signed)
+            mnemonic = "pminub";
+    } else if (kind == 3 && baseline) {
+        if (lane == 2)
+            mnemonic = "pmaxsw";
+        else if (!is_signed)
+            mnemonic = "pmaxub";
+    } else if (kind == 4) {
+        static constexpr std::array<std::array<const char *, 2>, 2> sums = {
+            {{"paddusb", "paddsb"}, {"paddusw", "paddsw"}}};
+        mnemonic = sums[lane - 1][static_cast<size_t>(is_signed)];
+    } else if (kind == 5) {
+        static constexpr std::array<std::array<const char *, 2>, 2>
+            differences = {{{"psubusb", "psubsb"}, {"psubusw", "psubsw"}}};
+        mnemonic = differences[lane - 1][static_cast<size_t>(is_signed)];
+    }
+    return mnemonic && ::codegen::x64_operator_named(mnemonic, -1, &code);
+}
+
 /* ... and with a vector result: __builtin_shufflevector (kind 0) and the
    elementwise ones */
 bool Emitter::vector_builtin(const Address &x, QualifiedType t,
@@ -2332,8 +2510,44 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
         indices = a.semantics.items(n.first);
         lanes = n.count;
     }
+    /* the first operand's first lanes in order: its bytes */
+    if (!n.op && lanes <= of_first) {
+        uint64_t k = 0;
+        while (k < lanes && node(indices[static_cast<uint32_t>(k)]).value == k)
+            k++;
+        if (k == lanes) {
+            b->copy(x.at, x.align, first.at, first.align, lanes * step);
+            return true;
+        }
+    }
+    uint32_t code = 0;
+    if (elementwise_operator(n.op, s, a.size_of_type(t), code) &&
+        x.align >= 8) {
+        vector_operator(x, whole_vector(a.size_of_type(t)), code, first,
+                        second);
+        return true;
+    }
     /* (x may be an operand's object: built apart) */
     Address made = temporary_object(t);
+    if (!n.op && r.target == vir::Target::X8664linux &&
+        a.size_of_type(t) == 16 && a.size_of_type(node(n.a).type) == 16 &&
+        of_first == lanes) {
+        std::array<int, 16> bytes;
+        int size = static_cast<int>(step);
+        for (int i = 0; i < 16; i++) {
+            auto index = static_cast<int64_t>(
+                node(indices[static_cast<uint32_t>(i / size)]).value);
+            bytes[static_cast<size_t>(i)] = -1;
+            if (index >= 0)
+                bytes[static_cast<size_t>(i)] =
+                    static_cast<int>(index) * size + i % size;
+        }
+        ::codegen::X86Shuffle shuffle;
+        if (::codegen::x64_shuffle_of(bytes.data(), &shuffle)) {
+            shuffled(x, shuffle, first, second);
+            return true;
+        }
+    }
     for (uint32_t i = 0; i < lanes; i++) {
         Value v;
         if (n.op) {
@@ -2357,7 +2571,7 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
                   .align = align_at(made.align, i * step)},
                  v);
     }
-    b->copy(x.at, x.align, made.at, made.align, lanes * step);
+    copy_object(x, made, t);
     return true;
 }
 
@@ -3138,7 +3352,107 @@ Value Emitter::stencil_call(const SemanticNode &n, const Stencil &s,
         out = *into;
     else
         out = temporary_object(n.type);
-    b->copy(out.at, out.align, block, 16, a.size_of_type(n.type));
+    copy_object(out, {.at = block, .align = 16}, n.type);
+    return out.at;
+}
+
+void Emitter::vector_operator(const Address &x, vir::Type type, uint32_t code,
+                              const Address &first, const Address &second)
+{
+    Value l = b->load_vector(first.at, type, first.align);
+    Value m = l;
+    if (second.at.id != first.at.id)
+        m = b->load_vector(second.at, type, second.align);
+    b->store_vector(x.at, b->x86(type, l, m, code), x.align);
+}
+
+void Emitter::shuffled(const Address &x, const ::codegen::X86Shuffle &s,
+                       const Address &first, const Address &second)
+{
+    std::array<Value, 2> v;
+    for (size_t i = 0; i < 2; i++) {
+        int from = s.first;
+        if (i)
+            from = s.second;
+        if (from < 0) {
+            v[1] = v[0];
+            break;
+        }
+        const Address *at = &first;
+        if (from)
+            at = &second;
+        v[i] = b->load_vector(at->at, vir::Type::I64x2, at->align);
+        for (int k = 0; k < s.steps; k++)
+            v[i] = b->x86(vir::Type::I64x2, v[i], v[i],
+                          s.before[i][static_cast<size_t>(k)]);
+    }
+    b->store_vector(x.at, b->x86(vir::Type::I64x2, v[0], v[1], s.code),
+                    x.align);
+}
+
+Value Emitter::operator_call(const SemanticNode &n,
+                             const ::codegen::X86Operator &op,
+                             const Address *into)
+{
+    using Kind = ::codegen::X86Operator::Kind;
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    std::array<Address, 2> x;
+    uint32_t vectors = op.operands;
+    if (op.kind == Kind::Count)
+        vectors = 1;
+    for (uint32_t i = 0; i < vectors; i++)
+        if (!materialize(items[i], x[i]))
+            return {};
+    if (vectors == 1)
+        x[1] = x[0];
+    Value count;
+    if (op.kind == Kind::Count) {
+        count = value(items[1]);
+        if (!count)
+            return {};
+        count = b->low_lane(count);
+    }
+    if (op.kind == Kind::Scalar) {
+        vir::Type from = whole_vector(a.size_of_type(node(items[0]).type));
+        if (from == vir::Type::Void)
+            return refused("an operator on this vector");
+        Value l = b->load_vector(x[0].at, from, x[0].align);
+        return b->x86(vir::Type::I32, l, l, op.code);
+    }
+    uint64_t bytes = a.size_of_type(n.type);
+    Address out;
+    if (into && into->align >= 8)
+        out = *into;
+    else
+        out = temporary_object(n.type);
+    vir::Type type = whole_vector(bytes);
+    uint64_t step = bytes;
+    if (type == vir::Type::Void) {
+        type = vir::Type::I64x2;
+        step = 16;
+    }
+    for (uint64_t at = 0; at < bytes; at += step) {
+        auto part = [&](const Address &whole) {
+            if (!at)
+                return whole;
+            return Address{.at = b->offset(whole.at, static_cast<int64_t>(at)),
+                           .align = align_at(whole.align, at)};
+        };
+        Address to = part(out), first = part(x[0]);
+        if (op.kind == Kind::Count) {
+            Value l = b->load_vector(first.at, type, first.align);
+            b->store_vector(to.at, b->x86(type, l, count, op.code), to.align);
+            continue;
+        }
+        Address second = first;
+        if (vectors > 1)
+            second = part(x[1]);
+        vector_operator(to, type, op.code, first, second);
+    }
+    if (into && into->at.id != out.at.id) {
+        copy_object(*into, out, n.type);
+        return into->at;
+    }
     return out.at;
 }
 
@@ -3401,6 +3715,47 @@ bool Emitter::x86_lanes(const SemanticNode &n, const Name &whole,
             as = Scalar::I16;
         else if (arithmetic)
             as = Scalar::I32;
+        {
+            const SemanticNode &c = node(items[1]);
+            const char *mnemonic = "psllw";
+            static constexpr std::array<std::array<const char *, 3>, 3> shifts =
+                {{{"psllw", "pslld", "psllq"},
+                  {"psrlw", "psrld", "psrlq"},
+                  {"psraw", "psrad", "psrad"}}};
+            size_t kind = 0;
+            if (right)
+                kind = 1;
+            if (arithmetic)
+                kind = 2;
+            size_t lane = 0;
+            if (width == 32)
+                lane = 1;
+            else if (width == 64)
+                lane = 2;
+            mnemonic = shifts[kind][lane];
+            int constant_count = -1;
+            if (c.evaluation == Constness::Constant) {
+                constant_count = 255;
+                if (c.value < 255)
+                    constant_count = static_cast<int>(c.value);
+            }
+            uint32_t code = 0;
+            if (::codegen::x64_operator_named(mnemonic, constant_count,
+                                              &code) &&
+                to.align >= 8) {
+                Value v = b->load_vector(x[0].at, vir::Type::I64x2, x[0].align);
+                Value second = v;
+                if (constant_count < 0) {
+                    Value amount = value(items[1]);
+                    if (!amount)
+                        return false;
+                    second = b->low_lane(amount);
+                }
+                b->store_vector(
+                    to.at, b->x86(vir::Type::I64x2, v, second, code), to.align);
+                return true;
+            }
+        }
         Value count = value(items[1]);
         if (!count)
             return false;
@@ -7252,14 +7607,14 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
             Address source;
             if (!object_bytes(n.a, source))
                 return false;
-            b->copy(x.at, x.align, source.at, source.align, a.size_of_type(t));
+            copy_object(x, source, t);
             return true;
         }
         if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorCast) {
             Address source;
             if (!object_bytes(n.a, source))
                 return false;
-            b->copy(x.at, x.align, source.at, source.align, a.size_of_type(t));
+            copy_object(x, source, t);
             return true;
         }
         if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorSplat) {
@@ -7288,8 +7643,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
             Address source;
             if (!address_of(n.a, source))
                 return false;
-            if (uint64_t size = a.size_of_type(t))
-                b->copy(x.at, x.align, source.at, source.align, size);
+            if (a.size_of_type(t))
+                copy_object(x, source, t);
             return true;
         }
         if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorConvert)
@@ -7309,15 +7664,15 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
             volatile_copy(x, from, a.size_of_type(t));
             return true;
         }
-        b->copy(x.at, x.align, from.at, from.align, copy_size(t));
+        copy_object(x, from, t);
         return true;
     }
     case SemanticNode::Kind::VaArg: {
         Address from;
         if (!va_argument(n, from))
             return false;
-        if (uint64_t size = copy_size(t))
-            b->copy(x.at, x.align, from.at, from.align, size);
+        if (copy_size(t))
+            copy_object(x, from, t);
         return true;
     }
     case SemanticNode::Kind::InitializerList: {
@@ -7358,7 +7713,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
             Address from;
             if (!address_of(n.b, from))
                 return false;
-            b->copy(x.at, x.align, from.at, from.align, copy_size(t));
+            copy_object(x, from, t);
             return true;
         });
     case SemanticNode::Kind::Conditional: {
@@ -7450,6 +7805,20 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
         return false;
     uint64_t in = ::codegen::gen::scalar_size(from);
     uint64_t out = ::codegen::gen::scalar_size(to);
+    uint32_t code = 0;
+    if (r.target == vir::Target::X8664linux && in == 1 && out == 2 &&
+        !::codegen::gen::scalar_is_signed(from) && a.size_of_type(t) == 16 &&
+        x.align >= 8 && ::codegen::x64_operator_named("punpcklbw", -1, &code)) {
+        Value eight = b->load({.address = source.at,
+                               .scalar = Scalar::U64,
+                               .align = align_at(source.align, 0)});
+        /* (punpcklbw reads the low halves: the splat's) */
+        Value low = b->splat(eight);
+        Value zero = b->splat(b->integer(vir::Type::I64, 0));
+        b->store_vector(x.at, b->x86(vir::Type::I64x2, low, zero, code),
+                        x.align);
+        return true;
+    }
     for (uint64_t i = 0; i < a.size_of_type(t) / out; i++) {
         Value v = b->load(
             {.address = b->offset(source.at, static_cast<int64_t>(i * in)),
@@ -11865,7 +12234,8 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         if (!to || !from)
             return {};
         uint32_t align = align_of(n.type);
-        b->copy(to, align, from, align, copy_size(n.type));
+        copy_object({.at = to, .align = align}, {.at = from, .align = align},
+                    n.type);
         return to;
     }
     if (node(n.a).kind == SemanticNode::Kind::MemberPointerAccess)
@@ -12103,8 +12473,11 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
                 return made;
             if (why)
                 return {};
-            if (r.stencil(r.context, n, e, &stencil))
+            if (r.stencil(r.context, n, e, &stencil)) {
+                if (stencil.op.kind != ::codegen::X86Operator::Kind::None)
+                    return operator_call(n, stencil.op, into);
                 return stencil_call(n, stencil, into);
+            }
         }
         return refused("a call of a builtin or attributed function");
     }
@@ -12446,7 +12819,7 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         Address made = temporary_object(target);
         if (!vector_apply(made, target, base, x, target, from, from_type))
             return false;
-        b->copy(x.at, x.align, made.at, made.align, copy_size(target));
+        copy_object(x, made, target);
         p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
         return true;
     }
@@ -12463,7 +12836,6 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         }
         /* [abi:pod]: the object may be a base subobject whose tail
            padding holds a derived class's member: its data size only */
-        uint64_t size = copy_size(target);
         uint32_t source = n.b;
         const SemanticNode &right = node(source);
         bool read = right.kind == SemanticNode::Kind::Conversion &&
@@ -12488,13 +12860,13 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
             /* a built-in assignment's value, which the left operand may
                change; a class's copy reads through its reference later */
             Address held = temporary_object(target);
-            b->copy(held.at, held.align, from.at, from.align, size);
+            copy_object(held, from, target);
             from = held;
         }
         if (!address_of(n.a, x))
             return false;
         p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
-        b->copy(x.at, x.align, from.at, from.align, size);
+        copy_object(x, from, target);
         return true;
     }
     Scalar right = Scalar::I64;

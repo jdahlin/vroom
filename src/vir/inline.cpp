@@ -537,6 +537,15 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host)
 
 } // namespace
 
+/* whether address v is in a slot of g at a constant offset */
+static bool slot_address(const vir::Function *g, uint32_t v)
+{
+    if (g->insns[v].op == vir::Op::Ptradd &&
+        g->insns[g->insns[v].b].op == vir::Op::Iconst)
+        v = g->insns[v].a;
+    return g->insns[v].op == vir::Op::Slotaddr;
+}
+
 uint32_t inline_cost(const vir::Function *g)
 {
     uint32_t cost = 0;
@@ -544,11 +553,17 @@ uint32_t inline_cost(const vir::Function *g)
         const vir::Insn &in = g->insns[i];
         if (in.op == vir::Op::Param || in.op == vir::Op::Bparam ||
             in.op == vir::Op::Br || in.op == vir::Op::Ret ||
-            in.op == vir::Op::Nop)
+            in.op == vir::Op::Nop || in.op == vir::Op::Trunc ||
+            in.op == vir::Op::Ext)
             continue;
-        if (in.op == vir::Op::Load && g->insns[in.a].op == vir::Op::Slotaddr)
-            continue;
-        if (in.op == vir::Op::Store && g->insns[in.a].op == vir::Op::Slotaddr)
+        uint32_t address = in.a;
+        if (in.op == vir::Op::Ptradd)
+            address = i;
+        /* a slot's bytes become values: the lanes of an intrinsic's
+           parameters and compound literals, which the passes remove */
+        if ((in.op == vir::Op::Load || in.op == vir::Op::Store ||
+             in.op == vir::Op::Ptradd) &&
+            slot_address(g, address))
             continue;
         cost++;
         if (vir::op_is_call(in.op))

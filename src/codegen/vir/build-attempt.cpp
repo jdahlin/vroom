@@ -316,6 +316,13 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
             e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);
             return true;
         }
+        if (inlined) {
+            /* the chains of blocks inlining leaves are joined before the
+               pass table: `unroll` takes a loop of one block, and the
+               arrays it indexes then become values at `promote-again` */
+            vir::PassContext joining = {};
+            vir::join_blocks_run(&V->f, &joining);
+        }
         if (inlined &&
             (virbuild_mode_get(e->unit->options) & VirbuildModeReport)) {
             std::array<char, 128> name;

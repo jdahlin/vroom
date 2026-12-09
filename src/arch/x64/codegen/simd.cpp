@@ -951,7 +951,8 @@ static const char *const x64_x86_operators[] = {
     "cvtqq2ps",   "cvtuqq2pd",   "cvtqq2pd",    "pmovqd",      "pmovwb",
     "pmovqw",     "pmovdb",      "cmpps",       "cmppd",       "rsqrtps",
     "rsqrt14ps",  "cvttpd2dq",   "ptestz",      "ptestc",      "popcntb",
-    "psubusw"};
+    "psubusw",    "pminub",      "pmaxub",      "paddsb",      "paddsw",
+    "paddusb",    "paddusw",     "psubsb",      "psubsw",      "psubusb"};
 
 /* whether the operator can be emitted on zmm registers: a byte or word
    compare, through a mask register; no other compare, and no shuffle */
@@ -1065,11 +1066,10 @@ static uint32_t x64_x86_by_count(const char *mnemonic, int count)
 }
 
 /* the instructions of a planned shuffle */
-VPRIV bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
-                                X64X86Shuffle *out)
+namespace codegen
 {
-    if (x64_target_has_no_simd(e))
-        return false;
+static bool x64_shuffle_instructions(const int *bytes, X64X86Shuffle *out)
+{
     X64ShufflePlan p = x64_shuffle_plan_for(bytes);
     const char *mnemonic = nullptr;
     uint32_t extra = 0;
@@ -1137,7 +1137,16 @@ VPRIV bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
     if (extra & X64X86Immediate)
         out->code |= static_cast<uint32_t>(p.control & 0xff) << 16;
     return true;
-} /* the code of a binary operator on two vectors of type vt that is one
+}
+} // namespace codegen
+
+VPRIV bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
+                                X64X86Shuffle *out)
+{
+    return !x64_target_has_no_simd(e) &&
+           codegen::x64_shuffle_instructions(bytes, out);
+}
+/* the code of a binary operator on two vectors of type vt that is one
    instruction, its operands swapped when *swapped */
 VPRIV bool x64_vector_plan_get(CodegenContext *e, int op,
                                cc::AstQualifiedType vt, bool a_vector,
@@ -1215,10 +1224,11 @@ VPRIV bool x64_x86_constant_argument(CodegenContext *e, uint32_t n,
 
 /* the code of a builtin of the instruction table that takes vectors (and a
    constant) to a vector; the target must have its feature */
-VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
-                                unsigned *operands)
+namespace codegen
 {
-    cc::Context *c = e->compile_context;
+static bool x64_table_code(cc::Context *c, CodegenContext *e, uint32_t n,
+                           uint32_t fn, uint32_t *code, unsigned *operands)
+{
     const cc::Node *x = N(n);
     if (x->aux != cc::CcBuiltinX86Instruction)
         return false;
@@ -1226,12 +1236,6 @@ VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
     unsigned count = x->c - 1;
     auto row = static_cast<unsigned>(c->ipool[N(arg[count])->a]);
     const X64Instruction *in = &x64_instructions[row];
-    uint32_t fn;
-    if (e->walk_state->inline_call) {
-        fn = e->walk_state->inline_call->function;
-    } else {
-        fn = e->walk_state->function_symbol;
-    }
     int feature = x86_feature_find(in->feature);
 
     if (feature < 0 || !x86_feature_has(cc::x86_features_get(c, fn),
@@ -1248,8 +1252,13 @@ VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
     case BinaryControl:
     case UnaryControl: {
         cc::Value value;
-        if (!x64_x86_constant_argument(e, arg[count - 1], &value))
+        if (e) {
+            if (!x64_x86_constant_argument(e, arg[count - 1], &value))
+                return false;
+        } else if (!cc::eval(c, arg[count - 1], &value) ||
+                   value.kind != cc::CcValueInteger) {
             return false;
+        }
         *code |= X64X86Immediate | static_cast<uint32_t>(value.i & 0xff) << 16;
         if (in->form == UnaryControl)
             *code |= X64X86Unary;
@@ -1268,6 +1277,17 @@ VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
         break;
     }
     return false;
+}
+} // namespace codegen
+
+VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
+                                unsigned *operands)
+{
+    uint32_t fn = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        fn = e->walk_state->inline_call->function;
+    return codegen::x64_table_code(e->compile_context, e, n, fn, code,
+                                   operands);
 }
 
 /* the AVX2 and AVX-512 builtins that work on each 128-bit part alone, named
@@ -1298,18 +1318,16 @@ static const struct X64HalvedBuiltin {
 
 /* the code of the half's instruction of such a builtin, node n; the target
    must have AVX2 */
-VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
-                               bool *count)
+namespace codegen
 {
-    cc::Context *c = e->compile_context;
+static bool x64_halved_code(cc::Context *c, uint32_t n, uint32_t fn,
+                            uint32_t *code, bool *count)
+{
     const cc::Node *x = N(n);
     if (x->aux != cc::CcBuiltinX86Stencil || x->c != 3)
         return false;
     auto row = static_cast<unsigned>(c->ipool[N(c->lists[x->b + 2])->a]);
     const char *name = x64_stencil_name(row);
-    uint32_t fn = e->walk_state->function_symbol;
-    if (e->walk_state->inline_call)
-        fn = e->walk_state->inline_call->function;
     size_t length = strlen(name);
     unsigned feature = X86_FEATURE_AVX2;
 
@@ -1329,6 +1347,83 @@ VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
         }
     return false;
 }
+} // namespace codegen
+
+VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
+                               bool *count)
+{
+    uint32_t fn = e->walk_state->function_symbol;
+    if (e->walk_state->inline_call)
+        fn = e->walk_state->inline_call->function;
+    return codegen::x64_halved_code(e->compile_context, n, fn, code, count);
+}
+
+namespace codegen
+{
+X86Operator x64_operator_of(cc::Context *c, uint32_t n, uint32_t fn)
+{
+    X86Operator out;
+    const cc::Node *x = N(n);
+    if (x->op != cc::AstNodeBuiltin || !x->c)
+        return out;
+    bool count = false;
+    if (codegen_type_is_vector(c, x->ty) && codegen_type_size(c, x->ty) >= 32 &&
+        x64_halved_code(c, n, fn, &out.code, &count)) {
+        out.kind = X86Operator::Kind::Halved;
+        if (count)
+            out.kind = X86Operator::Kind::Count;
+        out.operands = 2;
+        return out;
+    }
+    unsigned operands = 0;
+    /* vmovmskps of a whole ymm register */
+    if (x->aux == cc::CcBuiltinX86Stencil && x->c == 2 &&
+        !strcmp(x64_stencil_name(
+                    static_cast<unsigned>(c->ipool[N(c->lists[x->b + 1])->a])),
+                "ia32_movmskps256") &&
+        x86_feature_has(cc::x86_features_get(c, fn), X86_FEATURE_AVX2) &&
+        x64_x86_operator_find("movmskps", &out.code)) {
+        out.kind = X86Operator::Kind::Scalar;
+        out.operands = 1;
+        return out;
+    }
+    if (!x64_table_code(c, nullptr, n, fn, &out.code, &operands))
+        return out;
+    const uint32_t *arg = &c->lists[x->b];
+    uint64_t bytes = codegen_type_size(c, x->ty);
+    if (!codegen_type_is_vector(c, x->ty)) {
+        if (operands != 1 || bytes != 4)
+            return out;
+        bytes = 16;
+        out.kind = X86Operator::Kind::Scalar;
+    } else {
+        if (bytes != 16 && bytes != 32 && bytes != 64)
+            return out;
+        out.kind = X86Operator::Kind::Whole;
+    }
+    for (unsigned i = 0; i < operands; i++) {
+        cc::AstQualifiedType at = N(arg[i])->ty;
+        if (!codegen_type_is_vector(c, at) || codegen_type_size(c, at) != bytes)
+            out.kind = X86Operator::Kind::None;
+    }
+    out.operands = static_cast<uint8_t>(operands);
+    return out;
+}
+
+bool x64_operator_named(const char *mnemonic, int count, uint32_t *code)
+{
+    if (!x64_x86_operator_find(mnemonic, code))
+        return false;
+    if (count >= 0)
+        *code |= X64X86Shift | static_cast<uint32_t>(count) << 16;
+    return true;
+}
+
+bool x64_shuffle_of(const int *bytes, X86Shuffle *out)
+{
+    return codegen::x64_shuffle_instructions(bytes, out);
+}
+} // namespace codegen
 
 VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
 {

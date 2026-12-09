@@ -781,6 +781,25 @@ void FunctionBuilder::store_vector(Value address, Value v, uint32_t align)
          address.id, v.id, 0);
 }
 
+Value FunctionBuilder::x86(vir::Type t, Value a, Value b, uint32_t code)
+{
+    return {insn(vir::Op::X86, t, 0, a.id, b.id, code), t};
+}
+
+Value FunctionBuilder::splat(Value v)
+{
+    return {insn(vir::Op::Vsplat, vir::Type::I64x2, 0, v.id, 0, 0),
+            vir::Type::I64x2};
+}
+
+Value FunctionBuilder::low_lane(Value v)
+{
+    uint32_t zero = insn(vir::Op::Vsplat, vir::Type::I32x4, 0,
+                         integer(vir::Type::I32, 0).id, 0, 0);
+    return {insn(vir::Op::Vinsert, vir::Type::I32x4, 0, zero, v.id, 0),
+            vir::Type::I32x4};
+}
+
 void FunctionBuilder::store(const Place &p, Value v)
 {
     if (p.width) {
