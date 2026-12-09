@@ -12236,7 +12236,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     CheckedSpan<const QualifiedType> types =
         a.type_table.parameters(f.type.unqualified());
     for (uint32_t i = 0; i < declared; i++)
-        if (parameters[i].aggregate && !plain(types[i]))
+        if (parameters[i].aggregate && a.destroyed_by_callee(types[i]))
             return refused_here("an always_inline function of a class "
                                 "parameter");
     /* the arguments and the object, in the order of a call of the function
@@ -12254,10 +12254,17 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     auto pass = [&](uint32_t i, OwnedArray<Value> &passed) {
         if (!parameters[i].aggregate)
             return argument(parameters[i], items[i], passed);
+        if (!can_destroy_temporary(types[i]))
+            return refuse("an argument temporary with a destructor");
         uint32_t align = align_of(types[i]);
         Value at = b->slot(a.size_of_type(types[i]), align);
         passed.append(at);
-        return initialize({.at = at, .align = align}, types[i], items[i]);
+        if (!initialize({.at = at, .align = align}, types[i], items[i]))
+            return false;
+        /* [expr.call]/7: the caller destroys it, at the end of the full
+           expression */
+        temporary_made(types[i], at);
+        return true;
     };
     if (reversed && !pass(1, right))
         return true;
