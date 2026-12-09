@@ -276,7 +276,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             if (nominated.scalar) {
                 qualifier = nominated.scalar;
                 scope = nominated.entity;
-                in_scope = static_cast<bool>(scope);
+                in_scope = scope || nominated.global;
             } else {
                 if (!nominated.entity || entity_table[nominated.entity].kind !=
                                              Entity::Kind::ClassType)

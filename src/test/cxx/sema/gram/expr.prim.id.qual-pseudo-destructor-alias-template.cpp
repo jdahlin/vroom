@@ -9,3 +9,20 @@ void test(int *p) {
     p->id<int>::~id<int>();
     p->A::template id<int>::~id<int>();
 }
+
+using I = int;
+void global_scope(int *p) {
+    using I = double;
+    p->::id<int>::~I();
+}
+struct B {
+    template <typename T> using id = T;
+};
+void not_last(int *p) {
+    p->B::id<int>::id<int>::~id<int>(); // expected-error {{shall name}}
+}
+using type = int;
+template <typename T> using bad = typename id<T>::type;
+void leak(int *p) {
+    p->bad<int>::~bad<int>(); // expected-error {{}}
+}
