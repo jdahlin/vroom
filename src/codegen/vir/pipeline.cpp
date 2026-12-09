@@ -37,7 +37,8 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
         V->slots[s].final_slot = VIRBUILD_BLOCK_NONE;
 
     uint32_t selected;
-    if ((T(c, c->syms[e->walk_state->function_symbol].ty)->flags &
+    if ((T(c, SymbolInfo::of(c, e->walk_state->function_symbol, false).type)
+             ->flags &
          cc::AstTypeFlagVariadic)) {
         selected = vir::VirFunctionFlagVariadic;
     } else {

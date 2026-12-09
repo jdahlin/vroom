@@ -32,7 +32,8 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
                     cc::Context *c = e->compile_context;
                     l.is_indirect =
                         d.constant.b != 0 &&
-                        KIND(c, c->syms[l.symbol].ty) != cc::AstTypePointer;
+                        KIND(c, SymbolInfo::of(c, l.symbol, false).type) !=
+                            cc::AstTypePointer;
                     l.is_placed = true;
                 }
     codegen::SlotAtOffset *index = codegen::slots_by_offset(V);
@@ -1013,7 +1014,9 @@ VPRIV bool virbuild_function_has_builtin_setjmp(CodegenContext *e)
 {
     const cc::Context *c = e->compile_context;
 
-    return (e->unit->node_flags[c->syms[e->walk_state->function_symbol].body] &
+    return (e->unit->node_flags[SymbolInfo::of(
+                                    c, e->walk_state->function_symbol, false)
+                                    .body] &
             CodegenNodeBuiltinSetjmp) != 0;
 }
 } // namespace codegen
@@ -1022,7 +1025,7 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
 {
     VirbuildContext *V = e->vir_builder;
     cc::Context *c = e->compile_context;
-    cc::AstQualifiedType t = c->syms[s].ty;
+    cc::AstQualifiedType t = SymbolInfo::of(c, s, false).type;
     vir::Type ty;
     uint32_t inst = e->walk_state->instance, lj;
 

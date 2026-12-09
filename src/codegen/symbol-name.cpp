@@ -164,7 +164,8 @@ SymbolInfo SymbolInfo::of(const cc::Context *c, uint32_t s, bool canonical)
                        .name_id = y.name,
                        .typedef_symbol = y.tdef,
                        .attributes = codegen_symbol_attributes(c, s),
-                       .value = y.val};
+                       .value = y.val,
+                       .align = y.align};
     if (y.name) {
         info.name = common::intern_ents[y.name].s;
         info.name_length = common::intern_ents[y.name].len;

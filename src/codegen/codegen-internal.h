@@ -116,40 +116,12 @@
     ((c)->o->dbg_version ? (c)->o->dbg_version : CODEGEN_IS_WIN64(c) ? 4 : 5)
 
 /*
- * A C99 inline definition or GNU extern inline: not emitted (another TU
- * has the definition).
- */
-static inline bool codegen_symbol_is_inline_only(const cc::Sym *y)
-{
-    if (y->kind != cc::AstSymbolFunction ||
-        !(y->flags & cc::AstSymbolFlagDefined) || !y->body)
-        return false;
-    if ((y->flags & cc::AstSymbolFlagGnuInline) &&
-        !(y->flags & cc::AstSymbolFlagInlineWithoutExtern))
-        return true;
-    return (y->flags & cc::AstSymbolFlagInline) &&
-           !(y->flags & (cc::AstSymbolFlagGnuInline |
-                         cc::AstSymbolFlagExternalDeclaration)) &&
-           y->sc != cc::AstStorageExtern && y->sc != cc::AstStorageStatic;
-}
-/*
  * Whether the symbol's definition is in this TU's object: a defined or
  * tentative variable, a function with a body that is emitted.  An inline-only
  * definition (GNU extern inline: glibc's <ctype.h> islower when optimizing)
  * is a declaration here, as clang's available_externally: default
  * visibility, its address through the GOT under -fPIE and -fPIC.
  */
-namespace codegen
-{
-inline bool symbol_defined_here(const cc::Sym *y)
-{
-    if (!(y->flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
-        return false;
-    if (y->kind == cc::AstSymbolFunction && !y->body)
-        return false;
-    return !codegen_symbol_is_inline_only(y);
-}
-} // namespace codegen
 /* a symbol offset the relocation itself can carry: ELF RELA 32 bits here, a
  * Mach-O ARM64_RELOC_ADDEND 24 bits signed (clang adds the rest in code) */
 #define CODEGEN_SYMBOL_OFFSET_FITS(c, off)                                     \
@@ -1387,12 +1359,43 @@ struct SymbolInfo {
     uint32_t name_id;        /* the interned identifier (0: unnamed) */
     uint32_t typedef_symbol; /* declared with exactly this typedef's type */
     const Attrs *attributes;
-    int64_t value; /* an enumerator's */
+    int64_t value;  /* an enumerator's */
+    uint32_t align; /* the declared alignment (0: none) */
     /* canonical: the symbol's first declaration (a redeclaration at block
        scope names it), else exactly s */
     static SymbolInfo of(const cc::Context *c, uint32_t s,
                          bool canonical = true);
 };
+/*
+ * A C99 inline definition or GNU extern inline: not emitted (another TU
+ * has the definition).
+ */
+static inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
+{
+    if (y.kind != cc::AstSymbolFunction ||
+        !(y.flags & cc::AstSymbolFlagDefined) || !y.body)
+        return false;
+    if ((y.flags & cc::AstSymbolFlagGnuInline) &&
+        !(y.flags & cc::AstSymbolFlagInlineWithoutExtern))
+        return true;
+    return (y.flags & cc::AstSymbolFlagInline) &&
+           !(y.flags & (cc::AstSymbolFlagGnuInline |
+                        cc::AstSymbolFlagExternalDeclaration)) &&
+           y.storage != cc::AstStorageExtern &&
+           y.storage != cc::AstStorageStatic;
+}
+
+namespace codegen
+{
+inline bool symbol_defined_here(const SymbolInfo &y)
+{
+    if (!(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
+        return false;
+    if (y.kind == cc::AstSymbolFunction && !y.body)
+        return false;
+    return !codegen_symbol_is_inline_only(y);
+}
+} // namespace codegen
 VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
 VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s);
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */

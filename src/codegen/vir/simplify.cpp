@@ -30,21 +30,21 @@ static const char *virbuild_library_callee(CodegenContext *e,
     }
     if (CODEGEN_REFERENCE_KIND(fn->a) != CodegenReferenceSymbol)
         return nullptr;
-    const cc::Sym *y = &c->syms[index];
+    SymbolInfo y = SymbolInfo::of(c, index, false);
 
     /* (a definition in this unit is what runs after inlining, as clang) */
-    if ((y->flags & cc::AstSymbolFlagDefined) || y->body ||
-        y->kind != cc::AstSymbolFunction || y->sc == cc::AstStorageStatic ||
-        !(y->flags & cc::AstSymbolFlagGlobal) ||
+    if ((y.flags & cc::AstSymbolFlagDefined) || y.body ||
+        y.kind != cc::AstSymbolFunction || y.storage == cc::AstStorageStatic ||
+        !(y.flags & cc::AstSymbolFlagGlobal) ||
         codegen_symbol_attributes(c, index)->asmname ||
         e->unit->options->no_builtin)
         return nullptr;
     for (auto disabled_builtin : e->unit->options->disabled_builtins)
         if (disabled_builtin)
             return nullptr;
-    if (CODEGEN_IDENTIFIER_IS(y->name, "strlen"))
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "strlen"))
         return "strlen";
-    if (CODEGEN_IDENTIFIER_IS(y->name, "strcpy"))
+    if (CODEGEN_IDENTIFIER_IS(y.name_id, "strcpy"))
         return "strcpy";
     return nullptr;
 }
@@ -65,18 +65,18 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
         fn->c)
         return false;
     uint32_t symid = CODEGEN_REFERENCE_INDEX(fn->a);
-    const cc::Sym *y = &c->syms[symid];
-    if (!CODEGEN_IDENTIFIER_IS(y->name, "memcmp") ||
-        y->kind != cc::AstSymbolFunction || y->body ||
-        y->sc == cc::AstStorageStatic ||
-        !(y->flags & cc::AstSymbolFlagGlobal) ||
+    SymbolInfo y = SymbolInfo::of(c, symid, false);
+    if (!CODEGEN_IDENTIFIER_IS(y.name_id, "memcmp") ||
+        y.kind != cc::AstSymbolFunction || y.body ||
+        y.storage == cc::AstStorageStatic ||
+        !(y.flags & cc::AstSymbolFlagGlobal) ||
         codegen_symbol_attributes(c, symid)->asmname ||
         e->unit->options->no_builtin)
         return false;
     for (auto disabled_builtin : e->unit->options->disabled_builtins)
         if (disabled_builtin)
             return false;
-    const cc::Ctype *ft = T(c, y->ty);
+    const cc::Ctype *ft = T(c, y.type);
     auto size_kind = cc::AstTypeUnsignedLong;
 
     if (CODEGEN_IS_WIN64(c))
@@ -114,9 +114,11 @@ static bool virbuild_host_named_memcmp(const void *host, const vir::Insn *fn)
 
     return fn->op == vir::Op::Symaddr &&
            CODEGEN_REFERENCE_KIND(fn->a) == CodegenReferenceSymbol &&
-           CODEGEN_IDENTIFIER_IS(
-               e->compile_context->syms[CODEGEN_REFERENCE_INDEX(fn->a)].name,
-               "memcmp");
+           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(e->compile_context,
+                                                CODEGEN_REFERENCE_INDEX(fn->a),
+                                                false)
+                                     .name_id,
+                                 "memcmp");
 }
 
 static const char *

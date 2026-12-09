@@ -497,6 +497,16 @@ U2c, fifth slice (2026-12-09): VIR's `virbuild_inline_callee` reads the
 callee's flags, storage and attributes through `SymbolInfo`.  vcc suite
 532/532, inline suite, host-dispatch unchanged.
 
+U2c, sixth slice (2026-12-09): `SymbolInfo` gains `align`;
+`symbol_defined_here` and `codegen_symbol_is_inline_only` take it; the readers
+of `cc::Sym` outside the walker and the pre-IR (pipeline, lower-memory,
+lower-control, lower-asm, simplify, pass-table, function-output,
+symbol-access, references, `arch/x64/vir/function.cpp`, `arch/a64/codegen/func.cpp`)
+read `SymbolInfo::of`.  What still reads `cc::Sym` is the walker, the pre-IR,
+`prepass.cpp` and the record optimizers (`opt/`), which go with U6.  vcc-ctests
+-O0/-O2/-O3 2380/2380, vcc-x86 2369/2369, cxx-run -O0123 10780/10780,
+vcc-dwarf 1699/1699, vcc-eh 344/344.
+
 PR #1165 CI and review round (2026-12-09): `__sync_*` and/or/xor/nand (and
 the `_N`-suffixed names) in the Emitter, a CAS loop as `__atomic_*`'s;
 `__builtin_object_size`'s kind through `small_constant` (conversions and

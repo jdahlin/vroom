@@ -37,13 +37,13 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
         return;
     {
         uint32_t s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(ref));
-        const cc::Sym *y = &c->syms[s];
+        SymbolInfo y = SymbolInfo::of(c, s, false);
 
         /* an undefined symbol the tail names: .weak, or an explicit .hidden/.protected (clang
            marks the undefined symbol so; a definition's header says it otherwise) */
-        if (!(y->flags & cc::AstSymbolFlagDefined) &&
-            ((y->flags & cc::AstSymbolFlagWeak) ||
-             (!(y->flags & cc::AstSymbolFlagTentative) &&
+        if (!(y.flags & cc::AstSymbolFlagDefined) &&
+            ((y.flags & cc::AstSymbolFlagWeak) ||
+             (!(y.flags & cc::AstSymbolFlagTentative) &&
               codegen_symbol_attributes(c, s)->visibility)) &&
             !std::atomic_load_explicit(&E->symbol_referenced[s],
                                        std::memory_order_relaxed) &&
@@ -52,27 +52,27 @@ VPRIV void codegen_reference_claim(CodegenContext *e, uint32_t ref)
         if (std::atomic_load_explicit(&E->claimed[s],
                                       std::memory_order_relaxed))
             return;
-        if (y->kind == cc::AstSymbolFunction) {
-            if (y->flags & cc::AstSymbolFlagLazy) [[unlikely]]
-                codegen_fatal_report(e, y->loc,
+        if (y.kind == cc::AstSymbolFunction) {
+            if (y.flags & cc::AstSymbolFlagLazy) [[unlikely]]
+                codegen_fatal_report(e, y.location,
                                      "internal error: '%s' is referenced but "
                                      "its body was never parsed",
-                                     common::intern_ents[y->name].s);
-            if (!(y->flags & cc::AstSymbolFlagDefined) || !y->body ||
-                (y->sc != cc::AstStorageStatic &&
-                 !(y->flags & cc::AstSymbolFlagLinkonce)))
+                                     common::intern_ents[y.name_id].s);
+            if (!(y.flags & cc::AstSymbolFlagDefined) || !y.body ||
+                (y.storage != cc::AstStorageStatic &&
+                 !(y.flags & cc::AstSymbolFlagLinkonce)))
                 return;
-        } else if (y->kind == cc::AstSymbolVariable) {
-            bool local_static = y->depth > 0 && y->sc == cc::AstStorageStatic;
+        } else if (y.kind == cc::AstSymbolVariable) {
+            bool local_static = y.local && y.storage == cc::AstStorageStatic;
             bool file_static =
-                y->depth == 0 && (y->sc == cc::AstStorageStatic ||
-                                  (y->flags & cc::AstSymbolFlagLinkonce));
+                !y.local && (y.storage == cc::AstStorageStatic ||
+                             (y.flags & cc::AstSymbolFlagLinkonce));
 
-            if (!(local_static || file_static || !y->name))
+            if (!(local_static || file_static || !y.name_id))
                 return;
-            if (!(y->flags &
+            if (!(y.flags &
                   (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)) &&
-                !local_static && y->name)
+                !local_static && y.name_id)
                 return;
         } else {
             return;
