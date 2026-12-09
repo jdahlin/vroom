@@ -1402,7 +1402,9 @@ bool Emitter::wide_passing(QualifiedType t, bool result, Passing &out) const
 
 vir::Type Emitter::whole_vector(uint64_t bytes) const
 {
-    if (r.target != vir::Target::X8664linux || bytes > r.vector_bytes)
+    /* (without SSE2 there is no vector register to use) */
+    if (r.target != vir::Target::X8664linux || !r.integer_vector_bytes ||
+        bytes > r.vector_bytes)
         return vir::Type::Void;
     if (bytes == 16)
         return vir::Type::I64x2;
@@ -2561,7 +2563,8 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
                     static_cast<int>(index) * size + i % size;
         }
         ::codegen::X86Shuffle shuffle;
-        if (::codegen::x64_shuffle_of(bytes.data(), &shuffle)) {
+        if (r.integer_vector_bytes &&
+            ::codegen::x64_shuffle_of(bytes.data(), &shuffle)) {
             shuffled(x, shuffle, first, second);
             return true;
         }
@@ -10505,13 +10508,18 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     /* [ext:clang_bit_int] std::bitset's popcountg of an integer converted
        to unsigned _BitInt(N): the operand's low N bits */
     if (popcountg && record(node(items[0]).type).kind == Type::Kind::BitInt) {
-        uint64_t bits = record(node(items[0]).type).bound;
+        const SemanticNode &converted = node(items[0]);
+        uint64_t bits = record(converted.type).bound;
+        /* (through conversions to that one type alone: another width or
+           signedness would truncate or extend on the way, and a _BitInt
+           object is no conversion) */
         uint32_t operand = items[0];
-        /* (the narrowest conversion on the way keeps the fewest bits) */
-        while (node(operand).a &&
-               record(node(operand).type).kind == Type::Kind::BitInt) {
-            if (record(node(operand).type).bound < bits)
-                bits = record(node(operand).type).bound;
+        while (record(node(operand).type).kind == Type::Kind::BitInt) {
+            if (node(operand).kind != SemanticNode::Kind::Conversion ||
+                !node(operand).a ||
+                node(operand).type.unqualified() !=
+                    converted.type.unqualified())
+                return {};
             operand = node(operand).a;
         }
         if (bits > 64 || !scalar_of(node(operand).type, from) ||

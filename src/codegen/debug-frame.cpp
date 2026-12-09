@@ -292,6 +292,7 @@ static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
             debug_prebuilt_statement(e, c->lists[x->b + i], function);
         break;
     case cc::AstNodeExpression:
+    case cc::AstNodeGotoIndirect:
     case cc::AstNodeReturn:
         debug_prebuilt_statement(e, x->a, function);
         break;
