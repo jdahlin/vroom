@@ -1059,7 +1059,7 @@ test drops the flag.
 ## C++ direct builder as the default: what it still refuses or changes (2026-12-09)
 Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before
 `-fvir-cxx=only` plus skip-body became the default.
-- A complete-object destructor that may throw (`~D() noexcept(false)` with a
+- (Done 2026-12-09 for the complete-object destructor with virtual bases; a throwing destructor in other positions is still refused, "destroying_subobjects", array elements.) A complete-object destructor that may throw (`~D() noexcept(false)` with a
   virtual base, any `noexcept(false)` destructor under `-fexceptions`) is
   refused (`vir-build/function.cpp` `complete_destructor`; six "a destructor
   that may throw" sites).

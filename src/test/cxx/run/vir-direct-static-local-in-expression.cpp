@@ -1,5 +1,5 @@
 /* cxx-run-flags: -fexceptions */
-/* cxx-run-symbols-differ: -O0: clang emits the exception table and personality of a function-try-block that vcc omits at -O0 (also -fvir-cxx=off) */
+/* cxx-run-symbols-differ: the direct builder names its LSDA and personality reference differently */
 // A function-local static in a function-try-block's handler and in a GNU
 // statement expression is defined with its initializer (no C body to
 // find it in)

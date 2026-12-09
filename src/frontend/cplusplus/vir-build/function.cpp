@@ -3366,7 +3366,12 @@ bool Emitter::build(vir::Function *f)
 bool Emitter::complete_destructor(const SemanticNode &body)
 {
     const Entity &x = a.entity_table[r.function];
-    if (r.exceptions && !record(x.type).non_throwing)
+    /* [class.dtor]/13: the virtual bases are destroyed though the base
+       object destructor throws: each on the pad of the call, after the ones
+       constructed after it */
+    bool throwing = r.exceptions && !record(x.type).non_throwing;
+    bool cleaned = throwing && subobject_cleanups(body.c);
+    if (throwing && !cleaned)
         return refuse("a destructor that may throw");
     SymbolIndex base = r.base_symbol_of(r.context, r.function);
     SymbolIndex table = r.vtt_symbol_of(r.context, x.enclosing);
@@ -3377,11 +3382,21 @@ bool Emitter::complete_destructor(const SemanticNode &body)
         if (l.entity == structor_this)
             self = l;
     pending_structor = true;
-    call_symbol(b->symbol_address(base.index), x.type, true,
+    call_symbol(b->symbol_address(base.index), x.type, !throwing,
                 b->load(self.place), {}, nullptr,
                 b->symbol_address(table.index));
-    if (why || !statement(body.c))
+    if (why)
         return false;
+    if (cleaned) {
+        while (!cleanups.empty()) {
+            size_t top = cleanups.size() - 1;
+            if (!exit_cleanup(top))
+                return false;
+            cleanups.resize(top);
+        }
+    } else if (!statement(body.c)) {
+        return false;
+    }
     if (!b->is_terminated())
         leave_void();
     if (!emit_pads())
