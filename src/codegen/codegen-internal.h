@@ -1380,6 +1380,10 @@ struct SymbolInfo {
     bool local;       /* declared in a function's block scope */
     uint32_t flags;   /* cc::AstSymbolFlag* */
     bool has_body; /* a function with a body, a variable with an initializer */
+    uint32_t body; /* its node (0: none) */
+    cc::AstQualifiedType type;
+    const cc::RawData *raw; /* a variable's bytes instead of a body */
+    uint32_t location;      /* token of the declaration */
     const Attrs *attributes;
     /* canonical: the symbol's first declaration (a redeclaration at block
        scope names it), else exactly s */

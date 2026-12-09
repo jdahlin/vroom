@@ -157,6 +157,10 @@ SymbolInfo SymbolInfo::of(cc::Context *c, uint32_t s, bool canonical)
                        .local = y.depth > 0,
                        .flags = y.flags,
                        .has_body = y.body != 0,
+                       .body = y.body,
+                       .type = y.ty,
+                       .raw = y.raw,
+                       .location = y.loc,
                        .attributes = codegen_symbol_attributes(c, s)};
     if (y.name) {
         info.name = common::intern_ents[y.name].s;
