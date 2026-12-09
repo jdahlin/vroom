@@ -39,6 +39,7 @@
 #include "frontend/cplusplus/symbol-linkage.h"
 #include "frontend/cplusplus/symbol-rules.h"
 #include "frontend/cplusplus/symbol-visibility.h"
+#include "frontend/cplusplus/typeinfo-plan.h"
 #include "frontend/cplusplus/vtable-layout.h"
 
 namespace cplusplus::lowering

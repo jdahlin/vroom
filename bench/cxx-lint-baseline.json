@@ -1282,7 +1282,6 @@
   "src/frontend/cplusplus/lower/psabi.cpp": 1,
   "src/frontend/cplusplus/lower/static-storage.cpp": 5,
   "src/frontend/cplusplus/lower/symbols.cpp": 3,
-  "src/frontend/cplusplus/lower/typeinfo.cpp": 1,
   "src/frontend/cplusplus/lower/virtual-bases.cpp": 5,
   "src/frontend/cplusplus/lower/vtables.cpp": 1,
   "src/frontend/cplusplus/parser/class/base-clause.cpp": 14,

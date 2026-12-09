@@ -530,6 +530,15 @@ vtable-layout.h`), computed from the analysis alone; `lower/vtables.cpp`
 -O0123 10780/10780; vcc-eh 344/344; vcc-abi 60 pass; cxx-thread 42/42.
 Next: the definitions onto the unit symbol table, then typeinfo.
 
+U3, typeinfo (2026-12-09): which library class describes a type, the
+object's length, its linkage and its entries are `plan_typeinfo`
+(`emit/typeinfo-plan.cpp`, `typeinfo-plan.h`: `TypeinfoPlan`), from the
+analysis alone; `CLowering::typeinfo` makes the symbols and the table from
+the plan (the pointee objects in the same order, so numbering is unchanged).
+Objects byte for byte against the previous commit's binary over all of
+cxx/run (-O0), `cxx-mangle-same` 2845 inputs 0 differ, `cxx-reuse` 2690
+identical, cxx-run -O0123 10780/10780, vcc-eh 344/344, --lsda 74/74.
+
 PR #1165 CI and review round (2026-12-09): `__sync_*` and/or/xor/nand (and
 the `_N`-suffixed names) in the Emitter, a CAS loop as `__atomic_*`'s;
 `__builtin_object_size`'s kind through `small_constant` (conversions and
