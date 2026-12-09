@@ -507,6 +507,19 @@ read `SymbolInfo::of`.  What still reads `cc::Sym` is the walker, the pre-IR,
 -O0/-O2/-O3 2380/2380, vcc-x86 2369/2369, cxx-run -O0123 10780/10780,
 vcc-dwarf 1699/1699, vcc-eh 344/344.
 
+U2c, the type record, second scoping (2026-12-09): `SymbolInfo.type` is an
+`AstQualifiedType`, an index into the C AST's type table that
+`codegen_type_*` (`codegen-internal.h`: size at 1142 and 1977, `is_float`,
+`is_pointer`, ...) reads through `T(c, t)`; the direct path's symbols get
+that handle from `CLowering::type()`.  A type record the back end owns means
+(1) a `TypeRecord` table in the unit (kind, size, alignment, element, fields,
+qualifiers) behind the same ~25 queries, (2) `CLowering::type()` and the
+direct builder both filling it, (3) the C front end filling it from its
+AST at the end of a TU, so that `T(c, t)` stays only in the walker and the
+pre-IR.  (2) is the step that frees U3's data objects from the C AST; it is
+done together with U3's first slice, not before, so the record has its
+first consumer.
+
 PR #1165 CI and review round (2026-12-09): `__sync_*` and/or/xor/nand (and
 the `_N`-suffixed names) in the Emitter, a CAS loop as `__atomic_*`'s;
 `__builtin_object_size`'s kind through `small_constant` (conversions and
