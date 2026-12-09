@@ -7969,6 +7969,35 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 if (c != Constness::Constant)
                     return c;
             }
+            /* [class.union]/5, [expr.const]/5: placement new / std::construct_at
+               on an inactive direct union member activates that member */
+            if (!(where.first & element_place) &&
+                where.first < state.objects.size() &&
+                state.objects[where.first].inactive_union &&
+                state.objects[where.first].part_key) {
+                uint32_t u_place = state.objects[where.first].part_of;
+                EntityIndex m = state.objects[where.first].part_key;
+                if (place_value(state, u_place).kind ==
+                        ConstantValue::Kind::UnionObject &&
+                    place_value(state, u_place).member != m) {
+                    if (place_unmodifiable(state, u_place)) {
+                        if (state.potential)
+                            return CONST_NOT_CONSTANT;
+                        return CONST_NOT_CONSTANT_NOTE(
+                            rule_note::modify_outside_object);
+                    }
+                    uint32_t elem =
+                        static_cast<uint32_t>(state.elements.size());
+                    state.elements.append(ConstantValue());
+                    uint8_t ro = 0;
+                    if (place_read_only(state, u_place))
+                        ro = 1;
+                    state.element_read_only.append(ro);
+                    ConstantValue &uv = place_value(state, u_place);
+                    uv.member = m;
+                    uv.first = elem;
+                }
+            }
             c = pointed_place(state, where, place);
             if (c != Constness::Constant)
                 return c;
@@ -8877,10 +8906,14 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
                where.first < state.objects.size() &&
                !state.objects[where.first].raw &&
                (state.objects[where.first].entity ||
-                state.objects[where.first].allocated_type.unqualified())) {
+                state.objects[where.first].allocated_type.unqualified() ||
+                (state.objects[where.first].inactive_union &&
+                 state.objects[where.first].part_key))) {
         const auto &o = state.objects[where.first];
         if (o.entity)
             target = entity_table[o.entity].type;
+        else if (o.inactive_union && o.part_key)
+            target = entity_table[o.part_key].type;
         else
             target = o.allocated_type;
         if (type_table[target.unqualified()].kind ==
