@@ -12287,10 +12287,6 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     bool class_result = returns && result.aggregate;
     CheckedSpan<const QualifiedType> types =
         a.type_table.parameters(f.type.unqualified());
-    for (uint32_t i = 0; i < declared; i++)
-        if (parameters[i].aggregate && a.destroyed_by_callee(types[i]))
-            return refused_here("an always_inline function of a class "
-                                "parameter");
     /* the arguments and the object, in the order of a call of the function
        ([expr.call]/7,8; [expr.ass]/1) */
     bool outer_extend = extend_arrays;
@@ -12302,6 +12298,11 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     OwnedArray<Value> values;
     OwnedArray<Value> right;
     bool reversed = n.d && !n.b && declared == 2;
+    struct ByCallee {
+        QualifiedType type;
+        Value at;
+    };
+    OwnedArray<ByCallee> by_callee;
     /* a class parameter is initialized where it will live */
     auto pass = [&](uint32_t i, OwnedArray<Value> &passed) {
         if (!parameters[i].aggregate)
@@ -12314,8 +12315,12 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         if (!initialize({.at = at, .align = align}, types[i], items[i]))
             return false;
         /* [expr.call]/7: the caller destroys it, at the end of the full
-           expression */
-        temporary_made(types[i], at);
+           expression; one the callee destroys (trivial_abi), when the body
+           is left */
+        if (a.destroyed_by_callee(types[i]))
+            by_callee.append({.type = types[i], .at = at});
+        else
+            temporary_made(types[i], at);
         return true;
     };
     if (reversed && !pass(1, right))
@@ -12334,6 +12339,8 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     frame.exit = b->label();
     frame.has_result = returns;
     frame.cleanups = static_cast<uint32_t>(cleanups.size());
+    for (const ByCallee &parameter : by_callee)
+        temporary_made(parameter.type, parameter.at);
     if (class_result) {
         Address x;
         if (into)
