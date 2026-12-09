@@ -58,6 +58,12 @@ void plan_typeinfo(const SemanticAnalysis &analysis, TypeIndex t, bool runtime,
     using Entry = TypeinfoPlan::Entry;
     using Storage = TypeinfoPlan::Storage;
     const Type &r = analysis.type_table[t];
+    /* a plan reused for another type starts from nothing: no refusal, storage
+       or entries of the last */
+    out.refused = false;
+    out.refusal = "";
+    out.storage = Storage::Weak;
+    out.entries.clear();
     out.library = "__class_type_info";
     out.length = 2;
     out.define = true;
