@@ -1213,7 +1213,32 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
         if (r.kind != Type::Kind::ClassType)
             return false;
         const Entity &x = analysis.entity_table[r.entity];
-        if (x.union_ || x.details().virtual_base_count || n.a)
+        if (x.details().virtual_base_count)
+            return false;
+        if (x.union_) {
+            /* the active member's value alone, the rest of the bytes zero */
+            if (n.count > 1 || analysis.dynamic_of(r.entity) ||
+                x.details().base_count)
+                return false;
+            if (!n.count)
+                return true;
+            EntityIndex active;
+            if (n.a)
+                active = n.entity_a();
+            if (!active) {
+                for (uint32_t i = 0; i < x.member_count && !active; i++)
+                    if (analysis.initializer_member(
+                            analysis.class_members[x.first_member + i]))
+                        active = analysis.class_members[x.first_member + i];
+            }
+            if (!active)
+                return false;
+            const Entity &m = analysis.entity_table[active];
+            return !m.bit_field && !m.type.cv().has(cv_const) &&
+                   raw_object_bytes(items[0], m.type, base, {}, 0, bytes,
+                                    relocations);
+        }
+        if (n.a)
             return false;
         if (!complete) {
             complete = r.entity;

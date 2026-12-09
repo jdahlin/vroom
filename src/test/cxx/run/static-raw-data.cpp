@@ -68,8 +68,21 @@ constexpr DynDerived dyn_derived(2, 3);
 DynMixed dyn_mixed(4, 5, 6);
 Dyn dyn_array[2] = {Dyn(7), Dyn(8)};
 
+union Number {
+    int i;
+    double d;
+    char c[3];
+};
+Number number_i = {1};
+Number number_d = {.d = 2.5};
+Number number_zero = {};
+Number numbers[2] = {{4}, {.d = 3.0}};
+
 int main()
 {
+    if (number_i.i != 1 || number_d.d != 2.5 || number_zero.i != 0 ||
+        numbers[0].i != 4 || numbers[1].d != 3.0)
+        return 11;
     if (dyn.f() != 1 || dyn_derived.f() != 3 || dyn_mixed.f() != 6 ||
         dyn_array[1].f() != 8 || static_cast<const Dyn &>(dyn_derived).f() != 3)
         return 10;
