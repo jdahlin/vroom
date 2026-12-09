@@ -369,6 +369,8 @@ class FunctionBuilder
     Value binary(Binary op, Value a, Value b, bool is_signed,
                  bool no_signed_wrap);
     Value negate(Value a);
+    /* the square root of a float (f32 or f64) */
+    Value square_root(Value a);
     /* the address bytes (an i64) past p, and the same for a constant */
     Value offset(Value p, Value bytes);
     Value offset(Value p, int64_t bytes);

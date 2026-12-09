@@ -2470,6 +2470,13 @@ Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
             made = elementwise(n.op, made, load_lane(held, s, i), s);
         return made;
     }
+    if (n.op == 16 && (s == Scalar::F32 || s == Scalar::F64)) {
+        /* __builtin_elementwise_sqrt of a scalar */
+        Value operand = value(n.a);
+        if (!operand)
+            return {};
+        return b->square_root(operand);
+    }
     if (n.op != 2 && n.op != 3 && n.op != 4 && n.op != 5 && n.op != 8)
         return refused("a type-generic vector builtin");
     Value x = value(n.a);
@@ -13060,8 +13067,22 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         static_cast<PreprocessingOpOrPunc>(n.op));
     if (is_vector_kind(k) && target.cv().has(cv_volatile))
         return refuse("a volatile vector");
+    if (volatile_wide(target) && !(n.c || n.d) &&
+        assigned == PreprocessingOpOrPunc::Equal) {
+        /* [expr.ass]/1: the right operand first, then each word stored once
+           as volatile ([dcl.type.cv]/5) */
+        Address made = temporary_object(unqualified(target));
+        if (!initialize(made, unqualified(target), n.b))
+            return false;
+        Address x;
+        if (!address_of(n.a, x))
+            return false;
+        volatile_copy(x, made, a.size_of_type(target));
+        p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
+        return true;
+    }
     if (volatile_wide(target) && !(n.c || n.d))
-        return refuse("an assignment to a volatile wide object");
+        return refuse("a compound assignment to a volatile wide object");
     if (k == Type::Kind::Atomic && !(n.c || n.d))
         return atomic_assignment(n, p);
     if (k == Type::Kind::Complex && !(n.c || n.d) &&

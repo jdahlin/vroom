@@ -384,6 +384,8 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-half-union', 'only'),
                        ('vir-direct-always-inline-asm', 'only'),
                        ('vir-direct-ldexp-builtins', 'only'),
+                       ('vir-direct-volatile-wide-assign', 'only'),
+                       ('vir-direct-elementwise-sqrt', 'only'),
                        ('vir-direct-long-double-unsigned', 'only'),
                        ('vir-direct-object-size-unknown', 'only'),
                        ('../thread/thread-local-static-member', 'only'),

@@ -945,6 +945,11 @@ Value FunctionBuilder::negate(Value a)
     return {insn(o, a.type, 0, a.id, 0, 0), a.type};
 }
 
+Value FunctionBuilder::square_root(Value a)
+{
+    return {insn(vir::Op::Fsqrt, a.type, 0, a.id, 0, 0), a.type};
+}
+
 /* the log2 of an alignment as an access's flags hold it: at most 32768 */
 static uint32_t access_alignment(uint32_t align)
 {
