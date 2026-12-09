@@ -170,8 +170,8 @@ def cases(d):
     cc = {'a.c': 'struct A { int x; };\nint g(struct A a) { return a.x * 2; }\n'}
     case('cxx-address-space-64M', 'ok', cxx, 'a.cpp', ['-x', 'c++'], address_space=64 << 20)
     case('c-address-space-64M', 'ok', cc, 'a.c', ['-O2'], address_space=64 << 20)
-    case('cxx-address-space-25M', 'error', cxx, 'a.cpp', ['-x', 'c++'], regex='out of (memory|address space)|Cannot allocate memory',
-         address_space=25 << 20)
+    case('cxx-address-space-28M', 'error', cxx, 'a.cpp', ['-x', 'c++'], regex='out of (memory|address space)|Cannot allocate memory',
+         address_space=28 << 20)
     # arm64 asm clobbers of no register, in both consumers (codegen/vir/lower-asm.cpp and the C++
     # direct builder): refused, and no shift by the number (the sanitizer build's UBSan)
     for reg in ('x99', 'v99'):

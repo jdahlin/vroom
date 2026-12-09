@@ -46,7 +46,10 @@ bool constant_p_run(vir::Function *f, vir::PassContext *ctx)
     if (!changes)
         return simplified;
     ctx->changes += changes;
-    return vir::canon(f) || simplified;
+    bool canonical = vir::canon(f);
+    /* (-O1 too: the branches the answers decided, and what only they reach) */
+    simplified = vir::simplify_run(f, ctx) || simplified;
+    return canonical || simplified;
 }
 
 } // namespace vir
