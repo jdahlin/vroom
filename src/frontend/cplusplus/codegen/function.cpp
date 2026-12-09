@@ -12188,11 +12188,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     for (const Inlined &x : inlined)
         recursive = recursive || x.function == e;
     if (recursive) {
-        /* (a gnu_inline body that names itself calls the external one) */
-        if (f.gnu_flags.has(GnuFlag::InlineDefinition))
-            return false;
-        refuse("a recursive always_inline function");
-        return true;
+        /* (a gnu_inline body that names itself calls the external one; any
+           other that is inside its own copy is called, as clang's inliner
+           leaves the cycle) */
+        return false;
     }
     auto refused_here = [this](const char *reason) {
         refuse(reason);
