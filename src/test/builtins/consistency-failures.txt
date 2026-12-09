@@ -387,15 +387,6 @@ not-compiled __builtin_debugtrap c++/arm64/O2 # C++ code generation does not han
 not-compiled __builtin_debugtrap c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_debugtrap c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_debugtrap c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_elementwise_bitreverse c++/arm64/O0 # builtin '__builtin_elementwise_bitreverse' requires an x86-64 target
-not-compiled __builtin_elementwise_bitreverse c++/arm64/O1 # builtin '__builtin_elementwise_bitreverse' requires an x86-64 target
-not-compiled __builtin_elementwise_bitreverse c++/arm64/O2 # builtin '__builtin_elementwise_bitreverse' requires an x86-64 target
-not-compiled __builtin_elementwise_clzg c++/arm64/O0 # builtin '__builtin_elementwise_clzg' requires an x86-64 target
-not-compiled __builtin_elementwise_clzg c++/arm64/O1 # builtin '__builtin_elementwise_clzg' requires an x86-64 target
-not-compiled __builtin_elementwise_clzg c++/arm64/O2 # builtin '__builtin_elementwise_clzg' requires an x86-64 target
-not-compiled __builtin_elementwise_ctzg c++/arm64/O0 # builtin '__builtin_elementwise_ctzg' requires an x86-64 target
-not-compiled __builtin_elementwise_ctzg c++/arm64/O1 # builtin '__builtin_elementwise_ctzg' requires an x86-64 target
-not-compiled __builtin_elementwise_ctzg c++/arm64/O2 # builtin '__builtin_elementwise_ctzg' requires an x86-64 target
 not-compiled __builtin_elementwise_fma c++/arm64/O0 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_fma c++/arm64/O1 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_fma c++/arm64/O2 # C++ code generation does not handle a type-generic vector builtin yet
@@ -405,15 +396,6 @@ not-compiled __builtin_elementwise_fma c++/x86_64/O2 # '__builtin_elementwise_fm
 not-compiled __builtin_elementwise_fma c/x86_64/O0 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
 not-compiled __builtin_elementwise_fma c/x86_64/O1 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
 not-compiled __builtin_elementwise_fma c/x86_64/O2 # '__builtin_elementwise_fma/16f4/3' needs target feature fma
-not-compiled __builtin_elementwise_fshl c++/arm64/O0 # builtin '__builtin_elementwise_fshl' requires an x86-64 target
-not-compiled __builtin_elementwise_fshl c++/arm64/O1 # builtin '__builtin_elementwise_fshl' requires an x86-64 target
-not-compiled __builtin_elementwise_fshl c++/arm64/O2 # builtin '__builtin_elementwise_fshl' requires an x86-64 target
-not-compiled __builtin_elementwise_fshr c++/arm64/O0 # builtin '__builtin_elementwise_fshr' requires an x86-64 target
-not-compiled __builtin_elementwise_fshr c++/arm64/O1 # builtin '__builtin_elementwise_fshr' requires an x86-64 target
-not-compiled __builtin_elementwise_fshr c++/arm64/O2 # builtin '__builtin_elementwise_fshr' requires an x86-64 target
-not-compiled __builtin_elementwise_popcount c++/arm64/O0 # builtin '__builtin_elementwise_popcount' requires an x86-64 target
-not-compiled __builtin_elementwise_popcount c++/arm64/O1 # builtin '__builtin_elementwise_popcount' requires an x86-64 target
-not-compiled __builtin_elementwise_popcount c++/arm64/O2 # builtin '__builtin_elementwise_popcount' requires an x86-64 target
 not-compiled __builtin_elementwise_sqrt c++/arm64/O0 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_sqrt c++/arm64/O1 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_sqrt c++/arm64/O2 # C++ code generation does not handle a type-generic vector builtin yet
@@ -435,12 +417,6 @@ not-compiled __builtin_exp10l c++/arm64/O2 # C++ code generation does not handle
 not-compiled __builtin_exp10l c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_exp10l c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_exp10l c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_expect_with_probability c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_expect_with_probability c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_expect_with_probability c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_expect_with_probability c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_expect_with_probability c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_expect_with_probability c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_extract_return_addr c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_extract_return_addr c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_extract_return_addr c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
@@ -453,18 +429,10 @@ not-compiled __builtin_fdiml c++/arm64/O2 # C++ code generation does not handle 
 not-compiled __builtin_fdiml c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fdiml c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fdiml c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsll c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsll c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsll c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsll c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsll c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsll c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
+not-compiled __builtin_ffsl c++/x86_64/O0 # cannot compile function '_Z4f257l': VIR x86-64: an instruction it does not lower: ctz.i64
+not-compiled __builtin_ffsl c++/x86_64/O1 # cannot compile function '_Z4f257l': VIR x86-64: an instruction it does not lower: ctz.i64
+not-compiled __builtin_ffsll c++/x86_64/O0 # cannot compile function '_Z4f258x': VIR x86-64: an instruction it does not lower: ctz.i64
+not-compiled __builtin_ffsll c++/x86_64/O1 # cannot compile function '_Z4f258x': VIR x86-64: an instruction it does not lower: ctz.i64
 not-compiled __builtin_floorl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_floorl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_floorl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet

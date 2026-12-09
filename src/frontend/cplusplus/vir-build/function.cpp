@@ -13020,6 +13020,37 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                               Scalar::I64, from);
         }
     }
+    /* [ext:clang_builtin_functions] the probability is evaluated, then the
+       value is the first argument's */
+    if (is("__builtin_expect_with_probability") && n.count == 3) {
+        Value v = value(items[0]);
+        if (v && (!discard(items[1]) || !discard(items[2])))
+            return {};
+        return v;
+    }
+    /* ffs: one more than the index of the lowest set bit, 0 for 0 */
+    if ((is("__builtin_ffs") || is("__builtin_ffsl") ||
+         is("__builtin_ffsll")) &&
+        n.count == 1) {
+        Scalar from = Scalar::I64, to = Scalar::I64;
+        if (scalar_of(node(items[0]).type, from) && scalar_of(n.type, to) &&
+            !::codegen::gen::scalar_is_float(from) && from != Scalar::Ptr) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            /* (the count of zero is the width, defined) */
+            Value count = b->convert(b->bits(vir::Op::Ctz, v), from, to);
+            Value plus_one = b->binary(
+                Binary::Add, count,
+                b->integer(::codegen::gen::scalar_type(to), 1), false, false);
+            Value nonzero = b->convert(
+                b->compare(Compare::Ne, v,
+                           b->integer(::codegen::gen::scalar_type(from), 0),
+                           false),
+                Scalar::Bool, to);
+            return b->binary(Binary::Mul, plus_one, nonzero, false, false);
+        }
+    }
     if (is("__builtin_expect") || is("__builtin_launder")) {
         Value v = value(items[0]);
         /* (the expected value is evaluated) */
