@@ -419,3 +419,19 @@ deallocation arguments (scalars, glvalues, class prvalues) for the pad.
 `vcc-eh.py --vflags "-fvir-cxx=only -fvir-cxx-skip-body"`: 344 of 344; `--lsda`
 74/74; cxx-run 10752/10752; cxx-mangle-unit 0 failed.  What is left of U6 is
 the flip of the default and deleting `lower/`.
+
+U6, the default (2026-12-09): C++ for Linux and Apple targets is now
+`-fvir-cxx=only -fvir-cxx-skip-body` (`vir_aids_resolve`, job.cpp); Windows x64
+keeps the C lowering, `-fvir-cxx=off|on` select the old path.  Needed first:
+`__builtin_object_size` of a variable's address (`object_remaining`), the libm
+builtins as calls, type-generic x86 vector builtins as stencils
+(`generic_stencil`), x87 classes in memory, a deleting destructor that may
+throw.  Checked: cxx-run 10756/10756 at -O0..3, vcc-eh 344/344 and --lsda
+74/74, cxx-reuse, cxx-depfile, cxx-thread, cxx-debug-lines, cxx-include-guard,
+cxx-apple, vcc-abi, vccd-test, vcc-ctests (C), Stockfish (23 TUs, `bench`
+nodes as clang++'s), json (71 of 71 -c), Highway (134 of 137 linked and passed;
+the three lost fail in sema, `[temp.arg.nontype]`, on main too).
+`cxx-mangle-unit.py` uses `-fvir-cxx=on` (a `_BitInt` parameter is not built
+directly yet); `cxx-sema.py` blessed (lowering_lowered -8: functions only the C
+lowering built).  What is left of U6: deleting the body files of `lower/`, the
+`off` and `on` options, the type and symbol tables.

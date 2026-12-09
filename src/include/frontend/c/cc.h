@@ -546,6 +546,9 @@ struct VirAids {
     uint8_t cxx_vir;
     bool
         cxx_skip_body; /* -fvir-cxx-skip-body: no C body for a C++ function (with only) */
+    /* either option given on the command line: the default is only with
+       skip-body, except for Windows x64 (job.cpp) */
+    bool cxx_vir_given, cxx_skip_given;
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */

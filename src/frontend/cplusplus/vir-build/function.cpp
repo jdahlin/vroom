@@ -656,6 +656,7 @@ class Emitter
     }
     bool constructed_members = false;
     bool member_initializations(uint32_t block);
+    bool object_remaining(uint32_t index, uint64_t &remaining) const;
     bool subobject_cleanups(uint32_t block);
     /* inside a new-expression's initialization, whose exception would free
        the memory ([expr.new]/26): no landing pad yet */
@@ -1662,6 +1663,11 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
         out.append({.offset = base, .scalar = Scalar::U16, .half = true});
         return true;
     }
+    /* SysV 3.2.3: the X87 class: an argument in memory */
+    if (w == Wide::X87 && r.target == vir::Target::X8664linux) {
+        out.append({.offset = base, .scalar = Scalar::I64, .x87 = true});
+        return true;
+    }
     /* a quad is a vector register's, like a 16-byte vector but another
        base type of a homogeneous aggregate: marked F64 (argument_of) */
     if (w == Wide::Quad) {
@@ -1848,6 +1854,18 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     OwnedArray<Field> fields;
     if (!fields_of(t, 0, fields))
         return false;
+    for (const Field &x : fields)
+        if (x.x87) {
+            /* (a class of the long double alone is a result in st(0): not
+               built) */
+            if (result && size <= 16)
+                return false;
+            Passing::Kind where = Passing::Kind::Memory;
+            if (result)
+                where = Passing::Kind::Result;
+            out.passing = {.kind = where, .size = size, .align = align};
+            return true;
+        }
     /* (quads and 16-byte vectors together: not homogeneous, not built) */
     bool quads = false, vectors = false;
     for (const Field &x : fields)
@@ -2561,6 +2579,10 @@ Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
             return {};
         return b->square_root(operand);
     }
+    Stencil stencil;
+    if (n.op >= 15 && r.generic_stencil &&
+        r.generic_stencil(r.context, n, &stencil))
+        return stencil_call(n, stencil, nullptr);
     if (n.op != 2 && n.op != 3 && n.op != 4 && n.op != 5 && n.op != 8 &&
         n.op != 19)
         return refused("a type-generic vector builtin");
@@ -2615,6 +2637,12 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
                              const SemanticNode &n)
 {
     Scalar s = Scalar::I64;
+    Stencil stencil;
+    if (n.op >= 15 && r.generic_stencil &&
+        r.generic_stencil(r.context, n, &stencil)) {
+        stencil_call(n, stencil, &x);
+        return !why;
+    }
     if (!vector(t) || !vector(node(n.a).type) ||
         !scalar_of(record(t).operand, s) ||
         (n.op != 0 && n.op != 2 && n.op != 3 && n.op != 4 && n.op != 5 &&
@@ -3391,7 +3419,7 @@ bool Emitter::subobject_cleanups(uint32_t block)
     }
     for (size_t i = made.size(); i-- > 0;)
         cleanups.append(made[i]);
-    return !made.empty();
+    return true;
 }
 
 bool Emitter::member_initializations(uint32_t block)
@@ -3403,7 +3431,9 @@ bool Emitter::member_initializations(uint32_t block)
     if (n.kind != SemanticNode::Kind::Block) {
         if (!statement(block))
             return false;
-        if (!r.exceptions)
+        /* (a destructor's vptr store holds no constructed subobject) */
+        if (!r.exceptions || a.entity_table[r.function].special !=
+                                 Entity::SpecialMember::Constructor)
             return true;
         if (n.kind != SemanticNode::Kind::ExpressionStatement || !n.a ||
             node(n.a).kind != SemanticNode::Kind::Construct || !node(n.a).a) {
@@ -12076,7 +12106,8 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         if (n.evaluation == Constness::Constant || !scalar_of(n.type, to))
             return {};
         handled = true;
-        if (r.object_size(r.context, n, &size))
+        if (r.object_size(r.context, n, &size) ||
+            object_remaining(a.semantics.items(n.first)[0], size))
             return constant(to, size);
         /* [ext:clang_builtin_functions] not known (a parameter's pointer):
            the largest size, or 0 for the minimum of types 2 and 3; the
@@ -12089,6 +12120,57 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         return constant(to, ~uint64_t{0});
     }
     return {};
+}
+
+/* __builtin_object_size of a pointer into a variable: the bytes from it to
+   the end of the object, through array decay, pointer casts and a constant
+   offset ([ext:clang_builtin_functions]); false: not such a form */
+bool Emitter::object_remaining(uint32_t index, uint64_t &remaining) const
+{
+    const SemanticNode &n = node(index);
+    QualifiedType to;
+    switch (n.kind) {
+    case SemanticNode::Kind::Conversion:
+        /* (array decay and pointer conversions: the same address) */
+        if (record(n.type).kind != Type::Kind::Pointer ||
+            static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue)
+            return false;
+        return object_remaining(n.a, remaining);
+    case SemanticNode::Kind::Address:
+    case SemanticNode::Kind::Entity: {
+        uint32_t object = index;
+        if (n.kind == SemanticNode::Kind::Address)
+            object = n.a;
+        const SemanticNode &x = node(object);
+        if (x.kind != SemanticNode::Kind::Entity || x.op ||
+            a.entity_table[x.entity_a()].kind != Entity::Kind::Variable)
+            return false;
+        QualifiedType declared = a.entity_table[x.entity_a()].type;
+        if (referee_of(declared, to))
+            return false;
+        /* (a pointer variable's own bytes are not what it points to) */
+        if (n.kind == SemanticNode::Kind::Entity &&
+            record(declared).kind != Type::Kind::Array)
+            return false;
+        remaining = a.size_of_type(declared);
+        return remaining != 0;
+    }
+    case SemanticNode::Kind::Binary: {
+        if (static_cast<PreprocessingOpOrPunc>(n.op) !=
+                PreprocessingOpOrPunc::Plus ||
+            node(n.b).kind != SemanticNode::Kind::Constant ||
+            record(n.type).kind != Type::Kind::Pointer)
+            return false;
+        uint64_t step = a.size_of_type(record(n.type).operand);
+        uint64_t offset = node(n.b).value * step;
+        if (!object_remaining(n.a, remaining) || offset > remaining)
+            return false;
+        remaining -= offset;
+        return true;
+    }
+    default:
+        return false;
+    }
 }
 
 /* [ext:gnu_library_builtins] the builtins that need no operation of their
@@ -12914,11 +12996,27 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
    name, else null */
 static const char *library_builtin(const Name &whole)
 {
-    static constexpr std::array<const char *, 6> names = {
-        "ldexp", "ldexpf", "ldexpl", "frexp", "frexpf", "frexpl"};
+    /* the C library's functions a builtin of that name calls (clang's
+       libm builtins with no instruction of their own), each also with the
+       suffixes f and l */
+    static constexpr auto names = std::to_array<const char *>(
+        {"ldexp",  "ldexpf", "ldexpl", "frexp", "frexpf", "frexpl", "sin",
+         "sinf",   "sinl",   "cos",    "cosf",  "cosl",   "tan",    "tanf",
+         "tanl",   "asin",   "asinf",  "asinl", "acos",   "acosf",  "acosl",
+         "atan",   "atanf",  "atanl",  "atan2", "atan2f", "atan2l", "sinh",
+         "sinhf",  "sinhl",  "cosh",   "coshf", "coshl",  "tanh",   "tanhf",
+         "tanhl",  "exp",    "expf",   "expl",  "exp2",   "exp2f",  "exp2l",
+         "log",    "logf",   "logl",   "log2",  "log2f",  "log2l",  "log10",
+         "log10f", "log10l", "pow",    "powf",  "powl",   "cbrt"});
+    static constexpr auto more = std::to_array<const char *>(
+        {"cbrtf", "cbrtl", "hypot", "hypotf", "hypotl", "expm1", "expm1f",
+         "expm1l", "log1p", "log1pf", "log1pl", "fmod", "fmodf", "fmodl"});
     if (!whole.starts_with("__builtin_"))
         return nullptr;
     for (const char *name : names)
+        if (whole.from(10) == name)
+            return name;
+    for (const char *name : more)
         if (whole.from(10) == name)
             return name;
     return nullptr;
@@ -13758,9 +13856,9 @@ bool Emitter::build_thunk(vir::Function *f)
 bool Emitter::build_deleting(vir::Function *f)
 {
     const Entity &x = a.entity_table[r.function];
-    /* (the storage of one that throws is released on the way out) */
-    if (r.exceptions && !record(x.type).non_throwing)
-        return refuse("a deleting destructor that may throw");
+    /* [expr.delete]/7: the storage of one that throws is released on the way
+       out, by a pad */
+    bool throwing = r.exceptions && !record(x.type).non_throwing;
     Signature signature, one, released;
     signature.parameter(Scalar::Ptr);
     one.parameter(Scalar::Ptr);
@@ -13771,8 +13869,21 @@ bool Emitter::build_deleting(vir::Function *f)
     /* (declared as the destructor has it, its result not used) */
     if (structors_return_this())
         one.result(Scalar::Ptr);
+    Label pad;
+    if (throwing) {
+        uint32_t personality = 0;
+        if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
+                          &terminate_symbol, &end_catch_symbol,
+                          &rethrow_symbol))
+            return refuse("a deleting destructor without exception symbols");
+        b->personality(personality);
+        pad = b->label();
+        b->unwind_to(pad);
+    }
     b->call(b->symbol_address(r.synthesis.target), one, &self, 1, Scalar::Ptr,
             structors_return_this());
+    if (throwing)
+        b->unwind_to({});
     std::array<Value, 2> arguments = {self, {}};
     uint32_t count = 1;
     if (r.synthesis.sized) {
@@ -13783,6 +13894,12 @@ bool Emitter::build_deleting(vir::Function *f)
     b->call(b->symbol_address(r.synthesis.deallocation), released,
             arguments.data(), count, Scalar::Ptr, false);
     b->return_void();
+    if (throwing) {
+        Value exception = b->landing_pad(pad, false);
+        b->call(b->symbol_address(r.synthesis.deallocation), released,
+                arguments.data(), count, Scalar::Ptr, false);
+        b->resume(exception);
+    }
     if (!b->finish())
         return refuse("a VIR limit");
     return true;

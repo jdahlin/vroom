@@ -279,6 +279,10 @@ struct FunctionRequest {
     /* the stencil of call node n of builtin e; false: it is not one */
     bool (*stencil)(void *context, const SemanticNode &n, EntityIndex e,
                     Stencil *out) = nullptr;
+    /* the stencil of a type-generic vector builtin (a VectorShuffle node of
+       kind 15 and up: __builtin_elementwise_fma, ...); false: none */
+    bool (*generic_stencil)(void *context, const SemanticNode &n,
+                            Stencil *out) = nullptr;
     /* the back end's record of an asm of one instruction: outputs in fixed
        registers, and a register input */
     bool (*machine_asm)(void *context, const char *text, uint32_t outputs,

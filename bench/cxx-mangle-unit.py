@@ -24,7 +24,9 @@ R = os.path.dirname(B)
 TESTS = os.path.join(R, 'src', 'test', 'cxx', 'mangle')
 NM = '/usr/lib/llvm-23/bin/llvm-nm'
 CLANG = '/usr/lib/llvm-23/bin/clang++'
-FLAGS = ['--target=aarch64-linux-gnu', '-nostdinc', '-O0', '-w', '-c']
+# (-fvir-cxx=on: a function of a _BitInt parameter is not built directly yet and
+# the test is about the symbol, doc/PLAN-cxx-emit.md U6)
+FLAGS = ['--target=aarch64-linux-gnu', '-nostdinc', '-O0', '-w', '-c', '-fvir-cxx=on']
 LANGUAGE = {'.cpp': ['-x', 'c++', '-std=c++20', '-fno-exceptions'],
             '.c': ['-x', 'c', '-std=c11']}
 EXPECT = re.compile(r'^//\s*MANGLE(-XFAIL)?:\s*(\S+)', re.M)

@@ -809,6 +809,28 @@ bool CLowering::direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
     return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
 }
 
+bool CLowering::direct_generic_stencil(void *self, const SemanticNode &n,
+                                       codegen::Stencil *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    if (n.count > 3 || n.op < 15)
+        return false;
+    CheckedSpan<const uint32_t> items = l->analysis.semantics.items(n.first);
+    std::array<uint32_t, 3> arguments = {0, 0, 0};
+    for (uint32_t i = 0; i < n.count; i++) {
+        /* (a value stands for itself by its type) */
+        cc::AstQualifiedType t = l->type(l->node(items[i]).type, n.at);
+        arguments[i] = c_variable(l->c, c_local(l->c, t), t);
+    }
+    out->record = cc::ast_builder_x86_generic(
+        l->c, SemanticAnalysis::x86_generic_builtin(n.op), arguments.data(),
+        n.count);
+    if (l->failure.what || !out->record)
+        return false;
+    out->op = ::codegen::x64_operator_of(l->c, out->record, l->direct_built);
+    return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
+}
+
 bool CLowering::direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out)
 {
@@ -1067,6 +1089,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.noop_coroutine = direct_noop_coroutine;
     request.object_size = direct_object_size;
     request.stencil = direct_stencil;
+    request.generic_stencil = direct_generic_stencil;
     request.machine_asm = direct_machine_asm;
     request.asm_statement = direct_asm_statement;
     request.eh_symbols = direct_eh_symbols;

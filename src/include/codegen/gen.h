@@ -131,6 +131,8 @@ struct Field {
     uint8_t vector = 0;
     /* a _Float16 or __bf16: two bytes of the floating-point class (U16) */
     bool half = false;
+    /* an x87 long double (SysV: MEMORY class as an argument) */
+    bool x87 = false;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
