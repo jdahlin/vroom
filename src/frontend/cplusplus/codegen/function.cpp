@@ -3033,14 +3033,18 @@ bool Emitter::build(vir::Function *f)
         returned_this = pieces[first_piece[0]];
     for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
-        if (!entities[i])
+        /* (an unnamed parameter the callee destroys is still destroyed) */
+        bool unnamed_destroyed =
+            !entities[i] && p.aggregate && a.destroyed_by_callee(p.type);
+        if (!entities[i] && !unnamed_destroyed)
             continue;
         if (p.aggregate) {
             /* the parameter object: the incoming bytes or the caller's
                temporary, or a slot the pieces are stored to */
             Local l;
             stack_object = true;
-            l.entity = entity_index_in(entities[i]);
+            if (entities[i])
+                l.entity = entity_index_in(entities[i]);
             l.object = true;
             l.reference = true;
             l.referee = p.type;
@@ -3054,11 +3058,13 @@ bool Emitter::build(vir::Function *f)
             }
             l.place = {
                 .address = at.at, .scalar = Scalar::I8, .align = at.align};
-            locals.append(l);
-            if (p.indirect || p.passing.kind != Passing::Kind::Registers)
-                describe_indirect(l.entity, at.at);
-            else
-                describe(l);
+            if (entities[i]) {
+                locals.append(l);
+                if (p.indirect || p.passing.kind != Passing::Kind::Registers)
+                    describe_indirect(l.entity, at.at);
+                else
+                    describe(l);
+            }
             /* [impl.clang] trivial_abi: a class with a destructor passed
                as C's struct is destroyed by the function called */
             Cleanup c;
