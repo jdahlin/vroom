@@ -378,6 +378,16 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
                                e->unit->options->opt >= 2 &&
                                    !e->unit->options->cfi &&
                                    !a64_vir_vectors_cross_call(f));
+    /* an over-aligned slot in a frame that sp moves in (a VLA, alloca) is
+       addressed from x28, which the allocation then leaves alone */
+    bool over_aligned = false, moves_sp = false;
+    for (uint32_t k = 0; k < f->slot_count; k++)
+        over_aligned = over_aligned || f->slot[k].align > 16;
+    for (uint32_t k = f->constant_count; k < f->insn_count; k++)
+        moves_sp = moves_sp || f->insns[k].op == vir::Op::Alloca ||
+                   f->insns[k].op == vir::Op::Stackrestore;
+    if (over_aligned && moves_sp)
+        regs.alloc[0] &= ~(1ull << A64_REGISTER_FRAME_BASE);
     if (!vir::loops_build(f, &V->loops)) {
         *why = VIRBUILD_FAILURE(loop_analysis);
         return false;
