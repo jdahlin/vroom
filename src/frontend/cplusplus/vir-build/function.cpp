@@ -316,6 +316,14 @@ class Emitter
     bool build_calls(vir::Function *f);
     bool build_destroy_array(vir::Function *f);
     bool build_thread_wrapper(vir::Function *f);
+    /* the guard of static variable e: the unit's dynamic initialization has
+       its own */
+    bool guard_of(EntityIndex e, StaticGuard *out)
+    {
+        if (r.global_guard)
+            return r.unit->global_guard(e, out);
+        return r.unit->static_guard(e, out);
+    }
     bool build_initializer(vir::Function *f);
     const char *why = nullptr;
     /* it has an array or class object among its variables: what the stack
@@ -1409,8 +1417,7 @@ bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
                 !x.type.cv().has(cv_volatile));
     };
     return (constexpr_member_read(n.a) || constexpr_member_read(n.b)) &&
-           inert(n.a) && inert(n.b) &&
-           r.integer_value(r.context, index, &folded);
+           inert(n.a) && inert(n.b) && r.unit->integer_value(index, &folded);
 }
 
 bool Emitter::complex(QualifiedType t) const
@@ -2610,8 +2617,7 @@ Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
         return b->square_root(operand);
     }
     Stencil stencil;
-    if (n.op >= 15 && r.generic_stencil &&
-        r.generic_stencil(r.context, n, &stencil))
+    if (n.op >= 15 && r.unit->generic_stencil(n, &stencil))
         return stencil_call(n, stencil, nullptr);
     if (n.op != 2 && n.op != 3 && n.op != 4 && n.op != 5 && n.op != 8 &&
         n.op != 19)
@@ -2718,8 +2724,7 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
 {
     Scalar s = Scalar::I64;
     Stencil stencil;
-    if (n.op >= 15 && r.generic_stencil &&
-        r.generic_stencil(r.context, n, &stencil)) {
+    if (n.op >= 15 && r.unit->generic_stencil(n, &stencil)) {
         stencil_call(n, stencil, &x);
         return !why;
     }
@@ -3146,7 +3151,7 @@ bool Emitter::build(vir::Function *f)
     b = &builder;
     /* -g: what runs before the first statement is the prologue's, at the
        function's own location, which the code generator puts for 0 */
-    if (r.location_of)
+    if (r.has_locations)
         b->location(0);
     if (record(a.entity_table[r.function].type).variadic)
         b->variadic();
@@ -3270,10 +3275,10 @@ bool Emitter::build(vir::Function *f)
         b->store(l.place, v);
     }
     /* (always_inline too is left out, as by the C front end) */
-    if (r.instrument_symbols && !x.gnu_flags.has(GnuFlag::NoInstrument) &&
+    if (r.instruments && !x.gnu_flags.has(GnuFlag::NoInstrument) &&
         !x.gnu_flags.has(GnuFlag::AlwaysInline)) {
         uint32_t enter = 0, exit = 0;
-        if (!r.instrument_symbols(r.context, &enter, &exit))
+        if (!r.unit->instrument_symbols(&enter, &exit))
             return refuse("the instrumentation hooks");
         instrumented = true;
         b->instrument(enter, exit, r.symbol);
@@ -3377,8 +3382,8 @@ bool Emitter::complete_destructor(const SemanticNode &body)
     bool cleaned = throwing && subobject_cleanups(body.c);
     if (throwing && !cleaned)
         return refuse("a destructor that may throw");
-    SymbolIndex base = r.base_symbol_of(r.context, r.function);
-    SymbolIndex table = r.vtt_symbol_of(r.context, x.enclosing);
+    SymbolIndex base = r.unit->base_symbol_of(r.function);
+    SymbolIndex table = r.unit->vtt_symbol_of(x.enclosing);
     if (!base || !table)
         return refuse("a destructor variant without a symbol");
     Local self;
@@ -3451,13 +3456,13 @@ Value Emitter::subobject_vtt(uint32_t index)
         return {};
     EntityIndex k = a.entity_table[r.function].enclosing;
     uint32_t at = UINT32_MAX;
-    if (!r.sub_vtt(r.context, k, base, &at))
+    if (!r.unit->sub_vtt(k, base, &at))
         return refused("a base without a sub-VTT");
     if (at == UINT32_MAX)
         return {};
     Value table = vtt_parameter;
     if (r.variant != 2) {
-        SymbolIndex symbol = r.vtt_symbol_of(r.context, k);
+        SymbolIndex symbol = r.unit->vtt_symbol_of(k);
         if (!symbol)
             return refused("a VTT not emitted");
         table = b->symbol_address(symbol.index);
@@ -3913,7 +3918,7 @@ bool Emitter::x86_instruction(const SemanticNode &n, const Name &name,
                      argument_value);
     }
     uint32_t statement = 0;
-    if (!r.machine_asm(r.context, k->text, k->outputs, input, &statement)) {
+    if (!r.unit->machine_asm(k->text, k->outputs, input, &statement)) {
         refuse("an instruction of this target");
         return true;
     }
@@ -4553,7 +4558,7 @@ bool Emitter::new_elements(const SemanticNode &n, QualifiedType element,
         init.kind == SemanticNode::Kind::InitializerList) {
         if (a.holds_data_member_pointer(element))
             return refuse("a zero-initialized pointer to data member");
-        SymbolIndex memset_symbol = r.memset_symbol(r.context);
+        SymbolIndex memset_symbol = r.unit->memset_symbol();
         if (!memset_symbol)
             return refuse("no memset");
         Signature clear;
@@ -4861,7 +4866,7 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
 bool Emitter::asm_statement(const SemanticNode &n)
 {
     uint32_t statement = 0;
-    if (!r.asm_statement(r.context, n, &statement))
+    if (!r.unit->asm_statement(n, &statement))
         return refuse("an asm statement without a record");
     auto label_count = static_cast<uint32_t>(n.value >> 8);
     if (label_count && !jump_allowed())
@@ -5287,7 +5292,7 @@ bool Emitter::identifier_label(const SemanticNode &n)
     /* (an inlined body's label has no address) */
     uint32_t reference = 0;
     if (inlined.empty())
-        reference = r.label_reference(r.context, l.identifier);
+        reference = r.unit->label_reference(l.identifier);
     if (reference) {
         b->named_label(l.label, reference);
         l.referenced = true;
@@ -5302,10 +5307,10 @@ bool Emitter::statement(uint32_t index)
     const SemanticNode &n = node(index);
     /* -g: a statement's code is at its line ([impl.clang]: a block has
        none of its own) */
-    if (r.location_of && !nodebug_inline &&
+    if (r.has_locations && !nodebug_inline &&
         n.kind != SemanticNode::Kind::Block &&
         n.kind != SemanticNode::Kind::Declarations) {
-        location = r.location_of(r.context, n.at);
+        location = r.unit->location_of(n.at);
         b->location(location);
         debug_event(::codegen::gen::DebugEvent::Position, location);
     }
@@ -5667,7 +5672,7 @@ bool Emitter::variable_array(EntityIndex e, QualifiedType t)
         three.parameter(Scalar::U64);
         std::array<Value, 3> arguments = {
             at, b->to_piece(b->integer(vir::Type::I32, 0), Scalar::I32), bytes};
-        b->call(b->symbol_address(r.memset_symbol(r.context).index), three,
+        b->call(b->symbol_address(r.unit->memset_symbol().index), three,
                 arguments.data(), 3, Scalar::Ptr, false);
     }
     Local l;
@@ -5791,7 +5796,7 @@ bool Emitter::take_extended(uint32_t index)
 void Emitter::debug_event(uint32_t kind, uint32_t payload)
 {
     /* (an inlined body's are not the function's) */
-    if (r.named_blocks && r.location_of && !nodebug_inline && inlined.empty())
+    if (r.named_blocks && r.has_locations && !nodebug_inline && inlined.empty())
         r.named_blocks->debug_events.push(kind << 28 | payload);
 }
 
@@ -5801,8 +5806,8 @@ void Emitter::describe(const Local &l)
     if (!l.entity || !inlined.empty())
         return;
     uint32_t symbol = 0;
-    if (r.variable_of)
-        symbol = r.variable_of(r.context, l.entity);
+    if (r.has_variables)
+        symbol = r.unit->variable_of(l.entity);
     if (symbol)
         debug_event(::codegen::gen::DebugEvent::Local, symbol);
     b->describe(l.place.address, symbol, r.keep_variables);
@@ -5814,8 +5819,8 @@ void Emitter::describe_indirect(EntityIndex e, Value address)
     if (!e)
         return;
     uint32_t symbol = 0;
-    if (r.variable_of)
-        symbol = r.variable_of(r.context, e);
+    if (r.has_variables)
+        symbol = r.unit->variable_of(e);
     if (symbol)
         debug_event(::codegen::gen::DebugEvent::Local, symbol);
     if (!r.keep_variables)
@@ -5933,9 +5938,9 @@ Value Emitter::next_static_temporary(uint32_t *destroyer, uint32_t n,
 {
     const StaticGuard &g = *static_context;
     StaticTemporary made;
-    if (r.static_temporary) {
-        if (!r.static_temporary(r.context, static_variable, n, backing,
-                                static_taken, &made))
+    if (r.static_temporaries) {
+        if (!r.unit->static_temporary(static_variable, n, backing, static_taken,
+                                      &made))
             return refused("a static's temporary without a symbol");
         static_taken++;
     } else if (static_taken >= g.temporary_count) {
@@ -5974,7 +5979,7 @@ Value Emitter::static_bound(uint32_t bound)
     }
     QualifiedType element;
     if (EntityIndex d = a.element_destructor(o.type, element)) {
-        SymbolIndex destroyer = r.special_symbol_of(r.context, d);
+        SymbolIndex destroyer = r.unit->special_symbol_of(d);
         if (record(o.type).kind != Type::Kind::ClassType || !destroyer ||
             !g.atexit || !g.dso_handle)
             return refused("a static's destructor without a registration");
@@ -6087,7 +6092,7 @@ bool Emitter::static_object(EntityIndex variable, uint32_t init,
         static_taken = outer_taken;
         static_literal = outer_literal;
         static_bindings = std::move(outer_bindings);
-        if (!r.static_temporary && taken != g.temporary_count)
+        if (!r.static_temporaries && taken != g.temporary_count)
             return refuse("a static class initialized by a list");
         if (!initializer.end())
             return false;
@@ -6101,7 +6106,7 @@ bool Emitter::static_object(EntityIndex variable, uint32_t init,
         uint32_t destroyer = g.array_destroyer;
         Value destroyed = b->integer(vir::Type::Ptr, 0);
         if (record(x.type).kind == Type::Kind::ClassType) {
-            destroyer = r.special_symbol_of(r.context, destructor).index;
+            destroyer = r.unit->special_symbol_of(destructor).index;
             destroyed = object;
         }
         if (!destroyer || !g.atexit || !g.dso_handle)
@@ -6120,7 +6125,7 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     /* (the guard is this unit's own: local-exec unless the output needs
        more, as the object) */
     ThreadAccess access;
-    if (!r.thread_access(r.context, n.entity_a(), &access) || access.wrapper)
+    if (!r.unit->thread_access(n.entity_a(), &access) || access.wrapper)
         return refuse("a thread-local static without a symbol");
     Place guard = {.address = b->thread_address(g.guard, access.model),
                    .scalar = Scalar::U8,
@@ -6157,9 +6162,9 @@ bool Emitter::guarded_static(const SemanticNode &n)
         return refuse("a static of this type with dynamic initialization");
     StaticGuard g;
     bool per_thread = x.c11_thread_local || x.cxx_thread_local;
-    if (!r.static_guard(r.context, n.entity_a(), &g))
+    if (!guard_of(n.entity_a(), &g))
         return refuse("a static local without a guard");
-    SymbolIndex object_symbol = r.symbol_of(r.context, n.entity_a());
+    SymbolIndex object_symbol = r.unit->symbol_of(n.entity_a());
     if (!object_symbol)
         return refuse("a static local without a symbol");
     /* (a local static's reference members extend nothing) */
@@ -6211,7 +6216,7 @@ bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
     const Entity &f = a.entity_table[function];
     if (!tries.empty() && !record(f.type).non_throwing)
         return refuse("a cleanup function that may throw");
-    SymbolIndex symbol = r.symbol_of(r.context, function);
+    SymbolIndex symbol = r.unit->symbol_of(function);
     if (!symbol)
         return refuse("a cleanup function without a symbol");
     Value object;
@@ -6462,7 +6467,7 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
     EntityIndex k = n.entity_b();
     const DynamicClass *d = a.dynamic_of(k);
     bool virtual_bases = a.entity_table[k].details().virtual_base_count != 0;
-    if (!d || !r.address_point || (virtual_bases && !r.variant))
+    if (!d || (virtual_bases && !r.variant))
         return refuse("virtual table pointers of a class with virtual bases");
     /* [abi:vtable-ctor]: a base object variant stores what its VTT has,
        the primary pointer first, and finds a group in a virtual base
@@ -6476,7 +6481,7 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
         const VtableGroup &group = a.vtable_groups[d->first_group + g];
         uint32_t index = UINT32_MAX;
         if (from_vtt)
-            index = r.vtt_group(r.context, k, g);
+            index = r.unit->vtt_group(k, g);
         Value point;
         if (index != UINT32_MAX) {
             point = b->load(
@@ -6485,7 +6490,7 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
                  .align = 8});
         } else {
             int64_t offset = 0;
-            SymbolIndex symbol = r.address_point(r.context, k, g, &offset);
+            SymbolIndex symbol = r.unit->address_point(k, g, &offset);
             if (!symbol)
                 return refuse("a virtual table not emitted");
             point = b->offset(b->symbol_address(symbol.index), offset);
@@ -6790,7 +6795,7 @@ uint64_t Emitter::copy_size(QualifiedType t) const
 bool Emitter::thread_object(EntityIndex e, Value &at, bool &wrapped)
 {
     ThreadAccess access;
-    if (!r.thread_access(r.context, e, &access))
+    if (!r.unit->thread_access(e, &access))
         return refuse("a thread-local variable without a symbol");
     wrapped = access.wrapper != 0;
     if (!access.wrapper) {
@@ -6853,7 +6858,7 @@ bool Emitter::address_of(uint32_t index, Address &x)
                 return false;
             x.align = std::max(align_of(v.type), v.details().alignment);
         } else {
-            SymbolIndex symbol = r.symbol_of(r.context, e);
+            SymbolIndex symbol = r.unit->symbol_of(e);
             if (!symbol)
                 return refuse("a variable without a symbol");
             x = {.at = b->symbol_address(symbol.index),
@@ -6896,7 +6901,7 @@ bool Emitter::address_of(uint32_t index, Address &x)
         return true;
     case SemanticNode::Kind::StringLiteral:
     case SemanticNode::Kind::PredefinedName: {
-        uint32_t symbol = r.string_of(r.context, index);
+        uint32_t symbol = r.unit->string_of(index);
         x = {.at = b->symbol_address(symbol),
              .align = align_of(record(n.type).operand)};
         return true;
@@ -8630,8 +8635,7 @@ bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
     if (!dynamic || dynamic->primary_base)
         return true;
     const DynamicClass *whole = a.dynamic_of(complete);
-    if (!whole || !r.address_point ||
-        a.entity_table[complete].details().virtual_base_count)
+    if (!whole || a.entity_table[complete].details().virtual_base_count)
         return refuse("a constant object's virtual table pointer");
     uint32_t group = 0;
     while (group < whole->group_count &&
@@ -8640,7 +8644,7 @@ bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
     if (group == whole->group_count)
         return refuse("a constant object's virtual table pointer");
     int64_t point = 0;
-    SymbolIndex symbol = r.address_point(r.context, complete, group, &point);
+    SymbolIndex symbol = r.unit->address_point(complete, group, &point);
     if (!symbol)
         return refuse("a virtual table not emitted");
     b->store({.address = x.at, .scalar = Scalar::Ptr, .align = 8},
@@ -8710,9 +8714,9 @@ bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
         return refuse("a zero-initialized base with virtual bases");
     SymbolIndex symbol;
     if (vtt.id)
-        symbol = r.base_symbol_of(r.context, ctor);
+        symbol = r.unit->base_symbol_of(ctor);
     else
-        symbol = r.special_symbol_of(r.context, ctor);
+        symbol = r.unit->special_symbol_of(ctor);
     if (!symbol)
         return refuse("a constructor without a symbol");
     pending_structor = true;
@@ -8727,9 +8731,9 @@ bool Emitter::destroy(Value object, EntityIndex destructor, Value vtt)
 {
     SymbolIndex symbol;
     if (vtt.id)
-        symbol = r.base_symbol_of(r.context, destructor);
+        symbol = r.unit->base_symbol_of(destructor);
     else
-        symbol = r.special_symbol_of(r.context, destructor);
+        symbol = r.unit->special_symbol_of(destructor);
     if (!symbol)
         return refuse("a destructor without a symbol");
     const Entity &f = a.entity_table[destructor];
@@ -8984,9 +8988,9 @@ bool Emitter::unwind_pad(Label &pad)
             if (record(a.entity_table[x.function].type).non_throwing)
                 return false;
         uint32_t personality = 0;
-        if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
-                          &terminate_symbol, &end_catch_symbol,
-                          &rethrow_symbol))
+        if (!r.unit->eh_symbols(&personality, &begin_catch_symbol,
+                                &terminate_symbol, &end_catch_symbol,
+                                &rethrow_symbol))
             return false;
         b->personality(personality);
         /* (a pad for each call would be too many for a long block) */
@@ -9025,14 +9029,15 @@ bool Emitter::unwind_pad(Label &pad)
             return true;
     }
     uint32_t personality = 0;
-    if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
-                      &terminate_symbol, &end_catch_symbol, &rethrow_symbol))
+    if (!r.unit->eh_symbols(&personality, &begin_catch_symbol,
+                            &terminate_symbol, &end_catch_symbol,
+                            &rethrow_symbol))
         return false;
     b->personality(personality);
     if (filtered() && !unexpected_symbol &&
-        !r.filter_symbols(r.context, r.function, filter_types.data(),
-                          static_cast<uint32_t>(filter_types.size()),
-                          &filter_count, &unexpected_symbol))
+        !r.unit->filter_symbols(r.function, filter_types.data(),
+                                static_cast<uint32_t>(filter_types.size()),
+                                &filter_count, &unexpected_symbol))
         return false;
     if (cannot_throw) {
         if (!terminate_pad.id)
@@ -9155,8 +9160,8 @@ bool Emitter::catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses)
             const SemanticNode &h = node(items[k]);
             SymbolIndex type;
             if (h.computation != QualifiedType()) {
-                type = r.typeinfo_symbol(r.context, h.computation.unqualified(),
-                                         h.at);
+                type =
+                    r.unit->typeinfo_symbol(h.computation.unqualified(), h.at);
                 if (!type)
                     return refuse("a handler's std::type_info object");
             }
@@ -9180,7 +9185,7 @@ bool Emitter::rethrow()
 {
     ThrowSymbols symbols;
     Label pad;
-    if (!r.exceptions || !r.throw_symbols(r.context, nullptr, &symbols) ||
+    if (!r.exceptions || !r.unit->throw_symbols(nullptr, &symbols) ||
         !unwind_pad(pad))
         return refuse("a rethrow where an exception needs a landing pad");
     Signature none;
@@ -9197,7 +9202,7 @@ bool Emitter::throw_expression(const SemanticNode &n)
     if (!n.a)
         return rethrow();
     ThrowSymbols symbols;
-    if (!r.exceptions || !r.throw_symbols(r.context, &n, &symbols))
+    if (!r.exceptions || !r.unit->throw_symbols(&n, &symbols))
         return refuse("a throw-expression's runtime symbols");
     Signature allocate;
     allocate.parameter(Scalar::U64);
@@ -9305,7 +9310,7 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
             all = true;
         } else {
             SymbolIndex type =
-                r.typeinfo_symbol(r.context, h.computation.unqualified(), h.at);
+                r.unit->typeinfo_symbol(h.computation.unqualified(), h.at);
             Label match = b->label();
             next = b->label();
             b->branch_if(b->selects(b->load(t.selector), type.index), match,
@@ -9972,8 +9977,8 @@ Value Emitter::value(uint32_t index)
     }
     case SemanticNode::Kind::SourceLocation: {
         SourceLocationValue made;
-        if (!r.source_location(r.context, n, call_site_at, call_site_function,
-                               &made))
+        if (!r.unit->source_location(n, call_site_at, call_site_function,
+                                     &made))
             return refused("SourceLocation");
         if (!made.reference)
             return constant(s, made.number);
@@ -9985,7 +9990,7 @@ Value Emitter::value(uint32_t index)
             return {};
         }
         auto identifier = static_cast<uint32_t>(n.value);
-        uint32_t reference = r.label_address(r.context, identifier);
+        uint32_t reference = r.unit->label_address(identifier);
         if (!reference) {
             refuse("a label address without a label");
             return {};
@@ -10077,7 +10082,7 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
                                     Scalar::I64, Scalar::Ptr),
                          adj_shift());
         }
-        SymbolIndex symbol = r.symbol_of(r.context, n.entity_a());
+        SymbolIndex symbol = r.unit->symbol_of(n.entity_a());
         if (!symbol)
             return refuse("a member function without a symbol");
         return words(b->symbol_address(symbol.index), 0);
@@ -10545,8 +10550,8 @@ Value Emitter::dynamic_cast_pointer(const SemanticNode &n)
     bool to_void = to.kind == Type::Kind::Fundamental &&
                    to.fundamental == FundamentalType::Void;
     uint32_t source_info = 0, target_info = 0, function = 0, bad_cast = 0;
-    if (!to_void && !r.dynamic_cast_symbols(
-                        r.context, record(node(n.a).type).operand.unqualified(),
+    if (!to_void && !r.unit->dynamic_cast_symbols(
+                        record(node(n.a).type).operand.unqualified(),
                         record(n.type).operand.unqualified(), &source_info,
                         &target_info, &function, &bad_cast))
         return refused("a dynamic_cast without type information");
@@ -10588,8 +10593,8 @@ Value Emitter::dynamic_cast_pointer(const SemanticNode &n)
 Value Emitter::dynamic_cast_reference(const SemanticNode &n)
 {
     uint32_t source_info = 0, target_info = 0, function = 0, bad_cast = 0;
-    if (!r.dynamic_cast_symbols(
-            r.context, record(node(n.a).type).operand.unqualified(),
+    if (!r.unit->dynamic_cast_symbols(
+            record(node(n.a).type).operand.unqualified(),
             record(n.type).operand.unqualified(), &source_info, &target_info,
             &function, &bad_cast))
         return refused("a dynamic_cast without type information");
@@ -11199,7 +11204,7 @@ Value Emitter::cpu_builtin(const SemanticNode &n, Name name)
     if (name == "cpu_init") {
         Signature none;
         b->call(b->symbol_address(
-                    r.cpu_symbol(r.context, "__cpu_indicator_init", 0).index),
+                    r.unit->cpu_symbol("__cpu_indicator_init", 0).index),
                 none, nullptr, 0, Scalar::Ptr, false);
         return {};
     }
@@ -11220,9 +11225,9 @@ Value Emitter::cpu_builtin(const SemanticNode &n, Name name)
     uint32_t words = 3;
     if (!strcmp(q.table, "__cpu_model"))
         words = 4;
-    Value at = b->offset(
-        b->symbol_address(r.cpu_symbol(r.context, q.table, words).index),
-        int64_t{4} * q.word);
+    Value at =
+        b->offset(b->symbol_address(r.unit->cpu_symbol(q.table, words).index),
+                  int64_t{4} * q.word);
     Value word = b->load({.address = at, .scalar = Scalar::U32, .align = 4});
     if (is)
         return b->compare(::codegen::gen::Compare::Eq, word,
@@ -12052,7 +12057,7 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
         if (signaling)
             return {};
         handled = true;
-        SymbolIndex symbol = r.nan_symbol(r.context, single);
+        SymbolIndex symbol = r.unit->nan_symbol(single);
         if (!symbol)
             return refused("no nan");
         Value from = value(items[0]);
@@ -12321,7 +12326,7 @@ Value Emitter::coroutine_builtin(const SemanticNode &n, Name name)
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     if (name == "coro_noop") {
         uint32_t frame = 0, function = 0;
-        if (!r.noop_coroutine(r.context, &frame, &function))
+        if (!r.unit->noop_coroutine(&frame, &function))
             return refused("a no-operation coroutine");
         return b->symbol_address(frame);
     }
@@ -12369,7 +12374,7 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
     if (name == "thread_pointer" && !n.count) {
         handled = true;
         uint32_t statement = 0;
-        if (!r.thread_pointer_asm(r.context, &statement))
+        if (!r.unit->thread_pointer_asm(&statement))
             return refused("the thread pointer of this target");
         /* one register output, x0 or rax, no inputs or clobbers */
         const std::array<uint32_t, 5> words = {
@@ -12389,7 +12394,7 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         if (n.evaluation == Constness::Constant || !scalar_of(n.type, to))
             return {};
         handled = true;
-        if (r.object_size(r.context, n, &size) ||
+        if (r.unit->object_size(n, &size) ||
             object_remaining(a.semantics.items(n.first)[0], size))
             return constant(to, size);
         /* [ext:clang_builtin_functions] not known (a parameter's pointer):
@@ -13681,8 +13686,8 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         a.token_spelling(node(named).at, spelled.get());
         Name whole = {.text = spelled.data(), .length = spelled.size()};
         const char *library_name = library_builtin(whole);
-        if (library_name && r.cpu_symbol)
-            library_symbol = r.cpu_symbol(r.context, library_name, 0).index;
+        if (library_name)
+            library_symbol = r.unit->cpu_symbol(library_name, 0).index;
         if (library_symbol)
             changing = 0;
     }
@@ -13704,7 +13709,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             }
             if (why)
                 return {};
-            if (r.stencil(r.context, n, e, &stencil)) {
+            if (r.unit->stencil(n, e, &stencil)) {
                 if (stencil.op.kind != ::codegen::X86Operator::Kind::None)
                     return operator_call(n, stencil.op, into);
                 return stencil_call(n, stencil, into);
@@ -13728,7 +13733,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     }
     SymbolIndex symbol = {.index = library_symbol};
     if (!symbol)
-        symbol = r.symbol_of(r.context, e);
+        symbol = r.unit->symbol_of(e);
     if (!symbol)
         return refused("a callee without a symbol");
     /* [expr.call]/7: the object argument and the arguments are
@@ -14264,9 +14269,9 @@ bool Emitter::build_deleting(vir::Function *f)
     Label pad;
     if (throwing) {
         uint32_t personality = 0;
-        if (!r.eh_symbols(r.context, &personality, &begin_catch_symbol,
-                          &terminate_symbol, &end_catch_symbol,
-                          &rethrow_symbol))
+        if (!r.unit->eh_symbols(&personality, &begin_catch_symbol,
+                                &terminate_symbol, &end_catch_symbol,
+                                &rethrow_symbol))
             return refuse("a deleting destructor without exception symbols");
         b->personality(personality);
         pad = b->label();
@@ -14390,8 +14395,8 @@ bool Emitter::build_initializer(vir::Function *f)
     if (!constant && !reference && !object_like && !scalar_of(x.type, s))
         return refuse("a static of this type with dynamic initialization");
     StaticGuard g;
-    SymbolIndex object_symbol = r.symbol_of(r.context, r.function);
-    if (!r.static_guard(r.context, r.function, &g) || !object_symbol)
+    SymbolIndex object_symbol = r.unit->symbol_of(r.function);
+    if (!guard_of(r.function, &g) || !object_symbol)
         return refuse("a static without a symbol");
     Signature signature;
     FunctionBuilder builder(f, r.target, r.symbol, signature);

@@ -131,6 +131,126 @@ struct Synthesis {
     bool weak = false, reference = false, per_thread = false;
 };
 
+/* What the unit's owner answers while a function is built: the symbols of
+   the entities it refers to, and what the lowering of the body made.  The
+   direct builder calls it; CLowering implements it today. */
+class UnitServices
+{
+  protected:
+    /* (never deleted through the interface: no operator delete to link) */
+    ~UnitServices() = default;
+
+  public:
+    /* -g: the code generator's location of a token, null without -g.  */
+    virtual uint32_t location_of(TokenIndex at) = 0;
+    /* -g: the symbol the variable or parameter e is described by, 0 if
+       none; and whether variables' slots stay memory (-O0, with and
+       without -g, which changes no code) */
+    virtual uint32_t variable_of(EntityIndex e) = 0;
+    /* [ext:gnu_labels_as_values] the code generator's reference to the
+       label of an identifier whose address is taken, 0 if it is not */
+    virtual uint32_t label_reference(uint32_t identifier) = 0;
+    /* the same for a label whose address is taken (&&label): it is named */
+    virtual uint32_t label_address(uint32_t identifier) = 0;
+    /* the std::type_info symbols a dynamic exception specification of the
+       function allows (at most room of them) and __cxa_call_unexpected's;
+       false: no filter can be made */
+    virtual bool filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
+                                uint32_t *count, uint32_t *unexpected) = 0;
+    /* -finstrument-functions: the hooks' symbols; null: none */
+    virtual bool instrument_symbols(uint32_t *enter, uint32_t *exit) = 0;
+    /* the symbol of an entity the function refers to, none if it has no
+       symbol */
+    virtual SymbolIndex symbol_of(EntityIndex e) = 0;
+    /* the symbol a call of constructor or destructor e names (its complete
+       object variant, or the base object one it is an alias of) */
+    virtual SymbolIndex special_symbol_of(EntityIndex e) = 0;
+    /* [abi:vtable] the symbol of class k's virtual table and the byte
+       offset in it of vtable group group's address point; 0 if none */
+    virtual SymbolIndex address_point(EntityIndex k, uint32_t group,
+                                      int64_t *offset) = 0;
+    /* ... of its base object variant, which takes a VTT */
+    virtual SymbolIndex base_symbol_of(EntityIndex e) = 0;
+    /* [abi:vtable-ctor-vtt] the VTT of class k */
+    virtual SymbolIndex vtt_symbol_of(EntityIndex k) = 0;
+    /* the element of class k's VTT that is the sub-VTT of its base
+       subobject b: UINT32_MAX if b takes none; false: not found */
+    virtual bool sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index) = 0;
+    /* the element of class k's VTT its vtable group group is stored from,
+       UINT32_MAX if none */
+    virtual uint32_t vtt_group(EntityIndex k, uint32_t group) = 0;
+    /* the reference to the array of a string literal or predefined name
+       (semantic node index) */
+    virtual uint32_t string_of(uint32_t node) = 0;
+    /* the source location builtin of node n, evaluated at the call (at,
+       function) of the default argument it is in (at none: where it is
+       written) */
+    virtual bool source_location(const SemanticNode &n, TokenIndex at,
+                                 EntityIndex function,
+                                 SourceLocationValue *out) = 0;
+    /* the integer a read of node's glvalue folds to, as the C lowering's
+       data says; false: not folded */
+    virtual bool integer_value(uint32_t node, uint64_t *value) = 0;
+    /* the unwinder's symbols, and whether this target's tables can be
+       written (false: no landing pads) */
+    virtual bool eh_symbols(uint32_t *personality, uint32_t *begin_catch,
+                            uint32_t *terminate, uint32_t *end_catch,
+                            uint32_t *rethrow) = 0;
+    /* of throw-expression n (null: a rethrow, only that symbol) */
+    virtual bool throw_symbols(const SemanticNode *n, ThrowSymbols *out) = 0;
+    /* the std::type_info object of t, 0: none */
+    virtual SymbolIndex typeinfo_symbol(TypeIndex t, TokenIndex at) = 0;
+    /* the next object of static storage the initialization of variable owner
+       makes, for the prvalue (or, backing, the std::initializer_list's
+       array) of semantic node n: its symbol and the function that destroys
+       an array's elements (0: none); false: the unit has none */
+    virtual bool static_temporary(EntityIndex owner, uint32_t n, bool backing,
+                                  uint32_t taken, StaticTemporary *out) = 0;
+    /* the guard of static variable e; false: it has none */
+    virtual bool static_guard(EntityIndex e, StaticGuard *out) = 0;
+    /* [ext:gnu_asm_statements] the back end's record of the asm statement
+       node n, which the C lowering of the body made; false: none */
+    virtual bool asm_statement(const SemanticNode &n, uint32_t *index) = 0;
+    /* x86-64's CPU runtime: a table of that many words, or (0) the
+       function that fills them */
+    virtual SymbolIndex cpu_symbol(const char *name, uint32_t words) = 0;
+    /* the C library's memset, 0 if it cannot be declared */
+    virtual SymbolIndex memset_symbol() = 0;
+    /* [ext:clang_builtin_functions] the C library's nanf (single) or nan,
+       0 if it cannot be declared */
+    virtual SymbolIndex nan_symbol(bool single) = 0;
+    /* the back end's record of an asm statement that reads the thread
+       pointer into its one register output; false: the target has none */
+    virtual bool thread_pointer_asm(uint32_t *index) = 0;
+    /* the no-operation coroutine's frame (two pointers, zero until stored)
+       and the function both of them hold */
+    virtual bool noop_coroutine(uint32_t *frame, uint32_t *function) = 0;
+    /* [ext:gnu_library_builtins] the answer for the call node n, which the C
+       lowering of the body made; false: none */
+    virtual bool object_size(const SemanticNode &n, uint64_t *size) = 0;
+    /* false: the variable has no symbol or wrapper */
+    virtual bool thread_access(EntityIndex e, ThreadAccess *out) = 0;
+    /* [abi:dynamic_cast] the type_info objects of two classes and
+       __dynamic_cast; false: not available */
+    virtual bool dynamic_cast_symbols(TypeIndex source, TypeIndex target,
+                                      uint32_t *source_info,
+                                      uint32_t *target_info, uint32_t *function,
+                                      uint32_t *bad_cast) = 0;
+    /* the stencil of call node n of builtin e; false: it is not one */
+    virtual bool stencil(const SemanticNode &n, EntityIndex e,
+                         Stencil *out) = 0;
+    /* the stencil of a type-generic vector builtin (a VectorShuffle node of
+       kind 15 and up: __builtin_elementwise_fma, ...); false: none */
+    virtual bool generic_stencil(const SemanticNode &n, Stencil *out) = 0;
+    /* the back end's record of an asm of one instruction: outputs in fixed
+       registers, and a register input */
+    virtual bool machine_asm(const char *text, uint32_t outputs, bool input,
+                             uint32_t *index) = 0;
+    /* the guard of the static variable e of a function that runs the
+       dynamic initialization of the unit's variables (Synthesis::Initialize)*/
+    virtual bool global_guard(EntityIndex e, StaticGuard *out) = 0;
+};
+
 struct FunctionRequest {
     Synthesis synthesis;
     const SemanticAnalysis *analysis = nullptr;
@@ -155,12 +275,6 @@ struct FunctionRequest {
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
-    /* -g: the code generator's location of a token, null without -g.  */
-    uint32_t (*location_of)(void *context, TokenIndex at) = nullptr;
-    /* -g: the symbol the variable or parameter e is described by, 0 if
-       none; and whether variables' slots stay memory (-O0, with and
-       without -g, which changes no code) */
-    uint32_t (*variable_of)(void *context, EntityIndex e) = nullptr;
     bool keep_variables = false;
     /* -fwrapv: signed overflow wraps */
     bool wrapv = false;
@@ -169,126 +283,23 @@ struct FunctionRequest {
     bool builtin_functions = false;
     /* ... and memcpy by its plain name (no -fno-builtin-memcpy either) */
     bool builtin_memcpy = false;
-    /* [ext:gnu_labels_as_values] the code generator's reference to the
-       label of an identifier whose address is taken, 0 if it is not */
-    uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;
-    /* the same for a label whose address is taken (&&label): it is named */
-    uint32_t (*label_address)(void *context, uint32_t identifier) = nullptr;
     /* -ftrivial-auto-var-init=zero: a local without an initializer is
        zeros */
     bool auto_zero = false;
-    /* the std::type_info symbols a dynamic exception specification of the
-       function allows (at most room of them) and __cxa_call_unexpected's;
-       false: no filter can be made */
-    bool (*filter_symbols)(void *context, EntityIndex e, uint32_t *types,
-                           uint32_t room, uint32_t *count,
-                           uint32_t *unexpected) = nullptr;
-    /* -finstrument-functions: the hooks' symbols; null: none */
-    bool (*instrument_symbols)(void *context, uint32_t *enter,
-                               uint32_t *exit) = nullptr;
     /* the labels the built function names, filled in with it */
     ::codegen::gen::NamedBlocks *named_blocks = nullptr;
-    /* the symbol of an entity the function refers to, none if it has no
-       symbol */
-    SymbolIndex (*symbol_of)(void *context, EntityIndex e) = nullptr;
-    /* the symbol a call of constructor or destructor e names (its complete
-       object variant, or the base object one it is an alias of) */
-    SymbolIndex (*special_symbol_of)(void *context, EntityIndex e) = nullptr;
-    /* [abi:vtable] the symbol of class k's virtual table and the byte
-       offset in it of vtable group group's address point; 0 if none */
-    SymbolIndex (*address_point)(void *context, EntityIndex k, uint32_t group,
-                                 int64_t *offset) = nullptr;
-    /* ... of its base object variant, which takes a VTT */
-    SymbolIndex (*base_symbol_of)(void *context, EntityIndex e) = nullptr;
-    /* [abi:vtable-ctor-vtt] the VTT of class k */
-    SymbolIndex (*vtt_symbol_of)(void *context, EntityIndex k) = nullptr;
-    /* the element of class k's VTT that is the sub-VTT of its base
-       subobject b: UINT32_MAX if b takes none; false: not found */
-    bool (*sub_vtt)(void *context, EntityIndex k, EntityIndex b,
-                    uint32_t *index) = nullptr;
-    /* the element of class k's VTT its vtable group group is stored from,
-       UINT32_MAX if none */
-    uint32_t (*vtt_group)(void *context, EntityIndex k,
-                          uint32_t group) = nullptr;
-    /* the reference to the array of a string literal or predefined name
-       (semantic node index) */
-    uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
-    /* the source location builtin of node n, evaluated at the call (at,
-       function) of the default argument it is in (at none: where it is
-       written) */
-    bool (*source_location)(void *context, const SemanticNode &n, TokenIndex at,
-                            EntityIndex function,
-                            SourceLocationValue *out) = nullptr;
-    /* the integer a read of node's glvalue folds to, as the C lowering's
-       data says; false: not folded */
-    bool (*integer_value)(void *context, uint32_t node,
-                          uint64_t *value) = nullptr;
-    /* the unwinder's symbols, and whether this target's tables can be
-       written (false: no landing pads) */
-    bool (*eh_symbols)(void *context, uint32_t *personality,
-                       uint32_t *begin_catch, uint32_t *terminate,
-                       uint32_t *end_catch, uint32_t *rethrow) = nullptr;
-    /* of throw-expression n (null: a rethrow, only that symbol) */
-    bool (*throw_symbols)(void *context, const SemanticNode *n,
-                          ThrowSymbols *out) = nullptr;
-    /* the std::type_info object of t, 0: none */
-    SymbolIndex (*typeinfo_symbol)(void *context, TypeIndex t,
-                                   TokenIndex at) = nullptr;
-    /* the next object of static storage the initialization of variable owner
-       makes, for the prvalue (or, backing, the std::initializer_list's
-       array) of semantic node n: its symbol and the function that destroys
-       an array's elements (0: none); false: the unit has none */
-    bool (*static_temporary)(void *context, EntityIndex owner, uint32_t n,
-                             bool backing, uint32_t taken,
-                             StaticTemporary *out) = nullptr;
-    /* the guard of static variable e; false: it has none */
-    bool (*static_guard)(void *context, EntityIndex e,
-                         StaticGuard *out) = nullptr;
-    /* [ext:gnu_asm_statements] the back end's record of the asm statement
-       node n, which the C lowering of the body made; false: none */
-    bool (*asm_statement)(void *context, const SemanticNode &n,
-                          uint32_t *index) = nullptr;
-    /* x86-64's CPU runtime: a table of that many words, or (0) the
-       function that fills them */
-    SymbolIndex (*cpu_symbol)(void *context, const char *name,
-                              uint32_t words) = nullptr;
-    /* the C library's memset, 0 if it cannot be declared */
-    SymbolIndex (*memset_symbol)(void *context) = nullptr;
-    /* [ext:clang_builtin_functions] the C library's nanf (single) or nan,
-       0 if it cannot be declared */
-    SymbolIndex (*nan_symbol)(void *context, bool single) = nullptr;
-    /* the back end's record of an asm statement that reads the thread
-       pointer into its one register output; false: the target has none */
-    bool (*thread_pointer_asm)(void *context, uint32_t *index) = nullptr;
-    /* the no-operation coroutine's frame (two pointers, zero until stored)
-       and the function both of them hold */
-    bool (*noop_coroutine)(void *context, uint32_t *frame,
-                           uint32_t *function) = nullptr;
-    /* [ext:gnu_library_builtins] the answer for the call node n, which the C
-       lowering of the body made; false: none */
-    bool (*object_size)(void *context, const SemanticNode &n,
-                        uint64_t *size) = nullptr;
-    /* false: the variable has no symbol or wrapper */
-    bool (*thread_access)(void *context, EntityIndex e,
-                          ThreadAccess *out) = nullptr;
-    /* [abi:dynamic_cast] the type_info objects of two classes and
-       __dynamic_cast; false: not available */
-    bool (*dynamic_cast_symbols)(void *context, TypeIndex source,
-                                 TypeIndex target, uint32_t *source_info,
-                                 uint32_t *target_info, uint32_t *function,
-                                 uint32_t *bad_cast) = nullptr;
-    /* the stencil of call node n of builtin e; false: it is not one */
-    bool (*stencil)(void *context, const SemanticNode &n, EntityIndex e,
-                    Stencil *out) = nullptr;
-    /* the stencil of a type-generic vector builtin (a VectorShuffle node of
-       kind 15 and up: __builtin_elementwise_fma, ...); false: none */
-    bool (*generic_stencil)(void *context, const SemanticNode &n,
-                            Stencil *out) = nullptr;
-    /* the back end's record of an asm of one instruction: outputs in fixed
-       registers, and a register input */
-    bool (*machine_asm)(void *context, const char *text, uint32_t outputs,
-                        bool input, uint32_t *index) = nullptr;
-    void *context = nullptr;
+    /* -g: line rows (the code generator's location of a token), and the
+       symbols the variables are described by */
+    bool has_locations = false, has_variables = false;
+    /* -finstrument-functions: the hooks' symbols */
+    bool instruments = false;
+    /* the unit makes the objects of static storage a function's
+       initialization needs (the direct-only mode) */
+    bool static_temporaries = false;
+    /* the function is the unit's dynamic initialization: its guards come
+       from global_guard */
+    bool global_guard = false;
+    UnitServices *unit = nullptr;
 };
 
 /* the function's body as VIR in f (the thread's context, complete and

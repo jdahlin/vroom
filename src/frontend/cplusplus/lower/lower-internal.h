@@ -106,7 +106,7 @@ inline uint32_t c_local(cc::Context *c, cc::AstQualifiedType t)
                                   cc::AstStorageAuto, 0, 1);
 }
 
-class CLowering
+class CLowering : public codegen::UnitServices
 {
   public:
     CLowering(SemanticAnalysis &analysis, TokenStream &tokens, cc::Context *c,
@@ -463,32 +463,27 @@ class CLowering
     void define_static_locals(uint32_t n);
     void define_static_locals_in(uint32_t n);
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
-    static codegen::SymbolIndex direct_symbol(void *self, EntityIndex e);
-    static uint32_t direct_location(void *self, TokenIndex at);
-    static uint32_t direct_variable(void *self, EntityIndex e);
-    static codegen::SymbolIndex direct_special_symbol(void *self,
-                                                      EntityIndex e);
-    static bool direct_dynamic_cast(void *self, TypeIndex source,
-                                    TypeIndex target, uint32_t *source_info,
-                                    uint32_t *target_info, uint32_t *function,
-                                    uint32_t *bad_cast);
-    static uint32_t direct_string(void *self, uint32_t node);
-    static bool direct_integer_value(void *self, uint32_t node,
-                                     uint64_t *value);
-    static bool direct_source_location(void *self, const SemanticNode &n,
-                                       TokenIndex at, EntityIndex function,
-                                       codegen::SourceLocationValue *out);
+    codegen::SymbolIndex symbol_of(EntityIndex e) override;
+    uint32_t location_of(TokenIndex at) override;
+    uint32_t variable_of(EntityIndex e) override;
+    codegen::SymbolIndex special_symbol_of(EntityIndex e) override;
+    bool dynamic_cast_symbols(TypeIndex source, TypeIndex target,
+                              uint32_t *source_info, uint32_t *target_info,
+                              uint32_t *function, uint32_t *bad_cast) override;
+    uint32_t string_of(uint32_t node) override;
+    bool integer_value(uint32_t node, uint64_t *value) override;
+    bool source_location(const SemanticNode &n, TokenIndex at,
+                         EntityIndex function,
+                         codegen::SourceLocationValue *out) override;
     /* the symbol or string the last SourceLocation made, as the code
        generator's reference */
     uint32_t location_reference = 0;
-    static bool direct_filter(void *self, EntityIndex e, uint32_t *types,
-                              uint32_t room, uint32_t *count,
-                              uint32_t *unexpected);
-    static bool direct_hooks(void *self, uint32_t *enter, uint32_t *exit);
+    bool filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
+                        uint32_t *count, uint32_t *unexpected) override;
+    bool instrument_symbols(uint32_t *enter, uint32_t *exit) override;
     uint32_t enter_hook = 0, exit_hook = 0;
-    static codegen::SymbolIndex direct_memset(void *self);
-    static bool direct_global_guard(void *self, EntityIndex e,
-                                    codegen::StaticGuard *out);
+    codegen::SymbolIndex memset_symbol() override;
+    bool global_guard(EntityIndex e, codegen::StaticGuard *out) override;
     /* the access model of a thread-local variable defined here or not */
     int thread_model(bool local) const;
     /* the function s that only calls what the statements call, once per
@@ -500,12 +495,10 @@ class CLowering
                               TokenIndex at, bool per_thread);
     /* the function s that only calls what the statements call */
     bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements);
-    static codegen::SymbolIndex direct_nan(void *self, bool single);
-    static bool direct_thread_pointer_asm(void *self, uint32_t *index);
-    static bool direct_noop_coroutine(void *self, uint32_t *frame,
-                                      uint32_t *function);
-    static bool direct_object_size(void *self, const SemanticNode &n,
-                                   uint64_t *size);
+    codegen::SymbolIndex nan_symbol(bool single) override;
+    bool thread_pointer_asm(uint32_t *index) override;
+    bool noop_coroutine(uint32_t *frame, uint32_t *function) override;
+    bool object_size(const SemanticNode &n, uint64_t *size) override;
     /* [ext:clang_builtin_functions] the function of a no-operation
        coroutine's frame */
     uint32_t noop_coroutine_function();
@@ -516,52 +509,43 @@ class CLowering
         uint32_t made = 0;
     };
     OwnedArray<ObjectSizeRecord> object_sizes;
-    static bool direct_machine_asm(void *self, const char *text,
-                                   uint32_t outputs, bool input,
-                                   uint32_t *index);
+    bool machine_asm(const char *text, uint32_t outputs, bool input,
+                     uint32_t *index) override;
     /* the symbol of the function the direct builder is on */
     uint32_t direct_built = 0;
-    static bool direct_generic_stencil(void *self, const SemanticNode &n,
-                                       codegen::Stencil *out);
-    static bool direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
-                               codegen::Stencil *out);
-    static bool direct_thread_access(void *self, EntityIndex e,
-                                     codegen::ThreadAccess *out);
-    static bool direct_static_temporary(void *self, EntityIndex owner,
-                                        uint32_t n, bool backing,
-                                        uint32_t taken,
-                                        codegen::StaticTemporary *out);
-    static bool direct_static_guard(void *self, EntityIndex e,
-                                    codegen::StaticGuard *out);
-    static uint32_t direct_label_reference(void *self, uint32_t identifier);
-    static uint32_t direct_label_address(void *self, uint32_t identifier);
-    static bool direct_eh_symbols(void *self, uint32_t *personality,
-                                  uint32_t *begin_catch, uint32_t *terminate,
-                                  uint32_t *end_catch, uint32_t *rethrow);
-    static bool direct_throw_symbols(void *self, const SemanticNode *n,
-                                     codegen::ThrowSymbols *out);
-    static codegen::SymbolIndex direct_cpu_symbol(void *self, const char *name,
-                                                  uint32_t words);
+    bool generic_stencil(const SemanticNode &n, codegen::Stencil *out) override;
+    bool stencil(const SemanticNode &n, EntityIndex e,
+                 codegen::Stencil *out) override;
+    bool thread_access(EntityIndex e, codegen::ThreadAccess *out) override;
+    bool static_temporary(EntityIndex owner, uint32_t n, bool backing,
+                          uint32_t taken,
+                          codegen::StaticTemporary *out) override;
+    bool static_guard(EntityIndex e, codegen::StaticGuard *out) override;
+    uint32_t label_reference(uint32_t identifier) override;
+    uint32_t label_address(uint32_t identifier) override;
+    bool eh_symbols(uint32_t *personality, uint32_t *begin_catch,
+                    uint32_t *terminate, uint32_t *end_catch,
+                    uint32_t *rethrow) override;
+    bool throw_symbols(const SemanticNode *n,
+                       codegen::ThrowSymbols *out) override;
+    codegen::SymbolIndex cpu_symbol(const char *name, uint32_t words) override;
     struct CpuSymbol {
         const char *name;
         uint32_t symbol;
     };
     OwnedArray<CpuSymbol> cpu_symbols;
-    static codegen::SymbolIndex direct_typeinfo_symbol(void *self, TypeIndex t,
-                                                       TokenIndex at);
-    static codegen::SymbolIndex direct_base_symbol(void *self, EntityIndex e);
-    static codegen::SymbolIndex direct_vtt_symbol(void *self, EntityIndex k);
-    static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
-                               uint32_t *index);
-    static uint32_t direct_vtt_group(void *self, EntityIndex k, uint32_t group);
+    codegen::SymbolIndex typeinfo_symbol(TypeIndex t, TokenIndex at) override;
+    codegen::SymbolIndex base_symbol_of(EntityIndex e) override;
+    codegen::SymbolIndex vtt_symbol_of(EntityIndex k) override;
+    bool sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index) override;
+    uint32_t vtt_group(EntityIndex k, uint32_t group) override;
     /* the element of class k's VTT that is the sub-VTT of its base
        subobject b, UINT32_MAX if b takes none; false: not found */
     bool base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const;
     /* the element of class k's VTT vtable group group is stored from */
     uint32_t vtt_group_index(EntityIndex k, uint32_t group) const;
-    static codegen::SymbolIndex direct_address_point(void *self, EntityIndex k,
-                                                     uint32_t group,
-                                                     int64_t *offset);
+    codegen::SymbolIndex address_point(EntityIndex k, uint32_t group,
+                                       int64_t *offset) override;
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
     /* and the virtual thunk ([abi:mangling-special-thunks] _ZTv): this
@@ -1287,8 +1271,7 @@ class CLowering
         uint32_t index = 0;
     };
     OwnedArray<AsmRecord> asm_records;
-    static bool direct_asm_statement(void *self, const SemanticNode &n,
-                                     uint32_t *index);
+    bool asm_statement(const SemanticNode &n, uint32_t *index) override;
     bool labels_declaration(uint32_t item) const;
     uint32_t empty_label(uint32_t item);
     void block_items(uint32_t first, uint32_t count, OwnedArray<uint32_t> &out);
