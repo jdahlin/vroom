@@ -8933,14 +8933,9 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
         uint32_t parent = 0;
         ConstantValue held;
         if (!place_container(state, where.first, parent, held) ||
-            held.kind != ConstantValue::Kind::ClassObject)
+            held.kind != ConstantValue::Kind::UnionObject || !held.member)
             return CONST_UNKNOWN;
-        const Entity &k = entity_table[held.designator];
-        if (!k.union_)
-            return CONST_UNKNOWN;
-        const EntityIndex member =
-            class_members[k.first_member +
-                          ((where.first & ~element_place) - held.first)];
+        const EntityIndex member = held.member;
         target = entity_table[member].type;
         target_const = place_read_only(state, where.first) ||
                        cv_of(type_table, target).has(cv_const);

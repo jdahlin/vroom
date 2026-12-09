@@ -32,3 +32,14 @@ constexpr bool wrong_member_type() {
     return true;
 }
 static_assert(wrong_member_type()); // expected-error {{constant expression}}
+
+constexpr bool reconstruct_active_member() {
+    union U {
+        int x;
+        float y;
+    };
+    U u = {.x = 1};
+    std::construct_at<int>(&u.x, 5);
+    return u.x == 5;
+}
+static_assert(reconstruct_active_member());
