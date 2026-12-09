@@ -1,8 +1,8 @@
 {
  "constants_refuted": 22,
- "constants_verified": 120329,
+ "constants_verified": 120331,
  "crashes": 0,
- "decl_agree": 108523,
+ "decl_agree": 108525,
  "decl_not_parsed": 6210,
  "decl_unsupported": 19560,
  "decl_we_accept": 4805,
@@ -11,7 +11,7 @@
  "declared_verified": 31533,
  "known_failures": 513,
  "layout_refuted": 63,
- "layout_verified": 24838,
+ "layout_verified": 24839,
  "lookup_refuted": 38,
  "lookup_verified": 41526,
  "lowering_lowered": 1153,
@@ -21,7 +21,7 @@
  "symbols_verified": 4880,
  "tests": 2995,
  "types_refuted": 34,
- "types_verified": 194650,
+ "types_verified": 194652,
  "unsupported_by_subclause": {
   "basic.def.odr": 142,
   "basic.link": 52,
