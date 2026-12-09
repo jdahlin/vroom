@@ -1,0 +1,52 @@
+// [basic.start.static]/2: constant-initialized objects of scalars, arrays,
+// plain classes, null pointers and addresses of objects and functions are
+// emitted as bytes and relocations (PLAN-cxx-emit.md U3).
+int g = 5;
+int h[4] = {1, 2, 3, 4};
+static int s = 6;
+int f() { return 7; }
+struct Plain {
+    int x;
+    char c;
+    double d;
+    short v[3];
+};
+struct Pointers {
+    int *p;
+    int (*fn)();
+    const char *none;
+};
+Plain plain = {1, 'a', 2.5, {1, 2}};
+Plain zeroed = {};
+float fl = 1.5f;
+double db[2][2] = {{1, 2}, {3}};
+char text[4] = {1, 2};
+int *to_g = &g;
+int *to_array = h;
+int *to_static = &s;
+int (*to_f)() = &f;
+int (*to_f2)() = f;
+Pointers pointers = {&g, f, nullptr};
+int *null_pointer = nullptr;
+int *table[3] = {&g, &s, nullptr};
+
+int main()
+{
+    if (plain.x != 1 || plain.c != 'a' || plain.d != 2.5 || plain.v[1] != 2 ||
+        plain.v[2] != 0)
+        return 1;
+    if (zeroed.x != 0 || zeroed.d != 0 || fl != 1.5f)
+        return 2;
+    if (db[0][1] != 2 || db[1][0] != 3 || db[1][1] != 0)
+        return 3;
+    if (text[0] != 1 || text[1] != 2 || text[3] != 0)
+        return 4;
+    if (*to_g != 5 || to_array[2] != 3 || *to_static != 6 || to_f() != 7 ||
+        to_f2() != 7)
+        return 5;
+    if (*pointers.p != 5 || pointers.fn() != 7 || pointers.none || null_pointer)
+        return 6;
+    if (*table[0] != 5 || *table[1] != 6 || table[2])
+        return 7;
+    return 0;
+}

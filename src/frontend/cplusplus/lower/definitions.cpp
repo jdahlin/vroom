@@ -1180,7 +1180,8 @@ uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
  * else, with `bytes` to be dropped.
  */
 bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
-                                 uint64_t base, OwnedArray<uint8_t> &bytes)
+                                 uint64_t base, OwnedArray<uint8_t> &bytes,
+                                 OwnedArray<cc::RawRelocation> &relocations)
 {
     const SemanticNode &n = node(index);
     const struct Type &r = record(object);
@@ -1201,7 +1202,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
                 return false;
             for (uint32_t i = 0; i < n.count; i++)
                 if (!raw_object_bytes(items[i], element, base + i * stride,
-                                      bytes))
+                                      bytes, relocations))
                     return false;
             return true;
         }
@@ -1221,7 +1222,8 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             const Entity &m = analysis.entity_table[member];
             if (m.bit_field || m.base_subobject || m.type.cv().has(cv_const) ||
                 !raw_object_bytes(items[item++], m.type,
-                                  base + m.details().offset, bytes))
+                                  base + m.details().offset, bytes,
+                                  relocations))
                 return false;
         }
         return true;
@@ -1230,6 +1232,50 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
         n.evaluation != Constness::Constant ||
         n.type.unqualified() != object.unqualified())
         return false;
+    /* the address of a variable of static storage duration or of a function:
+       a relocation against its symbol (the walker's address constants) */
+    if (r.kind == Type::Kind::Pointer && size == 8 &&
+        n.kind != SemanticNode::Kind::Constant) {
+        uint32_t at = index;
+        for (;;) {
+            const SemanticNode &x = node(at);
+            if (x.kind == SemanticNode::Kind::Address) {
+                at = x.a;
+                break;
+            }
+            if (x.kind != SemanticNode::Kind::Conversion)
+                return false;
+            auto kind = static_cast<ConversionKind>(x.op);
+            if (kind == ConversionKind::ArrayToPointer ||
+                kind == ConversionKind::FunctionToPointer) {
+                at = x.a;
+                break;
+            }
+            if (kind != ConversionKind::Pointer &&
+                kind != ConversionKind::QualificationCast &&
+                kind != ConversionKind::PointerCast)
+                return false;
+            at = x.a;
+        }
+        const SemanticNode &target = node(at);
+        if (target.kind != SemanticNode::Kind::Entity || !static_lvalue(at))
+            return false;
+        const Entity &e = analysis.entity_table[target.entity_a()];
+        if (e.c11_thread_local || e.cxx_thread_local ||
+            (e.kind != Entity::Kind::Variable &&
+             e.kind != Entity::Kind::Function))
+            return false;
+        uint32_t sym = symbol(target.entity_a(), n.at);
+        if (!sym)
+            return false;
+        cc::ast_builder_symbol_flags_add(
+            c, sym, cc::AstSymbolFlagUsed | cc::AstSymbolFlagAddressTaken);
+        relocations.append({.offset = static_cast<uint32_t>(base),
+                            .reference = sym,
+                            .addend = 0,
+                            .size = 8});
+        return true;
+    }
     /* a null pointer: zero bits, as the walker's null pointer constant */
     if (r.kind == Type::Kind::Pointer ||
         (r.kind == Type::Kind::Fundamental &&
@@ -1268,10 +1314,12 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
     bytes.resize(size);
     for (uint8_t &b : bytes)
         b = 0;
-    if (!raw_object_bytes(definition, object, 0, bytes))
+    OwnedArray<cc::RawRelocation> relocations;
+    if (!raw_object_bytes(definition, object, 0, bytes, relocations))
         return false;
     cc::ast_builder_symbol_raw_data(
-        c, s, bytes.data(), static_cast<uint32_t>(bytes.size()), nullptr, 0);
+        c, s, bytes.data(), static_cast<uint32_t>(bytes.size()),
+        relocations.data(), static_cast<uint32_t>(relocations.size()));
     return true;
 }
 
