@@ -608,9 +608,7 @@ bool CLowering::direct_thread_calls(uint32_t s, uint32_t guard,
     OwnedArray<uint32_t> callees;
     for (uint32_t statement_node : statements) {
         /* (call_void's: a statement of a call of a function's name) */
-        const struct cc::Node *nodes = cc::ast_builder_ast(c)->nodes;
-        uint32_t call = nodes[statement_node].a;
-        callees.append(nodes[nodes[nodes[call].a].a].a);
+        callees.append(called_by(statement_node));
     }
     return direct_function(EntityIndex(), s, TokenIndex(), 0,
                            {.kind = codegen::Synthesis::Kind::Calls,

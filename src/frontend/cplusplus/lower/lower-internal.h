@@ -229,6 +229,10 @@ class CLowering
     uint32_t thread_symbol(EntityIndex e, const char *prefix,
                            cc::AstQualifiedType f, TokenIndex at);
     uint32_t call_void(uint32_t f);
+    /* the function each call_void statement calls: statement nodes rise as
+       they are made, so a binary search finds one */
+    OwnedArray<uint32_t> called_statements, called_functions;
+    uint32_t called_by(uint32_t statement) const;
     uint32_t guarded_by_thread(uint32_t guard,
                                const OwnedArray<uint32_t> &calls);
     bool thread_initializer(EntityIndex e);

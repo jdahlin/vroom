@@ -579,6 +579,8 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
        the rest */
     uint32_t called =
         c_statement(c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0));
+    called_statements.append(called);
+    called_functions.append(f);
     bool member_of_specialization =
         x.instantiation ||
         (x.enclosing && analysis.entity_table[x.enclosing].instantiation);
@@ -675,7 +677,24 @@ uint32_t CLowering::call_void(uint32_t f)
     cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
     uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
                            pointer_to(ft), cc::AstCastFunctionDecay);
-    return c_statement(c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0));
+    uint32_t statement =
+        c_statement(c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0));
+    called_statements.append(statement);
+    called_functions.append(f);
+    return statement;
+}
+
+uint32_t CLowering::called_by(uint32_t statement) const
+{
+    size_t low = 0, high = called_statements.size();
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        if (called_statements[middle] < statement)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return called_functions[low];
 }
 
 /* [impl.clang] a definition with constant initialization other translation
