@@ -201,7 +201,7 @@ renamed `vir-build/` (pure rename; `cxx-run.py`, `cxx-nullptr.py`,
 vtable shape stay in `lower/` until U3.
 `git mv` into `abi/`, `emit/`, `vir-build/`; gather name lookup into
 `sema/lookup/` only if reading `sema/basic/name-lookup.cpp` and its
-neighbours shows it scattered (not read).  `bench/cxx-layering.py` extended:
+neighbours shows it scattered (not read).  `bench/cxx-layering.py` extended (done 2026-12-09, checked on a planted include):
 `abi/` and `emit/` never include `lower/`.
 
 ### U6 Delete `lower/` (= CV8)
