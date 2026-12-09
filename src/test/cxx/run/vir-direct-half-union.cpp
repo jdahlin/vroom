@@ -35,8 +35,31 @@ __attribute__((noinline)) float mixed(Mixed m)
     return static_cast<float>(m.h) + m.s;
 }
 
+/* a union with a vector, over 16 bytes: in memory (std::optional<__m128i>) */
+typedef long Vector __attribute__((vector_size(16)));
+struct Maybe {
+    union {
+        char none;
+        Vector value;
+    };
+    bool engaged;
+};
+__attribute__((noinline)) long maybe(Maybe m)
+{
+    return m.engaged ? m.value[1] : -1;
+}
+__attribute__((noinline)) Maybe make(long a, long b)
+{
+    Maybe m;
+    m.value = Vector{a, b};
+    m.engaged = true;
+    return m;
+}
+
 int main()
 {
+    if (maybe(make(3, 4)) != 4)
+        return 3;
     if (bits_get(bits_make(0x3f80)) != 0x3f80)
         return 1;
     Halves h = swap({1.5f, 2.5f});
