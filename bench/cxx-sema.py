@@ -328,9 +328,11 @@ def claim_output(vpp, output, opts, test):
 
 
 cxxparse.VPP_OUTPUT = claim_output
-# SemaTemplate/stack-exhaustion.cpp takes 8-10 s alone: with the CI runner
-# loaded, 20 s counted it as a crash
-cxxparse.TIMEOUT = 60
+# SemaTemplate/stack-exhaustion.cpp takes 8-10 s alone (7.4 s here, the same
+# instructions on origin/main's build and on PR #1165's): with the CI runner
+# loaded, 20 s counted it as a crash, and 60 s did in a run whose steps
+# (cxx-lint, cxx-files-alone, vir-dump) all took twice as long as main's
+cxxparse.TIMEOUT = 120
 
 
 def type_claims(vpp, opts, test):
