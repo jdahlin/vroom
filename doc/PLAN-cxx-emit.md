@@ -152,8 +152,15 @@ Status 2026-12-09: string literals and predefined names are first.
 generator's string table with no C node and no C type (the direct builder's
 `string_of` no longer builds a C AST string; `CLowering` still makes the
 node for the walker).  1386 compiles byte for byte, `cxx-run.py` -O0123 and
-the vcc suite pass.  Next consumers by fewest readers: the source-location
-objects, typeinfo names, then vtables.
+the vcc suite pass.  Second: the source-location objects (`.L__srcloc.N`): `cc::RawData`
+(bytes and `RawRelocation`s, `ast_builder_symbol_raw_data`, `Sym::raw`) is a
+variable's content with no initializer tree; `codegen_data_object_emit`
+stores it before the body.  `CLowering::SourceLocation` builds the object
+from it (assumes the library's `{const char *, const char *, unsigned,
+unsigned}`, as its four initializer values did).  Objects byte for byte
+(24 compiles of the source-location tests, -O0/-O1/-O2 -g), `cxx-run.py`
+-O0123 and the vcc suite pass.  Next by fewest readers: typeinfo names, then
+vtables, on the same raw path.
 VIR's unit model already has `Data` and `ThreadData` entries whose items
 include `ptr @x+4`, `bytes`, `zero` (`include/vir/vir.h` `Item`), so no new
 record kind is needed first; what is not checked is whether it covers

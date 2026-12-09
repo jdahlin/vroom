@@ -598,6 +598,15 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     e->relocation_count = 0, e->relocation_end = 0;
     e->is_reachable = true;
     e->data_object = s;
+    if (y->raw) {
+        for (uint32_t i = 0; i < y->raw->size; i++)
+            codegen_data_store(e, i, y->raw->bytes[i], 1);
+        for (uint32_t i = 0; i < y->raw->relocation_count; i++) {
+            const cc::RawRelocation &r = y->raw->relocations[i];
+            codegen_data_relocation_add(e, r.offset, r.reference, r.addend,
+                                        r.size);
+        }
+    }
     if (y->body)
         codegen_data_initializer_store(e, 0, y->ty, y->body);
     if (e->data.n > size)

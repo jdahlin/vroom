@@ -360,30 +360,44 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
                 location_reference = e.symbol;
                 return address_of(var, t);
             }
-        cc::AstQualifiedType cchar_p =
-            pointer_to(cc::ast_builder_type_qualified(
-                c, cc::ast_builder_type_basic(cc::AstTypeChar),
-                cc::AstQualifierConst));
         const char *fname = "";
         if (p.file_name)
             fname = p.file_name;
-        uint32_t file_expr = make_cstr(fname, strlen(fname), cchar_p);
         /* (the function's name as __PRETTY_FUNCTION__ has it) */
         OwnedBuffer func_text;
         if (function &&
             !analysis.predefined_name_text(function, PredefinedNameForm::Pretty,
                                            func_text, n.at))
             spelling(function, func_text);
-        uint32_t func_expr =
-            make_cstr(func_text.data(), func_text.size(), cchar_p);
-        cc::AstQualifiedType uint_t =
-            cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
-        std::array<uint32_t, 4> values = {
-            file_expr,
-            func_expr,
-            cc::ast_builder_integer(c, uint_t, p.line),
-            cc::ast_builder_integer(c, uint_t, p.column),
+        /* the object is { const char *file, *function; unsigned line,
+           column; }: the strings' addresses and the numbers, little-endian */
+        auto string_reference = [&](const char *str, size_t len) {
+            OwnedArray<uint8_t> chars;
+            chars.resize(len + 1);
+            for (size_t i = 0; i < len; i++)
+                chars[i] = static_cast<uint8_t>(str[i]);
+            chars[len] = 0;
+            /* (CodegenReferenceString, codegen-internal.h) */
+            return (1U << 28) |
+                   cc::ast_builder_string_data(
+                       c, chars.data(), static_cast<uint32_t>(chars.size()), 1,
+                       lex::LexTokenString);
         };
+        std::array<cc::RawRelocation, 2> addresses = {};
+        addresses[0] = {.offset = 0,
+                        .reference = string_reference(fname, strlen(fname)),
+                        .addend = 0,
+                        .size = 8};
+        addresses[1] = {
+            .offset = 8,
+            .reference = string_reference(func_text.data(), func_text.size()),
+            .addend = 0,
+            .size = 8};
+        std::array<uint8_t, 24> object = {};
+        for (uint32_t i = 0; i < 4; i++) {
+            object[16 + i] = static_cast<uint8_t>(p.line >> (8 * i));
+            object[20 + i] = static_cast<uint8_t>(p.column >> (8 * i));
+        }
         OwnedBuffer sym_name;
         common::buffer_format_append(sym_name.get(), ".L__srcloc.%u",
                                      ++generated_suffix);
@@ -391,10 +405,8 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
                                             sym_name.data(), sym_name.size(),
                                             impl_t, cc::AstStorageStatic, 0, 0);
         cc::ast_builder_toplevel(c, s);
-        uint32_t init =
-            make(cc::AstNodeInitializer, impl_t, 0,
-                 cc::ast_builder_list(c, values.data(), 4), 4, 0, 0);
-        cc::ast_builder_symbol_body(c, s, init);
+        cc::ast_builder_symbol_raw_data(c, s, object.data(), object.size(),
+                                        addresses.data(), addresses.size());
         cc::ast_builder_symbol_flags_add(
             c, s, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
         source_locations.append({.file = p.file_name,

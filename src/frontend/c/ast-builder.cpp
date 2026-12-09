@@ -621,6 +621,25 @@ void ast_builder_symbol_preserve(cc::Context *c, uint32_t s,
     cc::attribute_apply_symbol(c, &c->syms[s], &a);
 }
 
+void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
+                                 const uint8_t *bytes, uint32_t size,
+                                 const cc::RawRelocation *relocations,
+                                 uint32_t relocation_count)
+{
+    auto *kept =
+        static_cast<cc::RawData *>(cc::heap_allocate(c, sizeof(cc::RawData)));
+    auto *data = static_cast<uint8_t *>(cc::heap_allocate(c, size));
+    auto *moves = static_cast<cc::RawRelocation *>(
+        cc::heap_allocate(c, sizeof(cc::RawRelocation) * relocation_count));
+    memcpy(data, bytes, size);
+    memcpy(moves, relocations, sizeof(cc::RawRelocation) * relocation_count);
+    *kept = {.bytes = data,
+             .size = size,
+             .relocations = moves,
+             .relocation_count = relocation_count};
+    c->syms[s].raw = kept;
+}
+
 void ast_builder_symbol_body(cc::Context *c, uint32_t s, uint32_t node)
 {
     c->syms[s].body = node;

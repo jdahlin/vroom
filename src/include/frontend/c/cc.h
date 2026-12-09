@@ -286,6 +286,23 @@ enum {
         << 31, /* clang's nodebug: no line rows of its own, so an inlined copy is at its caller's line (<immintrin.h>'s intrinsics) */
 };
 
+/* an object's bytes and addresses given as they are, with no initializer
+   tree (the C++ front end's data it makes itself) */
+struct RawRelocation {
+    uint32_t offset;
+    /* the code generator's reference (kind in the top 4 bits) */
+    uint32_t reference;
+    int64_t addend;
+    /* 8 or 4 */
+    uint8_t size;
+};
+struct RawData {
+    const uint8_t *bytes;
+    uint32_t size;
+    const cc::RawRelocation *relocations;
+    uint32_t relocation_count;
+};
+
 struct Sym {
     uint32_t name, loc;
     uint8_t kind, sc;
@@ -313,6 +330,8 @@ struct Sym {
         tdef; /* object/typedef: declared with exactly this typedef name's type (sym), 0: none */
     uint32_t
         defloc; /* the definition's name (a redeclaration keeps the first loc), 0: loc */
+    const cc::RawData
+        *raw; /* a variable's bytes instead of its body (0: none) */
 };
 
 /* ---------------- nodes ---------------- */
