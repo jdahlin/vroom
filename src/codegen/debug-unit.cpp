@@ -789,7 +789,8 @@ static void debug_enum_write(DebugWriter *w, cc::AstQualifiedType t)
     bool negative = false;
 
     for (uint32_t i = 0; i < r->nenum; i++)
-        negative = negative || c->syms[c->lists[r->enums + i]].val < 0;
+        negative = negative ||
+                   SymbolInfo::of(c, c->lists[r->enums + i], false).value < 0;
     if (r->debug_name)
         debug_die_text(&d, DebugAtName, c->strs[r->debug_name - 1].s,
                        strlen(c->strs[r->debug_name - 1].s));
@@ -801,15 +802,15 @@ static void debug_enum_write(DebugWriter *w, cc::AstQualifiedType t)
         debug_die_number(&d, DebugAtEnumClass, DebugFormFlag, 1);
     debug_die_write(w, &d);
     for (uint32_t i = 0; i < r->nenum; i++) {
-        const cc::Sym *s = &c->syms[c->lists[r->enums + i]];
+        SymbolInfo s = SymbolInfo::of(c, c->lists[r->enums + i], false);
         DebugDie v = debug_die_new(DebugTagEnumerator, false);
         int form = DebugFormUdata;
 
         if (negative)
             form = DebugFormSdata;
-        debug_die_identifier(&v, s->name);
+        debug_die_identifier(&v, s.name_id);
         debug_die_number(&v, DebugAtConstValue, form,
-                         static_cast<uint64_t>(s->val));
+                         static_cast<uint64_t>(s.value));
         debug_die_write(w, &v);
     }
     debug_children_end(w);

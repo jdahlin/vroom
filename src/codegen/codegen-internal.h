@@ -1387,6 +1387,7 @@ struct SymbolInfo {
     uint32_t name_id;        /* the interned identifier (0: unnamed) */
     uint32_t typedef_symbol; /* declared with exactly this typedef's type */
     const Attrs *attributes;
+    int64_t value; /* an enumerator's */
     /* canonical: the symbol's first declaration (a redeclaration at block
        scope names it), else exactly s */
     static SymbolInfo of(const cc::Context *c, uint32_t s,

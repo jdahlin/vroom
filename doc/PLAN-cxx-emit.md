@@ -486,3 +486,9 @@ C when the direct builder is alone (`direct_only()`): `global_initializer`,
 guarded statics and thread-local ones.  cxx-run 10756/10756, vcc-eh 344/344,
 cxx-reuse identical; `cxx-mangle-same --against`: the same symbols, only the
 order of local statics in .bss differs.
+
+U2c, fourth slice (2026-12-09): `SymbolInfo` gains `value` (an enumerator's);
+`debug-unit.cpp` no longer reads `cc::Sym` at all (enumerations through
+`SymbolInfo::of`).  debug-info, cxx-debug-lines and vcc-dwarf (1699/1699)
+unchanged.  Left of the direct path's readers: the alias block of
+`unit-emit.cpp` and the three VIR files.
