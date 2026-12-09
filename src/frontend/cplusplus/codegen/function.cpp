@@ -659,6 +659,10 @@ class Emitter
     Address named_object;
     /* it is declared and has a destructor (named_destructor) */
     bool named_destroyed = false;
+    /* ... in an inner block: destroyed when the block is left, unless by
+       the return, which sets this byte (named_flag) to 0 */
+    bool named_inner = false;
+    Value named_flag;
     OwnedArray<TryScope> tries;
     OwnedArray<Pad> try_pads;
     /* [except.handle] around what is built between the two, the handlers of
@@ -2974,11 +2978,10 @@ bool Emitter::build(vir::Function *f)
     if (has_result && result_argument.aggregate) {
         named_return = a.named_return_variable(body.a);
         /* (one in an inner block with a destructor is destroyed when its
-           block is left without a return: not built yet) */
+           block is left without a return) */
         QualifiedType destructible;
-        if (named_return && !declares(body.a, named_return) &&
-            a.element_destructor(result_argument.type, destructible))
-            return refuse("a named return value in an inner block");
+        named_inner = named_return && !declares(body.a, named_return) &&
+                      a.element_destructor(result_argument.type, destructible);
     }
     OwnedArray<Value> pieces;
     OwnedArray<uint32_t> first_piece;
@@ -3308,6 +3311,9 @@ bool Emitter::member_initializations(uint32_t block)
    caller's (sret) or a temporary whose pieces are returned */
 bool Emitter::return_named()
 {
+    if (named_flag)
+        b->store({.address = named_flag, .scalar = Scalar::U8, .align = 1},
+                 b->integer(vir::Type::I32, 0));
     if (!leave(0, false))
         return false;
     const Passing &p = result_argument.passing;
@@ -5826,12 +5832,20 @@ bool Emitter::declared_variable(const SemanticNode &n)
            that runs is a construct node) */
         QualifiedType element;
         EntityIndex d = a.element_destructor(x.type, element);
-        if (d && named) {
+        if (d && named && !named_inner) {
             named_destroyed = true;
             named_destructor = d;
         }
         Cleanup c;
-        if ((unwound || !named) && cleanup_of(x.type, at.at, c)) {
+        if (d && named && named_inner && cleanup_of(x.type, at.at, c)) {
+            /* (not on the return, which has built it in the result) */
+            named_flag = b->slot(1, 1);
+            temporary_flags.append(named_flag);
+            b->store({.address = named_flag, .scalar = Scalar::U8, .align = 1},
+                     b->integer(vir::Type::I32, 1));
+            c.flag = named_flag;
+            cleanups.append(c);
+        } else if ((unwound || !named) && cleanup_of(x.type, at.at, c)) {
             c.eh_only = named;
             cleanups.append(c);
         }
@@ -12217,6 +12231,10 @@ bool Emitter::inline_return(const SemanticNode &n)
         QualifiedType returned =
             record(a.entity_table[x.function].type).operand;
         if (x.in_object && x.named && a.returned_variable(n.a) == x.named) {
+            if (named_flag)
+                b->store(
+                    {.address = named_flag, .scalar = Scalar::U8, .align = 1},
+                    b->integer(vir::Type::I32, 0));
             if (!leave(x.cleanups, false))
                 return false;
         } else if (x.in_object) {
@@ -12285,6 +12303,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
                       false))
         return refused_here(signature_reason);
     bool class_result = returns && result.aggregate;
+    bool inner = false;
     CheckedSpan<const QualifiedType> types =
         a.type_table.parameters(f.type.unqualified());
     /* the arguments and the object, in the order of a call of the function
@@ -12354,9 +12373,8 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         /* (one in an inner block with a destructor is destroyed when its
            block is left without a return: not built yet) */
         QualifiedType destructible;
-        if (frame.named && !declares(body.a, frame.named) &&
-            a.element_destructor(type.operand, destructible))
-            return refused_here("a named return value in an inner block");
+        inner = frame.named && !declares(body.a, frame.named) &&
+                a.element_destructor(type.operand, destructible);
     } else if (returns) {
         uint32_t size = ::codegen::gen::scalar_size(result.scalar);
         frame.result = {.address = b->slot(size, size),
@@ -12405,6 +12423,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     inlined.append(frame);
     /* (the body's named return object is its own to its gotos) */
     bool outer_destroyed = named_destroyed;
+    bool outer_inner = named_inner;
+    Value outer_flag = named_flag;
+    named_inner = inner;
+    named_flag = {};
     Address outer_object = named_object;
     EntityIndex outer_destructor = named_destructor;
     named_destroyed = false;
@@ -12426,6 +12448,8 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     }
     inlined.resize(inlined.size() - 1);
     named_destroyed = outer_destroyed;
+    named_inner = outer_inner;
+    named_flag = outer_flag;
     named_object = outer_object;
     named_destructor = outer_destructor;
     named_labels.resize(label_scope);
