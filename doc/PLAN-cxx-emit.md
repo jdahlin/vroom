@@ -467,3 +467,13 @@ member-pointer builders, used by `values.cpp`), `virtual-bases.cpp`
 `vtable_pointer_stores`, `null_checked_offset`).  Order: the dead ones first,
 then the constant evaluator's callers (`constant_initializer`,
 `integer_value`) onto sema's own constant values.
+
+U6, thunks, deleting and complete-object destructors (2026-12-09): built
+without a C body by default (`direct_only()`).  Tried and not kept:
+`global_initializer` without `static_initialization`: the direct builder
+asks the unit for the symbols of a static's extended temporaries and of its
+destructor registration (`static_storage` records, `direct_destroy_array`),
+which `static_initialization`'s collection of the initializer makes, so
+`vir-direct-global-init` fails ("a static's temporary without a symbol").
+The collection (`collect`, `backing_array`, `extend_members`) is what has to
+become a walk over the semantic tree before that C lowering can go.
