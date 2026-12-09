@@ -4077,10 +4077,18 @@ bool Emitter::save_placement(const SemanticNode &call)
                 return false;
             /* (destroyed if a later argument throws; the call's own
                arguments are copies of it) */
-            Cleanup c;
-            if (cleanup_of(item.type, x.address.at, c)) {
-                c.eh_only = true;
-                cleanups.append(c);
+            if (a.destroyed_by_callee(item.type)) {
+                Cleanup c;
+                if (cleanup_of(item.type, x.address.at, c)) {
+                    c.eh_only = true;
+                    cleanups.append(c);
+                }
+            } else {
+                /* ([expr.new]/28: the same object goes to both calls,
+                   destroyed with the full-expression) */
+                if (!can_destroy_temporary(item.type))
+                    return false;
+                temporary_made(item.type, x.address.at);
             }
         } else {
             scalar_of(item.type, s);
@@ -4090,7 +4098,7 @@ bool Emitter::save_placement(const SemanticNode &call)
         }
         kept.append(x);
     }
-    cleanups.resize(mark);
+    forget(mark, [](const Cleanup &c) { return c.eh_only; });
     saved_first = static_cast<uint32_t>(saved.size());
     saved_count = static_cast<uint32_t>(kept.size());
     for (const Saved &x : kept)
@@ -9327,7 +9335,11 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
        callee owns the object it is given, so the bytes go to a temporary */
     const SemanticNode &n = node(item);
     Address x;
-    if (n.kind == SemanticNode::Kind::Entity && n.op) {
+    const Saved *kept = saved_node(item);
+    if (kept && kept->address.at && !a.destroyed_by_callee(p.type)) {
+        /* a placement argument made once ([expr.new]/28): that object */
+        x = kept->address;
+    } else if (n.kind == SemanticNode::Kind::Entity && n.op) {
         /* a parameter handed on (an inheriting constructor's, a closure's
            __invoke's): the object the caller made, no copy */
         QualifiedType element;
