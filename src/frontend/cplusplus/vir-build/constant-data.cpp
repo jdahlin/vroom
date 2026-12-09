@@ -364,4 +364,19 @@ bool ConstantData::member_pointer_value(uint32_t n, EntityIndex &member,
     }
 }
 
+bool ConstantData::needs_thread_wrapper(EntityIndex e) const
+{
+    const Entity &x = analysis.entity_table[e];
+    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local ||
+        x.automatic || cplusplus::enclosing_function(analysis.entity_table, e))
+        return false;
+    QualifiedType object;
+    bool destroyed = analysis.element_destructor(x.type, object) != 0;
+    if (!x.defined)
+        /* another translation unit's: [dcl.constinit]/1 says it needs no
+           code, unless it is destroyed */
+        return destroyed || !x.constinit_;
+    return destroyed || (x.definition && !constant_initializer(x.definition));
+}
+
 } // namespace cplusplus::codegen

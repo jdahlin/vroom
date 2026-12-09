@@ -606,18 +606,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
 
 bool CLowering::needs_thread_wrapper(EntityIndex e) const
 {
-    const Entity &x = analysis.entity_table[e];
-    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local ||
-        x.automatic || enclosing_function(e))
-        return false;
-    QualifiedType object;
-    bool destroyed = element_destructor(x.type, object) != 0;
-    if (!x.defined)
-        /* another translation unit's: [dcl.constinit]/1 says it needs no
-           code, unless it is destroyed */
-        return destroyed || !x.constinit_;
-    return destroyed ||
-           (x.definition && !constants.constant_initializer(x.definition));
+    return constants.needs_thread_wrapper(e);
 }
 
 /* the symbol prefix + the encoding of variable e's name ([abi:mangling]

@@ -21,6 +21,10 @@ class ConstantData
     }
     /* whether the initializer n is constant data */
     bool constant_initializer(uint32_t n) const;
+    /* [basic.start.dynamic], [dcl.constinit]/1: whether the thread-local
+       variable e needs the _ZTW wrapper and _ZTH function (it is destroyed
+       or its initializer is not constant data) */
+    bool needs_thread_wrapper(EntityIndex e) const;
     bool wide_constant_arithmetic(uint32_t n) const;
     bool address_constant(uint32_t n) const;
     bool static_lvalue(uint32_t n) const;
