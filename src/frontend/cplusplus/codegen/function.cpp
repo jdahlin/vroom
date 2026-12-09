@@ -12548,12 +12548,16 @@ bool Emitter::build_thunk(vir::Function *f)
     OwnedArray<Argument> parameters, again;
     if (record(x.type).variadic)
         return refuse("a thunk of a variadic function");
-    if (r.target == vir::Target::A64Darwin &&
-        x.special == Entity::SpecialMember::Destructor)
-        return refuse("a destructor's thunk returning this");
     if (!signature_of(x.type, true, signature, result, returns, parameters) ||
         !signature_of(x.type, true, called, result, returns, again))
         return refuse(signature_reason);
+    /* Apple's arm64: the destructor the thunk calls returns this, and so
+       does the thunk */
+    bool returns_this = r.synthesis.returns_this && structors_return_this();
+    if (returns_this) {
+        signature.result(Scalar::Ptr);
+        called.result(Scalar::Ptr);
+    }
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
     OwnedArray<Value> arguments;
@@ -12590,7 +12594,10 @@ bool Emitter::build_thunk(vir::Function *f)
     arguments[object] = adjusted;
     Value callee = b->symbol_address(r.synthesis.target);
     auto count = static_cast<uint32_t>(arguments.size());
-    if (returns && result.aggregate) {
+    if (returns_this) {
+        b->return_value(b->call(callee, called, arguments.data(), count,
+                                Scalar::Ptr, true));
+    } else if (returns && result.aggregate) {
         std::array<Value, 4> pieces;
         b->call(callee, called, arguments.data(), count, &result.passing,
                 pieces.data());
@@ -12614,8 +12621,6 @@ bool Emitter::build_deleting(vir::Function *f)
     /* (the storage of one that throws is released on the way out) */
     if (r.exceptions && !record(x.type).non_throwing)
         return refuse("a deleting destructor that may throw");
-    if (r.target == vir::Target::A64Darwin)
-        return refuse("a constructor or destructor returning this");
     Signature signature, one, released;
     signature.parameter(Scalar::Ptr);
     one.parameter(Scalar::Ptr);
@@ -12623,8 +12628,11 @@ bool Emitter::build_deleting(vir::Function *f)
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
     Value self = b->parameter(0, Scalar::Ptr);
+    /* (declared as the destructor has it, its result not used) */
+    if (structors_return_this())
+        one.result(Scalar::Ptr);
     b->call(b->symbol_address(r.synthesis.target), one, &self, 1, Scalar::Ptr,
-            false);
+            structors_return_this());
     std::array<Value, 2> arguments = {self, {}};
     uint32_t count = 1;
     if (r.synthesis.sized) {

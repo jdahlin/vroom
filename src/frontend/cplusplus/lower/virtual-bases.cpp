@@ -467,11 +467,14 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
     b.aux = static_cast<uint16_t>(count);
     cc::ast_builder_symbol_body(c, r.symbol, body);
     cc::ast_builder_symbol_flags_add(c, r.symbol, cc::AstSymbolFlagDefined);
-    return direct_function(f, r.symbol, at, 0,
-                           {.kind = codegen::Synthesis::Kind::Thunk,
-                            .adjustment = r.adjustment,
-                            .vcall = r.vcall,
-                            .target = target});
+    return direct_function(
+        f, r.symbol, at, 0,
+        {.kind = codegen::Synthesis::Kind::Thunk,
+         .returns_this =
+             x.special == Entity::SpecialMember::Destructor && r.variant != 0,
+         .adjustment = r.adjustment,
+         .vcall = r.vcall,
+         .target = target});
 }
 
 /*

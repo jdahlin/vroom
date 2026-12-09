@@ -93,6 +93,8 @@ struct Synthesis {
         ThreadWrapper,
     };
     Kind kind = Kind::None;
+    /* a thunk of a complete or base object destructor */
+    bool returns_this = false;
     int64_t adjustment = 0, vcall = 0;
     uint32_t target = 0, deallocation = 0;
     bool sized = false;

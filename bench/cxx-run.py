@@ -160,7 +160,7 @@ def oracle_key(src, units, cxx):
     """clang's answers (output, exit status, -O0 symbols) are a function of
     the sources, the flags, the C run time and clang itself"""
     h = hashlib.sha1(('cxx-run-oracle-v4 ' + ' '.join(cxx) + ORACLE).encode())
-    paths = [src] + units
+    paths = [os.path.realpath(p) for p in [src] + units]
     for path in paths:
         h.update(path.encode() + b'\0')
         with open(path, 'rb') as f:
@@ -168,7 +168,8 @@ def oracle_key(src, units, cxx):
         h.update(text)
         # (a test that includes another: its answers change with that file)
         for name in re.findall(rb'^\s*#\s*include\s*"([^"]+)"', text, re.M):
-            included = os.path.join(os.path.dirname(path), name.decode())
+            included = os.path.realpath(
+                os.path.join(os.path.dirname(path), name.decode()))
             if os.path.exists(included) and included not in paths:
                 paths.append(included)
     return h.hexdigest()[:16]
