@@ -33,7 +33,8 @@ __attribute__((noinline)) v8qi in_vector_register(v8qi v)
 __attribute__((noinline)) unsigned long long in_general_register(v8qi v)
 {
     unsigned long long r;
-    asm("" : "=r"(r) : "0"(v));
+    asm("mov %0, %1" : "=r"(r) : "r"(v));
+    asm("" : "+r"(r));
     return r;
 }
 
