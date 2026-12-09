@@ -339,3 +339,17 @@ floats, pointers and the constexpr/ICE paths decline), and `raw_object` now
 takes const arrays and classes.  cxx-run.py -O0123 10748 passed, cxx-sema
 --check unchanged, vcc suite 532/532 at -O0 and -O2.  Const scalars stay on
 the tree (an unused one must still be dropped).
+
+Measurement for U6 (2026-12-09): with `-fvir-cxx=only` and the C lowering of
+function bodies skipped (an empty C body, the direct builder alone), `cxx-run.py
+-O 2` passes 2621 of 2688 programs.  The 67 failures (51 wrong runs, 16
+refusals) are what the C body lowering still makes for the direct path:
+dynamic initializers and destructor registration of statics, symbols of
+temporaries in static initializers, member pointers and constexpr data
+(`expr.const-*`, `constexpr-*`), thread-locals, tail calls
+(`sibling-calls`), `old-*` aggregate initializers, builtins that read a C
+node.  List: bench output of that run.  Next steps, in order: give each
+class a direct path (U3's dynamic initializers and member pointers, then
+registration), then make `only` skip the C body, then `on`, then delete
+`lower/`'s body files (expression, statements, initialization,
+operators-and-calls, exceptions, scopes, new-delete: ~7k lines).
