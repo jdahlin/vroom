@@ -1,5 +1,6 @@
 /* constant-data.cpp: what the unit holds as constant data and which addresses the linker resolves, asked of the semantic tree alone */
 #include "constant-data.h"
+#include "frontend/cplusplus/symbol-linkage.h"
 
 namespace cplusplus::codegen
 {
@@ -377,6 +378,21 @@ bool ConstantData::needs_thread_wrapper(EntityIndex e) const
            code, unless it is destroyed */
         return destroyed || !x.constinit_;
     return destroyed || (x.definition && !constant_initializer(x.definition));
+}
+
+bool ConstantData::exports_thread_wrapper(EntityIndex e, bool darwin) const
+{
+    const Entity &x = analysis.entity_table[e];
+    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local || !x.defined ||
+        x.automatic ||
+        cplusplus::enclosing_function(analysis.entity_table, e) || darwin ||
+        needs_thread_wrapper(e))
+        return false;
+    SymbolLinkage l = symbol_linkage_of(analysis, e);
+    return l.storage != SymbolStorage::Local &&
+           (x.instantiation ||
+            (x.enclosing && analysis.entity_table[x.enclosing].instantiation) ||
+            !l.linkonce);
 }
 
 } // namespace cplusplus::codegen

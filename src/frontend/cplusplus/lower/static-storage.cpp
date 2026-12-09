@@ -692,18 +692,7 @@ uint32_t CLowering::called_by(uint32_t statement) const
    does), nor on Darwin */
 bool CLowering::exports_thread_wrapper(EntityIndex e) const
 {
-    const Entity &x = analysis.entity_table[e];
-    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local || !x.defined ||
-        x.automatic || enclosing_function(e) || target_id == pp::PpDarwin ||
-        needs_thread_wrapper(e))
-        return false;
-    int storage = cc::AstStorageNone;
-    uint32_t flags = cc::AstSymbolFlagGlobal;
-    symbol_linkage(e, storage, flags);
-    return storage != cc::AstStorageStatic &&
-           (x.instantiation ||
-            (x.enclosing && analysis.entity_table[x.enclosing].instantiation) ||
-            !(flags & cc::AstSymbolFlagLinkonce));
+    return constants.exports_thread_wrapper(e, target_id == pp::PpDarwin);
 }
 
 /* the index in thread_variables of e's, its _ZTW and _ZTH declared and the

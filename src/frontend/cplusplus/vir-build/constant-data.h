@@ -25,6 +25,10 @@ class ConstantData
        variable e needs the _ZTW wrapper and _ZTH function (it is destroyed
        or its initializer is not constant data) */
     bool needs_thread_wrapper(EntityIndex e) const;
+    /* [impl.clang]: a definition with constant initialization other
+       translation units may name through _ZTW (its wrapper only returns the
+       object); not an inline variable's, nor on Darwin */
+    bool exports_thread_wrapper(EntityIndex e, bool darwin) const;
     bool wide_constant_arithmetic(uint32_t n) const;
     bool address_constant(uint32_t n) const;
     bool static_lvalue(uint32_t n) const;
