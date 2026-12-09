@@ -4734,6 +4734,7 @@ class SemanticAnalysis
     /* the non-static data member whose default member initializer is
        analysed (in a constructor), 0 elsewhere */
     EntityIndex initialized_member = 0;
+    EntityIndex dmi_enclosing_function{};
     /* [dcl.spec.auto]/11: a use of e, whose type may have an undeduced
        placeholder */
     AnalysisResult undeduced_use(TokenIndex t, EntityIndex e);
@@ -7913,6 +7914,7 @@ class SemanticAnalysis
         uint32_t require_complete = 0;
         /* the data member whose default initializer is analysed */
         EntityIndex initialized_member;
+        EntityIndex dmi_enclosing_function;
         /* the declaration or deduction whose closures are kept */
         EntityIndex closure_reuse;
         bool skip_unneeded_member_body = false;
