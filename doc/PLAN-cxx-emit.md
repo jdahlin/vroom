@@ -159,8 +159,13 @@ stores it before the body.  `CLowering::SourceLocation` builds the object
 from it (assumes the library's `{const char *, const char *, unsigned,
 unsigned}`, as its four initializer values did).  Objects byte for byte
 (24 compiles of the source-location tests, -O0/-O1/-O2 -g), `cxx-run.py`
--O0123 and the vcc suite pass.  Next by fewest readers: typeinfo names, then
-vtables, on the same raw path.
+-O0123 and the vcc suite pass.  Third: the typeinfo name strings (`_ZTS...`) are raw data too, so they no
+longer take a number in the string table: `.L.str.N` labels after a typeinfo
+name are numbered lower and contiguous (clang's are `.L.str`, `.L.str.1`,
+...; the first still differs).  Objects differ from the main build in those
+local labels on 34 of 314 compiles of tests with classes; `cxx-run.py`
+-O0123 and `cxx-reuse.py` pass.  Next by fewest readers: the typeinfo
+objects themselves, then vtables, on the same raw path.
 VIR's unit model already has `Data` and `ThreadData` entries whose items
 include `ptr @x+4`, `bytes`, `zero` (`include/vir/vir.h` `Item`), so no new
 record kind is needed first; what is not checked is whether it covers

@@ -268,11 +268,8 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     for (size_t i = 0; i < text.size(); i++)
         bytes[i] = static_cast<uint8_t>(text.data()[i]);
     bytes[text.size()] = 0;
-    cc::ast_builder_symbol_body(
-        c, ns,
-        cc::ast_builder_string(c, element, bytes.data(),
-                               static_cast<uint32_t>(bytes.size()), 1,
-                               lex::LexTokenString));
+    cc::ast_builder_symbol_raw_data(
+        c, ns, bytes.data(), static_cast<uint32_t>(bytes.size()), nullptr, 0);
     cc::ast_builder_symbol_flags_add(c, ns, cc::AstSymbolFlagDefined);
 
     OwnedArray<uint32_t> runs;
