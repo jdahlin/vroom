@@ -643,19 +643,11 @@ bool CLowering::direct_noop_coroutine(void *self, uint32_t *frame,
         cc::ast_builder_toplevel(l->c, l->noop_frame);
         /* (both slots from the start: threads taking the handle write
            nothing) */
-        cc::AstQualifiedType fn_t = cc::ast_builder_type_function(
-            l->c, l->void_type, nullptr, 0, false);
-        uint32_t code =
-            l->cast(l->address_of(c_variable(l->c, *function, fn_t),
-                                  l->pointer_to(fn_t)),
-                    l->pointer_to(l->void_type), cc::AstCastPointerToPointer);
-        OwnedArray<uint32_t> runs;
-        for (uint32_t i = 0; i < 2; i++) {
-            runs.append(i);
-            runs.append(i);
-            runs.append(code);
-        }
-        l->define_array(l->noop_frame, t, runs);
+        OwnedArray<CLowering::TableEntry> entries;
+        entries.resize(2);
+        for (CLowering::TableEntry &entry : entries)
+            entry = {.symbol = *function};
+        l->define_table(l->noop_frame, entries);
         cc::ast_builder_symbol_flags_add(l->c, l->noop_frame,
                                          cc::AstSymbolFlagUsed);
     }
