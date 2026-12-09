@@ -1124,6 +1124,14 @@ Label FunctionBuilder::label()
 
 void FunctionBuilder::place(Label l)
 {
+    /* a label directly after another (the open block has no instruction
+       yet, and is not the entry) is the same block: a run of case labels
+       is one switch target, not a chain of jumps */
+    if (!terminated && f->block_count > 1 &&
+        f->blocks[f->block_count - 1].insn_count == 0) {
+        label_blocks[l.id - 1] = f->block_count;
+        return;
+    }
     if (!terminated)
         branch(l);
     open_block();
@@ -1141,6 +1149,28 @@ void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
 {
     terminate(insn(vir::Op::Brif, vir::Type::Void, 0, condition.id, if_true.id,
                    if_false.id));
+}
+
+void FunctionBuilder::switch_on(Value selector, Label fallback,
+                                const SwitchArm *arms, uint32_t count)
+{
+    uint32_t stride = vir::switch_stride(selector.type);
+    uint32_t at = vir::extra_add(f, &count, 1);
+    for (uint32_t i = 0; i < count; i++) {
+        std::array<uint32_t, 5> w = {};
+        w[0] = static_cast<uint32_t>(arms[i].lo);
+        if (stride == 5) {
+            w[1] = static_cast<uint32_t>(arms[i].lo >> 32);
+            w[2] = static_cast<uint32_t>(arms[i].hi);
+            w[3] = static_cast<uint32_t>(arms[i].hi >> 32);
+        } else {
+            w[1] = static_cast<uint32_t>(arms[i].hi);
+        }
+        w[stride - 1] = arms[i].target.id;
+        vir::extra_add(f, w.data(), stride);
+    }
+    terminate(insn(vir::Op::Switch, vir::Type::Void, 0, selector.id,
+                   fallback.id, at));
 }
 
 void FunctionBuilder::hook(uint32_t symbol, uint32_t self)
@@ -1812,6 +1842,19 @@ bool FunctionBuilder::finish()
                         list[1 + i] = block - 1;
                 }
                 continue;
+            }
+            if (in.op == vir::Op::Switch) {
+                uint32_t *list = &f->extra[in.c];
+                uint32_t stride = vir::switch_stride(f->insns[in.a].type);
+                for (uint32_t i = 0; i < list[0]; i++) {
+                    uint32_t *arm = &list[1 + i * stride + stride - 1];
+                    uint32_t block = label_blocks[*arm - 1];
+                    if (!block)
+                        return false;
+                    if (rewrite)
+                        *arm = block - 1;
+                }
+                targets = {&in.b, nullptr};
             }
             if (in.op == vir::Op::Ibr) {
                 uint32_t *list = &f->extra[in.c];

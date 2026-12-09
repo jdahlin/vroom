@@ -109,6 +109,13 @@ struct Label {
     uint32_t id = 0;
 };
 
+/* one arm of a switch: the selector values lo..hi (inclusive, unsigned at
+   the selector's width) go to target */
+struct SwitchArm {
+    uint64_t lo = 0, hi = 0;
+    Label target;
+};
+
 /* [ext:gnu_labels_as_values] the labels of a built function whose address
    is taken: the code generator's reference to each, in the order of the
    computed gotos' targets; dispatches: the function has a goto * */
@@ -404,6 +411,11 @@ class FunctionBuilder
     void place(Label l);
     void branch(Label to);
     void branch_if(Value condition, Label if_true, Label if_false);
+    /* a VIR switch on selector (an i32 or i64) by the arms, which are
+       sorted and disjoint (SPEC-vir.md 6); the lowering picks a jump
+       table, a bit set or a search */
+    void switch_on(Value selector, Label fallback, const SwitchArm *arms,
+                   uint32_t count);
     /* the address of the label placed at l is reference (a
        symbol_address); a goto * to such an address */
     void named_label(Label l, uint32_t reference);

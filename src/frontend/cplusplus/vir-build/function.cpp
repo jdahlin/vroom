@@ -916,6 +916,8 @@ class Emitter
     void collect_cases(uint32_t statement);
     bool has_label(uint32_t statement) const;
     bool switch_statement(const SemanticNode &n);
+    bool switch_dispatch(Value v, Scalar s, Label fallback, uint32_t first,
+                         uint32_t last);
     /* an if or switch statement after its init-statement */
     bool selection(const SemanticNode &n);
     /* whether block's own declarations (not a nested block's) declare e */
@@ -3001,6 +3003,59 @@ bool Emitter::selection(const SemanticNode &n)
     return leave(declared, true);
 }
 
+/* a switch of this many labels is one VIR switch (jump table, bit set or
+   search by the target's lowering); fewer stay a chain of compares */
+constexpr uint32_t SWITCH_ARMS_MIN = 4;
+
+/* the case labels first..last as one VIR switch on v (of scalar s), false
+   when two of them overlap (the chain keeps their order) */
+bool Emitter::switch_dispatch(Value v, Scalar s, Label fallback, uint32_t first,
+                              uint32_t last)
+{
+    Scalar width = Scalar::I32;
+    if (s == Scalar::I64)
+        width = Scalar::I64;
+    uint64_t mask = 0xffffffffu;
+    if (width == Scalar::I64)
+        mask = ~uint64_t{0};
+    OwnedArray<::codegen::gen::SwitchArm> arms;
+    for (uint32_t i = first; i < last; i++) {
+        const SemanticNode &c = node(case_targets[i].node);
+        if (c.kind == SemanticNode::Kind::DefaultLabel)
+            continue;
+        uint64_t lo = c.value & mask, hi = lo;
+        if (c.b) {
+            /* (a GNU range lo ... hi) */
+            hi = node(c.b).value & mask;
+            bool empty = hi < lo;
+            if (::codegen::gen::scalar_is_signed(s))
+                empty = static_cast<int64_t>(node(c.b).value) <
+                        static_cast<int64_t>(c.value);
+            if (empty)
+                continue;
+        }
+        Label to = case_targets[i].label;
+        if (lo > hi) {
+            /* (a signed range across the sign: VIR's are unsigned) */
+            arms.append({.lo = lo, .hi = mask, .target = to});
+            lo = 0;
+        }
+        arms.append({.lo = lo, .hi = hi, .target = to});
+    }
+    std::sort(arms.begin(), arms.end(),
+              [](const ::codegen::gen::SwitchArm &x,
+                 const ::codegen::gen::SwitchArm &y) { return x.lo < y.lo; });
+    for (uint32_t i = 1; i < arms.size(); i++)
+        if (arms[i].lo <= arms[i - 1].hi)
+            return false;
+    Value selector = v;
+    if (width != s)
+        selector = b->convert(v, s, width);
+    b->switch_on(selector, fallback, arms.data(),
+                 static_cast<uint32_t>(arms.size()));
+    return true;
+}
+
 bool Emitter::switch_statement(const SemanticNode &n)
 {
     /* [stmt.pre]/5: a variable the condition declares lives to the end of
@@ -3031,12 +3086,15 @@ bool Emitter::switch_statement(const SemanticNode &n)
     collect_cases(n.b);
     auto last = static_cast<uint32_t>(case_targets.size());
     Label exit = b->label(), fallback = exit;
-    for (uint32_t i = first; i < last; i++) {
-        const SemanticNode &c = node(case_targets[i].node);
-        if (c.kind == SemanticNode::Kind::DefaultLabel) {
+    for (uint32_t i = first; i < last; i++)
+        if (node(case_targets[i].node).kind == SemanticNode::Kind::DefaultLabel)
             fallback = case_targets[i].label;
+    bool dispatched = last - first >= SWITCH_ARMS_MIN &&
+                      switch_dispatch(v, s, fallback, first, last);
+    for (uint32_t i = first; i < last && !dispatched; i++) {
+        const SemanticNode &c = node(case_targets[i].node);
+        if (c.kind == SemanticNode::Kind::DefaultLabel)
             continue;
-        }
         auto lo = static_cast<int64_t>(c.value);
         /* an empty GNU range lo ... hi matches nothing */
         if (c.b) {
@@ -3066,7 +3124,8 @@ bool Emitter::switch_statement(const SemanticNode &n)
         b->branch_if(hit, case_targets[i].label, next);
         b->place(next);
     }
-    b->branch(fallback);
+    if (!dispatched)
+        b->branch(fallback);
     /* (statements before the first label are reached by no path) */
     Label unreachable = b->label();
     b->place(unreachable);
