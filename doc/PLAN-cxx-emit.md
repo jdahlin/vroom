@@ -447,3 +447,23 @@ and the member-pointer constants still build C AST initializers through the
 expression lowering.  That is U3's remainder (data objects without the C AST);
 it comes before the files can go, and it must keep object bytes identical
 (`cxx-reuse.py`, `cxx-mangle-same.py`).
+
+The callers of the seven body files, by function (linker's undefined
+references with the files taken out, 2026-12-09): `static-storage.cpp`
+(`dynamic_initialization`, `global_initializer`, `guarded_initialization`,
+`guarded_by_thread`, `thread_initializer`, `thread_initialization`,
+`static_destruction`, `static_initialization`, `initialization`: the
+initialization functions of statics that `build_initializer` builds directly
+now; these are the first to go once the unit driver stops asking for them),
+`definitions.cpp` (`definition_body`, `function_definition`: dead under
+`only`; `variable_definition`, `direct_static_initialized`,
+`direct_integer_value`, `direct_label_*`, `direct_asm_statement`,
+`direct_filter`, `direct_referent`: live, they ask the C evaluator for
+constants), `symbols.cpp` (`symbol`, `parameter_object_symbol`: constant data
+of statics), `values.cpp` (`conversion`, `discard`, `object`, `read`,
+`default_argument`: used by the live ones), `member-pointers.cpp` (the
+member-pointer builders, used by `values.cpp`), `virtual-bases.cpp`
+(`thunk_body`, `deleting_destructor`, `complete_variant`: dead under `only`;
+`vtable_pointer_stores`, `null_checked_offset`).  Order: the dead ones first,
+then the constant evaluator's callers (`constant_initializer`,
+`integer_value`) onto sema's own constant values.
