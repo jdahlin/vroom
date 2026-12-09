@@ -6845,7 +6845,7 @@ bool Emitter::bit_field_place(EntityIndex m, const Address &x, Scalar s,
     uint64_t start = at / 8;
     /* (only the field's own bytes are accessed, [intro.memory]/3) */
     uint64_t bytes = (at % 8 + bits + 7) / 8;
-    if (!bits || bits > ::codegen::gen::scalar_size(s) * 8 || bytes > 8)
+    if (!bits || bits > ::codegen::gen::scalar_size(s) * 8 || bytes > 9)
         return false;
     uint32_t align = 1;
     if (is_volatile) {

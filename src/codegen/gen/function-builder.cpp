@@ -709,6 +709,34 @@ Place FunctionBuilder::unit_piece(const Place &p, uint32_t done)
 
 Value FunctionBuilder::load(const Place &p)
 {
+    if (p.width && p.unit == 9) {
+        /* a field of up to 64 bits that spans 9 bytes: the low 8 bytes
+           shifted down, the last byte shifted up above them */
+        Place low = p;
+        low.scalar = Scalar::U64;
+        low.width = 0;
+        low.unit = 0;
+        Place high = low;
+        high.address = offset(p.address, 8);
+        high.scalar = Scalar::U8;
+        Value joined = binary(
+            Binary::Or,
+            binary(Binary::Shr, load(low), integer(vir::Type::I64, p.shift),
+                   false, false),
+            binary(Binary::Shl, convert(load(high), Scalar::U8, Scalar::U64),
+                   integer(vir::Type::I64, 64 - p.shift), false, false),
+            false, false);
+        bool is_signed = scalar_is_signed(p.scalar);
+        Value top = binary(Binary::Shl, joined,
+                           integer(vir::Type::I64, 64 - p.width), false, false);
+        Value down =
+            binary(Binary::Shr, top, integer(vir::Type::I64, 64 - p.width),
+                   is_signed, false);
+        Scalar wide = Scalar::U64;
+        if (is_signed)
+            wide = Scalar::I64;
+        return convert(down, wide, p.scalar);
+    }
     if (p.width) {
         /* the bits shifted to the top, then down, extended as the
            field's type says */
@@ -813,6 +841,43 @@ Value FunctionBuilder::low_lane(Value v)
 
 void FunctionBuilder::store(const Place &p, Value v)
 {
+    if (p.width && p.unit == 9) {
+        /* the low 8 bytes take the field's low bits, the last byte the
+           rest (shift + width - 64 of them) */
+        uint64_t ones = ~uint64_t{0} >> (64 - p.width);
+        uint64_t low_mask = ones << p.shift;
+        uint32_t rest = p.shift + p.width - 64;
+        uint64_t high_mask = (uint64_t{1} << rest) - 1;
+        Value bits = binary(Binary::And, convert(v, p.scalar, Scalar::U64),
+                            integer(vir::Type::I64, static_cast<int64_t>(ones)),
+                            false, false);
+        Place low = p;
+        low.scalar = Scalar::U64;
+        low.width = 0;
+        low.unit = 0;
+        Place high = low;
+        high.address = offset(p.address, 8);
+        high.scalar = Scalar::U8;
+        Value new_low = binary(
+            Binary::Or,
+            binary(Binary::And, load(low),
+                   integer(vir::Type::I64, static_cast<int64_t>(~low_mask)),
+                   false, false),
+            binary(Binary::Shl, bits, integer(vir::Type::I64, p.shift), false,
+                   false),
+            false, false);
+        Value new_high = binary(
+            Binary::Or,
+            binary(Binary::And, convert(load(high), Scalar::U8, Scalar::U64),
+                   integer(vir::Type::I64, static_cast<int64_t>(~high_mask)),
+                   false, false),
+            binary(Binary::Shr, bits, integer(vir::Type::I64, 64 - p.shift),
+                   false, false),
+            false, false);
+        store(low, new_low);
+        store(high, convert(new_high, Scalar::U64, Scalar::U8));
+        return;
+    }
     if (p.width) {
         uint64_t ones = ~uint64_t{0} >> (64 - p.width);
         uint64_t mask = ones << p.shift;

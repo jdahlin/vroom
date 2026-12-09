@@ -101,7 +101,7 @@ struct Place {
     uint32_t align = 1;
     bool is_volatile = false;
     /* a bit-field: width bits from bit shift of the bytes at address,
-       which are unit bytes (at most 8); width 0: none */
+       which are unit bytes (at most 9: 64 bits not byte-aligned); width 0: none */
     uint8_t shift = 0, width = 0, unit = 0;
 };
 
