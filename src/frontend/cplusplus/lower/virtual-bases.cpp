@@ -648,6 +648,18 @@ bool CLowering::complete_variant(EntityIndex e)
         return false;
     if (x.special != Entity::SpecialMember::Destructor)
         return definition_body(e, complete, 1);
+    if (direct_only()) {
+        /* no C body: the class's VTT and the base object destructor, which
+           the direct builder calls */
+        uint32_t table = vtt(x.enclosing, body.at);
+        uint32_t base = symbol(e, body.at, 2);
+        if (!table || !base)
+            return false;
+        cc::ast_builder_symbol_flags_add(c, base, cc::AstSymbolFlagUsed);
+        cc::ast_builder_symbol_body(c, complete, block(nullptr, 0));
+        cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
+        return direct_function(e, complete, body.at, 3);
+    }
     CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
     uint32_t self = symbol(entity_index_in(items[0]), body.at);
     if (!self)
