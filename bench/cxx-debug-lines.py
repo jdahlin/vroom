@@ -92,12 +92,13 @@ def main():
                 if missing := wanted - rows(obj):
                     print(f'FAIL {who} {os.path.basename(source)}: no row for {sorted(missing)}')
                     failed += 1
-            if odd := undescribed(f'{tmp}/vcc.o'):
-                print(f'FAIL {os.path.basename(source)}: functions and subprograms differ: {odd}')
-                failed += 1
-            if subprocess.run([DWARFDUMP, '--verify', f'{tmp}/vcc.o'], capture_output=True).returncode:
-                print(f'FAIL {os.path.basename(source)}: llvm-dwarfdump --verify')
-                failed += 1
+            for who in ('vcc', 'vcc-direct'):
+                if odd := undescribed(f'{tmp}/{who}.o'):
+                    print(f'FAIL {who} {os.path.basename(source)}: functions and subprograms differ: {odd}')
+                    failed += 1
+                if subprocess.run([DWARFDUMP, '--verify', f'{tmp}/{who}.o'], capture_output=True).returncode:
+                    print(f'FAIL {who} {os.path.basename(source)}: llvm-dwarfdump --verify')
+                    failed += 1
     print(f'cxx-debug-lines: {len(sources)} programs, {lines} lines, {failed} failures')
     sys.exit(bool(failed))
 

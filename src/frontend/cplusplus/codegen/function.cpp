@@ -718,6 +718,7 @@ class Emitter
     /* the VIR type of a vector of that many bytes held in one register,
        else Void */
     vir::Type whole_vector(uint64_t bytes) const;
+    vir::Type integer_vector(uint64_t bytes) const;
     void copy_object(const Address &to, const Address &from, QualifiedType t);
     /* the x86 instruction of elementwise builtin kind on a vector of
        lanes s */
@@ -1412,6 +1413,14 @@ vir::Type Emitter::whole_vector(uint64_t bytes) const
     return vir::Type::Void;
 }
 
+/* ... and with the integer instructions of its width: AVX2's, AVX-512BW's */
+vir::Type Emitter::integer_vector(uint64_t bytes) const
+{
+    if (bytes > r.integer_vector_bytes)
+        return vir::Type::Void;
+    return whole_vector(bytes);
+}
+
 /* an object of type t copied: a vector's bytes as one value */
 void Emitter::copy_object(const Address &to, const Address &from,
                           QualifiedType t)
@@ -1997,7 +2006,7 @@ bool Emitter::vector_apply(const Address &x, QualifiedType t,
         !scalar_of(record(t).operand, element))
         return refuse("an operator on this vector");
     Scalar of_first = Scalar::I64;
-    vir::Type wide = whole_vector(a.size_of_type(t));
+    vir::Type wide = integer_vector(a.size_of_type(t));
     if (wide != vir::Type::Void && x.align >= 8 &&
         a.size_of_type(first_type) == a.size_of_type(t) &&
         vector_compare(x, wide, op, first, first_type, second, element))
@@ -2465,14 +2474,14 @@ bool Emitter::elementwise_operator(uint8_t kind, Scalar s, uint64_t bytes,
                                    uint32_t &code) const
 {
     uint32_t lane = ::codegen::gen::scalar_size(s);
-    if (whole_vector(bytes) == vir::Type::Void ||
+    if (integer_vector(bytes) == vir::Type::Void ||
         ::codegen::gen::scalar_is_float(s) || lane > 2)
         return false;
     bool is_signed = ::codegen::gen::scalar_is_signed(s);
     const char *mnemonic = nullptr;
-    /* (min and max of 16 bytes: SSE2 has signed words and unsigned bytes,
-       the others come with a wider register's AVX2) */
-    bool baseline = bytes != 16 || (lane == 2) == is_signed;
+    /* (min and max: signed words and unsigned bytes alone have an
+       operator) */
+    bool baseline = (lane == 2) == is_signed;
     if (kind == 2 && baseline) {
         if (lane == 2)
             mnemonic = "pminsw";
@@ -2532,7 +2541,7 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
     uint32_t code = 0;
     if (elementwise_operator(n.op, s, a.size_of_type(t), code) &&
         x.align >= 8) {
-        vector_operator(x, whole_vector(a.size_of_type(t)), code, first,
+        vector_operator(x, integer_vector(a.size_of_type(t)), code, first,
                         second);
         return true;
     }
@@ -3422,7 +3431,7 @@ Value Emitter::operator_call(const SemanticNode &n,
         count = b->low_lane(count);
     }
     if (op.kind == Kind::Scalar) {
-        vir::Type from = whole_vector(a.size_of_type(node(items[0]).type));
+        vir::Type from = integer_vector(a.size_of_type(node(items[0]).type));
         if (from == vir::Type::Void)
             return refused("an operator on this vector");
         Value l = b->load_vector(x[0].at, from, x[0].align);
@@ -3434,7 +3443,7 @@ Value Emitter::operator_call(const SemanticNode &n,
         out = *into;
     else
         out = temporary_object(n.type);
-    vir::Type type = whole_vector(bytes);
+    vir::Type type = integer_vector(bytes);
     uint64_t step = bytes;
     if (type == vir::Type::Void) {
         type = vir::Type::I64x2;
@@ -10498,9 +10507,13 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     if (popcountg && record(node(items[0]).type).kind == Type::Kind::BitInt) {
         uint64_t bits = record(node(items[0]).type).bound;
         uint32_t operand = items[0];
+        /* (the narrowest conversion on the way keeps the fewest bits) */
         while (node(operand).a &&
-               record(node(operand).type).kind == Type::Kind::BitInt)
+               record(node(operand).type).kind == Type::Kind::BitInt) {
+            if (record(node(operand).type).bound < bits)
+                bits = record(node(operand).type).bound;
             operand = node(operand).a;
+        }
         if (bits > 64 || !scalar_of(node(operand).type, from) ||
             !scalar_of(n.type, to) || ::codegen::gen::scalar_is_float(from) ||
             ::codegen::gen::scalar_size(from) * 8 < bits)

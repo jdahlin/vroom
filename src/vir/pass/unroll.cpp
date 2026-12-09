@@ -402,8 +402,10 @@ uint32_t same_value(const vir::Function *f, uint32_t v)
 {
     while (f->insns[v].op == vir::Op::Trunc) {
         const vir::Insn &wide = f->insns[f->insns[v].a];
+        /* (an extension of fewer bits than trunc keeps changes x) */
         if (wide.op != vir::Op::Ext ||
-            f->insns[wide.a].type != f->insns[v].type)
+            f->insns[wide.a].type != f->insns[v].type ||
+            (8u << VIR_INSN_FLAG_WIDTH_LOG2(wide.flags)) < 32)
             break;
         v = wide.a;
     }

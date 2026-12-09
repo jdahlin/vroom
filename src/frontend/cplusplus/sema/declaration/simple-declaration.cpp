@@ -1528,7 +1528,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     GnuFlags others = gnu_flags.without(
         GnuFlag::AbiTag | gnu_visibility_flags | GnuFlag::AlwaysInline |
         GnuFlag::ExcludeFromExplicitInstantiation | GnuFlag::Noinline |
-        GnuFlag::PreserveMost | GnuFlag::PreserveAll |
+        GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::NoInstrument |
+        GnuFlag::NoStackProtector |
         /* [dcl.attr.noreturn]/1: repeated from the member's first
            declaration */
         GnuFlag::Noreturn);
@@ -1562,7 +1563,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            [dcl.attr.noreturn]/1) */
         qualified_ns_allowed = gnu_visibility_flags | GnuFlag::Noinline |
                                GnuFlag::AlwaysInline | GnuFlag::Weak |
-                               GnuFlag::Noreturn;
+                               GnuFlag::Noreturn | GnuFlag::NoInstrument |
+                               GnuFlag::NoStackProtector;
     if ((aligned && (s.typedef_ || is_function_type)) ||
         ((qualified_others || (aligned && !defines_variable)) &&
          (m.qualifier || m.qualified_namespace)) ||
@@ -1608,7 +1610,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             entity_table[last_declared].gnu_flags |=
                 gnu_flags & (GnuFlag::Noinline | GnuFlag::AlwaysInline |
                              GnuFlag::PreserveMost | GnuFlag::PreserveAll |
-                             GnuFlag::Weak | GnuFlag::Nodebug);
+                             GnuFlag::Weak | GnuFlag::Nodebug |
+                             GnuFlag::NoInstrument | GnuFlag::NoStackProtector);
         if (redeclared != AnalysisResult::WellFormed ||
             !added_member_defaults || !last_declared)
             return redeclared;
