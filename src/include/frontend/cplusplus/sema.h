@@ -4127,7 +4127,12 @@ class SemanticAnalysis
            template X's specialization with X's own parameters (its members
            are X's declarations); only when keep_instantiation_uses */
         EntityIndex pattern = {};
+        /* [expr.prim.id.qual]/1, [basic.lookup.qual]/6: the type of a last
+           template-id naming a non-class type (an alias template's), only
+           with scalar_qualifier_allowed (a pseudo-destructor's) */
+        TypeIndex scalar = {};
     };
+    bool scalar_qualifier_allowed = false;
     EntityIndex pattern_class(SyntaxRef template_id, EntityIndex scope,
                               bool qualified);
     Analysed<NominatedScope>

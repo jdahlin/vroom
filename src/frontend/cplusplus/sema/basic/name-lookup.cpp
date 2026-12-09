@@ -1356,6 +1356,11 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 continue;
             }
             if (st.kind != Type::Kind::ClassType) {
+                if (st.kind != Type::Kind::Dependent &&
+                    scalar_qualifier_allowed && template_id) {
+                    scope.scalar = named;
+                    continue;
+                }
                 if (st.kind != Type::Kind::Dependent)
                     return ill_formed(n,
                                       "a nested-name-specifier shall name a "
@@ -1565,7 +1570,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         scope.global = false;
         qualified = true;
     }
-    if (!qualified)
+    if (!qualified && !scope.scalar)
         return not_supported_because(
             n, "basic.lookup.qual",
             "a nested-name-specifier with no named part");
