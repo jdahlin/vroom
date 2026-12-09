@@ -62,6 +62,27 @@ __attribute__((noinline)) int results(volatile int v)
     return a.n + b.n + c.n + named(v).n + direct(v).n;
 }
 
+__attribute__((always_inline)) inline R jumping(int times)
+{
+back:;
+    R r(times);
+    if (--times > 0)
+        goto back;
+    return r;
+}
+/* the caller's jump has nothing of the body's to destroy */
+__attribute__((noinline)) int jumps(volatile int n)
+{
+    int sum = 0;
+again: {
+    R x = named(1);
+    sum += x.n;
+}
+    if (--n > 0)
+        goto again;
+    return sum + jumping(3).n;
+}
+
 __attribute__((noinline)) int first() { return count(); }
 __attribute__((noinline)) int second() { return count(); }
 
@@ -77,5 +98,8 @@ int main()
         return 3;
     if (constructed != 6 || copied != 0 || moved != 1 || destroyed != 7)
         return 4;
+    constructed = copied = moved = destroyed = 0;
+    if (jumps(3) != 7 || constructed != 6 || destroyed != 6)
+        return 5;
     return size_of(c) != 1;
 }

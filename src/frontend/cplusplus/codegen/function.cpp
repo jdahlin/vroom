@@ -5694,7 +5694,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
    address when its scope is left, before its destructor */
 bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
 {
-    if (variable == named_return && named_return)
+    if ((variable == named_return && named_return) ||
+        (!inlined.empty() && inlined.back().named == variable))
         return refuse("a cleanup attribute on a named return object");
     const Entity &f = a.entity_table[function];
     if (!tries.empty() && !record(f.type).non_throwing)
@@ -5782,7 +5783,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
         locals.back().place.address = object;
         l.place.address = object;
     }
-    if (named && !inline_named)
+    if (named)
         named_object = {.at = l.place.address, .align = l.place.align};
     /* (an object is zeros before its constructor too, as clang) */
     bool zeroed = auto_zeroed(x);
@@ -12337,6 +12338,11 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     initializing_members = false;
     branches = 0;
     inlined.append(frame);
+    /* (the body's named return object is its own to its gotos) */
+    bool outer_destroyed = named_destroyed;
+    Address outer_object = named_object;
+    EntityIndex outer_destructor = named_destructor;
+    named_destroyed = false;
     size_t outer_labels = label_scope, outer_gotos = goto_scope;
     label_scope = named_labels.size();
     goto_scope = forward_gotos.size();
@@ -12354,6 +12360,9 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
             b->branch(frame.exit);
     }
     inlined.resize(inlined.size() - 1);
+    named_destroyed = outer_destroyed;
+    named_object = outer_object;
+    named_destructor = outer_destructor;
     named_labels.resize(label_scope);
     forward_gotos.resize(goto_scope);
     label_scope = outer_labels;
