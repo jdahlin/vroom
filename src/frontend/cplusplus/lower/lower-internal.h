@@ -570,6 +570,7 @@ class CLowering
     static bool direct_static_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out);
     static uint32_t direct_label_reference(void *self, uint32_t identifier);
+    static uint32_t direct_label_address(void *self, uint32_t identifier);
     static bool direct_eh_symbols(void *self, uint32_t *personality,
                                   uint32_t *begin_catch, uint32_t *terminate,
                                   uint32_t *end_catch, uint32_t *rethrow);

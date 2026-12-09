@@ -1195,6 +1195,12 @@ uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l)
     return codegen::codegen_label_reference(l);
 }
 
+uint32_t ast_builder_label_address_taken(cc::Context *c, uint32_t l)
+{
+    c->labels[l].addr_taken = 1;
+    return codegen::codegen_label_reference(l);
+}
+
 uint32_t ast_builder_goto_indirect(cc::Context *c, uint32_t address)
 {
     return cc::statement_new(c, cc::AstNodeGotoIndirect, 0, address, 0, 0);

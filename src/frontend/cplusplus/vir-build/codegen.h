@@ -172,6 +172,8 @@ struct FunctionRequest {
     /* [ext:gnu_labels_as_values] the code generator's reference to the
        label of an identifier whose address is taken, 0 if it is not */
     uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;
+    /* the same for a label whose address is taken (&&label): it is named */
+    uint32_t (*label_address)(void *context, uint32_t identifier) = nullptr;
     /* -ftrivial-auto-var-init=zero: a local without an initializer is
        zeros */
     bool auto_zero = false;

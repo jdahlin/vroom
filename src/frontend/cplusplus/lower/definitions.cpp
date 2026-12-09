@@ -361,7 +361,9 @@ bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
     cc::ast_builder_exception_symbols(l->c, personality, begin_catch,
                                       terminate);
     *end_catch = cc::ast_builder_end_catch_function(l->c);
-    /* (declared by the C lowering of a body that rethrows, 0 else) */
+    if (!l->cxa_rethrow)
+        l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type, nullptr,
+                        nullptr, 0);
     *rethrow = l->cxa_rethrow;
     return true;
 }
@@ -440,10 +442,13 @@ codegen::SymbolIndex CLowering::direct_cpu_symbol(void *self, const char *name,
 uint32_t CLowering::direct_label_reference(void *self, uint32_t identifier)
 {
     auto *l = static_cast<CLowering *>(self);
-    for (const LabelRecord &x : l->labels)
-        if (x.identifier == identifier)
-            return cc::ast_builder_label_reference(l->c, x.label);
-    return 0;
+    return cc::ast_builder_label_reference(l->c, l->label(identifier));
+}
+
+uint32_t CLowering::direct_label_address(void *self, uint32_t identifier)
+{
+    auto *l = static_cast<CLowering *>(self);
+    return cc::ast_builder_label_address_taken(l->c, l->label(identifier));
 }
 
 bool CLowering::direct_static_initialized(void *self, uint32_t node)
@@ -462,7 +467,7 @@ bool CLowering::direct_asm_statement(void *self, const SemanticNode &n,
             return true;
         }
     /* an always_inline callee's: its record apart from the operands */
-    if (n.value >> 8)
+    if ((n.value >> 8) && !cc::ast_builder_options(l->c)->vir_aid.cxx_skip_body)
         return false;
     if (!l->asm_statement(n, true))
         return false;
@@ -485,7 +490,16 @@ bool CLowering::direct_filter(void *self, EntityIndex e, uint32_t *types,
             return false;
     }
     *count = x.exceptions.type_count;
-    /* (declared by the C lowering of this body's filter) */
+    if (!l->call_unexpected_function) {
+        /* (made for its declaration; the node is not used) */
+        cc::AstQualifiedType v = l->pointer_to(l->void_type);
+        uint32_t null = l->cast(
+            cc::ast_builder_integer(
+                l->c, cc::ast_builder_type_basic(cc::AstTypeUnsignedLong), 0),
+            v, cc::AstCastIntegerToPointer);
+        l->runtime_call(l->call_unexpected_function, "__cxa_call_unexpected",
+                        l->void_type, &v, &null, 1);
+    }
     *unexpected = l->call_unexpected_function;
     return *unexpected != 0;
 }
@@ -1055,6 +1069,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.throw_symbols = direct_throw_symbols;
     request.typeinfo_symbol = direct_typeinfo_symbol;
     request.label_reference = direct_label_reference;
+    request.label_address = direct_label_address;
     ::codegen::gen::NamedBlocks named_blocks;
     request.named_blocks = &named_blocks;
     request.dynamic_cast_symbols = direct_dynamic_cast;
@@ -1751,6 +1766,16 @@ bool CLowering::translation_unit()
             defining_name.append(UINT32_MAX);
         defining_name[d.entity] = i;
     }
+    /* the thread wrappers a function built without a C body asks for,
+       made before any function (they are made inside a C body otherwise) */
+    if (cc::ast_builder_options(c)->vir_aid.cxx_skip_body)
+        for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
+            const Entity &t = analysis.entity_table[k];
+            if (t.kind == Entity::Kind::Variable && t.c11_thread_local &&
+                !t.automatic && needs_thread_wrapper(k) &&
+                thread_entry(k, TokenIndex()) == SIZE_MAX)
+                return false;
+        }
     /* by entity: those of declared_names seen */
     OwnedArray<uint8_t, EntityIndex> done;
     for (uint32_t i = 0; i < analysis.declared_names.size(); i++) {

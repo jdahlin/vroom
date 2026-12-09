@@ -512,6 +512,9 @@ class Emitter
         /* once placed: the cleanups live there, and whether the named
            return object is */
         bool placed = false, named = false;
+        /* its address is named to the code generator (a block of computed
+           gotos' targets) */
+        bool referenced = false;
         uint32_t depth = 0;
     };
     OwnedArray<NamedLabel> named_labels;
@@ -4975,8 +4978,10 @@ bool Emitter::identifier_label(const SemanticNode &n)
     uint32_t reference = 0;
     if (inlined.empty())
         reference = r.label_reference(r.context, l.identifier);
-    if (reference)
+    if (reference) {
         b->named_label(l.label, reference);
+        l.referenced = true;
+    }
     return statement(n.a);
 }
 
@@ -9591,11 +9596,17 @@ Value Emitter::value(uint32_t index)
             refuse("a label's address in an always_inline function");
             return {};
         }
-        uint32_t reference =
-            r.label_reference(r.context, static_cast<uint32_t>(n.value));
+        auto identifier = static_cast<uint32_t>(n.value);
+        uint32_t reference = r.label_address(r.context, identifier);
         if (!reference) {
             refuse("a label address without a label");
             return {};
+        }
+        /* (a label placed before its address was taken is named now) */
+        NamedLabel &named = named_label(identifier);
+        if (named.placed && !named.referenced) {
+            b->named_label(named.label, reference);
+            named.referenced = true;
         }
         return b->symbol_address(reference);
     }

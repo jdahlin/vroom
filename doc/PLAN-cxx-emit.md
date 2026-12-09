@@ -365,3 +365,13 @@ and `vir-direct-many-handlers` (landing pads for calls that may throw in a
 function with a dynamic exception specification or many handlers) and
 `vir-direct-thread-local-init` (a VIR limit).  When these pass the option is
 the default and the body files of `lower/` go.
+
+U6, all of cxx/run without the C body (2026-12-09): the seven programs pass:
+the filter's `__cxa_call_unexpected` and `__cxa_rethrow` are declared when the
+direct builder asks, an asm goto record is made on demand, a label's address
+is taken through its own callback (`label_address`, which names a label placed
+before it), and the thread wrappers are made before any function.
+`cxx-run.py --vflags -fvir-cxx-skip-body`: 10752/10752 (-O0..3).  What stands
+between this and deleting the body files of `lower/`: `-fvir-cxx=only` and
+the option become the default (today off), which needs the other suites
+under them: -g, Windows, Stockfish, json, Highway, V8's TUs, vccd.
