@@ -1247,6 +1247,11 @@ Constness SemanticAnalysis::evaluate_reference_binding(uint32_t node,
     if (semantics[root].category == ValueCategory::Prvalue) {
         if (automatic)
             return CONST_NOT_CONSTANT_RULE;
+        /* [impl.clang] a lifetime-extended temporary with a non-trivial
+           destructor is not a constant expression */
+        QualifiedType destroyed;
+        if (element_destructor(semantics[root].type, destroyed) != 0)
+            return CONST_NOT_CONSTANT_RULE;
         ConstantEvaluation state;
         evaluation_trace.forget_refusal();
         ConstantValue v;
