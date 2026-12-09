@@ -243,6 +243,8 @@ enum class Op : uint8_t {
         105, /* a breakpoint execution may resume after (a: its immediate; arm64 brk #a, x86 int3) */
     X87 =
         108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
+    ConstantP =
+        109, /* __builtin_constant_p: 1 when a is a constant once the passes have run, else 0 (i32); resolved by the constant-p pass before lowering */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */
 };
 inline constexpr uint32_t op_count = 256;

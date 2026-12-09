@@ -417,6 +417,22 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* required: __builtin_constant_p answered, once everything that makes a value constant
+       has run (vir/pass/constant-p.cpp), then the simplifier on the branches it decided */
+    {.name = "constant-p",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("constant-p", 10)}, /* vir/pass/constant-p.cpp */
+    {.name = "simplify-resolved",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* the loop vectorizer and the loop constants (one pass: the constants go in front of the
        vector loop when there is one) */
     {.name = "vectorize",

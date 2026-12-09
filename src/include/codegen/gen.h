@@ -342,6 +342,8 @@ class FunctionBuilder
        (SPEC-vir.md alloca) */
     Value stack_allocate(Value bytes);
     Value stack_save();
+    /* the instruction that made v, unused, never was */
+    void drop(Value v);
     void stack_restore(Value saved);
     /* SPEC-vir.md 8.6: the asm statement the back end knows as statement,
        words its descriptor list (the output count, the input count, the
@@ -485,6 +487,9 @@ class FunctionBuilder
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
     Value bits(vir::Op op, Value a, uint16_t flags = 0);
+    /* __builtin_constant_p of a: an i32 that VIR's constant-p pass answers
+       once the passes have folded what they can */
+    Value constant_p(Value a);
     /* sequentially consistent atomics on a place of 4 or 8 bytes (aload,
        astore, axchg, axadd: the old value) and the full barrier */
     Value atomic_load(const Place &p);

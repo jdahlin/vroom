@@ -423,6 +423,12 @@ Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
     return {insn(op, a.type, flags, a.id, 0, 0), a.type};
 }
 
+Value FunctionBuilder::constant_p(Value a)
+{
+    return {insn(vir::Op::ConstantP, vir::Type::I32, 0, a.id, 0, 0),
+            vir::Type::I32};
+}
+
 Value FunctionBuilder::atomic_load(const Place &p)
 {
     vir::Type t = scalar_type(p.scalar);
@@ -629,6 +635,11 @@ Value FunctionBuilder::stack_save()
 {
     return {insn(vir::Op::Stacksave, vir::Type::Ptr, 0, 0, 0, 0),
             vir::Type::Ptr};
+}
+
+void FunctionBuilder::drop(Value v)
+{
+    f->insns[v.id] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
 }
 
 void FunctionBuilder::stack_restore(Value saved)

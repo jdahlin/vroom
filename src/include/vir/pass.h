@@ -125,6 +125,7 @@ bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 bool address_clone_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
+bool constant_p_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_stores_run(vir::Function *f, vir::PassContext *ctx);
 bool hoist_loop_loads_run(vir::Function *f, vir::PassContext *ctx);

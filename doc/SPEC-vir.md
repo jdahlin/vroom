@@ -428,6 +428,7 @@ other than to equal values, must clear its UB flags (R2).
 | 105 | `hint` | void | i:imm word | - | - | R W | arm64: a hint or barrier instruction, its encoding (`__builtin_arm_nop` ... `__builtin_arm_dsb`) |
 | 104 | `fpcontrol` | i64 | - | - | - | R | the floating-point control register as it is now (arm64 FPCR): `__builtin_flt_rounds` |
 | 103 | `debugtrap` | void | i:imm | - | - | R W | a breakpoint execution may resume after: `__builtin_debugtrap` (0xf000), `__builtin_arm_trap(imm)`; arm64 `brk #imm`, x86-64 `int3` |
+| 109 | `constant_p` | i32 | v | - | - | P | `__builtin_constant_p`: 1 when `a` is an `iconst` or `fconst` once the passes have run (the simplifier folds the integer case itself), else 0.  The `constant-p` row resolves every one (required, after the last simplifier run that can make a value constant) and the lowerings never see it; an operand with an effect or a volatile read is not built, the front end answers 0 |
 | 80-86 | terminators | | | | | T | Section 8 |
 | 89 | `crc32c64` | i64 | v:i64 | v:i64 | - | P | CRC32C update of the low 32 bits of `a` with the low 2^w bytes of `b` (w the flags' width, 0-3: 1 to 8 bytes), least significant first. Zero-extended result, no initial or final complement. |
 
@@ -1779,7 +1780,7 @@ now than after more passes rely on it.
 | R14 fixed pass list, budgets | 10.4, 14 |
 | R15 calls carry the classification | 9 |
 | R16 asm constraints kept | 8.6, 15.2 |
-| R17 one resolution point for `__builtin_constant_p` | Resolved by the walker before VIR; no VIR instruction |
+| R17 one resolution point for `__builtin_constant_p` | The C walker decides before VIR; the C++ builder emits `constant_p` (7.3), resolved by the `constant-p` pass |
 | R18 `unreachable` is a trap | 8.1, 15.4 |
 | R19 explicit width, alignment, volatility | 6.10, 7.2 |
 | R20 one set of FP operations | 7.3, 7.4 |

@@ -960,6 +960,12 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
         rewritten = true;
         break;
     }
+    case vir::Op::ConstantP:
+        /* (a constant that is not an integer waits for the constant-p pass,
+           which answers the others too) */
+        if (value_integer_constant(S, in.a, &k))
+            *r = constant_integer(S, vir::Type::I32, 1);
+        break;
     case vir::Op::Neg:
         if (value_integer_constant(S, in.a, &k))
             *r = constant_integer(

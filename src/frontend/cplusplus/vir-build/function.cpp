@@ -176,6 +176,10 @@ struct Inlined {
     /* [class.copy.elision]/1.1: the body's variable that is the result */
     EntityIndex named;
     uint32_t cleanups = 0;
+    /* the stack pointer at the entry, given back at the exit when the body
+       took stack with alloca (else the instruction is dropped) */
+    Value saved;
+    bool stack_used = false;
 };
 
 /* what a classification builtin asks of a long double */
@@ -1141,6 +1145,10 @@ class Emitter
     /* a condition on such a read that the C lowering folds, as clang does,
        dropping an internal object (elsewhere the object is kept) */
     bool folded_comparison(uint32_t index, uint64_t &folded) const;
+    bool constant_query(const SemanticNode &call) const;
+    /* whether an operand of __builtin_constant_p may be built to be asked
+       about: no effect and no volatile access (clang does not evaluate it) */
+    bool query_operand(uint32_t index) const;
     bool known_condition(uint32_t index, bool &holds);
     /* [ext:gnu_complex] _Complex float or double */
     bool complex(QualifiedType t) const;
@@ -1439,6 +1447,36 @@ bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
            inert(n.a) && inert(n.b) && r.unit->integer_value(index, &folded);
 }
 
+bool Emitter::query_operand(uint32_t index) const
+{
+    const SemanticNode &x = node(index);
+    if (x.type.cv().has(cv_volatile))
+        return false;
+    switch (x.kind) {
+    case SemanticNode::Kind::Conversion:
+    case SemanticNode::Kind::Unary:
+    case SemanticNode::Kind::Address:
+    case SemanticNode::Kind::Indirection:
+    case SemanticNode::Kind::Member:
+        return query_operand(x.a);
+    case SemanticNode::Kind::Binary:
+    case SemanticNode::Kind::Subscript:
+    case SemanticNode::Kind::LogicalAnd:
+    case SemanticNode::Kind::LogicalOr:
+    case SemanticNode::Kind::Comma:
+        return query_operand(x.a) && query_operand(x.b);
+    case SemanticNode::Kind::Conditional:
+        return query_operand(x.a) && query_operand(x.b) && query_operand(x.c);
+    case SemanticNode::Kind::Constant:
+    case SemanticNode::Kind::StringLiteral:
+    case SemanticNode::Kind::Entity:
+    case SemanticNode::Kind::Zero:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* whether a condition is decided without evaluating anything, as clang
    decides it even at -O0: the arm not taken may name what no one defines */
 bool Emitter::known_condition(uint32_t index, bool &holds)
@@ -1477,6 +1515,14 @@ bool Emitter::known_condition(uint32_t index, bool &holds)
             return true;
         return known_condition(n.b, holds);
     }
+    case SemanticNode::Kind::Call:
+        /* a __builtin_constant_p the analysis did not decide is no, as
+           builtin() answers it: nothing it guards is built */
+        if (r.keep_variables && inlined.empty() && constant_query(n)) {
+            holds = false;
+            return true;
+        }
+        break;
     default:
         break;
     }
@@ -13214,8 +13260,20 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     /* [ext:gnu_library_builtins] a query the analysis did not decide: its
        operand is not evaluated and the answer is no, as clang's at -O0 */
     if (is("__builtin_constant_p") && n.evaluation != Constness::Constant &&
-        scalar_of(n.type, s))
+        scalar_of(n.type, s)) {
+        /* optimizing: VIR's constant_p, answered after the passes (a
+           constant local, an inlined argument) as clang's optimizer does */
+        Scalar of = Scalar::I64;
+        if (!r.keep_variables && n.count == 1 && query_operand(items[0]) &&
+            scalar_of(node(items[0]).type, of) &&
+            ::codegen::gen::scalar_size(of) <= 8) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            return b->convert(b->constant_p(v), Scalar::I32, s);
+        }
         return constant(s, 0);
+    }
     if ((is("__builtin_inff") || is("__builtin_huge_valf")) && !n.count)
         return b->floating(vir::Type::F32, __builtin_huge_val());
     /* (infl and huge_vall where long double is double) */
@@ -13267,6 +13325,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             Value size = value(items[0]);
             if (!size)
                 return {};
+            /* (an inlined body's: freed at its exit, as the inliner's
+               stacksave and stackrestore) */
+            if (!inlined.empty())
+                inlined.back().stack_used = true;
             return b->stack_allocate(b->convert(size, from, Scalar::I64));
         }
     }
@@ -13716,6 +13778,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     full_expression = false;
     initializing_members = false;
     branches = 0;
+    frame.saved = b->stack_save();
     inlined.append(frame);
     /* (the body's named return object is its own to its gotos) */
     bool outer_destroyed = named_destroyed;
@@ -13742,6 +13805,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         else if (leave(frame.cleanups, false))
             b->branch(frame.exit);
     }
+    bool stack_used = inlined.back().stack_used;
     inlined.resize(inlined.size() - 1);
     named_destroyed = outer_destroyed;
     named_inner = outer_inner;
@@ -13760,6 +13824,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     if (!ok || why)
         return true;
     b->place(frame.exit);
+    if (stack_used)
+        b->stack_restore(frame.saved);
+    else
+        b->drop(frame.saved);
     /* (the rest of the calling statement is at its line again) */
     nodebug_inline = outer_nodebug;
     location = call_location;
