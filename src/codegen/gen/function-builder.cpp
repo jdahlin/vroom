@@ -1447,6 +1447,8 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
             done += step;
         }
         pieces[i] = word;
+        if (p.classes[i] == vir::VirClassF64)
+            pieces[i] = bitcast(word, vir::Type::F64);
     }
 }
 
@@ -1486,6 +1488,9 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
                   pieces[i]);
             continue;
         }
+        /* (an SSE piece of 5 to 7 bytes, a class of three halves: its bits
+           as an integer, which the shifts take) */
+        Value whole = bitcast(pieces[i], vir::Type::I64);
         uint64_t done = 0;
         while (done < bytes) {
             uint64_t step = 8;
@@ -1499,7 +1504,7 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
                 part_align /= 2;
             if (part_align > step)
                 part_align = static_cast<uint32_t>(step);
-            Value part = pieces[i];
+            Value part = whole;
             if (done)
                 part = binary(
                     Binary::Shr, part,
@@ -1640,8 +1645,9 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
     }
     for (uint32_t i = 0; i < count; i++)
         if (fields[i].vector) {
-            /* (a union with a vector member: not yet) */
-            for (uint32_t k = 1; k < count; k++)
+            /* (a union with a vector member in a register: not yet; one over
+               16 bytes is in memory whatever its members) */
+            for (uint32_t k = 1; k < count && size <= 16; k++)
                 if (fields[k].offset == fields[k - 1].offset)
                     return false;
             return classify_vectors(target, fields, count, result, out);
@@ -1699,7 +1705,7 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
         for (uint32_t k = 0; k < count; k++)
             if (fields[k].offset / 8 == i) {
                 used = true;
-                if (!scalar_is_float(fields[k].scalar))
+                if (!scalar_is_float(fields[k].scalar) && !fields[k].half)
                     integer = true;
             }
         /* (an eightbyte of padding alone is NO_CLASS: no register.  A

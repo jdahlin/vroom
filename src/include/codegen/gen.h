@@ -129,6 +129,8 @@ struct Field {
     Scalar scalar = Scalar::I64;
     /* a whole vector of this many bytes (8 or 16), else 0 */
     uint8_t vector = 0;
+    /* a _Float16 or __bf16: two bytes of the floating-point class (U16) */
+    bool half = false;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
