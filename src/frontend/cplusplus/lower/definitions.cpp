@@ -318,7 +318,7 @@ void CLowering::define_static_locals(uint32_t n)
 }
 
 /* the static locals of the statement expressions in the expression n
-   ([ext:gnu_statement_expression]), through the operators that hold them */
+   ([ext:gnu_statement_expressions]), through the operators that hold them */
 void CLowering::define_static_locals_in(uint32_t n)
 {
     if (!n || failure.what || n >= analysis.semantics.size())

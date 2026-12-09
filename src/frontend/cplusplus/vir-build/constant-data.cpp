@@ -210,7 +210,7 @@ bool ConstantData::constant_initializer(uint32_t n) const
     case SemanticNode::Kind::Conversion: {
         if (address_constant(n))
             return true;
-        EntityIndex member = 0;
+        EntityIndex member = {};
         int64_t adjustment = 0;
         if (member_pointer_value(n, member, adjustment))
             return true;
@@ -343,7 +343,7 @@ bool ConstantData::member_pointer_value(uint32_t n, EntityIndex &member,
             return false;
         switch (static_cast<ConversionKind>(x.op)) {
         case ConversionKind::NullMemberPointer:
-            member = 0;
+            member = {};
             return true;
         case ConversionKind::LvalueToRvalue:
             /* a variable's value, for rereadable_member_pointer */
@@ -372,7 +372,8 @@ bool ConstantData::needs_thread_wrapper(EntityIndex e) const
         x.automatic || cplusplus::enclosing_function(analysis.entity_table, e))
         return false;
     QualifiedType object;
-    bool destroyed = analysis.element_destructor(x.type, object) != 0;
+    bool destroyed =
+        analysis.element_destructor(x.type, object) != EntityIndex{};
     if (!x.defined)
         /* another translation unit's: [dcl.constinit]/1 says it needs no
            code, unless it is destroyed */
