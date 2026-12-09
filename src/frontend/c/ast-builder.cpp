@@ -632,7 +632,9 @@ void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
     auto *moves = static_cast<cc::RawRelocation *>(
         cc::heap_allocate(c, sizeof(cc::RawRelocation) * relocation_count));
     memcpy(data, bytes, size);
-    memcpy(moves, relocations, sizeof(cc::RawRelocation) * relocation_count);
+    if (relocation_count)
+        memcpy(moves, relocations,
+               sizeof(cc::RawRelocation) * relocation_count);
     *kept = {.bytes = data,
              .size = size,
              .relocations = moves,

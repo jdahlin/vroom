@@ -17,7 +17,7 @@ enum class DefinitionPolicy : uint8_t {
     None,
     /* emitted whether used or not */
     Always,
-    /* emitted where used: an inline function, an implicit special member,
+    /* may be dropped when unused (not necessarily deferred): an inline function, an implicit special member,
        a member of an instantiated class, an internal one of a system header;
        an explicit instantiation definition, a used, constructor or destructor
        attribute make one Always */

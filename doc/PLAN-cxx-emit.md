@@ -66,7 +66,7 @@ No behaviour change.  Status 2026-12-09: `SymbolIndex` done for
 `address_point`, `typeinfo_symbol`, `cpu_symbol`, `memset_symbol`,
 `nan_symbol` (`cxx-run.py` -O0123 passes); left: `StringIndex` and
 `LabelIndex`, the guard/throw/filter structs' raw fields, `SymbolSource`.
-Gate: `cxx-run.py` -O0..3, `cxx-mangle-same.py`,
+Gate: `cxx-run.py -O 0123`, `cxx-mangle-same.py`,
 `cxx-fe-bench.py` (+0.5% budget).
 
 ### U1 Callbacks that need no symbol
