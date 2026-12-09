@@ -30,6 +30,7 @@
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "../vir-build/codegen.h"
+#include "frontend/cplusplus/nothrow-inference.h"
 #include "frontend/cplusplus/string-literal-data.h"
 #include "frontend/cplusplus/symbol-attributes.h"
 #include "frontend/cplusplus/symbol-linkage.h"
@@ -324,15 +325,14 @@ class CLowering
        through its callees, the callees (throw_record_callees[first, first
        + count)) and, for a non-throwing function, its terminate handler
        (the block holding it and the body it guards) */
-    struct ThrowRecord {
-        EntityIndex function;
-        bool direct = false;
-        uint32_t first = 0, count = 0;
+    struct ThrowRecord : ThrowSummary {
         uint32_t wrapper = 0, guarded = 0;
         /* the C function the body is (0: none) */
         uint32_t symbol = 0;
     };
     OwnedArray<ThrowRecord> throw_records;
+    /* the same records for infer_may_throw */
+    OwnedArray<ThrowSummary> throw_summaries;
     OwnedArray<EntityIndex> throw_record_callees;
     /* [except.spec]/5: the functions that cannot throw though not declared
        so (no throw, every call to one that cannot either), as LLVM infers

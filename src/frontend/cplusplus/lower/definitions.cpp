@@ -200,6 +200,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         made.wrapper = block_node;
     }
     throw_records.append(made);
+    throw_summaries.append(made);
     result_local = 0;
     in_function = false;
     defining_symbol = 0;
@@ -1588,36 +1589,9 @@ void CLowering::note_call_may_throw(EntityIndex callee,
 
 void CLowering::non_throwing_inference()
 {
-    /* by entity: 1 for a function defined here whose body throws only
-       through its callees (assumed not to throw until one is found to:
-       mutually recursive functions without a throw cannot throw either) */
     OwnedArray<uint8_t, EntityIndex> may_throw;
-    OwnedArray<uint8_t, EntityIndex> candidate;
-    for (size_t i = 0; i < analysis.entity_table.size(); i++) {
-        may_throw.append(0);
-        candidate.append(0);
-    }
-    for (const ThrowRecord &r : throw_records) {
-        candidate[r.function] = 1;
-        if (r.direct)
-            may_throw[r.function] = 1;
-    }
-    /* a callee without a definition here may throw */
-    for (bool changed = true; changed;) {
-        changed = false;
-        for (const ThrowRecord &r : throw_records) {
-            if (may_throw[r.function])
-                continue;
-            for (uint32_t i = 0; i < r.count; i++) {
-                EntityIndex callee = throw_record_callees[r.first + i];
-                if (!candidate[callee] || may_throw[callee]) {
-                    may_throw[r.function] = 1;
-                    changed = true;
-                    break;
-                }
-            }
-        }
-    }
+    infer_may_throw(analysis.entity_table.size(), throw_summaries,
+                    throw_record_callees, may_throw);
     /* (a function lowered twice, as its base and complete object
        variants, has a record of each: the same body) */
     ::Ast *a = cc::ast_builder_ast(c);
