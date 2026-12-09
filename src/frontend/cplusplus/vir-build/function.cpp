@@ -4398,7 +4398,22 @@ Value Emitter::new_array(const SemanticNode &n)
     count = b->convert(count, s, Scalar::U64);
     Value outer = allocated, outer_count = array_count;
     array_count = count;
+    /* [expr.new]/28: a placement deallocation function's arguments, kept */
+    uint32_t kept_first = saved_first, kept_count = saved_count;
+    bool kept = false;
+    if (r.exceptions && n.first && n.b &&
+        node(n.a).kind == SemanticNode::Kind::Call &&
+        a.semantics.items(node(n.a).first).size() > 1) {
+        kept = save_placement(node(n.a));
+        if (!kept && why)
+            return {};
+    }
+    uint32_t own_first = saved_first, own_count = 0;
+    if (kept)
+        own_count = saved_count;
     Value raw = value(n.a);
+    saved_first = kept_first;
+    saved_count = kept_count;
     if (!raw)
         return {};
     Place result = {
@@ -4434,12 +4449,16 @@ Value Emitter::new_array(const SemanticNode &n)
                      a.semantics.items(call.first).size() == 1;
         }
         auto mark = cleanups.size();
-        if (simple)
+        if (simple || (freed && kept))
             cleanups.append({.object = raw,
                              .destructor = {},
                              .deallocation = n.first,
+                             .saved_first = own_first,
+                             .saved_count = own_count,
                              .elements = count,
                              .eh_only = true});
+        if (kept)
+            simple = true;
         uint32_t spare = 0;
         uint32_t *unfreed = &spare;
         if (freed && !simple)
