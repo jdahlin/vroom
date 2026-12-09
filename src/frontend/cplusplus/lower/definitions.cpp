@@ -253,10 +253,10 @@ uint32_t CLowering::direct_variable(void *self, EntityIndex e)
     return static_cast<CLowering *>(self)->symbols[e];
 }
 
-uint32_t CLowering::direct_symbol(void *self, EntityIndex e)
+codegen::SymbolIndex CLowering::direct_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
-    return l->symbol(e, TokenIndex());
+    return {.index = l->symbol(e, TokenIndex())};
 }
 
 bool CLowering::direct_instruction_call(void *self, EntityIndex e,
@@ -273,10 +273,10 @@ bool CLowering::direct_instruction_call(void *self, EntityIndex e,
            static_cast<int>(arguments);
 }
 
-uint32_t CLowering::direct_special_symbol(void *self, EntityIndex e)
+codegen::SymbolIndex CLowering::direct_special_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
-    return l->special_callee(e, TokenIndex());
+    return {.index = l->special_callee(e, TokenIndex())};
 }
 
 bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
@@ -875,13 +875,13 @@ bool CLowering::direct_integer_value(void *self, uint32_t node, uint64_t *value)
     return made && cc::ast_builder_integer_value(l->c, made, value);
 }
 
-uint32_t CLowering::direct_base_symbol(void *self, EntityIndex e)
+codegen::SymbolIndex CLowering::direct_base_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
     uint32_t s = l->symbol(e, TokenIndex(), 2);
     if (s)
         cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
-    return s;
+    return {.index = s};
 }
 
 uint32_t CLowering::direct_vtt_symbol(void *self, EntityIndex k)

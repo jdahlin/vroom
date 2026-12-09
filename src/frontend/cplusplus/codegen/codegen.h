@@ -23,6 +23,16 @@ namespace cplusplus::codegen
 
 /* [class.temporary]/6: a temporary of static storage, and the function
    that destroys its elements (an initializer_list's array; 0: none) */
+/* a symbol of the back end's table (cc::ast_builder_symbol's index); none:
+   the entity has no symbol */
+struct SymbolIndex {
+    uint32_t index = 0;
+    explicit operator bool() const
+    {
+        return index != 0;
+    }
+};
+
 struct StaticTemporary {
     uint32_t symbol = 0, destroyer = 0;
 };
@@ -176,17 +186,18 @@ struct FunctionRequest {
                                uint32_t *exit) = nullptr;
     /* the labels the built function names, filled in with it */
     ::codegen::gen::NamedBlocks *named_blocks = nullptr;
-    /* the symbol of an entity the function refers to, 0 if none */
-    uint32_t (*symbol_of)(void *context, EntityIndex e) = nullptr;
+    /* the symbol of an entity the function refers to, none if it has no
+       symbol */
+    SymbolIndex (*symbol_of)(void *context, EntityIndex e) = nullptr;
     /* the symbol a call of constructor or destructor e names (its complete
        object variant, or the base object one it is an alias of) */
-    uint32_t (*special_symbol_of)(void *context, EntityIndex e) = nullptr;
+    SymbolIndex (*special_symbol_of)(void *context, EntityIndex e) = nullptr;
     /* [abi:vtable] the symbol of class k's virtual table and the byte
        offset in it of vtable group group's address point; 0 if none */
     uint32_t (*address_point)(void *context, EntityIndex k, uint32_t group,
                               int64_t *offset) = nullptr;
     /* ... of its base object variant, which takes a VTT */
-    uint32_t (*base_symbol_of)(void *context, EntityIndex e) = nullptr;
+    SymbolIndex (*base_symbol_of)(void *context, EntityIndex e) = nullptr;
     /* [abi:vtable-ctor-vtt] the VTT of class k */
     uint32_t (*vtt_symbol_of)(void *context, EntityIndex k) = nullptr;
     /* the element of class k's VTT that is the sub-VTT of its base

@@ -495,12 +495,13 @@ class CLowering
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
-    static uint32_t direct_symbol(void *self, EntityIndex e);
+    static codegen::SymbolIndex direct_symbol(void *self, EntityIndex e);
     static uint32_t direct_location(void *self, TokenIndex at);
     static uint32_t direct_variable(void *self, EntityIndex e);
     static bool direct_instruction_call(void *self, EntityIndex e,
                                         uint32_t arguments);
-    static uint32_t direct_special_symbol(void *self, EntityIndex e);
+    static codegen::SymbolIndex direct_special_symbol(void *self,
+                                                      EntityIndex e);
     static bool direct_dynamic_cast(void *self, TypeIndex source,
                                     TypeIndex target, uint32_t *source_info,
                                     uint32_t *target_info, uint32_t *function);
@@ -576,7 +577,7 @@ class CLowering
     OwnedArray<CpuSymbol> cpu_symbols;
     static uint32_t direct_typeinfo_symbol(void *self, TypeIndex t,
                                            TokenIndex at);
-    static uint32_t direct_base_symbol(void *self, EntityIndex e);
+    static codegen::SymbolIndex direct_base_symbol(void *self, EntityIndex e);
     static uint32_t direct_vtt_symbol(void *self, EntityIndex k);
     static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
                                uint32_t *index);
