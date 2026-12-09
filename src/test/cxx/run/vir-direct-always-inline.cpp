@@ -83,6 +83,19 @@ again: {
     return sum + jumping(3).n;
 }
 
+__attribute__((always_inline)) inline int taking(R r, const R &by_reference,
+                                                  int extra)
+{
+    return r.n + by_reference.n + extra;
+}
+__attribute__((noinline)) int parameters(int v)
+{
+    R kept(v);
+    int sum = taking(kept, kept, 1);
+    sum += taking(R(v + 1), R(v + 2), 2);
+    return sum;
+}
+
 __attribute__((noinline)) int first() { return count(); }
 __attribute__((noinline)) int second() { return count(); }
 
@@ -101,5 +114,11 @@ int main()
     constructed = copied = moved = destroyed = 0;
     if (jumps(3) != 7 || constructed != 6 || destroyed != 6)
         return 5;
+    constructed = copied = moved = destroyed = 0;
+    /* (the variable, the temporary bound to the reference and the one that
+       is the parameter: three made; the copy; four destroyed) */
+    if (parameters(5) != 5 + 5 + 1 + 6 + 7 + 2 || constructed != 3 ||
+        copied != 1 || destroyed != 4)
+        return 6;
     return size_of(c) != 1;
 }

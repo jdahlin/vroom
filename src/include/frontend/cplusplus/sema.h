@@ -1264,6 +1264,7 @@ struct Entity {
     bool explicit_default_constructor : 1 = false;
     /* X& operator=(const X&) = default (defaulted_copy_assignment) */
     bool defaulted_copy_assignment : 1 = false;
+    bool defaulted_copy_assignment_non_const : 1 = false;
     /* ... declared with the ref-qualifier & (or a move assignment's),
        which the defaulted member's type does not keep */
     bool defaulted_assignment_ref_qualified : 1 = false;
@@ -2861,6 +2862,7 @@ class SemanticAnalysis
     bool lacks_default_constructor(EntityIndex c);
     bool may_be_default_constructible(EntityIndex c);
     bool destructor_deleted(EntityIndex c) const;
+    bool temporary_destructor_unusable(EntityIndex c);
     bool copy_constructor_deleted_by_move(EntityIndex c) const;
     /* its answers for defined classes, by entity index: 0 not asked, 1 no,
        2 yes (without it a chain of N bases costs N^2 walks, N^3 with the
@@ -10681,6 +10683,10 @@ class SemanticAnalysis
        assigned bitwise: an rvalue is assigned by the bytes too */
     bool moved_bitwise(EntityIndex c);
     bool assigned_bitwise(EntityIndex c);
+    bool copy_assignment_needs_non_const(EntityIndex c);
+    bool rvalue_assignment_binds(EntityIndex c);
+    bool non_const_source_calls_function(EntityIndex c);
+    bool assignment_source_binds(EntityIndex c, const ExpressionMeaning &right);
     bool subobject_assigned_by_defaults(EntityIndex c);
     bool subobject_moved_by_template(EntityIndex c);
     bool template_moves_assignment(EntityIndex k, EntityIndex held);
