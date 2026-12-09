@@ -4912,7 +4912,10 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
     bool in_vector = made.kind == AsmKind::VectorRegister;
     bool read = !made.output || made.in_out;
     Scalar s = Scalar::I64;
-    if (vector(t)) {
+    /* a vector of 8 bytes: a double's bytes in its register, or a general
+       one's */
+    bool short_vector = vector(t) && a.size_of_type(t) == 8;
+    if (vector(t) && !short_vector) {
         if (!in_vector || a.size_of_type(t) != 16 ||
             !scalar_of(record(t).operand, s))
             return refuse("an asm register operand of this type");
@@ -4931,12 +4934,12 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
         return true;
     }
     uint64_t size = a.size_of_type(t);
-    bool bytes = record(t).kind == Type::Kind::ClassType;
+    bool bytes = record(t).kind == Type::Kind::ClassType || short_vector;
     bool floating =
         !bytes && scalar_of(t, s) && ::codegen::gen::scalar_is_float(s);
-    if (in_vector && !floating)
+    if (in_vector && !floating && !short_vector)
         return refuse("an asm vector register operand of this type");
-    if (!in_vector && (bytes || floating)) {
+    if (short_vector || (!in_vector && (bytes || floating))) {
         /* (a small class or a float in a general register: its bytes) */
         Address x;
         if (size == 1)
@@ -4945,6 +4948,8 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
             s = Scalar::U16;
         else if (size == 4)
             s = Scalar::U32;
+        else if (size == 8 && in_vector)
+            s = Scalar::F64;
         else if (size == 8)
             s = Scalar::U64;
         else
@@ -5180,8 +5185,11 @@ bool Emitter::asm_statement(const SemanticNode &n)
             if (!asm_register_operand(o.a, made))
                 return false;
             if (made.tied >= 0) {
-                if (operands[static_cast<uint32_t>(made.tied)].type !=
-                    made.type)
+                /* (an input may be narrower or wider than the general
+                   register's output it matches) */
+                if (made.kind == AsmKind::VectorRegister &&
+                    operands[static_cast<uint32_t>(made.tied)].type !=
+                        made.type)
                     return refuse("a matching asm operand of another type");
                 continue;
             }
