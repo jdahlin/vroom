@@ -566,8 +566,10 @@ bool SemanticAnalysis::non_const_source_calls_function(EntityIndex c)
     }
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
+    /* (a subobject whose own copy takes const X& passes it a const source) */
     for (EntityIndex k : classes)
-        if (non_const_source_calls_function(k))
+        if (copy_assignment_needs_non_const(k) &&
+            non_const_source_calls_function(k))
             return true;
     return false;
 }

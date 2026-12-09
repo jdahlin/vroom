@@ -46,3 +46,27 @@ void f(W &a, W &b, V &v) {
     a = b;
     v = V();
 }
+
+// A derived lvalue binds the X& parameter ([dcl.init.ref]/5).
+struct Dw : W {};
+void g(W &target, Dw &source, const Dw &c) {
+    target = source;
+}
+static_assert(__is_assignable(W &, Dw &));
+static_assert(!__is_assignable(W &, const Dw &));
+static_assert(!__is_assignable(W &, Dw));
+
+// A subobject whose own copy takes const U& passes it a const source.
+struct U2 {
+    U2 &operator=(const U2 &) = default;
+    U2 &operator=(U2 &);
+    U2 &operator=(U2 &&) = default;
+};
+struct V2 {
+    U2 u;
+};
+struct W2 {
+    M m;
+    V2 v;
+};
+static_assert(__is_trivially_assignable(W2 &, W2 &));
