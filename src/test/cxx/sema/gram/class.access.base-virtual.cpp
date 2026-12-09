@@ -11,3 +11,17 @@ struct P : private virtual V {};
 struct Q : P {
     V &bad() { return *this; } // expected-error {{inaccessible}}
 };
+
+struct Enclosing : private virtual V {
+    struct Nested {
+        static V *f(Enclosing *p) { return p; }
+    };
+};
+
+struct FriendTarget;
+struct DerivedFriend : A {
+    friend struct FriendTarget;
+};
+struct FriendTarget {
+    static V *f(DerivedFriend *p) { return p; }
+};

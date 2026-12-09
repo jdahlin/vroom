@@ -1328,23 +1328,40 @@ EntityIndex SemanticAnalysis::virtual_route(EntityIndex c,
 bool SemanticAnalysis::virtual_base_accessible(EntityIndex c,
                                                EntityIndex v) const
 {
-    EntityIndex cur = current_class();
-    bool inside = cur == c || in_friend_of(c);
-    bool derived = inside || (cur && base_subobjects(cur, c) > 0);
-    const Entity &x = entity_table[c];
-    for (EntityIndex b : bases_of(x)) {
-        Access acc = entity_table[b].access;
-        if (acc == Access::Private && !inside)
-            continue;
-        if (acc == Access::Protected && !derived)
-            continue;
-        EntityIndex of = type_table[entity_table[b].type.unqualified()].entity;
-        if (of == v && entity_table[b].virtual_base)
-            return true;
-        if (of != v && virtual_base_of(of, v) && virtual_base_accessible(of, v))
-            return true;
-    }
-    return false;
+    auto walk = [&](auto &&self, EntityIndex cur_class,
+                    bool friend_of_derived) -> bool {
+        bool inside = in_friend_of(cur_class);
+        bool derived = inside || friend_of_derived;
+        for (EntityIndex enc = current_class(); enc;
+             enc = entity_table[enc].enclosing) {
+            if (entity_table[enc].kind != Entity::Kind::ClassType)
+                continue;
+            if (enc == cur_class) {
+                inside = true;
+                derived = true;
+                break;
+            }
+            if (!derived && base_subobjects(enc, cur_class) > 0)
+                derived = true;
+        }
+        const Entity &x = entity_table[cur_class];
+        for (EntityIndex b : bases_of(x)) {
+            Access acc = entity_table[b].access;
+            if (acc == Access::Private && !inside)
+                continue;
+            if (acc == Access::Protected && !derived)
+                continue;
+            EntityIndex of =
+                type_table[entity_table[b].type.unqualified()].entity;
+            if (of == v && entity_table[b].virtual_base)
+                return true;
+            if (of != v && virtual_base_of(of, v) &&
+                self(self, of, friend_of_derived || inside))
+                return true;
+        }
+        return false;
+    };
+    return walk(walk, c, false);
 }
 
 /* whether a path of public bases leads from c to its virtual base v */
