@@ -238,3 +238,10 @@ parts: `ty` (a C type: 167 reads, layout through the C AST types) and `body`
 plain fields first behind an accessor (`SymbolView`), switching consumers
 file by file; `ty` next, through a type record the back end owns; `body` last
 (it goes away with the walker, PLAN-cxx-vir.md).
+
+U2c, first slice (2026-12-09): `SymbolInfo` / `SymbolInfo::of(c, s)`
+(`codegen/codegen-internal.h`, `symbol-name.cpp`): the canonical symbol's
+name, kind, storage, block-scope flag and attributes in one value, built from
+`cc::Sym` today and from the unit's symbol table later.  `symbol-name.cpp`
+reads only that.  Next consumers by reads: `prepass.cpp` (43), `debug-unit.cpp`
+(18), `unit-emit.cpp`, `psabi-warnings.cpp`; then the walker's 87.

@@ -1365,6 +1365,22 @@ codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...);
 VPRIV __attribute__((format(printf, 3, 4), noreturn)) void
 codegen_fatal_report(CodegenContext *e, uint32_t loc, const char *fmt, ...);
 /* type.c */
+/*
+ * What the back end reads of a symbol, in one place (doc/PLAN-cxx-emit.md,
+ * U2c): today built from the C builder's cc::Sym, later from the unit's own
+ * symbol table.  `index` is the canonical declaration's.  A consumer that
+ * reads this and not c->syms[] moves with the table.
+ */
+struct SymbolInfo {
+    uint32_t index;
+    const char *name; /* null: unnamed */
+    uint32_t name_length;
+    uint32_t kind;    /* cc::AstSymbol* */
+    uint32_t storage; /* cc::AstStorage* */
+    bool local;       /* declared in a function's block scope */
+    const Attrs *attributes;
+    static SymbolInfo of(cc::Context *c, uint32_t s);
+};
 VPRIV uint32_t codegen_symbol_canonical(cc::Context *c, uint32_t s);
 VPRIV const Attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s);
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */
