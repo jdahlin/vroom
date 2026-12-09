@@ -115,9 +115,10 @@ int main()
     if (jumps(3) != 7 || constructed != 6 || destroyed != 6)
         return 5;
     constructed = copied = moved = destroyed = 0;
-    /* (a copy and a destroyed temporary each: 5 + 5 + 1, then 6 + 7 + 2) */
-    if (parameters(5) != 5 + 5 + 1 + 6 + 7 + 2 || constructed != 4 ||
-        copied != 2 || destroyed != 7)
+    /* (the variable, the temporary bound to the reference and the one that
+       is the parameter: three made; the copy; four destroyed) */
+    if (parameters(5) != 5 + 5 + 1 + 6 + 7 + 2 || constructed != 3 ||
+        copied != 1 || destroyed != 4)
         return 6;
     return size_of(c) != 1;
 }
