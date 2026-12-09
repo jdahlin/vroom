@@ -32,10 +32,42 @@ Ast *ast_builder_ast(cc::Context *c)
     return &c->ast;
 }
 
+/* the unit symbol table, built from the symbols the front end made: the
+   back end reads them there (SymbolInfo::of) and not in c->syms */
+static void unit_symbols_build(cc::Context *c)
+{
+    auto *table = static_cast<cc::UnitSymbol *>(heap_allocate(
+        c, static_cast<size_t>(c->nsym) * sizeof(cc::UnitSymbol)));
+    for (uint32_t s = 0; s < c->nsym; s++) {
+        const cc::Sym &y = c->syms[s];
+        uint32_t canonical = s;
+        while (c->syms[canonical].next && c->syms[canonical].depth > 0)
+            canonical = c->syms[canonical].next;
+        table[s] = {.name = y.name,
+                    .loc = y.loc,
+                    .flags = y.flags,
+                    .body = y.body,
+                    .tdef = y.tdef,
+                    .attrs = y.attrs,
+                    .align = y.align,
+                    .canonical = canonical,
+                    .val = y.val,
+                    .ty = y.ty,
+                    .raw = y.raw,
+                    .kind = y.kind,
+                    .sc = y.sc,
+                    .local = y.depth > 0};
+    }
+    c->usyms = table;
+    c->nusym = c->nsym;
+}
+
 int ast_builder_emit(cc::Context *c)
 {
     if (setjmp(c->bail))
         return c->errors + 1;
+    if (c->o->emit && !c->errors)
+        unit_symbols_build(c);
     if (c->o->emit && !c->errors)
         c->errors += codegen_unit_emit(c, c->o);
     return c->errors;

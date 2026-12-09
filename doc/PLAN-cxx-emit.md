@@ -550,6 +550,14 @@ then define_table, the vtable/VTT definitions and static storage emitting
 into it (they still call cc::ast_builder_symbol), U4's unit driver, U5's
 directory split, U6's deletion of lower/ (~14k lines) and the off/on options.
 
+U2c, unit symbol table, step 1 (2026-12-09): `cc::UnitSymbol` (`cc.h`), `c->usyms`/`c->nusym` (`ast.h`),
+built by `ast_builder_emit` (every C++ unit, none of C's) from the symbols
+the lowering made, same numbering; `SymbolInfo::of`, `codegen_symbol_canonical`,
+`codegen_symbol_attributes` and `codegen_symbol_count` read it for such a unit
+and `c->syms` stays C's (the C walker keeps its reads, parent's decision).  A
+snapshot is the bridge: the next steps make the lowering fill the table
+directly and delete it.
+
 PR #1165 CI and review round (2026-12-09): `__sync_*` and/or/xor/nand (and
 the `_N`-suffixed names) in the Emitter, a CAS loop as `__atomic_*`'s;
 `__builtin_object_size`'s kind through `small_constant` (conversions and

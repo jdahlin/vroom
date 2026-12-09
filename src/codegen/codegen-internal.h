@@ -1402,6 +1402,8 @@ VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
    own symbol table replaces it in one step (doc/PLAN-cxx-emit.md U2c) */
 static inline uint32_t codegen_symbol_count(const cc::Context *c)
 {
+    if (c->usyms)
+        return c->nusym;
     return c->nsym;
 }
 /* ... and how many labels, the size of every per-label array */
