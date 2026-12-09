@@ -29,7 +29,7 @@
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
-#include "../codegen/codegen.h"
+#include "../vir-build/codegen.h"
 #include "frontend/cplusplus/symbol-attributes.h"
 #include "frontend/cplusplus/symbol-linkage.h"
 #include "frontend/cplusplus/symbol-rules.h"

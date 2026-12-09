@@ -4,7 +4,7 @@
  * values, places (addresses with a memory type) and labels; the builder
  * writes VIR's builder form (SPEC-vir.md 2) and canonicalises it at the end.
  * It knows VIR's types and the target's signatures, never a front end's
- * AST: the C++ front end (frontend/cplusplus/codegen/) is its first client,
+ * AST: the C++ front end (frontend/cplusplus/vir-build/) is its first client,
  * the C walker its second (CV9).
  *
  * Blocks: instructions go to the last block VIR has (vir::insn_add), so a
