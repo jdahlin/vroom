@@ -687,6 +687,15 @@ class Emitter
        the return, which sets this byte (named_flag) to 0 */
     bool named_inner = false;
     Value named_flag;
+    /* ... and the byte landing pads read in its place, cleared once the
+       return has left its scopes: an exception from a destructor of one
+       still destroys the returned object ([except.ctor]/2) */
+    Value named_pad_flag;
+    struct PadFlag {
+        uint32_t normal;
+        Value pad;
+    };
+    OwnedArray<PadFlag> pad_flags;
     OwnedArray<TryScope> tries;
     OwnedArray<Pad> try_pads;
     /* [except.handle] around what is built between the two, the handlers of
@@ -706,6 +715,7 @@ class Emitter
     /* handled: the pad branches to a handler of this frame, so a variable
        length array's storage is released too */
     bool run_pad_cleanups(const Pad &p, bool handled);
+    void clear_pad_flag(Value normal);
     EntityIndex named_destructor;
 
     /* every refusal goes through here: the first reason is kept */
@@ -1630,7 +1640,8 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
         /* (SysV's one-lane 8-byte vectors and wider ones: not yet) */
         uint64_t size = a.size_of_type(t);
         bool wide_vector = r.target == vir::Target::X8664linux &&
-                           (size == 32 || size == 64) && base == 0;
+                           (size == 32 || size == 64) && base == 0 &&
+                           align_of(t) == size;
         if (size != 16 && !wide_vector &&
             (size != 8 || a.size_of_type(k.operand) == 8))
             return false;
@@ -3360,6 +3371,7 @@ bool Emitter::return_named()
                  b->integer(vir::Type::I32, 0));
     if (!leave(0, false))
         return false;
+    clear_pad_flag(named_flag);
     const Passing &p = result_argument.passing;
     std::array<Value, 4> pieces;
     if (p.kind == Passing::Kind::Registers)
@@ -5917,6 +5929,12 @@ bool Emitter::declared_variable(const SemanticNode &n)
             b->store({.address = named_flag, .scalar = Scalar::U8, .align = 1},
                      b->integer(vir::Type::I32, 1));
             c.flag = named_flag;
+            named_pad_flag = b->slot(1, 1);
+            temporary_flags.append(named_pad_flag);
+            b->store(
+                {.address = named_pad_flag, .scalar = Scalar::U8, .align = 1},
+                b->integer(vir::Type::I32, 1));
+            pad_flags.append({.normal = named_flag.id, .pad = named_pad_flag});
             cleanups.append(c);
         } else if ((unwound || !named) && cleanup_of(x.type, at.at, c)) {
             c.eh_only = named;
@@ -8658,10 +8676,23 @@ Value Emitter::pad_value(Value v)
     return v;
 }
 
+void Emitter::clear_pad_flag(Value normal)
+{
+    if (!normal)
+        return;
+    for (const PadFlag &f : pad_flags)
+        if (f.normal == normal.id)
+            b->store({.address = f.pad, .scalar = Scalar::U8, .align = 1},
+                     b->integer(vir::Type::I32, 0));
+}
+
 bool Emitter::run_pad_cleanups(const Pad &p, bool handled)
 {
     for (uint32_t i = p.count; i-- > 0;) {
         Cleanup c = pad_cleanups[p.first + i];
+        for (const PadFlag &f : pad_flags)
+            if (c.flag.id && f.normal == c.flag.id)
+                c.flag = f.pad;
         c.object = pad_value(c.object);
         c.vtt = pad_value(c.vtt);
         c.elements = pad_value(c.elements);
@@ -12373,6 +12404,7 @@ bool Emitter::inline_return(const SemanticNode &n)
                     b->integer(vir::Type::I32, 0));
             if (!leave(x.cleanups, false))
                 return false;
+            clear_pad_flag(named_flag);
         } else if (x.in_object) {
             if (!initialize({.at = x.result.address, .align = x.result.align},
                             returned, n.a) ||
@@ -12456,6 +12488,8 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     struct ByCallee {
         QualifiedType type;
         Value at;
+        /* its exception cleanup, until the body owns the object */
+        size_t cleanup;
     };
     OwnedArray<ByCallee> by_callee;
     /* a class parameter is initialized where it will live */
@@ -12472,9 +12506,17 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         /* [expr.call]/7: the caller destroys it, at the end of the full
            expression; one the callee destroys (trivial_abi), when the body
            is left */
-        if (a.destroyed_by_callee(types[i]))
-            by_callee.append({.type = types[i], .at = at});
-        else
+        if (a.destroyed_by_callee(types[i])) {
+            /* (destroyed if a later argument throws) */
+            Cleanup c;
+            size_t index = SIZE_MAX;
+            if (cleanup_of(types[i], at, c)) {
+                c.eh_only = true;
+                index = cleanups.size();
+                cleanups.append(c);
+            }
+            by_callee.append({.type = types[i], .at = at, .cleanup = index});
+        } else
             temporary_made(types[i], at);
         return true;
     };
@@ -12494,8 +12536,11 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     frame.exit = b->label();
     frame.has_result = returns;
     frame.cleanups = static_cast<uint32_t>(cleanups.size());
-    for (const ByCallee &parameter : by_callee)
+    for (const ByCallee &parameter : by_callee) {
+        if (parameter.cleanup != SIZE_MAX)
+            cleanups[parameter.cleanup].handed_on = true;
         temporary_made(parameter.type, parameter.at);
+    }
     if (class_result) {
         Address x;
         if (into)

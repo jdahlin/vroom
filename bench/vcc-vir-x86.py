@@ -390,6 +390,8 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-member-function-conditional', 'only'),
                        ('vir-direct-unnamed-trivial-abi-parameter', 'only'),
                        ('vir-direct-elementwise-popcount', 'only'),
+                       ('vir-direct-named-return-throwing-scope', 'only'),
+                       ('vir-direct-by-callee-argument-throws', 'only'),
                        ('vir-direct-reference-init-temporary', 'only'),
                        ('vir-direct-static-unused', 'only'),
                        ('vir-direct-named-return-destructor', 'only'),
@@ -412,7 +414,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                  '-fvir-verify', '-fvir-check', '-c', str(source), '-o', str(obj)])
             run([llvm('clang++'), '-no-pie', str(obj), '-o', str(exe)])
             # (compiled everywhere; run only where the CPU has what it uses)
-            if name == 'vir-direct-avx-values' and not has_avx2:
+            if name in ('vir-direct-avx-values', 'vir-direct-avx-class') and not has_avx2:
                 print(f'skip running {name} {lvl}: no AVX2')
                 continue
             if run([str(exe)]).stdout != run([str(ref)]).stdout:

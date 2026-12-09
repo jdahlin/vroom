@@ -4547,6 +4547,9 @@ class SemanticAnalysis
     };
     OwnedArray<DefaultArgumentNeedRange> default_argument_need_ranges;
     OwnedArray<EntityIndex> default_argument_needed;
+    /* inside __is_constructible's initialization of a class (not
+       __is_nothrow_constructible's): a memberwise copy is no refusal */
+    unsigned constructible_trait_depth = 0;
     /* the unevaluated depth of the default argument analysed (0: none) */
     unsigned default_argument_unevaluated = 0;
     /* ... and the substitution depth there: a template's declaration
