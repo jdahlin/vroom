@@ -18,5 +18,7 @@ int main()
     printf("three %g %g %g\n", static_cast<double>(t.v[0]),
            static_cast<double>(t.v[1]), static_cast<double>(t.v[2]));
     printf("three sum %g\n", static_cast<double>(three_sum(t)));
+    Maybe e = maybe_make(3, 4);
+    printf("maybe %ld %d\n", maybe_get(e), e.engaged);
     return 0;
 }

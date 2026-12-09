@@ -20,6 +20,16 @@ struct Mixed {
     short s;
 };
 
+/* a union with a vector, over 16 bytes: in memory (std::optional<__m128i>) */
+typedef long Vector __attribute__((vector_size(16)));
+struct Maybe {
+    union {
+        char none;
+        Vector value;
+    };
+    bool engaged;
+};
+
 struct Three {
     _Float16 v[3];
 };
@@ -31,5 +41,7 @@ Mixed mixed_make(float h, short s);
 float mixed_sum(Mixed m);
 Three three_rotate(Three t);
 float three_sum(Three t);
+Maybe maybe_make(long a, long b);
+long maybe_get(Maybe m);
 
 #endif
