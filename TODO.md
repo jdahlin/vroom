@@ -1066,9 +1066,8 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
 - (Declined as the C lowering did, since 2026-12-09) `static const int &r = S{get()}.x;` in a function: the temporary S is bound
   to the static; the C initializer refused it, the VIR initializer takes a
   frame slot (wrong lifetime).
-- Integer vector builtins through `x86_generic_build`'s lane body are refused by
-  `direct_generic_stencil` (`x64_stencil_operands` accepts only builtin nodes
-  with a stencil).
+- (Checked 2026-12-09: no type-generic vector builtin of integer vectors is
+  refused on x86-64 any more; the lane builtins are built per lane.)
 - `-g` keeps the C body: its scopes and variables are read from it (U2d).
 - `-Wpsabi` on calls (above).
 - `src/test/builtins/consistency-failures.txt`: ~110 builtins (long double
