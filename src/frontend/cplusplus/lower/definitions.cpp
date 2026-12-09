@@ -1852,14 +1852,27 @@ bool CLowering::translation_unit()
     }
     /* the thread wrappers a function built without a C body asks for,
        made before any function (they are made inside a C body otherwise) */
-    if (cc::ast_builder_options(c)->vir_aid.cxx_skip_body)
+    if (cc::ast_builder_options(c)->vir_aid.cxx_skip_body) {
+        /* ([basic.stc.thread], clang: an external declaration nothing names
+           has no wrapper) */
+        OwnedArray<uint8_t, EntityIndex> named;
+        named.resize(analysis.entity_table.size());
+        for (uint8_t &flag : named)
+            flag = 0;
+        for (uint32_t i = 1; i < analysis.semantics.size(); i++) {
+            const SemanticNode &x = analysis.semantics[i];
+            if (x.kind == SemanticNode::Kind::Entity && x.entity_a())
+                named[x.entity_a()] = 1;
+        }
         for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
             const Entity &t = analysis.entity_table[k];
             if (t.kind == Entity::Kind::Variable && t.c11_thread_local &&
-                !t.automatic && t.defined && needs_thread_wrapper(k) &&
+                !t.automatic && (t.defined || named[k]) &&
+                needs_thread_wrapper(k) &&
                 thread_entry(k, TokenIndex()) == SIZE_MAX)
                 return false;
         }
+    }
     /* by entity: those of declared_names seen */
     OwnedArray<uint8_t, EntityIndex> done;
     for (uint32_t i = 0; i < analysis.declared_names.size(); i++) {

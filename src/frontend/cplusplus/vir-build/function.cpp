@@ -5457,7 +5457,9 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::DeclarationStatement:
         return declaration(n);
     case SemanticNode::Kind::GnuAsmStatement:
-        return asm_statement(n);
+        /* (by the table's own entry: the unit finds its asm record by the
+           node's address, which a copy does not have) */
+        return asm_statement(node(index));
     case SemanticNode::Kind::IdentifierLabel:
         return identifier_label(n);
     case SemanticNode::Kind::GotoStatement:
