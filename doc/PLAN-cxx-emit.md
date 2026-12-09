@@ -110,8 +110,10 @@ it.  `cxx-run.py` -O0123 passes (a first version that reset storage in the
 weak-static-member case failed one program: the harness caught it).  Visibility is done too (`emit/symbol-visibility.cpp`, `VisibilityRules`,
 `SymbolVisibility`; objects byte for byte with the main build over 796
 compiles of cxx/run, default and `-fvisibility=hidden
--fvisibility-inlines-hidden`).  Left in U2b: `gnu_attributes` (flags),
-the type of the symbol, the mangled name call.
+-fvisibility-inlines-hidden`).  Attributes too (`emit/symbol-attributes.cpp`, `SymbolAttributes`: flags,
+preserve, keep, constructor/destructor and priority, cleanup, section,
+alignment; 996 compiles byte for byte).  Left in U2b: the type of the
+symbol, the mangled name call.
 
 So U2 is split: U2a refusal/drop/variant rules as pure functions
 with the old `symbol` calling them; U2b linkage/visibility/flags as a

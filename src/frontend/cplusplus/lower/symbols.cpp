@@ -434,81 +434,57 @@ void CLowering::apply_visibility(Optional<SymbolVisibility> v, uint32_t s)
 
 void CLowering::gnu_attributes(EntityIndex e, uint32_t s)
 {
-    const Entity &x = analysis.entity_table[e];
+    SymbolAttributes a = symbol_attributes_of(analysis, e);
     uint32_t flags = 0;
-    if (x.gnu_flags.has(GnuFlag::Noinline))
+    if (a.noinline)
         flags |= cc::AstSymbolFlagNoinline;
-    if (x.gnu_flags.has(GnuFlag::AlwaysInline))
+    if (a.always_inline)
         flags |= cc::AstSymbolFlagAlwaysInline;
-    if (x.gnu_flags.has(GnuFlag::Nodebug))
+    if (a.nodebug)
         flags |= cc::AstSymbolFlagNodebug;
-    if (x.gnu_flags.has(GnuFlag::Noreturn))
+    if (a.noreturn)
         flags |= cc::AstSymbolFlagNoreturn;
-    /* [except.spec]/1-2: no exception leaves a non-throwing function (one that reaches it there
-       calls std::terminate, [except.terminate]/1): its calls need no landing pad, as clang's
-       nounwind */
-    if (x.kind == Entity::Kind::Function && record(x.type).non_throwing)
+    if (a.nothrow)
         flags |= cc::AstSymbolFlagNothrow;
-    /* a weak definition may be replaced at link time, an inline one too:
-       a call to it stays a call, as clang's */
-    if (x.gnu_flags.has(GnuFlag::Weak))
-        flags |= cc::AstSymbolFlagWeak | cc::AstSymbolFlagNoinline;
-    /* an inline gnu_inline function: C's GNU extern inline, which the
-       code generator inlines and never emits */
-    if (x.gnu_flags.has(GnuFlag::InlineDefinition) && x.inline_)
+    if (a.weak)
+        flags |= cc::AstSymbolFlagWeak;
+    if (a.gnu_inline)
         flags |= cc::AstSymbolFlagGnuInline;
     if (flags)
         cc::ast_builder_symbol_flags_add(c, s, flags);
-    if (x.gnu_flags.has(GnuFlag::PreserveAll))
+    if (a.preserve == PreserveRegisters::All)
         cc::ast_builder_symbol_preserve(c, s, AstPreserveAll);
-    else if (x.gnu_flags.has(GnuFlag::PreserveMost))
+    else if (a.preserve == PreserveRegisters::Most)
         cc::ast_builder_symbol_preserve(c, s, AstPreserveMost);
-    if (x.gnu_flags.has(GnuFlag::Used))
+    if (a.keep)
         cc::ast_builder_symbol_keep(c, s);
-    /* [depr.static.constexpr]/1 [impl.clang]: the redundant redeclaration of
-       an inline member at namespace scope is a definition clang emits
-       whether used or not, internal in an unnamed namespace */
-    if (x.kind == Entity::Kind::Variable &&
-        x.linkage_of_name == Entity::Linkage::Internal)
-        for (EntityIndex member : analysis.weak_static_members)
-            if (member == e)
-                cc::ast_builder_symbol_keep(c, s);
-    /* [ext:gnu_attributes] constructor and destructor: an entry of the
-       program's .init_array or .fini_array, ordered by the priority, where
-       the function is defined; it is emitted though nothing refers to it */
-    if ((x.gnu_flags & (GnuFlag::Constructor | GnuFlag::Destructor)) &&
-        x.defined) {
-        if (x.gnu_flags.has(GnuFlag::Constructor))
-            cc::ast_builder_symbol_constructor(c, s);
-        else
-            cc::ast_builder_symbol_destructor(c, s);
-        if (x.details().gnu_priority)
-            cc::ast_builder_symbol_priority(c, s, x.details().gnu_priority);
-        cc::ast_builder_symbol_keep(c, s);
-    }
+    if (a.constructor)
+        cc::ast_builder_symbol_constructor(c, s);
+    if (a.destructor)
+        cc::ast_builder_symbol_destructor(c, s);
+    if (a.priority)
+        cc::ast_builder_symbol_priority(c, s, a.priority);
     /* cleanup: the function of a local variable, called with its address
        when it goes out of scope (C's code generator does it at each way
        out of the scope) */
-    if (x.gnu_flags.has(GnuFlag::Cleanup)) {
-        uint32_t function = symbol(x.details().gnu_cleanup, 0);
+    if (a.cleanup) {
+        uint32_t function = symbol(a.cleanup, 0);
         if (function)
             cc::ast_builder_symbol_cleanup(c, s, function);
         /* (the enclosing function calls it) */
-        note_call_may_throw(
-            x.details().gnu_cleanup,
-            analysis.entity_table[x.details().gnu_cleanup].type);
+        note_call_may_throw(a.cleanup, analysis.entity_table[a.cleanup].type);
     }
     symbol_visibility(e, s);
-    if (x.details().section) {
+    if (a.section) {
         /* the string-literal's characters between its quotes (sema took
            one with no escape sequence) */
         OwnedBuffer written;
-        tokens.spelling(x.details().section, written.get());
+        tokens.spelling(a.section, written.get());
         cc::ast_builder_symbol_section(c, s, written.data() + 1,
                                        written.size() - 2);
     }
-    if (x.kind == Entity::Kind::Variable && x.details().alignment)
-        cc::ast_builder_symbol_align(c, s, x.details().alignment);
+    if (a.alignment)
+        cc::ast_builder_symbol_align(c, s, a.alignment);
 }
 
 /* [abi:mangling-special-ctor-dtor]: an inline constructor or destructor
