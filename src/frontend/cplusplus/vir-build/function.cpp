@@ -40,6 +40,9 @@ struct Local {
     bool reference = false;
     /* a class or array object: the slot is the object */
     bool object = false;
+    /* the slot address made for the object (0: none): a block's end gives
+       it back unless the object lives elsewhere (a named return object) */
+    uint32_t owned = 0;
     QualifiedType referee;
 };
 
@@ -5756,6 +5759,7 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
         auto mark = static_cast<uint32_t>(cleanups.size());
+        size_t first_local = locals.size();
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             if (!statement(items[i]))
@@ -5765,7 +5769,17 @@ bool Emitter::statement(uint32_t index)
             return true;
         if (scoped)
             debug_event(::codegen::gen::DebugEvent::Leave, 0);
-        return leave(mark, true);
+        if (!leave(mark, true))
+            return false;
+        /* the block's objects are dead: sibling blocks and later large
+           locals share their bytes (clang's lifetime markers; -O0 keeps
+           every named local's own) */
+        if (!r.keep_variables && inlined.empty())
+            for (size_t i = first_local; i < locals.size(); i++)
+                if (locals[i].object && locals[i].owned &&
+                    locals[i].place.address.id == locals[i].owned)
+                    b->slot_release(locals[i].place.address);
+        return true;
     }
     case SemanticNode::Kind::NullStatement:
         return true;
@@ -6292,6 +6306,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         l.place = {.address = b->slot(size, align),
                    .scalar = Scalar::I8,
                    .align = align};
+        l.owned = l.place.address.id;
         locals.append(l);
         describe(l);
         return true;

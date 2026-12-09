@@ -36,6 +36,10 @@ template <class T> class Array
     {
         count = 0;
     }
+    void pop()
+    {
+        count--;
+    }
     uint32_t size() const
     {
         return count;
@@ -337,6 +341,9 @@ class FunctionBuilder
     void describe(Value slot, uint32_t symbol, bool keep,
                   bool indirect = false);
     Value slot(uint64_t size, uint32_t align);
+    /* the object of slot address a (a slot() value) is dead: a later large
+       slot() takes its bytes (a block's locals, sibling blocks in turn) */
+    void slot_release(Value a);
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
@@ -554,6 +561,7 @@ class FunctionBuilder
                               const Value *arguments, uint32_t count);
 
     vir::Function *f;
+    Array<uint32_t> released_slots; /* slot_release's, for slot() to take */
     Array<uint32_t> label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */
     uint32_t unshared_block =
         0; /* block_count while that block takes no other label */

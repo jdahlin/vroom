@@ -116,11 +116,17 @@ uint32_t argument_of(const vir::Function *f, const vir::Insn &call,
 /* the most pieces a result has (SPEC-vir.md 9.1) */
 constexpr uint32_t RESULT_PIECE_MAX = 8;
 
+/* a callee's slot of this many bytes is shared by the sites of a round */
+constexpr uint64_t SlotShareMinimum = 256;
+
 struct Site {
     uint32_t insn;
     const vir::Function *callee;
     /* filled while splicing */
     uint32_t *values = nullptr; /* callee value -> caller value */
+    uint32_t *slots = nullptr;  /* callee slot -> caller slot */
+    const Site *first =
+        nullptr; /* the first site of this round of the same callee */
     uint32_t result_count = 0;
     std::array<vir::Type, RESULT_PIECE_MAX> result_types = {};
     std::array<uint32_t, RESULT_PIECE_MAX> results = {};
@@ -200,16 +206,24 @@ void site_prepare(vir::Function *f, Site &s)
 {
     const vir::Function *g = s.callee;
     const vir::Insn call = f->insns[s.insn];
-    uint32_t slot_base = f->slot_count;
-    for (uint32_t k = 0; k < g->slot_count; k++)
-        vir::slot_add(f, g->slot[k].size, g->slot[k].align,
-                      g->slot[k].flags &
-                          ~static_cast<uint32_t>(vir::VirSlotFlagExposed),
-                      INT64_MIN);
+    for (uint32_t k = 0; k < g->slot_count; k++) {
+        /* a large local of a callee another site of the round copied is that
+           copy's: the activations never overlap (a call in f ends before the
+           next one starts; a copy's own calls are the next round's), so one
+           object serves them all, as clang's stack colouring does */
+        if (s.first && g->slot[k].size >= SlotShareMinimum) {
+            s.slots[k] = s.first->slots[k];
+            continue;
+        }
+        s.slots[k] = vir::slot_add(
+            f, g->slot[k].size, g->slot[k].align,
+            g->slot[k].flags & ~static_cast<uint32_t>(vir::VirSlotFlagExposed),
+            INT64_MIN);
+    }
     for (uint32_t k = 1; k < g->constant_count; k++) {
         vir::Insn c = g->insns[k];
         if (c.op == vir::Op::Slotaddr)
-            c.a += slot_base;
+            c.a = s.slots[c.a];
         s.values[k] = vir::constant_add(f, c.op, c.type, c.a, c.b, c.c);
     }
     for (uint32_t k = g->constant_count; k < g->insn_count; k++) {
@@ -500,7 +514,8 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
     size_t words = 0;
     uint32_t block_max = 0;
     for (uint32_t i = 0; i < count; i++) {
-        words += 2ul * sites[i].callee->insn_count;
+        words +=
+            2ul * sites[i].callee->insn_count + sites[i].callee->slot_count;
         if (sites[i].callee->block_count > block_max)
             block_max = sites[i].callee->block_count;
     }
@@ -515,6 +530,11 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
     for (uint32_t i = 0; i < count; i++) {
         sites[i].values = values + at;
         at += 2ul * sites[i].callee->insn_count;
+        sites[i].slots = values + at;
+        at += sites[i].callee->slot_count;
+        for (uint32_t j = 0; j < i && !sites[i].first; j++)
+            if (sites[j].callee == sites[i].callee && !sites[j].first)
+                sites[i].first = &sites[j];
         site_prepare(f, sites[i]);
         if (sites[i].callee->flags & vir::VirFunctionFlagEh) {
             f->flags |= vir::VirFunctionFlagEh;

@@ -579,8 +579,35 @@ void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep,
     f->debug_values[f->debug_value_count - 1].constant = address;
 }
 
+/* only a slot of this many bytes is reused: smaller ones are promoted or coloured */
+static constexpr uint64_t SlotReuseMinimum = 256;
+
+void FunctionBuilder::slot_release(Value a)
+{
+    const vir::Insn &in = f->insns[a.id];
+
+    if (in.op != vir::Op::Slotaddr || f->slot[in.a].size < SlotReuseMinimum)
+        return;
+    for (uint32_t i = 0; i < released_slots.size(); i++)
+        if (released_slots[i] == in.a)
+            return;
+    released_slots.push(in.a);
+}
+
 Value FunctionBuilder::slot(uint64_t size, uint32_t align)
 {
+    for (uint32_t i = 0; size >= SlotReuseMinimum && i < released_slots.size();
+         i++) {
+        uint32_t s = released_slots[i];
+
+        if (f->slot[s].size < size || f->slot[s].align < align)
+            continue;
+        released_slots[i] = released_slots[released_slots.size() - 1];
+        released_slots.pop();
+        return {
+            vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
+            vir::Type::Ptr};
+    }
     /* (no proposed frame offset: a hint would overlay slots, SPEC-vir.md 6.8) */
     uint32_t s = vir::slot_add(f, size, align, 0, INT64_MIN);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
