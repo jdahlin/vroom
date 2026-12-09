@@ -26,6 +26,7 @@
 #define VCC_CPLUSPLUS_LOWER_INTERNAL_H
 
 #include "../cplusplus-internal.h"
+#include "constant-data.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -110,7 +111,7 @@ class CLowering
               cc::Context *c, int target, const char *main_path, bool rtti,
               bool inlines_hidden, int default_visibility)
         : analysis(analysis), tokens(tokens), c(c), target_id(target),
-          main_path(main_path), rtti(rtti),
+          main_path(main_path), rtti(rtti), constants(analysis),
           visibility(analysis, inlines_hidden, default_visibility)
     {
         cover_tables();
@@ -173,6 +174,8 @@ class CLowering
     const char *main_path;
     /* -frtti: classes' type_info objects are made */
     bool rtti;
+    /* what is constant data, which addresses the linker resolves */
+    ConstantData constants;
     /* -fvisibility-inlines-hidden, -fvisibility= */
     VisibilityRules visibility;
     /* [basic.start.dynamic]: the calls of the functions initializing the
@@ -1126,10 +1129,7 @@ class CLowering
     bool static_glvalue = false;
     uint32_t static_temporary(const SemanticNode &n,
                               cc::AstQualifiedType pointer);
-    uint32_t cast_temporary(uint32_t glvalue, uint32_t &materialized) const;
-    bool constant_extended_temporary(uint32_t binding) const;
     uint32_t extended_temporary_data(EntityIndex e, uint32_t binding);
-    uint32_t temporary_of_member(uint32_t glvalue) const;
     uint32_t extended_member_data(EntityIndex e, uint32_t binding,
                                   uint32_t whole);
     uint32_t extended_temporary_object(EntityIndex e);
@@ -1247,7 +1247,6 @@ class CLowering
     uint32_t address_of(uint32_t lvalue, cc::AstQualifiedType pointer);
     /* a read of a variable usable in constant expressions, lowered to its
        value */
-    bool folded_read(const SemanticNode &x) const;
     uint32_t data_size_assignment(const SemanticNode &n, uint32_t a,
                                   uint32_t b);
     uint32_t constant(const SemanticNode &n);
@@ -1303,9 +1302,6 @@ class CLowering
     /* whether n is a member pointer constant (&C::m, a null member
        pointer) through conversions: the member (0: the null value) and
        the offset the conversions add */
-    bool member_pointer_value(uint32_t n, EntityIndex &member,
-                              int64_t &adjustment,
-                              bool *variable = nullptr) const;
     uint32_t member_pointer(uint32_t n);
     uint32_t member_pointer_constant(QualifiedType t, EntityIndex member,
                                      int64_t adjustment, TokenIndex at);
@@ -1413,17 +1409,11 @@ class CLowering
                           EntityIndex complete, uint64_t at,
                           OwnedArray<uint8_t> &bytes,
                           OwnedArray<cc::RawRelocation> &relocations);
-    bool constant_initializer(uint32_t n) const;
     bool calls_immediate_function(const SemanticNode &n) const;
-    bool wide_constant_arithmetic(uint32_t n) const;
     uint32_t wide_integer(QualifiedType t, unsigned __int128 v);
-    bool address_constant(uint32_t n) const;
-    bool constant_offset(uint32_t n) const;
     bool nonnull_address(uint32_t n) const;
     bool null_pointer(uint32_t n) const;
     bool needs_run_time(uint32_t n) const;
-    bool static_lvalue(uint32_t n) const;
-    uint32_t constant_reference_referent(EntityIndex e) const;
 };
 
 /* the C token of an operator, and whether it is a comparison

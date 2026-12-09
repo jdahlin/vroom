@@ -1087,82 +1087,6 @@ uint32_t CLowering::static_temporary(const SemanticNode &n,
     return comma(pointer, made, address);
 }
 
-/* [basic.start.static]/2: a reference of static storage bound to a
-   temporary whose initializer is constant data ([class.temporary]/6: the
-   temporary is constant-initialized too); one with a destructor is
-   registered at start-up, so not this */
-/* [class.temporary]/6: the prvalue a glvalue designates the temporary of
-   through a cast to a reference ([expr.static.cast]/4: *(T *)&prvalue), or
-   0; materialized: the address of it, whose type is the cast's */
-uint32_t CLowering::cast_temporary(uint32_t glvalue,
-                                   uint32_t &materialized) const
-{
-    if (node(glvalue).kind != SemanticNode::Kind::Indirection)
-        return 0;
-    uint32_t p = node(glvalue).a;
-    for (;;) {
-        const SemanticNode &x = node(p);
-        if (x.kind == SemanticNode::Kind::Conversion && x.a &&
-            record(x.type).kind == Type::Kind::Pointer) {
-            p = x.a;
-            continue;
-        }
-        if (x.kind == SemanticNode::Kind::Address && x.a &&
-            node(x.a).kind == SemanticNode::Kind::Indirection) {
-            /* (a cast of a cast: (A &)(const A &)A{1}) */
-            p = node(x.a).a;
-            continue;
-        }
-        if (x.kind != SemanticNode::Kind::Address || !x.a ||
-            is_glvalue(node(x.a)))
-            return 0;
-        materialized = p;
-        return x.a;
-    }
-}
-
-bool CLowering::constant_extended_temporary(uint32_t binding) const
-{
-    const SemanticNode &n = node(binding);
-    if (n.kind != SemanticNode::Kind::BindReference || !n.a)
-        return false;
-    uint32_t materialized = 0;
-    uint32_t prvalue = n.a;
-    if (uint32_t whole = temporary_of_member(n.a))
-        prvalue = whole;
-    else if (is_glvalue(node(n.a)))
-        prvalue = cast_temporary(n.a, materialized);
-    if (!prvalue)
-        return false;
-    const SemanticNode &bound = node(prvalue);
-    const struct Type &r = record(bound.type);
-    if (r.kind == Type::Kind::ClassType &&
-        analysis.entity_table[r.entity].details().destructor)
-        return false;
-    QualifiedType element;
-    if (r.kind == Type::Kind::Array && element_destructor(bound.type, element))
-        return false;
-    return constant_initializer(prvalue);
-}
-
-/* ... the temporary _ZGR<name>_ as data, of the type the reference refers
-   to (const where it is: read-only data, as clang), and the reference's
-   value: its address */
-/* [class.temporary]/6: the temporary a member access designates a
-   subobject of (LitType{}.value, members of members): the prvalue, 0 when
-   glvalue is no such access */
-uint32_t CLowering::temporary_of_member(uint32_t glvalue) const
-{
-    uint32_t p = glvalue;
-    if (node(p).kind != SemanticNode::Kind::Member)
-        return 0;
-    while (node(p).kind == SemanticNode::Kind::Member && node(p).a)
-        p = node(p).a;
-    if (p == glvalue || is_glvalue(node(p)))
-        return 0;
-    return p;
-}
-
 /* ... the temporary of a member access bound (LitType{}.value): the whole
    as data, the reference's value the member's address */
 uint32_t CLowering::extended_member_data(EntityIndex e, uint32_t binding,
@@ -1200,11 +1124,11 @@ uint32_t CLowering::extended_member_data(EntityIndex e, uint32_t binding,
 uint32_t CLowering::extended_temporary_data(EntityIndex e, uint32_t binding)
 {
     const SemanticNode &n = node(binding);
-    if (uint32_t whole = temporary_of_member(n.a))
+    if (uint32_t whole = constants.temporary_of_member(n.a))
         return extended_member_data(e, binding, whole);
     uint32_t prvalue = n.a, materialized = 0;
     if (is_glvalue(node(n.a)))
-        prvalue = cast_temporary(n.a, materialized);
+        prvalue = constants.cast_temporary(n.a, materialized);
     const SemanticNode &bound = node(prvalue);
     /* (the cast's type, of the first reference it was bound to) */
     QualifiedType referred = n.type;
@@ -1249,7 +1173,7 @@ uint32_t CLowering::extended_temporary_object(EntityIndex e)
     const Entity &x = analysis.entity_table[e];
     if (x.kind != Entity::Kind::Variable || !is_reference(x.type) ||
         x.automatic || x.c11_thread_local || x.nonstatic_member ||
-        !x.definition || !constant_extended_temporary(x.definition))
+        !x.definition || !constants.constant_extended_temporary(x.definition))
         return 0;
     if (!extended_temporary_data(e, x.definition))
         return 0;

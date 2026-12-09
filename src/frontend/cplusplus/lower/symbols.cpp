@@ -224,7 +224,7 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         object = record(object).operand;
     if (x.kind == Entity::Kind::Variable && !x.automatic && x.definition &&
         object.cv().has(cv_const) &&
-        (!constant_initializer(x.definition) ||
+        (!constants.constant_initializer(x.definition) ||
          element_destructor(x.type, element) || has_mutable_subobject(x.type)))
         t = writable_type(x.type, at);
     OwnedBuffer name;

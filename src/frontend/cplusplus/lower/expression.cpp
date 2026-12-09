@@ -86,7 +86,7 @@ uint32_t CLowering::expression(uint32_t index)
         /* [basic.def.odr]/4: a reference usable in constant expressions
            is not odr-used: its name is the object its initializer binds,
            of static storage duration (clang emits no definition) */
-        if (uint32_t referent = constant_reference_referent(e))
+        if (uint32_t referent = constants.constant_reference_referent(e))
             return object(referent);
         /* ... or, in a static initializer, a constant temporary it
            extends: its _ZGR object (&r an address constant,

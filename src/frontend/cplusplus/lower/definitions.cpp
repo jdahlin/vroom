@@ -454,7 +454,7 @@ uint32_t CLowering::direct_label_address(void *self, uint32_t identifier)
 bool CLowering::direct_static_initialized(void *self, uint32_t node)
 {
     auto *l = static_cast<CLowering *>(self);
-    return !node || l->constant_initializer(node);
+    return !node || l->constants.constant_initializer(node);
 }
 
 bool CLowering::direct_asm_statement(void *self, const SemanticNode &n,
@@ -976,7 +976,8 @@ uint32_t CLowering::direct_string(void *self, uint32_t node)
 
 uint32_t CLowering::direct_referent(void *self, EntityIndex e)
 {
-    return static_cast<CLowering *>(self)->constant_reference_referent(e);
+    return static_cast<CLowering *>(self)
+        ->constants.constant_reference_referent(e);
 }
 
 bool CLowering::direct_source_location(void *self, const SemanticNode &n,
@@ -1507,7 +1508,8 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             place = x.a;
         }
         const SemanticNode &target = node(place);
-        if (target.kind != SemanticNode::Kind::Entity || !static_lvalue(place))
+        if (target.kind != SemanticNode::Kind::Entity ||
+            !constants.static_lvalue(place))
             return false;
         const Entity &e = analysis.entity_table[target.entity_a()];
         if (e.c11_thread_local || e.cxx_thread_local ||
@@ -1627,7 +1629,7 @@ bool CLowering::variable_definition(EntityIndex e)
         return true;
     }
     if (x.definition && !x.c11_thread_local &&
-        constant_extended_temporary(x.definition)) {
+        constants.constant_extended_temporary(x.definition)) {
         uint32_t address = extended_temporary_data(e, x.definition);
         if (!address)
             return false;
@@ -1638,11 +1640,11 @@ bool CLowering::variable_definition(EntityIndex e)
     if (x.definition) {
         /* [basic.start.static]/2: constant initialization; anything else is
            dynamic initialization, which needs code before main */
-        if (!constant_initializer(x.definition) &&
+        if (!constants.constant_initializer(x.definition) &&
             !needs_run_time(x.definition))
             return fail("a constant whose value analysis does not know",
                         node(x.definition).at);
-        bool constant = constant_initializer(x.definition);
+        bool constant = constants.constant_initializer(x.definition);
         /* clang: "initializer for thread-local variable must be a constant
            expression", "type of thread-local variable has non-trivial
            destruction" */

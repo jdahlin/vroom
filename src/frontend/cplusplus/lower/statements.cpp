@@ -105,7 +105,7 @@ void CLowering::block_items(uint32_t first, uint32_t count,
 bool CLowering::unreached_static(const SemanticNode &n)
 {
     const Entity &x = analysis.entity_table[n.entity_a()];
-    if (x.automatic || !n.b || constant_initializer(n.b))
+    if (x.automatic || !n.b || constants.constant_initializer(n.b))
         return false;
     uint32_t s = symbol(n.entity_a(), n.at);
     if (s) {
@@ -227,7 +227,8 @@ void CLowering::initialized_variable(const SemanticNode &n,
         if (const SemanticNode *array = backing_array(list))
             extended_temporary = array;
     }
-    if (!x.automatic && (destructor || (n.b && !constant_initializer(n.b)))) {
+    if (!x.automatic &&
+        (destructor || (n.b && !constants.constant_initializer(n.b)))) {
         /* [stmt.dcl]/4: initialized the first time control passes
            through, under a guard */
         guarded_initialization(n, destructor, out);
@@ -373,132 +374,6 @@ uint32_t CLowering::loop(uint32_t cond_node, uint32_t step_node,
                                 0);
 }
 
-/* whether the glvalue n designates an object or function of static
-   storage duration ([basic.stc.static]) at an address known before the
-   program runs: a variable's, a function, a string literal, or a part of
-   one at a constant place */
-/* the glvalue a constexpr reference variable e is bound to, when it is an
-   object of static storage duration (an address the linker resolves); 0
-   otherwise */
-uint32_t CLowering::constant_reference_referent(EntityIndex e) const
-{
-    const Entity &x = analysis.entity_table[e];
-    if (x.kind != Entity::Kind::Variable || !is_reference(x.type) ||
-        !x.definition)
-        return 0;
-    /* [basic.start.static]/3: a reference of static storage duration, bound
-       to an object of static storage duration, is read as that object by
-       another static initializer, as clang folds it (a reference is never
-       rebound); the bound object is checked below */
-    if ((!x.constexpr_ || x.usable != Constness::Constant) &&
-        (x.automatic || x.c11_thread_local || x.nonstatic_member))
-        return 0;
-    const SemanticNode &d = node(x.definition);
-    if (d.kind != SemanticNode::Kind::BindReference || !d.a ||
-        !is_glvalue(node(d.a)) || !static_lvalue(d.a))
-        return 0;
-    return d.a;
-}
-
-bool CLowering::static_lvalue(uint32_t n) const
-{
-    const SemanticNode &x = node(n);
-    switch (x.kind) {
-    case SemanticNode::Kind::StringLiteral:
-        return true;
-    case SemanticNode::Kind::Entity: {
-        const Entity &e = analysis.entity_table[x.entity_a()];
-        if (is_reference(e.type))
-            return constant_reference_referent(x.entity_a()) != 0 ||
-                   (e.kind == Entity::Kind::Variable && !e.automatic &&
-                    !e.c11_thread_local && !e.nonstatic_member &&
-                    e.definition && constant_extended_temporary(e.definition));
-        /* (a thread's object has no address the linker resolves) */
-        return e.kind == Entity::Kind::Function ||
-               (e.kind == Entity::Kind::Variable && !e.automatic &&
-                !e.nonstatic_member && !e.c11_thread_local);
-    }
-    case SemanticNode::Kind::Member:
-        return static_lvalue(x.a);
-    /* [ext:gnu_complex] __real and __imag of a glvalue: a part of it */
-    case SemanticNode::Kind::ComplexPart:
-        return is_glvalue(node(x.a)) && static_lvalue(x.a);
-    case SemanticNode::Kind::Subscript:
-        return address_constant(x.a) && constant_offset(x.b);
-    case SemanticNode::Kind::Indirection:
-        return address_constant(x.a);
-    /* [expr.cond]/4: a glvalue conditional whose condition is a constant
-       designates one operand, known statically when both are */
-    case SemanticNode::Kind::Conditional:
-        return node(x.a).evaluation == Constness::Constant &&
-               static_lvalue(x.b) && static_lvalue(x.c);
-    default:
-        return false;
-    }
-}
-
-/* the integer an address constant adds to an address ([expr.const]/11):
-   a literal, or an expression constant_initializer folds (a const
-   variable's read, its conversions and arithmetic) */
-bool CLowering::constant_offset(uint32_t n) const
-{
-    const SemanticNode &x = node(n);
-    if (x.kind == SemanticNode::Kind::Constant)
-        return true;
-    return !address_constant(n) && constant_initializer(n);
-}
-
-/* [expr.const]/11: "a prvalue core constant expression of pointer type ...
-   contains the address of an object with static storage duration, ... the
-   address of a non-immediate function, or a null pointer value": an
-   address the linker resolves */
-bool CLowering::address_constant(uint32_t n) const
-{
-    const SemanticNode &x = node(n);
-    switch (x.kind) {
-    case SemanticNode::Kind::LabelAddress:
-        /* the linker resolves it ([ext:gnu_labels_as_values]) */
-        return true;
-    case SemanticNode::Kind::Address:
-        return static_lvalue(x.a);
-    case SemanticNode::Kind::Conversion:
-        switch (static_cast<ConversionKind>(x.op)) {
-        case ConversionKind::ArrayToPointer:
-        case ConversionKind::FunctionToPointer:
-            return static_lvalue(x.a);
-        case ConversionKind::LvalueToRvalue:
-            if (node(x.a).kind == SemanticNode::Kind::Entity) {
-                const Entity &e = analysis.entity_table[node(x.a).entity_a()];
-                if (e.kind == Entity::Kind::Variable && e.constexpr_ &&
-                    e.definition && address_constant(e.definition))
-                    return true;
-            }
-            return false;
-        case ConversionKind::Pointer:
-        case ConversionKind::QualificationCast:
-        case ConversionKind::PointerCast:
-            return address_constant(x.a);
-        case ConversionKind::DerivedToBase:
-            /* a virtual base's offset is read from the virtual table */
-            return !analysis.entity_table[x.entity_b()].virtual_base &&
-                   address_constant(x.a);
-        default:
-            return false;
-        }
-    case SemanticNode::Kind::Binary: {
-        /* E1 + E2, E1 - E2 of a pointer and a constant integer */
-        if (record(x.type).kind != Type::Kind::Pointer)
-            return false;
-        const SemanticNode &a = node(x.a);
-        if (record(a.type).kind == Type::Kind::Pointer)
-            return address_constant(x.a) && constant_offset(x.b);
-        return address_constant(x.b) && constant_offset(x.a);
-    }
-    default:
-        return false;
-    }
-}
-
 /* the address of a variable of static storage duration (or a member of
    one) or of a function, none of them weak: never a null pointer, and
    evaluating it has no effect */
@@ -570,13 +445,13 @@ bool CLowering::needs_run_time(uint32_t n) const
            initialization runs */
         if (node(x.a).kind == SemanticNode::Kind::Entity &&
             is_reference(analysis.entity_table[node(x.a).entity_a()].type) &&
-            !static_lvalue(x.a))
+            !constants.static_lvalue(x.a))
             return true;
         break;
     case SemanticNode::Kind::Conversion:
         if (static_cast<ConversionKind>(x.op) ==
                 ConversionKind::LvalueToRvalue &&
-            !constant_initializer(n))
+            !constants.constant_initializer(n))
             return true;
         break;
     default:
@@ -607,99 +482,6 @@ bool CLowering::needs_run_time(uint32_t n) const
     return false;
 }
 
-/* whether an initializer is a constant C emits as data */
-/* [expr.const]/11: arithmetic of a 128-bit integer type on constants
-   whose value the analysis evaluated but does not keep in its 64 bits
-   (libc++'s __pow10_128: __uint128_t(10000000000000000000) * 10): the
-   initializer as written, which C folds as a constant expression too */
-bool CLowering::wide_constant_arithmetic(uint32_t n) const
-{
-    const SemanticNode &x = node(n);
-    if (x.kind == SemanticNode::Kind::Constant)
-        return true;
-    const struct Type &t = record(x.type);
-    if (t.kind != Type::Kind::Fundamental ||
-        (t.fundamental != FundamentalType::Int128 &&
-         t.fundamental != FundamentalType::UnsignedInt128) ||
-        x.evaluation == Constness::NotConstant)
-        return false;
-    if (x.kind == SemanticNode::Kind::Conversion)
-        return static_cast<ConversionKind>(x.op) == ConversionKind::Integral &&
-               (node(x.a).kind == SemanticNode::Kind::Constant ||
-                wide_constant_arithmetic(x.a));
-    if (x.kind == SemanticNode::Kind::Unary)
-        return wide_constant_arithmetic(x.a);
-    if (x.kind == SemanticNode::Kind::Binary)
-        return wide_constant_arithmetic(x.a) && wide_constant_arithmetic(x.b);
-    return false;
-}
-
-bool CLowering::constant_initializer(uint32_t n) const
-{
-    const SemanticNode &x = node(n);
-    if (wide_constant_arithmetic(n))
-        return true;
-    switch (x.kind) {
-    case SemanticNode::Kind::Constant:
-    case SemanticNode::Kind::Zero:
-    case SemanticNode::Kind::StringLiteral:
-        return true;
-    case SemanticNode::Kind::InitializerList: {
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
-        for (uint32_t i = 0; i < x.count; i++)
-            if (!constant_initializer(items[i]))
-                return false;
-        return true;
-    }
-    case SemanticNode::Kind::MemberPointer:
-    /* [ext:clang_source_location] a number, or the address of data of
-       its own (source_location) */
-    case SemanticNode::Kind::SourceLocation:
-        return true;
-    case SemanticNode::Kind::Conversion: {
-        if (address_constant(n))
-            return true;
-        EntityIndex member = 0;
-        int64_t adjustment = 0;
-        if (member_pointer_value(n, member, adjustment))
-            return true;
-        /* integer-to-pointer cast of a constant integer (e.g.
-           reinterpret_cast<T*>(1)) or pointer-to-integer cast of an address
-           constant (e.g. reinterpret_cast<uintptr_t>(&fn)) is emitted as
-           constant data */
-        if (record(x.type).kind == Type::Kind::Pointer && x.a &&
-            node(x.a).evaluation == Constness::Constant &&
-            record(node(x.a).type).kind == Type::Kind::Fundamental)
-            return true;
-        if (record(x.type).kind == Type::Kind::Fundamental && x.a &&
-            address_constant(x.a))
-            return true;
-        /* a pointer converted to another pointer type ([conv.qual]) is
-           constant data when what it converts is (a constant integer
-           cast to a pointer, then to const) */
-        if (record(x.type).kind == Type::Kind::Pointer && x.a &&
-            record(node(x.a).type).kind == Type::Kind::Pointer &&
-            (static_cast<ConversionKind>(x.op) == ConversionKind::Pointer ||
-             static_cast<ConversionKind>(x.op) ==
-                 ConversionKind::QualificationCast ||
-             static_cast<ConversionKind>(x.op) ==
-                 ConversionKind::PointerCast) &&
-            constant_initializer(x.a))
-            return true;
-        /* a read of a variable is code, unless read() folds it */
-        return x.evaluation == Constness::Constant &&
-               (static_cast<ConversionKind>(x.op) !=
-                    ConversionKind::LvalueToRvalue ||
-                folded_read(node(x.a)));
-    }
-    case SemanticNode::Kind::BindReference:
-        /* a reference bound to an object of static storage duration */
-        return static_lvalue(x.a);
-    default:
-        return x.evaluation == Constness::Constant || address_constant(n);
-    }
-}
-
 /* a variable declared in a block: an automatic one is a C declaration, a
    static one's symbol holds its initializer */
 uint32_t CLowering::declaration(const SemanticNode &n)
@@ -718,7 +500,7 @@ uint32_t CLowering::declaration(const SemanticNode &n)
         init = null_member_pointer(x.type, n.at);
     }
     if (n.b) {
-        if (!x.automatic && !constant_initializer(n.b))
+        if (!x.automatic && !constants.constant_initializer(n.b))
             return fail("a static local with dynamic initialization", n.at);
         init = initializer(n.b);
         if (!init)

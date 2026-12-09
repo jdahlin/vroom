@@ -19,7 +19,7 @@ bool CLowering::static_zero_initialization(const Entity &x, uint32_t s,
 {
     if (!analysis.holds_data_member_pointer(x.type))
         return true;
-    if (x.definition && constant_initializer(x.definition))
+    if (x.definition && constants.constant_initializer(x.definition))
         return true;
     if (!x.definition && record(x.type).kind == Type::Kind::PointerToMember) {
         cc::ast_builder_symbol_body(c, s, null_member_pointer(x.type, at));
@@ -406,7 +406,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         fail("a guarded local static outside a function", n.at);
         return;
     }
-    bool constant = !n.b || constant_initializer(n.b);
+    bool constant = !n.b || constants.constant_initializer(n.b);
     uint32_t s = symbol(e, n.at);
     if (!s)
         return;
@@ -613,7 +613,8 @@ bool CLowering::needs_thread_wrapper(EntityIndex e) const
         /* another translation unit's: [dcl.constinit]/1 says it needs no
            code, unless it is destroyed */
         return destroyed || !x.constinit_;
-    return destroyed || (x.definition && !constant_initializer(x.definition));
+    return destroyed ||
+           (x.definition && !constants.constant_initializer(x.definition));
 }
 
 /* the symbol prefix + the encoding of variable e's name ([abi:mangling]
@@ -831,7 +832,8 @@ bool CLowering::thread_initializer(EntityIndex e)
     labels.clear();
     live.clear();
     OwnedArray<uint32_t> statements;
-    if (x.definition && !direct_only() && !constant_initializer(x.definition)) {
+    if (x.definition && !direct_only() &&
+        !constants.constant_initializer(x.definition)) {
         static_owner = e;
         static_root = x.definition;
         static_temporaries = 0;
@@ -855,7 +857,8 @@ bool CLowering::thread_initializer(EntityIndex e)
     if (!direct_function(
             e, f, at, 0,
             {.kind = codegen::Synthesis::Kind::Initialize,
-             .constant = !x.definition || constant_initializer(x.definition),
+             .constant =
+                 !x.definition || constants.constant_initializer(x.definition),
              .model = thread_model(true),
              .per_thread = true}))
         return false;
