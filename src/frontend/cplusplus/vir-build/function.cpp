@@ -1477,6 +1477,21 @@ bool Emitter::query_operand(uint32_t index) const
     }
 }
 
+bool Emitter::constant_query(const SemanticNode &call) const
+{
+    if (call.b || call.c)
+        return false;
+    uint32_t named = call.a;
+    if (node(named).kind == SemanticNode::Kind::Conversion)
+        named = node(named).a;
+    if (node(named).kind != SemanticNode::Kind::Entity)
+        return false;
+    OwnedBuffer spelled;
+    a.token_spelling(node(named).at, spelled.get());
+    Name whole = {.text = spelled.data(), .length = spelled.size()};
+    return whole.starts_with("__builtin_constant_p");
+}
+
 /* whether a condition is decided without evaluating anything, as clang
    decides it even at -O0: the arm not taken may name what no one defines */
 bool Emitter::known_condition(uint32_t index, bool &holds)
@@ -1518,7 +1533,7 @@ bool Emitter::known_condition(uint32_t index, bool &holds)
     case SemanticNode::Kind::Call:
         /* a __builtin_constant_p the analysis did not decide is no, as
            builtin() answers it: nothing it guards is built */
-        if (r.keep_variables && inlined.empty() && constant_query(n)) {
+        if (inlined.empty() && constant_query(n)) {
             holds = false;
             return true;
         }
@@ -3363,6 +3378,16 @@ bool Emitter::switch_statement(const SemanticNode &n)
                 empty_range = static_cast<int64_t>(top) < lo;
             if (empty_range)
                 continue;
+        }
+        if (decided) {
+            uint64_t width = 0;
+            if (c.b)
+                width = (node(c.b).value - c.value) & mask;
+            if (!taken && ((selected.value - c.value) & mask) <= width) {
+                b->branch(case_targets[i].label);
+                taken = true;
+            }
+            continue;
         }
         Label next = b->label();
         Value hit;

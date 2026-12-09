@@ -182,6 +182,20 @@ constexpr uint32_t INLINE_COST_ONCE_MAX = 2000;
 constexpr uint32_t INLINE_CALLER_MAX = 12000;
 constexpr uint32_t INLINE_ROUNDS = 8;
 
+/* a function that calls setjmp keeps its own frame: its locals would
+   otherwise become the caller's, which a second return finds changed */
+static bool virbuild_calls_returns_twice(CodegenContext *e,
+                                         const vir::Function *g)
+{
+    for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
+        const vir::Insn &in = g->insns[i];
+        if (vir::op_is_call(in.op) &&
+            virbuild_call_returns_twice(e, &g->insns[in.a]))
+            return true;
+    }
+    return false;
+}
+
 static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
 {
     auto *e = static_cast<CodegenContext *>(context);
@@ -201,7 +215,9 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     if ((y.flags & cc::AstSymbolFlagNoinline) ||
         (!declared && (y.flags & cc::AstSymbolFlagWeak)))
         return nullptr;
-    if (y.attributes->alias)
+    /* a label's address names one place: a copy would leave the name
+       undefined, or defined twice */
+    if (y.attributes->alias || c->prebuilt_functions->label_count(s))
         return nullptr;
     if (CODEGEN_IS_X64(c) &&
         !x86_features_subset(cc::x86_features_get(c, s),
@@ -213,7 +229,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     if (e->unit->once && (e->unit->once[s] & 1) &&
         y.storage == cc::AstStorageStatic && !y.attributes->used)
         max = INLINE_COST_ONCE_MAX;
-    if (vir::inline_cost(g) > max)
+    if (vir::inline_cost(g) > max || virbuild_calls_returns_twice(e, g))
         return nullptr;
     /* (its objects become this function's, which the protector guards) */
     if (e->unit->options->sprot && c->prebuilt_functions->stack_object(s) &&
