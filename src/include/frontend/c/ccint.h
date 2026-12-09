@@ -108,6 +108,8 @@ struct Context {
     /* functions a front end built as VIR (doc/PLAN-cxx-vir.md): the code
        generator compiles them in place of their symbols' bodies */
     codegen::gen::PrebuiltFunctions *prebuilt_functions;
+    /* the AST was made by another front end (ast-builder.h): C++'s */
+    bool from_ast_builder;
     jmp_buf bail;
     int errors;
     struct RecoveryPoint *

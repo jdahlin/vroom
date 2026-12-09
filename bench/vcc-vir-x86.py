@@ -350,17 +350,52 @@ print('x86 VIR: leaf/call/vector coverage, NaN comparisons, SSE2 multiply/conver
 # The C++ front end's own VIR (-fvir-cxx=only): cxx-run runs these on arm64 only
 with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     d = Path(tmp)
-    # (the header calls are instructions: the C lowering's, so =on)
+    has_avx2 = ' avx2' in open('/proc/cpuinfo').read()
     for name, mode in (('vir-direct-bit-counts', 'only'), ('vir-direct-half-store', 'only'),
                        ('vir-direct-unsigned-to-float', 'only'),
-                       ('vir-direct-x86-header-calls', 'on')):
+                       ('vir-direct-scalar-semantics', 'only'),
+                       ('local-statics', 'only'),
+                       ('function-pack-reference-pattern', 'only'),
+                       ('ext-vector-bool', 'only'),
+                       ('ext.gnu-vector-lax-integer-conversion-overload', 'only'),
+                       ('gnu-vector-values', 'only'),
+                       ('vir-direct-fallbacks-types', 'only'),
+                       ('vir-direct-vector-operators', 'only'),
+                       ('vir-direct-vectors', 'only'),
+                       ('vir-direct-fallbacks-assign', 'only'),
+                       ('trait-of-specialization-naming-its-class', 'only'),
+                       ('allocation-default-argument', 'only'),
+                       ('allocation-default-placement-delete', 'only'),
+                       ('global-allocation-template', 'only'),
+                       ('vir-direct-placement-delete', 'only'),
+                       ('dcl.attr.grammar-gnu-function-hints', 'only'),
+                       ('ext.clang-pragma-attribute-target', 'only'),
+                       ('x86-builtin-constexpr-immediate', 'only'),
+                       ('x86-header-calls', 'only'),
+                       ('x86-sse2-intrinsics', 'only'),
+                       ('x86-sse2-ops', 'only'),
+                       ('vir-direct-x86-builtins', 'only'),
+                       ('vir-direct-x86-header-calls', 'only'),
+                       ('vir-direct-handlers', 'only'),
+                       ('except.throw-unwind', 'only'),
+                       ('vir-direct-avx-values', 'only'),
+                       ('../thread/thread-local-static-member', 'only'),
+                       ('../thread/vir-direct-thread-local-reference', 'only'),
+                       ('vir-direct-cpu-builtins', 'only')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
+        std = []
+        if name.startswith('../thread/'):
+            std = ['-std=gnu++20']
         for lvl in ('-O0', '-O2'):
             ref, obj, exe = d / 'ref', d / 'cxx.o', d / 'cxx'
-            run([llvm('clang++'), lvl, str(source), '-o', str(ref)])
-            run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', lvl, '-fno-pie', f'-fvir-cxx={mode}',
+            run([llvm('clang++'), *std, lvl, str(source), '-o', str(ref)])
+            run([vpp, '-x', 'c++', *std, '--target=x86_64-linux-gnu', lvl, '-fno-pie', f'-fvir-cxx={mode}',
                  '-fvir-verify', '-fvir-check', '-c', str(source), '-o', str(obj)])
             run([llvm('clang++'), '-no-pie', str(obj), '-o', str(exe)])
+            # (compiled everywhere; run only where the CPU has what it uses)
+            if name == 'vir-direct-avx-values' and not has_avx2:
+                print(f'skip running {name} {lvl}: no AVX2')
+                continue
             if run([str(exe)]).stdout != run([str(ref)]).stdout:
                 raise SystemExit(f'{name} {lvl}: output differs from clang++')
 
@@ -400,3 +435,43 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-') as tmp:
     if not re.search(r'\bldrb\b', asm) or not re.search(r'\bstrb\b', asm):
         raise SystemExit(f'separator.cpp: not a byte access\n{asm}')
 print('C++ direct builder: ok')
+
+# what the options around a body do to a directly built function
+with tempfile.TemporaryDirectory(prefix='vcc-vir-cxx-options-') as tmp:
+    source = cxx / 'options.cpp'
+
+    def functions(option, level):
+        """the assembly of each function of options.cpp"""
+        asm = run(x86 + [option, level, '-S', source, '-o', '-']).stdout
+        return {m[1]: m[0] for m in
+                re.finditer(r'^(\w+):.*?\.cfi_endproc', asm, re.M | re.S)}
+
+    for level in ('-O0', '-O2'):
+        got = functions('-fstack-protector-strong', level)
+        guarded = {n for n in ('scalar', 'array', 'address')
+                   if '__stack_chk_fail' in got[n]}
+        if '__stack_chk_fail' in got['unguarded']:
+            raise SystemExit(f'no_stack_protector {level}: guarded')
+        if guarded != {'array', 'address'}:
+            raise SystemExit(f'-fstack-protector-strong {level}: guards {guarded}')
+        if '__stack_chk_fail' not in functions('-fstack-protector-all', level)['scalar']:
+            raise SystemExit(f'-fstack-protector-all {level}: scalar unguarded')
+        if 'endbr64' not in functions('-fcf-protection=branch', level)['scalar']:
+            raise SystemExit(f'-fcf-protection=branch {level}: no endbr64')
+        if functions('-fpatchable-function-entry=3', level)['scalar'].count('\tnop\n') < 3:
+            raise SystemExit(f'-fpatchable-function-entry {level}: no nops')
+        got = functions('-finstrument-functions', level)
+        if (got['scalar'].count('__cyg_profile_func_enter') != 1 or
+                '__cyg_profile_func_exit' not in got['scalar'] or
+                '__cyg_profile' in got['unhooked']):
+            raise SystemExit(f'-finstrument-functions {level}: hooks')
+        left = functions('-ftrivial-auto-var-init=zero', level)['left']
+        if re.search(r'xmm|\$0|memset|rep', left):
+            raise SystemExit(f'uninitialized {level}: zeroed\n{left}')
+        run(x86 + ['-ftrivial-auto-var-init=zero', level, '-c', source,
+                   '-o', f'{tmp}/o.o'])
+        run([llvm('clang++'), '-no-pie', f'{tmp}/o.o', '-o', f'{tmp}/o'])
+        out = run([f'{tmp}/o']).stdout
+        if out != '2 2 3 1\n':
+            raise SystemExit(f'-ftrivial-auto-var-init=zero {level}: {out}')
+print('C++ direct builder options: ok')

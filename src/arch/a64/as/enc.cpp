@@ -2071,49 +2071,53 @@ static int k_ldst(Ctx *c, const Mn *m)
                   R(&o[0]);
         return 0;
     }
-    if (m->x == 0xff) {
-        /* ldr literal */
-        if (load && c->n == 2 && isimm(&o[1])) {
-            if (!isreg(&o[0]) || (isgpr(&o[0]) && o[0].sp))
-                BADOPS;
-            uint32_t b;
-            switch (o[0].cls) {
-            case A64W:
-                b = 0x18000000;
-                break;
-            case A64X:
-                b = 0x58000000;
-                break;
-            case A64S:
-                b = 0x1c000000;
-                break;
-            case A64D:
-                b = 0x5c000000;
-                break;
-            case A64Q:
-                b = 0x9c000000;
-                break;
-            default:
-                BADOPS;
-            }
-            *c->out = b | R(&o[0]);
-            if (!o[1].hassym) { /* a constant is the pc-relative offset */
-                int64_t v2 = o[1].imm;
-                if (o[1].mod || (v2 & 3) || v2 < -(1 << 20) || v2 >= (1 << 20))
-                    FAIL("fixup value out of range");
-                *c->out |= static_cast<uint32_t>((v2 >> 2) & 0x7ffff) << 5;
-                return 0;
-            }
-            if (o[1].mod == A64ModGot)
-                return setfix(c, RAarch64GotLdPrel19, &o[1]);
-            if (o[1].mod == A64ModGottprel)
-                return setfix(c, RAarch64TlsieLdGottprelPrel19, &o[1]);
-            if (o[1].mod == A64ModTlsdesc)
-                return setfix(c, RAarch64LdPrelLo19, &o[1]); /* as MC */
-            if (o[1].mod)
-                FAIL("unsupported literal");
-            return setfix(c, RAarch64LdPrelLo19, &o[1]);
+    /* ldr and ldrsw (literal) */
+    bool word = m->base == 2 && m->x == 2;
+    if (((m->x == 0xff && load) || word) && c->n == 2 && isimm(&o[1])) {
+        if (!isreg(&o[0]) || (isgpr(&o[0]) && o[0].sp) ||
+            (word && o[0].cls != A64X))
+            BADOPS;
+        uint32_t b;
+        switch (o[0].cls) {
+        case A64W:
+            b = 0x18000000;
+            break;
+        case A64X:
+            b = 0x58000000;
+            break;
+        case A64S:
+            b = 0x1c000000;
+            break;
+        case A64D:
+            b = 0x5c000000;
+            break;
+        case A64Q:
+            b = 0x9c000000;
+            break;
+        default:
+            BADOPS;
         }
+        if (word)
+            b = 0x98000000;
+        *c->out = b | R(&o[0]);
+        if (!o[1].hassym) { /* a constant is the pc-relative offset */
+            int64_t v2 = o[1].imm;
+            if (o[1].mod || (v2 & 3) || v2 < -(1 << 20) || v2 >= (1 << 20))
+                FAIL("fixup value out of range");
+            *c->out |= static_cast<uint32_t>((v2 >> 2) & 0x7ffff) << 5;
+            return 0;
+        }
+        if (o[1].mod == A64ModGot)
+            return setfix(c, RAarch64GotLdPrel19, &o[1]);
+        if (o[1].mod == A64ModGottprel)
+            return setfix(c, RAarch64TlsieLdGottprelPrel19, &o[1]);
+        if (o[1].mod == A64ModTlsdesc)
+            return setfix(c, RAarch64LdPrelLo19, &o[1]); /* as MC */
+        if (o[1].mod)
+            FAIL("unsupported literal");
+        return setfix(c, RAarch64LdPrelLo19, &o[1]);
+    }
+    if (m->x == 0xff) {
         scale = ldst_reg(&o[0], load, &size, &v, &opc);
         if (scale < 0)
             BADOPS;

@@ -618,7 +618,7 @@ struct CodegenDebugRow {
    action chain per distinct list of catch types a call site can see. */
 #define CODEGEN_EH_TYPES 32
 #define CODEGEN_EH_CHAINS 32
-#define CODEGEN_EH_CHAIN_TYPES 8
+#define CODEGEN_EH_CHAIN_TYPES 32
 struct CodegenEhChain {
     uint32_t types
         [CODEGEN_EH_CHAIN_TYPES]; /* catch types, innermost first (0: catch (...), the chain's end) */
@@ -629,6 +629,8 @@ struct CodegenEhChain {
     uint16_t offset; /* in the action table, of the first record */
     /* a filter (AST_CATCH_FILTER), the chain's last entry in types: its catch types */
     uint32_t filter[CODEGEN_EH_CHAIN_TYPES], filter_count;
+    /* more clauses or allowed types than a chain holds: an error */
+    bool overflow;
 };
 /* types[i] of a chain: the filter of the chain's filter[] */
 constexpr uint32_t CODEGEN_EH_FILTER = 0xfffffffeu;
@@ -739,6 +741,9 @@ struct CodegenContext {
     uint32_t canary_spans[CODEGEN_CANARY_SPAN_MAX][2],
         canary_span_count; /* [first, end) */
     bool canary_needed;
+    /* the VIR returns a value the C function type has not (Apple's C++
+       constructors and destructors return this) */
+    bool returns_in_register;
     bool
         discarded_scalar; /* lowering exposed an already-emitted unused scalar result */
     int64_t variadic_register_save_slot; /* variadic register save area */
@@ -1650,6 +1655,10 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
 /* the context's -g buffers */
 VPRIV void codegen_debug_context_free(CodegenContext *e);
 VPRIV void codegen_debug_function_begin(CodegenContext *e);
+namespace codegen
+{
+VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
+}
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
                                              uint32_t function);
 VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope);

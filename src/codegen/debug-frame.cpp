@@ -196,6 +196,153 @@ VPRIV void codegen_debug_context_free(CodegenContext *e)
     free(e->debug_inline_locations);
 }
 
+namespace codegen
+{
+/* a function the front end built to VIR: its parameters, blocks and locals
+   as the walker would have noted them, from the AST */
+static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
+                                     uint32_t function);
+
+/* the operands of a node that is no statement, for the statement
+   expressions in them and their locals */
+static void debug_prebuilt_operands(CodegenContext *e, const cc::Node *x,
+                                    uint32_t function)
+{
+    cc::Context *c = e->compile_context;
+    auto visit = [&](uint32_t n) { debug_prebuilt_statement(e, n, function); };
+
+    switch (x->op) {
+    case cc::AstNodeCall:
+        visit(x->a);
+        [[fallthrough]];
+    case cc::AstNodeBuiltin:
+        for (uint32_t i = 0; i < x->c; i++)
+            visit(c->lists[x->b + i]);
+        break;
+    case cc::AstNodeInitializer:
+        for (uint32_t i = 0; i < x->c; i++)
+            if (x->aux == 1)
+                visit(c->lists[x->b + 3 * i + 2]);
+            else
+                visit(c->lists[x->b + i]);
+        break;
+    case cc::AstNodeConditional:
+        visit(x->a);
+        visit(x->b);
+        visit(x->c);
+        break;
+    case cc::AstNodeIndex:
+    case cc::AstNodeBinary:
+    case cc::AstNodeLogicalAnd:
+    case cc::AstNodeLogicalOr:
+    case cc::AstNodeAssign:
+    case cc::AstNodeComma:
+    case cc::AstNodeComplex:
+    case cc::AstNodeCallInto:
+        visit(x->a);
+        visit(x->b);
+        break;
+    case cc::AstNodeMember:
+    case cc::AstNodeUnary:
+    case cc::AstNodeCast:
+    case cc::AstNodeAddress:
+    case cc::AstNodeDereference:
+    case cc::AstNodePreIncrement:
+    case cc::AstNodePreDecrement:
+    case cc::AstNodePostIncrement:
+    case cc::AstNodePostDecrement:
+    case cc::AstNodeStatementExpression:
+    case cc::AstNodeCompoundLiteral:
+    case cc::AstNodeVaArg:
+        visit(x->a);
+        break;
+    default:
+        break;
+    }
+}
+
+static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
+                                     uint32_t function)
+{
+    cc::Context *c = e->compile_context;
+
+    if (!n)
+        return;
+    const cc::Node *x = &c->nodes[n];
+
+    if (x->op < cc::AstNodeBlock) {
+        debug_prebuilt_operands(e, x, function);
+        return;
+    }
+    uint32_t scope = codegen_debug_statement_enter(e, n, function);
+
+    switch (x->op) {
+    case cc::AstNodeDeclaration: {
+        const cc::Sym *y = &c->syms[x->a];
+
+        if (codegen_symbol_is_local_variable(c, x->a) &&
+            y->kind == cc::AstSymbolVariable)
+            codegen_debug_local_add(e, x->a, 0, false, false);
+        if (y->sc != cc::AstStorageStatic && y->sc != cc::AstStorageExtern)
+            debug_prebuilt_statement(e, x->b, function);
+        break;
+    }
+    case cc::AstNodeBlock:
+        for (uint32_t i = 0; i < x->c; i++)
+            debug_prebuilt_statement(e, c->lists[x->b + i], function);
+        break;
+    case cc::AstNodeExpression:
+    case cc::AstNodeReturn:
+        debug_prebuilt_statement(e, x->a, function);
+        break;
+    case cc::AstNodeIf:
+        debug_prebuilt_statement(e, x->a, function);
+        debug_prebuilt_statement(e, x->b, function);
+        debug_prebuilt_statement(e, x->c, function);
+        break;
+    case cc::AstNodeWhile:
+    case cc::AstNodeDo:
+    case cc::AstNodeSwitch:
+        debug_prebuilt_statement(e, x->a, function);
+        debug_prebuilt_statement(e, x->b, function);
+        break;
+    case cc::AstNodeFor:
+        debug_prebuilt_statement(e, x->a, function);
+        debug_prebuilt_statement(e, x->b, function);
+        debug_prebuilt_statement(e, c->lists[x->c], function);
+        debug_prebuilt_statement(e, c->lists[x->c + 1], function);
+        break;
+    case cc::AstNodeLabel:
+    case cc::AstNodeCase:
+    case cc::AstNodeDefault:
+        debug_prebuilt_statement(e, x->c, function);
+        break;
+    default:
+        break;
+    }
+    /* (not codegen_debug_statement_leave: the builder noted no values) */
+    e->debug_scope_current = scope;
+}
+
+VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
+{
+    cc::Context *c = e->compile_context;
+    uint32_t body = c->syms[function].body;
+
+    codegen_debug_function_begin(e);
+    if (!e->unit->debug_frames || !body)
+        return;
+    bool reachable = e->is_reachable;
+
+    e->is_reachable = false; /* (no pre-IR block to note a value in) */
+    for (uint32_t i = 0; i < c->nodes[body].aux; i++)
+        codegen_debug_local_add(e, c->lists[c->nodes[body].a + i], 0, false,
+                                false);
+    debug_prebuilt_statement(e, body, function);
+    e->is_reachable = reachable;
+}
+} // namespace codegen
+
 VPRIV void codegen_debug_function_begin(CodegenContext *e)
 {
     e->debug_local_count = 0;

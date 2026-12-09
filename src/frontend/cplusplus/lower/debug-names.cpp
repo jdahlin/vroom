@@ -50,6 +50,13 @@ void CLowering::debug_class_name(EntityIndex e, common::Buffer *out)
     common::buffer_append(out, text, length);
     if (!x.instantiation)
         return;
+    /* (arguments nesting one specialization again and again double the
+       name at each level: past a bound they are left out) */
+    constexpr size_t name_bound = 1 << 16;
+    if (out->n > name_bound) {
+        common::buffer_string_append(out, "<...>");
+        return;
+    }
     common::buffer_string_append(out, "<");
     bool first = true;
     uint32_t count = analysis.specialization_argument_count(e);

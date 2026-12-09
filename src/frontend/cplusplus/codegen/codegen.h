@@ -34,6 +34,10 @@ struct StaticGuard {
        initialization makes, and the first one's symbol and the function
        that destroys its elements (0: none) */
     uint32_t temporaries = 0, temporary = 0, temporary_destroyer = 0;
+    /* the temporary is the thread's own, reached by this ThreadAccess
+       model */
+    bool temporary_per_thread = false;
+    int temporary_model = 0;
 };
 
 /* [basic.stc.thread] how this thread's object of a variable is reached: by
@@ -52,7 +56,65 @@ struct SourceLocationValue {
     uint64_t number = 0;
 };
 
+/* [ext:clang_builtin_functions] an x86 builtin that is a stencil: the back
+   end's record of the call, and the arguments its code reads from memory */
+struct Stencil {
+    uint32_t record = 0, in_block = 0;
+};
+
+/* what a throw-expression calls and names: __cxa_allocate_exception,
+   __cxa_free_exception, __cxa_throw, __cxa_rethrow, the thrown type's
+   std::type_info and destructor (0: none) */
+struct ThrowSymbols {
+    uint32_t allocate = 0, free = 0, thrown = 0, rethrow = 0;
+    uint32_t type = 0, destructor = 0;
+};
+
+/* a function the implementation makes, with no body of the program's:
+   request.function is what it is made for */
+struct Synthesis {
+    enum class Kind : uint8_t {
+        None,
+        /* [abi:mangling-special-thunks]: target(this adjusted by
+           adjustment and then by the vcall offset at vcall in the object's
+           virtual table, the parameters) */
+        Thunk,
+        /* [abi:mangling-special-ctor-dtor] D0: the destructor (target)
+           on this, then deallocation(this) and, sized, the size */
+        Deleting,
+        /* [basic.start.dynamic] the calls of calls, in order */
+        Calls,
+        /* the dynamic initialization, or with constant only the
+           registration of the destruction, of the static variable
+           request.function; under guard (a weak guard variable), if one */
+        Initialize,
+        /* [class.dtor]/13: target on each of the count elements, size
+           bytes apart, of the array object, the last first */
+        DestroyArray,
+        /* [impl.clang] _ZTW: target (_ZTH) run, if one, and if weak only
+           where another unit defines it; then this thread's object, or
+           what it refers to */
+        ThreadWrapper,
+    };
+    Kind kind = Kind::None;
+    /* a thunk of a complete or base object destructor */
+    bool returns_this = false;
+    int64_t adjustment = 0, vcall = 0;
+    uint32_t target = 0, deallocation = 0;
+    bool sized = false;
+    uint64_t size = 0;
+    const uint32_t *calls = nullptr;
+    uint32_t call_count = 0, guard = 0, object = 0;
+    uint64_t count = 0;
+    bool constant = false;
+    /* a thread-local guard or object: its access model (ThreadAccess);
+       of Calls, guard is then a byte of this thread's */
+    int model = 0;
+    bool weak = false, reference = false, per_thread = false;
+};
+
 struct FunctionRequest {
+    Synthesis synthesis;
     const SemanticAnalysis *analysis = nullptr;
     const ImplementationDefinedBehavior *behavior = nullptr;
     EntityIndex function;
@@ -66,11 +128,20 @@ struct FunctionRequest {
     vir::Target target = vir::Target::A64Linux;
     /* a population count instruction may be used (x86-64: POPCNT) */
     bool popcount = true;
+    /* the widest vector register's bytes */
+    uint32_t vector_bytes = 16;
     /* main: falling off its end returns 0 ([basic.start.main]/5) */
     bool is_main = false;
     /* the TU has exceptions: a call from a function that cannot throw needs
        a terminate landing pad, not built yet */
     bool exceptions = false;
+    /* -g: the code generator's location of a token, null without -g.  */
+    uint32_t (*location_of)(void *context, TokenIndex at) = nullptr;
+    /* -g: the symbol the variable or parameter e is described by, 0 if
+       none; and whether variables' slots stay memory (-O0, with and
+       without -g, which changes no code) */
+    uint32_t (*variable_of)(void *context, EntityIndex e) = nullptr;
+    bool keep_variables = false;
     /* -fwrapv: signed overflow wraps */
     bool wrapv = false;
     /* the C library's functions may be treated as the compiler's own (no
@@ -81,6 +152,18 @@ struct FunctionRequest {
     /* [ext:gnu_labels_as_values] the code generator's reference to the
        label of an identifier whose address is taken, 0 if it is not */
     uint32_t (*label_reference)(void *context, uint32_t identifier) = nullptr;
+    /* -ftrivial-auto-var-init=zero: a local without an initializer is
+       zeros */
+    bool auto_zero = false;
+    /* the std::type_info symbols a dynamic exception specification of the
+       function allows (at most room of them) and __cxa_call_unexpected's;
+       false: no filter can be made */
+    bool (*filter_symbols)(void *context, EntityIndex e, uint32_t *types,
+                           uint32_t room, uint32_t *count,
+                           uint32_t *unexpected) = nullptr;
+    /* -finstrument-functions: the hooks' symbols; null: none */
+    bool (*instrument_symbols)(void *context, uint32_t *enter,
+                               uint32_t *exit) = nullptr;
     /* the labels the built function names, filled in with it */
     ::codegen::gen::NamedBlocks *named_blocks = nullptr;
     /* the symbol of an entity the function refers to, 0 if none */
@@ -125,6 +208,12 @@ struct FunctionRequest {
     bool (*eh_symbols)(void *context, uint32_t *personality,
                        uint32_t *begin_catch, uint32_t *terminate,
                        uint32_t *end_catch, uint32_t *rethrow) = nullptr;
+    /* of throw-expression n (null: a rethrow, only that symbol) */
+    bool (*throw_symbols)(void *context, const SemanticNode *n,
+                          ThrowSymbols *out) = nullptr;
+    /* the std::type_info object of t, 0: none */
+    uint32_t (*typeinfo_symbol)(void *context, TypeIndex t,
+                                TokenIndex at) = nullptr;
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;
@@ -139,6 +228,10 @@ struct FunctionRequest {
        than room */
     bool (*asm_string)(void *context, TokenIndex at, char *out,
                        size_t room) = nullptr;
+    /* x86-64's CPU runtime: a table of that many words, or (0) the
+       function that fills them */
+    uint32_t (*cpu_symbol)(void *context, const char *name,
+                           uint32_t words) = nullptr;
     /* a call of e is an instruction, not a call (x86-64's _mm_pause and
        kin, declared and never defined) */
     bool (*instruction_call)(void *context, EntityIndex e,
@@ -168,6 +261,13 @@ struct FunctionRequest {
                                  TypeIndex target, uint32_t *source_info,
                                  uint32_t *target_info,
                                  uint32_t *function) = nullptr;
+    /* the stencil of call node n of builtin e; false: it is not one */
+    bool (*stencil)(void *context, const SemanticNode &n, EntityIndex e,
+                    Stencil *out) = nullptr;
+    /* the back end's record of an asm of one instruction: outputs in fixed
+       registers, and a register input */
+    bool (*machine_asm)(void *context, const char *text, uint32_t outputs,
+                        bool input, uint32_t *index) = nullptr;
     void *context = nullptr;
 };
 

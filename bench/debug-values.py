@@ -68,7 +68,8 @@ def main():
                 if not levels:
                     sys.exit(f'{source}: LEVELS names no level')
             sources.append((source, stop, m[1].split(), types, levels))
-    emitters = [[]]
+    # (C++ also through the direct VIR builder, with no fallback)
+    direct = ['-fvir-cxx=only']
     with tempfile.TemporaryDirectory() as tmp:
         for source, stop, names, types, levels in sources:
             name = os.path.basename(source)
@@ -77,9 +78,10 @@ def main():
                 driver = ct.llvm('clang++')
             subprocess.run([driver, '-g', '-O0', '-w', source, '-o', f'{tmp}/clang'], check=True)
             expected = values(f'{tmp}/clang', name, stop, names, types)
+            emitters = [[]]
+            if name.endswith('.cpp'):
+                emitters.append(direct)
             for level, flags in [(level, flags) for level in levels for flags in emitters]:
-                if flags and name.endswith('.cpp'):
-                    continue  # (C++ is VIR's)
                 subprocess.run([ct.VPP, '-g', level, '-w', *isystem(name), *flags, '-c', source,
                                 '-o', f'{tmp}/vcc.o'], check=True)
                 subprocess.run([driver, f'{tmp}/vcc.o', '-o', f'{tmp}/vcc'], check=True)

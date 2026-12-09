@@ -1,6 +1,6 @@
 // [ext:clang_builtin_functions] __builtin_coro_noop's handle is one frame in
-// both lowerings: a function built directly resumes and destroys the handle
-// of one the direct builder declines (here for the label inlined into it).
+// both lowerings, so a handle from a function of either is resumed and
+// destroyed by the other.
 // The frame is initialized statically: taking the handle writes nothing, so
 // threads that take it do not race (seen here by a slot changed in between).
 /* cxx-run-vflags: -fvir-cxx=on */

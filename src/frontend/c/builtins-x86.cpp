@@ -121,6 +121,17 @@ static const struct X86CpuQuery {
 #undef CPU_IS
 };
 
+bool ast_builder_x86_cpu_query(const char *name, bool is, AstCpuQuery *out)
+{
+    for (const X86CpuQuery &entry : x86_cpu_queries)
+        if (entry.is == is && !strcmp(entry.name, name)) {
+            *out = {
+                .table = entry.table, .word = entry.word, .value = entry.value};
+            return true;
+        }
+    return false;
+}
+
 /* the file's declaration of a runtime table of n words, or of the function
    that fills them */
 static uint32_t x86_cpu_symbol(cc::Context *c, const char *name,

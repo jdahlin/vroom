@@ -131,6 +131,10 @@ static uint32_t virbuild_eh_landingpad(CodegenContext *e,
     std::array<uint32_t, 2 + 2 * CODEGEN_EH_CHAIN_TYPES> clauses;
     uint32_t n = 2;
 
+    /* (the landingpad keeps no sign of clauses left out) */
+    if (k->overflow)
+        codegen_fatal_report(e, 0,
+                             "too many exception handlers or allowed types");
     clauses[0] = k->cleanup;
     for (uint32_t i = 0; i < k->count; i++) {
         if (k->types[i] == CODEGEN_EH_FILTER) {

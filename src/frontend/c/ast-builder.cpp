@@ -23,6 +23,7 @@ cc::Context *ast_builder_open(pp::Context *p, const cc::Options *o)
        local one is at depth 1. */
     if (c)
         c->depth = 1, c->built = true;
+    c->from_ast_builder = true;
     return c;
 }
 
@@ -1333,6 +1334,18 @@ bool ast_builder_has_popcount(cc::Context *c, uint32_t s)
 {
     return !PP_IS_X86_64(c->o->target) ||
            x86_feature_has(cc::x86_features_get(c, s), X86_FEATURE_POPCNT);
+}
+
+uint32_t ast_builder_vector_bytes(cc::Context *c, uint32_t s)
+{
+    if (!PP_IS_X86_64(c->o->target))
+        return 16;
+    X86Features features = cc::x86_features_get(c, s);
+    if (x86_feature_has(features, X86_FEATURE_AVX512F))
+        return 64;
+    if (x86_feature_has(features, X86_FEATURE_AVX))
+        return 32;
+    return 16;
 }
 
 } // namespace cc

@@ -122,6 +122,8 @@ arm64)
 	step stress-vccd  python3 bench/vcc-stress.py --vccd
 	step vccd         python3 bench/vccd-test.py
 	step abi          python3 bench/vcc-abi.py
+	# every C++ half built straight to VIR (empty classes, __int128 and quad members)
+	step abi-cxx-vir  python3 bench/vcc-abi.py --vflags -fvir-cxx=only cxx
 	# exceptions through vcc's C frames (doc/PLAN-vir-eh.md): hosted glibc, a target without clang++'s C++ run time is skipped
 	step eh           python3 bench/vcc-eh.py -j "$J" --target aarch64
 	step eh-lsda      python3 bench/vcc-eh.py -j "$J" --lsda --target aarch64
@@ -217,6 +219,7 @@ generic)
 	step vir-exposure python3 bench/vir-exposure.py --bin-dir "$BUILD"
 	step vir-dump python3 bench/vir-dump.py -j "$J" --equiv compact,redundant-extensions --bin-dir "$BUILD"
 	step vir-shape python3 bench/vir-shape.py -j "$J" --bin-dir "$BUILD"
+	step cxx-apple python3 bench/cxx-apple.py --bin-dir "$BUILD"
 	step vir-dump-x86 python3 bench/vir-dump.py -j "$J" --target x86_64-linux-gnu --equiv compact,redundant-extensions --bin-dir "$BUILD"
 	step asm-shape    python3 bench/asm-shape.py --bin-dir "$BUILD"
 	step vir-vectorize python3 bench/vir-vectorize.py --bin-dir "$BUILD"

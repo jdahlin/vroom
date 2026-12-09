@@ -2686,9 +2686,11 @@ VPRIV void opt_function(CodegenContext *e)
             retreads = RB(lanes) - 1;
     }
     /* what the return value takes */
-    if (codegen_type_is_void(e->compile_context, rt) ||
-        (codegen_type_is_float(e->compile_context, rt) &&
-         codegen_type_size(e->compile_context, rt) <= 8))
+    if (codegen_type_is_void(e->compile_context, rt) && e->returns_in_register)
+        retreads = RB(0);
+    else if (codegen_type_is_void(e->compile_context, rt) ||
+             (codegen_type_is_float(e->compile_context, rt) &&
+              codegen_type_size(e->compile_context, rt) <= 8))
         retreads = 0;
     else if ((codegen_type_is_integer(e->compile_context, rt) ||
               codegen_type_is_pointer(e->compile_context, rt)) &&

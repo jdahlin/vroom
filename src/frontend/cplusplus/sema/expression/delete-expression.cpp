@@ -377,6 +377,8 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
     }
     if (needed) {
         cookie = 8;
+        if (tokens.files.behavior.array_cookie_has_element_size)
+            cookie = 16;
         if (alignment_of_type(element) > cookie)
             cookie = alignment_of_type(element);
     }

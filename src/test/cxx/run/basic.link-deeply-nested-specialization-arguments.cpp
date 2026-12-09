@@ -5,6 +5,9 @@
 // local and each query walks all of the arguments: each level names the
 // one below twice, 2^depth classes for a query that does not remember its
 // answers per class.
+// -g spells each class's template arguments for the debugger, 2^28 times
+// the innermost name unless bounded.
+/* cxx-run-vflags: -g */
 extern "C" int printf(const char *, ...);
 
 template <class A, class B> struct P {

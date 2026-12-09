@@ -219,7 +219,7 @@ class CLowering
     uint32_t guarded_by_thread(uint32_t guard,
                                const OwnedArray<uint32_t> &calls);
     bool thread_initializer(EntityIndex e);
-    void thread_initialization();
+    bool thread_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and
        __dso_handle, 0 until declared */
     uint32_t memset_function = 0;
@@ -300,6 +300,9 @@ class CLowering
     /* [except.spec]/5, [except.terminate]/1.4: block of a function that
        cannot throw, with a handler that calls std::terminate */
     uint32_t terminating_body(uint32_t block_node, TokenIndex at);
+    /* the std::type_info symbol of the specification's i-th type */
+    uint32_t filter_type(const ExceptionSpecification &allowed, uint32_t i,
+                         TokenIndex at);
     uint32_t unexpected_filter(uint32_t block_node,
                                const ExceptionSpecification &allowed,
                                TokenIndex at);
@@ -482,11 +485,14 @@ class CLowering
     bool definition_body(EntityIndex e, uint32_t s, int variant);
     /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
        false: -fvir-cxx=only and it cannot be */
-    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant);
+    bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant,
+                         const codegen::Synthesis &made = {});
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     static uint32_t direct_symbol(void *self, EntityIndex e);
+    static uint32_t direct_location(void *self, TokenIndex at);
+    static uint32_t direct_variable(void *self, EntityIndex e);
     static bool direct_instruction_call(void *self, EntityIndex e,
                                         uint32_t arguments);
     static uint32_t direct_special_symbol(void *self, EntityIndex e);
@@ -504,7 +510,25 @@ class CLowering
        generator's reference */
     uint32_t location_reference = 0;
     static bool direct_static_initialized(void *self, uint32_t node);
+    static bool direct_filter(void *self, EntityIndex e, uint32_t *types,
+                              uint32_t room, uint32_t *count,
+                              uint32_t *unexpected);
+    static bool direct_hooks(void *self, uint32_t *enter, uint32_t *exit);
+    uint32_t enter_hook = 0, exit_hook = 0;
     static uint32_t direct_memset(void *self);
+    static bool direct_global_guard(void *self, EntityIndex e,
+                                    codegen::StaticGuard *out);
+    /* the access model of a thread-local variable defined here or not */
+    int thread_model(bool local) const;
+    /* the function s that only calls what the statements call, once per
+       thread under the guard byte */
+    bool direct_thread_calls(uint32_t s, uint32_t guard,
+                             const OwnedArray<uint32_t> &statements);
+    /* the function s that destroys the array object of this type */
+    bool direct_destroy_array(uint32_t s, uint32_t object, QualifiedType type,
+                              TokenIndex at, bool per_thread);
+    /* the function s that only calls what the statements call */
+    bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements);
     static uint32_t direct_nan(void *self, bool single);
     static bool direct_thread_pointer_asm(void *self, uint32_t *index);
     static bool direct_noop_coroutine(void *self, uint32_t *frame,
@@ -521,6 +545,11 @@ class CLowering
         uint32_t made = 0;
     };
     OwnedArray<ObjectSizeRecord> object_sizes;
+    static bool direct_machine_asm(void *self, const char *text,
+                                   uint32_t outputs, bool input,
+                                   uint32_t *index);
+    static bool direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
+                               codegen::Stencil *out);
     static bool direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out);
     static bool direct_static_guard(void *self, EntityIndex e,
@@ -529,6 +558,17 @@ class CLowering
     static bool direct_eh_symbols(void *self, uint32_t *personality,
                                   uint32_t *begin_catch, uint32_t *terminate,
                                   uint32_t *end_catch, uint32_t *rethrow);
+    static bool direct_throw_symbols(void *self, const SemanticNode *n,
+                                     codegen::ThrowSymbols *out);
+    static uint32_t direct_cpu_symbol(void *self, const char *name,
+                                      uint32_t words);
+    struct CpuSymbol {
+        const char *name;
+        uint32_t symbol;
+    };
+    OwnedArray<CpuSymbol> cpu_symbols;
+    static uint32_t direct_typeinfo_symbol(void *self, TypeIndex t,
+                                           TokenIndex at);
     static uint32_t direct_base_symbol(void *self, EntityIndex e);
     static uint32_t direct_vtt_symbol(void *self, EntityIndex k);
     static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
@@ -640,7 +680,7 @@ class CLowering
        destroys the object its guard points to */
     uint32_t call_unexpected_function = 0;
     uint32_t cxa_allocate_exception = 0, cxa_throw = 0, cxa_rethrow = 0,
-             cxa_begin_catch = 0;
+             cxa_begin_catch = 0, cxa_free_exception = 0;
     uint32_t exception_symbol = 0;
     OwnedArray<EntityIndex> unwind_destructors;
     OwnedArray<uint32_t> unwind_functions;

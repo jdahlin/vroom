@@ -115,6 +115,10 @@ struct Label {
 struct NamedBlocks {
     Array<uint32_t> references;
     bool dispatches = false;
+    /* an array or class object among the function's variables */
+    bool stack_object = false;
+    /* no_stack_protector */
+    bool unprotected = false;
 };
 
 /* a scalar of an aggregate, at its offset: what the calling conventions
@@ -143,6 +147,9 @@ struct Passing {
     uint32_t align = 1;
     /* a result on the x87 stack (SPEC-vir.md 7.6.3) */
     bool x87 = false;
+    /* a scalar passed as a record's pieces (a half): on the stack it takes
+       its size, not whole words (Apple's arm64 packs scalars) */
+    bool scalar = false;
 };
 
 /* [ext:gnu_asm_statements] the register a clobber or a register variable
@@ -297,6 +304,13 @@ class FunctionBuilder
     Value to_piece(Value v, Scalar s);
 
     /* a frame object: its address */
+    /* the source location of the instructions appended from now on */
+    void location(uint32_t at);
+    /* -g: the source variable `symbol` is the memory of slot (a slot()
+       value) from here on (symbol 0: no -g); keep: it stays memory;
+       indirect: the slot holds the variable's address (-O0 only) */
+    void describe(Value slot, uint32_t symbol, bool keep,
+                  bool indirect = false);
     Value slot(uint64_t size, uint32_t align);
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
@@ -315,6 +329,9 @@ class FunctionBuilder
     Value inline_assembly(uint32_t statement, const uint32_t *words,
                           uint32_t count, vir::Type t);
     Value asm_result(Value statement, vir::Type t, uint32_t k);
+    /* an x86 builtin's stencil asm (the back end's record of the call), the
+       block of its result and operands at block */
+    void stencil(uint32_t record, Value block);
     /* ... of asm goto (8.6), which ends the block: targets[0] the
        fallthrough, then a label per label of the template, each reached from
        here alone */
@@ -364,6 +381,9 @@ class FunctionBuilder
     void indirect_branch(Value address);
     /* after finish */
     void take_named_blocks(NamedBlocks &out);
+    /* -finstrument-functions: calls enter(self, call site) here, and exit
+       before each return from now on */
+    void instrument(uint32_t enter, uint32_t exit, uint32_t self);
     /* v is the result's piece (to_piece) */
     void return_value(Value v);
     void return_void();
@@ -401,6 +421,15 @@ class FunctionBuilder
     /* places pad, a landing pad that cleans up or catches everything: the
        exception's address */
     Value landing_pad(Label pad, bool catch_all);
+    /* ... or one with a clause per caught type's symbol (0: catch (...)),
+       and the selector, which selects() compares */
+    Value landing_pad(Label pad, const uint32_t *types, uint32_t count,
+                      bool cleanup, Value &selector);
+    Value selects(Value selector, uint32_t type);
+    /* ... one that cleans up, with the filter of the types allowed (an
+       exception specification's): the selector too */
+    Value filter_pad(Label pad, const uint32_t *types, uint32_t count,
+                     Value *selector);
     void resume(Value exception);
 
     /* a function with ... (VF_VARIADIC), and the va_list at list initialized
@@ -464,6 +493,7 @@ class FunctionBuilder
     void terminate(uint32_t i);
     uint16_t memory_flags(const Place &p) const;
     Place unit_piece(const Place &p, uint32_t done);
+    Value next_argument_darwin(Value list, const Passing &p);
     Value next_argument_a64(Value list, const Passing &p);
     Value next_argument_x64(Value list, const Passing &p);
     /* a va_list's field of 4 or 8 bytes */
@@ -486,6 +516,8 @@ class FunctionBuilder
     Value dispatch_address; /* the slot holding where to */
     bool terminated = false;
     bool musttail = false;
+    uint32_t exit_hook = 0, hooked = 0;
+    void hook(uint32_t symbol, uint32_t self);
     bool x86_64 = false;
     bool aapcs_list = false;
 };
@@ -500,6 +532,9 @@ class PrebuiltFunctions
     static void destroy(PrebuiltFunctions *p);
     /* f, built for the front end's symbol s, replaces s's body */
     void add(uint32_t s, const vir::Function *f, const NamedBlocks &named);
+    /* whether s has an array or class object (NamedBlocks) */
+    bool stack_object(uint32_t s) const;
+    bool unprotected(uint32_t s) const;
     /* loads s's function into f (the thread's context); false: none */
     bool load(uint32_t s, vir::Function *f) const;
     /* the count of labels s's function names, label k's reference, and
@@ -521,7 +556,9 @@ class PrebuiltFunctions
 
   private:
     vir::Unit unit;
-    Array<uint32_t> by_symbol; /* symbol -> function + 1 */
+    Array<uint8_t> stack_objects; /* by symbol: 1 an object, 2
+                                     no_stack_protector */
+    Array<uint32_t> by_symbol;    /* symbol -> function + 1 */
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
     Array<uint32_t> labels;
