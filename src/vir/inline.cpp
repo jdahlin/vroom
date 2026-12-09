@@ -424,8 +424,21 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
 }
 
 /* the calls of f to replace, in block order */
+/* g calls the function it was asked for by symbol: expanding it again in
+   its own copy would unroll the recursion until the caller is full */
+bool calls_symbol(const vir::Function *g, uint32_t symbol)
+{
+    for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
+        const vir::Insn &in = g->insns[i];
+        if (vir::op_is_call(in.op) && g->insns[in.a].op == vir::Op::Symaddr &&
+            g->insns[in.a].a == symbol)
+            return true;
+    }
+    return false;
+}
+
 uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
-                    uint32_t max)
+                    uint32_t max, bool first)
 {
     uint32_t count = 0, size = f->insn_count;
     /* a function has one personality: the caller's, else the first
@@ -443,6 +456,10 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
             continue;
         const vir::Function *g = host.callee(host.context, f->insns[in.a].a);
         if (!g || size + g->insn_count > host.caller_max)
+            continue;
+        /* (a recursive callee is copied into f once: the calls its copy
+           holds stay calls, as LLVM's inliner leaves them) */
+        if (!first && calls_symbol(g, f->insns[in.a].a))
             continue;
         Shape shape = shape_of(g);
         if (!shape.usable || (shape.pads && in.op == vir::Op::Invoke))
@@ -469,13 +486,13 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
 }
 
 /* one round: false if it found nothing */
-uint32_t round_run(vir::Function *f, const vir::InlineHost &host)
+uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
 {
     constexpr uint32_t SITE_MAX = 512;
     auto *sites = static_cast<Site *>(malloc(SITE_MAX * sizeof(Site)));
     if (!sites)
         common::out_of_memory();
-    uint32_t count = sites_find(f, host, sites, SITE_MAX);
+    uint32_t count = sites_find(f, host, sites, SITE_MAX, first);
     if (!count) {
         free(sites);
         return 0;
@@ -588,7 +605,7 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
     for (uint32_t r = 0; r < host.rounds && !vir::is_failed(); r++) {
-        uint32_t n = round_run(f, host);
+        uint32_t n = round_run(f, host, r == 0);
         if (!n)
             break;
         made += n;
