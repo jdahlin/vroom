@@ -448,17 +448,6 @@ void CLowering::define_table(uint32_t s, const OwnedArray<TableEntry> &entries)
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
 }
 
-void CLowering::define_array(uint32_t s, cc::AstQualifiedType array,
-                             const OwnedArray<uint32_t> &runs)
-{
-    auto count = static_cast<uint32_t>(runs.size());
-    cc::ast_builder_symbol_body(
-        c, s,
-        make(cc::AstNodeInitializer, array, 0,
-             cc::ast_builder_list(c, runs.data(), count), count / 3, 1, 0));
-    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-}
-
 uint32_t CLowering::element_address(uint32_t s, cc::AstQualifiedType array,
                                     uint32_t index)
 {

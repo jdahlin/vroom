@@ -417,8 +417,6 @@ class CLowering
         int64_t value = 0;
     };
     void define_table(uint32_t s, const OwnedArray<TableEntry> &entries);
-    void define_array(uint32_t s, cc::AstQualifiedType array,
-                      const OwnedArray<uint32_t> &runs);
     /* the table's initializer, its symbol s defined with it */
     bool table_definition(const TableSpec &t, uint32_t s, TokenIndex at);
     /* &table[index], a void ** */
