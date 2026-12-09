@@ -177,7 +177,7 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
                 return 0;
             }
     if (!declaring_symbols)
-        used_symbols[e] = 1;
+        worklist.use(e);
     /* [impl.clang] (-mconstructor-aliases, every ELF target): the complete
        object variant of a structor with internal linkage and no virtual
        base is not an alias but the base object one itself (clang replaces
@@ -234,6 +234,8 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
                                    name.size(), t, cc::AstStorageAuto, 0, 1);
         (*table)[e] = s;
+        if (table == &complete_symbols)
+            worklist.want_variant(e);
         if (is_reference(x.type))
             cc::ast_builder_symbol_debug_kind(c, s,
                                               reference_debug_kind(x.type));
@@ -301,6 +303,8 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
             owner = symbols[function];
         cc::ast_builder_symbol_debug_owner(c, s, owner);
         (*table)[e] = s;
+        if (table == &complete_symbols)
+            worklist.want_variant(e);
         gnu_attributes(e, s);
         return s;
     }
@@ -313,6 +317,8 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
     s = cc::ast_builder_symbol(c, kind, name.data(), name.size(), t, storage,
                                flags, 0);
     (*table)[e] = s;
+    if (table == &complete_symbols)
+        worklist.want_variant(e);
     if (function && kind == cc::AstSymbolVariable) {
         /* (an inline function's static local: -g lists it there, by its
            identifier) */

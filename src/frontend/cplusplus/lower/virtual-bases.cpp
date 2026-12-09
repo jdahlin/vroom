@@ -704,9 +704,7 @@ bool CLowering::complete_variant(EntityIndex e)
 
 bool CLowering::complete_variants()
 {
-    return drain_variants(
-        inline_structors,
-        [&](EntityIndex e) { return complete_symbols[e] != 0; },
+    return worklist.drain_variants(
         [&](EntityIndex e) { return complete_variant(e); });
 }
 

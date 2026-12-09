@@ -156,7 +156,6 @@ class CLowering
         cover(c_fields, n);
         cover(deferred_class, n);
         cover(tail_reused, n);
-        cover(used_symbols, n);
         cover(complete_symbols, n);
         cover(deleting_symbols, n);
         cover(vtables, n);
@@ -879,7 +878,6 @@ class CLowering
     /* the complete object variant of e, a constructor or destructor of a
        class with virtual bases; of an inline one, made once called */
     bool complete_variant(EntityIndex e);
-    OwnedArray<EntityIndex> inline_structors;
     bool complete_variants();
     /* the destructor calls of live[mark ..], last constructed first */
     void destroy(size_t mark, OwnedArray<uint32_t> &out, TokenIndex at);
@@ -1319,19 +1317,18 @@ class CLowering
        emits none that nothing uses (<immintrin.h> defines hundreds over
        builtins vcc lacks); one a use already named is not */
     bool function_definition_or_drop(EntityIndex e);
-    /* per entity: a use made its symbol (symbol(), not declaring) */
-    OwnedArray<uint8_t, EntityIndex> used_symbols;
+    /* the unit's emission order: which functions a use made symbols of
+       (symbol(), not declaring), the functions that wait for one and the
+       structor variants made once called */
+    EmissionWorklist worklist;
     struct DroppedFunction {
         EntityIndex entity;
         LoweringFailure failure;
     };
     OwnedArray<DroppedFunction> dropped_functions;
     /* [basic.def.odr]/11: the inline functions the analysis did not find
-       needed, lowered at the end only if a lowered definition uses them
-       (lower_waiting_functions); 0 for one lowered */
-    OwnedArray<EntityIndex> waiting_functions;
-    /* by entity: whether it is in waiting_functions now */
-    OwnedArray<uint8_t, EntityIndex> is_waiting;
+       needed wait in the worklist, lowered at the end only if a lowered
+       definition uses them (lower_waiting_functions) */
     bool lowering_waiting = false;
     bool lower_waiting_functions();
     bool variable_definition(EntityIndex e);

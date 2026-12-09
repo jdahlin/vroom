@@ -1228,14 +1228,9 @@ bool CLowering::function_definition_or_drop(EntityIndex e)
         break;
     }
     /* (a use lowered before this definition: its symbol is called) */
-    bool used = used_symbols[e];
+    bool used = worklist.used(e);
     if (!used && !lowering_waiting && definition_waits_for_use(analysis, e)) {
-        while (is_waiting.size() <= e.index())
-            is_waiting.append(0);
-        if (is_waiting[e])
-            return true;
-        is_waiting[e] = 1;
-        waiting_functions.append(e);
+        worklist.wait(e);
         return true;
     }
     if (function_definition(e))
@@ -1280,7 +1275,7 @@ bool CLowering::function_definition(EntityIndex e)
             analysis.explicitly_instantiated(e) !=
                 EntityDetails::InstantiationKind::Definition) {
             /* [abi:vague-inline]: made where called (complete_variants) */
-            inline_structors.append(e);
+            worklist.queue_variant(e);
         } else if (!complete_variant(e)) {
             return false;
         }
@@ -2002,10 +1997,7 @@ bool CLowering::translation_unit()
     for (bool again = true; again;) {
         if (!lower_waiting_functions() || !complete_variants())
             return false;
-        again = false;
-        for (EntityIndex e : waiting_functions)
-            if (e && used_symbols[e])
-                again = true;
+        again = worklist.waiting_used();
     }
     /* (not while a function that takes the handle is being built) */
     if (noop_coro_symbol &&
@@ -2053,8 +2045,7 @@ void CLowering::non_throwing_inference()
 bool CLowering::lower_waiting_functions()
 {
     ScopedValue<bool> waiting(lowering_waiting, true);
-    return drain_waiting_functions(
-        waiting_functions, used_symbols, is_waiting,
+    return worklist.drain_waiting(
         [&](EntityIndex e) { return function_definition_or_drop(e); });
 }
 
