@@ -30,8 +30,27 @@ Pointers pointers = {&g, f, nullptr};
 int *null_pointer = nullptr;
 int *table[3] = {&g, &s, nullptr};
 
+struct Base {
+    int a;
+    char b;
+};
+struct Derived : Base {
+    short c;
+    double d;
+};
+struct Empty {};
+struct Mixed : Empty, Base {
+    int z;
+};
+Derived derived = {{1, 2}, 3, 4.5};
+Mixed mixed = {{}, {5, 6}, 7};
+
 int main()
 {
+    if (derived.a != 1 || derived.b != 2 || derived.c != 3 || derived.d != 4.5)
+        return 8;
+    if (mixed.a != 5 || mixed.b != 6 || mixed.z != 7)
+        return 9;
     if (plain.x != 1 || plain.c != 'a' || plain.d != 2.5 || plain.v[1] != 2 ||
         plain.v[2] != 0)
         return 1;

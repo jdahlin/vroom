@@ -1175,7 +1175,7 @@ uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
  * its bytes, as the target stores them (both targets are little-endian),
  * with no C node (PLAN-cxx-emit.md U3).  Written at `base` in `bytes`
  * (zeros already): a constant integer, enumeration, bool, float or double; a
- * Zero value; an array of such; a null pointer, a plain class of such (no bases, no virtual
+ * Zero value; an array of such; a null pointer, a plain class of such (no virtual bases or
  * functions, no union, no bit-field, no const member).  False for anything
  * else, with `bytes` to be dropped.
  */
@@ -1210,7 +1210,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             return false;
         const Entity &x = analysis.entity_table[r.entity];
         if (x.union_ || analysis.dynamic_of(r.entity) ||
-            x.details().base_count || x.details().virtual_base_count || n.a)
+            x.details().virtual_base_count || n.a)
             return false;
         uint32_t item = 0;
         for (uint32_t i = 0; item < n.count; i++) {
@@ -1220,7 +1220,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             if (!analysis.initializer_member(member))
                 continue;
             const Entity &m = analysis.entity_table[member];
-            if (m.bit_field || m.base_subobject || m.type.cv().has(cv_const) ||
+            if (m.bit_field || m.type.cv().has(cv_const) ||
                 !raw_object_bytes(items[item++], m.type,
                                   base + m.details().offset, bytes,
                                   relocations))
