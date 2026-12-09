@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [dcl.type.auto.deduct]/4, [dcl.init.list]/5-6: copy-list-initialized auto
    variables of static storage duration deduce std::initializer_list, whose
    backing array lives as long as they do */

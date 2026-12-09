@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* A function with more than 4096 calls and something to unwind: every call is in its exception table, so a
    handler catches and the destructors run, [except.handle]/1, [except.ctor]/2.  (Here, not in run/: it needs
    the host's unwinder.) */
