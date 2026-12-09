@@ -124,6 +124,23 @@ with the old `symbol` calling them; U2b linkage/visibility/flags as a
 `SymbolInfo` beside `AstSymbol`; U2d debug records.  Each keeps
 `cxx-mangle-same.py` identity.
 
+Scoping of U2c (read 2026-12-09): a symbol reference in a built function is
+`vir::Op::Symaddr` whose operand is the C builder's symbol index
+(`FunctionBuilder::symbol_address(uint32_t)`, `gen/function-builder.cpp:661`);
+the back end resolves it through the code generator's symbol machinery
+(`codegen/symbol-name.cpp`, `unit-emit.cpp`, `data-objects.cpp`,
+`function-output.cpp`, `eh-table.cpp`, `debug-unit.cpp`, and the arch
+`func.cpp`/`eh.cpp`/`lower.cpp`), which read `AstSymbol`.  VIR's own
+`vir::Unit` has a `UnitSymbol` table (name, kind, alignment, data items) but
+it serves the text form and virtest, not the compiler's output.  So U2c is:
+make one unit symbol table the compiler's (name, linkage, visibility,
+`SymbolAttributes`, debug record, data items) that the C builder fills when
+it makes an `AstSymbol` and `emit/` fills without it; `Symaddr` indexes it;
+the code generator files above read it.  Measure first: how many reads of
+`AstSymbol` fields those files make (not counted), and run `vcc-ctests.py`
+at -O0..3 on both targets for every step, since C goes through the same
+table.  The `SymbolIndex` handle of U0 is that table's index type.
+
 ### U3 Data objects without the C AST
 VIR's unit model already has `Data` and `ThreadData` entries whose items
 include `ptr @x+4`, `bytes`, `zero` (`include/vir/vir.h` `Item`), so no new
