@@ -223,3 +223,18 @@ records (`asm_records`, `labels`) and move with the C walker.
   folder or object bytes change.
 - Symbol order changes break `cxx-reuse.py` identity.
 - Step sizes: U3 is the largest and may split.
+
+## U2c measurement (2026-12-09)
+
+Reads of `cc::Sym` fields by the code generators (`codegen/`, `arch/*/codegen`,
+`arch/*/vir`; a grep for `sym.FIELD`, `y->FIELD`, `syms[i].FIELD`): `ty` 167,
+`flags` 122, `kind` 108, `sc` 104, `body` 80, `name` 70, `loc` 19, `depth` 16,
+`next` 9, `val` 8, `align` 6, `raw` 5, `attrs` 4, `tdef` 3; the front end's
+scope fields (`shadow`, `psyms`, `plb`, `ple`, `ovl`, `nref`, `defloc`,
+`asmname`) none.  So a unit symbol record needs `name`, `kind`, storage,
+`flags`, `align`, `attrs`, `raw` and `loc` (cheap, plain data), and two hard
+parts: `ty` (a C type: 167 reads, layout through the C AST types) and `body`
+(80 reads: function and initializer bodies as C AST).  Order for U2c: the
+plain fields first behind an accessor (`SymbolView`), switching consumers
+file by file; `ty` next, through a type record the back end owns; `body` last
+(it goes away with the walker, PLAN-cxx-vir.md).
