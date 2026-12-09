@@ -662,6 +662,7 @@ class Emitter
     bool constructed_members = false;
     bool member_initializations(uint32_t block);
     bool object_remaining(uint32_t index, uint64_t &remaining) const;
+    bool small_constant(uint32_t index, uint64_t &value) const;
     bool subobject_cleanups(uint32_t block);
     /* inside a new-expression's initialization, whose exception would free
        the memory ([expr.new]/26): no landing pad yet */
@@ -12244,14 +12245,60 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         /* [ext:clang_builtin_functions] not known (a parameter's pointer):
            the largest size, or 0 for the minimum of types 2 and 3; the
            arguments are not evaluated */
-        const SemanticNode &kind = node(a.semantics.items(n.first)[1]);
-        if (kind.kind != SemanticNode::Kind::Constant)
+        uint64_t kind_value = 0;
+        if (!small_constant(a.semantics.items(n.first)[1], kind_value))
             return refused("an object size of an unknown kind");
-        if (kind.value & 2)
+        if (kind_value & 2)
             return constant(to, 0);
         return constant(to, ~uint64_t{0});
     }
     return {};
+}
+
+/* the value of a constant expression of integers, comparisons and sums
+   ([expr.const]): glibc's `__USE_FORTIFY_LEVEL > 1`; false: another form */
+bool Emitter::small_constant(uint32_t index, uint64_t &value) const
+{
+    const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::Constant) {
+        value = n.value;
+        return true;
+    }
+    if (n.kind == SemanticNode::Kind::Conversion &&
+        static_cast<ConversionKind>(n.op) == ConversionKind::Integral)
+        return small_constant(n.a, value);
+    if (n.kind != SemanticNode::Kind::Binary)
+        return false;
+    uint64_t left = 0, right = 0;
+    if (!small_constant(n.a, left) || !small_constant(n.b, right))
+        return false;
+    auto l = static_cast<int64_t>(left), r2 = static_cast<int64_t>(right);
+    switch (preprocessing_op_or_punc_primary(
+        static_cast<PreprocessingOpOrPunc>(n.op))) {
+    case PreprocessingOpOrPunc::Greater:
+        value = l > r2;
+        return true;
+    case PreprocessingOpOrPunc::GreaterEqual:
+        value = l >= r2;
+        return true;
+    case PreprocessingOpOrPunc::Less:
+        value = l < r2;
+        return true;
+    case PreprocessingOpOrPunc::LessEqual:
+        value = l <= r2;
+        return true;
+    case PreprocessingOpOrPunc::EqualEqual:
+        value = l == r2;
+        return true;
+    case PreprocessingOpOrPunc::ExclamationEqual:
+        value = l != r2;
+        return true;
+    case PreprocessingOpOrPunc::Plus:
+        value = left + right;
+        return true;
+    default:
+        return false;
+    }
 }
 
 /* __builtin_object_size of a pointer into a variable: the bytes from it to
