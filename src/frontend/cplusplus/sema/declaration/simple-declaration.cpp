@@ -2453,21 +2453,33 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                    keep_wide_value(declared_entity, value.node)) {
             /* (a 128-bit value: the evaluator's, the initializer as
                written) */
-        } else if (!s.constexpr_ && !constinit_here &&
-                   (type_table[type.unqualified()].kind ==
-                        Type::Kind::LvalueReference ||
-                    type_table[type.unqualified()].kind ==
-                        Type::Kind::RvalueReference)) {
+        } else if (type_table[type.unqualified()].kind ==
+                       Type::Kind::LvalueReference ||
+                   type_table[type.unqualified()].kind ==
+                       Type::Kind::RvalueReference) {
             /* [expr.const]/13: a reference bound to the result of a
-               constexpr call that names an object of static storage
-               duration is initialized statically, as data */
+               constexpr call or constant initializer that names an object of
+               static storage duration is initialized statically, as data */
             uint32_t data = 0;
             Constness c =
                 evaluate_variable(type, value.node, semantics[value.node].at,
                                   data, declared_entity);
-            if (c == Constness::Constant && data) {
+            if (!s.constexpr_ && !constinit_here) {
+                if (c == Constness::Constant && data) {
+                    value.evaluation = c;
+                    value.node = data;
+                }
+            } else if (c == Constness::Unknown) {
+                if (s.constexpr_) {
+                    AnalysisResult refused =
+                        not_supported(declaration, expr_const_reason());
+                    evaluator_stop_detail();
+                    return refused;
+                }
+            } else {
                 value.evaluation = c;
-                value.node = data;
+                if (c == Constness::Constant && data)
+                    value.node = data;
             }
         } else {
             ConstantValue v;
