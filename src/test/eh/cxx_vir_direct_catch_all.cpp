@@ -63,7 +63,7 @@ static int rethrowing(int k)
     return 6;
 }
 
-static int whole(int k)
+__attribute__((noinline)) static int whole(int k)
 try {
     Note n{5};
     may_throw(k);
