@@ -1937,8 +1937,8 @@ AnalysisResult SemanticAnalysis::construct(
             x.defaulted_nonconst_copy_constructor && best == nonconst_copy;
         bool trivial_copy =
             trivial_copy_beside_move && best == implicit_copy_index;
-        if (!copies_bytes(c) && !nonconst_by_bytes && !trivial_copy &&
-            !(x.defaulted_move_constructor && best == move) &&
+        if (!unevaluated && !copies_bytes(c) && !nonconst_by_bytes &&
+            !trivial_copy && !(x.defaulted_move_constructor && best == move) &&
             best != implicit_move)
             /* [class.copy.ctor]/14: the implicitly-defined copy
                constructor copies each base and member by its own */
