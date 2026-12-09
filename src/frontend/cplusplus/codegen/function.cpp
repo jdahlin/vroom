@@ -4415,9 +4415,6 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
    codegen/vir/lower-asm.cpp does for C.  Anything else is refused. */
 bool Emitter::asm_statement(const SemanticNode &n)
 {
-    if (!inlined.empty())
-        return refuse("an asm or variable length array in an always_inline "
-                      "function");
     uint32_t statement = 0;
     if (!r.asm_statement(r.context, n, &statement))
         return refuse("an asm statement without a record");
