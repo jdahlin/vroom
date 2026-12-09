@@ -8863,6 +8863,22 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
                 Type::Kind::RvalueReference)
             target = type_table[target.unqualified()].operand;
         target_const = o.read_only || cv_of(type_table, target).has(cv_const);
+    } else if (!state.potential && (where.first & element_place) &&
+               !where.offset) {
+        uint32_t parent = 0;
+        ConstantValue held;
+        if (!place_container(state, where.first, parent, held) ||
+            held.kind != ConstantValue::Kind::ClassObject)
+            return CONST_UNKNOWN;
+        const Entity &k = entity_table[held.designator];
+        if (!k.union_)
+            return CONST_UNKNOWN;
+        const EntityIndex member =
+            class_members[k.first_member +
+                          ((where.first & ~element_place) - held.first)];
+        target = entity_table[member].type;
+        target_const = place_read_only(state, where.first) ||
+                       cv_of(type_table, target).has(cv_const);
     } else {
         return CONST_UNKNOWN;
     }
