@@ -8771,8 +8771,14 @@ void SemanticAnalysis::postponed_body_candidates(EntityIndex f, size_t from,
 {
     out.clear();
     postponed_bodies_by_key.update(postponed_bodies, postponed_body_key);
-    EntityIndex keys[3] = {f, entity_table[f].enclosing, {}};
-    for (size_t k = 0; k < 3; k++) {
+    /* (a friend's defaulted comparison waits with its class's bodies) */
+    EntityIndex owner = {};
+    if (entity_table[entity_table[f].enclosing].kind !=
+            Entity::Kind::ClassType &&
+        declared_defaulted(f))
+        owner = defaulted_comparison_class(f);
+    EntityIndex keys[4] = {f, entity_table[f].enclosing, owner, {}};
+    for (size_t k = 0; k < 4; k++) {
         if (k == 1 && keys[1] == keys[0])
             continue;
         for (uint32_t i = postponed_bodies_by_key.first(keys[k]); i;
@@ -8889,7 +8895,14 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
         if (!b.c || b.member_definition)
             continue;
         if (b.implicit) {
-            if (b.c != entity_table[f].enclosing || !entity_table[f].implicit)
+            /* (a friend's defaulted comparison is of the class that names
+               it, not of the namespace it is in) */
+            EntityIndex owner = entity_table[f].enclosing;
+            if (entity_table[owner].kind != Entity::Kind::ClassType &&
+                declared_defaulted(f))
+                owner = defaulted_comparison_class(f);
+            if (b.c != owner ||
+                !(entity_table[f].implicit || declared_defaulted(f)))
                 continue;
             const PostponedBody taken = b;
             b.c = {};
@@ -9291,6 +9304,12 @@ Constness SemanticAnalysis::evaluate_invocation(
             return CONST_NOT_CONSTANT_RULE;
         return CONST_UNKNOWN;
     }
+    /* [class.compare.default]/3: a defaulted comparison of a class
+       template's specialization has its body made when it is used: now,
+       before it is read (the analysis moves the entities) */
+    if (!entity_table[f].definition && entity_table[f].operator_function &&
+        declared_defaulted(f))
+        analyse_postponed_body(f);
     const Entity &e = entity_table[f];
     if (e.kind != Entity::Kind::Function)
         return CONST_UNKNOWN;
