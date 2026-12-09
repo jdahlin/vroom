@@ -584,6 +584,11 @@ bool SemanticAnalysis::gnu_special_member(EntityIndex c, GnuMember kind,
             subobject_missing = true;
         if (!inner.trivial || !inner.exists)
             trivial = false;
+        /* (an X& operator hands the subobject a non-const lvalue) */
+        if (kind == GnuMember::CopyAssignment &&
+            copy_assignment_needs_non_const(c) &&
+            non_const_source_calls_function(k.entity))
+            trivial = false;
         if (!inner.nothrow)
             implicit_throws = true;
         return true;
