@@ -855,24 +855,23 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         }
         for (uint32_t ti = 0; ti < c->ntoplevel; ti++) {
             uint32_t s = c->toplevel[ti];
-            const cc::Sym *y = &c->syms[s];
+            SymbolInfo y = SymbolInfo::of(c, s, false);
 
             /* aliases */
-            if (y->depth == 0 && codegen_symbol_attributes(c, s)->alias &&
-                y->name) {
+            if (!y.local && codegen_symbol_attributes(c, s)->alias && y.name) {
                 const Attrs *a = codegen_symbol_attributes(c, s);
 
                 /* Darwin: clang's (#pragma weak) aliases are local, .weak_reference on a definition */
                 /* clang: an ifunc is global even when static */
                 common::vtext_string_append(
-                    &tail, CODEGEN_IS_DARWIN(c)                 ? ""
-                           : (y->flags & cc::AstSymbolFlagWeak) ? "\t.weak\t"
-                           : y->sc == cc::AstStorageStatic && !a->ifunc
+                    &tail, CODEGEN_IS_DARWIN(c)                ? ""
+                           : (y.flags & cc::AstSymbolFlagWeak) ? "\t.weak\t"
+                           : y.storage == cc::AstStorageStatic && !a->ifunc
                                ? ""
                                : "\t.globl\t");
                 if (!CODEGEN_IS_DARWIN(c) &&
-                    (y->sc != cc::AstStorageStatic ||
-                     (y->flags & cc::AstSymbolFlagWeak) || a->ifunc)) {
+                    (y.storage != cc::AstStorageStatic ||
+                     (y.flags & cc::AstSymbolFlagWeak) || a->ifunc)) {
                     codegen_symbol_name_append(c, &tail, s);
                     common::vtext_char_append(&tail, '\n');
                 }
@@ -882,7 +881,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     const char *selected_3;
                     if (a->ifunc) {
                         selected_3 = ",@gnu_indirect_function\n";
-                    } else if (y->kind == cc::AstSymbolFunction) {
+                    } else if (y.kind == cc::AstSymbolFunction) {
                         selected_3 = ",@function\n";
                     } else {
                         selected_3 = ",@object\n";
