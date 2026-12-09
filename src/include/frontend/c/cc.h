@@ -560,7 +560,7 @@ struct VirAids {
     uint8_t ccmp;       /* -fvir-ccmp=select|all|none: CC_CCMP_* */
     /* -fvir-cxx=off|on|only: C++ functions built as VIR straight from the
        analysis (doc/PLAN-cxx-vir.md), with on those it cannot build lowered
-       to C as before, with only those an error */
+       to C as before, with only those an error (the default: only) */
     uint8_t cxx_vir;
     bool
         cxx_skip_body; /* -fvir-cxx-skip-body: no C body for a C++ function (with only) */

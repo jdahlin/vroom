@@ -281,7 +281,7 @@ path cannot build yet falls back to `lower/` for that function (as today
 the TU), so each step moves constructs and the suites stay green.  The
 fallback exists only during this plan; the end state has none (AGENTS.md:
 no fallback in VIR).  `-fvir-cxx=off|on|only` (developer option, one of the `-fvir-*` aids)
-selects, and CI runs `only` for the constructs already moved to catch
+selects (`only` is the default since 2026-12-09), and CI runs `only` for the constructs already moved to catch
 silent fallback; `-fvir-report` prints each function not prebuilt with the reason.
 
 Each step's gate: `bench/cxx-run.py -j 2 -O 0123`, `bench/vcc-abi.py`
