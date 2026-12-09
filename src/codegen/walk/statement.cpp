@@ -40,12 +40,15 @@ template <class Target> WalkState *walk_state_get_t(CodegenContext *e)
     if (!W->symbol_generations) {
         /* sized for this TU (gen-tagged: never cleared); one TU per ecx */
         W->symbol_generations = static_cast<uint32_t *>(codegen_memory_reserve(
-            (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
+            (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+            sizeof(uint32_t)));
         W->symbol_freed_generations =
             static_cast<uint32_t *>(codegen_memory_reserve(
-                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
+                (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                sizeof(uint32_t)));
         W->symbol_offsets = static_cast<int64_t *>(codegen_memory_reserve(
-            (static_cast<size_t>(c->nsym) + 64) * sizeof(int64_t)));
+            (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+            sizeof(int64_t)));
         W->label_generations = static_cast<uint32_t *>(codegen_memory_reserve(
             (static_cast<size_t>(c->nlabel) + 64) * sizeof(uint32_t)));
         W->user_labels = static_cast<uint32_t *>(codegen_memory_reserve(
@@ -56,22 +59,27 @@ template <class Target> WalkState *walk_state_get_t(CodegenContext *e)
             (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t)));
         W->constant_generations =
             static_cast<uint32_t *>(codegen_memory_reserve(
-                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
+                (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                sizeof(uint32_t)));
         W->constant_values = static_cast<CodegenValue *>(codegen_memory_reserve(
-            (static_cast<size_t>(c->nsym) + 64) * sizeof(CodegenValue)));
+            (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+            sizeof(CodegenValue)));
         W->constant_p_generations =
             static_cast<uint32_t *>(codegen_memory_reserve(
-                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
+                (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                sizeof(uint32_t)));
         W->label_instances = static_cast<uint32_t *>(codegen_memory_reserve(
             (static_cast<size_t>(c->nlabel) + 64) * sizeof(uint32_t)));
         W->case_instances = static_cast<uint32_t *>(codegen_memory_reserve(
             (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t)));
         W->cleanup_symbol_nodes =
             static_cast<uint32_t *>(codegen_memory_reserve(
-                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
+                (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                sizeof(uint32_t)));
         W->cleanup_symbol_generations =
             static_cast<uint32_t *>(codegen_memory_reserve(
-                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
+                (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                sizeof(uint32_t)));
         W->label_cleanup_nodes = static_cast<uint32_t *>(codegen_memory_reserve(
             (static_cast<size_t>(c->nlabel) + 64) * sizeof(uint32_t)));
         W->label_cleanup_generations =
@@ -79,7 +87,8 @@ template <class Target> WalkState *walk_state_get_t(CodegenContext *e)
                 (static_cast<size_t>(c->nlabel) + 64) * sizeof(uint32_t)));
         W->vla_zero_generations =
             static_cast<uint32_t *>(codegen_memory_reserve(
-                (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t)));
+                (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                sizeof(uint32_t)));
         W->vla_generations = static_cast<uint32_t *>(codegen_memory_reserve(
             (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t)));
         W->vla_instances = static_cast<uint32_t *>(codegen_memory_reserve(
@@ -101,11 +110,14 @@ template <class Target> static void walk_context_free_t(CodegenContext *e)
         return;
     if (W->symbol_generations) {
         munmap(W->symbol_generations,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
+               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                   sizeof(uint32_t));
         munmap(W->symbol_freed_generations,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
+               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                   sizeof(uint32_t));
         munmap(W->symbol_offsets,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(int64_t));
+               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                   sizeof(int64_t));
         munmap(W->label_generations,
                (static_cast<size_t>(c->nlabel) + 64) * sizeof(uint32_t));
         munmap(W->user_labels,
@@ -115,25 +127,31 @@ template <class Target> static void walk_context_free_t(CodegenContext *e)
         munmap(W->case_labels,
                (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t));
         munmap(W->constant_generations,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
+               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                   sizeof(uint32_t));
         munmap(W->constant_values,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(CodegenValue));
+               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                   sizeof(CodegenValue));
         munmap(W->constant_p_generations,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
+               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                   sizeof(uint32_t));
         munmap(W->label_instances,
                (static_cast<size_t>(c->nlabel) + 64) * sizeof(uint32_t));
         munmap(W->case_instances,
                (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t));
         munmap(W->cleanup_symbol_nodes,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
+               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                   sizeof(uint32_t));
         munmap(W->cleanup_symbol_generations,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
+               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                   sizeof(uint32_t));
         munmap(W->label_cleanup_nodes,
                (static_cast<size_t>(c->nlabel) + 64) * sizeof(uint32_t));
         munmap(W->label_cleanup_generations,
                (static_cast<size_t>(c->nlabel) + 64) * sizeof(uint32_t));
         munmap(W->vla_zero_generations,
-               (static_cast<size_t>(c->nsym) + 64) * sizeof(uint32_t));
+               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                   sizeof(uint32_t));
         munmap(W->vla_generations,
                (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t));
         munmap(W->vla_instances,

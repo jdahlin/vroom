@@ -188,7 +188,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     cc::Context *c = e->compile_context;
     uint32_t caller = e->walk_state->function_symbol;
 
-    if (s >= c->nsym || s == caller)
+    if (s >= codegen_symbol_count(c) || s == caller)
         return nullptr;
     const vir::Function *g = c->prebuilt_functions->find(s);
     if (!g)

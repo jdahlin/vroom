@@ -1819,14 +1819,15 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     writer.half = half;
     writer.quad = quad;
     writer.offset = offset;
-    writer.abstract_wanted = static_cast<uint8_t *>(calloc(c->nsym, 1));
+    writer.abstract_wanted =
+        static_cast<uint8_t *>(calloc(codegen_symbol_count(c), 1));
     if (!writer.abstract_wanted)
         common::out_of_memory();
     writer.version = v;
     writer.type_labels = static_cast<uint32_t *>(calloc(
         static_cast<size_t>(AST_QUALIFIED_TYPE(c->nty, 0)), sizeof(uint32_t)));
-    writer.typedef_labels =
-        static_cast<uint32_t *>(calloc(c->nsym, sizeof(uint32_t)));
+    writer.typedef_labels = static_cast<uint32_t *>(
+        calloc(codegen_symbol_count(c), sizeof(uint32_t)));
     writer.reference_labels = static_cast<uint32_t *>(
         calloc(2 * static_cast<size_t>(AST_QUALIFIED_TYPE(c->nty, 0)),
                sizeof(uint32_t)));

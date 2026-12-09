@@ -1397,6 +1397,13 @@ inline bool symbol_defined_here(const SymbolInfo &y)
 }
 } // namespace codegen
 VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
+/* how many symbols the unit has: the size of every per-symbol array of the
+   back end.  The one place that reads the C context's count, so a unit's
+   own symbol table replaces it in one step (doc/PLAN-cxx-emit.md U2c) */
+static inline uint32_t codegen_symbol_count(const cc::Context *c)
+{
+    return c->nsym;
+}
 VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s);
 /* the scope symbol's handlers: (type symbol or 0, label) pairs; NULL when s is not a catch scope */
 static inline const uint32_t *codegen_catch_scope(cc::Context *c, uint32_t s,

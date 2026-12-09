@@ -316,8 +316,9 @@ VPRIV int codegen_psabi_warn(cc::Context *c)
                       .function = 0,
                       .errors = 0};
 
-    P.queued = static_cast<uint8_t *>(calloc(c->nsym, 1));
-    P.queue = static_cast<uint32_t *>(malloc(c->nsym * sizeof *P.queue));
+    P.queued = static_cast<uint8_t *>(calloc(codegen_symbol_count(c), 1));
+    P.queue = static_cast<uint32_t *>(
+        malloc(codegen_symbol_count(c) * sizeof *P.queue));
     if (!P.queued || !P.queue)
         common::out_of_memory();
     /* what is emitted whether used or not, in order; then what that refers to */
