@@ -31,6 +31,7 @@
 #include "frontend/cplusplus/sema/enum.h"
 #include "../codegen/codegen.h"
 #include "frontend/cplusplus/symbol-linkage.h"
+#include "frontend/cplusplus/symbol-visibility.h"
 
 namespace cplusplus::lowering
 {
@@ -103,8 +104,8 @@ class CLowering
               cc::Context *c, int target, const char *main_path, bool rtti,
               bool inlines_hidden, int default_visibility)
         : analysis(analysis), tokens(tokens), c(c), target_id(target),
-          main_path(main_path), rtti(rtti), inlines_hidden(inlines_hidden),
-          default_visibility(default_visibility)
+          main_path(main_path), rtti(rtti),
+          visibility(analysis, inlines_hidden, default_visibility)
     {
         cover_tables();
     }
@@ -166,10 +167,8 @@ class CLowering
     const char *main_path;
     /* -frtti: classes' type_info objects are made */
     bool rtti;
-    /* -fvisibility-inlines-hidden [impl.clang]: inline functions are hidden */
-    bool inlines_hidden;
-    /* -fvisibility=: the STV_* of what no visibility attribute decides */
-    int default_visibility;
+    /* -fvisibility-inlines-hidden, -fvisibility= */
+    VisibilityRules visibility;
     /* [basic.start.dynamic]: the calls of the functions initializing the
        variables of namespace scope dynamically, in the order of their
        definitions ([basic.start.term]/1: or registering the destruction
@@ -894,19 +893,17 @@ class CLowering
     /* [impl.clang] visibility (STV_*): what a visibility attribute of k,
        or of the nearest class (when classes) or namespace around it,
        says; -1: none */
-    int attributed_visibility(EntityIndex k, bool classes) const;
     /* a type's: its class's or enumeration's (attributed, else
        -fvisibility='s), restricted by its template arguments'; a
        pointer's, reference's or array's is its operand's */
-    int type_visibility(QualifiedType t, uint32_t depth) const;
     /* the most restrictive of the type arguments of specialization k's */
-    int arguments_visibility(EntityIndex k, uint32_t depth) const;
     /* entity e's symbol s: its visibility attribute, the class's and
        namespace's around it, -fvisibility-inlines-hidden, its template
        arguments' (and its classes'); s's visibility when one decides */
     void symbol_visibility(EntityIndex e, uint32_t s);
     /* class k's virtual table, VTT or type_info object s: the class's */
     void class_symbol_visibility(TypeIndex t, uint32_t s);
+    void apply_visibility(Optional<SymbolVisibility> v, uint32_t s);
     void spelling(EntityIndex e, OwnedBuffer &out);
     /* a constructor or destructor called: its symbol for a call */
     uint32_t special_callee(EntityIndex e, TokenIndex at);

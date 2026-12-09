@@ -107,8 +107,11 @@ those).  Status 2026-12-09: U2b's first piece is done: `symbol_linkage_of` and
 `type_without_linkage` are in `frontend/cplusplus/emit/symbol-linkage.cpp`
 (typed `SymbolLinkage`, no `cc::` constants); `CLowering::symbol_linkage` maps
 it.  `cxx-run.py` -O0123 passes (a first version that reset storage in the
-weak-static-member case failed one program: the harness caught it).  Left in
-U2b: visibility and attributes.
+weak-static-member case failed one program: the harness caught it).  Visibility is done too (`emit/symbol-visibility.cpp`, `VisibilityRules`,
+`SymbolVisibility`; objects byte for byte with the main build over 796
+compiles of cxx/run, default and `-fvisibility=hidden
+-fvisibility-inlines-hidden`).  Left in U2b: `gnu_attributes` (flags),
+the type of the symbol, the mangled name call.
 
 So U2 is split: U2a refusal/drop/variant rules as pure functions
 with the old `symbol` calling them; U2b linkage/visibility/flags as a
