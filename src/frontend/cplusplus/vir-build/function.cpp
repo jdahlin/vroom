@@ -4055,7 +4055,9 @@ bool Emitter::save_placement(const SemanticNode &call)
     for (size_t i = 1; i < passed.size(); i++) {
         const SemanticNode &item = node(a.placement_argument_saved(passed[i]));
         Scalar s = Scalar::I64;
-        if (item.category == ValueCategory::Prvalue && !scalar_of(item.type, s))
+        if (item.category == ValueCategory::Prvalue &&
+            !scalar_of(item.type, s) &&
+            record(item.type).kind != Type::Kind::ClassType)
             return false;
     }
     for (size_t i = 1; i < passed.size(); i++) {
@@ -4064,6 +4066,13 @@ bool Emitter::save_placement(const SemanticNode &call)
         Scalar s = Scalar::I64;
         if (item.category != ValueCategory::Prvalue) {
             if (!address_of(x.node, x.address))
+                return false;
+        } else if (record(item.type).kind == Type::Kind::ClassType &&
+                   !scalar_of(item.type, s)) {
+            /* a class by value: made once into a temporary, which the
+               call and the pad copy from */
+            x.address = temporary_object(item.type);
+            if (!initialize(x.address, item.type, x.node))
                 return false;
         } else {
             scalar_of(item.type, s);
@@ -7778,6 +7787,13 @@ bool Emitter::three_way(const Address &x, QualifiedType t,
 
 bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
 {
+    /* a placement argument kept for the pad: copied from where it was made */
+    if (const Saved *kept = saved_node(init);
+        kept && kept->address.at && record(t).kind == Type::Kind::ClassType &&
+        node(init).category == ValueCategory::Prvalue) {
+        copy_object(x, kept->address, t);
+        return true;
+    }
     const SemanticNode &n = node(init);
     Scalar s = Scalar::I64;
     QualifiedType to;
