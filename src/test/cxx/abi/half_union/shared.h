@@ -20,10 +20,16 @@ struct Mixed {
     short s;
 };
 
+struct Three {
+    _Float16 v[3];
+};
+
 Bits bits_make(unsigned short v);
 unsigned short bits_get(Bits b);
 Halves halves_swap(Halves h);
 Mixed mixed_make(float h, short s);
 float mixed_sum(Mixed m);
+Three three_rotate(Three t);
+float three_sum(Three t);
 
 #endif

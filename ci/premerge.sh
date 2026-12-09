@@ -255,7 +255,7 @@ x86)
 	step x86-eh-lsda  python3 bench/vcc-eh.py -j "$J" --lsda --target x86_64
 	# (C++ calls clang x vcc natively: trivial_abi's convention, the direct
 	# VIR builder's stack arguments)
-	step abi-cxx-x86  python3 bench/vcc-abi.py --target x86_64 'cxx/(trivial_abi|vir_direct)'
+	step abi-cxx-x86  python3 bench/vcc-abi.py --target x86_64 'cxx/(trivial_abi|vir_direct|half_union)'
 	step interrupt python3 bench/vcc-interrupt.py
 	step vir-x86 python3 bench/vcc-vir-x86.py --bin-dir "$BUILD"
 	# (VIR's interpreter against the compiled functions, natively)
