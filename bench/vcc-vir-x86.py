@@ -350,6 +350,7 @@ print('x86 VIR: leaf/call/vector coverage, NaN comparisons, SSE2 multiply/conver
 # The C++ front end's own VIR (-fvir-cxx=only): cxx-run runs these on arm64 only
 with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     d = Path(tmp)
+    has_avx2 = ' avx2' in open('/proc/cpuinfo').read()
     for name, mode in (('vir-direct-bit-counts', 'only'), ('vir-direct-half-store', 'only'),
                        ('vir-direct-unsigned-to-float', 'only'),
                        ('vir-direct-scalar-semantics', 'only'),
@@ -391,6 +392,10 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
             run([vpp, '-x', 'c++', *std, '--target=x86_64-linux-gnu', lvl, '-fno-pie', f'-fvir-cxx={mode}',
                  '-fvir-verify', '-fvir-check', '-c', str(source), '-o', str(obj)])
             run([llvm('clang++'), '-no-pie', str(obj), '-o', str(exe)])
+            # (compiled everywhere; run only where the CPU has what it uses)
+            if name == 'vir-direct-avx-values' and not has_avx2:
+                print(f'skip running {name} {lvl}: no AVX2')
+                continue
             if run([str(exe)]).stdout != run([str(ref)]).stdout:
                 raise SystemExit(f'{name} {lvl}: output differs from clang++')
 

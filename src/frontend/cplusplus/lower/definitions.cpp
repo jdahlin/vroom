@@ -499,7 +499,8 @@ bool CLowering::direct_thread_calls(uint32_t s, uint32_t guard,
 }
 
 bool CLowering::direct_destroy_array(uint32_t s, uint32_t object,
-                                     QualifiedType type, TokenIndex at)
+                                     QualifiedType type, TokenIndex at,
+                                     bool per_thread)
 {
     if (!cc::ast_builder_options(c)->vir_aid.cxx_vir)
         return true;
@@ -519,7 +520,9 @@ bool CLowering::direct_destroy_array(uint32_t s, uint32_t object,
                             .target = target,
                             .size = analysis.size_of_type(element),
                             .object = object,
-                            .count = element_count(type, element)});
+                            .count = element_count(type, element),
+                            .model = thread_model(true),
+                            .per_thread = per_thread});
 }
 
 /* as the walker (codegen/walk/expression.cpp): the default for the

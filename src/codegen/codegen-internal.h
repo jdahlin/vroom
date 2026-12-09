@@ -618,7 +618,7 @@ struct CodegenDebugRow {
    action chain per distinct list of catch types a call site can see. */
 #define CODEGEN_EH_TYPES 32
 #define CODEGEN_EH_CHAINS 32
-#define CODEGEN_EH_CHAIN_TYPES 8
+#define CODEGEN_EH_CHAIN_TYPES 32
 struct CodegenEhChain {
     uint32_t types
         [CODEGEN_EH_CHAIN_TYPES]; /* catch types, innermost first (0: catch (...), the chain's end) */
@@ -629,6 +629,8 @@ struct CodegenEhChain {
     uint16_t offset; /* in the action table, of the first record */
     /* a filter (AST_CATCH_FILTER), the chain's last entry in types: its catch types */
     uint32_t filter[CODEGEN_EH_CHAIN_TYPES], filter_count;
+    /* more clauses or allowed types than a chain holds: an error */
+    bool overflow;
 };
 /* types[i] of a chain: the filter of the chain's filter[] */
 constexpr uint32_t CODEGEN_EH_FILTER = 0xfffffffeu;

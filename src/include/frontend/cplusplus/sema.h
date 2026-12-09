@@ -532,7 +532,8 @@ using GnuFlags = Flags<GnuFlag>;
 constexpr GnuFlags gnu_function_symbol_flags =
     GnuFlag::HiddenVisibility | GnuFlag::DefaultVisibility | GnuFlag::AbiTag |
     GnuFlag::ExcludeFromExplicitInstantiation | GnuFlag::DiagnoseIf |
-    GnuFlag::Nonnull | GnuFlag::NonnullAll;
+    GnuFlag::Nonnull | GnuFlag::NonnullAll | GnuFlag::NoInstrument |
+    GnuFlag::NoStackProtector;
 /* [impl.clang] type_visibility("default") on a class: its virtual table
    and type_info objects are default whatever -fvisibility= says, its members
    keep theirs (libc++abi's _LIBCXXABI_TYPE_VIS).  A class has no use for
@@ -552,7 +553,8 @@ constexpr GnuFlags gnu_class_template_declaration_flags =
    non-member's */
 constexpr GnuFlags gnu_inline_flags =
     GnuFlag::Noinline | GnuFlag::AlwaysInline | GnuFlag::Noreturn |
-    GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Nodebug;
+    GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Nodebug |
+    GnuFlag::NoInstrument | GnuFlag::NoStackProtector;
 
 /* [ext:clang_ext_vector_type] ext_vector_type(N) taken where a declaration
    allows it (an alias-declaration, a typedef): N, or the entity of the

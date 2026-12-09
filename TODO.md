@@ -1039,3 +1039,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   once the x86-64 backend shows which differences are per OS and which per
   CPU (Apple arm64's ABI is both).  *Validate:* outputs byte-identical,
   `bench/vcc-abi.py --host`.
+- [ ] `-g -O0` with `-fvir-cxx`: a named return object built in the caller's
+  storage has no location (CodeRabbit on #1147); validate with
+  `bench/debug-values.py` on an NRVO local.

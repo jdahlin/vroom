@@ -76,8 +76,10 @@ VPRIV void codegen_eh_chain_node(CodegenEhChain *k, cc::Context *c,
             /* a filter: its types, the chain's last entry (the function's outermost scope) */
             const uint32_t *list = c->lists + (t & ~AST_CATCH_FILTER);
             if (k->count == CODEGEN_EH_CHAIN_TYPES ||
-                list[0] > CODEGEN_EH_CHAIN_TYPES)
+                list[0] > CODEGEN_EH_CHAIN_TYPES) {
+                k->overflow = true;
                 return;
+            }
             k->filter_count = list[0];
             for (uint32_t j = 0; j < list[0]; j++)
                 k->filter[j] = codegen_symbol_canonical(c, list[1 + j]);
@@ -91,8 +93,10 @@ VPRIV void codegen_eh_chain_node(CodegenEhChain *k, cc::Context *c,
                 t = UINT32_MAX; /* (an inner handler of the type comes first: this one is never reached) */
         if (t == UINT32_MAX)
             continue;
-        if (k->count == CODEGEN_EH_CHAIN_TYPES)
+        if (k->count == CODEGEN_EH_CHAIN_TYPES) {
+            k->overflow = true;
             return;
+        }
         k->types[k->count++] = t;
         if (!t)
             k->closed = true;
@@ -103,6 +107,10 @@ VPRIV uint32_t codegen_eh_action(CodegenContext *e, CodegenEhLsda *l,
                                  const CodegenEhChain *k)
 {
     uint32_t records = k->count + (k->cleanup && !k->closed);
+
+    if (k->overflow)
+        codegen_fatal_report(e, 0,
+                             "too many exception handlers or allowed types");
 
     if (!records)
         return 0;
@@ -217,11 +225,15 @@ VPRIV uint32_t codegen_eh_vir_action(CodegenContext *e, CodegenEhLsda *l,
         for (uint32_t c = 0; c < n && !chain.closed; c++) {
             uint32_t t = f->extra[x->a + 2 + c];
 
-            if (chain.count == CODEGEN_EH_CHAIN_TYPES)
+            if (chain.count == CODEGEN_EH_CHAIN_TYPES) {
+                chain.overflow = true;
                 break;
+            }
             if (t & vir::LANDINGPAD_FILTER) {
                 /* a filter: its count, then its types' references + 1 */
                 uint32_t m = t & ~vir::LANDINGPAD_FILTER;
+                if (m > CODEGEN_EH_CHAIN_TYPES)
+                    chain.overflow = true;
                 for (uint32_t j = 0;
                      j < m && j < CODEGEN_EH_CHAIN_TYPES && c + 1 + j < n; j++)
                     chain.filter[chain.filter_count++] =

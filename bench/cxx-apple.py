@@ -20,6 +20,8 @@ def main():
     p.add_argument('--bin-dir', default=BUILD)
     a = p.parse_args()
     tests = sorted(glob.glob(f'{R}/src/test/cxx/apple/*.cpp'))
+    if not tests:
+        sys.exit('cxx-apple: no tests found')
     bad = 0
     for t in tests:
         checks = re.findall(r'^// CHECK: (\S+): (.*?)\s*$', open(t).read(), re.M)

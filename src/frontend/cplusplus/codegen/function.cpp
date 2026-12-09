@@ -3489,6 +3489,14 @@ bool Emitter::save_placement(const SemanticNode &call)
 {
     CheckedSpan<const uint32_t> passed = a.semantics.items(call.first);
     OwnedArray<Saved> kept;
+    /* (every argument's form first: none may be evaluated if one cannot be
+       kept, or the call would evaluate it again) */
+    for (size_t i = 1; i < passed.size(); i++) {
+        const SemanticNode &item = node(a.placement_argument_saved(passed[i]));
+        Scalar s = Scalar::I64;
+        if (item.category == ValueCategory::Prvalue && !scalar_of(item.type, s))
+            return false;
+    }
     for (size_t i = 1; i < passed.size(); i++) {
         Saved x = {.node = a.placement_argument_saved(passed[i])};
         const SemanticNode &item = node(x.node);
@@ -3496,12 +3504,11 @@ bool Emitter::save_placement(const SemanticNode &call)
         if (item.category != ValueCategory::Prvalue) {
             if (!address_of(x.node, x.address))
                 return false;
-        } else if (scalar_of(item.type, s)) {
+        } else {
+            scalar_of(item.type, s);
             x.value = value(x.node);
             if (!x.value)
                 return false;
-        } else {
-            return false;
         }
         kept.append(x);
     }
@@ -12682,7 +12689,11 @@ bool Emitter::build_destroy_array(vir::Function *f)
     one.parameter(Scalar::Ptr);
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
-    Value first = b->symbol_address(r.synthesis.object);
+    Value first;
+    if (r.synthesis.per_thread)
+        first = b->thread_address(r.synthesis.object, r.synthesis.model);
+    else
+        first = b->symbol_address(r.synthesis.object);
     Place left = {.address = b->slot(8, 8), .scalar = Scalar::U64, .align = 8};
     b->store(left, word(r.synthesis.count));
     Label again = b->label(), body = b->label(), done = b->label();
@@ -12755,6 +12766,13 @@ bool Emitter::build_initializer(vir::Function *f)
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
     static_literal = 0;
+    Label entry, start;
+    if (clears_flags) {
+        entry = b->label();
+        start = b->label();
+        b->branch(entry);
+        b->place(start);
+    }
     Label done = b->label();
     if (r.synthesis.guard) {
         Place guard = {.address = b->symbol_address(r.synthesis.guard),
@@ -12778,6 +12796,13 @@ bool Emitter::build_initializer(vir::Function *f)
     b->return_void();
     if (!emit_pads())
         return false;
+    if (clears_flags) {
+        b->place(entry);
+        for (Value flag : temporary_flags)
+            b->store({.address = flag, .scalar = Scalar::U8, .align = 1},
+                     b->integer(vir::Type::I32, 0));
+        b->branch(start);
+    }
     if (!b->finish())
         return refuse("a VIR limit");
     return true;
@@ -12801,6 +12826,13 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
         else
             built = e.build_initializer(f);
         *why = e.why;
+        if (built && e.needs_flags) {
+            /* (built again, with the conditional temporaries' flags
+               cleared at entry) */
+            Emitter again(request, true);
+            built = again.build_initializer(f);
+            *why = again.why;
+        }
         return built;
     }
     if (request.synthesis.kind == Synthesis::Kind::Deleting) {
