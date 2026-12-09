@@ -498,6 +498,10 @@ class Emitter
        conditionally or repeatedly */
     bool full_expression = false;
     uint32_t branches = 0;
+    /* -g: the location code is appended at, and whether an always_inline
+       body being built is a nodebug function's, which stays there */
+    uint32_t location = 0;
+    bool nodebug_inline = false;
     /* the temporary of type t at object, constructed or about to be: its
        destruction at the end of the full-expression */
     bool can_destroy_temporary(QualifiedType t) const;
@@ -783,6 +787,11 @@ class Emitter
     /* whether block's own declarations (not a nested block's) declare e */
     bool declares(uint32_t block, EntityIndex e) const;
     bool add_local(EntityIndex e, QualifiedType t, Local &l);
+    /* -g: tell the debugger local l of the function's own body is at its
+       slot */
+    void describe(const Local &l);
+    /* ... or, at -O0, of one whose address a parameter passed */
+    void describe_indirect(EntityIndex e, Value address);
     /* whether a constructor's initializations construct an object with a
        destructor */
     /* the object of type t at x initialized by node init */
@@ -2581,6 +2590,10 @@ bool Emitter::build(vir::Function *f)
     result_scalar = result_argument.scalar;
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
+    /* -g: what runs before the first statement is the prologue's, at the
+       function's own location, which the code generator puts for 0 */
+    if (r.location_of)
+        b->location(0);
     if (record(a.entity_table[r.function].type).variadic)
         b->variadic();
     CheckedSpan<const uint32_t> items = a.semantics.items(body.first);
@@ -2672,6 +2685,10 @@ bool Emitter::build(vir::Function *f)
             l.place = {
                 .address = at.at, .scalar = Scalar::I8, .align = at.align};
             locals.append(l);
+            if (p.indirect || p.passing.kind != Passing::Kind::Registers)
+                describe_indirect(l.entity, at.at);
+            else
+                describe(l);
             /* [impl.clang] trivial_abi: a class with a destructor passed
                as C's struct is destroyed by the function called */
             Cleanup c;
@@ -4346,6 +4363,14 @@ bool Emitter::statement(uint32_t index)
     if (!index)
         return true;
     const SemanticNode &n = node(index);
+    /* -g: a statement's code is at its line ([impl.clang]: a block has
+       none of its own) */
+    if (r.location_of && !nodebug_inline &&
+        n.kind != SemanticNode::Kind::Block &&
+        n.kind != SemanticNode::Kind::Declarations) {
+        location = r.location_of(r.context, n.at);
+        b->location(location);
+    }
     switch (n.kind) {
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
@@ -4790,6 +4815,30 @@ bool Emitter::take_extended(uint32_t index)
 }
 
 /* a slot for e, a scalar or a reference, in scope from now */
+void Emitter::describe(const Local &l)
+{
+    /* (an inlined body's are not the function's) */
+    if (!l.entity || !inlined.empty())
+        return;
+    uint32_t symbol = 0;
+    if (r.variable_of)
+        symbol = r.variable_of(r.context, l.entity);
+    b->describe(l.place.address, symbol, r.keep_variables);
+}
+
+void Emitter::describe_indirect(EntityIndex e, Value address)
+{
+    /* (above -O0 it has no location, as the walker's) */
+    if (!r.keep_variables || !e)
+        return;
+    uint32_t symbol = 0;
+    if (r.variable_of)
+        symbol = r.variable_of(r.context, e);
+    Place held = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
+    b->describe(held.address, symbol, true, true);
+    b->store(held, address);
+}
+
 bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
 {
     Scalar s = Scalar::I64;
@@ -4818,6 +4867,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
                    .scalar = Scalar::I8,
                    .align = align};
         locals.append(l);
+        describe(l);
         return true;
     }
     if (!piece_of(t, s) && !atomic_of(t, s))
@@ -4833,6 +4883,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
                .align = align,
                .is_volatile = !l.reference && t.cv().has(cv_volatile)};
     locals.append(l);
+    describe(l);
     return true;
 }
 
@@ -11520,6 +11571,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     size_t outer_labels = label_scope, outer_gotos = goto_scope;
     label_scope = named_labels.size();
     goto_scope = forward_gotos.size();
+    uint32_t call_location = location;
+    bool outer_nodebug = nodebug_inline;
+    nodebug_inline =
+        nodebug_inline || a.entity_table[e].gnu_flags.has(GnuFlag::Nodebug);
     bool ok = statement(body.a);
     if (ok && !b->is_terminated()) {
         /* [stmt.return]/2: flowing off the end of a value-returning
@@ -11542,6 +11597,11 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     if (!ok || why)
         return true;
     b->place(frame.exit);
+    /* (the rest of the calling statement is at its line again) */
+    nodebug_inline = outer_nodebug;
+    location = call_location;
+    if (location)
+        b->location(location);
     cleanups.resize(frame.cleanups);
     if (class_result)
         out = frame.result.address;

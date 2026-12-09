@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """cxx-debug-lines.py: -g line tables of C++ (src/test/cxx/debug-lines).
 
-Each program is compiled by vpp and clang++ -g -c at -O0: every line marked
+Each program is compiled by vpp (also with -fvir-cxx=only, the direct
+builder) and clang++ -g -c at -O0: every line marked
 "// row", in the program and the headers beside it, has a line-table row in
 both, llvm-dwarfdump verifies vcc's object, and the object's functions are
 the ones its DW_TAG_subprogram entries name.  A line marked "// norow" has
@@ -79,10 +80,12 @@ def main():
         for source in sources:
             wanted, unwanted = set(marked(source, 'row')), set(marked(source, 'norow'))
             lines += len(wanted) + len(unwanted)
-            for who, compiler in (('vcc', ct.VPP), ('clang', ct.llvm('clang++'))):
+            for who, compiler, flags in (
+                    ('vcc-direct', ct.VPP, ['-fvir-cxx=only']), ('vcc', ct.VPP, []),
+                    ('clang', ct.llvm('clang++'), [])):
                 obj = f'{tmp}/{who}.o'
                 for level in ('-O2', '-O0'):
-                    subprocess.run([compiler, '-g', level, '-c', source, '-o', obj], check=True)
+                    subprocess.run([compiler, *flags, '-g', level, '-c', source, '-o', obj], check=True)
                     if extra := unwanted & rows(obj):
                         print(f'FAIL {who} {level} {os.path.basename(source)}: a row for {sorted(extra)}')
                         failed += 1

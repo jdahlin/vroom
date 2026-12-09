@@ -1650,6 +1650,10 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
 /* the context's -g buffers */
 VPRIV void codegen_debug_context_free(CodegenContext *e);
 VPRIV void codegen_debug_function_begin(CodegenContext *e);
+namespace codegen
+{
+VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
+}
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
                                              uint32_t function);
 VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope);

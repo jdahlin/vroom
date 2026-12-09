@@ -523,11 +523,12 @@ static int parse_mem(as::Context *a, const char **pp, const char *e, A64Op *op)
 }
 
 /* operand nop of mnemonic mn (lowercase) can only be a label or address */
-static int label_pos(const char *mn, size_t n, int nop, const A64Op *op)
+static int label_pos(const char *mn, size_t n, int nop)
 {
-    (void)op;
     if (nop == 2 && ((n == 3 && !memcmp(mn, "adr", 3)) ||
-                     (n == 4 && !memcmp(mn, "adrp", 4))))
+                     (n == 4 && !memcmp(mn, "adrp", 4)) ||
+                     (n == 3 && !memcmp(mn, "ldr", 3)) ||
+                     (n == 5 && !memcmp(mn, "ldrsw", 5))))
         return 1;
     if (nop == 1 &&
         ((n == 1 && mn[0] == 'b') || (n == 2 && !memcmp(mn, "bl", 2)) ||
@@ -816,11 +817,11 @@ VPRIV int a64_as_instruction_assemble(as::Context *a, const char *p,
             auto tn = static_cast<size_t>(p - t);
             int k;
             const char *q = as::whitespace_skip(p, e);
-            if (parse_reg(a, t, tn, op, 0) &&
-                label_pos(mn.data(), mlen, nop, op)) {
-                /* a symbol named like a register (v1, x1, q0): adr/adrp take
-				 * it as the symbol, branches an SVE name (z3, p1: LLVM) and,
-				 * beyond LLVM, any register name (a C function d1 or x1) */
+            parse_reg(a, t, tn, op, 0);
+            if (label_pos(mn.data(), mlen, nop)) {
+                /* only a symbol stands here, whatever it is named: a
+				 * register (v1, x1, q0: beyond LLVM for branches, which take
+				 * an SVE name z3 or p1) or an operand's keyword (all, lsl) */
                 memset(op, 0, sizeof *op);
                 p = t;
                 if (parse_imm(a, &p, e, op))
