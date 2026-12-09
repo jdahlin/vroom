@@ -1462,6 +1462,8 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
             done += step;
         }
         pieces[i] = word;
+        if (p.classes[i] == vir::VirClassF64)
+            pieces[i] = bitcast(word, vir::Type::F64);
     }
 }
 
@@ -1501,6 +1503,9 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
                   pieces[i]);
             continue;
         }
+        /* (an SSE piece of 5 to 7 bytes, a class of three halves: its bits
+           as an integer, which the shifts take) */
+        Value whole = bitcast(pieces[i], vir::Type::I64);
         uint64_t done = 0;
         while (done < bytes) {
             uint64_t step = 8;
@@ -1514,7 +1519,7 @@ void FunctionBuilder::store_pieces(const Passing &p, Value address,
                 part_align /= 2;
             if (part_align > step)
                 part_align = static_cast<uint32_t>(step);
-            Value part = pieces[i];
+            Value part = whole;
             if (done)
                 part = binary(
                     Binary::Shr, part,
