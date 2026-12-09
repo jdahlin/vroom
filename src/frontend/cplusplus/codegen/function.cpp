@@ -384,6 +384,9 @@ class Emitter
        taken by that call */
     Label cleanup_pad;
     bool cleanup_pad_set = false;
+    /* the slot an array's destruction counts down in, where its pad destroys
+       the elements left ([except.ctor]/3) */
+    Value elements_left;
     /* a destructor's members and bases being destroyed */
     bool destroying_subobjects = false;
     bool may_throw(const Cleanup &c) const;
@@ -8196,11 +8199,17 @@ bool Emitter::run(const Cleanup &c)
         if (!destroy(c.object, c.destructor, c.vtt))
             return false;
     } else {
-        /* (the elements after one whose destructor throws would be left) */
-        if (r.exceptions && may_throw(c))
+        /* where a throwing element's destructor unwinds to; without it the
+           other elements would be left */
+        bool padded = cleanup_pad_set;
+        Label to = cleanup_pad;
+        if (r.exceptions && may_throw(c) && !padded)
             return refuse("a destructor that may throw");
-        Place left = {
-            .address = b->slot(8, 8), .scalar = Scalar::I64, .align = 8};
+        Value slot = elements_left;
+        elements_left = {};
+        if (!slot)
+            slot = b->slot(8, 8);
+        Place left = {.address = slot, .scalar = Scalar::I64, .align = 8};
         Value count = b->integer(vir::Type::I64, static_cast<int64_t>(c.count));
         if (c.built)
             count = b->load(
@@ -8219,6 +8228,8 @@ bool Emitter::run(const Cleanup &c)
             b->binary(::codegen::gen::Binary::Mul, i,
                       b->integer(vir::Type::I64, static_cast<int64_t>(c.step)),
                       false, false);
+        cleanup_pad = to;
+        cleanup_pad_set = padded;
         if (!destroy(b->offset(c.object, offset), c.destructor, {}))
             return false;
         b->branch(head);
@@ -8261,6 +8272,14 @@ bool Emitter::exit_cleanup(size_t i)
     for (size_t j = 1; j < above.size(); j++)
         if (above[j].extended)
             cleanups.append(above[j]);
+    /* [except.ctor]/3: an array's elements before the one that threw */
+    if (c.step) {
+        elements_left = b->slot(8, 8);
+        cleanups.append({.object = c.object,
+                         .destructor = c.destructor,
+                         .step = c.step,
+                         .built = elements_left});
+    }
     Label pad;
     bool ok = unwind_pad(pad);
     cleanups.resize(i);
@@ -13093,8 +13112,7 @@ bool Emitter::build_calls(vir::Function *f)
 
 bool Emitter::build_destroy_array(vir::Function *f)
 {
-    Signature signature, one;
-    one.parameter(Scalar::Ptr);
+    Signature signature;
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
     Value first;
@@ -13102,21 +13120,15 @@ bool Emitter::build_destroy_array(vir::Function *f)
         first = b->thread_address(r.synthesis.object, r.synthesis.model);
     else
         first = b->symbol_address(r.synthesis.object);
-    Place left = {.address = b->slot(8, 8), .scalar = Scalar::U64, .align = 8};
-    b->store(left, word(r.synthesis.count));
-    Label again = b->label(), body = b->label(), done = b->label();
-    b->branch(again);
-    b->place(again);
-    b->branch_if(truth(b->load(left), Scalar::U64), body, done);
-    b->place(body);
-    Value i = op(Binary::Sub, b->load(left), word(1));
-    b->store(left, i);
-    Value at = b->offset(first, op(Binary::Mul, i, word(r.synthesis.size)));
-    b->call(b->symbol_address(r.synthesis.target), one, &at, 1, Scalar::Ptr,
-            false);
-    b->branch(again);
-    b->place(done);
+    cleanups.append({.object = first,
+                     .destructor = r.synthesis.destructor,
+                     .step = r.synthesis.size,
+                     .count = r.synthesis.count});
+    if (!leave(0, true))
+        return false;
     b->return_void();
+    if (!emit_pads())
+        return false;
     if (!b->finish())
         return refuse("a VIR limit");
     return true;

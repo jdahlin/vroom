@@ -95,7 +95,7 @@ struct Synthesis {
            registration of the destruction, of the static variable
            request.function; under guard (a weak guard variable), if one */
         Initialize,
-        /* [class.dtor]/13: target on each of the count elements, size
+        /* [class.dtor]/13: destructor on each of the count elements, size
            bytes apart, of the array object, the last first */
         DestroyArray,
         /* [impl.clang] _ZTW: target (_ZTH) run, if one, and if weak only
@@ -108,6 +108,7 @@ struct Synthesis {
     bool returns_this = false;
     int64_t adjustment = 0, vcall = 0;
     uint32_t target = 0, deallocation = 0;
+    EntityIndex destructor;
     bool sized = false;
     uint64_t size = 0;
     const uint32_t *calls = nullptr;

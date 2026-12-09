@@ -513,18 +513,9 @@ bool CLowering::direct_destroy_array(uint32_t s, uint32_t object,
         return true;
     QualifiedType element;
     EntityIndex destructor = element_destructor(type, element);
-    uint32_t target = special_callee(destructor, at);
-    if (!target)
-        return false;
-    /* ([except.ctor]/3: the elements before one whose destructor throws
-       are destroyed while unwinding: a landing pad not built yet) */
-    if (cc::ast_builder_exceptions_enabled(c) &&
-        !record(analysis.entity_table[destructor].type).non_throwing)
-        return direct_declined(destructor, "an array destructor that may throw",
-                               at);
     return direct_function(EntityIndex(), s, at, 0,
                            {.kind = codegen::Synthesis::Kind::DestroyArray,
-                            .target = target,
+                            .destructor = destructor,
                             .size = analysis.size_of_type(element),
                             .object = object,
                             .count = element_count(type, element),
