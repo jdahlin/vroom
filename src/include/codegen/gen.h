@@ -354,6 +354,9 @@ class FunctionBuilder
     /* x86's operator code (vir::Op::X86) of vectors or of a vector and
        another, giving type t */
     Value x86(vir::Type t, Value a, Value b, uint32_t code);
+    /* v is a constant of the function (an address of a slot or symbol, a
+       number): a landing pad may read it where it stands */
+    bool is_constant(Value v) const;
     /* per bit: mask ? a : b, on 16-byte vectors of type t */
     Value bit_select(vir::Type t, Value mask, Value a, Value b);
     /* a 16-byte vector of zeros with the i32 v in lane 0 */

@@ -344,6 +344,30 @@ class Emitter
     OwnedArray<Cleanup> cleanups;
     OwnedArray<Pad> pads;
     OwnedArray<Cleanup> pad_cleanups;
+    /* a value a landing pad reads, and the slot that holds it (a pad is
+       given no moves on its unwind edges, SPEC-vir.md 8.8): stored at each
+       call that may unwind to a pad */
+    struct Home {
+        uint32_t id;
+        Value slot;
+    };
+    OwnedArray<Home> homes;
+    static bool homeable(Value v)
+    {
+        return v.id && (v.type == vir::Type::Ptr || v.type == vir::Type::I64 ||
+                        v.type == vir::Type::I32);
+    }
+    static Scalar home_scalar(vir::Type t)
+    {
+        if (t == vir::Type::I32)
+            return Scalar::I32;
+        if (t == vir::Type::I64)
+            return Scalar::I64;
+        return Scalar::Ptr;
+    }
+    void store_home(Value v);
+    void store_homes();
+    Value pad_value(Value v);
     /* the placement arguments, and those in use */
     OwnedArray<Saved> saved;
     uint32_t saved_first = 0, saved_count = 0;
@@ -8495,6 +8519,7 @@ bool Emitter::pad_runs(const Pad &p, uint32_t mark) const
 
 bool Emitter::unwind_pad(Label &pad)
 {
+    store_homes();
     /* the innermost try block this point is in (a return's cleanups of
        what was made before a try are outside it) */
     for (size_t i = tries.size(); i-- > 0;) {
@@ -8581,10 +8606,52 @@ bool Emitter::unwind_pad(Label &pad)
     return true;
 }
 
+void Emitter::store_home(Value v)
+{
+    if (!homeable(v) || b->is_constant(v))
+        return;
+    Value slot;
+    for (const Home &h : homes)
+        if (h.id == v.id)
+            slot = h.slot;
+    if (!slot.id) {
+        slot = b->slot(8, 8);
+        homes.append({.id = v.id, .slot = slot});
+    }
+    b->store({.address = slot, .scalar = home_scalar(v.type), .align = 8}, v);
+}
+
+void Emitter::store_homes()
+{
+    for (const Cleanup &c : cleanups) {
+        store_home(c.object);
+        store_home(c.vtt);
+        store_home(c.elements);
+        store_home(c.built);
+        store_home(c.flag);
+    }
+}
+
+Value Emitter::pad_value(Value v)
+{
+    if (!homeable(v) || b->is_constant(v))
+        return v;
+    for (const Home &h : homes)
+        if (h.id == v.id)
+            return b->load(
+                {.address = h.slot, .scalar = home_scalar(v.type), .align = 8});
+    return v;
+}
+
 bool Emitter::run_pad_cleanups(const Pad &p, bool handled)
 {
     for (uint32_t i = p.count; i-- > 0;) {
-        const Cleanup c = pad_cleanups[p.first + i];
+        Cleanup c = pad_cleanups[p.first + i];
+        c.object = pad_value(c.object);
+        c.vtt = pad_value(c.vtt);
+        c.elements = pad_value(c.elements);
+        c.built = pad_value(c.built);
+        c.flag = pad_value(c.flag);
         if (c.stack && !handled)
             continue;
         /* [except.throw]/7: a second exception on the way ends the

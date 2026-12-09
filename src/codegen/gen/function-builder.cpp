@@ -786,6 +786,11 @@ Value FunctionBuilder::x86(vir::Type t, Value a, Value b, uint32_t code)
     return {insn(vir::Op::X86, t, 0, a.id, b.id, code), t};
 }
 
+bool FunctionBuilder::is_constant(Value v) const
+{
+    return v.id < f->constant_count;
+}
+
 Value FunctionBuilder::bit_select(vir::Type t, Value mask, Value x, Value y)
 {
     return {insn(vir::Op::Vbitsel, t, 0, mask.id, x.id, y.id), t};
