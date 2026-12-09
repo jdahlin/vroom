@@ -520,6 +520,25 @@ bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
         fail("a deleting destructor without a deallocation function", at);
         return false;
     }
+    if (direct_only()) {
+        /* no C body: the symbols of the destructor and the deallocation
+           function, which the direct builder calls */
+        uint32_t freeing = symbol(d->deallocation, at);
+        uint32_t destroying = special_callee(e, at);
+        if (!freeing || !destroying)
+            return false;
+        cc::ast_builder_symbol_flags_add(c, freeing, cc::AstSymbolFlagUsed);
+        cc::ast_builder_symbol_flags_add(c, destroying, cc::AstSymbolFlagUsed);
+        cc::ast_builder_symbol_body(c, s, block(nullptr, 0));
+        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+        return direct_function(
+            e, s, at, 0,
+            {.kind = codegen::Synthesis::Kind::Deleting,
+             .target = destroying,
+             .deallocation = freeing,
+             .sized = d->deallocation_sized,
+             .size = analysis.entity_table[k].details().size});
+    }
     cc::AstQualifiedType self =
         pointer_to(type(analysis.entity_table[k].type, at));
     uint32_t p = c_local(c, self);
