@@ -335,6 +335,9 @@ size_t referenced_elements(const state_type &state, size_t objects, size_t cut)
             v.kind != ConstantValue::Kind::UnionObject)
             return;
         size_t end = static_cast<size_t>(v.first) + v.count;
+        /* (a union holds the slots of all its members) */
+        if (v.kind == ConstantValue::Kind::UnionObject)
+            end = static_cast<size_t>(v.base) + v.extent;
         if (v.first < size && end <= size && end > cut)
             cut = end;
     };
@@ -2051,6 +2054,20 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     return Constness::Constant;
 }
 
+/* count new elements, the slots of a union's members, none active */
+template <class State>
+uint32_t inactive_slots(State &state, uint32_t count, bool read_only)
+{
+    const auto base = static_cast<uint32_t>(state.elements.size());
+    ConstantValue slot;
+    slot.inactive = true;
+    for (uint32_t i = 0; i < count; i++) {
+        state.elements.append(slot);
+        state.element_read_only.append(read_only);
+    }
+    return base;
+}
+
 /*
  * [class.union]/2, [dcl.init.aggr]/5.2, [dcl.init]/6: the union object at
  * place has one slot, its active member's value: none while no member is
@@ -2064,21 +2081,23 @@ Constness SemanticAnalysis::evaluate_union_initialization(
 {
     const Entity &u = entity_table[c_entity];
     const ConstantValue held = place_value(state, place);
-    auto first = static_cast<uint32_t>(state.elements.size());
-    if (held.kind == ConstantValue::Kind::UnionObject &&
-        held.designator == c_entity && held.first < state.elements.size()) {
-        first = held.first;
-        state.elements[first] = ConstantValue();
-        state.element_read_only[first] = read_only;
-    } else {
-        state.elements.append(ConstantValue());
-        state.element_read_only.append(read_only);
-    }
     ConstantValue v;
     v.kind = ConstantValue::Kind::UnionObject;
     v.designator = c_entity;
-    v.first = first;
     v.count = 1;
+    if (held.kind == ConstantValue::Kind::UnionObject &&
+        held.designator == c_entity && held.first < state.elements.size()) {
+        v.base = held.base;
+        v.extent = held.extent;
+        retire_element(state, held.first);
+    } else {
+        /* (a union of no member has a slot too, which holds nothing) */
+        v.extent = u.member_count;
+        if (!v.extent)
+            v.extent = 1;
+        v.base = inactive_slots(state, v.extent, read_only);
+    }
+    v.first = v.base;
     place_value(state, place) = v;
     if (!init)
         return Constness::Constant;
@@ -2101,9 +2120,51 @@ Constness SemanticAnalysis::evaluate_union_initialization(
        initialized, none is active) */
     if (!member)
         return Constness::Constant;
-    place_value(state, place).member = member;
+    activate_union_member(state, place, member);
+    const uint32_t slot = place_value(state, place).first;
+    state.element_read_only[slot] = read_only;
     return evaluate_initialization(state, entity_table[member].type, value,
-                                   read_only, element_place | first);
+                                   read_only, element_place | slot);
+}
+
+/* [class.union]/2: the lifetime of the object in the element and of its
+   subobjects has ended with another member's becoming active */
+void SemanticAnalysis::retire_element(ConstantEvaluation &state,
+                                      uint32_t element)
+{
+    const ConstantValue v = state.elements[element];
+    if (v.kind == ConstantValue::Kind::Array || is_object_value(v))
+        for (uint32_t i = 0; i < v.count; i++)
+            retire_element(state, v.first + i);
+    ConstantValue retired;
+    retired.inactive = true;
+    state.elements[element] = retired;
+}
+
+uint32_t SemanticAnalysis::union_member_slot(EntityIndex union_class,
+                                             EntityIndex member) const
+{
+    const Entity &u = entity_table[union_class];
+    for (uint32_t i = 0; i < u.member_count; i++)
+        if (class_members[u.first_member + i] == member)
+            return i;
+    return 0;
+}
+
+/* makes member the active one of the union at place, its slot holding no
+   value yet; each member keeps its slot, so that a pointer to it designates
+   the member again once it is active again ([basic.life]/8) */
+void SemanticAnalysis::activate_union_member(ConstantEvaluation &state,
+                                             uint32_t place, EntityIndex member)
+{
+    const ConstantValue held = place_value(state, place);
+    const uint32_t slot =
+        held.base + union_member_slot(held.designator, member);
+    retire_element(state, held.first);
+    state.elements[slot] = ConstantValue();
+    ConstantValue &v = place_value(state, place);
+    v.first = slot;
+    v.member = member;
 }
 
 EntityIndex SemanticAnalysis::evaluated_class(QualifiedType t) const
@@ -2132,13 +2193,13 @@ void SemanticAnalysis::assign_value(ConstantEvaluation &state, uint32_t place,
         /* [class.copy.assign]/10: a union is copied as its object
            representation: the active member of the source becomes the
            target's */
-        place_value(state, place).member = v.member;
         const ConstantValue e = state.elements[v.first];
-        state.elements[held.first] = ConstantValue();
+        activate_union_member(state, place, v.member);
+        const uint32_t slot = place_value(state, place).first;
         if (is_object_value(e) || e.kind == ConstantValue::Kind::Array)
-            state.elements[held.first] = copy_value(state, e, false);
+            state.elements[slot] = copy_value(state, e, false);
         else
-            state.elements[held.first] = e;
+            state.elements[slot] = e;
         return;
     }
     if ((v.kind != ConstantValue::Kind::Array &&
@@ -2163,6 +2224,14 @@ ConstantValue SemanticAnalysis::copy_value(ConstantEvaluation &state,
         v.kind != ConstantValue::Kind::UnionObject)
         return v;
     ConstantValue r = v;
+    if (v.kind == ConstantValue::Kind::UnionObject) {
+        r.base = inactive_slots(state, v.extent, read_only);
+        r.first = r.base + (v.first - v.base);
+        const ConstantValue e = state.elements[v.first];
+        const ConstantValue copied = copy_value(state, e, read_only);
+        state.elements[r.first] = copied;
+        return r;
+    }
     r.first = static_cast<uint32_t>(state.elements.size());
     for (uint32_t i = 0; i < v.count; i++) {
         state.elements.append(ConstantValue());
@@ -3266,7 +3335,9 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::read_inactive_union_member);
                     if (state.designating) {
-                        object = element_place | o.first;
+                        object = element_place |
+                                 (o.base + union_member_slot(o.designator,
+                                                             x.entity_b()));
                         return Constness::Constant;
                     }
                     /* [expr.const]/5.9: designating an inactive union member
@@ -3306,8 +3377,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                             static_cast<uint32_t>(state.objects.size());
                     return Constness::Constant;
                 }
-                place_value(state, whole).member = x.entity_b();
-                state.elements[o.first] = ConstantValue();
+                activate_union_member(state, whole, x.entity_b());
+                o = place_value(state, whole);
                 if (mk == Type::Kind::ClassType || mk == Type::Kind::Array) {
                     QualifiedType member_type = m.type;
                     c = evaluate_initialization(state, member_type, 0, false,
@@ -4924,6 +4995,17 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
                         return CONST_NOT_CONSTANT_RULE;
                     return CONST_NOT_CONSTANT;
                 }
+        /* [class.union]/2: a member that is no longer the active one */
+        if (state.elements[index & ~element_place].inactive) {
+            if (state.reading && !state.potential)
+                return CONST_NOT_CONSTANT_NOTE(
+                    rule_note::read_inactive_union_member);
+            if (state.writing) {
+                if (!state.potential)
+                    return CONST_NOT_CONSTANT_RULE;
+                return CONST_UNKNOWN;
+            }
+        }
     } else if (index >= state.objects.size() ||
                (p.stamp && state.objects[index].serial != p.stamp)) {
         /* (a place that is gone, or another object's now) */
@@ -7999,9 +8081,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     /* [basic.life]/8: in the union's one slot, as an
                        assignment's, so a pointer to the member designates
                        its replacement */
-                    ConstantValue &uv = place_value(state, u_place);
-                    uv.member = m;
-                    state.elements[uv.first] = ConstantValue();
+                    activate_union_member(state, u_place, m);
                 }
             }
             c = pointed_place(state, where, place);

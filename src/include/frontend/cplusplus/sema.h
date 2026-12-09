@@ -1927,7 +1927,8 @@ struct ConstantValue {
     uint64_t offset = 0;
     /* array, class_object, union_object: the values of the elements or
        members are elements[first .. first + count); union_object: count 1,
-       member the active member */
+       member the active member, first its slot among those of all the
+       members, elements[base .. base + extent) */
     uint32_t first = 0, count = 0;
     EntityIndex member = 0;
     /* pointer to an element of an array ([basic.compound]/3, [expr.add]/4):
@@ -1943,6 +1944,10 @@ struct ConstantValue {
     /* integer or floating: every lane of a vector has this value
        (splat_call_value) */
     bool splat = false;
+    /* an element that is a union member's slot, or lay in one, while the
+       member is not active ([class.union]/2): nothing is read from or
+       stored in it through a pointer or reference */
+    bool inactive = false;
 };
 
 /* [implimits]/2's quantities for constant evaluation, the bracketed
@@ -6416,6 +6421,11 @@ class SemanticAnalysis
        base classes, not a union (0: not) */
     EntityIndex evaluated_class(QualifiedType t) const;
     /* a copy of v whose elements (an array's, a class object's) are new */
+    void retire_element(ConstantEvaluation &state, uint32_t element);
+    uint32_t union_member_slot(EntityIndex union_class,
+                               EntityIndex member) const;
+    void activate_union_member(ConstantEvaluation &state, uint32_t place,
+                               EntityIndex member);
     ConstantValue copy_value(ConstantEvaluation &state, const ConstantValue &v,
                              bool read_only);
     /* [class.ctor]: the constructor call node initializes the object at
