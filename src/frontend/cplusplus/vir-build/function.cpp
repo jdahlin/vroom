@@ -4050,6 +4050,7 @@ bool Emitter::save_placement(const SemanticNode &call)
 {
     CheckedSpan<const uint32_t> passed = a.semantics.items(call.first);
     OwnedArray<Saved> kept;
+    auto mark = cleanups.size();
     /* (every argument's form first: none may be evaluated if one cannot be
        kept, or the call would evaluate it again) */
     for (size_t i = 1; i < passed.size(); i++) {
@@ -4074,6 +4075,13 @@ bool Emitter::save_placement(const SemanticNode &call)
             x.address = temporary_object(item.type);
             if (!initialize(x.address, item.type, x.node))
                 return false;
+            /* (destroyed if a later argument throws; the call's own
+               arguments are copies of it) */
+            Cleanup c;
+            if (cleanup_of(item.type, x.address.at, c)) {
+                c.eh_only = true;
+                cleanups.append(c);
+            }
         } else {
             scalar_of(item.type, s);
             x.value = value(x.node);
@@ -4082,6 +4090,7 @@ bool Emitter::save_placement(const SemanticNode &call)
         }
         kept.append(x);
     }
+    cleanups.resize(mark);
     saved_first = static_cast<uint32_t>(saved.size());
     saved_count = static_cast<uint32_t>(kept.size());
     for (const Saved &x : kept)
