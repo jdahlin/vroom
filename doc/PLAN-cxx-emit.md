@@ -400,3 +400,14 @@ Nine programs are left (68 runs): `cxx_array_dtor`, `cxx_member_array_dtor`
 of members, arrays and new-expressions on a pad), `cxx_function_try`
 (a function-try-block with a dynamic exception specification) and
 `cxx_many_blocks` (one -O level).  These are PLAN-cxx-vir.md CV4's left list.
+
+U6, exceptions, later (2026-12-09): a destructor body that throws destroys its
+subobjects on the pad (`subobject_cleanups`), the arm64 landing pad table holds
+one node per call site; `vcc-eh.py --vflags "-fvir-cxx=only
+-fvir-cxx-skip-body"` 288 of 344, `--lsda` 74/74 same structure.  Seven
+programs are left: `cxx_placement_array_new`, `cxx_placement_class_argument`,
+`cxx_placement_trivial_abi`, `cxx_trivial_abi_arguments` (a placement
+deallocation function's class-type arguments, passed by value, kept for the
+pad: `save_placement` keeps scalars and glvalues only), `cxx_array_dtor`,
+`cxx_member_array_dtor` (an array element's destructor that may throw) and
+`cxx_function_try` (a function-try-block around a destructor's subobjects).
