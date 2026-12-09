@@ -412,6 +412,11 @@ class CLowering
     };
     void table_shape(const TableSpec &t, Shape &out) const;
     uint32_t table_length(const TableSpec &t) const;
+    struct TableEntry {
+        uint32_t symbol = 0;
+        int64_t value = 0;
+    };
+    void define_table(uint32_t s, const OwnedArray<TableEntry> &entries);
     void define_array(uint32_t s, cc::AstQualifiedType array,
                       const OwnedArray<uint32_t> &runs);
     /* the table's initializer, its symbol s defined with it */

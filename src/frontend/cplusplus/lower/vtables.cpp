@@ -420,6 +420,34 @@ uint32_t CLowering::table_length(const TableSpec &t) const
 
 /* an array variable s of type array defined by its (index, index, value)
    runs */
+/* a table of pointer-sized entries as bytes and addresses: an entry with a
+   symbol is that symbol's address plus value, else the number value */
+void CLowering::define_table(uint32_t s, const OwnedArray<TableEntry> &entries)
+{
+    OwnedArray<uint8_t> bytes;
+    bytes.resize(entries.size() * 8);
+    OwnedArray<cc::RawRelocation> relocations;
+    for (size_t i = 0; i < entries.size(); i++) {
+        const TableEntry &e = entries[i];
+        if (e.symbol) {
+            cc::ast_builder_symbol_flags_add(c, e.symbol,
+                                             cc::AstSymbolFlagUsed);
+            relocations.append({.offset = static_cast<uint32_t>(i * 8),
+                                .reference = e.symbol,
+                                .addend = e.value,
+                                .size = 8});
+            continue;
+        }
+        for (uint32_t k = 0; k < 8; k++)
+            bytes[i * 8 + k] =
+                static_cast<uint8_t>(static_cast<uint64_t>(e.value) >> (8 * k));
+    }
+    cc::ast_builder_symbol_raw_data(
+        c, s, bytes.data(), static_cast<uint32_t>(bytes.size()),
+        relocations.data(), static_cast<uint32_t>(relocations.size()));
+    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+}
+
 void CLowering::define_array(uint32_t s, cc::AstQualifiedType array,
                              const OwnedArray<uint32_t> &runs)
 {

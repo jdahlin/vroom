@@ -164,8 +164,13 @@ longer take a number in the string table: `.L.str.N` labels after a typeinfo
 name are numbered lower and contiguous (clang's are `.L.str`, `.L.str.1`,
 ...; the first still differs).  Objects differ from the main build in those
 local labels on 34 of 314 compiles of tests with classes; `cxx-run.py`
--O0123 and `cxx-reuse.py` pass.  Next by fewest readers: the typeinfo
-objects themselves, then vtables, on the same raw path.
+-O0123 and `cxx-reuse.py` pass.  Fourth: the typeinfo objects (`_ZTI...`, also the fundamental ones) are
+raw data: `CLowering::define_table` takes `TableEntry`s (a symbol and an
+addend, or a number) and makes the bytes and `RawRelocation`s; no C
+cast/index nodes.  `-S` text equal to the main build's modulo `.L.str`
+numbers over 750 compiles (x86-64 and arm64, -O0 and -O2 -fexceptions).
+Next: the vtables and VTTs (`define_array` callers in `vtables.cpp`) on
+`define_table`.
 VIR's unit model already has `Data` and `ThreadData` entries whose items
 include `ptr @x+4`, `bytes`, `zero` (`include/vir/vir.h` `Item`), so no new
 record kind is needed first; what is not checked is whether it covers
