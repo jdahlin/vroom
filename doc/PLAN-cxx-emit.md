@@ -136,8 +136,12 @@ it serves the text form and virtest, not the compiler's output.  So U2c is:
 make one unit symbol table the compiler's (name, linkage, visibility,
 `SymbolAttributes`, debug record, data items) that the C builder fills when
 it makes an `AstSymbol` and `emit/` fills without it; `Symaddr` indexes it;
-the code generator files above read it.  Measure first: how many reads of
-`AstSymbol` fields those files make (not counted), and run `vcc-ctests.py`
+the code generator files above read it.  Measured: the code generator reads `cc::Sym` (the C builder's symbol
+record, with its `flags`, `kind`, `body`) through the `AST_SYMBOL`/`Sym`
+accessors at 279 places in `codegen/` and `arch/*/codegen/`, and it reads
+the C AST's types (`T(c,t)`, `KIND(c,t)`, `codegen_type_size`) for sizes
+and layout, so U3's data objects need a type model that is not the C AST's
+as well as a symbol table.  Run `vcc-ctests.py`
 at -O0..3 on both targets for every step, since C goes through the same
 table.  The `SymbolIndex` handle of U0 is that table's index type.
 
