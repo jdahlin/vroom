@@ -21,6 +21,12 @@
 namespace cplusplus::codegen
 {
 
+/* [class.temporary]/6: a temporary of static storage, and the function
+   that destroys its elements (an initializer_list's array; 0: none) */
+struct StaticTemporary {
+    uint32_t symbol = 0, destroyer = 0;
+};
+
 /* [abi:guards] a block-scope static's guard variable and the functions its
    guarded initialization calls, as the C lowering of the body declared
    them; abort: 0 without exceptions; atexit and dso_handle: 0 without a
@@ -31,12 +37,11 @@ struct StaticGuard {
     /* the function that destroys an array's elements, registered in place
        of a destructor; 0: not an array with one */
     uint32_t array_destroyer = 0;
-    /* [class.temporary]/6: the temporaries of static storage the
-       initialization makes, and the first one's symbol and the function
-       that destroys its elements (0: none) */
-    uint32_t temporaries = 0, temporary = 0, temporary_destroyer = 0;
-    /* the temporary is the thread's own, reached by this ThreadAccess
-       model */
+    /* the temporaries of static storage the initialization makes, in the
+       order it makes them */
+    const StaticTemporary *temporaries = nullptr;
+    uint32_t temporary_count = 0;
+    /* they are the thread's own, reached by this ThreadAccess model */
     bool temporary_per_thread = false;
     int temporary_model = 0;
 };

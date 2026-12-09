@@ -450,6 +450,24 @@ bool CLowering::direct_hooks(void *self, uint32_t *enter, uint32_t *exit)
     return *enter && *exit;
 }
 
+void CLowering::static_temporaries_of(EntityIndex e, codegen::StaticGuard *out)
+{
+    guard_temporaries.clear();
+    for (const StaticStorage &made : static_storage) {
+        if (made.owner != e)
+            continue;
+        if (!made.temporary)
+            out->array_destroyer = made.destroyer;
+        else
+            guard_temporaries.append(
+                {.symbol = made.temporary, .destroyer = made.destroyer});
+    }
+    out->temporaries = guard_temporaries.data();
+    out->temporary_count = static_cast<uint32_t>(guard_temporaries.size());
+    out->temporary_per_thread = analysis.entity_table[e].c11_thread_local;
+    out->temporary_model = thread_model(true);
+}
+
 bool CLowering::direct_global_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out)
 {
@@ -458,21 +476,7 @@ bool CLowering::direct_global_guard(void *self, EntityIndex e,
     if (l->analysis.entity_table[e].c11_thread_local)
         registered = l->cxa_thread_atexit;
     *out = {.atexit = registered, .dso_handle = l->dso_handle};
-    for (const StaticStorage &made : l->static_storage) {
-        if (made.owner != e)
-            continue;
-        if (!made.temporary) {
-            out->array_destroyer = made.destroyer;
-            continue;
-        }
-        if (!out->temporaries++) {
-            out->temporary_per_thread =
-                l->analysis.entity_table[e].c11_thread_local;
-            out->temporary_model = l->thread_model(true);
-            out->temporary = made.temporary;
-            out->temporary_destroyer = made.destroyer;
-        }
-    }
+    l->static_temporaries_of(e, out);
     return true;
 }
 
@@ -783,21 +787,7 @@ bool CLowering::direct_static_guard(void *self, EntityIndex e,
                     .abort = l->guard_abort,
                     .atexit = registered,
                     .dso_handle = l->dso_handle};
-            for (const StaticStorage &made : l->static_storage) {
-                if (made.owner != e)
-                    continue;
-                if (!made.temporary) {
-                    out->array_destroyer = made.destroyer;
-                    continue;
-                }
-                if (!out->temporaries++) {
-                    out->temporary_per_thread =
-                        l->analysis.entity_table[e].c11_thread_local;
-                    out->temporary_model = l->thread_model(true);
-                    out->temporary = made.temporary;
-                    out->temporary_destroyer = made.destroyer;
-                }
-            }
+            l->static_temporaries_of(e, out);
             return true;
         }
     return false;
@@ -1595,6 +1585,11 @@ bool CLowering::translation_unit()
             if (e && used_symbols[e])
                 again = true;
     }
+    /* (not while a function that takes the handle is being built) */
+    if (noop_coro_symbol &&
+        !direct_function(EntityIndex(), noop_coro_symbol, TokenIndex(), 0,
+                         {.kind = codegen::Synthesis::Kind::Calls}))
+        return false;
     if (!failure.what)
         non_throwing_inference();
     return !failure.what;

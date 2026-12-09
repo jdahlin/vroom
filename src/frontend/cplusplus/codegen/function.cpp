@@ -913,17 +913,22 @@ class Emitter
     bool declared_variable(const SemanticNode &n);
     bool attribute_cleanup(EntityIndex variable, EntityIndex function);
     bool guarded_static(const SemanticNode &n);
-    /* whether an initializer binds nothing that [class.temporary]/6 would
-       extend to a static's lifetime, the backing array literal aside */
-    bool static_binds_nothing(uint32_t index, uint32_t literal) const;
-    bool static_reference(EntityIndex variable, uint32_t init,
-                          const StaticGuard &g, Value object);
+    /* [class.temporary]/6 of the static being initialized: its guard (null
+       elsewhere), the symbols taken, the initializer whose bindings extend,
+       and what extends */
+    const StaticGuard *static_context = nullptr;
+    uint32_t static_taken = 0, static_root = 0;
+    OwnedArray<uint32_t> static_bindings;
+    void static_extensions(uint32_t index);
+    uint32_t static_backing_literal(uint32_t init) const;
+    Value next_static_temporary(uint32_t *destroyer);
+    Value static_bound(uint32_t bound);
+    bool static_reference(uint32_t init, Value object);
     void register_destructor(const StaticGuard &g, uint32_t destroyer,
                              Value object);
     /* the compound literal that is a static's initializer_list array, and
        the guard that says where it is */
     uint32_t static_literal = 0;
-    const StaticGuard *static_literal_guard = nullptr;
     bool static_object(EntityIndex variable, uint32_t init,
                        const StaticGuard &g, Value object, Value aborted,
                        bool constant, EntityIndex destructor, Scalar s);
@@ -4739,9 +4744,6 @@ bool Emitter::jump_allowed()
     for (const Cleanup &c : cleanups)
         if (!c.eh_only)
             return refuse("a label or goto with objects to destroy");
-    /* (a body inlined twice would place a label twice) */
-    if (!inlined.empty())
-        return refuse("a label in an always_inline function");
     return true;
 }
 
@@ -5383,86 +5385,106 @@ void Emitter::register_destructor(const StaticGuard &g, uint32_t destroyer,
             Scalar::I32, true);
 }
 
-bool Emitter::static_binds_nothing(uint32_t index, uint32_t literal) const
+/* [class.temporary]/6: the reference bindings of a static's initializer
+   whose temporaries live as long as it: the initializer itself, or a
+   reference member's in its braced list */
+void Emitter::static_extensions(uint32_t index)
 {
     if (!index)
-        return true;
+        return;
     const SemanticNode &n = node(index);
-    if (index == literal)
-        return true;
-    if (n.kind == SemanticNode::Kind::CompoundLiteral)
-        return false;
     if (n.kind == SemanticNode::Kind::BindReference) {
-        /* (a name or a call's result: no temporary to extend) */
-        SemanticNode::Kind bound = node(n.a).kind;
-        return node(n.a).category != ValueCategory::Prvalue &&
-               (bound == SemanticNode::Kind::Entity ||
-                bound == SemanticNode::Kind::Call);
+        static_bindings.append(index);
+        return;
     }
-    if (n.kind == SemanticNode::Kind::Conversion)
-        return static_binds_nothing(n.a, literal);
-    if (n.kind != SemanticNode::Kind::InitializerList)
-        return true;
+    /* (op 1: from parentheses, which extend nothing) */
+    if (n.kind != SemanticNode::Kind::InitializerList || n.op)
+        return;
     CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
     for (uint32_t i = 0; i < n.count; i++)
-        if (!static_binds_nothing(items[i], literal))
-            return false;
-    return true;
+        static_extensions(items[i]);
+}
+
+/* [dcl.init.list]/6: the compound literal that is the backing array of a
+   std::initializer_list initialized by init, or 0 */
+uint32_t Emitter::static_backing_literal(uint32_t init) const
+{
+    if (!init)
+        return 0;
+    if (node(init).kind == SemanticNode::Kind::BindReference)
+        init = node(init).a;
+    const SemanticNode &list = node(init);
+    if (list.kind != SemanticNode::Kind::InitializerList || list.count != 2 ||
+        record(list.type).kind != Type::Kind::ClassType)
+        return 0;
+    const SemanticNode &first = node(a.semantics.items(list.first)[0]);
+    if (first.kind != SemanticNode::Kind::Conversion ||
+        node(first.a).kind != SemanticNode::Kind::CompoundLiteral)
+        return 0;
+    return first.a;
+}
+
+/* the next object of static storage the initialization makes, in the order
+   the C lowering made their symbols */
+Value Emitter::next_static_temporary(uint32_t *destroyer)
+{
+    const StaticGuard &g = *static_context;
+    if (static_taken >= g.temporary_count)
+        return refused("a static's temporary without a symbol");
+    const StaticTemporary &t = g.temporaries[static_taken++];
+    if (destroyer)
+        *destroyer = t.destroyer;
+    if (g.temporary_per_thread)
+        return b->thread_address(t.symbol, g.temporary_model);
+    return b->symbol_address(t.symbol);
+}
+
+/* [class.temporary]/6: the prvalue bound, made in a static temporary */
+Value Emitter::static_bound(uint32_t bound)
+{
+    const StaticGuard &g = *static_context;
+    const SemanticNode &o = node(bound);
+    Value address = next_static_temporary(nullptr);
+    if (!address)
+        return {};
+    Scalar s = Scalar::I64;
+    uint32_t align = align_of(o.type);
+    if (in_memory(o.type) || record(o.type).kind == Type::Kind::Array) {
+        if (!initialize({.at = address, .align = align}, o.type, bound))
+            return {};
+    } else if (scalar_of(o.type, s)) {
+        Value v = value(bound);
+        if (!v)
+            return {};
+        b->store({.address = address, .scalar = s, .align = align}, v);
+    } else {
+        return refused("a guarded static reference");
+    }
+    QualifiedType element;
+    if (EntityIndex d = a.element_destructor(o.type, element)) {
+        uint32_t destroyer = r.special_symbol_of(r.context, d);
+        if (record(o.type).kind != Type::Kind::ClassType || !destroyer ||
+            !g.atexit || !g.dso_handle)
+            return refused("a static's destructor without a registration");
+        register_destructor(g, destroyer, address);
+    }
+    return address;
 }
 
 /* [dcl.init.ref], [class.temporary]/6: the reference at object bound, a
    prvalue in the static temporary the symbol names */
-bool Emitter::static_reference(EntityIndex variable, uint32_t init,
-                               const StaticGuard &g, Value object)
+bool Emitter::static_reference(uint32_t init, Value object)
 {
     uint32_t bound = init;
     if (node(bound).kind == SemanticNode::Kind::BindReference)
         bound = node(bound).a;
-    const SemanticNode &o = node(bound);
     Value address;
-    if (o.category != ValueCategory::Prvalue) {
-        /* (a glvalue with no temporary to extend) */
-        if (g.temporaries)
-            return refuse("a guarded static reference");
+    if (node(bound).category != ValueCategory::Prvalue)
         address = reference(init);
-        if (!address)
-            return false;
-    } else {
-        if (g.temporaries != 1 || !static_binds_nothing(bound, 0))
-            return refuse("a guarded static reference");
-        const Entity &x = a.entity_table[variable];
-        if (x.c11_thread_local || x.cxx_thread_local) {
-            /* [basic.stc.thread]: the temporary is the thread's own */
-            ThreadAccess access;
-            if (!r.thread_access(r.context, variable, &access) ||
-                access.wrapper)
-                return refuse("a temporary bound to a thread_local reference");
-            address = b->thread_address(g.temporary, access.model);
-        } else {
-            address = b->symbol_address(g.temporary);
-        }
-        Scalar s = Scalar::I64;
-        uint32_t align = align_of(o.type);
-        if (in_memory(o.type)) {
-            if (!initialize({.at = address, .align = align}, o.type, bound))
-                return false;
-        } else if (scalar_of(o.type, s)) {
-            Value v = value(bound);
-            if (!v)
-                return false;
-            b->store({.address = address, .scalar = s, .align = align}, v);
-        } else {
-            return refuse("a guarded static reference");
-        }
-        QualifiedType element;
-        if (EntityIndex d = a.element_destructor(o.type, element)) {
-            uint32_t destroyer = r.special_symbol_of(r.context, d);
-            if (record(o.type).kind != Type::Kind::ClassType || !destroyer ||
-                !g.atexit || !g.dso_handle)
-                return refuse("a static's destructor without a registration");
-            register_destructor(g, destroyer, address);
-        }
-    }
+    else
+        address = static_bound(bound);
+    if (!address)
+        return false;
     b->store({.address = object, .scalar = Scalar::Ptr, .align = 8}, address);
     return true;
 }
@@ -5485,15 +5507,17 @@ bool Emitter::static_object(EntityIndex variable, uint32_t init,
         if (x.details().alignment > align)
             align = x.details().alignment;
         QualifiedType referee;
+        static_context = &g;
+        static_taken = 0;
+        static_literal = static_backing_literal(init);
+        static_bindings.clear();
+        static_extensions(static_root);
         if (referee_of(x.type, referee)) {
-            if (!static_reference(variable, init, g, object))
+            if (!static_reference(init, object))
                 return false;
         } else if (in_memory(x.type) ||
                    record(x.type).kind == Type::Kind::Array) {
-            static_literal_guard = &g;
-            bool ok = initialize({.at = object, .align = align}, x.type, init);
-            static_literal_guard = nullptr;
-            if (!ok)
+            if (!initialize({.at = object, .align = align}, x.type, init))
                 return false;
         } else {
             Value v = value(init);
@@ -5505,6 +5529,10 @@ bool Emitter::static_object(EntityIndex variable, uint32_t init,
                       .is_volatile = x.type.cv().has(cv_volatile)},
                      v);
         }
+        static_context = nullptr;
+        static_bindings.clear();
+        if (static_taken != g.temporary_count)
+            return refuse("a static class initialized by a list");
         if (!initializer.end())
             return false;
         if (aborting) {
@@ -5578,24 +5606,10 @@ bool Emitter::guarded_static(const SemanticNode &n)
     uint32_t object_symbol = r.symbol_of(r.context, n.entity_a());
     if (!object_symbol)
         return refuse("a static local without a symbol");
-    static_literal = 0;
-    if (!constant && !reference && object_like) {
-        /* [dcl.init.list]/6: an initializer_list's array */
-        const SemanticNode &list = node(n.b);
-        if (list.kind == SemanticNode::Kind::InitializerList &&
-            list.count == 2 && k == Type::Kind::ClassType) {
-            const SemanticNode &first = node(a.semantics.items(list.first)[0]);
-            if (first.kind == SemanticNode::Kind::Conversion &&
-                node(first.a).kind == SemanticNode::Kind::CompoundLiteral)
-                static_literal = first.a;
-        }
-        uint32_t expected = 0;
-        if (static_literal)
-            expected = 1;
-        if (g.temporaries != expected ||
-            !static_binds_nothing(n.b, static_literal))
-            return refuse("a static class initialized by a list");
-    }
+    /* (a local static's reference members extend nothing) */
+    static_root = 0;
+    if (reference)
+        static_root = n.b;
     if (per_thread)
         return thread_static(n, g, object_symbol, constant, destructor, s);
     Value guard = b->symbol_address(g.guard);
@@ -6338,23 +6352,22 @@ bool Emitter::address_of(uint32_t index, Address &x)
     }
     case SemanticNode::Kind::CompoundLiteral: {
         /* [expr.type.conv]: the object of a braced list */
-        if (static_literal_guard && index == static_literal) {
+        if (static_context && index == static_literal) {
             /* [class.temporary]/6: it lives as the static does */
-            const StaticGuard &g = *static_literal_guard;
-            static_literal_guard = nullptr;
-            Value at;
-            if (g.temporary_per_thread)
-                at = b->thread_address(g.temporary, g.temporary_model);
-            else
-                at = b->symbol_address(g.temporary);
+            const StaticGuard &g = *static_context;
+            static_literal = 0;
+            uint32_t destroyer = 0;
+            Value at = next_static_temporary(&destroyer);
+            if (!at)
+                return false;
             x = {.at = at, .align = align_of(n.type)};
             if (!initialize(x, n.type, n.a))
                 return false;
-            if (g.temporary_destroyer) {
+            if (destroyer) {
                 if (!g.atexit || !g.dso_handle)
                     return refuse(
                         "a static's destructor without a registration");
-                register_destructor(g, g.temporary_destroyer,
+                register_destructor(g, destroyer,
                                     b->integer(vir::Type::Ptr, 0));
             }
             return true;
@@ -9057,6 +9070,9 @@ Value Emitter::reference(uint32_t index)
             return {};
         return x.at;
     }
+    for (uint32_t i : static_bindings)
+        if (i == index)
+            return static_bound(bound);
     /* [dcl.init.ref]/5.3: a temporary materialized from the prvalue; its
        lifetime is the reference's ([class.temporary]/6), the function's
        for a slot */
@@ -12028,6 +12044,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         refuse(reason);
         return true;
     };
+    /* [ext:gnu_labels_as_values] a label's address names one block: such a
+       function is called, as clang -O0 calls it */
+    if (a.takes_label_address(e))
+        return false;
     const SemanticNode &body = node(f.definition);
     if (body.kind != SemanticNode::Kind::FunctionBody || body.b || body.c ||
         body.d)
@@ -13135,13 +13155,10 @@ bool Emitter::build_initializer(vir::Function *f)
     uint32_t object_symbol = r.symbol_of(r.context, r.function);
     if (!r.static_guard(r.context, r.function, &g) || !object_symbol)
         return refuse("a static without a symbol");
-    if (!constant && !reference && object_like &&
-        (g.temporaries || !static_binds_nothing(init, 0)))
-        return refuse("a static class initialized by a list");
     Signature signature;
     FunctionBuilder builder(f, r.target, r.symbol, signature);
     b = &builder;
-    static_literal = 0;
+    static_root = init;
     Label entry, start;
     if (clears_flags) {
         entry = b->label();

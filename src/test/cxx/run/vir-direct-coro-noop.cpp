@@ -6,8 +6,8 @@
 /* cxx-run-vflags: -fvir-cxx=on */
 __attribute__((always_inline)) inline void *labelled()
 {
-    goto next;
-next:
+    /* (the direct builder declines an asm in an always_inline body) */
+    asm("");
     return __builtin_coro_noop();
 }
 
