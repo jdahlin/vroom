@@ -140,6 +140,10 @@ explicit instantiations) out of `CLowering` into `emit/`.  Risk: symbol order
 in the object.  Gate: `cxx-reuse.py` byte for byte, Stockfish, json, Highway.
 
 ### U5 Directory split
+Status 2026-12-09: `emit/` exists (U2); `frontend/cplusplus/codegen/` is
+renamed `vir-build/` (pure rename; `cxx-run.py`, `cxx-nullptr.py`,
+`cxx-layering.py` unchanged).  `abi/` already is the mangler's; layout and
+vtable shape stay in `lower/` until U3.
 `git mv` into `abi/`, `emit/`, `vir-build/`; gather name lookup into
 `sema/lookup/` only if reading `sema/basic/name-lookup.cpp` and its
 neighbours shows it scattered (not read).  `bench/cxx-layering.py` extended:
