@@ -786,6 +786,11 @@ Value FunctionBuilder::x86(vir::Type t, Value a, Value b, uint32_t code)
     return {insn(vir::Op::X86, t, 0, a.id, b.id, code), t};
 }
 
+Value FunctionBuilder::bit_select(vir::Type t, Value mask, Value x, Value y)
+{
+    return {insn(vir::Op::Vbitsel, t, 0, mask.id, x.id, y.id), t};
+}
+
 Value FunctionBuilder::splat(Value v)
 {
     return {insn(vir::Op::Vsplat, vir::Type::I64x2, 0, v.id, 0, 0),

@@ -385,6 +385,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-always-inline-asm', 'only'),
                        ('vir-direct-ldexp-builtins', 'only'),
                        ('vir-direct-avx-class', 'only'),
+                       ('vir-direct-blendvb', 'only'),
                        ('vir-direct-reference-init-temporary', 'only'),
                        ('vir-direct-static-unused', 'only'),
                        ('vir-direct-named-return-destructor', 'only'),

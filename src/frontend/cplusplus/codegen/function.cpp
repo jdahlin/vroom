@@ -742,6 +742,8 @@ class Emitter
     /* x = the operator code of the vectors at first and second */
     void vector_operator(const Address &x, vir::Type type, uint32_t code,
                          const Address &first, const Address &second);
+    /* pblendvb: the second's bytes where the third's high bit is set */
+    bool blend_bytes(const SemanticNode &n, const Address *into, Value &out);
     bool vector_passing(QualifiedType t, bool result, Passing &out) const;
     bool vector_binary(const Address &x, QualifiedType t,
                        PreprocessingOpOrPunc op, uint32_t left, uint32_t right);
@@ -3646,6 +3648,35 @@ bool Emitter::x86_instruction(const SemanticNode &n, const Name &name,
                     b->binary(::codegen::gen::Binary::Shl, high,
                               b->integer(vir::Type::I64, 32), false, false),
                     false, false);
+    return true;
+}
+
+bool Emitter::blend_bytes(const SemanticNode &n, const Address *into,
+                          Value &out)
+{
+    uint32_t greater = 0;
+    if (!::codegen::x64_operator_named("pcmpgtb", -1, &greater)) {
+        refuse("an operator on this vector");
+        return false;
+    }
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    std::array<Address, 3> x;
+    std::array<Value, 3> v;
+    for (size_t i = 0; i < 3; i++) {
+        if (!materialize(items[i], x[i]))
+            return false;
+        v[i] = b->load_vector(x[i].at, vir::Type::I64x2, x[i].align);
+    }
+    Address to;
+    if (into)
+        to = *into;
+    else
+        to = temporary_object(n.type);
+    Value mask = b->x86(vir::Type::I64x2,
+                        b->splat(b->integer(vir::Type::I64, 0)), v[2], greater);
+    b->store_vector(to.at, b->bit_select(vir::Type::I64x2, mask, v[1], v[0]),
+                    to.align);
+    out = to.at;
     return true;
 }
 
@@ -12780,6 +12811,11 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             if (x86_instruction(n, whole, made) ||
                 x86_lanes(n, whole, into, made))
                 return made;
+            if (whole == "__builtin_ia32_pblendvb128" && n.count == 3) {
+                if (blend_bytes(n, into, made))
+                    return made;
+                return {};
+            }
             if (why)
                 return {};
             if (r.stencil(r.context, n, e, &stencil)) {

@@ -354,6 +354,8 @@ class FunctionBuilder
     /* x86's operator code (vir::Op::X86) of vectors or of a vector and
        another, giving type t */
     Value x86(vir::Type t, Value a, Value b, uint32_t code);
+    /* per bit: mask ? a : b, on 16-byte vectors of type t */
+    Value bit_select(vir::Type t, Value mask, Value a, Value b);
     /* a 16-byte vector of zeros with the i32 v in lane 0 */
     Value low_lane(Value v);
     /* a 16-byte vector with the i64 v in both lanes */
