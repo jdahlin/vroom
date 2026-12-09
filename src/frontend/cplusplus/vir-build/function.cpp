@@ -422,6 +422,8 @@ class Emitter
     /* a destructor's member and base destruction, run on every return */
     Label epilogue;
     bool has_epilogue = false;
+    /* ... whose subobjects are cleanups of its pads (subobject_cleanups) */
+    bool epilogue_cleaned = false;
     /* array members being built whose elements no pad destroys yet */
     uint32_t partial = 0;
     /* the initializer lists being initialized */
@@ -654,6 +656,7 @@ class Emitter
     }
     bool constructed_members = false;
     bool member_initializations(uint32_t block);
+    bool subobject_cleanups(uint32_t block);
     /* inside a new-expression's initialization, whose exception would free
        the memory ([expr.new]/26): no landing pad yet */
     uint32_t allocations = 0;
@@ -3163,6 +3166,8 @@ bool Emitter::build(vir::Function *f)
     if (body.c) {
         epilogue = b->label();
         has_epilogue = true;
+        epilogue_cleaned =
+            r.exceptions && !body.d && subobject_cleanups(body.c);
     }
     if (!statement(body.a))
         return false;
@@ -3171,6 +3176,11 @@ bool Emitter::build(vir::Function *f)
             b->branch(epilogue);
         b->place(epilogue);
         has_epilogue = false;
+        /* (the subobjects are destroyed now, not by a pad) */
+        if (epilogue_cleaned) {
+            cleanups.resize(0);
+            epilogue_cleaned = false;
+        }
         destroying_subobjects = true;
         if (!statement(body.c))
             return false;
@@ -3323,6 +3333,40 @@ void Emitter::leave_void()
         b->return_value(returned_this);
     else
         b->return_void();
+}
+
+/* [class.dtor]/13, [except.ctor]/3: a destructor body that throws
+   destroys the members and bases: one pad cleanup for each Destroy of the
+   epilogue block, the first to be destroyed run first.  False (nothing
+   pushed) for any other form */
+bool Emitter::subobject_cleanups(uint32_t block)
+{
+    const SemanticNode &n = node(block);
+    if (n.kind != SemanticNode::Kind::Block || !cleanups.empty())
+        return false;
+    CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+    OwnedArray<Cleanup> made;
+    for (uint32_t i = 0; i < n.count; i++) {
+        const SemanticNode &s = node(items[i]);
+        if (s.kind != SemanticNode::Kind::ExpressionStatement || !s.a ||
+            node(s.a).kind != SemanticNode::Kind::Destroy)
+            return false;
+        const SemanticNode &d = node(s.a);
+        Address x;
+        if (!address_of(d.a, x))
+            return false;
+        Cleanup c;
+        if (!cleanup_of(node(d.a).type, x.at, c))
+            return false;
+        c.vtt = subobject_vtt(d.a);
+        if (why)
+            return false;
+        c.eh_only = true;
+        made.append(c);
+    }
+    for (size_t i = made.size(); i-- > 0;)
+        cleanups.append(made[i]);
+    return !made.empty();
 }
 
 bool Emitter::member_initializations(uint32_t block)
@@ -8596,7 +8640,8 @@ bool Emitter::unwind_pad(Label &pad)
             return false;
         /* a constructor's or destructor's subobjects are not destroyed by
            a pad yet: no exception from here may leave the body */
-        if ((constructed_members || has_epilogue) && !stays_inside(i))
+        if ((constructed_members || (has_epilogue && !epilogue_cleaned)) &&
+            !stays_inside(i))
             return false;
         for (const Inlined &x : inlined)
             if (record(a.entity_table[x.function].type).non_throwing)
@@ -8634,7 +8679,8 @@ bool Emitter::unwind_pad(Label &pad)
                 return false;
         /* a constructor's, placement new-expression's and some arrays'
            partial destruction: not built yet */
-        if (constructed_members || allocations || has_epilogue || partial)
+        if (constructed_members || allocations ||
+            (has_epilogue && !epilogue_cleaned) || partial)
             return false;
         if (!filtered() &&
             std::all_of(cleanups.begin(), cleanups.end(),
