@@ -1004,53 +1004,17 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
 
 bool CLowering::function_definition_or_drop(EntityIndex e)
 {
-    const Entity &x = analysis.entity_table[e];
-    /* [dcl.constexpr]/2, [expr.const]/13: an immediate function has no code,
-       its calls are its values: a member template's specialization is not
-       lowered though used, nor are the immediate calls in its body, which
-       are none of them immediate invocations.  (A virtual one's table entry
-       would name it.) */
-    if (x.kind == Entity::Kind::Function && x.immediate && !x.virtual_)
+    switch (definition_policy(analysis, e)) {
+    case DefinitionPolicy::None:
         return true;
-    bool instantiated_member =
-        x.enclosing &&
-        analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
-        analysis.entity_table[x.enclosing].instantiation;
-    /* ([abi:vague-inline]: an inline function is emitted where used, so
-       one that nothing uses has no code, as clang makes none; an
-       implicitly declared special member is inline, [class.default.ctor]/1,
-       [class.copy.ctor]/10, [class.dtor]/8) */
-    /* ([temp.explicit]/10: an explicit instantiation definition is
-       emitted whether used or not: never dropped) */
-    /* [ext:gnu_attributes] used, constructor and destructor: emitted
-       though nothing refers to it */
-    bool droppable = x.kind == Entity::Kind::Function && x.definition &&
-                     !(x.gnu_flags & (GnuFlag::Used | GnuFlag::Constructor |
-                                      GnuFlag::Destructor)) &&
-                     analysis.explicitly_instantiated(e) !=
-                         EntityDetails::InstantiationKind::Definition &&
-                     (x.inline_ || x.implicit || instantiated_member ||
-                      (x.linkage_of_name == Entity::Linkage::Internal &&
-                       analysis.token_in_system_header(node(x.definition).at)));
-    if (!droppable)
+    case DefinitionPolicy::Always:
         return function_definition(e);
+    case DefinitionPolicy::WhenUsed:
+        break;
+    }
     /* (a use lowered before this definition: its symbol is called) */
     bool used = used_symbols[e];
-    /* [basic.def.odr]/11: an inline function nothing odr-uses (the
-       analysis found no need of it, emitted_functions_needed) has no code,
-       as clang emits none; lowered after all only if a definition lowered
-       since calls it */
-    /* (a call of a trivial assignment operator copies the bytes where it
-       is: only its address needs the function) */
-    /* a prefix's droppable function waits for a use too: "needed" is the
-       prefix's need, not this translation unit's */
-    bool of_prefix = analysis.prefix_lazy &&
-                     e.index() < analysis.prefix_entities &&
-                     /* (defined in the prefix, not only declared there) */
-                     node(x.definition).at.index() < analysis.prefix_tokens;
-    if (!used && !lowering_waiting && (x.inline_ || of_prefix) &&
-        (of_prefix || !x.member_definition_needed || x.trivial_assignment ||
-         trivial_default_constructor_entity(e))) {
+    if (!used && !lowering_waiting && definition_waits_for_use(analysis, e)) {
         while (is_waiting.size() <= e.index())
             is_waiting.append(0);
         if (is_waiting[e])

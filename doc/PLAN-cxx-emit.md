@@ -166,9 +166,11 @@ thread-locals, COMDAT (CV6).  Gate: objects byte for byte, `cxx-reuse.py`,
 Status 2026-12-09: the nounwind inference's fixpoint is `infer_may_throw`
 (`emit/nothrow-inference.cpp`, over `ThrowSummary` records);
 `CLowering::non_throwing_inference` applies its result to the C symbols and
-wrappers.  693 compiles byte for byte, `vcc-eh.py` 344/344.  Left: the
-drop and emission-order decisions (`function_definition_or_drop`,
-`lower_waiting_functions`, `complete_variants`).
+wrappers.  693 compiles byte for byte, `vcc-eh.py` 344/344.  The drop decision too: `definition_policy` and `definition_waits_for_use`
+(`emit/definition-policy.cpp`; 1584 compiles byte for byte, `cxx-prefix.py`
+0 differ); `function_definition_or_drop` keeps the use bookkeeping
+(`used_symbols`, waiting list, dropped failures).  Left: that bookkeeping,
+`lower_waiting_functions`, `complete_variants`.
 Emission order and linkage decisions (`function_definition_or_drop`,
 `lower_waiting_functions`, `complete_variants`, `non_throwing_inference`,
 explicit instantiations) out of `CLowering` into `emit/`.  Risk: symbol order

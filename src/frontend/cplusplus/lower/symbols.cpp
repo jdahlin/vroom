@@ -507,12 +507,7 @@ uint32_t CLowering::special_callee(EntityIndex e, TokenIndex at)
    nothing, so nothing calls it and, as clang, no code is made for it */
 bool CLowering::trivial_default_constructor_entity(EntityIndex e) const
 {
-    const Entity &x = analysis.entity_table[e];
-    if (x.special != Entity::SpecialMember::Constructor || !x.implicit ||
-        analysis.type_table[x.type.unqualified()].parameter_count)
-        return false;
-    bool known = true;
-    return analysis.trivial_default_constructor(x.enclosing, known) && known;
+    return implicit_trivial_default_constructor(analysis, e);
 }
 
 uint32_t CLowering::special_call(EntityIndex e, uint32_t object,
