@@ -259,20 +259,6 @@ codegen::SymbolIndex CLowering::direct_symbol(void *self, EntityIndex e)
     return {.index = l->symbol(e, TokenIndex())};
 }
 
-bool CLowering::direct_instruction_call(void *self, EntityIndex e,
-                                        uint32_t arguments)
-{
-    auto *l = static_cast<CLowering *>(self);
-    const Entity &f = l->analysis.entity_table[e];
-    if (!f.c_language_linkage || f.defined || !f.name)
-        return false;
-    size_t length = 0;
-    const char *name = l->tokens.pp.identifier_spelling(f.name - 1, &length);
-    /* (another number of parameters: the program's own function) */
-    return cc::ast_builder_x86_header_params(name, length) ==
-           static_cast<int>(arguments);
-}
-
 codegen::SymbolIndex CLowering::direct_special_symbol(void *self, EntityIndex e)
 {
     auto *l = static_cast<CLowering *>(self);
@@ -398,19 +384,6 @@ bool CLowering::direct_asm_statement(void *self, const SemanticNode &n,
     if (!l->asm_statement(n, true))
         return false;
     *index = l->asm_records.back().index;
-    return true;
-}
-
-bool CLowering::direct_asm_string(void *self, TokenIndex at, char *out,
-                                  size_t room)
-{
-    auto *l = static_cast<CLowering *>(self);
-    OwnedBuffer text;
-    gnu_asm_string_value(l->tokens, at, text);
-    if (text.size() >= room)
-        return false;
-    memcpy(out, text.data(), text.size());
-    out[text.size()] = 0;
     return true;
 }
 
@@ -972,7 +945,6 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
         if (memcpy_bit[i] & o->disabled_builtins[i])
             request.builtin_memcpy = false;
     request.symbol_of = direct_symbol;
-    request.instruction_call = direct_instruction_call;
     request.special_symbol_of = direct_special_symbol;
     request.address_point = direct_address_point;
     request.base_symbol_of = direct_base_symbol;
@@ -996,7 +968,6 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.stencil = direct_stencil;
     request.machine_asm = direct_machine_asm;
     request.asm_statement = direct_asm_statement;
-    request.asm_string = direct_asm_string;
     request.eh_symbols = direct_eh_symbols;
     request.cpu_symbol = direct_cpu_symbol;
     request.throw_symbols = direct_throw_symbols;

@@ -973,6 +973,31 @@ class Emitter
     Value next_static_temporary(uint32_t *destroyer);
     Value static_bound(uint32_t bound);
     bool static_reference(uint32_t init, Value object);
+    /* the characters of an asm's string-literal, 0-terminated; false: more
+       than room */
+    /* a call of e is an instruction, not a call (x86-64's _mm_pause and
+       kin, declared and never defined) */
+    bool instruction_call(EntityIndex e, uint32_t arguments) const
+    {
+        const Entity &f = a.entity_table[e];
+        if (!f.c_language_linkage || f.defined || !f.name)
+            return false;
+        size_t length = 0;
+        const char *name = a.identifier_text(f.name, &length);
+        /* (another number of parameters: the program's own function) */
+        return cc::ast_builder_x86_header_params(name, length) ==
+               static_cast<int>(arguments);
+    }
+    bool asm_string(TokenIndex at, char *out, size_t room) const
+    {
+        OwnedBuffer text;
+        a.string_literal_value(at, text);
+        if (text.size() >= room)
+            return false;
+        memcpy(out, text.data(), text.size());
+        out[text.size()] = 0;
+        return true;
+    }
     void register_destructor(const StaticGuard &g, uint32_t destroyer,
                              Value object);
     /* the compound literal that is a static's initializer_list array, and
@@ -4533,8 +4558,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
     uint32_t clobbered = 0, clobbered_vector = 0;
     CheckedSpan<const uint32_t> clobbers = a.semantics.items(n.b);
     for (uint32_t i = 0; i < n.c; i++) {
-        if (!r.asm_string(r.context, TokenIndex{clobbers[i]}, text.data(),
-                          text.size()) ||
+        if (!asm_string(TokenIndex{clobbers[i]}, text.data(), text.size()) ||
             !::codegen::gen::asm_clobber(r.target, text.data(), clobbered,
                                          clobbered_vector))
             return refuse("an asm clobber of this register");
@@ -4569,7 +4593,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
     /* the fixed registers first: no other operand takes theirs */
     for (uint32_t i = 0; i < n.count; i++) {
         const SemanticNode &o = node(items[i]);
-        if (!r.asm_string(r.context, o.at, text.data(), text.size()))
+        if (!asm_string(o.at, text.data(), text.size()))
             return refuse("an asm constraint of this form");
         const char *c = text.data();
         AsmOperand made;
@@ -7393,8 +7417,7 @@ bool Emitter::nan_literal(uint32_t argument, int fraction, bool signaling,
         argument = node(argument).a;
     std::array<char, 64> text = {};
     return node(argument).kind == SemanticNode::Kind::StringLiteral &&
-           r.asm_string(r.context, node(argument).at, text.data(),
-                        text.size()) &&
+           asm_string(node(argument).at, text.data(), text.size()) &&
            strlen(text.data()) + 1 == a.size_of_type(node(argument).type) &&
            common::softfloat_nan_payload(text.data(), fraction, signaling, &q);
 }
@@ -10747,7 +10770,7 @@ Value Emitter::cpu_builtin(const SemanticNode &n, Name name)
     std::array<char, 64> text = {};
     cc::AstCpuQuery q;
     if (node(literal).kind != SemanticNode::Kind::StringLiteral ||
-        !r.asm_string(r.context, node(literal).at, text.data(), text.size()) ||
+        !asm_string(node(literal).at, text.data(), text.size()) ||
         !cc::ast_builder_x86_cpu_query(text.data(), is, &q))
         return refused("a CPU builtin's name");
     if (!q.table[0])
@@ -12981,8 +13004,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         if (inline_call(n, e, into, inlined_value))
             return inlined_value;
     }
-    if (r.target == vir::Target::X8664linux &&
-        r.instruction_call(r.context, e, n.count)) {
+    if (r.target == vir::Target::X8664linux && instruction_call(e, n.count)) {
         OwnedBuffer spelled;
         a.token_spelling(node(named).at, spelled.get());
         Value made;

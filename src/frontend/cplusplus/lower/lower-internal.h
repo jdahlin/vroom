@@ -498,8 +498,6 @@ class CLowering
     static codegen::SymbolIndex direct_symbol(void *self, EntityIndex e);
     static uint32_t direct_location(void *self, TokenIndex at);
     static uint32_t direct_variable(void *self, EntityIndex e);
-    static bool direct_instruction_call(void *self, EntityIndex e,
-                                        uint32_t arguments);
     static codegen::SymbolIndex direct_special_symbol(void *self,
                                                       EntityIndex e);
     static bool direct_dynamic_cast(void *self, TypeIndex source,
@@ -1342,8 +1340,6 @@ class CLowering
     OwnedArray<AsmRecord> asm_records;
     static bool direct_asm_statement(void *self, const SemanticNode &n,
                                      uint32_t *index);
-    static bool direct_asm_string(void *self, TokenIndex at, char *out,
-                                  size_t room);
     bool labels_declaration(uint32_t item) const;
     uint32_t empty_label(uint32_t item);
     void block_items(uint32_t first, uint32_t count, OwnedArray<uint32_t> &out);

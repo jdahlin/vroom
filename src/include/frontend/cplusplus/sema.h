@@ -2976,6 +2976,11 @@ class SemanticAnalysis
     {
         return tokens.spelling(i, out);
     }
+    /* the characters of the ordinary string-literal at t, escapes decoded */
+    void string_literal_value(TokenIndex t, OwnedBuffer &out) const
+    {
+        gnu_asm_string_value(tokens, t, out);
+    }
 
     /* the closure numbers of the translation unit [impl.clang] gives a
        lambda whose closure has no mangling number ($_N, in the order the

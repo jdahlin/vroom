@@ -245,18 +245,10 @@ struct FunctionRequest {
        node n, which the C lowering of the body made; false: none */
     bool (*asm_statement)(void *context, const SemanticNode &n,
                           uint32_t *index) = nullptr;
-    /* the characters of an asm's string-literal, 0-terminated; false: more
-       than room */
-    bool (*asm_string)(void *context, TokenIndex at, char *out,
-                       size_t room) = nullptr;
     /* x86-64's CPU runtime: a table of that many words, or (0) the
        function that fills them */
     SymbolIndex (*cpu_symbol)(void *context, const char *name,
                               uint32_t words) = nullptr;
-    /* a call of e is an instruction, not a call (x86-64's _mm_pause and
-       kin, declared and never defined) */
-    bool (*instruction_call)(void *context, EntityIndex e,
-                             uint32_t arguments) = nullptr;
     /* the C library's memset, 0 if it cannot be declared */
     SymbolIndex (*memset_symbol)(void *context) = nullptr;
     /* [ext:clang_builtin_functions] the C library's nanf (single) or nan,
