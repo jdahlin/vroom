@@ -315,6 +315,10 @@ class Emitter
     bool build_destroy_array(vir::Function *f);
     bool build_thread_wrapper(vir::Function *f);
     bool build_initializer(vir::Function *f);
+    /* the entry block that clears the conditional temporaries' flags (when
+       this build clears them) and the tail every built function shares */
+    void open_entry(Label &entry, Label &start);
+    bool finish_function(Label entry, Label start);
     const char *why = nullptr;
     /* it has an array or class object among its variables: what the stack
        protector guards, with the addresses taken */
@@ -3135,18 +3139,16 @@ bool Emitter::build(vir::Function *f)
         instrumented = true;
         b->instrument(enter, exit, r.symbol);
     }
-    if (r.variant == 3)
-        return complete_destructor(body);
+    Label entry, start;
+    open_entry(entry, start);
+    if (r.variant == 3) {
+        if (!complete_destructor(body))
+            return false;
+        return finish_function(entry, start);
+    }
     /* [class.base.init]/13: the members and bases, then the body; a
        destructor's ([class.dtor]/13): the body, then its members and
        bases */
-    Label entry, start;
-    if (clears_flags) {
-        entry = b->label();
-        start = b->label();
-        b->branch(entry);
-        b->place(start);
-    }
     /* [except.pre]/1 a function-try-block: around the member
        initializations, the body and a destructor's destruction of the
        subobjects */
@@ -3189,6 +3191,21 @@ bool Emitter::build(vir::Function *f)
                function is undefined */
             b->trap();
     }
+    return finish_function(entry, start);
+}
+
+void Emitter::open_entry(Label &entry, Label &start)
+{
+    if (!clears_flags)
+        return;
+    entry = b->label();
+    start = b->label();
+    b->branch(entry);
+    b->place(start);
+}
+
+bool Emitter::finish_function(Label entry, Label start)
+{
     if (tails != tail_wanted)
         return refuse("a musttail call of this form");
     if (!emit_pads())
@@ -3231,12 +3248,6 @@ bool Emitter::complete_destructor(const SemanticNode &body)
         return false;
     if (!b->is_terminated())
         leave_void();
-    if (!emit_pads())
-        return false;
-    if (!b->finish())
-        return refuse("a VIR limit");
-    if (r.named_blocks)
-        b->take_named_blocks(*r.named_blocks);
     return true;
 }
 
@@ -13666,12 +13677,7 @@ bool Emitter::build_initializer(vir::Function *f)
     b = &builder;
     static_root = init;
     Label entry, start;
-    if (clears_flags) {
-        entry = b->label();
-        start = b->label();
-        b->branch(entry);
-        b->place(start);
-    }
+    open_entry(entry, start);
     Label done = b->label();
     if (r.synthesis.guard) {
         Place guard = {.address = b->symbol_address(r.synthesis.guard),
@@ -13693,18 +13699,7 @@ bool Emitter::build_initializer(vir::Function *f)
     b->branch(done);
     b->place(done);
     b->return_void();
-    if (!emit_pads())
-        return false;
-    if (clears_flags) {
-        b->place(entry);
-        for (Value flag : temporary_flags)
-            b->store({.address = flag, .scalar = Scalar::U8, .align = 1},
-                     b->integer(vir::Type::I32, 0));
-        b->branch(start);
-    }
-    if (!b->finish())
-        return refuse("a VIR limit");
-    return true;
+    return finish_function(entry, start);
 }
 
 bool build_function(const FunctionRequest &request, vir::Function *f,
@@ -13714,22 +13709,23 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
         request.synthesis.kind == Synthesis::Kind::Initialize ||
         request.synthesis.kind == Synthesis::Kind::DestroyArray ||
         request.synthesis.kind == Synthesis::Kind::ThreadWrapper) {
+        auto synthesize = [&](Emitter &e) {
+            if (request.synthesis.kind == Synthesis::Kind::Calls)
+                return e.build_calls(f);
+            if (request.synthesis.kind == Synthesis::Kind::DestroyArray)
+                return e.build_destroy_array(f);
+            if (request.synthesis.kind == Synthesis::Kind::ThreadWrapper)
+                return e.build_thread_wrapper(f);
+            return e.build_initializer(f);
+        };
         Emitter e(request, false);
-        bool built = false;
-        if (request.synthesis.kind == Synthesis::Kind::Calls)
-            built = e.build_calls(f);
-        else if (request.synthesis.kind == Synthesis::Kind::DestroyArray)
-            built = e.build_destroy_array(f);
-        else if (request.synthesis.kind == Synthesis::Kind::ThreadWrapper)
-            built = e.build_thread_wrapper(f);
-        else
-            built = e.build_initializer(f);
+        bool built = synthesize(e);
         *why = e.why;
         if (built && e.needs_flags) {
             /* (built again, with the conditional temporaries' flags
                cleared at entry) */
             Emitter again(request, true);
-            built = again.build_initializer(f);
+            built = synthesize(again);
             *why = again.why;
         }
         return built;
