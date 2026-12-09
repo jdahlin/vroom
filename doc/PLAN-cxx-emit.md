@@ -435,3 +435,15 @@ the three lost fail in sema, `[temp.arg.nontype]`, on main too).
 directly yet); `cxx-sema.py` blessed (lowering_lowered -8: functions only the C
 lowering built).  What is left of U6: deleting the body files of `lower/`, the
 `off` and `on` options, the type and symbol tables.
+
+Measurement for the deletion (2026-12-09): taking out the seven body files
+(`expression`, `statements`, `initialization`, `operators-and-calls`,
+`exceptions`, `scopes`, `new-delete`; about 7.5k lines) fails to link on 73
+references from `values.cpp` (31 calls of `expression`/`statement`/`block`),
+`static-storage.cpp` (24), `virtual-bases.cpp` (13), `definitions.cpp` (13),
+`member-pointers.cpp` (10), `symbols.cpp` (1): the data objects and the
+dynamic-initialization functions of statics, the virtual-base and vtable data
+and the member-pointer constants still build C AST initializers through the
+expression lowering.  That is U3's remainder (data objects without the C AST);
+it comes before the files can go, and it must keep object bytes identical
+(`cxx-reuse.py`, `cxx-mangle-same.py`).
