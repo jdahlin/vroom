@@ -144,6 +144,7 @@ bool blocks_reverse_postorder(vir::Function *f);
 /* not a pass: trivial block parameters removed (pass/trivial-parameters.cpp), for the passes
    whose pre-IR rows were flagged ThenTrivial */
 bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx);
+bool dominating_conditions_run(vir::Function *f, vir::PassContext *ctx);
 bool condition_merge_run(vir::Function *f, vir::PassContext *ctx);
 bool if_conversion_run(vir::Function *f, vir::PassContext *ctx);
 bool unroll_run(vir::Function *f, vir::PassContext *ctx);

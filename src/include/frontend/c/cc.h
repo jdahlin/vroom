@@ -502,26 +502,28 @@ enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
  * what each row does and what else a level contains.  Every function goes through VIR
  * (codegen/vir/) at every level.
  */
-#define CC_OPTIMIZATIONS(X)                                                    \
-    X(rotate_loops, "rotate-loops",                                            \
-      2) /* the lowering puts a loop's test at its end */                      \
-    X(shrink_wrap, "shrink-wrap",                                              \
-      2) /* arm64: the prologue moves to the paths that need a frame */        \
-    X(vectorize, "vectorize",                                                  \
-      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                    \
-    X(hoist_loop_constants, "hoist-loop-constants",                            \
-      2) /* a loop's constants are made once in front of it */                 \
-    X(address_clone, "address-clone",                                          \
-      2) /* x86-64: a constant offset several accesses use is added at each */ \
-    X(carry_flags, "carry-flags",                                              \
-      2) /* an unsigned carry or borrow test reads the addition's flags */     \
-    X(redundant_extensions, "redundant-extensions",                            \
-      2) /* VIR: an extension or mask of a value that already fits goes */     \
-    X(sink_increments, "sink-increments",                                      \
-      2) /* VIR: an addition of a constant moves behind its base's last use */ \
-    X(hoist_loop_loads, "hoist-loop-loads",                                    \
-      2) /* VIR: a load nothing in the loop writes moves in front of it */     \
-    X(strict_aliasing, "strict-aliasing",                                      \
+#define CC_OPTIMIZATIONS(X)                                                         \
+    X(rotate_loops, "rotate-loops",                                                 \
+      2) /* the lowering puts a loop's test at its end */                           \
+    X(shrink_wrap, "shrink-wrap",                                                   \
+      2) /* arm64: the prologue moves to the paths that need a frame */             \
+    X(vectorize, "vectorize",                                                       \
+      2) /* the loop vectorizer (vir/pass/vectorize.cpp) */                         \
+    X(hoist_loop_constants, "hoist-loop-constants",                                 \
+      2) /* a loop's constants are made once in front of it */                      \
+    X(address_clone, "address-clone",                                               \
+      2) /* x86-64: a constant offset several accesses use is added at each */      \
+    X(carry_flags, "carry-flags",                                                   \
+      2) /* an unsigned carry or borrow test reads the addition's flags */          \
+    X(redundant_extensions, "redundant-extensions",                                 \
+      2) /* VIR: an extension or mask of a value that already fits goes */          \
+    X(dominating_conditions, "dominating-conditions",                               \
+      2) /* VIR: a compare that the branches in front of it decide is a constant */ \
+    X(sink_increments, "sink-increments",                                           \
+      2) /* VIR: an addition of a constant moves behind its base's last use */      \
+    X(hoist_loop_loads, "hoist-loop-loads",                                         \
+      2) /* VIR: a load nothing in the loop writes moves in front of it */          \
+    X(strict_aliasing, "strict-aliasing",                                           \
       1) /* type-based aliasing: an access of one type does not write another \
             (codegen/walk alias classes, the tag of VIR's load and store) */
 
