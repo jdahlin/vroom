@@ -926,6 +926,7 @@ class Emitter
     OwnedArray<uint32_t> static_bindings;
     void static_extensions(uint32_t index);
     uint32_t static_backing_literal(uint32_t init) const;
+    bool nested_backing_array(uint32_t index) const;
     Value next_static_temporary(uint32_t *destroyer);
     Value static_bound(uint32_t bound);
     bool static_reference(uint32_t init, Value object);
@@ -5505,6 +5506,24 @@ bool Emitter::static_reference(uint32_t init, Value object)
     return true;
 }
 
+/* whether a list inside init has a std::initializer_list's backing array:
+   it lives as the static does, which neither lowering does yet below the
+   initializer itself */
+bool Emitter::nested_backing_array(uint32_t index) const
+{
+    while (index && (node(index).kind == SemanticNode::Kind::Conversion ||
+                     node(index).kind == SemanticNode::Kind::BindReference))
+        index = node(index).a;
+    if (!index || node(index).kind != SemanticNode::Kind::InitializerList)
+        return false;
+    const SemanticNode &list = node(index);
+    CheckedSpan<const uint32_t> items = a.semantics.items(list.first);
+    for (uint32_t i = 0; i < list.count; i++)
+        if (static_backing_literal(items[i]) || nested_backing_array(items[i]))
+            return true;
+    return false;
+}
+
 /* the initialization of static variable n at object, its guard aborted by an
    exception (aborted: none if 0), and its destructor's registration */
 bool Emitter::static_object(EntityIndex variable, uint32_t init,
@@ -5523,6 +5542,12 @@ bool Emitter::static_object(EntityIndex variable, uint32_t init,
         if (x.details().alignment > align)
             align = x.details().alignment;
         QualifiedType referee;
+        if (nested_backing_array(init))
+            return refuse("a static class initialized by a list");
+        /* (a static in this one's initializer has its own) */
+        const StaticGuard *outer_context = static_context;
+        uint32_t outer_taken = static_taken, outer_literal = static_literal;
+        OwnedArray<uint32_t> outer_bindings(std::move(static_bindings));
         static_context = &g;
         static_taken = 0;
         static_literal = static_backing_literal(init);
@@ -5545,9 +5570,12 @@ bool Emitter::static_object(EntityIndex variable, uint32_t init,
                       .is_volatile = x.type.cv().has(cv_volatile)},
                      v);
         }
-        static_context = nullptr;
-        static_bindings.clear();
-        if (static_taken != g.temporary_count)
+        uint32_t taken = static_taken;
+        static_context = outer_context;
+        static_taken = outer_taken;
+        static_literal = outer_literal;
+        static_bindings = std::move(outer_bindings);
+        if (taken != g.temporary_count)
             return refuse("a static class initialized by a list");
         if (!initializer.end())
             return false;
