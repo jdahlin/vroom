@@ -286,3 +286,11 @@ A const object stays on the C initializer: the walker folds its reads from
 the body, and without it `static const int` is no longer dropped (found by
 `is-constant-evaluated-const-initializer`).  So the next slices need either
 the fold on VIR (PLAN-vir-passes.md) or a value table the fold reads.
+
+U3, static initializers, aggregates (2026-12-09): `raw_object_bytes` writes a
+non-const object of scalars, arrays of them and plain classes of them (no
+bases, virtual functions, unions, bit-fields or const members) as bytes at
+the members' offsets.  `-S` equals the main build's on all of cxx/run at -O0
+(x86-64, arm64) but one test, where only the `.LBB<N>` function number of a
+later function is one lower: a function the C path built to lower the
+initializer (and then dropped) is no longer built.

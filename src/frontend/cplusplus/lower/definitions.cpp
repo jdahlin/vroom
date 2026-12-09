@@ -1171,45 +1171,102 @@ uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
 }
 
 /*
- * [basic.start.static]/2: an object of integer, enumeration, bool, float or
- * double type
- * constant-initialized with a value analysis knows is its bytes, as the
- * target stores them (both targets are little-endian), with no C node
- * (PLAN-cxx-emit.md U3).  False for any other initializer.
+ * [basic.start.static]/2: a constant-initialized object of scalar types is
+ * its bytes, as the target stores them (both targets are little-endian),
+ * with no C node (PLAN-cxx-emit.md U3).  Written at `base` in `bytes`
+ * (zeros already): a constant integer, enumeration, bool, float or double; a
+ * Zero value; an array of such; a plain class of such (no bases, no virtual
+ * functions, no union, no bit-field, no const member).  False for anything
+ * else, with `bytes` to be dropped.
  */
-bool CLowering::raw_integer_object(uint32_t s, QualifiedType object,
-                                   uint32_t definition)
+bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
+                                 uint64_t base, OwnedArray<uint8_t> &bytes)
 {
-    const SemanticNode &n = node(definition);
+    const SemanticNode &n = node(index);
+    const struct Type &r = record(object);
+    uint64_t size = analysis.size_of_type(object);
+    if (base + size > bytes.size() ||
+        analysis.holds_data_member_pointer(object))
+        return false;
+    if (n.kind == SemanticNode::Kind::Zero)
+        return r.kind == Type::Kind::Fundamental ||
+               r.kind == Type::Kind::Enumeration ||
+               r.kind == Type::Kind::ClassType || r.kind == Type::Kind::Array;
+    if (n.kind == SemanticNode::Kind::InitializerList) {
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
+        if (r.kind == Type::Kind::Array) {
+            QualifiedType element = r.operand;
+            uint64_t stride = analysis.size_of_type(element);
+            if (!stride || element.cv().has(cv_const))
+                return false;
+            for (uint32_t i = 0; i < n.count; i++)
+                if (!raw_object_bytes(items[i], element, base + i * stride,
+                                      bytes))
+                    return false;
+            return true;
+        }
+        if (r.kind != Type::Kind::ClassType)
+            return false;
+        const Entity &x = analysis.entity_table[r.entity];
+        if (x.union_ || analysis.dynamic_of(r.entity) ||
+            x.details().base_count || x.details().virtual_base_count || n.a)
+            return false;
+        uint32_t item = 0;
+        for (uint32_t i = 0; item < n.count; i++) {
+            if (i >= x.member_count)
+                return false;
+            EntityIndex member = analysis.class_members[x.first_member + i];
+            if (!analysis.initializer_member(member))
+                continue;
+            const Entity &m = analysis.entity_table[member];
+            if (m.bit_field || m.base_subobject || m.type.cv().has(cv_const) ||
+                !raw_object_bytes(items[item++], m.type,
+                                  base + m.details().offset, bytes))
+                return false;
+        }
+        return true;
+    }
     if (n.kind != SemanticNode::Kind::Constant ||
         n.evaluation != Constness::Constant ||
         n.type.unqualified() != object.unqualified())
         return false;
-    /* (a const object's reads are folded from its initializer: the walker
-       needs the body, not the bytes) */
-    if (object.cv().has(cv_const))
-        return false;
-    const struct Type &r = record(object);
-    bool integer = r.kind == Type::Kind::Enumeration;
+    bool scalar = r.kind == Type::Kind::Enumeration;
     uint64_t value = n.value;
     if (r.kind == Type::Kind::Fundamental) {
-        integer = fundamental_type_is_integral(r.fundamental);
+        scalar = fundamental_type_is_integral(r.fundamental);
         /* a float's bits as the target stores it, a double's as held */
         if (r.fundamental == FundamentalType::Float) {
-            integer = true;
+            scalar = true;
             value = float_storage_bits(n.value);
         } else if (r.fundamental == FundamentalType::Double) {
-            integer = true;
+            scalar = true;
         }
     }
-    uint64_t size = analysis.size_of_type(object);
-    if (!integer || (size != 1 && size != 2 && size != 4 && size != 8))
+    if (!scalar || (size != 1 && size != 2 && size != 4 && size != 8))
         return false;
-    std::array<uint8_t, 8> bytes{};
     for (uint64_t i = 0; i < size; i++)
-        bytes[i] = static_cast<uint8_t>(value >> (8 * i));
-    cc::ast_builder_symbol_raw_data(c, s, bytes.data(),
-                                    static_cast<uint32_t>(size), nullptr, 0);
+        bytes[base + i] = static_cast<uint8_t>(value >> (8 * i));
+    return true;
+}
+
+/* the whole object of a variable as raw data, or false (a const object's
+   reads are folded from its initializer: the walker needs the body) */
+bool CLowering::raw_object(uint32_t s, QualifiedType object,
+                           uint32_t definition)
+{
+    if (object.cv().has(cv_const))
+        return false;
+    uint64_t size = analysis.size_of_type(object);
+    if (!size || size > 4096)
+        return false;
+    OwnedArray<uint8_t> bytes;
+    bytes.resize(size);
+    for (uint8_t &b : bytes)
+        b = 0;
+    if (!raw_object_bytes(definition, object, 0, bytes))
+        return false;
+    cc::ast_builder_symbol_raw_data(
+        c, s, bytes.data(), static_cast<uint32_t>(bytes.size()), nullptr, 0);
     return true;
 }
 
@@ -1280,7 +1337,7 @@ bool CLowering::variable_definition(EntityIndex e)
                 return thread_initializer(e);
             return global_initializer(e, false);
         }
-        if (!raw_integer_object(s, x.type, x.definition)) {
+        if (!raw_object(s, x.type, x.definition)) {
             uint32_t init = expression(x.definition);
             if (!init)
                 return false;
