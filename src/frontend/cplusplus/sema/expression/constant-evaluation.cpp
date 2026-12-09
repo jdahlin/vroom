@@ -9606,8 +9606,27 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                 return Constness::Constant;
             if (!k.definition && c_entity)
                 analyse_postponed_body(x.entity_b());
-            if (!entity_table[x.entity_b()].definition || !c_entity)
+            if (!entity_table[x.entity_b()].definition || !c_entity) {
+                /* [expr.const]/5.3: an implicit default constructor of a class
+                   still being defined is undefined here */
+                if (!state.potential &&
+                    !entity_table[x.entity_b()].definition &&
+                    !entity_table[x.entity_b()].details().held_because) {
+                    EntityIndex ctor_class =
+                        entity_table[x.entity_b()].enclosing;
+                    if (initialized_member &&
+                        entity_table[initialized_member].enclosing ==
+                            ctor_class)
+                        return CONST_NOT_CONSTANT_NOTE(
+                            rule_note::undefined_function);
+                    for (EntityIndex d = defining_class; d;
+                         d = entity_table[d].enclosing)
+                        if (d == ctor_class)
+                            return CONST_NOT_CONSTANT_NOTE(
+                                rule_note::undefined_function);
+                }
                 return CONST_UNKNOWN;
+            }
         } else {
             if (x.count != 1 || !c_entity ||
                 !copy_or_move_constructor(c_entity, x.entity_b()))
