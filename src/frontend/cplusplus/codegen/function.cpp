@@ -4823,6 +4823,7 @@ bool Emitter::variable_array(EntityIndex e, QualifiedType t)
     l.referee = t;
     l.place = {.address = at, .scalar = Scalar::I8, .align = align};
     locals.append(l);
+    describe_indirect(e, at);
     return true;
 }
 
