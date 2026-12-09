@@ -1180,7 +1180,8 @@ uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
  * else, with `bytes` to be dropped.
  */
 bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
-                                 uint64_t base, OwnedArray<uint8_t> &bytes,
+                                 uint64_t base, EntityIndex complete,
+                                 uint64_t at, OwnedArray<uint8_t> &bytes,
                                  OwnedArray<cc::RawRelocation> &relocations)
 {
     const SemanticNode &n = node(index);
@@ -1189,10 +1190,13 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
     if (base + size > bytes.size() ||
         analysis.holds_data_member_pointer(object))
         return false;
-    if (n.kind == SemanticNode::Kind::Zero)
+    if (n.kind == SemanticNode::Kind::Zero) {
+        /* (a dynamic class's zero value is not zero bits: its table pointer) */
+        if (r.kind == Type::Kind::ClassType)
+            return !analysis.dynamic_of(r.entity);
         return r.kind == Type::Kind::Fundamental ||
-               r.kind == Type::Kind::Enumeration ||
-               r.kind == Type::Kind::ClassType || r.kind == Type::Kind::Array;
+               r.kind == Type::Kind::Enumeration || r.kind == Type::Kind::Array;
+    }
     if (n.kind == SemanticNode::Kind::InitializerList) {
         CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
         if (r.kind == Type::Kind::Array) {
@@ -1201,17 +1205,50 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             if (!stride || element.cv().has(cv_const))
                 return false;
             for (uint32_t i = 0; i < n.count; i++)
-                if (!raw_object_bytes(items[i], element, base + i * stride,
-                                      bytes, relocations))
+                if (!raw_object_bytes(items[i], element, base + i * stride, {},
+                                      0, bytes, relocations))
                     return false;
             return true;
         }
         if (r.kind != Type::Kind::ClassType)
             return false;
         const Entity &x = analysis.entity_table[r.entity];
-        if (x.union_ || analysis.dynamic_of(r.entity) ||
-            x.details().virtual_base_count || n.a)
+        if (x.union_ || x.details().virtual_base_count || n.a)
             return false;
+        if (!complete) {
+            complete = r.entity;
+            at = 0;
+        }
+        /* [basic.start.static]/2, [abi:class-types]: a constant dynamic
+           object's table pointer is part of its value: the address point,
+           in the complete object's table, of the group at this subobject */
+        const DynamicClass *dynamic = analysis.dynamic_of(r.entity);
+        if (dynamic && !dynamic->primary_base) {
+            if (analysis.entity_table[complete].details().virtual_base_count)
+                return false;
+            const DynamicClass *whole = analysis.dynamic_of(complete);
+            uint32_t group = 0;
+            while (group < whole->group_count &&
+                   analysis.vtable_groups[whole->first_group + group].offset !=
+                       at)
+                group++;
+            if (group == whole->group_count)
+                return false;
+            TableSpec t;
+            t.k = complete;
+            t.layout = complete;
+            uint32_t table = vtable(complete, n.at);
+            if (!table)
+                return false;
+            Shape sh;
+            table_shape(t, sh);
+            cc::ast_builder_symbol_flags_add(c, table, cc::AstSymbolFlagUsed);
+            relocations.append(
+                {.offset = static_cast<uint32_t>(base),
+                 .reference = table,
+                 .addend = static_cast<int64_t>(sh.points[group] * 8),
+                 .size = 8});
+        }
         uint32_t item = 0;
         for (uint32_t i = 0; item < n.count; i++) {
             if (i >= x.member_count)
@@ -1220,10 +1257,16 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             if (!analysis.initializer_member(member))
                 continue;
             const Entity &m = analysis.entity_table[member];
+            uint64_t member_at = at + m.details().offset;
+            /* (a base subobject is part of the complete object, a member
+               is an object of its own) */
+            EntityIndex member_complete;
+            if (m.base_subobject)
+                member_complete = complete;
             if (m.bit_field || m.type.cv().has(cv_const) ||
                 !raw_object_bytes(items[item++], m.type,
-                                  base + m.details().offset, bytes,
-                                  relocations))
+                                  base + m.details().offset, member_complete,
+                                  member_at, bytes, relocations))
                 return false;
         }
         return true;
@@ -1236,11 +1279,11 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
        a relocation against its symbol (the walker's address constants) */
     if (r.kind == Type::Kind::Pointer && size == 8 &&
         n.kind != SemanticNode::Kind::Constant) {
-        uint32_t at = index;
+        uint32_t place = index;
         for (;;) {
-            const SemanticNode &x = node(at);
+            const SemanticNode &x = node(place);
             if (x.kind == SemanticNode::Kind::Address) {
-                at = x.a;
+                place = x.a;
                 break;
             }
             if (x.kind != SemanticNode::Kind::Conversion)
@@ -1248,17 +1291,17 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             auto kind = static_cast<ConversionKind>(x.op);
             if (kind == ConversionKind::ArrayToPointer ||
                 kind == ConversionKind::FunctionToPointer) {
-                at = x.a;
+                place = x.a;
                 break;
             }
             if (kind != ConversionKind::Pointer &&
                 kind != ConversionKind::QualificationCast &&
                 kind != ConversionKind::PointerCast)
                 return false;
-            at = x.a;
+            place = x.a;
         }
-        const SemanticNode &target = node(at);
-        if (target.kind != SemanticNode::Kind::Entity || !static_lvalue(at))
+        const SemanticNode &target = node(place);
+        if (target.kind != SemanticNode::Kind::Entity || !static_lvalue(place))
             return false;
         const Entity &e = analysis.entity_table[target.entity_a()];
         if (e.c11_thread_local || e.cxx_thread_local ||
@@ -1315,7 +1358,7 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
     for (uint8_t &b : bytes)
         b = 0;
     OwnedArray<cc::RawRelocation> relocations;
-    if (!raw_object_bytes(definition, object, 0, bytes, relocations))
+    if (!raw_object_bytes(definition, object, 0, {}, 0, bytes, relocations))
         return false;
     cc::ast_builder_symbol_raw_data(
         c, s, bytes.data(), static_cast<uint32_t>(bytes.size()),

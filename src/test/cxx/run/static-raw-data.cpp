@@ -45,8 +45,34 @@ struct Mixed : Empty, Base {
 Derived derived = {{1, 2}, 3, 4.5};
 Mixed mixed = {{}, {5, 6}, 7};
 
+struct Dyn {
+    int a;
+    constexpr Dyn(int x) : a(x) {}
+    virtual int f() const { return a; }
+};
+struct DynDerived : Dyn {
+    int b;
+    constexpr DynDerived(int x, int y) : Dyn(x), b(y) {}
+    int f() const override { return b; }
+};
+struct Plain2 {
+    int z;
+};
+struct DynMixed : Plain2, Dyn {
+    int q;
+    constexpr DynMixed(int x, int y, int z) : Plain2{x}, Dyn(y), q(z) {}
+    int f() const override { return q; }
+};
+constexpr Dyn dyn(1);
+constexpr DynDerived dyn_derived(2, 3);
+DynMixed dyn_mixed(4, 5, 6);
+Dyn dyn_array[2] = {Dyn(7), Dyn(8)};
+
 int main()
 {
+    if (dyn.f() != 1 || dyn_derived.f() != 3 || dyn_mixed.f() != 6 ||
+        dyn_array[1].f() != 8 || static_cast<const Dyn &>(dyn_derived).f() != 3)
+        return 10;
     if (derived.a != 1 || derived.b != 2 || derived.c != 3 || derived.d != 4.5)
         return 8;
     if (mixed.a != 5 || mixed.b != 6 || mixed.z != 7)

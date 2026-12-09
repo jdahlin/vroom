@@ -1391,6 +1391,7 @@ class CLowering
     bool variable_definition(EntityIndex e);
     bool raw_object(uint32_t s, QualifiedType object, uint32_t definition);
     bool raw_object_bytes(uint32_t index, QualifiedType object, uint64_t base,
+                          EntityIndex complete, uint64_t at,
                           OwnedArray<uint8_t> &bytes,
                           OwnedArray<cc::RawRelocation> &relocations);
     bool constant_initializer(uint32_t n) const;
