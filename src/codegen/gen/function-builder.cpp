@@ -1127,7 +1127,7 @@ void FunctionBuilder::place(Label l)
     /* a label directly after another (the open block has no instruction
        yet, and is not the entry) is the same block: a run of case labels
        is one switch target, not a chain of jumps */
-    if (!terminated && f->block_count > 1 &&
+    if (!terminated && f->block_count > 1 && f->block_count != unshared_block &&
         f->blocks[f->block_count - 1].insn_count == 0) {
         label_blocks[l.id - 1] = f->block_count;
         return;
@@ -1243,6 +1243,9 @@ uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
     uint32_t made = insn(vir::Op::Invoke, t, 0, callee.id, sig, list);
     terminate(made);
     place(normal);
+    /* (an invoke's normal block has the invoke as its only predecessor: no
+       label placed next is that block) */
+    unshared_block = f->block_count;
     return made;
 }
 

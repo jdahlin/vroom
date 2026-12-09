@@ -210,96 +210,96 @@ not-compiled __builtin_c23_va_start c++/arm64/O2 # C++ code generation does not 
 not-compiled __builtin_c23_va_start c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_c23_va_start c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_c23_va_start c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_cabsl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cabsl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cabsl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cabsl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cabsl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cabsl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacoshl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacoshl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacoshl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacoshl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacoshl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacoshl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacosl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacosl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacosl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacosl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacosl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cacosl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cargl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cargl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cargl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cargl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cargl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cargl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinhl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinhl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinhl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinhl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinhl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinhl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_casinl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanhl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanhl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanhl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanhl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanhl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanhl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_catanl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccoshl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccoshl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccoshl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccoshl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccoshl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccoshl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccosl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccosl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccosl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccosl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccosl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ccosl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
+not-compiled __builtin_cabsl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cabsl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cabsl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cabsl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cabsl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cabsl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacoshl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacoshl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacoshl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacoshl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacoshl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacoshl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacosl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacosl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacosl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacosl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacosl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cacosl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cargl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cargl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cargl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cargl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cargl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cargl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinhl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinhl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinhl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinhl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinhl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinhl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_casinl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanhl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanhl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanhl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanhl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanhl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanhl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_catanl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccoshl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccoshl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccoshl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccoshl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccoshl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccoshl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccosl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccosl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccosl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccosl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccosl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ccosl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_ceill c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ceill c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ceill c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ceill c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ceill c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ceill c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_cexpl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cexpl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cexpl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cexpl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cexpl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cexpl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cimagl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cimagl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cimagl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cimagl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cimagl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cimagl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
+not-compiled __builtin_cexpl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cexpl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cexpl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cexpl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cexpl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cexpl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cimagl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cimagl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cimagl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cimagl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cimagl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cimagl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_classify_type c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_classify_type c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_classify_type c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_classify_type c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_classify_type c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_classify_type c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_clogl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_clogl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_clogl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_clogl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_clogl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_clogl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
+not-compiled __builtin_clogl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_clogl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_clogl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_clogl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_clogl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_clogl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_complex c++/arm64/O0 # C++ code generation does not handle a value that is not a scalar yet
 not-compiled __builtin_complex c++/arm64/O1 # C++ code generation does not handle a value that is not a scalar yet
 not-compiled __builtin_complex c++/arm64/O2 # C++ code generation does not handle a value that is not a scalar yet
@@ -318,69 +318,69 @@ not-compiled __builtin_conjf c++/arm64/O2 # C++ code generation does not handle 
 not-compiled __builtin_conjf c++/x86_64/O0 # C++ code generation does not handle a value that is not a scalar yet
 not-compiled __builtin_conjf c++/x86_64/O1 # C++ code generation does not handle a value that is not a scalar yet
 not-compiled __builtin_conjf c++/x86_64/O2 # C++ code generation does not handle a value that is not a scalar yet
-not-compiled __builtin_conjl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_conjl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_conjl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_conjl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_conjl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_conjl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
+not-compiled __builtin_conjl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_conjl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_conjl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_conjl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_conjl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_conjl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_copysignl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_copysignl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_copysignl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_copysignl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_copysignl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_copysignl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_cpowl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cpowl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cpowl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cpowl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cpowl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cpowl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cprojl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cprojl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cprojl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cprojl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cprojl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_cprojl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
+not-compiled __builtin_cpowl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cpowl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cpowl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cpowl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cpowl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cpowl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cprojl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cprojl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cprojl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cprojl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cprojl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_cprojl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_cpu_init c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_cpu_init c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_cpu_init c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_creall c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_creall c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_creall c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_creall c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_creall c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_creall c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinhl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinhl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinhl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinhl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinhl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinhl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csinl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csqrtl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csqrtl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csqrtl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csqrtl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csqrtl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_csqrtl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanhl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanhl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanhl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanhl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanhl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanhl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type not built yet yet
-not-compiled __builtin_ctanl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type not built yet yet
+not-compiled __builtin_creall c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_creall c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_creall c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_creall c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_creall c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_creall c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinhl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinhl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinhl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinhl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinhl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinhl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csinl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csqrtl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csqrtl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csqrtl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csqrtl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csqrtl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_csqrtl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanhl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanhl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanhl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanhl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanhl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanhl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+not-compiled __builtin_ctanl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_debugtrap c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_debugtrap c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_debugtrap c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
@@ -429,10 +429,6 @@ not-compiled __builtin_fdiml c++/arm64/O2 # C++ code generation does not handle 
 not-compiled __builtin_fdiml c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fdiml c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fdiml c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ffsl c++/x86_64/O0 # cannot compile function '_Z4f257l': VIR x86-64: an instruction it does not lower: ctz.i64
-not-compiled __builtin_ffsl c++/x86_64/O1 # cannot compile function '_Z4f257l': VIR x86-64: an instruction it does not lower: ctz.i64
-not-compiled __builtin_ffsll c++/x86_64/O0 # cannot compile function '_Z4f258x': VIR x86-64: an instruction it does not lower: ctz.i64
-not-compiled __builtin_ffsll c++/x86_64/O1 # cannot compile function '_Z4f258x': VIR x86-64: an instruction it does not lower: ctz.i64
 not-compiled __builtin_floorl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_floorl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_floorl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet

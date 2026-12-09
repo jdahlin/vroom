@@ -547,7 +547,9 @@ class FunctionBuilder
 
     vir::Function *f;
     Array<uint32_t> label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */
-    Array<uint32_t> terminators;  /* branch instructions to remap */
+    uint32_t unshared_block =
+        0; /* block_count while that block takes no other label */
+    Array<uint32_t> terminators;    /* branch instructions to remap */
     Array<uint32_t> argument_words; /* scratch for call and br extras */
     Label unwind;
     NamedBlocks named;
