@@ -26,7 +26,7 @@
 #define VCC_CPLUSPLUS_LOWER_INTERNAL_H
 
 #include "../cplusplus-internal.h"
-#include "constant-data.h"
+#include "../vir-build/constant-data.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -175,7 +175,7 @@ class CLowering
     /* -frtti: classes' type_info objects are made */
     bool rtti;
     /* what is constant data, which addresses the linker resolves */
-    ConstantData constants;
+    codegen::ConstantData constants;
     /* -fvisibility-inlines-hidden, -fvisibility= */
     VisibilityRules visibility;
     /* [basic.start.dynamic]: the calls of the functions initializing the
@@ -517,7 +517,6 @@ class CLowering
                                     uint32_t *target_info, uint32_t *function,
                                     uint32_t *bad_cast);
     static uint32_t direct_string(void *self, uint32_t node);
-    static uint32_t direct_referent(void *self, EntityIndex e);
     static bool direct_integer_value(void *self, uint32_t node,
                                      uint64_t *value);
     static bool direct_source_location(void *self, const SemanticNode &n,
@@ -526,7 +525,6 @@ class CLowering
     /* the symbol or string the last SourceLocation made, as the code
        generator's reference */
     uint32_t location_reference = 0;
-    static bool direct_static_initialized(void *self, uint32_t node);
     static bool direct_filter(void *self, EntityIndex e, uint32_t *types,
                               uint32_t room, uint32_t *count,
                               uint32_t *unexpected);

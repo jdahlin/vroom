@@ -5,7 +5,7 @@
 
 #include "frontend/cplusplus/sema.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::codegen
 {
 
 class ConstantData
@@ -13,6 +13,11 @@ class ConstantData
   public:
     explicit ConstantData(const SemanticAnalysis &a) : analysis(a)
     {
+    }
+    /* whether a static variable's initializer (0: none) is data */
+    bool static_initialized(uint32_t n) const
+    {
+        return !n || constant_initializer(n);
     }
     /* whether the initializer n is constant data */
     bool constant_initializer(uint32_t n) const;
@@ -46,4 +51,4 @@ class ConstantData
     bool reference_type(QualifiedType t) const;
 };
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::codegen

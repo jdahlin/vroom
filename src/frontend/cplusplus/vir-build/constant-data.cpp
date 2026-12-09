@@ -1,7 +1,7 @@
 /* constant-data.cpp: what the unit holds as constant data and which addresses the linker resolves, asked of the semantic tree alone */
 #include "constant-data.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::codegen
 {
 
 bool ConstantData::reference_type(QualifiedType t) const
@@ -364,4 +364,4 @@ bool ConstantData::member_pointer_value(uint32_t n, EntityIndex &member,
     }
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::codegen

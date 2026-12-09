@@ -213,9 +213,6 @@ struct FunctionRequest {
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
     uint32_t (*string_of)(void *context, uint32_t node) = nullptr;
-    /* the glvalue node a reference variable's name stands for without
-       reading the reference; 0: it is read */
-    uint32_t (*referent_of)(void *context, EntityIndex e) = nullptr;
     /* the source location builtin of node n, evaluated at the call (at,
        function) of the default argument it is in (at none: where it is
        written) */
@@ -237,9 +234,6 @@ struct FunctionRequest {
     /* the std::type_info object of t, 0: none */
     SymbolIndex (*typeinfo_symbol)(void *context, TypeIndex t,
                                    TokenIndex at) = nullptr;
-    /* whether a static variable's initializer (semantic node, 0: none) is
-       data */
-    bool (*static_initialized)(void *context, uint32_t node) = nullptr;
     /* the next object of static storage the initialization of variable owner
        makes, for the prvalue (or, backing, the std::initializer_list's
        array) of semantic node n: its symbol and the function that destroys

@@ -6,6 +6,7 @@
  */
 #include "frontend/c/ast-builder.h"
 #include "codegen.h"
+#include "constant-data.h"
 
 #include <algorithm>
 #include <bit>
@@ -302,7 +303,8 @@ class Emitter
 {
   public:
     Emitter(const FunctionRequest &request, bool with_flags)
-        : r(request), a(*request.analysis), clears_flags(with_flags)
+        : r(request), a(*request.analysis), constants(a),
+          clears_flags(with_flags)
     {
     }
     /* a conditional temporary was met by a build that clears no flags at
@@ -330,6 +332,9 @@ class Emitter
   private:
     const FunctionRequest &r;
     const SemanticAnalysis &a;
+    /* which initializers are constant data, which references name objects
+       of static storage */
+    ConstantData constants;
     bool clears_flags;
     /* -ftrivial-auto-var-init=zero applies to the local x */
     bool auto_zeroed(const Entity &x) const
@@ -5973,7 +5978,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
     const Entity &x = a.entity_table[n.entity_a()];
     QualifiedType element, referee;
     EntityIndex destructor = a.element_destructor(x.type, element);
-    bool constant = !n.b || r.static_initialized(r.context, n.b);
+    bool constant = !n.b || constants.static_initialized(n.b);
     Type::Kind k = record(x.type).kind;
     Scalar s = Scalar::I64;
     bool reference = referee_of(x.type, referee);
@@ -6077,7 +6082,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
            never destroyed has no code: its symbol holds its value */
         QualifiedType element;
         if ((a.element_destructor(x.type, element) ||
-             (n.b && !r.static_initialized(r.context, n.b))) &&
+             (n.b && !constants.static_initialized(n.b))) &&
             /* (one no path reaches has no guard, as clang makes none) */
             !b->is_terminated() && !guarded_static(n))
             return false;
@@ -6668,7 +6673,7 @@ bool Emitter::address_of(uint32_t index, Address &x)
         /* [basic.def.odr]/4: a reference usable in constant expressions
            is not odr-used: its name is the object it is bound to */
         if (v.kind == Entity::Kind::Variable)
-            if (uint32_t referent = r.referent_of(r.context, e))
+            if (uint32_t referent = constants.constant_reference_referent(e))
                 return address_of(referent, x);
         /* a wrapper returns what a reference refers to */
         bool wrapped = false;
@@ -7739,7 +7744,7 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t, uint32_t init,
         }
         if (!v.automatic && v.linkage_of_name != Entity::Linkage::External &&
             v.type.cv().has(cv_const) && v.definition &&
-            r.static_initialized(r.context, v.definition)) {
+            constants.static_initialized(v.definition)) {
             /* (a half's value is the analysis's exactly) */
             const SemanticNode &d = node(v.definition);
             if ((w == Wide::Half || w == Wide::Bfloat) &&
@@ -10215,7 +10220,7 @@ Value Emitter::conversion(const SemanticNode &n)
                 if (!x.automatic &&
                     x.linkage_of_name != Entity::Linkage::External &&
                     x.type.cv().has(cv_const) && !address && x.definition &&
-                    r.static_initialized(r.context, x.definition)) {
+                    constants.static_initialized(x.definition)) {
                     const SemanticNode &d = node(x.definition);
                     Scalar held = Scalar::I64;
                     if (d.category == ValueCategory::Prvalue &&

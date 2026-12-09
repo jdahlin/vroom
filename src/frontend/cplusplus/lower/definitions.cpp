@@ -451,12 +451,6 @@ uint32_t CLowering::direct_label_address(void *self, uint32_t identifier)
     return cc::ast_builder_label_address_taken(l->c, l->label(identifier));
 }
 
-bool CLowering::direct_static_initialized(void *self, uint32_t node)
-{
-    auto *l = static_cast<CLowering *>(self);
-    return !node || l->constants.constant_initializer(node);
-}
-
 bool CLowering::direct_asm_statement(void *self, const SemanticNode &n,
                                      uint32_t *index)
 {
@@ -974,12 +968,6 @@ uint32_t CLowering::direct_string(void *self, uint32_t node)
                                                     data.kind);
 }
 
-uint32_t CLowering::direct_referent(void *self, EntityIndex e)
-{
-    return static_cast<CLowering *>(self)
-        ->constants.constant_reference_referent(e);
-}
-
 bool CLowering::direct_source_location(void *self, const SemanticNode &n,
                                        TokenIndex at, EntityIndex function,
                                        codegen::SourceLocationValue *out)
@@ -1126,10 +1114,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.sub_vtt = direct_sub_vtt;
     request.vtt_group = direct_vtt_group;
     request.string_of = direct_string;
-    request.referent_of = direct_referent;
     request.integer_value = direct_integer_value;
     request.source_location = direct_source_location;
-    request.static_initialized = direct_static_initialized;
     request.static_guard = direct_static_guard;
     if (direct_only())
         request.static_temporary = direct_static_temporary;
