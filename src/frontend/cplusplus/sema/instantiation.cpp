@@ -2588,7 +2588,9 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
     /* a lambda in the instantiated definition is not the member's
        (lambda_expression_analysed) */
     c.initialized_member = initialized_member;
+    c.dmi_enclosing_function = dmi_enclosing_function;
     initialized_member = EntityIndex();
+    dmi_enclosing_function = EntityIndex();
     /* [expr.prim.lambda.closure]/1: each lambda-expression of the
        instantiated definition is its own, not the one of the declaration
        or deduction whose initializer asked for it: a closure kept for that
@@ -2648,6 +2650,7 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
     explicit_instantiating = c.explicit_instantiating;
     require_complete_class = c.require_complete;
     initialized_member = c.initialized_member;
+    dmi_enclosing_function = c.dmi_enclosing_function;
     closure_reuse = c.closure_reuse;
     skip_unneeded_member_body = c.skip_unneeded_member_body;
     current_scope = c.scope;

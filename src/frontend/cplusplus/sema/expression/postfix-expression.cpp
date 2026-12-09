@@ -4030,6 +4030,8 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
                                                       const char *label)
 {
     EntityIndex owner = function_state.function;
+    if (!owner && initialized_member)
+        owner = dmi_enclosing_function;
     if (owner && entity_table[owner].enclosing &&
         entity_table[entity_table[owner].enclosing].details().lambda &&
         !entity_table[owner].immediate) {
@@ -4063,11 +4065,11 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
     }
     /* [impl.clang] a default member initializer's, analysed for the
        constructor that uses it: reported at the initializer, in its class */
-    if (initialized_member && !owner)
-        return not_supported_because(
-            n, "expr.const",
-            "a default member initializer's immediate invocation that is "
-            "not constant");
+    if (initialized_member && !owner) {
+        (void)ill_formed(n, rule, label);
+        use_ill_formed(n);
+        return AnalysisResult::WellFormed;
+    }
     return ill_formed(n, rule, label);
 }
 
