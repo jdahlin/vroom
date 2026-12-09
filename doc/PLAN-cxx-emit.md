@@ -411,3 +411,11 @@ deallocation function's class-type arguments, passed by value, kept for the
 pad: `save_placement` keeps scalars and glvalues only), `cxx_array_dtor`,
 `cxx_member_array_dtor` (an array element's destructor that may throw) and
 `cxx_function_try` (a function-try-block around a destructor's subobjects).
+
+U6, exceptions, done (2026-12-09): a throwing destructor's subobjects (members,
+member arrays, bases) and `delete[]` of elements whose destructor may throw are
+built directly, with pads that destroy the rest; placement new keeps its
+deallocation arguments (scalars, glvalues, class prvalues) for the pad.
+`vcc-eh.py --vflags "-fvir-cxx=only -fvir-cxx-skip-body"`: 344 of 344; `--lsda`
+74/74; cxx-run 10752/10752; cxx-mangle-unit 0 failed.  What is left of U6 is
+the flip of the default and deleting `lower/`.

@@ -3176,14 +3176,20 @@ bool Emitter::build(vir::Function *f)
             b->branch(epilogue);
         b->place(epilogue);
         has_epilogue = false;
-        /* (the subobjects are destroyed now, not by a pad) */
         if (epilogue_cleaned) {
-            cleanups.resize(0);
+            /* each subobject destroyed with the ones after it on the pad */
+            while (!cleanups.empty()) {
+                size_t top = cleanups.size() - 1;
+                if (!exit_cleanup(top))
+                    return false;
+                cleanups.resize(top);
+            }
             epilogue_cleaned = false;
+        } else {
+            destroying_subobjects = true;
+            if (!statement(body.c))
+                return false;
         }
-        destroying_subobjects = true;
-        if (!statement(body.c))
-            return false;
     }
     if (body.d && !end_try(node(body.d),
                            x.special == Entity::SpecialMember::Constructor ||
@@ -3348,17 +3354,36 @@ bool Emitter::subobject_cleanups(uint32_t block)
     OwnedArray<Cleanup> made;
     for (uint32_t i = 0; i < n.count; i++) {
         const SemanticNode &s = node(items[i]);
-        if (s.kind != SemanticNode::Kind::ExpressionStatement || !s.a ||
-            node(s.a).kind != SemanticNode::Kind::Destroy)
+        uint32_t operand = 0;
+        bool whole = false;
+        if (s.kind == SemanticNode::Kind::ExpressionStatement && s.a &&
+            node(s.a).kind == SemanticNode::Kind::Destroy) {
+            operand = node(s.a).a;
+        } else if (s.kind == SemanticNode::Kind::ArrayLoop && s.b &&
+                   node(s.a).kind == SemanticNode::Kind::ExpressionStatement &&
+                   node(s.a).a &&
+                   node(node(s.a).a).kind == SemanticNode::Kind::Destroy) {
+            /* a member array's elements, last first: element[i] is
+               *(array + i) */
+            const SemanticNode &each = node(node(node(s.a).a).a);
+            if (each.kind != SemanticNode::Kind::Subscript ||
+                node(each.a).kind != SemanticNode::Kind::Conversion)
+                return false;
+            operand = node(each.a).a;
+            whole = true;
+        } else {
             return false;
-        const SemanticNode &d = node(s.a);
+        }
+        /* (a virtual base's, in the complete object destructor alone) */
+        if (!whole && of_other_variant(s))
+            continue;
         Address x;
-        if (!address_of(d.a, x))
+        if (!address_of(operand, x))
             return false;
         Cleanup c;
-        if (!cleanup_of(node(d.a).type, x.at, c))
+        if (!cleanup_of(node(operand).type, x.at, c))
             return false;
-        c.vtt = subobject_vtt(d.a);
+        c.vtt = subobject_vtt(operand);
         if (why)
             return false;
         c.eh_only = true;
@@ -4259,9 +4284,8 @@ bool Emitter::delete_array(const SemanticNode &n)
     QualifiedType element = record(n.computation).operand;
     QualifiedType destroyed;
     EntityIndex destructor = a.element_destructor(element, destroyed);
-    if (r.exceptions && destructor &&
-        !record(a.entity_table[destructor].type).non_throwing)
-        return refuse("a destructor that may throw");
+    bool throwing = r.exceptions && destructor &&
+                    !record(a.entity_table[destructor].type).non_throwing;
     Value p = value(n.a);
     if (!p)
         return false;
@@ -4276,11 +4300,53 @@ bool Emitter::delete_array(const SemanticNode &n)
     Value count =
         b->load({.address = at_count, .scalar = Scalar::I64, .align = 8});
     Value outer = allocated, outer_count = array_count;
-    if (n.b &&
-        !each_element(p, count, a.size_of_type(element), true, [&](Value at) {
-            allocated = at;
-            return discard(n.b);
-        }))
+    if (throwing) {
+        /* [except.ctor]/3, [expr.delete]/7: the elements before the one
+           that threw are destroyed, and the storage freed, by a pad */
+        uint64_t step = a.size_of_type(destroyed);
+        Value left = b->slot(8, 8);
+        Place counter = {.address = left, .scalar = Scalar::I64, .align = 8};
+        b->store(counter, count);
+        auto mark = cleanups.size();
+        if (n.c)
+            cleanups.append({.object = raw,
+                             .destructor = {},
+                             .deallocation = n.c,
+                             .elements = count,
+                             .eh_only = true});
+        cleanups.append({.object = p,
+                         .destructor = destructor,
+                         .step = step,
+                         .built = left,
+                         .eh_only = true});
+        Label pad;
+        bool padded = unwind_pad(pad);
+        Label head = b->label(), body = b->label(), end = b->label();
+        b->place(head);
+        b->branch_if(b->compare(Compare::Ne, b->load(counter), word(0), false),
+                     body, end);
+        b->place(body);
+        Value i = op(Binary::Sub, b->load(counter), word(1));
+        b->store(counter, i);
+        if (!padded) {
+            cleanups.resize(mark);
+            return refuse("a destructor that may throw");
+        }
+        cleanup_pad = pad;
+        cleanup_pad_set = true;
+        bool ok = destroy(b->offset(p, op(Binary::Mul, i, word(step))),
+                          destructor, {});
+        cleanup_pad_set = false;
+        cleanups.resize(mark);
+        if (!ok)
+            return false;
+        b->branch(head);
+        b->place(end);
+    } else if (n.b && !each_element(p, count, a.size_of_type(element), true,
+                                    [&](Value at) {
+                                        allocated = at;
+                                        return discard(n.b);
+                                    }))
         return false;
     allocated = raw;
     array_count = count;
