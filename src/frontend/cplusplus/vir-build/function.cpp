@@ -6657,7 +6657,8 @@ bool Emitter::guarded_static(const SemanticNode &n)
 }
 
 /* [ext:gnu_attributes] cleanup: the function is called with the variable's
-   address when its scope is left, before its destructor */
+   address when its scope is left, before its destructor ([impl.clang]: on a
+   named return object too, so what it leaves there is returned) */
 bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
 {
     if ((variable == named_return && named_return) ||
@@ -10800,8 +10801,7 @@ Value Emitter::conversion(const SemanticNode &n)
             return bool_lane(object, to);
         if (record(object.type).kind == Type::Kind::Atomic) {
             Scalar held = Scalar::I64;
-            if (!scalar_of(record(object.type).operand, held) || held != to ||
-                held == Scalar::Bool)
+            if (!scalar_of(record(object.type).operand, held) || held != to)
                 return refused("a read of this atomic");
             /* (a constexpr one is folded by the C lowering: not here) */
             if (object.kind == SemanticNode::Kind::Entity &&
@@ -10810,7 +10810,10 @@ Value Emitter::conversion(const SemanticNode &n)
             Address x;
             if (!address_of(read, x))
                 return {};
-            Value loaded = b->atomic_load(atomic_place(x.at, held));
+            Scalar bits = held;
+            if (held == Scalar::Bool)
+                bits = Scalar::U8;
+            Value loaded = b->atomic_load(atomic_place(x.at, bits));
             /* (SPEC-vir.md: a narrow atomic gives its bytes zero-extended) */
             if (::codegen::gen::scalar_size(held) < 4)
                 return b->convert(loaded, Scalar::I32, held);
