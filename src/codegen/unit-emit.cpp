@@ -320,38 +320,38 @@ static int codegen_chunk_compare(const void *a, const void *b)
 
 VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
 {
-    const cc::Sym *y = &c->syms[s];
-    const Attrs *a = codegen_symbol_attributes(c, s);
+    SymbolInfo y = SymbolInfo::of(c, s, false);
+    const Attrs *a = y.attributes;
 
-    if (y->depth != 0 && !(y->kind == cc::AstSymbolVariable &&
-                           y->sc == cc::AstStorageStatic && a->used))
+    if (y.local && !(y.kind == cc::AstSymbolVariable &&
+                     y.storage == cc::AstStorageStatic && a->used))
         return false;
     if (a->alias)
         return false; /* .set in the tail; its target is a root (codegen_unit_emit) */
-    if (y->kind == cc::AstSymbolFunction) {
-        if (!(y->flags & cc::AstSymbolFlagDefined) || !y->body)
+    if (y.kind == cc::AstSymbolFunction) {
+        if (!(y.flags & cc::AstSymbolFlagDefined) || !y.has_body)
             return false;
-        if ((y->flags & cc::AstSymbolFlagGnuInline) &&
-            !(y->flags & cc::AstSymbolFlagInlineWithoutExtern))
+        if ((y.flags & cc::AstSymbolFlagGnuInline) &&
+            !(y.flags & cc::AstSymbolFlagInlineWithoutExtern))
             return false; /* GNU 'extern inline': clang's isInlineDefinitionExternallyVisible */
-        if (y->sc == cc::AstStorageStatic ||
-            (y->flags & cc::AstSymbolFlagLinkonce))
+        if (y.storage == cc::AstStorageStatic ||
+            (y.flags & cc::AstSymbolFlagLinkonce))
             return a->used || a->constructor || a->destructor;
-        if ((y->flags & cc::AstSymbolFlagInline) &&
-            !(y->flags & (cc::AstSymbolFlagGnuInline |
-                          cc::AstSymbolFlagExternalDeclaration)) &&
-            y->sc != cc::AstStorageExtern)
+        if ((y.flags & cc::AstSymbolFlagInline) &&
+            !(y.flags & (cc::AstSymbolFlagGnuInline |
+                         cc::AstSymbolFlagExternalDeclaration)) &&
+            y.storage != cc::AstStorageExtern)
             return false; /* C99 inline definition */
         return true;
     }
-    if (y->kind == cc::AstSymbolVariable) {
-        if (!(y->flags &
+    if (y.kind == cc::AstSymbolVariable) {
+        if (!(y.flags &
               (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
             return false;
-        if (!y->name || y->sc == cc::AstStorageRegister)
+        if (!y.name || y.storage == cc::AstStorageRegister)
             return false; /* global register variables have no storage */
-        if (y->sc == cc::AstStorageStatic ||
-            (y->flags & cc::AstSymbolFlagLinkonce))
+        if (y.storage == cc::AstStorageStatic ||
+            (y.flags & cc::AstSymbolFlagLinkonce))
             return a->used;
         return true;
     }

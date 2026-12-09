@@ -319,3 +319,8 @@ member path, plus the relocation for an address) instead of walking an
 initializer node.  That is a C evaluator change, and with it the whole
 `ConstexprObject` path moves off the AST, so it belongs to PLAN-cxx-vir.md
 (CV9: "what blocks removing the pre-IR"), not to a U3 slice.
+
+U2c, second slice (2026-12-09): `SymbolInfo` gains `flags` and `has_body`
+and `SymbolInfo::of(c, s, canonical)`; `codegen_symbol_is_root` (the unit
+driver's root test) reads only that.  vcc suite 532/532 at -O0..3, `-S` of
+250 suite files byte-identical to the main build (x86-64, arm64, -O0, -O2).

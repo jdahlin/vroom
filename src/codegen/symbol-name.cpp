@@ -144,9 +144,10 @@ VPRIV const Attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s)
     }
 }
 
-SymbolInfo SymbolInfo::of(cc::Context *c, uint32_t s)
+SymbolInfo SymbolInfo::of(cc::Context *c, uint32_t s, bool canonical)
 {
-    s = codegen_symbol_canonical(c, s);
+    if (canonical)
+        s = codegen_symbol_canonical(c, s);
     const cc::Sym &y = c->syms[s];
     SymbolInfo info = {.index = s,
                        .name = nullptr,
@@ -154,6 +155,8 @@ SymbolInfo SymbolInfo::of(cc::Context *c, uint32_t s)
                        .kind = y.kind,
                        .storage = y.sc,
                        .local = y.depth > 0,
+                       .flags = y.flags,
+                       .has_body = y.body != 0,
                        .attributes = codegen_symbol_attributes(c, s)};
     if (y.name) {
         info.name = common::intern_ents[y.name].s;

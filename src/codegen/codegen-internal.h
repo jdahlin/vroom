@@ -1378,8 +1378,12 @@ struct SymbolInfo {
     uint32_t kind;    /* cc::AstSymbol* */
     uint32_t storage; /* cc::AstStorage* */
     bool local;       /* declared in a function's block scope */
+    uint32_t flags;   /* cc::AstSymbolFlag* */
+    bool has_body; /* a function with a body, a variable with an initializer */
     const Attrs *attributes;
-    static SymbolInfo of(cc::Context *c, uint32_t s);
+    /* canonical: the symbol's first declaration (a redeclaration at block
+       scope names it), else exactly s */
+    static SymbolInfo of(cc::Context *c, uint32_t s, bool canonical = true);
 };
 VPRIV uint32_t codegen_symbol_canonical(cc::Context *c, uint32_t s);
 VPRIV const Attrs *codegen_symbol_attributes(cc::Context *c, uint32_t s);
