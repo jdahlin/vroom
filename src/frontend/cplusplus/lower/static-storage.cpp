@@ -155,6 +155,41 @@ uint32_t CLowering::runtime_call(uint32_t &slot, const char *name,
                 cc::ast_builder_list(c, all.data(), count), count, 0, 0);
 }
 
+/* the registration function and __dso_handle, declared before a call of
+   them is built (the direct builder makes the call) */
+void CLowering::declare_atexit(bool thread_local_var)
+{
+    cc::AstQualifiedType pointer = pointer_to(void_type);
+    cc::AstQualifiedType dt =
+        cc::ast_builder_type_function(c, void_type, &pointer, 1, false);
+    cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
+    if (!dso_handle) {
+        dso_handle = cc::ast_builder_symbol(
+            c, cc::AstSymbolVariable, "__dso_handle", 12, byte,
+            cc::AstStorageExtern, cc::AstSymbolFlagGlobal, 0);
+        cc::ast_builder_toplevel(c, dso_handle);
+    }
+    cc::ast_builder_symbol_flags_add(c, dso_handle, cc::AstSymbolFlagUsed);
+    std::array<cc::AstQualifiedType, 3> parameters = {pointer_to(dt), pointer,
+                                                      pointer};
+    uint32_t &slot = cxa_atexit;
+    const char *name = "__cxa_atexit";
+    if (thread_local_var) {
+        slot = cxa_thread_atexit;
+        name = "__cxa_thread_atexit";
+    }
+    if (!slot) {
+        cc::AstQualifiedType ft = cc::ast_builder_type_function(
+            c, cc::ast_builder_type_basic(cc::AstTypeInt), parameters.data(), 3,
+            false);
+        slot = cc::ast_builder_symbol(c, cc::AstSymbolFunction, name,
+                                      strlen(name), ft, cc::AstStorageNone,
+                                      cc::AstSymbolFlagGlobal, 0);
+        cc::ast_builder_toplevel(c, slot);
+    }
+    cc::ast_builder_symbol_flags_add(c, slot, cc::AstSymbolFlagUsed);
+}
+
 /* [basic.start.term]/3, [abi:dso-dtor]: "__cxa_atexit(f, p, d) ... f(p)
    is called when the shared object d is unloaded": the complete object
    destructor of the object at address object, registered for
@@ -400,7 +435,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         /* [stmt.dcl]/3, [impl.clang]: one thread's object, so no
            concurrent initialization: a thread-local guard byte, set once
            the object is made */
-        if (!constant)
+        if (!constant && !direct_only())
             static_initialization(e, n.b, inner, n.at);
         if (destructor)
             static_destruction(e, inner, n.at);
@@ -421,7 +456,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         if (!aborting)
             return;
     }
-    if (!constant)
+    if (!constant && !direct_only())
         static_initialization(e, n.b, inner, n.at);
     if (destructor)
         static_destruction(e, inner, n.at);
@@ -476,7 +511,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
     labels.clear();
     live.clear();
     OwnedArray<uint32_t> statements;
-    if (!only_destroy) {
+    if (!only_destroy && !direct_only()) {
         static_owner = e;
         static_root = x.definition;
         static_temporaries = 0;
@@ -488,6 +523,8 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
        constructed ([abi:dso-dtor]) */
     if (!failure.what)
         static_destruction(e, statements, init.at);
+    if (direct_only() && statements.empty())
+        statements.append(block(nullptr, 0));
     in_function = false;
     if (failure.what || statements.empty())
         return false;
@@ -794,7 +831,7 @@ bool CLowering::thread_initializer(EntityIndex e)
     labels.clear();
     live.clear();
     OwnedArray<uint32_t> statements;
-    if (x.definition && !constant_initializer(x.definition)) {
+    if (x.definition && !direct_only() && !constant_initializer(x.definition)) {
         static_owner = e;
         static_root = x.definition;
         static_temporaries = 0;

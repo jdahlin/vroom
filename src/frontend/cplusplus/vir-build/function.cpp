@@ -978,7 +978,8 @@ class Emitter
     void static_extensions(uint32_t index);
     uint32_t static_backing_literal(uint32_t init) const;
     bool nested_backing_array(uint32_t index) const;
-    Value next_static_temporary(uint32_t *destroyer);
+    Value next_static_temporary(uint32_t *destroyer, uint32_t n, bool backing);
+    EntityIndex static_variable = {};
     Value static_bound(uint32_t bound);
     bool static_reference(uint32_t init, Value object);
     /* the characters of an asm's string-literal, 0-terminated; false: more
@@ -5766,12 +5767,22 @@ uint32_t Emitter::static_backing_literal(uint32_t init) const
 
 /* the next object of static storage the initialization makes, in the order
    the C lowering made their symbols */
-Value Emitter::next_static_temporary(uint32_t *destroyer)
+Value Emitter::next_static_temporary(uint32_t *destroyer, uint32_t n,
+                                     bool backing)
 {
     const StaticGuard &g = *static_context;
-    if (static_taken >= g.temporary_count)
+    StaticTemporary made;
+    if (r.static_temporary) {
+        if (!r.static_temporary(r.context, static_variable, n, backing,
+                                static_taken, &made))
+            return refused("a static's temporary without a symbol");
+        static_taken++;
+    } else if (static_taken >= g.temporary_count) {
         return refused("a static's temporary without a symbol");
-    const StaticTemporary &t = g.temporaries[static_taken++];
+    } else {
+        made = g.temporaries[static_taken++];
+    }
+    const StaticTemporary &t = made;
     if (destroyer)
         *destroyer = t.destroyer;
     if (g.temporary_per_thread)
@@ -5784,7 +5795,7 @@ Value Emitter::static_bound(uint32_t bound)
 {
     const StaticGuard &g = *static_context;
     const SemanticNode &o = node(bound);
-    Value address = next_static_temporary(nullptr);
+    Value address = next_static_temporary(nullptr, bound, false);
     if (!address)
         return {};
     Scalar s = Scalar::I64;
@@ -5871,6 +5882,8 @@ bool Emitter::static_object(EntityIndex variable, uint32_t init,
         const StaticGuard *outer_context = static_context;
         uint32_t outer_taken = static_taken, outer_literal = static_literal;
         OwnedArray<uint32_t> outer_bindings(std::move(static_bindings));
+        EntityIndex outer_variable = static_variable;
+        static_variable = variable;
         static_context = &g;
         static_taken = 0;
         static_literal = static_backing_literal(init);
@@ -5894,11 +5907,12 @@ bool Emitter::static_object(EntityIndex variable, uint32_t init,
                      v);
         }
         uint32_t taken = static_taken;
+        static_variable = outer_variable;
         static_context = outer_context;
         static_taken = outer_taken;
         static_literal = outer_literal;
         static_bindings = std::move(outer_bindings);
-        if (taken != g.temporary_count)
+        if (!r.static_temporary && taken != g.temporary_count)
             return refuse("a static class initialized by a list");
         if (!initializer.end())
             return false;
@@ -6748,7 +6762,7 @@ bool Emitter::address_of(uint32_t index, Address &x)
             const StaticGuard &g = *static_context;
             static_literal = 0;
             uint32_t destroyer = 0;
-            Value at = next_static_temporary(&destroyer);
+            Value at = next_static_temporary(&destroyer, index, true);
             if (!at)
                 return false;
             x = {.at = at, .align = align_of(n.type)};

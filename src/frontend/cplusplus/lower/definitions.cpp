@@ -548,6 +548,8 @@ bool CLowering::direct_global_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out)
 {
     auto *l = static_cast<CLowering *>(self);
+    if (l->direct_only())
+        l->declare_atexit(l->analysis.entity_table[e].c11_thread_local);
     uint32_t registered = l->cxa_atexit;
     if (l->analysis.entity_table[e].c11_thread_local)
         registered = l->cxa_thread_atexit;
@@ -853,12 +855,60 @@ bool CLowering::direct_thread_access(void *self, EntityIndex e,
     return true;
 }
 
+/* the next object of static storage of owner's initialization, made when
+   the direct builder asks for it: _ZGR<owner>_<n>, and for an array with
+   destructors the function that destroys its elements */
+bool CLowering::direct_static_temporary(void *self, EntityIndex owner,
+                                        uint32_t n, bool backing,
+                                        uint32_t taken,
+                                        codegen::StaticTemporary *out)
+{
+    auto *l = static_cast<CLowering *>(self);
+    const SemanticNode &x = l->node(n);
+    EntityIndex outer_owner = l->static_owner;
+    uint32_t outer_count = l->static_temporaries;
+    l->static_owner = owner;
+    l->static_temporaries = taken;
+    cc::AstQualifiedType t = l->type(x.type, x.at);
+    QualifiedType element;
+    bool destroyed = false;
+    if (backing) {
+        const struct Type &array = l->record(x.type);
+        t = cc::ast_builder_type_array(
+            l->c, ast_unqualified_type(l->type(array.operand, x.at)),
+            array.bound, true);
+        if (l->element_destructor(x.type, element))
+            destroyed = true;
+    }
+    uint32_t s = l->reference_temporary_symbol(t, x.at);
+    l->static_owner = outer_owner;
+    l->static_temporaries = outer_count;
+    if (!s)
+        return false;
+    uint32_t destroyer = 0;
+    if (destroyed) {
+        destroyer = l->generated_function("__cxx_global_array_dtor");
+        OwnedArray<uint32_t> none;
+        cc::ast_builder_symbol_body(l->c, destroyer, l->block(none));
+        cc::ast_builder_symbol_flags_add(l->c, destroyer,
+                                         cc::AstSymbolFlagDefined);
+        if (!l->direct_destroy_array(
+                destroyer, s, x.type, x.at,
+                l->analysis.entity_table[owner].c11_thread_local))
+            return false;
+    }
+    *out = {.symbol = s, .destroyer = destroyer};
+    return true;
+}
+
 bool CLowering::direct_static_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out)
 {
     auto *l = static_cast<CLowering *>(self);
     for (size_t i = 0; i < l->guarded_entities.size(); i++)
         if (l->guarded_entities[i] == e) {
+            if (l->direct_only())
+                l->declare_atexit(l->analysis.entity_table[e].c11_thread_local);
             uint32_t registered = l->cxa_atexit;
             if (l->analysis.entity_table[e].c11_thread_local)
                 registered = l->cxa_thread_atexit;
@@ -1080,6 +1130,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.source_location = direct_source_location;
     request.static_initialized = direct_static_initialized;
     request.static_guard = direct_static_guard;
+    if (direct_only())
+        request.static_temporary = direct_static_temporary;
     request.thread_access = direct_thread_access;
     if (made.kind == codegen::Synthesis::Kind::Initialize)
         request.static_guard = direct_global_guard;

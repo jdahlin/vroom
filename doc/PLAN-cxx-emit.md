@@ -477,3 +477,12 @@ which `static_initialization`'s collection of the initializer makes, so
 `vir-direct-global-init` fails ("a static's temporary without a symbol").
 The collection (`collect`, `backing_array`, `extend_members`) is what has to
 become a walk over the semantic tree before that C lowering can go.
+
+U3, a static's temporaries (2026-12-09): the direct builder asks the unit for
+each object of static storage as it needs it (`StaticGuard`-independent
+`static_temporary` callback: `_ZGR<owner>_<n>` with n the builder's own count,
+the array destroyer), and the unit no longer lowers a static's initializer to
+C when the direct builder is alone (`direct_only()`): `global_initializer`,
+guarded statics and thread-local ones.  cxx-run 10756/10756, vcc-eh 344/344,
+cxx-reuse identical; `cxx-mangle-same --against`: the same symbols, only the
+order of local statics in .bss differs.

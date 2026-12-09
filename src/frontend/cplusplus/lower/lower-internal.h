@@ -570,6 +570,10 @@ class CLowering
                                codegen::Stencil *out);
     static bool direct_thread_access(void *self, EntityIndex e,
                                      codegen::ThreadAccess *out);
+    static bool direct_static_temporary(void *self, EntityIndex owner,
+                                        uint32_t n, bool backing,
+                                        uint32_t taken,
+                                        codegen::StaticTemporary *out);
     static bool direct_static_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out);
     static uint32_t direct_label_reference(void *self, uint32_t identifier);
@@ -1105,6 +1109,7 @@ class CLowering
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
     const SemanticNode *static_backing = nullptr;
+    void declare_atexit(bool thread_local_var);
     uint32_t reference_temporary_symbol(cc::AstQualifiedType t, TokenIndex at);
     uint32_t static_array(uint32_t n);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic

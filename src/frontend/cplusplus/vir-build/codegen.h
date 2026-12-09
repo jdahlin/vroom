@@ -240,6 +240,13 @@ struct FunctionRequest {
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;
+    /* the next object of static storage the initialization of variable owner
+       makes, for the prvalue (or, backing, the std::initializer_list's
+       array) of semantic node n: its symbol and the function that destroys
+       an array's elements (0: none); false: the unit has none */
+    bool (*static_temporary)(void *context, EntityIndex owner, uint32_t n,
+                             bool backing, uint32_t taken,
+                             StaticTemporary *out) = nullptr;
     /* the guard of static variable e; false: it has none */
     bool (*static_guard)(void *context, EntityIndex e,
                          StaticGuard *out) = nullptr;
