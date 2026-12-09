@@ -1603,7 +1603,10 @@ bool Emitter::fields_of(QualifiedType t, uint64_t base,
     if (vector(t)) {
         /* (SysV's one-lane 8-byte vectors and wider ones: not yet) */
         uint64_t size = a.size_of_type(t);
-        if (size != 16 && (size != 8 || a.size_of_type(k.operand) == 8))
+        bool wide_vector = r.target == vir::Target::X8664linux &&
+                           (size == 32 || size == 64) && base == 0;
+        if (size != 16 && !wide_vector &&
+            (size != 8 || a.size_of_type(k.operand) == 8))
             return false;
         out.append({.offset = base,
                     .scalar = Scalar::I64,
@@ -1794,7 +1797,7 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         align = 8;
     return ::codegen::gen::classify(r.target, fields.data(),
                                     static_cast<uint32_t>(fields.size()), size,
-                                    align, result, out.passing);
+                                    align, result, out.passing, r.vector_bytes);
 }
 
 /* AAPCS64 C.3-C.4 and B.4, SysV 3.2.3, as the C lowering's

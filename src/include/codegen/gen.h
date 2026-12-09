@@ -169,9 +169,11 @@ bool asm_immediate_letter(vir::Target target, char letter, int64_t value);
    or a result: AAPCS64 (Linux and Apple, B.3-C.16) and the SysV x86-64
    psABI (3.2.3); an empty class (no fields, size up to 1) as clang lowers
    it; false: one these rules do not cover yet (some vector aggregates, x87,
-   Windows) */
+   Windows).  vector_bytes: the widest vector register the function uses
+   (SysV: a class of one wider vector is in that register when it fits) */
 bool classify(vir::Target target, const Field *fields, uint32_t count,
-              uint64_t size, uint32_t align, bool result, Passing &out);
+              uint64_t size, uint32_t align, bool result, Passing &out,
+              uint32_t vector_bytes = 16);
 
 /* a signature (SPEC-vir.md 9) under construction: scalars in registers and
    aggregates as classify says */
