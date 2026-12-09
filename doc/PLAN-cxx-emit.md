@@ -294,3 +294,10 @@ the members' offsets.  `-S` equals the main build's on all of cxx/run at -O0
 (x86-64, arm64) but one test, where only the `.LBB<N>` function number of a
 later function is one lower: a function the C path built to lower the
 initializer (and then dropped) is no longer built.
+
+Tried and reverted (2026-12-09): const aggregates as raw data.  A const
+scalar's body is already one number node (nothing to save), and a const
+aggregate's reads are folded from its body somewhere in the walker:
+`expr.const.scalar-prvalue-ref-in-fn` kept an unused `static const` class
+(`_ZL1X`) once its body was bytes.  So const objects wait for the fold on VIR
+or for a bytes-reading fold (`cc::eval` over `Sym::raw`).
