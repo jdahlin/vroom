@@ -8824,8 +8824,9 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
         /* [temp.point]/7, [impl.clang]: one an evaluated use queued for the
            end of the translation unit (its template had no definition
            there) is not instantiated by a constant evaluation: undefined
-           until then */
-        if (x.pending)
+           until then (a generic lambda's call operator is: clang
+           instantiates a constexpr call operator at its use) */
+        if (x.pending && !entity_table[of].details().lambda)
             return;
         const FunctionTemplate &ft =
             function_templates[entity_table[x.template_entity].template_record];
