@@ -480,8 +480,9 @@ bool SemanticAnalysis::rvalue_assignment_binds(EntityIndex c)
             return true;
     /* /3: no implicit move assignment operator beside these */
     if (x.defaulted_copy_assignment || x.details().user_copy_assignments ||
-        x.defaulted_copy_constructor || declares_copy_constructor(c) ||
-        x.defaulted_move_constructor || user_declares_move_constructor(c) ||
+        x.defaulted_copy_constructor || x.defaulted_nonconst_copy_constructor ||
+        declares_copy_constructor(c) || x.defaulted_move_constructor ||
+        user_declares_move_constructor(c) ||
         (x.details().destructor &&
          !entity_table[x.details().destructor].implicit))
         return false;

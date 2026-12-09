@@ -12,3 +12,9 @@ int f(NonConst &a, NonConst &b) {
     a = b;
     return a.x;
 }
+
+struct SuppressesMove {
+    NonConst m;
+    SuppressesMove(SuppressesMove &) = default;
+};
+static_assert(!__is_assignable(SuppressesMove &, SuppressesMove &&));
