@@ -32,6 +32,7 @@
 #include "../codegen/codegen.h"
 #include "frontend/cplusplus/symbol-attributes.h"
 #include "frontend/cplusplus/symbol-linkage.h"
+#include "frontend/cplusplus/symbol-rules.h"
 #include "frontend/cplusplus/symbol-visibility.h"
 
 namespace cplusplus::lowering

@@ -669,9 +669,7 @@ bool CLowering::complete_variants()
 
 bool CLowering::with_virtual_bases(EntityIndex e) const
 {
-    const Entity &x = analysis.entity_table[e];
-    return x.special != Entity::SpecialMember::None &&
-           analysis.entity_table[x.enclosing].details().virtual_base_count;
+    return structor_with_virtual_bases(analysis, e);
 }
 
 } // namespace cplusplus::lowering

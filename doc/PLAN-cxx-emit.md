@@ -112,8 +112,11 @@ weak-static-member case failed one program: the harness caught it).  Visibility 
 compiles of cxx/run, default and `-fvisibility=hidden
 -fvisibility-inlines-hidden`).  Attributes too (`emit/symbol-attributes.cpp`, `SymbolAttributes`: flags,
 preserve, keep, constructor/destructor and priority, cleanup, section,
-alignment; 996 compiles byte for byte).  Left in U2b: the type of the
-symbol, the mangled name call.
+alignment; 996 compiles byte for byte).  U2a's analysis-only rules are done too (`emit/symbol-rules.cpp`:
+`symbol_refusal_early`, `symbol_refusal_entity`, `structor_variant_used`,
+`structor_with_virtual_bases`; 593 compiles byte for byte); the
+`dropped_functions` and `used_symbols` parts stay with `CLowering` until U4.
+Left in U2b: the type of the symbol, the mangled name call.
 
 So U2 is split: U2a refusal/drop/variant rules as pure functions
 with the old `symbol` calling them; U2b linkage/visibility/flags as a

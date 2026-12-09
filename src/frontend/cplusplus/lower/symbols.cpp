@@ -142,9 +142,8 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
     cover_tables();
     /* (a copy: mangling the symbol makes entities, which moves the table) */
     const Entity x = analysis.entity_table[e];
-    if (x.details().unsupported_body && !declaring_symbols) {
-        /* [temp.inst]/4: the definition of a member function used: its body
-           has a construct the analysis has no rules for */
+    switch (symbol_refusal_early(analysis, e, declaring_symbols, symbols[e])) {
+    case SymbolRefusal::UnsupportedBody: {
         const UnsupportedConstruct &u =
             analysis.body_failures[x.details().unsupported_body - 1];
         failure.subclause = u.subclause;
@@ -156,22 +155,20 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         return fail("a function whose body is not supported",
                     u.node.first_token());
     }
-    if (x.kind == Entity::Kind::Variable && x.automatic && !x.defined &&
-        !declaring_symbols && !symbols[e])
-        /* [dcl.init.aggr]/5.1: the `this` of a default member initializer
-           analysed for an aggregate's value: no object of it is made */
+    case SymbolRefusal::AggregateMemberInitializer:
         return fail("a default member initializer that names members of the "
                     "aggregate it initializes",
                     at);
-    if (x.member_body_deferred && !declaring_symbols &&
-        analysis.explicitly_instantiated(e) !=
-            EntityDetails::InstantiationKind::Declaration) {
+    case SymbolRefusal::DeferredMemberBody: {
         fail("a template member whose definition was not instantiated", at);
         OwnedBuffer why;
         common::buffer_string_append(why.get(),
                                      "the analysis found no use that needs it");
         describe_entity(e, "", why);
         return 0;
+    }
+    default:
+        break;
     }
     if (!declaring_symbols)
         for (const DroppedFunction &d : dropped_functions)
@@ -186,15 +183,9 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
        base is not an alias but the base object one itself (clang replaces
        a discardable symbol's uses, ItaniumCXXABI's RAUW): there is no C1
        or D1 symbol (function_definition) */
-    if (variant == 1 && x.special != Entity::SpecialMember::None &&
-        !x.inline_ && target_id != pp::PpDarwin && target_id != pp::PpWin64 &&
-        !with_virtual_bases(e)) {
-        int storage = cc::AstStorageNone;
-        uint32_t linkage_flags = 0;
-        symbol_linkage(e, storage, linkage_flags);
-        if (storage == cc::AstStorageStatic)
-            variant = 2;
-    }
+    variant = structor_variant_used(analysis, e, variant,
+                                    target_id != pp::PpDarwin &&
+                                        target_id != pp::PpWin64);
     /* the table this variant's symbol is kept in, found again for each
        write: what runs below (the type, the mangling) may have the
        analysis add entities, which grows the tables (cover_tables) */
@@ -205,15 +196,18 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         table = &deleting_symbols;
     if ((*table)[e])
         return (*table)[e];
-    if (x.kind != Entity::Kind::Function && x.kind != Entity::Kind::Variable)
+    switch (symbol_refusal_entity(analysis, e)) {
+    case SymbolRefusal::NotFunctionOrVariable:
         return fail("an entity that is not a function or variable", at);
-    /* [dcl.fct.def.delete]/2: a deleted function is never called in a
-       well-formed program (a deleted destructor's object destroyed: the
-       analysis does not see each destruction) */
-    if (x.kind == Entity::Kind::Function && x.deleted)
+    case SymbolRefusal::DeletedFunction:
+        /* (a deleted destructor's object destroyed: the analysis does not
+           see each destruction) */
         return fail("a call of a deleted function", at);
-    if (x.kind == Entity::Kind::Variable && x.nonstatic_member)
+    case SymbolRefusal::NonstaticDataMember:
         return fail("a non-static data member as an object", at);
+    default:
+        break;
+    }
     cc::AstQualifiedType t = entity_type(e, at);
     if (variant == 2 && with_virtual_bases(e))
         t = structor_type(e, at);
