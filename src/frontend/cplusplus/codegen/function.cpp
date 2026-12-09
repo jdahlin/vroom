@@ -172,6 +172,8 @@ struct Inlined {
     bool has_result = false;
     /* the result is initialized in the object at result.address */
     bool in_object = false;
+    /* [class.copy.elision]/1.1: the body's variable that is the result */
+    EntityIndex named;
     uint32_t cleanups = 0;
 };
 
@@ -5742,8 +5744,6 @@ bool Emitter::declared_variable(const SemanticNode &n)
             /* (one no path reaches has no guard, as clang makes none) */
             !b->is_terminated() && !guarded_static(n))
             return false;
-        if (!inlined.empty())
-            return refuse("a static in an always_inline function");
         return true;
     }
     if (a.variable_length_array(x.type)) {
@@ -5760,7 +5760,9 @@ bool Emitter::declared_variable(const SemanticNode &n)
     Local l;
     if (!add_local(n.entity_a(), x.type, l))
         return false;
-    bool named = named_return && n.entity_a() == named_return;
+    bool inline_named =
+        !inlined.empty() && inlined.back().named == n.entity_a();
+    bool named = inline_named || (named_return && n.entity_a() == named_return);
     QualifiedType returned;
     /* destroyed if an exception leaves, not on return: after the locals
        built before it, so there must be none */
@@ -5769,14 +5771,18 @@ bool Emitter::declared_variable(const SemanticNode &n)
         unwound = a.element_destructor(x.type, returned);
     if (unwound && record(x.type).kind != Type::Kind::ClassType)
         return refuse("a named return object an exception would destroy");
-    if (named && result_argument.passing.kind == Passing::Kind::Result) {
+    if (inline_named ||
+        (named && result_argument.passing.kind == Passing::Kind::Result)) {
+        Value object = result_object;
+        if (inline_named)
+            object = inlined.back().result.address;
         /* (the caller's buffer has the type's alignment alone) */
         if (l.place.align > align_of(x.type))
             return refuse("an over-aligned named return object");
-        locals.back().place.address = result_object;
-        l.place.address = result_object;
+        locals.back().place.address = object;
+        l.place.address = object;
     }
-    if (named)
+    if (named && !inline_named)
         named_object = {.at = l.place.address, .align = l.place.align};
     /* (an object is zeros before its constructor too, as clang) */
     bool zeroed = auto_zeroed(x);
@@ -10819,8 +10825,30 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
     bool after_subtract = !c11 && what == "sub_fetch" && n.count == 3;
     bool add = before_add || after_add;
     bool subtract = before_subtract || after_subtract;
+    /* and, or, xor and nand: the operator, and whether the value before is
+       the result */
+    Binary bit = Binary::And;
+    bool nand = what == "fetch_nand" || (!c11 && what == "nand_fetch");
+    bool bits_before = false, bits = nand;
+    if (nand)
+        bits_before = what == "fetch_nand";
+    struct Bitwise {
+        const char *before, *after;
+        Binary op;
+    };
+    static constexpr std::array<Bitwise, 3> bitwise = {
+        {{.before = "fetch_and", .after = "and_fetch", .op = Binary::And},
+         {.before = "fetch_or", .after = "or_fetch", .op = Binary::Or},
+         {.before = "fetch_xor", .after = "xor_fetch", .op = Binary::Xor}}};
+    for (const auto &x : bitwise)
+        if (what == x.before || (!c11 && what == x.after)) {
+            bits = true;
+            bits_before = what == x.before;
+            bit = x.op;
+        }
+    bits = bits && n.count == 3;
     if (!(initialization || exchange_if || load || store || swap || load_at ||
-          store_at || swap_at || add || subtract))
+          store_at || swap_at || add || subtract || bits))
         return {};
     QualifiedType held = atomic_held(items[0]);
     if (!held.unqualified())
@@ -10835,6 +10863,9 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
         (object || s == Scalar::Bool || ::codegen::gen::scalar_is_float(s)))
         return {};
     uint64_t bytes = a.size_of_type(held);
+    if (bits && (object || pointer || s == Scalar::Bool ||
+                 ::codegen::gen::scalar_is_float(s)))
+        return {};
     /* (clang calls libatomic for other sizes and for an object less
        aligned than its size) */
     if ((bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8) ||
@@ -10903,6 +10934,39 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
         if (before_add || before_subtract)
             return value_of(old);
         return value_of(op_at(old, delta));
+    }
+    if (bits) {
+        Scalar by = Scalar::I64;
+        if (!scalar_of(node(items[1]).type, by))
+            return refused("an atomic operand of another width");
+        Value operand = value(items[1]);
+        if (!operand || !discard(items[2]))
+            return {};
+        operand = b->convert(operand, by, same_size);
+        /* a compare and swap until no other write came between */
+        Place held_old = {
+            .address = b->slot(size, size), .scalar = same_size, .align = size};
+        b->store(held_old, narrowed(b->atomic_load(raw)));
+        Label again = b->label(), done = b->label();
+        b->branch(again);
+        b->place(again);
+        Value old = b->load(held_old);
+        if (size < 4)
+            old = b->convert(old, same_size, Scalar::U32);
+        vir::Type word_type = vir::Type::I32;
+        if (size == 8)
+            word_type = vir::Type::I64;
+        Value made = b->binary(bit, old, operand, false, false);
+        if (nand)
+            made = b->binary(Binary::Xor, made, b->integer(word_type, -1),
+                             false, false);
+        Value seen = b->atomic_compare_exchange(raw, old, narrowed(made));
+        b->store(held_old, narrowed(seen));
+        b->branch_if(b->compare(Compare::Eq, seen, old, false), done, again);
+        b->place(done);
+        if (bits_before)
+            return value_of(old);
+        return value_of(made);
     }
     Value expected_at, desired, result_at;
     uint32_t orders = 1;
@@ -11530,16 +11594,15 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                        const Address *into, bool &handled)
 {
     if (!inlined.empty()) {
-        /* the inliner's constants and the stack given back at the return:
-           not built yet */
+        /* the stack given back at the return: not built yet.
+           (__builtin_constant_p and object_size of a parameter answer as
+           in a function called: unknown) */
         OwnedBuffer spelled;
         a.token_spelling(name, spelled.get());
         Name whole = {.text = spelled.data(), .length = spelled.size()};
-        if (whole.contains("alloca") || whole.contains("constant_p") ||
-            whole.contains("object_size")) {
+        if (whole.contains("alloca")) {
             handled = true;
-            return refused("a stack or constant builtin in an always_inline "
-                           "function");
+            return refused("alloca in an always_inline function");
         }
     }
     OwnedBuffer spelled;
@@ -12083,11 +12146,16 @@ bool Emitter::inline_return(const SemanticNode &n)
         Value v;
         QualifiedType returned =
             record(a.entity_table[x.function].type).operand;
-        if (x.in_object) {
+        if (x.in_object && x.named && a.returned_variable(n.a) == x.named) {
+            if (!leave(x.cleanups, false))
+                return false;
+        } else if (x.in_object) {
             if (!initialize({.at = x.result.address, .align = x.result.align},
                             returned, n.a) ||
                 !leave(x.cleanups, false))
                 return false;
+        }
+        if (x.in_object) {
             b->branch(x.exit);
             return true;
         }
@@ -12159,8 +12227,6 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
                !a.element_destructor(t, destructible);
     };
     bool class_result = returns && result.aggregate;
-    if (class_result && !plain(type.operand))
-        return refused_here("an always_inline function of a class result");
     CheckedSpan<const QualifiedType> types =
         a.type_table.parameters(f.type.unqualified());
     for (uint32_t i = 0; i < declared; i++)
@@ -12212,6 +12278,14 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         frame.result = {
             .address = x.at, .scalar = Scalar::I8, .align = x.align};
         frame.in_object = true;
+        frame.named = a.named_return_variable(body.a);
+        /* (one in an inner block: copied out at its returns, as another
+           variable, if copies are bytes) */
+        if (frame.named && !declares(body.a, frame.named)) {
+            if (!plain(type.operand))
+                return refused_here("a named return value in an inner block");
+            frame.named = {};
+        }
     } else if (returns) {
         uint32_t size = ::codegen::gen::scalar_size(result.scalar);
         frame.result = {.address = b->slot(size, size),
