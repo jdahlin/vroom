@@ -301,3 +301,17 @@ aggregate's reads are folded from its body somewhere in the walker:
 `expr.const.scalar-prvalue-ref-in-fn` kept an unused `static const` class
 (`_ZL1X`) once its body was bytes.  So const objects wait for the fold on VIR
 or for a bytes-reading fold (`cc::eval` over `Sym::raw`).
+
+U3, const objects: what reads their body (2026-12-09).  Three readers, all of
+the C initializer tree: (1) the walker's `walk_global_constant_value_t`
+(`codegen/walk/expression.cpp`, a const scalar: `cc::eval` of `body`; a number
+node already, so raw saves nothing); (2) the C constant evaluator's object
+read (`frontend/c/constant-eval.cpp` ~370-391: `ConstexprObject.init = s->body`,
+`clk_main[0]`, `ca[1].index` folded from a const aggregate) and its integer
+variable read (~985-1010); (3) the inliner (`codegen/vir/simplify.cpp`) and
+tail-borrow, which only test `body != 0`.  Only (2) blocks const aggregates:
+`cc::eval` would have to read a typed object out of `Sym::raw` (bytes at a
+member path, plus the relocation for an address) instead of walking an
+initializer node.  That is a C evaluator change, and with it the whole
+`ConstexprObject` path moves off the AST, so it belongs to PLAN-cxx-vir.md
+(CV9: "what blocks removing the pre-IR"), not to a U3 slice.
