@@ -1171,7 +1171,8 @@ uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
 }
 
 /*
- * [basic.start.static]/2: an object of integer, enumeration or bool type
+ * [basic.start.static]/2: an object of integer, enumeration, bool, float or
+ * double type
  * constant-initialized with a value analysis knows is its bytes, as the
  * target stores them (both targets are little-endian), with no C node
  * (PLAN-cxx-emit.md U3).  False for any other initializer.
@@ -1190,14 +1191,23 @@ bool CLowering::raw_integer_object(uint32_t s, QualifiedType object,
         return false;
     const struct Type &r = record(object);
     bool integer = r.kind == Type::Kind::Enumeration;
-    if (r.kind == Type::Kind::Fundamental)
+    uint64_t value = n.value;
+    if (r.kind == Type::Kind::Fundamental) {
         integer = fundamental_type_is_integral(r.fundamental);
+        /* a float's bits as the target stores it, a double's as held */
+        if (r.fundamental == FundamentalType::Float) {
+            integer = true;
+            value = float_storage_bits(n.value);
+        } else if (r.fundamental == FundamentalType::Double) {
+            integer = true;
+        }
+    }
     uint64_t size = analysis.size_of_type(object);
     if (!integer || (size != 1 && size != 2 && size != 4 && size != 8))
         return false;
     std::array<uint8_t, 8> bytes{};
     for (uint64_t i = 0; i < size; i++)
-        bytes[i] = static_cast<uint8_t>(n.value >> (8 * i));
+        bytes[i] = static_cast<uint8_t>(value >> (8 * i));
     cc::ast_builder_symbol_raw_data(c, s, bytes.data(),
                                     static_cast<uint32_t>(size), nullptr, 0);
     return true;
