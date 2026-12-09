@@ -788,7 +788,8 @@ Value FunctionBuilder::x86(vir::Type t, Value a, Value b, uint32_t code)
 
 bool FunctionBuilder::is_constant(Value v) const
 {
-    return v.id < f->constant_count;
+    /* constant_count is 0 until canon: ask the defining instruction */
+    return v.id < f->insn_count && vir::opcode_is_constant(f->insns[v.id].op);
 }
 
 Value FunctionBuilder::bit_select(vir::Type t, Value mask, Value x, Value y)
