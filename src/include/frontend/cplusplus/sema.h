@@ -9800,6 +9800,15 @@ class SemanticAnalysis
     /* whether function f is defined by a friend declaration in a class
        ([class.friend]/6) */
     bool defined_by_friend(EntityIndex f) const;
+    /* [ext:gnu_labels_as_values] the functions that take a label's address */
+    OwnedArray<EntityIndex> label_address_functions;
+    bool takes_label_address(EntityIndex f) const
+    {
+        for (EntityIndex g : label_address_functions)
+            if (g == f)
+                return true;
+        return false;
+    }
     /* whether element of argument i is a template's own pack expanded,
        not bound to elements (res<A...> in its own declaration): the
        pack parameter's entity (a type parameter's typedef-name), 0 if

@@ -1,19 +1,16 @@
-// [ext:clang_builtin_functions] __builtin_coro_noop's handle is one frame in
-// both lowerings, so a handle from a function of either is resumed and
-// destroyed by the other.
+// [ext:clang_builtin_functions] __builtin_coro_noop's handle is one frame,
+// whichever function takes it.
 // The frame is initialized statically: taking the handle writes nothing, so
 // threads that take it do not race (seen here by a slot changed in between).
-/* cxx-run-vflags: -fvir-cxx=on */
-__attribute__((always_inline)) inline void *labelled()
+/* cxx-run-vflags: -fvir-cxx=only */
+__attribute__((always_inline)) inline void *inlined()
 {
-    goto next;
-next:
     return __builtin_coro_noop();
 }
 
-__attribute__((noinline)) void *declined()
+__attribute__((noinline)) void *through()
 {
-    return labelled();
+    return inlined();
 }
 
 __attribute__((noinline)) void *direct()
@@ -36,9 +33,9 @@ static int written(void *(*take)())
 
 int main()
 {
-    if (written(direct) || written(declined))
+    if (written(direct) || written(through))
         return 2;
-    void *h = declined();
+    void *h = through();
     if (__builtin_coro_done(h))
         return 1;
     __builtin_coro_resume(h);

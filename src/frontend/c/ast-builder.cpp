@@ -1357,7 +1357,9 @@ uint32_t ast_builder_integer_vector_bytes(cc::Context *c, uint32_t s)
         return 64;
     if (x86_feature_has(features, X86_FEATURE_AVX2))
         return 32;
-    return 16;
+    if (x86_feature_has(features, X86_FEATURE_SSE2))
+        return 16;
+    return 0;
 }
 
 } // namespace cc

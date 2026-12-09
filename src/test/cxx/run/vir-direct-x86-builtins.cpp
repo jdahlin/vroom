@@ -63,7 +63,12 @@ int main()
     _mm_setcsr(csr);
     unsigned long long first = __rdtsc();
     unsigned processor;
-    unsigned long long second = __rdtscp(&processor);
+    unsigned long long second = first + 1;
+    /* (CPUID.80000001H:EDX bit 27: the CPU has rdtscp) */
+    unsigned ax = 0x80000001u, bx, cx = 0, dx;
+    asm volatile("cpuid" : "+a"(ax), "=b"(bx), "+c"(cx), "=d"(dx));
+    if (dx >> 27 & 1)
+        second = __rdtscp(&processor);
     _mm_mfence();
     _mm_lfence();
     _mm_clflush(&csr);

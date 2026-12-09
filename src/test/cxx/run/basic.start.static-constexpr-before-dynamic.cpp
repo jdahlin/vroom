@@ -1,3 +1,4 @@
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [basic.start.static]/2: constexpr variables hold their values before any
    dynamic initialization, a copy of a template's static member too
    (OpenTTD's window tables) */

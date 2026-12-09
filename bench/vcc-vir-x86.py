@@ -422,6 +422,14 @@ with tempfile.TemporaryDirectory() as scratch:
     if 'vpaddd' in out and '%ymm' in out.split('vpaddd', 1)[1].split('\n', 1)[0]:
         raise SystemExit('-mavx: a 256-bit integer instruction')
 
+# without SSE2 a vector is copied byte by byte
+with tempfile.TemporaryDirectory() as scratch:
+    source = Path(scratch) / 'general.cpp'
+    source.write_text('typedef long V __attribute__((vector_size(16)));\n'
+                      'void copy(V *to, const V *from) { *to = *from; }\n')
+    run([vpp, '-x', 'c++', '--target=x86_64-linux-gnu', '-mgeneral-regs-only', '-O2',
+         '-fvir-cxx=only', '-c', '-o', str(Path(scratch) / 'general.o'), str(source)])
+
 # the C++ direct builder (src/test/cxx/vir-direct)
 cxx = ROOT / 'src/test/cxx/vir-direct'
 direct = [vpp, '-x', 'c++', '-std=c++20', '-w', '-fvir-cxx=only', '-fvir-report',

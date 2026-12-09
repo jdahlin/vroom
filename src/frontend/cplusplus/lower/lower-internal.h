@@ -236,6 +236,9 @@ class CLowering
         uint32_t temporary = 0, destroyer = 0;
     };
     OwnedArray<StaticStorage> static_storage;
+    /* what the last StaticGuard's temporaries point at */
+    OwnedArray<codegen::StaticTemporary> guard_temporaries;
+    void static_temporaries_of(EntityIndex e, codegen::StaticGuard *out);
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
              guard_abort = 0, guard_release = 0, noop_coro_symbol = 0;
