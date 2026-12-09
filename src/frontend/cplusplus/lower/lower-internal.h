@@ -1389,6 +1389,8 @@ class CLowering
     bool lowering_waiting = false;
     bool lower_waiting_functions();
     bool variable_definition(EntityIndex e);
+    bool raw_integer_object(uint32_t s, QualifiedType object,
+                            uint32_t definition);
     bool constant_initializer(uint32_t n) const;
     bool calls_immediate_function(const SemanticNode &n) const;
     bool wide_constant_arithmetic(uint32_t n) const;

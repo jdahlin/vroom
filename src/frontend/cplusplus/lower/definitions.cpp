@@ -1170,6 +1170,39 @@ uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
     return cast(value, type(t, 0), cc::AstCastInteger);
 }
 
+/*
+ * [basic.start.static]/2: an object of integer, enumeration or bool type
+ * constant-initialized with a value analysis knows is its bytes, as the
+ * target stores them (both targets are little-endian), with no C node
+ * (PLAN-cxx-emit.md U3).  False for any other initializer.
+ */
+bool CLowering::raw_integer_object(uint32_t s, QualifiedType object,
+                                   uint32_t definition)
+{
+    const SemanticNode &n = node(definition);
+    if (n.kind != SemanticNode::Kind::Constant ||
+        n.evaluation != Constness::Constant ||
+        n.type.unqualified() != object.unqualified())
+        return false;
+    /* (a const object's reads are folded from its initializer: the walker
+       needs the body, not the bytes) */
+    if (object.cv().has(cv_const))
+        return false;
+    const struct Type &r = record(object);
+    bool integer = r.kind == Type::Kind::Enumeration;
+    if (r.kind == Type::Kind::Fundamental)
+        integer = fundamental_type_is_integral(r.fundamental);
+    uint64_t size = analysis.size_of_type(object);
+    if (!integer || (size != 1 && size != 2 && size != 4 && size != 8))
+        return false;
+    std::array<uint8_t, 8> bytes{};
+    for (uint64_t i = 0; i < size; i++)
+        bytes[i] = static_cast<uint8_t>(n.value >> (8 * i));
+    cc::ast_builder_symbol_raw_data(c, s, bytes.data(),
+                                    static_cast<uint32_t>(size), nullptr, 0);
+    return true;
+}
+
 bool CLowering::variable_definition(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
@@ -1237,10 +1270,12 @@ bool CLowering::variable_definition(EntityIndex e)
                 return thread_initializer(e);
             return global_initializer(e, false);
         }
-        uint32_t init = expression(x.definition);
-        if (!init)
-            return false;
-        cc::ast_builder_symbol_body(c, s, init);
+        if (!raw_integer_object(s, x.type, x.definition)) {
+            uint32_t init = expression(x.definition);
+            if (!init)
+                return false;
+            cc::ast_builder_symbol_body(c, s, init);
+        }
         if (destructor && !needs_thread_wrapper(e)) {
             /* [basic.start.term]/1: constant-initialized, its destructor
                registered at start-up */

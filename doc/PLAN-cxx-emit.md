@@ -278,3 +278,11 @@ lists the layout reads) into a unit-owned `TypeTable` that `cc::Context`
 points to, and have `codegen_type_*` take that; the C front end keeps
 filling the same table.  That is a mechanical, shared-code move (the
 `c->types` reads), checked by the C suites -O0..3 on both targets.
+
+U3, static initializers, first slice (2026-12-09): a non-const object of
+integer, enumeration or bool type (1, 2, 4 or 8 bytes) constant-initialized
+with a value analysis knows is raw data (`CLowering::raw_integer_object`).
+A const object stays on the C initializer: the walker folds its reads from
+the body, and without it `static const int` is no longer dropped (found by
+`is-constant-evaluated-const-initializer`).  So the next slices need either
+the fold on VIR (PLAN-vir-passes.md) or a value table the fold reads.
