@@ -35,6 +35,16 @@ bool SemanticAnalysis::default_constructed(EntityIndex c, EntityIndex k) const
     return false;
 }
 
+/* [class.temporary]/4, [dcl.fct.def.delete]/2: whether destroying a
+   temporary of class c, here, is ill-formed */
+bool SemanticAnalysis::temporary_destructor_unusable(EntityIndex c)
+{
+    if (destructor_deleted(c))
+        return true;
+    EntityIndex destructor = entity_table[c].details().destructor;
+    return destructor && !accessible(destructor, c);
+}
+
 /*
  * [class.dtor]/6: "A defaulted destructor for a class X is defined as
  * deleted if: X is a union-like class that has a variant member with a

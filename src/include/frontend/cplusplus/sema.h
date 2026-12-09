@@ -2862,6 +2862,7 @@ class SemanticAnalysis
     bool lacks_default_constructor(EntityIndex c);
     bool may_be_default_constructible(EntityIndex c);
     bool destructor_deleted(EntityIndex c) const;
+    bool temporary_destructor_unusable(EntityIndex c);
     bool copy_constructor_deleted_by_move(EntityIndex c) const;
     /* its answers for defined classes, by entity index: 0 not asked, 1 no,
        2 yes (without it a chain of N bases costs N^2 walks, N^3 with the

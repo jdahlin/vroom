@@ -195,20 +195,15 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         VTRY(r, member_access(at, through, m));
         object_class = type_table[m.type.unqualified()].entity;
     }
-    /* [class.temporary]/2: a member function called on one, a static
-       member, or a member of a value-initialized temporary (the evaluator
-       has no rule for zero-initialization before a non-constexpr
-       constructor) in a namespace-scope initializer: not analysed; a
-       data member of an initializer list's temporary is analysed (the
-       temporary is the initializer's own, destroyed with it); one in
-       a constant expression's evaluation only (constant_only) is, and one
-       in an unevaluated operand, which makes no temporary ([expr.context]/1) */
+    /* [class.temporary]/2: a member of a value-initialized temporary whose
+       class is not trivially zero-initialized (the evaluator has no rule for
+       zero-initialization before a non-constexpr constructor) in a
+       namespace-scope initializer: not analysed; one in a constant
+       expression's evaluation only (constant_only) is, and one in an
+       unevaluated operand, which makes no temporary ([expr.context]/1) */
     if (aggregate_prvalue(m) && !at_block_scope() && !unevaluated &&
-        (entity_table[e].kind != Entity::Kind::Variable ||
-         !entity_table[e].nonstatic_member ||
-         entity_table[e].enclosing != object_class ||
-         (semantics[m.node].kind == SemanticNode::Kind::Zero &&
-          !trivial_zero_initialized(object_class)))) {
+        semantics[m.node].kind == SemanticNode::Kind::Zero &&
+        !trivial_zero_initialized(object_class)) {
         if (constant_only) {
             constant_only_temporaries++;
         } else {
@@ -217,6 +212,13 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
                 "a member of an aggregate prvalue at namespace scope");
         }
     }
+    if (aggregate_prvalue(m) && !unevaluated &&
+        temporary_destructor_unusable(object_class))
+        return ill_formed_at_token(at,
+                                   "the destructor of a temporary object is "
+                                   "potentially invoked and it is deleted or "
+                                   "inaccessible",
+                                   "class.temporary");
     /* [class.access]/4: of an overloaded function called, "access control
        is applied to the function selected by overload resolution"
        (call_function), not to the name's first declaration */
