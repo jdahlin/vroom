@@ -7406,7 +7406,33 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
        evaluated" */
     case SemanticNode::Kind::Conditional: {
         /* [ext:gnu_conditional_omitted] a ? : c has no b: the first
-           operand's value (d) is the result when a is true */
+           operand's value (d) is the result when a is true; evaluate it
+           once rather than re-evaluating through both a and d */
+        if (!x.b && x.d &&
+            (x.a == x.d ||
+             (semantics[x.a].kind == SemanticNode::Kind::Conversion &&
+              semantics[x.a].a == x.d &&
+              static_cast<ConversionKind>(semantics[x.a].op) ==
+                  ConversionKind::Boolean)) &&
+            semantics[x.d].type.unqualified() == x.type.unqualified()) {
+            c = evaluate_node(state, x.d, v);
+            if (c != Constness::Constant)
+                return c;
+            bool truth = false;
+            if (v.kind == ConstantValue::Kind::Integer)
+                truth = v.integer != 0;
+            else if (v.kind == ConstantValue::Kind::Floating)
+                truth = v.floating != 0.0;
+            else if (v.kind == ConstantValue::Kind::Pointer)
+                truth = v.count != 0;
+            else if (v.kind == ConstantValue::Kind::MemberPointer)
+                truth = v.designator != 0;
+            else
+                return CONST_UNKNOWN;
+            if (truth)
+                return Constness::Constant;
+            return evaluate_node(state, x.c, v);
+        }
         uint32_t second = x.b;
         if (!second)
             second = x.d;
