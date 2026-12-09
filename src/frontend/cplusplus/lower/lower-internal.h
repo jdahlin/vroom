@@ -521,7 +521,7 @@ class CLowering
                               uint32_t *unexpected);
     static bool direct_hooks(void *self, uint32_t *enter, uint32_t *exit);
     uint32_t enter_hook = 0, exit_hook = 0;
-    static uint32_t direct_memset(void *self);
+    static codegen::SymbolIndex direct_memset(void *self);
     static bool direct_global_guard(void *self, EntityIndex e,
                                     codegen::StaticGuard *out);
     /* the access model of a thread-local variable defined here or not */
@@ -535,7 +535,7 @@ class CLowering
                               TokenIndex at, bool per_thread);
     /* the function s that only calls what the statements call */
     bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements);
-    static uint32_t direct_nan(void *self, bool single);
+    static codegen::SymbolIndex direct_nan(void *self, bool single);
     static bool direct_thread_pointer_asm(void *self, uint32_t *index);
     static bool direct_noop_coroutine(void *self, uint32_t *frame,
                                       uint32_t *function);
@@ -568,17 +568,17 @@ class CLowering
                                   uint32_t *end_catch, uint32_t *rethrow);
     static bool direct_throw_symbols(void *self, const SemanticNode *n,
                                      codegen::ThrowSymbols *out);
-    static uint32_t direct_cpu_symbol(void *self, const char *name,
-                                      uint32_t words);
+    static codegen::SymbolIndex direct_cpu_symbol(void *self, const char *name,
+                                                  uint32_t words);
     struct CpuSymbol {
         const char *name;
         uint32_t symbol;
     };
     OwnedArray<CpuSymbol> cpu_symbols;
-    static uint32_t direct_typeinfo_symbol(void *self, TypeIndex t,
-                                           TokenIndex at);
+    static codegen::SymbolIndex direct_typeinfo_symbol(void *self, TypeIndex t,
+                                                       TokenIndex at);
     static codegen::SymbolIndex direct_base_symbol(void *self, EntityIndex e);
-    static uint32_t direct_vtt_symbol(void *self, EntityIndex k);
+    static codegen::SymbolIndex direct_vtt_symbol(void *self, EntityIndex k);
     static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
                                uint32_t *index);
     static uint32_t direct_vtt_group(void *self, EntityIndex k, uint32_t group);
@@ -587,8 +587,9 @@ class CLowering
     bool base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const;
     /* the element of class k's VTT vtable group group is stored from */
     uint32_t vtt_group_index(EntityIndex k, uint32_t group) const;
-    static uint32_t direct_address_point(void *self, EntityIndex k,
-                                         uint32_t group, int64_t *offset);
+    static codegen::SymbolIndex direct_address_point(void *self, EntityIndex k,
+                                                     uint32_t group,
+                                                     int64_t *offset);
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
     /* and the virtual thunk ([abi:mangling-special-thunks] _ZTv): this

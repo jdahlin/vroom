@@ -337,19 +337,19 @@ bool CLowering::direct_throw_symbols(void *self, const SemanticNode *n,
     return out->type != 0;
 }
 
-uint32_t CLowering::direct_typeinfo_symbol(void *self, TypeIndex t,
-                                           TokenIndex at)
+codegen::SymbolIndex CLowering::direct_typeinfo_symbol(void *self, TypeIndex t,
+                                                       TokenIndex at)
 {
-    return static_cast<CLowering *>(self)->typeinfo(t, at);
+    return {.index = static_cast<CLowering *>(self)->typeinfo(t, at)};
 }
 
-uint32_t CLowering::direct_cpu_symbol(void *self, const char *name,
-                                      uint32_t words)
+codegen::SymbolIndex CLowering::direct_cpu_symbol(void *self, const char *name,
+                                                  uint32_t words)
 {
     auto *l = static_cast<CLowering *>(self);
     for (const CpuSymbol &x : l->cpu_symbols)
         if (!strcmp(x.name, name))
-            return x.symbol;
+            return {.index = x.symbol};
     cc::AstQualifiedType t =
         cc::ast_builder_type_function(l->c, l->void_type, nullptr, 0, false);
     int kind = cc::AstSymbolFunction;
@@ -365,7 +365,7 @@ uint32_t CLowering::direct_cpu_symbol(void *self, const char *name,
     cc::ast_builder_toplevel(l->c, s);
     cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
     l->cpu_symbols.append({.name = name, .symbol = s});
-    return s;
+    return {.index = s};
 }
 
 uint32_t CLowering::direct_label_reference(void *self, uint32_t identifier)
@@ -548,7 +548,7 @@ int CLowering::thread_model(bool local) const
     return 2;
 }
 
-uint32_t CLowering::direct_memset(void *self)
+codegen::SymbolIndex CLowering::direct_memset(void *self)
 {
     auto *l = static_cast<CLowering *>(self);
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
@@ -564,10 +564,10 @@ uint32_t CLowering::direct_memset(void *self)
     /* (made for its declaration of the symbol; the node is not used) */
     l->runtime_call(l->memset_function, "memset", v, parameters.data(),
                     arguments.data(), 3);
-    return l->memset_function;
+    return {.index = l->memset_function};
 }
 
-uint32_t CLowering::direct_nan(void *self, bool single)
+codegen::SymbolIndex CLowering::direct_nan(void *self, bool single)
 {
     auto *l = static_cast<CLowering *>(self);
     cc::AstQualifiedType text =
@@ -587,7 +587,7 @@ uint32_t CLowering::direct_nan(void *self, bool single)
     /* (made for its declaration of the symbol; the node is not used) */
     l->runtime_call(*slot, name, cc::ast_builder_type_basic(result), &text,
                     &argument, 1);
-    return *slot;
+    return {.index = *slot};
 }
 
 bool CLowering::direct_machine_asm(void *self, const char *text,
@@ -884,9 +884,9 @@ codegen::SymbolIndex CLowering::direct_base_symbol(void *self, EntityIndex e)
     return {.index = s};
 }
 
-uint32_t CLowering::direct_vtt_symbol(void *self, EntityIndex k)
+codegen::SymbolIndex CLowering::direct_vtt_symbol(void *self, EntityIndex k)
 {
-    return static_cast<CLowering *>(self)->vtt(k, TokenIndex());
+    return {.index = static_cast<CLowering *>(self)->vtt(k, TokenIndex())};
 }
 
 bool CLowering::direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
@@ -900,13 +900,14 @@ uint32_t CLowering::direct_vtt_group(void *self, EntityIndex k, uint32_t group)
     return static_cast<CLowering *>(self)->vtt_group_index(k, group);
 }
 
-uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
-                                         uint32_t group, int64_t *offset)
+codegen::SymbolIndex CLowering::direct_address_point(void *self, EntityIndex k,
+                                                     uint32_t group,
+                                                     int64_t *offset)
 {
     auto *l = static_cast<CLowering *>(self);
     uint32_t s = l->vtable(k, TokenIndex());
     if (!s)
-        return 0;
+        return {};
     TableSpec t;
     t.k = k;
     t.layout = k;
@@ -914,7 +915,7 @@ uint32_t CLowering::direct_address_point(void *self, EntityIndex k,
     l->table_shape(t, sh);
     cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
     *offset = static_cast<int64_t>(sh.points[group]) * 8;
-    return s;
+    return {.index = s};
 }
 
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,

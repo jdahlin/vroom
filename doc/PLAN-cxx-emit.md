@@ -61,7 +61,12 @@ not through VIR.
 a `CLowering` adapter implementing it; `FunctionRequest`'s function pointers
 become calls on it, one callback group at a time (symbols, vtables and VTTs,
 typeinfo, throw and filter symbols, guards, strings, labels and asm records).
-No behaviour change.  Gate: `cxx-run.py` -O0..3, `cxx-mangle-same.py`,
+No behaviour change.  Status 2026-12-09: `SymbolIndex` done for
+`symbol_of`, `special_symbol_of`, `base_symbol_of`, `vtt_symbol_of`,
+`address_point`, `typeinfo_symbol`, `cpu_symbol`, `memset_symbol`,
+`nan_symbol` (`cxx-run.py` -O0123 passes); left: `StringIndex` and
+`LabelIndex`, the guard/throw/filter structs' raw fields, `SymbolSource`.
+Gate: `cxx-run.py` -O0..3, `cxx-mangle-same.py`,
 `cxx-fe-bench.py` (+0.5% budget).
 
 ### U1 Callbacks that need no symbol

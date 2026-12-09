@@ -194,12 +194,12 @@ struct FunctionRequest {
     SymbolIndex (*special_symbol_of)(void *context, EntityIndex e) = nullptr;
     /* [abi:vtable] the symbol of class k's virtual table and the byte
        offset in it of vtable group group's address point; 0 if none */
-    uint32_t (*address_point)(void *context, EntityIndex k, uint32_t group,
-                              int64_t *offset) = nullptr;
+    SymbolIndex (*address_point)(void *context, EntityIndex k, uint32_t group,
+                                 int64_t *offset) = nullptr;
     /* ... of its base object variant, which takes a VTT */
     SymbolIndex (*base_symbol_of)(void *context, EntityIndex e) = nullptr;
     /* [abi:vtable-ctor-vtt] the VTT of class k */
-    uint32_t (*vtt_symbol_of)(void *context, EntityIndex k) = nullptr;
+    SymbolIndex (*vtt_symbol_of)(void *context, EntityIndex k) = nullptr;
     /* the element of class k's VTT that is the sub-VTT of its base
        subobject b: UINT32_MAX if b takes none; false: not found */
     bool (*sub_vtt)(void *context, EntityIndex k, EntityIndex b,
@@ -233,8 +233,8 @@ struct FunctionRequest {
     bool (*throw_symbols)(void *context, const SemanticNode *n,
                           ThrowSymbols *out) = nullptr;
     /* the std::type_info object of t, 0: none */
-    uint32_t (*typeinfo_symbol)(void *context, TypeIndex t,
-                                TokenIndex at) = nullptr;
+    SymbolIndex (*typeinfo_symbol)(void *context, TypeIndex t,
+                                   TokenIndex at) = nullptr;
     /* whether a static variable's initializer (semantic node, 0: none) is
        data */
     bool (*static_initialized)(void *context, uint32_t node) = nullptr;
@@ -251,17 +251,17 @@ struct FunctionRequest {
                        size_t room) = nullptr;
     /* x86-64's CPU runtime: a table of that many words, or (0) the
        function that fills them */
-    uint32_t (*cpu_symbol)(void *context, const char *name,
-                           uint32_t words) = nullptr;
+    SymbolIndex (*cpu_symbol)(void *context, const char *name,
+                              uint32_t words) = nullptr;
     /* a call of e is an instruction, not a call (x86-64's _mm_pause and
        kin, declared and never defined) */
     bool (*instruction_call)(void *context, EntityIndex e,
                              uint32_t arguments) = nullptr;
     /* the C library's memset, 0 if it cannot be declared */
-    uint32_t (*memset_symbol)(void *context) = nullptr;
+    SymbolIndex (*memset_symbol)(void *context) = nullptr;
     /* [ext:clang_builtin_functions] the C library's nanf (single) or nan,
        0 if it cannot be declared */
-    uint32_t (*nan_symbol)(void *context, bool single) = nullptr;
+    SymbolIndex (*nan_symbol)(void *context, bool single) = nullptr;
     /* the back end's record of an asm statement that reads the thread
        pointer into its one register output; false: the target has none */
     bool (*thread_pointer_asm)(void *context, uint32_t *index) = nullptr;

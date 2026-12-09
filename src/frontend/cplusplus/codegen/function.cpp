@@ -3191,7 +3191,7 @@ bool Emitter::complete_destructor(const SemanticNode &body)
     if (r.exceptions && !record(x.type).non_throwing)
         return refuse("a destructor that may throw");
     SymbolIndex base = r.base_symbol_of(r.context, r.function);
-    uint32_t table = r.vtt_symbol_of(r.context, x.enclosing);
+    SymbolIndex table = r.vtt_symbol_of(r.context, x.enclosing);
     if (!base || !table)
         return refuse("a destructor variant without a symbol");
     Local self;
@@ -3200,7 +3200,8 @@ bool Emitter::complete_destructor(const SemanticNode &body)
             self = l;
     pending_structor = true;
     call_symbol(b->symbol_address(base.index), x.type, true,
-                b->load(self.place), {}, nullptr, b->symbol_address(table));
+                b->load(self.place), {}, nullptr,
+                b->symbol_address(table.index));
     if (why || !statement(body.c))
         return false;
     if (!b->is_terminated())
@@ -3259,10 +3260,10 @@ Value Emitter::subobject_vtt(uint32_t index)
         return {};
     Value table = vtt_parameter;
     if (r.variant != 2) {
-        uint32_t symbol = r.vtt_symbol_of(r.context, k);
+        SymbolIndex symbol = r.vtt_symbol_of(r.context, k);
         if (!symbol)
             return refused("a VTT not emitted");
-        table = b->symbol_address(symbol);
+        table = b->symbol_address(symbol.index);
     }
     return b->offset(table, int64_t{at} * 8);
 }
@@ -4233,7 +4234,7 @@ bool Emitter::new_elements(const SemanticNode &n, QualifiedType element,
         init.kind == SemanticNode::Kind::InitializerList) {
         if (a.holds_data_member_pointer(element))
             return refuse("a zero-initialized pointer to data member");
-        uint32_t memset_symbol = r.memset_symbol(r.context);
+        SymbolIndex memset_symbol = r.memset_symbol(r.context);
         if (!memset_symbol)
             return refuse("no memset");
         Signature clear;
@@ -4244,8 +4245,8 @@ bool Emitter::new_elements(const SemanticNode &n, QualifiedType element,
         const std::array<Value, 3> arguments = {
             first, b->to_piece(b->integer(vir::Type::I32, 0), Scalar::I32),
             op(Binary::Mul, count, word(size))};
-        b->call(b->symbol_address(memset_symbol), clear, arguments.data(), 3,
-                Scalar::Ptr, true);
+        b->call(b->symbol_address(memset_symbol.index), clear, arguments.data(),
+                3, Scalar::Ptr, true);
         /* the listed elements in order, the rest zero */
         if (init.kind == SemanticNode::Kind::InitializerList)
             return initialize({.at = first, .align = align}, init.type, n.b);
@@ -5302,7 +5303,7 @@ bool Emitter::variable_array(EntityIndex e, QualifiedType t)
         three.parameter(Scalar::U64);
         std::array<Value, 3> arguments = {
             at, b->to_piece(b->integer(vir::Type::I32, 0), Scalar::I32), bytes};
-        b->call(b->symbol_address(r.memset_symbol(r.context)), three,
+        b->call(b->symbol_address(r.memset_symbol(r.context).index), three,
                 arguments.data(), 3, Scalar::Ptr, false);
     }
     Local l;
@@ -6080,10 +6081,10 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
                  .align = 8});
         } else {
             int64_t offset = 0;
-            uint32_t symbol = r.address_point(r.context, k, g, &offset);
+            SymbolIndex symbol = r.address_point(r.context, k, g, &offset);
             if (!symbol)
                 return refuse("a virtual table not emitted");
-            point = b->offset(b->symbol_address(symbol), offset);
+            point = b->offset(b->symbol_address(symbol.index), offset);
         }
         Value where;
         if (from_vtt && group.in_virtual_base) {
@@ -8229,11 +8230,11 @@ bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
     if (group == whole->group_count)
         return refuse("a constant object's virtual table pointer");
     int64_t point = 0;
-    uint32_t symbol = r.address_point(r.context, complete, group, &point);
+    SymbolIndex symbol = r.address_point(r.context, complete, group, &point);
     if (!symbol)
         return refuse("a virtual table not emitted");
     b->store({.address = x.at, .scalar = Scalar::Ptr, .align = 8},
-             b->offset(b->symbol_address(symbol), point));
+             b->offset(b->symbol_address(symbol.index), point));
     return true;
 }
 
@@ -8740,14 +8741,14 @@ bool Emitter::catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses)
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
         for (uint32_t k = 0; k < n.count; k++) {
             const SemanticNode &h = node(items[k]);
-            uint32_t type = 0;
+            SymbolIndex type;
             if (h.computation != QualifiedType()) {
                 type = r.typeinfo_symbol(r.context, h.computation.unqualified(),
                                          h.at);
                 if (!type)
                     return refuse("a handler's std::type_info object");
             }
-            clauses.append(type);
+            clauses.append(type.index);
             if (!type)
                 return true;
         }
@@ -8891,11 +8892,12 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
         if (h.computation == QualifiedType()) {
             all = true;
         } else {
-            uint32_t type =
+            SymbolIndex type =
                 r.typeinfo_symbol(r.context, h.computation.unqualified(), h.at);
             Label match = b->label();
             next = b->label();
-            b->branch_if(b->selects(b->load(t.selector), type), match, next);
+            b->branch_if(b->selects(b->load(t.selector), type.index), match,
+                         next);
             b->place(match);
         }
         if (!handler(h, b->load(t.exception), rethrown))
@@ -10732,7 +10734,7 @@ Value Emitter::cpu_builtin(const SemanticNode &n, Name name)
     if (name == "cpu_init") {
         Signature none;
         b->call(b->symbol_address(
-                    r.cpu_symbol(r.context, "__cpu_indicator_init", 0)),
+                    r.cpu_symbol(r.context, "__cpu_indicator_init", 0).index),
                 none, nullptr, 0, Scalar::Ptr, false);
         return {};
     }
@@ -10753,9 +10755,9 @@ Value Emitter::cpu_builtin(const SemanticNode &n, Name name)
     uint32_t words = 3;
     if (!strcmp(q.table, "__cpu_model"))
         words = 4;
-    Value at =
-        b->offset(b->symbol_address(r.cpu_symbol(r.context, q.table, words)),
-                  int64_t{4} * q.word);
+    Value at = b->offset(
+        b->symbol_address(r.cpu_symbol(r.context, q.table, words).index),
+        int64_t{4} * q.word);
     Value word = b->load({.address = at, .scalar = Scalar::U32, .align = 4});
     if (is)
         return b->compare(::codegen::gen::Compare::Eq, word,
@@ -11491,7 +11493,7 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
         if (signaling)
             return {};
         handled = true;
-        uint32_t symbol = r.nan_symbol(r.context, single);
+        SymbolIndex symbol = r.nan_symbol(r.context, single);
         if (!symbol)
             return refused("no nan");
         Value from = value(items[0]);
@@ -11500,7 +11502,8 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
         Signature call;
         call.result(to);
         call.parameter(Scalar::Ptr);
-        return b->call(b->symbol_address(symbol), call, &from, 1, to, true);
+        return b->call(b->symbol_address(symbol.index), call, &from, 1, to,
+                       true);
     }
     if (name == "issignaling" && n.count == 1)
         return signaling_test(n, handled);
@@ -12943,7 +12946,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         Name whole = {.text = spelled.data(), .length = spelled.size()};
         const char *library_name = library_builtin(whole);
         if (library_name && r.cpu_symbol)
-            library_symbol = r.cpu_symbol(r.context, library_name, 0);
+            library_symbol = r.cpu_symbol(r.context, library_name, 0).index;
         if (library_symbol)
             changing = 0;
     }
