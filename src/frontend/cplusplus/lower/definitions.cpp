@@ -787,7 +787,10 @@ bool CLowering::direct_static_guard(void *self, EntityIndex e,
             l->static_temporaries_of(e, out);
             return true;
         }
-    return false;
+    /* (a declaration the lowering did not reach) */
+    if (!l->guarded_static_symbols(e))
+        return false;
+    return direct_static_guard(self, e, out);
 }
 
 bool CLowering::direct_dynamic_cast(void *self, TypeIndex source,

@@ -235,51 +235,20 @@ uint32_t CLowering::destructor_registration(uint32_t d, cc::AstQualifiedType f,
                         parameters.data(), arguments.data(), 3);
 }
 
-/*
- * [stmt.dcl]/4: "Dynamic initialization of a block-scope variable with
- * static storage duration ... is performed the first time control passes
- * through its declaration ... If control enters the declaration
- * concurrently while the variable is being initialized, the concurrent
- * execution shall wait for completion of the initialization."
- * [abi:guards]: a 64-bit guard variable (itanium_guard_variable_name), its
- * first byte read with acquire semantics, then
- * __cxa_guard_acquire, the initialization, the destructor's registration
- * and __cxa_guard_release, as clang does at -O0.  A constant-initialized
- * object with a destructor is guarded for its registration alone.
- */
-void CLowering::guarded_initialization(const SemanticNode &n,
-                                       EntityIndex destructor,
-                                       OwnedArray<uint32_t> &out)
+/* [abi:guards]: the guard variable of local static e (in function), made
+   once; 0 after a failure */
+uint32_t CLowering::guard_symbol(EntityIndex e, EntityIndex function,
+                                 TokenIndex at)
 {
-    EntityIndex e = n.entity_a();
-    EntityIndex function = enclosing_function(e);
-    if (!function) {
-        fail("a guarded local static outside a function", n.at);
-        return;
-    }
     bool weak_guard = analysis.entity_table[function].inline_ &&
                       analysis.entity_table[function].linkage_of_name !=
                           Entity::Linkage::Internal &&
                       !analysis.unit_local(function);
-    bool constant = !n.b || constant_initializer(n.b);
-    uint32_t s = symbol(e, n.at);
-    if (!s)
-        return;
-    uint32_t data = 0;
-    if (n.b && constant) {
-        data = initializer(n.b);
-        if (!data)
-            return;
-    }
-    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-    cc::ast_builder_symbol_keep(c, s);
-    if (data)
-        cc::ast_builder_symbol_body(c, s, data);
     OwnedBuffer guard_name;
     if (!itanium_guard_variable_name(analysis, tokens.pp, e,
                                      guard_name.get())) {
-        fail("an entity whose symbol is not mangled", n.at);
-        return;
+        fail("an entity whose symbol is not mangled", at);
+        return 0;
     }
     OwnedBuffer written;
     if (target_id == pp::PpDarwin)
@@ -287,8 +256,6 @@ void CLowering::guarded_initialization(const SemanticNode &n,
     common::buffer_append(written.get(), guard_name.data(), guard_name.size());
     cc::AstQualifiedType i64 =
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
-    cc::AstQualifiedType i64p = pointer_to(i64);
-    cc::AstQualifiedType int_type = cc::ast_builder_type_basic(cc::AstTypeInt);
     uint32_t guard = 0;
     uint32_t per_thread = 0;
     if (analysis.entity_table[e].c11_thread_local)
@@ -321,6 +288,110 @@ void CLowering::guarded_initialization(const SemanticNode &n,
                                               written.size());
         cc::ast_builder_symbol_keep(c, guard);
     }
+    return guard;
+}
+
+/* the symbols a guarded static's code calls, for the direct builder when
+   the lowering did not reach the declaration (it stopped at a construct of
+   its own it does not handle): what guarded_initialization declares as it
+   goes */
+bool CLowering::guarded_static_symbols(EntityIndex e)
+{
+    EntityIndex function = enclosing_function(e);
+    if (!function)
+        return false;
+    uint32_t s = symbol(e, TokenIndex());
+    if (!s)
+        return false;
+    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+    cc::ast_builder_symbol_keep(c, s);
+    uint32_t guard = guard_symbol(e, function, TokenIndex());
+    if (!guard)
+        return false;
+    cc::AstQualifiedType i64 =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
+    cc::AstQualifiedType i64p = pointer_to(i64);
+    cc::AstQualifiedType int_type = cc::ast_builder_type_basic(cc::AstTypeInt);
+    uint32_t argument = address_of(c_variable(c, guard, i64), i64p);
+    runtime_call(guard_release, "__cxa_guard_release", void_type, &i64p,
+                 &argument, 1);
+    argument = address_of(c_variable(c, guard, i64), i64p);
+    runtime_call(guard_acquire, "__cxa_guard_acquire", int_type, &i64p,
+                 &argument, 1);
+    cc::AstQualifiedType vp = pointer_to(void_type);
+    uint32_t none = cast(cc::ast_builder_integer(c, int_type, 0), vp,
+                         cc::AstCastIntegerToPointer);
+    if (cc::ast_builder_exceptions_enabled(c))
+        runtime_call(guard_abort, "__cxa_guard_abort", void_type, &vp, &none,
+                     1);
+    QualifiedType element;
+    if (element_destructor(analysis.entity_table[e].type, element)) {
+        cc::AstQualifiedType dt =
+            cc::ast_builder_type_function(c, void_type, &vp, 1, false);
+        cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
+        if (!dso_handle) {
+            dso_handle = cc::ast_builder_symbol(
+                c, cc::AstSymbolVariable, "__dso_handle", 12, byte,
+                cc::AstStorageExtern, cc::AstSymbolFlagGlobal, 0);
+            cc::ast_builder_toplevel(c, dso_handle);
+        }
+        cc::ast_builder_symbol_flags_add(c, dso_handle, cc::AstSymbolFlagUsed);
+        std::array<cc::AstQualifiedType, 3> parameters = {pointer_to(dt), vp,
+                                                          vp};
+        std::array<uint32_t, 3> arguments = {none, none, none};
+        if (analysis.entity_table[e].c11_thread_local)
+            runtime_call(cxa_thread_atexit, "__cxa_thread_atexit", int_type,
+                         parameters.data(), arguments.data(), 3);
+        else
+            runtime_call(cxa_atexit, "__cxa_atexit", int_type,
+                         parameters.data(), arguments.data(), 3);
+    }
+    return true;
+}
+
+/*
+ * [stmt.dcl]/4: "Dynamic initialization of a block-scope variable with
+ * static storage duration ... is performed the first time control passes
+ * through its declaration ... If control enters the declaration
+ * concurrently while the variable is being initialized, the concurrent
+ * execution shall wait for completion of the initialization."
+ * [abi:guards]: a 64-bit guard variable (itanium_guard_variable_name), its
+ * first byte read with acquire semantics, then
+ * __cxa_guard_acquire, the initialization, the destructor's registration
+ * and __cxa_guard_release, as clang does at -O0.  A constant-initialized
+ * object with a destructor is guarded for its registration alone.
+ */
+void CLowering::guarded_initialization(const SemanticNode &n,
+                                       EntityIndex destructor,
+                                       OwnedArray<uint32_t> &out)
+{
+    EntityIndex e = n.entity_a();
+    EntityIndex function = enclosing_function(e);
+    if (!function) {
+        fail("a guarded local static outside a function", n.at);
+        return;
+    }
+    bool constant = !n.b || constant_initializer(n.b);
+    uint32_t s = symbol(e, n.at);
+    if (!s)
+        return;
+    uint32_t data = 0;
+    if (n.b && constant) {
+        data = initializer(n.b);
+        if (!data)
+            return;
+    }
+    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+    cc::ast_builder_symbol_keep(c, s);
+    if (data)
+        cc::ast_builder_symbol_body(c, s, data);
+    uint32_t guard = guard_symbol(e, function, n.at);
+    if (!guard)
+        return;
+    cc::AstQualifiedType i64 =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
+    cc::AstQualifiedType i64p = pointer_to(i64);
+    cc::AstQualifiedType int_type = cc::ast_builder_type_basic(cc::AstTypeInt);
     auto guard_address = [&]() {
         return address_of(c_variable(c, guard, i64), i64p);
     };

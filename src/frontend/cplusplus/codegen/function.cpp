@@ -5761,7 +5761,7 @@ bool Emitter::declared_variable(const SemanticNode &n)
            never destroyed has no code: its symbol holds its value */
         QualifiedType element;
         if ((a.element_destructor(x.type, element) ||
-             !r.static_initialized(r.context, n.b)) &&
+             (n.b && !r.static_initialized(r.context, n.b))) &&
             /* (one no path reaches has no guard, as clang makes none) */
             !b->is_terminated() && !guarded_static(n))
             return false;
@@ -5885,11 +5885,14 @@ bool Emitter::declared_variable(const SemanticNode &n)
             b->store(l.place, bound);
             return initializer.end();
         }
+        /* (what is bound is no temporary of its own: those of the
+           initializer end with it) */
+        FullExpression initializer(*this);
         Value bound = reference(n.b);
         if (!bound)
             return false;
         b->store(l.place, bound);
-        return true;
+        return initializer.end();
     }
     FullExpression initializer(*this);
     Value v = value(n.b);
