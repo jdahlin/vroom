@@ -266,3 +266,15 @@ an implicit conversion; (2) the direct path builds `BackendType` from sema
 (`TypeIndex`) without creating C types; (3) `SymbolInfo` gains `type`.
 Check per step: the C suites -O0..3 on both targets, `-S` bytes against the
 main build.
+
+Correction to the type record (2026-12-09): `AstQualifiedType` is already a
+flat handle (`type index << 3 | qualifiers`) into `c->types`, which
+`ast_builder_type_*` fills without any AST node; the direct path already
+makes its types that way.  A second `BackendType` handle would copy that
+table, so step 1 is dropped.  What ties the back ends to the C front end is
+only where the table lives (`cc::Context`) and that `codegen_type_*` read it
+there.  The change is to move the type table (`types`, record/enum member
+lists the layout reads) into a unit-owned `TypeTable` that `cc::Context`
+points to, and have `codegen_type_*` take that; the C front end keeps
+filling the same table.  That is a mechanical, shared-code move (the
+`c->types` reads), checked by the C suites -O0..3 on both targets.
