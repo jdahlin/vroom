@@ -2041,9 +2041,16 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     if (r.target != vir::Target::X8664linux && align == 16 && size <= 16 &&
         !needs_even_pair(t))
         align = 8;
-    return ::codegen::gen::classify(r.target, fields.data(),
-                                    static_cast<uint32_t>(fields.size()), size,
-                                    align, result, out.passing, r.vector_bytes);
+    if (!::codegen::gen::classify(r.target, fields.data(),
+                                  static_cast<uint32_t>(fields.size()), size,
+                                  align, result, out.passing, r.vector_bytes))
+        return false;
+    /* (nor is a homogeneous aggregate's of more than 16 bytes, which goes
+       to the stack after the last register) */
+    if (r.target != vir::Target::X8664linux && align > 8 &&
+        out.passing.kind == Passing::Kind::Registers && !needs_even_pair(t))
+        out.passing.align = 8;
+    return true;
 }
 
 /* AAPCS64 C.3-C.4 and B.4, SysV 3.2.3, as the C lowering's
