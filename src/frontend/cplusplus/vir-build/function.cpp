@@ -1070,6 +1070,8 @@ class Emitter
     Value binary(const SemanticNode &n);
     Value logical(const SemanticNode &n);
     Value conditional(const SemanticNode &n);
+    bool names_bit_field(uint32_t index) const;
+    Value bit_field_choice(uint32_t index);
     Value virtual_call(const SemanticNode &n, const Address *into);
     Value call(const SemanticNode &n, const Address *into = nullptr);
     Value builtin(const SemanticNode &n, TokenIndex name, const Address *into,
@@ -10474,6 +10476,9 @@ Value Emitter::conversion(const SemanticNode &n)
             read = node(read).b;
         }
         const SemanticNode &object = node(read);
+        if (object.kind == SemanticNode::Kind::Conditional &&
+            names_bit_field(read))
+            return bit_field_choice(read);
         if (object.kind == SemanticNode::Kind::Subscript &&
             bool_vector(node(object.a).type))
             return bool_lane(object, to);
@@ -11005,6 +11010,50 @@ Value Emitter::logical(const SemanticNode &n)
     if (!v)
         return {};
     b->store(slot, truth(v, s));
+    b->place(done);
+    return b->load(slot);
+}
+
+bool Emitter::names_bit_field(uint32_t index) const
+{
+    const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::Member)
+        return a.entity_table[n.entity_b()].bit_field;
+    return n.kind == SemanticNode::Kind::Conditional && n.b &&
+           (names_bit_field(n.b) || names_bit_field(n.c));
+}
+
+/* [expr.cond]/4 the value of a conditional that is a glvalue and may be a
+   bit-field: each operand is read in its own way, for their places differ */
+Value Emitter::bit_field_choice(uint32_t index)
+{
+    const SemanticNode &n = node(index);
+    if (n.kind != SemanticNode::Kind::Conditional) {
+        Place p;
+        if (!place(index, p))
+            return {};
+        return b->load(p);
+    }
+    Counted conditionally(branches);
+    Scalar s = Scalar::I64;
+    scalar_of(n.type, s);
+    Label done;
+    Place slot;
+    temporary(s, done, slot);
+    Label then = b->label(), otherwise = b->label();
+    if (!condition(n.a, then, otherwise))
+        return {};
+    b->place(then);
+    Value x = bit_field_choice(n.b);
+    if (!x)
+        return {};
+    b->store(slot, x);
+    b->branch(done);
+    b->place(otherwise);
+    Value y = bit_field_choice(n.c);
+    if (!y)
+        return {};
+    b->store(slot, y);
     b->place(done);
     return b->load(slot);
 }
