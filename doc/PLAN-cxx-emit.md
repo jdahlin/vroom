@@ -331,3 +331,11 @@ and `location`; `codegen_data_object_emit` reads only that.  vcc suite
 byte-identical to the main build.  Left of the direct path's readers:
 `debug-unit.cpp` (18), the alias block of `unit-emit.cpp`, and the three VIR
 files.
+
+U3, const aggregates (2026-12-09): the C evaluator's `constexpr_subobject`
+reads a const static object's `Sym::raw` bytes (member by field offset, index
+by element size, integer scalars without relocations; unions, bit-fields,
+floats, pointers and the constexpr/ICE paths decline), and `raw_object` now
+takes const arrays and classes.  cxx-run.py -O0123 10748 passed, cxx-sema
+--check unchanged, vcc suite 532/532 at -O0 and -O2.  Const scalars stay on
+the tree (an unused one must still be dropped).

@@ -1373,7 +1373,9 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
 bool CLowering::raw_object(uint32_t s, QualifiedType object,
                            uint32_t definition)
 {
-    if (object.cv().has(cv_const))
+    if (object.cv().has(cv_const) &&
+        analysis.type_table[object.unqualified()].kind != Type::Kind::Array &&
+        !analysis.is_class_type(object))
         return false;
     uint64_t size = analysis.size_of_type(object);
     if (!size || size > 4096)
