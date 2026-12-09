@@ -20,6 +20,6 @@ __attribute__((always_inline)) inline long twice(long v)
 
 int main()
 {
-    volatile long v = 20;
-    return copy(v) != 20 || twice(v) != 41;
+    volatile long v = 0x100000014L;
+    return copy(v) != 0x100000014L || twice(v) != 0x100000014L + 0x100000015L;
 }
