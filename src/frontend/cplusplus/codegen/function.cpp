@@ -9628,6 +9628,23 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
         return words(b->integer(vir::Type::Ptr, 0), 0);
     case SemanticNode::Kind::Comma:
         return discard(n.a) && initialize_member_function(x, n.b);
+    case SemanticNode::Kind::Conditional: {
+        if (n.category != ValueCategory::Prvalue || !n.b)
+            break;
+        Counted conditionally(branches);
+        Label then = b->label(), otherwise = b->label(), done = b->label();
+        if (!condition(n.a, then, otherwise))
+            return false;
+        b->place(then);
+        if (!initialize_member_function(x, n.b))
+            return false;
+        b->branch(done);
+        b->place(otherwise);
+        if (!initialize_member_function(x, n.c))
+            return false;
+        b->place(done);
+        return true;
+    }
     case SemanticNode::Kind::Call:
         if (n.category == ValueCategory::Prvalue)
             return call(n, &x).id != 0;
