@@ -2427,6 +2427,14 @@ Value Emitter::elementwise(uint8_t kind, Value x, Value y, Scalar s)
         return b->binary(Op::Sub, b->binary(Op::Xor, x, sign, false, false),
                          sign, true, false);
     }
+    case 19: {
+        /* __builtin_elementwise_popcount: the lane's own bits */
+        if (width < 32)
+            x = b->binary(Op::And, x,
+                          b->integer(x.type, (int64_t{1} << width) - 1), false,
+                          false);
+        return population(x);
+    }
     case 9:
         return b->binary(Op::Add, x, y, false, false);
     case 12:
@@ -2510,13 +2518,14 @@ Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
             return {};
         return b->square_root(operand);
     }
-    if (n.op != 2 && n.op != 3 && n.op != 4 && n.op != 5 && n.op != 8)
+    if (n.op != 2 && n.op != 3 && n.op != 4 && n.op != 5 && n.op != 8 &&
+        n.op != 19)
         return refused("a type-generic vector builtin");
     Value x = value(n.a);
     if (!x)
         return {};
     Value y = x;
-    if (n.op != 8)
+    if (n.op != 8 && n.op != 19)
         y = value(n.b);
     if (!y)
         return {};
@@ -2566,13 +2575,13 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
     if (!vector(t) || !vector(node(n.a).type) ||
         !scalar_of(record(t).operand, s) ||
         (n.op != 0 && n.op != 2 && n.op != 3 && n.op != 4 && n.op != 5 &&
-         n.op != 8))
+         n.op != 8 && n.op != 19))
         return refuse("a type-generic vector builtin");
     Address first, second;
     if (!vector_operand(n.a, first))
         return false;
     second = first;
-    if (n.op != 8 && !vector_operand(n.b, second))
+    if (n.op != 8 && n.op != 19 && !vector_operand(n.b, second))
         return false;
     uint64_t step = ::codegen::gen::scalar_size(s);
     CheckedSpan<const uint32_t> indices;
