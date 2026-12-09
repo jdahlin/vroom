@@ -676,7 +676,7 @@ class Emitter
     bool member_initializations(uint32_t block);
     bool object_remaining(uint32_t index, uint64_t &remaining) const;
     bool small_constant(uint32_t index, uint64_t &value) const;
-    bool subobject_cleanups(uint32_t block);
+    bool subobject_cleanups(uint32_t block, bool complete = false);
     /* inside a new-expression's initialization, whose exception would free
        the memory ([expr.new]/26): no landing pad yet */
     uint32_t allocations = 0;
@@ -3398,7 +3398,7 @@ bool Emitter::complete_destructor(const SemanticNode &body)
        object destructor throws: each on the pad of the call, after the ones
        constructed after it */
     bool throwing = r.exceptions && !record(x.type).non_throwing;
-    bool cleaned = throwing && subobject_cleanups(body.c);
+    bool cleaned = throwing && subobject_cleanups(body.c, true);
     if (throwing && !cleaned)
         return refuse("a destructor that may throw");
     SymbolIndex base = r.unit->base_symbol_of(r.function);
@@ -3515,7 +3515,7 @@ void Emitter::leave_void()
    destroys the members and bases: one pad cleanup for each Destroy of the
    epilogue block, the first to be destroyed run first.  False (nothing
    pushed) for any other form */
-bool Emitter::subobject_cleanups(uint32_t block)
+bool Emitter::subobject_cleanups(uint32_t block, bool complete)
 {
     const SemanticNode &n = node(block);
     if (n.kind != SemanticNode::Kind::Block || !cleanups.empty())
@@ -3541,6 +3541,10 @@ bool Emitter::subobject_cleanups(uint32_t block)
                 return false;
             operand = node(each.a).a;
             whole = true;
+            /* (the base object destructor the complete one calls destroys
+               the members: only the virtual bases are the complete one's) */
+            if (complete)
+                continue;
         } else {
             return false;
         }
@@ -5317,7 +5321,9 @@ bool Emitter::statement(uint32_t index)
 {
     if (!index)
         return true;
-    const SemanticNode &n = node(index);
+    /* (a copy: lowering a child can fold a constant expression, which adds
+       semantic nodes and moves the table) */
+    const SemanticNode n = node(index);
     /* -g: a statement's code is at its line ([impl.clang]: a block has
        none of its own) */
     if (r.has_locations && !nodebug_inline &&
@@ -6014,10 +6020,26 @@ bool Emitter::static_reference(uint32_t init, Value object)
            as the static does, which a frame slot would not */
         uint32_t root = bound;
         bool member = false;
-        while (node(root).kind == SemanticNode::Kind::Member ||
-               node(root).kind == SemanticNode::Kind::Conversion) {
-            member = member || node(root).kind == SemanticNode::Kind::Member;
-            root = node(root).a;
+        for (;;) {
+            SemanticNode::Kind k = node(root).kind;
+            if (k == SemanticNode::Kind::Member ||
+                k == SemanticNode::Kind::Conversion) {
+                member = member || k == SemanticNode::Kind::Member;
+                root = node(root).a;
+                continue;
+            }
+            /* a cast of the temporary to a reference: *(T *)&prvalue */
+            if (k == SemanticNode::Kind::Indirection) {
+                uint32_t p = node(root).a;
+                while (node(p).kind == SemanticNode::Kind::Conversion &&
+                       node(p).a)
+                    p = node(p).a;
+                if (node(p).kind == SemanticNode::Kind::Address && node(p).a) {
+                    root = node(p).a;
+                    continue;
+                }
+            }
+            break;
         }
         if (member && node(root).category == ValueCategory::Prvalue &&
             record(node(root).type).kind == Type::Kind::ClassType)
@@ -10840,6 +10862,8 @@ Value Emitter::temporary(Scalar s, Label &done, Place &slot)
 Value Emitter::logical(const SemanticNode &n)
 {
     Counted conditionally(branches);
+    /* read before condition(): folding can add semantic nodes and move n */
+    const uint32_t rhs = n.b;
     /* [expr.log.and], [expr.log.or]: the second operand only when the first
        does not decide */
     bool is_and = n.kind == SemanticNode::Kind::LogicalAnd;
@@ -10860,9 +10884,9 @@ Value Emitter::logical(const SemanticNode &n)
     b->branch(done);
     b->place(second);
     Scalar s = Scalar::I64;
-    if (!scalar_of(node(n.b).type, s))
+    if (!scalar_of(node(rhs).type, s))
         return refused("an operand that is not a scalar");
-    Value v = value(n.b);
+    Value v = value(rhs);
     if (!v)
         return {};
     b->store(slot, truth(v, s));
@@ -13097,8 +13121,12 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             Value v = value(items[0]);
             if (!v)
                 return {};
-            /* (the count of zero is the width, defined) */
-            Value count = b->convert(b->bits(vir::Op::Ctz, v), from, to);
+            /* (counted on the sign-extended i64: the same trailing zeros, and
+               count_zeros is defined for zero on every target, where x86-64's
+               bsf is not) */
+            Value count = b->convert(
+                count_zeros(vir::Op::Ctz, b->convert(v, from, Scalar::I64)),
+                Scalar::I64, to);
             Value plus_one = b->binary(
                 Binary::Add, count,
                 b->integer(::codegen::gen::scalar_type(to), 1), false, false);
@@ -14461,7 +14489,9 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
         *why = e.why;
         if (built && e.needs_flags) {
             /* (built again, with the conditional temporaries' flags
-               cleared at entry) */
+               cleared at entry; the first build's debug events dropped) */
+            if (request.named_blocks)
+                request.named_blocks->debug_events.clear();
             Emitter again(request, true);
             built = synthesize(again);
             *why = again.why;
@@ -14490,6 +14520,8 @@ bool build_function(const FunctionRequest &request, vir::Function *f,
             return built;
         }
     }
+    if (request.named_blocks)
+        request.named_blocks->debug_events.clear();
     Emitter again(request, true);
     bool built = again.build(f);
     *why = again.why;

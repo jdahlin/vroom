@@ -17,7 +17,6 @@
  */
 
 #include <algorithm>
-#include <functional>
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus
@@ -28,6 +27,12 @@ namespace cplusplus
    it on is for this pass and an earlier one for the next */
 class ReadyPositions
 {
+    /* a min-heap: the smallest position at the front */
+    static bool after(uint32_t a, uint32_t b)
+    {
+        return a > b;
+    }
+
   public:
     void add(uint32_t position)
     {
@@ -35,8 +40,7 @@ class ReadyPositions
         if (position >= cursor)
             heap = &current;
         heap->append(position);
-        std::push_heap(heap->data(), heap->data() + heap->size(),
-                       std::greater<>());
+        std::push_heap(heap->data(), heap->data() + heap->size(), after);
     }
     bool empty() const
     {
@@ -52,16 +56,22 @@ class ReadyPositions
             cursor = 0;
         }
         uint32_t *h = current.data();
-        std::pop_heap(h, h + current.size(), std::greater<>());
+        std::pop_heap(h, h + current.size(), after);
         position = h[current.size() - 1];
         current.resize(current.size() - 1);
         cursor = position + 1;
         return true;
     }
-    /* a new drain starts at the front of the list */
+    /* a new drain starts at the front of the list: every position still
+       waiting is for the first pass of it, those kept for "the next pass"
+       of the last drain too */
     void restart()
     {
         cursor = 0;
+        for (uint32_t position : later)
+            current.append(position);
+        later.clear();
+        std::make_heap(current.data(), current.data() + current.size(), after);
     }
 
   private:

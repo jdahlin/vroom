@@ -27,15 +27,24 @@ SEMA_INCLUDE = re.compile(
     r'^\s*#\s*include\s*"(frontend/cplusplus/sema(\.h|/[^"]*)|[./]*sema/[^"]*)"')
 
 
-LOWER_INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]*/)?(lower/[^"]*|lower\.h)"')
+LOWER_INCLUDE = re.compile(
+    r'^\s*#\s*include\s*[<"]([^">]*/)?(lower/[^">]*|lower\.h)[">]')
 KEEP_APART = ("emit", "abi")
+
+
+def _unreadable(error):
+    sys.exit(f"cxx-layering: cannot read {error.filename}: {error.strerror}")
 
 
 def lowering_includes():
     """(files, violations) of emit/ and abi/ including lower/"""
     files = bad = 0
     for top in KEEP_APART:
-        for d, _, names in os.walk(os.path.join(FRONTEND, top)):
+        root = os.path.join(FRONTEND, top)
+        if not os.path.isdir(root):
+            sys.exit(f"cxx-layering: {os.path.relpath(root, ROOT)} is not a directory: "
+                     "the check would pass on an empty scan")
+        for d, _, names in os.walk(root, onerror=_unreadable):
             for n in sorted(names):
                 if not n.endswith((".cpp", ".h", ".inc")):
                     continue

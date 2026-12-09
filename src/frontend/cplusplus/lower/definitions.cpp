@@ -154,6 +154,8 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         structor_class = 0;
         structor_this = 0;
         vtt_parameter = 0;
+        /* -Wpsabi of the definition: its sites, not its statements */
+        psabi_definition(e, s, body, parameters);
         return direct_function(e, s, body.at, variant);
     }
     if (body.c) {
@@ -1472,10 +1474,6 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
         }
         return true;
     }
-    if (n.kind != SemanticNode::Kind::Constant ||
-        n.evaluation != Constness::Constant ||
-        n.type.unqualified() != object.unqualified())
-        return false;
     /* the address of a variable of static storage duration or of a function:
        a relocation against its symbol (the walker's address constants) */
     if (r.kind == Type::Kind::Pointer && size == 8 &&
@@ -1506,6 +1504,12 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             !constants.static_lvalue(place))
             return false;
         const Entity &e = analysis.entity_table[target.entity_a()];
+        /* (a reference's symbol is not the address of its object) */
+        if (analysis.type_table[e.type.unqualified()].kind ==
+                Type::Kind::LvalueReference ||
+            analysis.type_table[e.type.unqualified()].kind ==
+                Type::Kind::RvalueReference)
+            return false;
         if (e.c11_thread_local || e.cxx_thread_local ||
             (e.kind != Entity::Kind::Variable &&
              e.kind != Entity::Kind::Function))
@@ -1521,6 +1525,10 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
                             .size = 8});
         return true;
     }
+    if (n.kind != SemanticNode::Kind::Constant ||
+        n.evaluation != Constness::Constant ||
+        n.type.unqualified() != object.unqualified())
+        return false;
     /* a null pointer: zero bits, as the walker's null pointer constant */
     if (r.kind == Type::Kind::Pointer ||
         (r.kind == Type::Kind::Fundamental &&
@@ -1848,7 +1856,7 @@ bool CLowering::translation_unit()
         for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
             const Entity &t = analysis.entity_table[k];
             if (t.kind == Entity::Kind::Variable && t.c11_thread_local &&
-                !t.automatic && needs_thread_wrapper(k) &&
+                !t.automatic && t.defined && needs_thread_wrapper(k) &&
                 thread_entry(k, TokenIndex()) == SIZE_MAX)
                 return false;
         }
