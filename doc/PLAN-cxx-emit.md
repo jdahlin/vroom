@@ -1,0 +1,118 @@
+# Plan: the unit layer of the C++ front end (steps U0-U6)
+
+Status: proposal, 2026-12-09.  Nothing built.  Scoping facts below were read
+from the source, not measured.
+
+This plan is the structure behind PLAN-cxx-vir.md's CV5, CV6 and CV8: what
+`lower/` (`CLowering`, 15,973 lines) still gives the direct builder
+(`codegen/function.cpp`, class `Emitter`), and how to move it into typed code
+that does not build C's AST, so `lower/` can be deleted.
+
+## Why
+
+`direct_function` (`lower/definitions.cpp:911`) hands the builder about 35
+`request.*` callbacks, each a `void *self` function reading `CLowering`
+state.  Three problems:
+
+1. The symbols (`symbol_of`, `special_symbol_of`, `base_symbol_of`), strings,
+   vtable/VTT/typeinfo symbols, guards and thread-local wrappers are C AST
+   symbols created in `frontend/c/ast-builder.cpp`.  The back end emits them
+   from there, so `lower/` cannot go while they stay.
+2. Some callbacks exist for a side effect (`direct_throw_symbols`,
+   `direct_hooks`, `direct_dynamic_cast` build dummy C calls so that `__cxa_*`
+   is declared).
+3. Everything is a bare `uint32_t` (symbol, C expression, label, string with
+   a `1U << 28` tag), `0` means failure, and results come back through
+   out-parameters.
+
+## Target shape
+
+```
+sema/                     meaning (lookup gathered in sema/lookup/, U5)
+abi/                      layout, mangling, vtable and typeinfo contents:
+                          pure data from sema
+emit/                     the unit layer (new): symbol table, data objects,
+                          strings, guards, emission order and linkage
+vir-build/ (today codegen/)   function bodies to VIR; reads emit/ through
+                          one typed interface
+lower/                    old C-AST path, deleted at U6
+```
+
+`vir/` keeps depending on nothing in `frontend/`.  Symbol and data knowledge
+reaches the builder through an interface the builder owns (`SymbolSource`),
+not through VIR.
+
+## Rules for every step
+
+- Typed handles (`SymbolIndex`, `StringIndex`, `LabelIndex`, as `EntityIndex`
+  and `TypeIndex`), absence as a type and not `0` or an out-parameter,
+  `enum class`, designated initializers, `override`, no `void *` context, no
+  ternaries.  Only the `bench/std-headers.py` allowlist's headers.
+- A step cuts lines as well (the net count goes in the step's status).
+- Object output stays byte for byte: `cxx-mangle-same.py --against`,
+  `cxx-reuse.py`, `cxx-run.py` `-O0` symbols = clang's.
+- Renames are their own commits (`git mv`, no content change), made when no
+  PR on those files is in flight (#1154 and the V8 fix PRs are today).
+
+## Steps
+
+### U0 This plan and the typed interface
+`SymbolSource` (abstract, in the builder's directory), the handle types, and
+a `CLowering` adapter implementing it; `FunctionRequest`'s function pointers
+become calls on it, one callback group at a time (symbols, vtables and VTTs,
+typeinfo, throw and filter symbols, guards, strings, labels and asm records).
+No behaviour change.  Gate: `cxx-run.py` -O0..3, `cxx-mangle-same.py`,
+`cxx-fe-bench.py` (+0.5% budget).
+
+### U1 Callbacks that need no symbol
+Computed from `SemanticAnalysis` alone: `asm_string`, `instruction_call`,
+`machine_asm`, `stencil`, `object_size`, `filter` types, the `eh`, `throw` and
+`hooks` symbol names (no dummy `runtime_call`), `source_location` numbers,
+`integer_value` and `static_initialized` (one evaluator, the analysis's, not
+the C folder: check they agree on cxx/run and the spec examples).  Gate as U0
+plus `cxx-spec-conformance.py --check`, `vcc-eh.py`.
+
+### U2 Symbol table from sema
+Name, linkage, flags and mangled name per entity as plain data (`emit/`);
+the builder's `symbol_of` family reads it.  Gate: `cxx-mangle-same.py`
+identity over cxx/run, clang's mangling tests, json, Stockfish.
+
+### U3 Data objects without the C AST
+Needs first: whether VIR's unit model holds initialized data with
+relocations.  Not checked.  If not, VIR data records come first
+(SPEC-vir.md).  Then, one at a time and each a CV step's content: string
+pool, typeinfo, vtables and VTTs (CV5), static storage, guards,
+thread-locals, COMDAT (CV6).  Gate: objects byte for byte, `cxx-reuse.py`,
+`cxx-thread.py`, `vcc-abi.py cxx`.
+
+### U4 The unit driver
+Emission order and linkage decisions (`function_definition_or_drop`,
+`lower_waiting_functions`, `complete_variants`, `non_throwing_inference`,
+explicit instantiations) out of `CLowering` into `emit/`.  Risk: symbol order
+in the object.  Gate: `cxx-reuse.py` byte for byte, Stockfish, json, Highway.
+
+### U5 Directory split
+`git mv` into `abi/`, `emit/`, `vir-build/`; gather name lookup into
+`sema/lookup/` only if reading `sema/basic/name-lookup.cpp` and its
+neighbours shows it scattered (not read).  `bench/cxx-layering.py` extended:
+`abi/` and `emit/` never include `lower/`.
+
+### U6 Delete `lower/` (= CV8)
+When `-fvir-report` prints no `not prebuilt` on cxx/run, the C++ suites,
+Stockfish, json, Highway and V8's d8 TUs.  Report net lines.
+
+## What blocks removing the pre-IR (CV9)
+
+The C front end builds the pre-IR through `codegen/walk/` and
+`codegen/vir/preir.h`.  Before they go: the C walker as a client of
+`codegen/gen/` (CV9) and nothing in `emit/` using `ast-builder.h`.
+`direct_asm_statement` and `direct_label_reference` read walker-shaped
+records (`asm_records`, `labels`) and move with the C walker.
+
+## Risks
+
+- Conflicts with the open V8 fix PRs on `lower/` and `codegen/` files.
+- `integer_value` and `static_initialized` must agree exactly with the C
+  folder or object bytes change.
+- Symbol order changes break `cxx-reuse.py` identity.
+- Step sizes: U3 is the largest and may split.
