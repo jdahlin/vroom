@@ -9,3 +9,6 @@ int main() {
     int sum = table[2] + static_cast<int>(pair.b) + exported[1] + pick(3);
     return sum == 7 + 17 + 23 + 11 ? 0 : 1;
 }
+struct C { const int k; int v; };
+static C cm = {29, 31};
+int const_member() { return cm.k + cm.v; }

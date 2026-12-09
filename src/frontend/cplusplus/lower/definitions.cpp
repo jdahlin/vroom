@@ -1288,7 +1288,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             EntityIndex member_complete;
             if (m.base_subobject)
                 member_complete = complete;
-            if (m.bit_field || m.type.cv().has(cv_const) ||
+            if (m.bit_field ||
                 !raw_object_bytes(items[item++], m.type,
                                   base + m.details().offset, member_complete,
                                   member_at, bytes, relocations))
