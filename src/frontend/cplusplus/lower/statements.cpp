@@ -798,10 +798,12 @@ uint32_t CLowering::asm_statement(const SemanticNode &n, bool detached)
         made.constraint = text(2 + 2 * i);
         /* an output is the object itself, an input the value read (an
            lvalue stays one for the code generator to give in memory) */
-        if (detached)
-            made.expr = cc::ast_builder_integer(
-                c, cc::ast_builder_type_basic(cc::AstTypeInt), 0);
-        else if (o.value)
+        if (detached) {
+            /* (a stand-in of the operand's type: the code generator names
+               a register by its size) */
+            cc::AstQualifiedType t = type(o.type, o.at);
+            made.expr = c_variable(c, c_local(c, t), t);
+        } else if (o.value)
             made.expr = object(o.a);
         else
             made.expr = read(o.a);

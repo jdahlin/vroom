@@ -886,10 +886,12 @@ bool CLowering::direct_static_temporary(void *self, EntityIndex owner,
         cc::ast_builder_symbol_body(l->c, destroyer, l->block(none));
         cc::ast_builder_symbol_flags_add(l->c, destroyer,
                                          cc::AstSymbolFlagDefined);
-        if (!l->direct_destroy_array(
-                destroyer, s, x.type, x.at,
-                l->analysis.entity_table[owner].c11_thread_local))
-            return false;
+        l->pending_destroyers.append(
+            {.function = destroyer,
+             .object = s,
+             .type = x.type,
+             .at = x.at,
+             .per_thread = l->analysis.entity_table[owner].c11_thread_local});
     }
     *out = {.symbol = s, .destroyer = destroyer};
     return true;
@@ -1055,6 +1057,21 @@ codegen::SymbolIndex CLowering::direct_address_point(void *self, EntityIndex k,
 
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
                                 int variant, const codegen::Synthesis &made)
+{
+    bool built = direct_function_built(e, s, at, variant, made);
+    while (!pending_destroyers.empty()) {
+        PendingDestroyer d = pending_destroyers.back();
+        pending_destroyers.resize(pending_destroyers.size() - 1);
+        if (!direct_destroy_array(d.function, d.object, d.type, d.at,
+                                  d.per_thread))
+            built = false;
+    }
+    return built;
+}
+
+bool CLowering::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
+                                      int variant,
+                                      const codegen::Synthesis &made)
 {
     const cc::Options *o = cc::ast_builder_options(c);
     uint8_t mode = o->vir_aid.cxx_vir;

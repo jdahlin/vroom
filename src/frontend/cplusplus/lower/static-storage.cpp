@@ -172,12 +172,13 @@ void CLowering::declare_atexit(bool thread_local_var)
     cc::ast_builder_symbol_flags_add(c, dso_handle, cc::AstSymbolFlagUsed);
     std::array<cc::AstQualifiedType, 3> parameters = {pointer_to(dt), pointer,
                                                       pointer};
-    uint32_t &slot = cxa_atexit;
+    uint32_t *registration = &cxa_atexit;
     const char *name = "__cxa_atexit";
     if (thread_local_var) {
-        slot = cxa_thread_atexit;
+        registration = &cxa_thread_atexit;
         name = "__cxa_thread_atexit";
     }
+    uint32_t &slot = *registration;
     if (!slot) {
         cc::AstQualifiedType ft = cc::ast_builder_type_function(
             c, cc::ast_builder_type_basic(cc::AstTypeInt), parameters.data(), 3,

@@ -43,7 +43,6 @@ Shape shape_of(const vir::Function *g)
         switch (in.op) {
         case vir::Op::Labeladdr:
         case vir::Op::Ibr:
-        case vir::Op::Asm:
         case vir::Op::Asmgoto:
         case vir::Op::VaStart:
         case vir::Op::VaArg:
@@ -69,8 +68,9 @@ Shape shape_of(const vir::Function *g)
                 return s;
         }
         if (in.op == vir::Op::Call || in.op == vir::Op::Invoke ||
-            in.op == vir::Op::Ret || in.op == vir::Op::Br ||
-            in.op == vir::Op::Switch || in.op == vir::Op::Landingpad)
+            in.op == vir::Op::Asm || in.op == vir::Op::Ret ||
+            in.op == vir::Op::Br || in.op == vir::Op::Switch ||
+            in.op == vir::Op::Landingpad)
             continue;
         /* any other list of extra words is not copied */
         for (uint8_t kind : vir::opcode_info(in.op).operand_kinds)
@@ -366,6 +366,18 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
             case vir::Op::Landingpad:
                 in.a = extra(&g->extra[from.a], 2 + g->extra[from.a + 1]);
                 break;
+            case vir::Op::Asm: {
+                /* [outputs, inputs, output descriptors, (descriptor, value)
+                   per input, two words of clobbered registers]: the values
+                   are the callee's */
+                uint32_t no = g->extra[from.b], ni = g->extra[from.b + 1];
+                in.b = extra(&g->extra[from.b], 4 + no + 2 * ni);
+                for (uint32_t p = 0; !vir::is_failed() && p < ni; p++) {
+                    uint32_t &value = f->extra[in.b + 3 + no + 2 * p];
+                    value = s.values[value];
+                }
+                break;
+            }
             case vir::Op::Call:
             case vir::Op::Invoke: {
                 in.b = extra(&g->extra[from.b],

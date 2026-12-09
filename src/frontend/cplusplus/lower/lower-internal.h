@@ -503,6 +503,17 @@ class CLowering
        false: -fvir-cxx=only and it cannot be */
     bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant,
                          const codegen::Synthesis &made = {});
+    bool direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
+                               int variant, const codegen::Synthesis &made);
+    /* the array destroyers a function asked for while it was built: built
+       after it (one function is built at a time) */
+    struct PendingDestroyer {
+        uint32_t function, object;
+        QualifiedType type;
+        TokenIndex at;
+        bool per_thread;
+    };
+    OwnedArray<PendingDestroyer> pending_destroyers;
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     void define_static_locals(uint32_t n);

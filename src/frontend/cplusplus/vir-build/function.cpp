@@ -810,6 +810,8 @@ class Emitter
                         const SemanticNode &n);
     Value scalar_builtin(const SemanticNode &n, Scalar s);
     Value elementwise(uint8_t kind, Value x, Value y, Scalar s);
+    Value elementwise_bits(uint8_t kind, Scalar s, Value x, Value y, Value z,
+                           uint32_t count);
     Value choose(Value first_wins, Value x, Value y);
     Value load_lane(const Address &x, Scalar s, uint64_t i);
     Value lane_mask(Value truth_value, Scalar to);
@@ -1076,6 +1078,8 @@ class Emitter
     Value mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
                          ::codegen::gen::Scalar to, Value &stored);
     Value bit_builtin(const SemanticNode &n, Name name, bool &handled);
+    Value bit_operation(Name name, Name what, Value v, Value fallback,
+                        uint32_t count, Scalar from, Scalar to);
     Value cpu_builtin(const SemanticNode &n, Name name);
     Value population(Value x);
     Value count_zeros(vir::Op bit, Value y);
@@ -2504,6 +2508,9 @@ Value Emitter::elementwise(uint8_t kind, Value x, Value y, Scalar s)
     }
     case 9:
         return b->binary(Op::Add, x, y, false, false);
+    case 23:
+        /* __builtin_reduce_mul's product, wrapping in the lane's type */
+        return b->binary(Op::Mul, x, y, false, false);
     case 12:
         return b->binary(Op::And, x, y, false, false);
     case 13:
@@ -2564,7 +2571,7 @@ Value Emitter::elementwise(uint8_t kind, Value x, Value y, Scalar s)
    reductions and the elementwise ones of scalars */
 Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
 {
-    if (n.op >= 9 && n.op <= 14) {
+    if ((n.op >= 9 && n.op <= 14) || n.op == 23) {
         QualifiedType source = node(n.a).type;
         if (bool_vector(source))
             return bool_reduction(n, s);
@@ -2576,7 +2583,20 @@ Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
         Value made = load_lane(held, s, 0);
         for (uint64_t i = 1; made && i < record(source).bound; i++)
             made = elementwise(n.op, made, load_lane(held, s, i), s);
+        if (made && n.op == 23)
+            made = b->convert(b->convert(made, s, Scalar::I64), Scalar::I64, s);
         return made;
+    }
+    if (n.op >= 17 && n.op <= 22 && n.op != 19 && n.count <= 3) {
+        /* the lane builtins of scalars */
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        std::array<Value, 3> v;
+        for (uint32_t k = 0; k < n.count; k++) {
+            v[k] = value(items[k]);
+            if (!v[k])
+                return {};
+        }
+        return elementwise_bits(n.op, s, v[0], v[1], v[2], n.count);
     }
     if (n.op == 16 && (s == Scalar::F32 || s == Scalar::F64)) {
         /* __builtin_elementwise_sqrt of a scalar */
@@ -2601,6 +2621,56 @@ Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
     if (!y)
         return {};
     return elementwise(n.op, x, y, s);
+}
+
+/* the lane builtins x86-64's code generator has no instruction for
+   (__builtin_elementwise_fshl, fshr, bitreverse, clzg, ctzg): a scalar
+   operation per lane, as LLVM expands them.  count operands: x, y, z */
+Value Emitter::elementwise_bits(uint8_t kind, Scalar s, Value x, Value y,
+                                Value z, uint32_t count)
+{
+    if (::codegen::gen::scalar_is_float(s) || s == Scalar::Ptr ||
+        s == Scalar::Bool)
+        return refused("an elementwise builtin of this type");
+    if (kind == 20) {
+        Name named = {.text = "bitreverse", .length = 10};
+        return bit_operation(named, named, x, y, 1, s, s);
+    }
+    if (kind == 21) {
+        Name named = {.text = "clzg", .length = 4};
+        return bit_operation(named, named, x, y, count, s, s);
+    }
+    if (kind == 22) {
+        Name named = {.text = "ctzg", .length = 4};
+        return bit_operation(named, named, x, y, count, s, s);
+    }
+    /* fshl and fshr: the lane's bits, the shift taken modulo the width */
+    uint32_t width = 8 * ::codegen::gen::scalar_size(s);
+    uint64_t mask = ~uint64_t{0} >> (64 - width);
+    auto wide = [&](Value v) {
+        return op(Binary::And, b->convert(v, s, Scalar::I64), word(mask));
+    };
+    Value high = wide(x), low = wide(y);
+    Value by = op(Binary::And, wide(z), word(width - 1));
+    Value inverse = op(Binary::Sub, word(width - 1), by);
+    Value joined;
+    if (kind == 17)
+        joined = op(Binary::Or, op(Binary::Shl, high, by),
+                    op(Binary::Shr, op(Binary::Shr, low, word(1)), inverse));
+    else
+        joined = op(Binary::Or, op(Binary::Shr, low, by),
+                    op(Binary::Shl, op(Binary::Shl, high, word(1)), inverse));
+    joined = op(Binary::And, joined, word(mask));
+    Value kept = high;
+    if (kind == 18)
+        kept = low;
+    Value moved = b->convert(b->compare(Compare::Ne, by, word(0), false),
+                             Scalar::U32, Scalar::I64);
+    Value m = op(Binary::Sub, word(0), moved);
+    Value result =
+        op(Binary::Or, op(Binary::And, joined, m),
+           op(Binary::And, kept, op(Binary::Xor, m, word(~uint64_t{0}))));
+    return b->convert(result, Scalar::I64, s);
 }
 
 bool Emitter::elementwise_operator(uint8_t kind, Scalar s, uint64_t bytes,
@@ -2648,6 +2718,34 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
         r.generic_stencil(r.context, n, &stencil)) {
         stencil_call(n, stencil, &x);
         return !why;
+    }
+    if (n.op >= 17 && n.op <= 22 && n.op != 19 && vector(t) &&
+        scalar_of(record(t).operand, s)) {
+        /* a scalar operation per lane */
+        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        std::array<Address, 3> lanes_of;
+        if (n.count > 3)
+            return refuse("a type-generic vector builtin");
+        for (uint32_t k = 0; k < n.count; k++)
+            if (!vector_operand(items[k], lanes_of[k]))
+                return false;
+        Address made = temporary_object(t);
+        uint64_t size = ::codegen::gen::scalar_size(s);
+        for (uint32_t i = 0; i < record(t).bound; i++) {
+            std::array<Value, 3> v;
+            for (uint32_t k = 0; k < n.count; k++)
+                v[k] = load_lane(lanes_of[k], s, i);
+            Value lane = elementwise_bits(n.op, s, v[0], v[1], v[2], n.count);
+            if (!lane)
+                return false;
+            b->store(
+                {.address = b->offset(made.at, static_cast<int64_t>(i * size)),
+                 .scalar = s,
+                 .align = align_at(made.align, i * size)},
+                lane);
+        }
+        copy_object(x, made, t);
+        return true;
     }
     if (!vector(t) || !vector(node(n.a).type) ||
         !scalar_of(record(t).operand, s) ||
@@ -11114,7 +11212,6 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
         ::codegen::gen::scalar_is_float(from) || from == Scalar::Ptr ||
         from == Scalar::Bool)
         return {};
-    uint32_t width = ::codegen::gen::scalar_size(from) * 8;
     handled = true;
     Value v = value(items[0]);
     if (!v)
@@ -11125,6 +11222,22 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
         if (!fallback)
             return {};
     }
+    return bit_operation(name, what, v, fallback, n.count, from, to);
+}
+
+/* the bit builtin what (name before any stdc_ prefix is cut) of the value v
+   of type from, as type to; fallback: clzg's and ctzg's second operand
+   when count is 2 */
+Value Emitter::bit_operation(Name name, Name what, Value v, Value fallback,
+                             uint32_t count, Scalar from, Scalar to)
+{
+    using ::codegen::gen::Binary;
+    using ::codegen::gen::Compare;
+    using ::codegen::gen::Scalar;
+    bool swap = name == "bswapg" || name == "bswap16";
+    bool reverse = name.starts_with("bitreverse");
+    bool redundant = name == "clrsb" || name == "clrsbl" || name == "clrsbll";
+    uint32_t width = ::codegen::gen::scalar_size(from) * 8;
     uint64_t mask = ~uint64_t{0} >> (64 - width);
     Value x = op(Binary::And, b->convert(v, from, Scalar::I64), word(mask));
     Value zero = word(0), one = word(1);
@@ -11149,8 +11262,8 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
             y = op(Binary::Or, y, word(uint64_t{1} << width));
         return count_zeros(vir::Op::Ctz, y);
     };
-    auto after = [&](Value y, Value count) {
-        return unless(is_zero(y), op(Binary::Add, count, one), zero);
+    auto after = [&](Value y, Value counted_zeros) {
+        return unless(is_zero(y), op(Binary::Add, counted_zeros, one), zero);
     };
     Value inverted = op(Binary::Xor, x, word(mask));
     Value made;
@@ -11214,7 +11327,7 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
     } else {
         return refused("a bit builtin");
     }
-    if (n.count == 2)
+    if (count == 2)
         made = unless(is_zero(x), made, b->convert(fallback, to, Scalar::I64));
     return b->convert(made, Scalar::I64, to);
 }
