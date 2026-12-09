@@ -198,6 +198,16 @@ Emission order and linkage decisions (`function_definition_or_drop`,
 explicit instantiations) out of `CLowering` into `emit/`.  Risk: symbol order
 in the object.  Gate: `cxx-reuse.py` byte for byte, Stockfish, json, Highway.
 
+Status 2026-12-09 (later): the use bookkeeping is `EmissionWorklist`
+(`emission-worklist.h`: used flags, waiting list, queued structor variants,
+two heaps of positions that keep the order of the repeated scan, so a deep
+chain costs n log n); objects byte for byte over cxx/run -O0, cxx-reuse 2691
+identical.  The unit interface is `codegen::UnitServices`
+(`vir-build/codegen.h`), 34 virtual functions `CLowering` overrides, in place
+of 33 function pointers and a `void *context`.  Left in U4: the dropped-
+failure records of `function_definition_or_drop`, and the callback bodies,
+which still lower to C.
+
 ### U5 Directory split
 Status 2026-12-09: `emit/` exists (U2); `frontend/cplusplus/codegen/` is
 renamed `vir-build/` (pure rename; `cxx-run.py`, `cxx-nullptr.py`,
@@ -538,6 +548,8 @@ the plan (the pointee objects in the same order, so numbering is unchanged).
 Objects byte for byte against the previous commit's binary over all of
 cxx/run (-O0), `cxx-mangle-same` 2845 inputs 0 differ, `cxx-reuse` 2690
 identical, cxx-run -O0123 10780/10780, vcc-eh 344/344, --lsda 74/74.
+
+U2c step 1 (81aa08802) made `SymbolInfo::of` read `c->usyms`, a snapshot of `c->syms` built at emit.  The snapshot cannot be replaced by direct filling before `lower/` goes: the C lowering of bodies (`off`/`on`) and the C walker read and mutate `c->syms` through the same `ast_builder_*` calls, so a table filled directly would be written twice (a mirror).  The order that avoids it is U6's: delete the C lowering of bodies and the `off`/`on` modes (needs the default flip), then let `define_table`, the vtable/VTT definitions and static storage create their symbols in the table only.
 
 Where U2c-U6 stand (2026-12-09, after 4bcefd9c1): analysis-only parts of the
 data objects are in emit/ and ConstantData (VtableLayout, plan_typeinfo,
