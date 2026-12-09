@@ -372,6 +372,7 @@ CXX/dcl.decl/dcl.meaning/dcl.array/p3.cpp:172 -std=c++1y
 CXX/dcl.decl/dcl.meaning/dcl.array/p3.cpp:173 -std=c++1y
 CXX/dcl.decl/dcl.meaning/dcl.fct.default/p3.cpp:24 -std=c++11
 CXX/dcl.decl/dcl.meaning/dcl.fct.default/p6.cpp:28 -std=gnu++17
+CXX/dcl.decl/dcl.meaning/dcl.fct/dcl.fct.def.default/p2.cpp:58 -std=c++11
 CXX/dcl.decl/dcl.meaning/dcl.fct/p13.cpp:37 -std=c++11
 CXX/dcl.decl/dcl.meaning/dcl.fct/p6-0x.cpp:24 -std=c++11
 CXX/dcl.decl/dcl.meaning/dcl.fct/p6-0x.cpp:24 -std=c++1z
