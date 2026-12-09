@@ -391,6 +391,28 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
     const struct Type &ft = record(x.type);
     if (ft.variadic)
         return fail("a thunk of a variadic function", at);
+    if (direct_only()) {
+        /* the direct builder alone: no C body, only the symbol of the
+           function it calls */
+        uint32_t callee = 0;
+        if (x.special == Entity::SpecialMember::Destructor && r.variant == 1)
+            callee = special_callee(f, at);
+        else
+            callee = symbol(f, at, r.variant);
+        if (!callee)
+            return false;
+        cc::ast_builder_symbol_flags_add(c, callee, cc::AstSymbolFlagUsed);
+        cc::ast_builder_symbol_body(c, r.symbol, block(nullptr, 0));
+        cc::ast_builder_symbol_flags_add(c, r.symbol, cc::AstSymbolFlagDefined);
+        return direct_function(
+            f, r.symbol, at, 0,
+            {.kind = codegen::Synthesis::Kind::Thunk,
+             .returns_this = x.special == Entity::SpecialMember::Destructor &&
+                             r.variant != 0,
+             .adjustment = r.adjustment,
+             .vcall = r.vcall,
+             .target = callee});
+    }
     cc::AstQualifiedType function = entity_type(f, at);
     CheckedSpan<const QualifiedType> types =
         analysis.type_table.parameters(x.type.unqualified());

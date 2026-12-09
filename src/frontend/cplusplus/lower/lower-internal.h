@@ -619,6 +619,12 @@ class CLowering
                    int64_t vcall = 0, int variant = 2);
     bool thunk_definitions(EntityIndex f, TokenIndex at);
     bool thunk_body(const ThunkRecord &r, TokenIndex at);
+    /* the C++ is built by the direct builder alone, without a C body */
+    bool direct_only() const
+    {
+        const cc::Options *o = cc::ast_builder_options(c);
+        return o->vir_aid.cxx_vir == 2 && o->vir_aid.cxx_skip_body;
+    }
     /* [abi:vtable-components]: the functions of virtual base v's vcall
        offsets, in order (v's own final overriders: the first of each
        signature in its tables not in its virtual bases) */
