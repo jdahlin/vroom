@@ -250,3 +250,19 @@ throughout and go with the pre-IR (PLAN-cxx-vir.md), so converting their
 reaches `symbol-name.cpp` (done), `data-objects.cpp`, `unit-emit.cpp`,
 `debug-unit.cpp` (18) and VIR's `lower-call.cpp`/`build-attempt.cpp`/
 `lowering-driver.cpp`: those are the ones to move, then `ty`.
+
+U2c, the type record, scoped (2026-12-09).  The back ends already ask types
+through one seam, `codegen_type_*(c, AstQualifiedType)`: about 25 functions,
+most-read `size` 245, `is_float` 97, `is_integer` 61, `is_vector` 59,
+`primitive` 57, `is_pointer` 57, `alignment` 40, `is_bitint_big` 40,
+`is_bool_vector` 38, `is_signed` 26, `is_record` 25, `is_array` 21.  So the
+type record is not a rewrite of 167 reads of `ty`; it is one change behind
+that seam: a `BackendType` handle (index into a unit type table: kind,
+size, alignment, signedness, element, fields for records) that those 25
+functions answer, filled from C types today (`AstQualifiedType` converts to
+it) and from sema's types for the direct path.  Steps: (1) `BackendType`
+with `of(AstQualifiedType)`, the 25 functions taking it, callers unchanged by
+an implicit conversion; (2) the direct path builds `BackendType` from sema
+(`TypeIndex`) without creating C types; (3) `SymbolInfo` gains `type`.
+Check per step: the C suites -O0..3 on both targets, `-S` bytes against the
+main build.
