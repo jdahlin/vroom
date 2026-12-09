@@ -263,9 +263,10 @@ static void codegen_work_item_run(CodegenContext *e, uint32_t it)
         codegen_string_literal_emit(e, it & 0x7fffffffu);
         return;
     }
-    if (c->syms[it].kind == cc::AstSymbolFunction && CODEGEN_IS_X64(c)) {
+    bool function = SymbolInfo::of(c, it, false).kind == cc::AstSymbolFunction;
+    if (function && CODEGEN_IS_X64(c)) {
         codegen::virbuild_function_compile(e, it);
-    } else if (c->syms[it].kind == cc::AstSymbolFunction) {
+    } else if (function) {
         if (!codegen_round_chunk_reuse(e, it))
             codegen::virbuild_function_compile(e, it);
     } else {
@@ -674,7 +675,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
 	   emitted here); publish conservative immutable facts before workers start.
 	   In particular, never infer a TU-wide constant from one function's writes. */
     for (uint32_t s = 1; s < c->nsym; s++)
-        if (c->syms[s].kind == cc::AstSymbolVariable &&
+        if (SymbolInfo::of(c, s, false).kind == cc::AstSymbolVariable &&
             !codegen_symbol_is_local_variable(c, s)) {
             E.symbol_flags[s] =
                 CodegenSymbolWritten | CodegenSymbolArrayEscapes;
@@ -702,11 +703,11 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             uint32_t t = cc::symbol_global_find(
                 c, c->strs[codegen_symbol_attributes(c, s)->alias - 1].s);
 
+            SymbolInfo target = SymbolInfo::of(c, t, false);
             if (t && !E.claimed[t] &&
-                (c->syms[t].flags &
+                (target.flags &
                  (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)) &&
-                (c->syms[t].kind == cc::AstSymbolFunction ? c->syms[t].body != 0
-                                                          : true)) {
+                (target.kind != cc::AstSymbolFunction || target.has_body)) {
                 E.claimed[t] = 1;
                 E.queue[E.queue_tail++] = t;
             }
@@ -828,12 +829,13 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 for (uint32_t j = 0; j < context.weak_reference_count; j++)
                     w[nw++] = context.weak_references[j];
             qsort(w, nw, sizeof(uint32_t), codegen_u32_compare);
-            for (auto entry : common::vspan(w, nw))
-                if (!E.claimed[entry] && c->syms[entry].name &&
+            for (auto entry : common::vspan(w, nw)) {
+                SymbolInfo weak = SymbolInfo::of(c, entry, false);
+                if (!E.claimed[entry] && weak.name &&
                     !codegen_symbol_attributes(c, entry)->alias) {
                     int visibility = codegen_symbol_visibility(c, entry);
 
-                    if (c->syms[entry].flags & cc::AstSymbolFlagWeak) {
+                    if (weak.flags & cc::AstSymbolFlagWeak) {
                         common::vtext_string_append(&tail, "\t.weak\t");
                         codegen_symbol_name_append(c, &tail, entry);
                         common::vtext_char_append(&tail, '\n');
@@ -848,6 +850,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                         common::vtext_char_append(&tail, '\n');
                     }
                 }
+            }
             free(w);
         }
         for (uint32_t ti = 0; ti < c->ntoplevel; ti++) {
