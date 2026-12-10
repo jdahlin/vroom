@@ -100,7 +100,18 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
             /* [class.qual]/2: "the name is instead considered to name the
                constructor of class C" */
             *length = i + 1 - ahead;
-            if (name == class_name &&
+            bool injected = name == class_name;
+            /* (a typedef-name of the class before ::, B::A: A, looked up in
+               the class, is its own injected-class-name) */
+            if (!injected && class_known &&
+                p.at(PreprocessingOpOrPunc::LeftParenthesis, i + 1)) {
+                ScopeIndex own = {};
+                bool own_dependent = false;
+                NameKind k = p.lookup_qualified_or_specialization(
+                    scope, name, own, own_dependent);
+                injected = k == NameKind::TypeName && own == scope;
+            }
+            if (injected &&
                 (p.at(PreprocessingOpOrPunc::LeftParenthesis, i + 1) ||
                  p.at_attribute_specifier(i + 1)))
                 return NameClass::Constructor;
