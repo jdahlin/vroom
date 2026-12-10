@@ -547,6 +547,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         .eh = driver::exceptions(job) && !job->darwin && !job->target_win64 &&
               job->cfi > 0,
         .rtti = !job->no_rtti,
+        .no_exceptions = job->no_exceptions,
         .no_seh = job->no_seh,
         .dbg_name = job->main_file,
         .tlsmodel = job->tls_model,

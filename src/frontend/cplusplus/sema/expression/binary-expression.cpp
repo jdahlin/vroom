@@ -777,10 +777,7 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
         QualifiedType x = type_table[left.type.unqualified()].operand;
         QualifiedType y = type_table[right.type.unqualified()].operand;
         if (op == PreprocessingOpOrPunc::Plus)
-            return ill_formed(n,
-                              "pointer subtraction needs two pointers to one "
-                              "completely-defined object type",
-                              "expr.add");
+            return ill_formed(n, rule, "expr.add");
         if (!complete_object(left) || !complete_object(right)) {
             /* [expr.add]/2: a pointer to an incomplete class (one being
                defined) is no completely-defined object type: in a

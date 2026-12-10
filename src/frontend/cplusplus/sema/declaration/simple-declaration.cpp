@@ -2082,6 +2082,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity_table[declared_entity].c11_thread_local &&
         !specialization_declares_member && !variable_instantiating)
         return thread_local_mismatch(declaration);
+    /* C++03 [dcl.stc]/2: auto only on a variable of block scope */
+    if (r == AnalysisResult::WellFormed && s.auto_storage && declared_entity &&
+        entity_table[declared_entity].kind == Entity::Kind::Function)
+        return ill_formed(declaration, "auto applies only to variables",
+                          "dcl.stc");
     /* [dcl.stc]: register only on a variable of block scope.
        [ext:gnu_asm_labels] GNU's register variables, which name a machine
        register, have no rules */

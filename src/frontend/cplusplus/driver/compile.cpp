@@ -58,6 +58,7 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
     /* [basic.fundamental]/7, /8, /12: the target's char, wchar_t and long
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
+    b.exceptions = !co->no_exceptions;
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;

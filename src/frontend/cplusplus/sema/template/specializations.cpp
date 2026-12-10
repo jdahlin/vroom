@@ -2117,6 +2117,15 @@ AnalysisResult SemanticAnalysis::named_specialization(
         /* [temp.friend]/1: a friend names the specialization, whatever
            instantiated it */
         if (friend_of) {
+            const QualifiedType returns =
+                entity_table[e].details().declared_returns;
+            if (!(entity_table[e].type == type) &&
+                !(returns.unqualified() &&
+                  function_returning(entity_table[e].type, returns) == type))
+                return ill_formed(n,
+                                  "no function template matches the friend's "
+                                  "specialization",
+                                  "temp.friend");
             index = prior - 1;
             return AnalysisResult::WellFormed;
         }

@@ -762,9 +762,12 @@ EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
             /* (a lookup that ignores non-type names: the class or
                enumeration a member of the name hides, [basic.lookup.elab]) */
             Entity::Kind k = entity_table[e].kind;
-            if (filter == LookupFilter::Types && k != Entity::Kind::ClassType &&
+            bool non_type =
+                k != Entity::Kind::ClassType &&
                 k != Entity::Kind::Enumeration &&
-                k != Entity::Kind::TypedefName && k != Entity::Kind::None)
+                k != Entity::Kind::TypedefName &&
+                (k != Entity::Kind::None || entity_table[e].held_by_template);
+            if (filter == LookupFilter::Types && non_type)
                 e = entity_table[e].details().hidden_type;
             if (e && !names_template_argument(of, name, e))
                 declares[i] = e;

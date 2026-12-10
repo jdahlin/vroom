@@ -3452,6 +3452,8 @@ class SemanticAnalysis
         bool consteval_ = false;
         /* [diff.cpp14.dcl.dcl]/1: register */
         bool register_ = false;
+        /* C++03's storage-class auto */
+        bool auto_storage = false;
         /* [class.friend]: the friend specifier (only where friend_allowed) */
         bool friend_ = false;
         /* [dcl.stc]/8: mutable (only where mutable_allowed) */
@@ -6912,7 +6914,8 @@ class SemanticAnalysis
     /* [dcl.init.aggr]/2: an empty base class, an element with no field */
     AnalysisResult empty_base_element(SyntaxRef list,
                                       const OwnedArray<SyntaxElement> &clauses,
-                                      size_t &next, QualifiedType element);
+                                      size_t &next, QualifiedType element,
+                                      bool aggregate);
     bool makes_no_effect(uint32_t n) const;
     AnalysisResult aggregate_element(SyntaxRef list,
                                      const OwnedArray<SyntaxElement> &clauses,

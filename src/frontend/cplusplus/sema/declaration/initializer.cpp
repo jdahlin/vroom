@@ -2838,7 +2838,8 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
         InitializedValue one;
         bool has_default = !arraylike && members[i].default_initializer;
         if (!arraylike && members[i].empty_base) {
-            VTRY(r, empty_base_element(list, clauses, next, element));
+            VTRY(r, empty_base_element(list, clauses, next, element,
+                                       is_aggregate(target.entity)));
             continue;
         }
         if (next >= clauses.size()) {
@@ -2979,10 +2980,9 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
  * list, a conversion or an object (a clause that calls a function to make
  * it is not analysed).
  */
-AnalysisResult
-SemanticAnalysis::empty_base_element(SyntaxRef list,
-                                     const OwnedArray<SyntaxElement> &clauses,
-                                     size_t &next, QualifiedType element)
+AnalysisResult SemanticAnalysis::empty_base_element(
+    SyntaxRef list, const OwnedArray<SyntaxElement> &clauses, size_t &next,
+    QualifiedType element, bool aggregate)
 {
     EntityIndex base = type_table[element.unqualified()].entity;
     /* (an omitted one is only default-constructed and destroyed) */
@@ -3008,7 +3008,9 @@ SemanticAnalysis::empty_base_element(SyntaxRef list,
     if (omitted) {
         /* [over.match.list]/1: copy-list-initialization chooses no explicit
            constructor */
-        if (entity_table[base].explicit_default_constructor)
+        /* (a class that is no aggregate is value-initialized by its own
+           constructor, which may call it) */
+        if (aggregate && entity_table[base].explicit_default_constructor)
             return ill_formed_at_token(list.end_token() - 1,
                                        "an omitted base's constructor is "
                                        "explicit",

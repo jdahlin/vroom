@@ -196,7 +196,20 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         /* [temp.pre]/2: the definition of a variable template declared
            before (extern, no initializer) with the same template-parameters
            and type */
-        if (vt && !function_templates[vt].definition &&
+        /* the declared type is compared as written: a name that stands for
+           another parameter in the other head is not told apart */
+        bool permuted = false;
+        if (vt && function_templates[vt].parameter_count == parameters.size())
+            for (uint32_t i = 0; i < parameters.size(); i++)
+                for (uint32_t j = 0; j < parameters.size(); j++) {
+                    EntityIndex mine = template_parameter_entities[first + i];
+                    EntityIndex theirs = template_parameter_entities
+                        [function_templates[vt].first_parameter + j];
+                    if (i != j && mine && theirs && entity_table[mine].name &&
+                        entity_table[mine].name == entity_table[theirs].name)
+                        permuted = true;
+                }
+        if (vt && !permuted && !function_templates[vt].definition &&
             (has_init || has_definition) &&
             function_templates[vt].parameter_count == parameters.size() &&
             same_template_parameters(first,

@@ -580,6 +580,11 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   before the template's definition.**  The `template int S::v<int>;` after
   that definition is refused: the specialization made by the declaration
   has to be completed.  Validate: a `cxx/run` case.
+- **C++: a compound literal of a class is an lvalue here, a prvalue in
+  clang** (`S &r = (S){1};` accepted, `S &&r = (S){1};` rejected).  The
+  prvalue needs `constexpr int *n = X{1, 2}.a;` refused first (accepted
+  today), or the same line with `(X){1, 2}` becomes accepted too.
+  Validate: both forms against clang, constant-expression-cxx11.cpp:1681.
 - **C++: constant evaluation's pinned temporaries.**  Each loop iteration
   rescans the ones earlier iterations pinned (quadratic); end each once.
   Check: a constexpr loop binding `const int &r = 4;` 20000 times.
