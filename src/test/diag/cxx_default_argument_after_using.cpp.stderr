@@ -1,1 +1,2 @@
 cxx_default_argument_after_using.cpp:7:22: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])
+cxx_default_argument_after_using.cpp:12:34: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])

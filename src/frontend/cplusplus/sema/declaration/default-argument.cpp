@@ -74,6 +74,9 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                    !specialization &&
                    entity_table[f].enclosing != current_scope &&
                    is_namespace(current_scope) && !at_block_scope();
+    size_t earlier_defaults = 0;
+    if (f && kind == Entity::Kind::Function)
+        earlier_defaults = entity_table[f].details().default_arguments;
     if (!in_block && !own_set && kind == Entity::Kind::Function && f &&
         !specialization && entity_table[f].enclosing != current_scope)
         entity_table[f].unknown_defaults = true;
@@ -431,7 +434,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             entity_table.set(entity_table[later.inherited],
                              &EntityDetails::default_arguments, trailing);
         }
-    if (after_using || own_set)
+    /* [impl.clang] another scope's set with as many default arguments as
+       the earlier declarations': a call takes the latest declaration's
+       (CWG 1, open) */
+    if (after_using || (own_set && earlier_defaults != trailing))
         entity_table[f].unknown_defaults = true;
     return AnalysisResult::WellFormed;
 }
