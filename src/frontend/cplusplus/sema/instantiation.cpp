@@ -2700,7 +2700,8 @@ void SemanticAnalysis::instantiations_specializing(
     for (uint32_t i = late_specializations_by_entity.first(f); i;
          i = late_specializations_by_entity.after(i))
         out.append(late_specializations[i - 1].index);
-    std::sort(out.begin(), out.begin() + out.size());
+    std::sort(out.begin(), out.begin() + out.size(),
+              [](uint32_t a, uint32_t b) { return a < b; });
     size_t kept = 0;
     for (size_t i = 0; i < out.size(); i++)
         if ((!kept || out[kept - 1] != out[i]) &&

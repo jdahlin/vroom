@@ -229,7 +229,7 @@ set(as_SRC as/as.cpp as/symbol.cpp as/expression.cpp as/section.cpp as/data-dire
 set(common_SRC common/archive-reader.cpp common/constant-arithmetic.cpp
   common/fail.cpp common/response-files.cpp
   common/intern.cpp common/digest-xxh3.cpp common/digest-blake3.cpp common/digest-sha256.cpp)
-set(port_SRC port/reserve.cpp port/image-zone.cpp port/crc32c.cpp port/stack-guard.cpp port/job-regions.cpp port/task.cpp)
+set(port_SRC port/reserve.cpp port/image-zone.cpp port/crc32c.cpp port/stack-guard.cpp port/job-regions.cpp port/task.cpp port/pure-virtual.cpp)
 set(LIB_SRC ${common_SRC} ${port_SRC})
 set(LEX_ASM "")
 if(host_arch STREQUAL "x86_64")
