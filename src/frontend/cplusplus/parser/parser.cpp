@@ -46,12 +46,12 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
 #include "ext/extension-keywords.inc"
     });
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
-    int size = keyword_table_size();
-    keyword_kinds.resize(static_cast<size_t>(size));
-    extension_kinds.resize(static_cast<size_t>(size));
-    for (int i = 0; i < size; i++) {
-        keyword_kinds[static_cast<size_t>(i)] = StandardKeyword::Extension;
-        extension_kinds[static_cast<size_t>(i)] = ExtensionKeyword::None;
+    auto size = static_cast<size_t>(keyword_table_size());
+    keyword_kinds.resize(size);
+    extension_kinds.resize(size);
+    for (size_t i = 0; i < size; i++) {
+        keyword_kinds[i] = StandardKeyword::Extension;
+        extension_kinds[i] = ExtensionKeyword::None;
     }
     /* (each row found in the lexer's table by its spelling, in the rows'
        order: a later row of the same spelling wins, as before) */
@@ -74,13 +74,11 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     /* [ext:clang_type_trait_names]: the token stream makes a trait's
        keyword an identifier when no '(' follows */
     if (behavior.has(Extension::ClangTypeTraitNames)) {
-        tokens.revertible_keywords.resize(static_cast<size_t>(size));
-        for (int i = 0; i < size; i++)
-            tokens.revertible_keywords[static_cast<size_t>(i)] =
-                extension_kinds[static_cast<size_t>(i)] ==
-                    ExtensionKeyword::TypeTrait ||
-                extension_kinds[static_cast<size_t>(i)] ==
-                    ExtensionKeyword::TypeTransformation;
+        tokens.revertible_keywords.resize(size);
+        for (size_t i = 0; i < size; i++)
+            tokens.revertible_keywords[i] =
+                extension_kinds[i] == ExtensionKeyword::TypeTrait ||
+                extension_kinds[i] == ExtensionKeyword::TypeTransformation;
     }
     /* [impl.clang] a typedef-name every translation unit starts with, as
        clang's predeclared builtin type: <stdarg.h> declares va_list with

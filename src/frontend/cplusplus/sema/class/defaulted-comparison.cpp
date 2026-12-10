@@ -159,14 +159,13 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
     std::array<ExpressionMeaning, 2> sides;
     ExpressionMeaning equal;
     size_t issued = diagnostics.messages.size();
-    for (int k = 0; k < 2; k++) {
+    for (size_t k = 0; k < 2; k++) {
         AnalysisResult r = AnalysisResult::WellFormed;
         if (of_class && k == 0)
-            r = this_object(at, sides[static_cast<size_t>(k)]);
+            r = this_object(at, sides[k]);
         else
-            r = named_entity(
-                at, entity_index_in(parameters[static_cast<size_t>(k)]),
-                sides[static_cast<size_t>(k)], false);
+            r = named_entity(at, entity_index_in(parameters[k]), sides[k],
+                             false);
         VTRY(r2, r);
     }
     AnalysisResult compared =
@@ -500,18 +499,17 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         }
         std::array<ExpressionMeaning, 2> sides;
         size_t issued = diagnostics.messages.size();
-        for (int k = 0; k < 2; k++) {
+        for (size_t k = 0; k < 2; k++) {
             AnalysisResult r = AnalysisResult::WellFormed;
             if (of_class && k == 0)
-                r = this_object(at, sides[static_cast<size_t>(k)]);
+                r = this_object(at, sides[k]);
             else
-                r = named_entity(
-                    at, entity_index_in(parameters[static_cast<size_t>(k)]),
-                    sides[static_cast<size_t>(k)], false);
+                r = named_entity(at, entity_index_in(parameters[k]), sides[k],
+                                 false);
             if (r == AnalysisResult::WellFormed && base)
-                r = to_base(at, base, sides[static_cast<size_t>(k)]);
+                r = to_base(at, base, sides[k]);
             else if (r == AnalysisResult::WellFormed)
-                r = member_access(at, member, sides[static_cast<size_t>(k)]);
+                r = member_access(at, member, sides[k]);
             VTRY(r2, r);
         }
         OwnedArray<uint32_t> *collected = nullptr;

@@ -6505,22 +6505,20 @@ Constness SemanticAnalysis::evaluate_vector_binary(ConstantEvaluation &state,
     ConstantValue whole[2];
     FundamentalType lane[2];
     bool vector[2];
-    for (int k = 0; k < 2; k++) {
-        QualifiedType t = semantics[operand[static_cast<size_t>(k)]].type;
+    for (size_t k = 0; k < 2; k++) {
+        QualifiedType t = semantics[operand[k]].type;
         const struct Type &record = type_table[t.unqualified()];
-        vector[static_cast<size_t>(k)] = is_vector_kind(record.kind);
-        if (vector[static_cast<size_t>(k)])
+        vector[k] = is_vector_kind(record.kind);
+        if (vector[k])
             t = record.operand;
-        lane[static_cast<size_t>(k)] = evaluated_type(t);
-        if (lane[static_cast<size_t>(k)] == FundamentalType::None)
+        lane[k] = evaluated_type(t);
+        if (lane[k] == FundamentalType::None)
             return CONST_UNKNOWN;
-        Constness c = evaluate_node(state, operand[static_cast<size_t>(k)],
-                                    whole[static_cast<size_t>(k)]);
+        Constness c = evaluate_node(state, operand[k], whole[k]);
         if (c != Constness::Constant)
             return c;
-        if (vector[static_cast<size_t>(k)] &&
-            (whole[static_cast<size_t>(k)].kind != ConstantValue::Kind::Array ||
-             whole[static_cast<size_t>(k)].count != count))
+        if (vector[k] && (whole[k].kind != ConstantValue::Kind::Array ||
+                          whole[k].count != count))
             return CONST_UNKNOWN;
     }
     Constness res =
@@ -9836,12 +9834,11 @@ bool SemanticAnalysis::ordering_values_evaluated(EntityIndex category,
         evaluated_type(entity_table[class_members[c.first_member]].type) ==
             FundamentalType::None)
         return false;
-    for (int i = 0; i < 4; i++) {
+    for (size_t i = 0; i < 4; i++) {
         LookupResult found = lookup_qualified(
             category,
-            tokens.pp.identifier(
-                names[static_cast<size_t>(i)],
-                static_cast<uint32_t>(strlen(names[static_cast<size_t>(i)]))) +
+            tokens.pp.identifier(names[i],
+                                 static_cast<uint32_t>(strlen(names[i]))) +
                 1,
             LookupFilter::Any);
         /* (strong_ordering may define equal without equivalent) */
@@ -9892,8 +9889,8 @@ Constness SemanticAnalysis::evaluate_spaceship(
     if (!known.known)
         return CONST_UNKNOWN;
     std::array<int64_t, 4> values;
-    for (int i = 0; i < 4; i++)
-        values[static_cast<size_t>(i)] = known.values[static_cast<size_t>(i)];
+    for (size_t i = 0; i < 4; i++)
+        values[i] = known.values[i];
     static std::array<const PreprocessingOpOrPunc, 3> ops = {
         PreprocessingOpOrPunc::Less, PreprocessingOpOrPunc::EqualEqual,
         PreprocessingOpOrPunc::Greater};

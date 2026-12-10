@@ -185,10 +185,9 @@ AnalysisResult SemanticAnalysis::vector_logical(SyntaxRef n, TokenIndex at,
             "a logical operator on a vector and an operand of another type");
     auto operands = std::to_array<ExpressionMeaning *>({&left, &right});
     std::array<ExpressionMeaning, 2> masks;
-    for (int i = 0; i < 2; i++)
+    for (size_t i = 0; i < 2; i++)
         VTRY_SET(r, vector_against_zero(n, at, OpT::ExclamationEqual,
-                                        *operands[static_cast<size_t>(i)],
-                                        masks[static_cast<size_t>(i)]));
+                                        *operands[i], masks[i]));
     OpT combined = OpT::Bar;
     if (op == OpT::AmpersandAmpersand)
         combined = OpT::Ampersand;

@@ -947,16 +947,16 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             /* (class U, or an unnamed class: no name) */
             std::array<uint32_t, 2> names = {0, 0};
             std::array<SyntaxRef, 2> both = {a, b};
-            for (int k = 0; k < 2; k++) {
-                TokenIndex f = both[static_cast<size_t>(k)].first_token();
-                if (both[static_cast<size_t>(k)].end_token() - f == 1)
+            for (size_t k = 0; k < 2; k++) {
+                TokenIndex f = both[k].first_token();
+                if (both[k].end_token() - f == 1)
                     continue;
                 if (tokens[f + 1].kind != TokenKind::Identifier)
                     return not_supported_because(
                         n, "temp.mem",
                         "a member class template parameter of an unhandled "
                         "form");
-                names[static_cast<size_t>(k)] = tokens.identifier(f + 1);
+                names[k] = tokens.identifier(f + 1);
             }
             uint32_t a_name = names[0], b_name = names[1];
             if (a_name == b_name)
