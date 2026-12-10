@@ -2204,7 +2204,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
        instantiation is an unqualified name, the explicit instantiation
        shall appear in the namespace where its template is declared or, if
        that namespace is inline, any namespace from its enclosing namespace
-       set"; [impl.clang] C++98 is not analysed (clang accepts it there) */
+       set"; [impl.clang] before C++11 clang accepts it */
     EntityIndex home = entity_table[function_templates[ct].entity].enclosing;
     if (!qualifier &&
         !declared_in_scope_of(function_templates[ct].entity, current_scope) &&
@@ -2214,7 +2214,9 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
                           "an explicit instantiation of an unqualified name "
                           "shall appear in the namespace of its template",
                           "temp.explicit");
+    /* (before C++11 [impl.clang] warns and instantiates) */
     if (!qualifier &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus11 &&
         !declared_in_scope_of(function_templates[ct].entity, current_scope))
         return not_supported_because(
             n, "temp.explicit",
