@@ -2133,6 +2133,17 @@ AnalysisResult SemanticAnalysis::named_specialization(
             return AnalysisResult::WellFormed;
         }
     }
+    /* [temp.explicit]/13: "if the explicit instantiation declaration
+       names ... an entity with internal linkage, the program is
+       ill-formed" */
+    if (!specialization && extern_ && !member_of &&
+        is_namespace(entity_table[f.entity].enclosing) &&
+        entity_table[f.entity].linkage_of_name == Entity::Linkage::Internal)
+        return ill_formed(
+            n,
+            "an explicit instantiation declaration of a template with "
+            "internal linkage",
+            rule);
     /* clang's "explicit instantiation of undefined function template"; a
        member template may be defined further on, which clang accepts (the
        definition waits for the end of the unit, [temp.point]/7: abseil's

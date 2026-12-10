@@ -1,0 +1,1 @@
+cxx_extern_template_internal.cpp:3:1: error: an explicit instantiation declaration of a template with internal linkage ([temp.explicit])
