@@ -1246,6 +1246,23 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
         id = name[1].token();
         found = lookup_qualified(scope.entity, tokens.identifier(id),
                                  LookupFilter::Types);
+        /* [class.derived]/2, [class.base.init]/2: a name a defined class
+           declares as no type denotes no class */
+        if (!found.entity && !found.unknown && !found.ambiguous &&
+            scope.entity &&
+            entity_table[scope.entity].kind == Entity::Kind::ClassType &&
+            entity_table[scope.entity].defined &&
+            !entity_table[scope.entity].held_by_template) {
+            LookupResult any = lookup_qualified(
+                scope.entity, tokens.identifier(id), LookupFilter::Any);
+            if (any.entity && !any.unknown && !any.ambiguous &&
+                (entity_table[any.entity].kind == Entity::Kind::Variable ||
+                 entity_table[any.entity].kind == Entity::Kind::Function))
+                return ill_formed_at_token(id,
+                                           "a class-or-decltype shall "
+                                           "denote a class type",
+                                           "class.derived");
+        }
     }
     if (found.ambiguous)
         return ill_formed_at_token(id,

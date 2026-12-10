@@ -1,0 +1,1 @@
+cxx-mem-initializer-member-qualified.cpp:6:12: error: a class-or-decltype shall denote a class type ([class.derived])
