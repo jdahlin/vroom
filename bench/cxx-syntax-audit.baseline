@@ -2,7 +2,6 @@
 # (bench/cxx-syntax-audit.py --bless); a file may go down, never up
 10 sema/class/base-clause.cpp
 7 sema/class/bit-field.cpp
-14 sema/class/conversion-function.cpp
 13 sema/class/friend.cpp
 2 sema/declaration/deleted-definition.cpp
 2 sema/declaration/enumeration.cpp
@@ -15,19 +14,13 @@
 4 sema/declaration/type-id.cpp
 7 sema/declaration/using-declaration.cpp
 1 sema/exception/noexcept-specifier.cpp
-17 sema/exception/try-block.cpp
-14 sema/expression/assignment-expression.cpp
-17 sema/expression/binary-expression.cpp
 5 sema/expression/cast-expression.cpp
 3 sema/expression/delete-expression.cpp
 8 sema/expression/destructor-call.cpp
 3 sema/expression/expression.cpp
 11 sema/expression/id-expression.cpp
-17 sema/expression/lambda-capture.cpp
-17 sema/expression/lambda-expression.cpp
 5 sema/expression/primary-expression.cpp
 2 sema/expression/throw-expression.cpp
-17 sema/expression/unary-expression.cpp
 4 sema/ext/clang/assignable-traits.cpp
 1 sema/ext/clang/atomic.cpp
 2 sema/ext/clang/bit-cast.cpp
@@ -45,14 +38,11 @@
 3 sema/ext/gnu/offsetof.cpp
 1 sema/ext/gnu/typeof.cpp
 2 sema/ext/gnu/va-arg.cpp
-17 sema/overload/call-candidates.cpp
 3 sema/overload/overload-resolution.cpp
 2 sema/semantic-analysis.cpp
 4 sema/statement/expression-statement.cpp
-15 sema/statement/iteration-statement.cpp
 12 sema/statement/jump-statement.cpp
 8 sema/statement/labeled-statement.cpp
-14 sema/template/deduction-guide.cpp
 1 sema/template/member-template.cpp
 8 sema/template/typename-specifier.cpp
 7 sema/template/variable-template.cpp

@@ -28,20 +28,20 @@ namespace cplusplus
  */
 AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
 {
-    if (n.size() != 3 || !n[1].is_token())
+    if (n.size() != 3 || !first_element(n.elements(1)).is_token())
         return not_supported_because(
             n, "expr.ass",
             "an assignment not made of two operands and an operator");
-    PreprocessingOpOrPunc op =
-        preprocessing_op_or_punc_primary(tokens[n[1].token()].op_or_punc);
+    PreprocessingOpOrPunc op = preprocessing_op_or_punc_primary(
+        tokens[first_element(n.elements(1)).token()].op_or_punc);
     ExpressionMeaning left, right;
     /* [ext:clang_atomic] an atomic object is assigned (written with one
        atomic store or read-modify-write, C's code generator) */
     atomic_object_operand = true;
-    AnalysisResult r = expression(n[0], left);
+    AnalysisResult r = expression(first_element(n.elements()), left);
     if (r != AnalysisResult::WellFormed)
         return r;
-    if (n[2].is(SyntaxKind::BracedInitList)) {
+    if (first_element(n.elements(2)).is(SyntaxKind::BracedInitList)) {
         /* [expr.ass]/8: a braced-init-list on the right of '=' initializes a
            temporary of the left operand's type, which is then assigned; of a
            class it is the argument of the operator function, compound ones
@@ -83,19 +83,24 @@ AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
            operand's type */
         right.type = QualifiedType::make(left.type.unqualified(), cv_none);
         InitializedValue value;
-        VTRY_SET(r, list_initialization(n[2], right.type, false, value));
+        VTRY_SET(r, list_initialization(first_element(n.elements(2)),
+                                        right.type, false, value));
         right.category = ValueCategory::Prvalue;
         right.node = value.node;
-        return assignment_of(n, n[1].token(), op, n[0], n[2], left, right, m);
+        return assignment_of(n, first_element(n.elements(1)).token(), op,
+                             first_element(n.elements()),
+                             first_element(n.elements(2)), left, right, m);
     }
     /* [over.over]/1: "the left side of an assignment" */
     if (op == PreprocessingOpOrPunc::Equal)
-        r = target_expression(n[2], left.type, right);
+        r = target_expression(first_element(n.elements(2)), left.type, right);
     else
-        VTRY_SET(r, expression(n[2], right));
+        VTRY_SET(r, expression(first_element(n.elements(2)), right));
     if (r != AnalysisResult::WellFormed)
         return r;
-    return assignment_of(n, n[1].token(), op, n[0], n[2], left, right, m);
+    return assignment_of(n, first_element(n.elements(1)).token(), op,
+                         first_element(n.elements()),
+                         first_element(n.elements(2)), left, right, m);
 }
 
 /* [expr.ass]/8: x = {v} of a class means x.operator=({v}), x op= {v}
@@ -108,13 +113,14 @@ AnalysisResult SemanticAnalysis::braced_assignment(SyntaxRef n,
 {
     OwnedArray<SyntaxElement> syntax;
     OwnedArray<ExpressionMeaning> operands;
-    syntax.append(n[0]);
+    syntax.append(first_element(n.elements()));
     operands.append(left);
-    syntax.append(n[2]);
+    syntax.append(first_element(n.elements(2)));
     operands.append(ExpressionMeaning());
     bool handled = false;
-    AnalysisResult r = overloaded_operator(n, n[1].token(), op, false, syntax,
-                                           operands, handled, m);
+    AnalysisResult r =
+        overloaded_operator(n, first_element(n.elements(1)).token(), op, false,
+                            syntax, operands, handled, m);
     if (r != AnalysisResult::WellFormed || handled)
         return r;
     /* [over.match.oper]/9: a class has no built-in compound assignment */
@@ -130,10 +136,13 @@ AnalysisResult SemanticAnalysis::braced_assignment(SyntaxRef n,
     ExpressionMeaning right;
     right.type = QualifiedType::make(left.type.unqualified(), cv_none);
     InitializedValue value;
-    VTRY(listed, list_initialization(n[2], right.type, false, value));
+    VTRY(listed, list_initialization(first_element(n.elements(2)), right.type,
+                                     false, value));
     right.category = ValueCategory::Prvalue;
     right.node = value.node;
-    return assignment_of(n, n[1].token(), op, n[0], n[2], left, right, m);
+    return assignment_of(n, first_element(n.elements(1)).token(), op,
+                         first_element(n.elements()),
+                         first_element(n.elements(2)), left, right, m);
 }
 
 /* [expr.ass] of the analysed operands: the operator function the overload
