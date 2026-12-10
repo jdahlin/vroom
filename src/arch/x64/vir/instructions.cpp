@@ -531,10 +531,15 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             return;
         }
     }
+    /* (a global's address is no register here, and these folds' records keep an immediate
+       where its symbol would go: a load of a global is lowered as a load, sym(%rip)) */
+    bool global = (i->op == vir::Op::Load || i->op == vir::Op::Aload) &&
+                  L->function->insns[i->a].op == vir::Op::Symaddr &&
+                  x64::vir_is_direct_operand(L, L->function, i->a);
     /* A single-use ordinary unsigned load, constant mask and zero test
 	 * (a comparison or direct branch) can test memory. Preserve the address until
 	 * the comparison; neither skipped definition may spill or have edits. */
-    if (i->op == vir::Op::Load &&
+    if (i->op == vir::Op::Load && !global &&
         (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
         !(i->flags & (vir::VirInsnFlagVol | vir::VirInsnFlagMs)) &&
         v + 2 <
@@ -563,7 +568,10 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
     /* `x = *p; x op= y; *p = x` with the load and the result used once: one add, sub, and, or or
      * xor on memory (zlib's `s->strstart++`, `s->dyn_ltree[lc].Freq++`).  The op does it; the
      * store after it emits nothing. */
-    if (uint32_t store = x64::vir_rmw_match(L, b, v)) {
+    uint32_t store = 0;
+    if (!global)
+        store = x64::vir_rmw_match(L, b, v);
+    if (store) {
         x64_vir_load_address(L, i->a, a);
         if (L->memory_base != Rip) {
             L->rmw_value = v + 1;
@@ -578,7 +586,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
     }
     /* Fold an adjacent private scalar load into its comparison. Narrow
 	 * equality with a representable immediate needs no promotion bits. */
-    if (i->op == vir::Op::Load &&
+    if (i->op == vir::Op::Load && !global &&
         (i->type == vir::Type::I32 || i->type == vir::Type::I64) &&
         !(i->flags & vir::VirInsnFlagVol) && L->uses[v] == 1 &&
         L->allocation->slot[v] == VIR_BLOCK_NONE &&
@@ -633,7 +641,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             return;
         }
     }
-    if (i->op == vir::Op::Load) {
+    if (i->op == vir::Op::Load && !global) {
         uint32_t end;
         unsigned width = x64_vir_word_read_match(L, b, v, &end);
         if (width) {
@@ -1611,6 +1619,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             } else {
                 selected_5 = c;
             }
+            /* (a constant the allocator left out of a register: the scratch one) */
+            if (int64_t k; x64::vir_store_immediate(L->function, i, &k)) {
+                selected_5 = L->general_temporary;
+                x64_record_emit_three_registers(e, X64OpMovi, 8, selected_5,
+                                                X64RegisterNone,
+                                                X64RegisterNone)
+                    ->immediate = k;
+            }
             int selected_6;
             if (load) {
                 selected_6 = X64OpLdx;
@@ -1624,6 +1640,12 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             r->shift = L->memory_shift;
             r->condition = !!(i->flags & vir::VirInsnFlagMs);
             r->offset = static_cast<int32_t>(at.offset);
+        } else if (int64_t k; x64::vir_store_immediate(L->function, i, &k)) {
+            x64_record_emit_memory(e, X64OpSti, width, X64RegisterNone, &at,
+                                   false);
+            codegen::x64_store_immediate_set(
+                &e->x64_context->records[e->x64_context->record_count - 1],
+                static_cast<int32_t>(k));
         } else {
             x64_record_emit_memory(e, load ? X64OpLd : X64OpSt, width,
                                    load ? d : c, &at,
