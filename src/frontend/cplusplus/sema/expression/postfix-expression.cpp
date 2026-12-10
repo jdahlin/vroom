@@ -93,6 +93,14 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
                               "expr.dynamic.cast");
         EntityIndex src = type_table[from_pt.unqualified()].entity;
         require_complete(src);
+        /* [expr.dynamic.cast]/1: a pointer to a complete class (one never
+           defined and of no template) */
+        if (!entity_table[src].defined &&
+            entity_table[src].kind == Entity::Kind::ClassType &&
+            !templated_class(src) &&
+            !depends_on_template_parameter(entity_table[src].type))
+            return ill_formed(n, "a dynamic_cast of an incomplete class",
+                              "expr.dynamic.cast");
         if (!entity_table[src].defined)
             return not_supported_because(
                 n, "expr.dynamic.cast",

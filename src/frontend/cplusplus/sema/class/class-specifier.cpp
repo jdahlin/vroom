@@ -1968,6 +1968,10 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                                        "elaborated-type-specifier is "
                                        "ill-formed",
                                        "dcl.type.elab");
+        /* [dcl.type.elab]/3: the class-key agrees with the declaration */
+        if (entity_table[c].kind == Entity::Kind::Enumeration)
+            return ill_formed_at_token(id, "a class-key names an enumeration",
+                                       "dcl.type.elab");
         if (entity_table[c].kind != Entity::Kind::ClassType)
             return not_supported_because(
                 n, "basic.lookup.elab",
