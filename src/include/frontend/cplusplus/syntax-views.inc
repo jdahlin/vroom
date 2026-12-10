@@ -321,6 +321,7 @@ struct UsingEnumDeclaration;
 struct VirtSpecifierSeq;
 struct YieldExpression;
 struct AdditiveOperationBinary;
+struct AlignmentSpecifierPlain;
 struct AndOperationBinary;
 struct BracedInitListBraced;
 struct CastNotationCast;
@@ -3214,6 +3215,8 @@ struct AlignmentSpecifier : SyntaxExtra<AlignmentSpecifier> {
     ConstantExpression constant_expression() const;
     TypeId type_id() const;
     SyntaxElement identifier() const;
+    /* alignas ( type-id ..._opt ); alignas ( constant-expression ..._opt ) */
+    AlignmentSpecifierPlain plain() const;
 };
 
 /* and-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
@@ -15369,6 +15372,41 @@ inline AdditiveOperationBinary AdditiveOperation::binary() const
     return AdditiveOperationBinary(*this);
 }
 
+/* AlignmentSpecifier::plain(): alignas ( type-id ..._opt ); alignas ( constant-expression ..._opt ) */
+struct AlignmentSpecifierPlain : SyntaxAlternative<1> {
+    AlignmentSpecifierPlain() = default;
+    explicit AlignmentSpecifierPlain(SyntaxRef n)
+    {
+        static const SyntaxPatternItem a0[] = {
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Alignas), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
+            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &TypeId::accepts},
+            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
+        };
+        static const SyntaxPatternItem a1[] = {
+            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Alignas), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1, nullptr},
+            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &ConstantExpression::accepts},
+            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1, nullptr},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1, nullptr},
+        };
+        static const SyntaxPatternItem *const alternatives[] = {a0, a1};
+        static const uint32_t counts[] = {5, 5};
+        static const int8_t anchors[] = {0, 0};
+        match(n, alternatives, counts, anchors, 2);
+    }
+    SyntaxElement operand() const
+    {
+        return slots[0];
+    }
+};
+
+inline AlignmentSpecifierPlain AlignmentSpecifier::plain() const
+{
+    return AlignmentSpecifierPlain(*this);
+}
+
 /* AndOperation::binary(): and-expression & equality-expression */
 struct AndOperationBinary : SyntaxAlternative<3> {
     AndOperationBinary() = default;
@@ -19971,6 +20009,8 @@ static bool syntax_alternative_matches(SyntaxRef n)
     switch (n.kind()) {
     case SyntaxKind::AdditiveExpression:
         return static_cast<bool>(AdditiveOperationBinary(n));
+    case SyntaxKind::AlignmentSpecifier:
+        return static_cast<bool>(AlignmentSpecifierPlain(n));
     case SyntaxKind::AndExpression:
         return static_cast<bool>(AndOperationBinary(n));
     case SyntaxKind::BracedInitList:

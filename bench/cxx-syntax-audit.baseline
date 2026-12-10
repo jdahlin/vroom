@@ -2,7 +2,6 @@
 # (bench/cxx-syntax-audit.py --bless); a file may go down, never up
 10 sema/class/base-clause.cpp
 7 sema/class/bit-field.cpp
-89 sema/class/class-specifier.cpp
 41 sema/class/constructor.cpp
 14 sema/class/conversion-function.cpp
 13 sema/class/friend.cpp

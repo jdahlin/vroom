@@ -2354,6 +2354,27 @@ struct DesignationSet {
    token t, escape sequences decoded, appended to out (ext/gnu/asm-statement.cpp) */
 void gnu_asm_string_value(TokenStream &tokens, TokenIndex t, OwnedBuffer &out);
 
+/* what follows the decl-specifier-seq of a member-declaration or
+   function-definition: declarator virt-specifier-seq_opt, then a
+   requires-clause_opt and the function-body, or the rest */
+struct MemberTail {
+    SyntaxElement declarator;
+    SyntaxElement next, last; /* the first and last past the specifiers */
+    uint32_t virt_count = 0, after = 0;
+    bool override_ = false, final_ = false;
+
+    /* a trailing requires-clause before the function-body */
+    bool constrained() const
+    {
+        return after == 2 && next.is(SyntaxKind::RequiresClause) &&
+               next.size() == 2;
+    }
+    SyntaxElement constraint() const
+    {
+        return next.requires_clause().clause().constraint();
+    }
+};
+
 class SemanticAnalysis
 {
   public:
@@ -4864,6 +4885,7 @@ class SemanticAnalysis
     bool destructor_vtable_store_unneeded(EntityIndex c);
     /* whether the syntax is a virt-specifier or virt-specifier-seq
        ([class.mem]/1), and which */
+    MemberTail member_tail(SyntaxRef node, uint32_t from) const;
     bool virt_specifier(SyntaxElement d, bool &override_, bool &final_) const;
     AnalysisResult parameter_declaration(ParameterDeclaration n,
                                          QualifiedType &type, bool &unnamed,
