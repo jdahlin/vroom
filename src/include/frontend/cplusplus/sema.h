@@ -1740,17 +1740,21 @@ const char *analysis_result_name(AnalysisResult result);
  *     VTRY(r, expression(e, m));       analysis_result r = ...; return r unless well_formed
  *     VTRY_SET(r, operand_value(n, m)); r = ...; the same, for an r already declared
  *
- * Statements, not expressions: they are written on a line of their own, as
- * the two lines of the `if` they stand for.
+ * Statements, not expressions: they are written on a line of their own.
+ * VTRY_SET is one statement (do/while), so it may follow an unbraced `if`;
+ * VTRY declares its name in the enclosing scope and cannot be wrapped, so
+ * it never follows one (a declaration is not a substatement anyway).
  */
 #define VTRY(name, ...)                                                        \
     AnalysisResult name = (__VA_ARGS__);                                       \
     if (name != AnalysisResult::WellFormed)                                    \
     return name
 #define VTRY_SET(name, ...)                                                    \
-    name = (__VA_ARGS__);                                                      \
-    if (name != AnalysisResult::WellFormed)                                    \
-    return name
+    do {                                                                       \
+        name = (__VA_ARGS__);                                                  \
+        if (name != AnalysisResult::WellFormed)                                \
+            return name;                                                       \
+    } while (0)
 
 /*
  * Analysed<T>: what an analysis concludes, a T where it is well formed,

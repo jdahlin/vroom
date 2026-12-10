@@ -450,8 +450,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             auto explicit_value = [&]() -> AnalysisResult {
                 ExpressionMeaning m;
                 AnalysisResult r = expression(init, m);
-                if (r == AnalysisResult::WellFormed)
-                    VTRY_SET(r, operand_value(node_of(init), m));
+                if (r != AnalysisResult::WellFormed)
+                    return r;
+                VTRY_SET(r, operand_value(node_of(init), m));
                 /* "If the expression has unscoped enumeration type, the
                    enumerator has the underlying type of that enumeration
                    type" */

@@ -153,10 +153,11 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
         if (r == AnalysisResult::WellFormed)
             r = array_element(n, at, x, i);
         InitializedValue value;
-        if (r == AnalysisResult::WellFormed)
-            VTRY_SET(r, initialize_with(n, x, element,
-                                        initialization_form(direct, false))
-                            .into(value));
+        if (r != AnalysisResult::WellFormed)
+            return r;
+        VTRY_SET(r, initialize_with(n, x, element,
+                                    initialization_form(direct, false))
+                        .into(value));
         elements.append(value.node);
     }
     ExpressionMeaning list;

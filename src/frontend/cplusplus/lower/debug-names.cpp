@@ -254,7 +254,7 @@ void CLowering::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
         pairs.append(type(b.type, at));
         pairs.append((3 + index) * 8);
     }
-    if (pairs.size())
+    if (!pairs.empty())
         cc::ast_builder_type_record_debug_virtual_bases(
             c, made, pairs.data(), static_cast<uint32_t>(pairs.size() / 2));
 }

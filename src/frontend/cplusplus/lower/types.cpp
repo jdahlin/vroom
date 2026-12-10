@@ -542,7 +542,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         cc::ast_builder_type_record_in_memory(c, made);
     classes_in_progress--;
     /* the classes only a pointer named, now that no struct is half made */
-    while (!classes_in_progress && deferred_classes.size()) {
+    while (!classes_in_progress && !deferred_classes.empty()) {
         EntityIndex waiting = deferred_classes[deferred_classes.size() - 1];
         TokenIndex named = deferred_at[deferred_at.size() - 1];
         deferred_classes.resize(deferred_classes.size() - 1);

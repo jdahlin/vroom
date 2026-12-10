@@ -1476,8 +1476,9 @@ SemanticAnalysis::builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
     }
     ExpressionMeaning m;
     r = expression(n, m);
-    if (r == AnalysisResult::WellFormed)
-        VTRY_SET(r, operand_value(id, m));
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    VTRY_SET(r, operand_value(id, m));
     bool constant = false;
     if (is_integral(m.type)) {
         VTRY_SET(r, converted_constant_expression(
@@ -1600,8 +1601,9 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
     }
     ExpressionMeaning m;
     r = expression(n, m);
-    if (r == AnalysisResult::WellFormed)
-        VTRY_SET(r, operand_value(id, m));
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    VTRY_SET(r, operand_value(id, m));
     bool constant = false;
     FundamentalType f = fundamental_of(element);
     if (!element.cv() && is_integral(element) && is_integral(m.type)) {

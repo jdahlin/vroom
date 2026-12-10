@@ -44,13 +44,13 @@ class ReadyPositions
     }
     bool empty() const
     {
-        return current.size() == 0 && later.size() == 0;
+        return current.empty() && later.empty();
     }
     /* the next position to define, false when none is left */
     bool next(uint32_t &position)
     {
-        if (current.size() == 0) {
-            if (later.size() == 0)
+        if (current.empty()) {
+            if (later.empty())
                 return false;
             std::swap(current, later);
             cursor = 0;

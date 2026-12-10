@@ -4503,7 +4503,9 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
         if (entity_table[e].base_subobject)
             r = base_subobject_of(at, e, from);
         else
-            VTRY_SET(r, member_access(at, e, from));
+            r = member_access(at, e, from);
+        if (r != AnalysisResult::WellFormed)
+            return r;
         /* [class.copy.ctor]/14: the move constructor initializes each
            subobject from "static_cast<T&&>(x_i)", an xvalue */
         if (move)

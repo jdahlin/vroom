@@ -21,6 +21,10 @@
 #   modernize-deprecated-ios-base-aliases, -replace-auto-ptr, -replace-random-shuffle,
 #   -replace-disallow-copy-and-assign-macro, -use-uncaught-exceptions
 #                                        nothing in the tree they apply to
+# Of the bug-finding checks, left out:
+#   bugprone-signed-bitwise              ~2900 findings, nearly all `x & 0xff` on an int
+#                                        known non-negative (masks, encodings): noise
+#   cppcoreguidelines-slicing            only SyntaxElement -> SyntaxRef, which is meant
 Checks: >
   -*,
   modernize-avoid-c-arrays,
@@ -56,6 +60,15 @@ Checks: >
   modernize-use-using,
   modernize-use-nullptr,
   cppcoreguidelines-use-enum-class,
+  bugprone-multiple-statement-macro,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-member-init,
+  bugprone-branch-clone,
+  readability-suspicious-call-argument,
+  readability-container-size-empty,
+  readability-use-anyofallof,
+  readability-use-std-min-max,
+  readability-simplify-boolean-expr,
 CheckOptions:
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
