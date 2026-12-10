@@ -1071,6 +1071,14 @@ class Parser
        parser cannot classify is taken for a type-name, to see whether the
        tokens could be a type-id at all */
     bool unknown_names_are_types = false;
+    /* [ext:clang_later_edition_features] the last token a later edition's
+       extension was diagnosed at: a tentative parse that is read again does
+       not diagnose it twice */
+    TokenIndex extension_diagnosed_at{};
+    /* whether to diagnose the extension of a later edition at `at`: when
+       this edition has not got feature and it is not diagnosed yet */
+    bool later_edition_extension(LanguageFeature feature, TokenIndex at);
+    void fold_extension(TokenIndex ellipsis);
     /* how deeply the expressions and initializers being parsed nest
        ([implimits]/2), and the most this implementation accepts */
     unsigned nesting = 0;

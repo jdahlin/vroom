@@ -24,12 +24,14 @@ NodeIndex Parser::selection_statement()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    const ImplementationDefinedBehavior &b = tokens.files.behavior;
     bool if_ = at(StandardKeyword::If);
     add_token();
     if (if_ && at(StandardKeyword::Constexpr)) {
-        if (!b.has(LanguageFeature::ConstexprIf))
-            return beyond_this_step();
+        /* [stmt.if]/2; before C++17 clang's extension, as libc++ uses it
+           in C++14 ([ext:clang_later_edition_features]) */
+        if (later_edition_extension(LanguageFeature::ConstexprIf, position))
+            diagnostics.issue(DiagnosticId::ExtConstexprIf,
+                              tokens.location(position));
         add_token();
     } else if (if_ && (at(StandardKeyword::Consteval) ||
                        at(PreprocessingOpOrPunc::Exclamation))) {
@@ -64,8 +66,17 @@ NodeIndex Parser::selection_statement()
     }
     DeclarativeRegion statement_scope(names, ScopeKind::Block);
     if (scan_parenthesized(*this).semicolons) {
-        if (!b.has(LanguageFeature::SelectionInitStatement))
-            return beyond_this_step();
+        /* [stmt.select.general]/1's init-statement; before C++17 clang's
+           extension ([ext:clang_later_edition_features]) */
+        if (later_edition_extension(LanguageFeature::SelectionInitStatement,
+                                    position)) {
+            int which = 1;
+            if (if_)
+                which = 0;
+            diagnostics.issue(DiagnosticId::ExtInitStatement,
+                              tokens.location(position))
+                << which;
+        }
         init_statement();
         if (failed())
             return 0;

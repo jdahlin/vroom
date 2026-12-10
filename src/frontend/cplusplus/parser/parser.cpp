@@ -123,6 +123,15 @@ ExtensionKeyword Parser::extension_keyword_of(const Token &t) const
     return extension_kinds[static_cast<size_t>(t.keyword)];
 }
 
+bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
+{
+    if (tokens.files.behavior.has(feature) || at < extension_diagnosed_at ||
+        (at == extension_diagnosed_at && at != TokenIndex{}))
+        return false;
+    extension_diagnosed_at = at;
+    return true;
+}
+
 bool Parser::at(ExtensionKeyword k, unsigned ahead)
 {
     return extension_keyword_of(peek(ahead)) == k;
