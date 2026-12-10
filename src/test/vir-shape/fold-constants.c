@@ -8,5 +8,5 @@
 // CHECK-NOT: f: fdiv
 // CHECK-NOT: f: fext
 // CHECK: f: , 0x1\.a36e2eb1c432dp-11
-// CHECK: f: load\.4s \$0
+// CHECK: f: load\.4u \$0
 double f(int x) { return -2.0 + x * ((- -2.0 - -2.0) / 5000) + 1.0f; }

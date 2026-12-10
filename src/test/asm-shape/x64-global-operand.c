@@ -9,7 +9,7 @@
  * LEVEL: -O0
  * NO-TEXT: f: \tleaq\tg\(%rip\)
  * TEXT: f: \tmovl\t%e[a-z]+, g\(%rip\)
- * TEXT: f: \tmovslq\tg\(%rip\), %r[a-z]+
+ * TEXT: f: \tmovl\tg\(%rip\), %e[a-z]+
  */
 int g;
 int f(int x)
