@@ -224,6 +224,24 @@ def system_macro(d):
 
 scenario('header-macro-system', [('clean', None, []), ('prime', clean_objs, []),
                                  ('defined by a header', system_macro, ['-k', '0'])])
+
+def own_compiler():
+    # vbuild never runs another compiler: with a driver that does not exist in
+    # every compile and link command, the build still works
+    d = tempfile.mkdtemp(prefix='qa-own-', dir=S)
+    gen(d)
+    s = open(d + '/build.ninja').read()
+    s = s.replace(VPP, '/nonexistent/clang++').replace(CXX, '/nonexistent/clang++')
+    w(d, 'build.ninja', s)
+    r = build('vbuild', d)
+    ok = r['rc'] == 0 and r['app'] and not build('vbuild', d)['changed']
+    print(f"{'ok' if ok else 'FAIL':5} own-compiler: rc={r['rc']} app={r['app']}")
+    if not ok:
+        fails.append('own-compiler')
+        print('      ' + '\n      '.join(r['out'].splitlines()[-6:]))
+
+
+own_compiler()
 shutil.rmtree(S, ignore_errors=True)
 print(f'vbuild-test: {len(fails)} failed')
 sys.exit(1 if fails else 0)

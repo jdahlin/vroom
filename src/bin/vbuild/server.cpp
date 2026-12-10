@@ -157,6 +157,15 @@ void at_boundary(void *context, driver::Files *files)
 
 } // namespace
 
+// argv: vbuild --compile COMPILER ARGS
+int compile_driver(int argc, char **argv)
+{
+    driver::Environment env{};
+    env.outfd = 1;
+    env.errfd = 2;
+    return driver::job_run(argc - 2, argv + 2, &env);
+}
+
 int prefix_server(int argc, char **argv)
 {
     // argv: vbuild --prefix-server JOBS -j N compiler ARGS

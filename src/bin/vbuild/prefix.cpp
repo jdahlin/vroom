@@ -61,11 +61,14 @@ std::string absolute(const std::string &path)
     return out;
 }
 
-// starts argv with its output to OUT and ERR; the process, or -1
+// starts vbuild's compiler on the compiler command argv, its output to OUT
+// and ERR; the process, or -1
 pid_t spawn(const std::vector<std::string> &argv, int out, int err)
 {
+    std::vector<std::string> words = {"vbuild", "--compile"};
+    words.insert(words.end(), argv.begin(), argv.end());
     std::vector<char *> a;
-    for (const std::string &s : argv)
+    for (const std::string &s : words)
         a.push_back(const_cast<char *>(s.c_str()));
     a.push_back(nullptr);
     posix_spawn_file_actions_t fa;
@@ -73,7 +76,8 @@ pid_t spawn(const std::vector<std::string> &argv, int out, int err)
     posix_spawn_file_actions_adddup2(&fa, out, 1);
     posix_spawn_file_actions_adddup2(&fa, err, 2);
     pid_t pid = -1;
-    if (posix_spawnp(&pid, a[0], &fa, nullptr, a.data(), environ) != 0)
+    if (posix_spawn(&pid, "/proc/self/exe", &fa, nullptr, a.data(), environ) !=
+        0)
         pid = -1;
     posix_spawn_file_actions_destroy(&fa);
     return pid;

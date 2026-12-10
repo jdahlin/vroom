@@ -196,6 +196,11 @@ int main(int argc, char **argv)
 {
     if (argc > 1 && std::strcmp(argv[1], "--prefix-server") == 0)
         return prefix_server(argc, argv);
+    // vbuild again, as the compiler and linker of one edge (build.cpp)
+    if (argc > 2 && std::strcmp(argv[1], "--compile") == 0)
+        return compile_driver(argc, argv);
+    if (argc > 2 && std::strcmp(argv[1], "--link") == 0)
+        return link_driver(argc, argv);
     Options opts;
     std::string file = "build.ninja";
     std::string tool_name;

@@ -187,6 +187,16 @@ void run_prefix_group(PrefixGroup &group, int jobs, Verified &verified,
 // The prerequisites of a depfile (build.cpp).
 bool read_depfile(const std::string &path, std::vector<std::string> *deps);
 
+// The words of each command of a shell line (build.cpp); *simple: it is only
+// commands joined by &&.
+std::vector<std::vector<std::string>> split_commands(const std::string &cmd,
+                                                     bool *simple);
+
+// `vbuild --compile COMPILER ARGS` (server.cpp) and `vbuild --link COMPILER
+// ARGS` (link.cpp): a compile and a link, whatever compiler the command names.
+int compile_driver(int argc, char **argv);
+int link_driver(int argc, char **argv);
+
 // `vbuild --prefix-server` (server.cpp).
 int prefix_server(int argc, char **argv);
 

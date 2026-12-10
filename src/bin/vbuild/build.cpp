@@ -107,8 +107,8 @@ static void make_parent_dirs(const std::string &path)
 // The commands of a list joined by && (sh's word splitting: quotes and
 // backslashes, no expansions); *simple is false for anything else (pipes,
 // redirections, expansions, other operators).
-static std::vector<std::vector<std::string>>
-split_commands(const std::string &cmd, bool *simple)
+std::vector<std::vector<std::string>> split_commands(const std::string &cmd,
+                                                     bool *simple)
 {
     std::vector<std::vector<std::string>> out(1);
     std::string cur;
@@ -290,10 +290,11 @@ EdgeKind Edge::kind() const
     return classify_words(*real[0]);
 }
 
-// The argv and directory of a compile edge: its one real
-// command, after CMake's `cd DIR &&` and `:`.  False when it is not one.
-static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
-                         std::string *cwd)
+// The argv and directory of a compile or link edge that runs a compiler
+// driver: its one real command, after CMake's `cd DIR &&` and `:`.  False when
+// it is not one.
+static bool driver_argv(const Edge *e, std::vector<std::string> *argv,
+                        std::string *cwd)
 {
     bool simple = false;
     std::vector<std::vector<std::string>> cmds =
@@ -324,6 +325,15 @@ static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
     if (first >= real->size() || !is_driver(tool_name((*real)[first])))
         return false;
     argv->assign(real->begin() + first, real->end());
+    return true;
+}
+
+// The argv and directory of a compile edge.
+static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
+                         std::string *cwd)
+{
+    if (e->kind() != EdgeKind::Compile || !driver_argv(e, argv, cwd))
+        return false;
     // clang++ compiles a .c file as C++; the driver ignores argv[0]
     std::string t = tool_name((*argv)[0]);
     if (t.size() > 2 && t.compare(t.size() - 2, 2, "++") == 0) {
@@ -624,10 +634,29 @@ struct Runner {
             posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
             posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
         }
-        const char *argv[] = {"/bin/sh", "-c", cmd.c_str(), nullptr};
+        // a compiler's command is vbuild's own compiler or linker: no other
+        // compiler is ever run
+        std::vector<std::string> words;
+        std::string cwd, program = "/bin/sh";
+        if (compile_argv(edge, &words, &cwd)) {
+            words.insert(words.begin(), {"vbuild", "--compile"});
+            program = "/proc/self/exe";
+        } else if (edge->kind() == EdgeKind::Link &&
+                   driver_argv(edge, &words, &cwd)) {
+            words.insert(words.begin(), {"vbuild", "--link"});
+            program = "/proc/self/exe";
+        } else {
+            words = {"/bin/sh", "-c", cmd};
+        }
+        if (program != "/bin/sh" && !cwd.empty())
+            posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str());
+        std::vector<char *> argv;
+        for (std::string &w : words)
+            argv.push_back(w.data());
+        argv.push_back(nullptr);
         pid_t pid = 0;
-        int e = posix_spawn(&pid, "/bin/sh", &fa, nullptr,
-                            const_cast<char **>(argv), environ);
+        int e = posix_spawn(&pid, program.c_str(), &fa, nullptr, argv.data(),
+                            environ);
         posix_spawn_file_actions_destroy(&fa);
         if (!console)
             close(fds[1]);

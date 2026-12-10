@@ -216,6 +216,15 @@ making threads.  The slow path after it is bounded:
 `vaddress_take_back` asks 16 ranges a call in turn, not all of them (a
 thread-per-compile vbuild with that alone: 7.51 s).
 
+**No other compiler is run** (2026-12-10).  A compile edge, and the prefix
+probes, run `vbuild --compile` (vcc) whatever compiler the command names; a
+driver's link edge runs `vbuild --link`: the Linux x86-64 line clang gives
+ld, linked by vlink.  What vcc or the link line has no rule for fails the
+edge.  Not covered: a recipe the shell runs (pipes, redirections, scripts)
+that itself calls a compiler.  vcc's own `vpp` at -O0, 59 TUs and the link
+with clang's commands, -j8, 16 cores under load: vbuild 3.3 s, ninja + clang
+5.5-7.8 s.
+
 ### B4: the scheduler
 The user's direction (2026-11-30): vbuild schedules everything itself.  It
 detects the machine (cores and SMT siblings, caches, memory, the cgroup's

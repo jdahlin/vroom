@@ -442,8 +442,9 @@ add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd lextest vpp vlink vasm virte
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
-  bin/vbuild/build.cpp bin/vbuild/prefix.cpp bin/vbuild/server.cpp bin/vbuild/scan.cpp)
-foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ})
+  bin/vbuild/build.cpp bin/vbuild/prefix.cpp bin/vbuild/server.cpp bin/vbuild/scan.cpp
+  bin/vbuild/link.cpp)
+foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
   target_sources(vbuild PRIVATE $<TARGET_OBJECTS:${lib}>)
 endforeach()
 target_include_directories(vbuild PRIVATE "${SRC}/include")
