@@ -2555,6 +2555,21 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* [class.base.init]/2: a complete class that is no base,
                    in a class that is no template's */
                 /* (named by its own name: an alias is not judged) */
+                /* (a specialization only named is defined here,
+                   [temp.inst]/2) */
+                if (!e && named_base && !templated_class(c) &&
+                    entity_table[named_base].kind == Entity::Kind::ClassType)
+                    require_complete(named_base);
+                /* [class.base.init]/2: an alias of what is no class names
+                   no base */
+                if (!e && !named_base && found_name && !templated_class(c) &&
+                    entity_table[found_name].kind ==
+                        Entity::Kind::TypedefName &&
+                    type_table[entity_table[found_name].type.unqualified()]
+                            .kind == Type::Kind::Fundamental)
+                    return ill_formed_at_token(
+                        id, "a mem-initializer-id shall name a class",
+                        "class.base.init");
                 if (!e && named_base && entity_table[named_base].name == name &&
                     entity_table[named_base].kind == Entity::Kind::ClassType &&
                     entity_table[named_base].defined && !templated_class(c) &&
