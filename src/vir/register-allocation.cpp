@@ -14,6 +14,7 @@
  * per-value arrays are written before they are read, except nu/lend/end/hint
  * which sweep 5 clears for the values of the function (22.3).
  */
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/literal.h"

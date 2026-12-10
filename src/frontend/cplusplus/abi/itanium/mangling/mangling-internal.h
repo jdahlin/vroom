@@ -561,6 +561,9 @@ class ItaniumMangler
     /* ---- expressions-constraint.cpp: a requires-clause ---- */
     bool expression_of_constraint(EntityIndex t, SyntaxElement c);
     bool constraint_written_type(EntityIndex t, SyntaxElement written);
+    uint64_t size_of_keyword_type(SyntaxElement type);
+    bool read_type_keywords(SyntaxElement type, uint32_t &longs,
+                            FundamentalType &named) const;
     bool compound_requirement(EntityIndex t, SyntaxElement req);
     bool unresolved_name_of_constraint_member(EntityIndex t,
                                               SyntaxElement qualifier,

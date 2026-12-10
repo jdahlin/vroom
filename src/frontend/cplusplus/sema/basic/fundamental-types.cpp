@@ -30,6 +30,11 @@ ImplementationDefinedBehavior::for_edition(StandardEdition edition,
     return behavior;
 }
 
+const ImplementationDefinedBehavior &SemanticAnalysis::behavior() const
+{
+    return tokens.files.behavior;
+}
+
 const char *fundamental_type_name(FundamentalType type)
 {
     static constexpr auto names = enum_table<FundamentalType, const char *>({
