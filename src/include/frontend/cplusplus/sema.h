@@ -3024,6 +3024,7 @@ class SemanticAnalysis
     EntityIndex implicitly_movable(SyntaxElement operand);
     /* [class.copy.elision]/3, a returned entity of another class */
     bool same_specifiers_but_extern(SyntaxRef a, SyntaxRef b);
+    bool names_class_call(SyntaxElement e, EntityIndex c);
     bool same_ptr_operators(SyntaxElement a, SyntaxElement b);
     bool takes_only_lvalue_of(QualifiedType result, QualifiedType from) const;
     AnalysisResult move_to_other_class(SyntaxRef n, ExpressionMeaning &m,

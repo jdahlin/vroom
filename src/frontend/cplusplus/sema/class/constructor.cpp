@@ -60,6 +60,23 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
     return tokens.identifier(head.token()) == entity_table[c].name;
 }
 
+/* whether the expression is written as class c's name followed by '(' */
+bool SemanticAnalysis::names_class_call(SyntaxElement e, EntityIndex c)
+{
+    TokenIndex t = e.first_token();
+    if (tokens[t].kind == TokenKind::OperatorOrPunctuator &&
+        preprocessing_op_or_punc_primary(tokens[t].op_or_punc) ==
+            PreprocessingOpOrPunc::Equal)
+        t++;
+    if (tokens[t].kind != TokenKind::Identifier ||
+        tokens.identifier(t) != entity_table[c].name)
+        return false;
+    t++;
+    return tokens[t].kind == TokenKind::OperatorOrPunctuator &&
+           preprocessing_op_or_punc_primary(tokens[t].op_or_punc) ==
+               PreprocessingOpOrPunc::LeftParenthesis;
+}
+
 /*
  * [temp.mem]/1: "A template can be declared within a class or class
  * template; such a template is called a member template."
@@ -1125,12 +1142,31 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         if (has_defaults && f.parameter_count > 1 &&
             listed.size() == f.parameter_count && listed[1].default_argument &&
             by_reference && class_or_reference_to(parameters[0]) == c)
-            for (uint32_t i = 1; i < f.parameter_count; i++)
-                if (class_or_reference_to(parameters[i]) == c)
+            for (uint32_t i = 1; i < f.parameter_count; i++) {
+                if (class_or_reference_to(parameters[i]) != c)
+                    continue;
+                /* [dcl.fct.default]/9: a default argument X(...) is a
+                   prvalue of the class: initializing the parameter from it
+                   calls this constructor where it is copied (a reference
+                   binds a copy before C++11, a value before C++17):
+                   clang's "recursive evaluation of default argument" */
+                if (!listed[i].default_argument ||
+                    !names_class_call(listed[i].default_argument, c))
                     return not_supported_because(
                         declaration, "dcl.fct.default",
                         "a copy or move constructor with a further "
                         "parameter of its own class");
+                Type::Kind k = type_table[parameters[i].unqualified()].kind;
+                bool reference = k == Type::Kind::LvalueReference ||
+                                 k == Type::Kind::RvalueReference;
+                StandardEdition last_copying = StandardEdition::Cplusplus14;
+                if (reference)
+                    last_copying = StandardEdition::Cplusplus98;
+                if (tokens.files.behavior.edition <= last_copying)
+                    return ill_formed_at_token(
+                        m.id, "recursive evaluation of default argument",
+                        "dcl.fct.default");
+            }
         for (uint32_t i = 0; i < f.parameter_count; i++) {
             /* [class.copy.ctor]/5: "A declaration of a constructor for a
                class X is ill-formed if its first parameter is of type cv X
