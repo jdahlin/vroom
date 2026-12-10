@@ -1549,7 +1549,7 @@ bool Emitter::known_condition(uint32_t index, bool &holds)
     case SemanticNode::Kind::Call:
         /* a __builtin_constant_p the analysis did not decide is no, as
            builtin() answers it: nothing it guards is built */
-        if (inlined.empty() && constant_query(n)) {
+        if (r.keep_variables && inlined.empty() && constant_query(n)) {
             holds = false;
             return true;
         }
@@ -3412,7 +3412,14 @@ bool Emitter::switch_statement(const SemanticNode &n)
     for (uint32_t i = first; i < last; i++)
         if (node(case_targets[i].node).kind == SemanticNode::Kind::DefaultLabel)
             fallback = case_targets[i].label;
-    bool dispatched = last - first >= SWITCH_ARMS_MIN &&
+    /* a constant selector jumps to its case, so that at -O0 too nothing
+       else of the switch is built unless a case falls into it */
+    const SemanticNode &selected = node(selector);
+    bool decided = selected.evaluation == Constness::Constant;
+    bool taken = false;
+    uint64_t mask = ~uint64_t{0} >> (64 - 8 * ::codegen::gen::scalar_size(s));
+    bool dispatched = !decided && !is_int128(w) &&
+                      last - first >= SWITCH_ARMS_MIN &&
                       switch_dispatch(v, s, fallback, first, last);
     for (uint32_t i = first; i < last && !dispatched; i++) {
         const SemanticNode &c = node(case_targets[i].node);
@@ -3472,7 +3479,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
         b->branch_if(hit, case_targets[i].label, next);
         b->place(next);
     }
-    if (!dispatched)
+    if (!dispatched && !taken)
         b->branch(fallback);
     /* (statements before the first label are reached by no path) */
     Label unreachable = b->label();
@@ -6688,8 +6695,7 @@ bool Emitter::guarded_static(const SemanticNode &n)
    named return object too, so what it leaves there is returned) */
 bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
 {
-    if ((variable == named_return && named_return) ||
-        (!inlined.empty() && inlined.back().named == variable))
+    if (!inlined.empty() && inlined.back().named == variable)
         return refuse("a cleanup attribute on a named return object");
     const Entity &f = a.entity_table[function];
     if (!tries.empty() && !record(f.type).non_throwing)
@@ -13275,18 +13281,6 @@ bool Emitter::object_remaining(uint32_t index, uint64_t &remaining) const
 Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                        const Address *into, bool &handled)
 {
-    if (!inlined.empty()) {
-        /* the stack given back at the return: not built yet.
-           (__builtin_constant_p and object_size of a parameter answer as
-           in a function called: unknown) */
-        OwnedBuffer spelled;
-        a.token_spelling(name, spelled.get());
-        Name whole = {.text = spelled.data(), .length = spelled.size()};
-        if (whole.contains("alloca")) {
-            handled = true;
-            return refused("alloca in an always_inline function");
-        }
-    }
     OwnedBuffer spelled;
     a.token_spelling(name, spelled.get());
     auto is = [&](const char *text) {
