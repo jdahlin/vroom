@@ -157,7 +157,7 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
             diagnostics.issue(DiagnosticId::ErrSizeTLiteralTooLarge, at) << 0;
         return;
     }
-    bool represented;
+    bool represented = false;
     out.type = first_type_in_list(behavior, a, static_cast<uint64_t>(value),
                                   &represented);
     if (!represented)

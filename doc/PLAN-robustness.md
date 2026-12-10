@@ -303,9 +303,11 @@ clang's tests report nothing else.
 
 R1, runs of a table (2026-12-10): a record's run read as
 `table[r.first + i]` was checked against the table, not the run, so an
-off-by-one read the neighbouring record's element.  `OwnedArray::run` and
-`StableArray::run` return the run as a `CheckedSpan`, checked once against
-the table, and `template_parameters_of(r)` a template's parameters; about
+off-by-one read the neighbouring record's element.  `StableArray::run`
+returns the run as a `CheckedSpan`, `OwnedArray::run` as a `TableRun`, which
+reads through the table on every access (the table may move under an
+append); each is checked once against the table, and
+`template_parameters_of(r)` gives a template's parameters; about
 40 loops iterate the run and 19 subscript it.  `bench/cxx-fe-bench.py`
 +0.002 %: the range-for loops drop their per-element check.  About 480
 `x[first + i]` subscripts are left, most indexing two tables with one

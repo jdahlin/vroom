@@ -2050,7 +2050,9 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         } else if (x.has_bound)
             r = array(n, d[x.child], type);
         else
-            VTRY_SET(r, array(n, {}, type));
+            r = array(n, {}, type);
+        if (r != AnalysisResult::WellFormed)
+            return r;
         /* a reference the suffix's operand was is no longer the
            declarator's outermost type */
         m.reference_made = false;

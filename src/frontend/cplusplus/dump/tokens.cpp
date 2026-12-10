@@ -97,8 +97,9 @@ static void dump_literal_claim(common::Buffer *out, const Lexer &l,
         return;
     }
     if (t.literal == LiteralKind::StringLiteral) {
-        print(out, "_Static_assert(__is_same(__decltype(", Text{spelling, n},
-              "), const ", type, "(&)[", v.string_length + 1, "]), \"\");");
+        print(out, "_Static_assert(__is_same(__decltype(",
+              Text{.data = spelling, .length = n}, "), const ", type, "(&)[",
+              v.string_length + 1, "]), \"\");");
         for (uint32_t k = 0; k < v.string_length && k < 64; k++)
             common::buffer_format_append(
                 out, " _Static_assert(%.*s[%u] == (%s)0x%xu, \"\");",
@@ -270,7 +271,7 @@ void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
     OwnedBuffer spelling;
     for (TokenIndex i = 0;; i++) {
         const Token t = tokens[i];
-        size_t count;
+        size_t count = 0;
         const PreprocessingToken *piece = tokens.pieces(i, &count);
         /* #embed's bytes: one line, as clang's annot_embed */
         if (dump_embedded(files, piece[0])) {

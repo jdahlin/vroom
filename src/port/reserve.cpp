@@ -257,6 +257,17 @@ static void vaddress_fault(int sig, siginfo_t *info, void *context)
     signal(sig, SIG_DFL); /* the access faults again, and the default ends it */
 }
 
+/* The main stack grows a page at a time, and each page counts against
+   ulimit -v: once reservations have used the space up, a deeper call (the
+   error report itself, a first call through the PLT) would be an unreportable
+   SIGSEGV.  Touch what a job needs while there is still room. */
+__attribute__((noinline)) static void vaddress_stack_prefault()
+{
+    std::array<volatile char, 128 * 1024> probe;
+    for (size_t i = probe.size(); i; i -= vaddress_page)
+        probe[i - 1] = 0;
+}
+
 static void vaddress_init()
 {
     /* the job regions' debug modes ask mincore about whole regions, which
@@ -264,6 +275,7 @@ static void vaddress_init()
     if (getenv("VCC_VMREG_CHECK") || getenv("VCC_VMREG_STATS"))
         return;
     vaddress_page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+    vaddress_stack_prefault();
 
     /* the top of user address space: the stack is just below it */
     int local = 0;

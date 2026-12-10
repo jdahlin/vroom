@@ -1513,14 +1513,14 @@ bool SemanticAnalysis::initializer_member(EntityIndex member) const
 }
 
 EntityIndex SemanticAnalysis::element_destructor(QualifiedType type,
-                                                 QualifiedType &object) const
+                                                 QualifiedType &element) const
 {
-    object = type;
-    while (type_table[object.unqualified()].kind == Type::Kind::Array)
-        object = type_table[object.unqualified()].operand;
-    if (type_table[object.unqualified()].kind != Type::Kind::ClassType)
+    element = type;
+    while (type_table[element.unqualified()].kind == Type::Kind::Array)
+        element = type_table[element.unqualified()].operand;
+    if (type_table[element.unqualified()].kind != Type::Kind::ClassType)
         return 0;
-    return entity_table[type_table[object.unqualified()].entity]
+    return entity_table[type_table[element.unqualified()].entity]
         .details()
         .destructor;
 }
@@ -3682,7 +3682,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             const ConstantValue old = place_value(state, target);
             if (old.kind != ConstantValue::Kind::Pointer)
                 return undefined_value(evaluation_trace, state);
-            __int128 n;
+            __int128 n = 0;
             if (!pointer_offset_count(semantics[x.b].type, y, n))
                 return CONST_NOT_CONSTANT;
             if (op == PreprocessingOpOrPunc::MinusEqual)
@@ -4864,7 +4864,7 @@ Constness SemanticAnalysis::evaluate_subscript_pointer(
     if (p.kind != ConstantValue::Kind::Pointer ||
         index.kind != ConstantValue::Kind::Integer)
         return CONST_UNKNOWN;
-    __int128 n;
+    __int128 n = 0;
     if (!pointer_offset_count(semantics[index_node].type, index, n))
         return CONST_NOT_CONSTANT;
     return offset_pointer(p, n, moved);
@@ -5840,7 +5840,7 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
         uint32_t integer_node = x.a;
         if (left_pointer)
             integer_node = x.b;
-        __int128 n;
+        __int128 n = 0;
         if (!pointer_offset_count(semantics[integer_node].type, integer, n))
             return CONST_NOT_CONSTANT;
         if (op == PreprocessingOpOrPunc::Minus)

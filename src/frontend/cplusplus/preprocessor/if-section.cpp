@@ -334,7 +334,7 @@ static bool evaluate_value(Preprocessor &p, Preprocessor::ExpressionReader &r,
              p.behavior.has(Extension::ClangHasIncludeNext)) ||
             (condition_word(p, t, "__has_embed") &&
              p.behavior.has(Extension::ClangEmbed))) {
-            int64_t found;
+            int64_t found = 0;
             if (!p.has_include(r, t, condition_word(p, t, "__has_include_next"),
                                &found))
                 return false;
@@ -589,7 +589,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
             if (is_unsigned)
                 result = left.bits * right.bits;
             else {
-                int64_t product;
+                int64_t product = 0;
                 overflow = !common::checked_multiply(a, b, &product);
                 result = static_cast<uint64_t>(product);
             }
@@ -633,7 +633,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
             if (is_unsigned)
                 result = left.bits + right.bits;
             else {
-                int64_t sum;
+                int64_t sum = 0;
                 overflow = !common::checked_add(a, b, &sum);
                 result = static_cast<uint64_t>(sum);
             }
@@ -642,7 +642,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
             if (is_unsigned)
                 result = left.bits - right.bits;
             else {
-                int64_t difference;
+                int64_t difference = 0;
                 overflow = !common::checked_subtract(a, b, &difference);
                 result = static_cast<uint64_t>(difference);
             }
@@ -774,7 +774,7 @@ bool Preprocessor::evaluate_condition(SourceLocation at)
             state = 0;
     }
     (void)at;
-    uint64_t v;
+    uint64_t v = 0;
     return evaluate_expression(line.data(), line.size(), &v) && v != 0;
 }
 
@@ -1180,7 +1180,7 @@ bool Preprocessor::has_include(ExpressionReader &r,
     /* [cpp.cond]/3: the second form is "processed just as in normal text" */
     r.advance();
     OwnedBuffer header;
-    bool angled;
+    bool angled = false;
     SourceLocation at = r.token.location;
     if (r.token.kind == PreprocessingTokenKind::HeaderName ||
         is_string_literal(r.token)) {
@@ -1237,7 +1237,7 @@ bool Preprocessor::has_include(ExpressionReader &r,
         diagnostics.issue(DiagnosticId::ErrPpEmptyFilename, at);
         return false;
     }
-    int32_t after = -1, directory;
+    int32_t after = -1, directory = 0;
     if (next)
         after = include_next_start(name);
     bool system = false;
@@ -1261,7 +1261,7 @@ bool Preprocessor::has_include(ExpressionReader &r,
                                    parameter_tokens.size(), parameters2, true);
         if (parsed < 0)
             return false;
-        uint64_t size;
+        uint64_t size = 0;
         if (parsed == 0)
             *result = 0;
         else if (!embedded_size(path.data(), parameters2, &size))
@@ -1343,7 +1343,7 @@ int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
         return 0;
     OwnedBuffer full;
     if (scope_length)
-        print(full.get(), Text{scope, scope_length}, "::");
+        print(full.get(), Text{.data = scope, .length = scope_length}, "::");
     common::buffer_append(full.get(), name, length);
     return clang_cpp_attribute_value(b, full.data(), full.size(), false);
 }

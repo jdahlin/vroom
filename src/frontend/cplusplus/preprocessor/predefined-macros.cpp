@@ -188,7 +188,7 @@ bool Preprocessor::feature_operand(const PreprocessingToken &name,
        written */
     bool expand = name_is_has_cpp_attribute(name);
     for (;;) {
-        bool more;
+        bool more = false;
         if (expand)
             more = read_expanded(t);
         else
@@ -328,9 +328,9 @@ void Preprocessor::write_definitions(common::Buffer *out)
         if (identifiers[m.name].macro != index ||
             m.dynamic != DynamicMacro::None)
             continue;
-        size_t n;
+        size_t n = 0;
         const char *name = identifier_spelling(m.name, &n);
-        print(out, "#define ", Text{name, n});
+        print(out, "#define ", Text{.data = name, .length = n});
         if (m.function_like) {
             common::buffer_append(out, "(", 1);
             for (auto [i, parameter] : enumerate(

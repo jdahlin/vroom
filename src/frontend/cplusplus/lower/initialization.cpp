@@ -663,9 +663,9 @@ uint32_t CLowering::array_temporary(uint32_t n)
 }
 
 EntityIndex CLowering::element_destructor(QualifiedType type,
-                                          QualifiedType &object) const
+                                          QualifiedType &element) const
 {
-    return analysis.element_destructor(type, object);
+    return analysis.element_destructor(type, element);
 }
 
 uint32_t CLowering::full_expression_temporary(cc::AstQualifiedType t)

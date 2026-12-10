@@ -2640,8 +2640,9 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     }
     sole_elaborated = 0;
     declaration_access = Access::Public;
-    for (uint32_t i = 0;
-         i < lead - alignas_count && r == AnalysisResult::WellFormed; i++)
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    for (uint32_t i = 0; i < lead - alignas_count; i++)
         VTRY_SET(r, gnu_attribute_specifier(node[i], s));
     if (member_alignment > s.aligned)
         s.aligned = member_alignment;

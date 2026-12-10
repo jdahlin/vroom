@@ -624,7 +624,6 @@ bool CLowering::side_effect_free(uint32_t lowered) const
     case cc::AstNodeAddress:
     case cc::AstNodeDereference:
     case cc::AstNodeCast:
-        return side_effect_free(n.a);
     case cc::AstNodeMember:
         return side_effect_free(n.a);
     default:

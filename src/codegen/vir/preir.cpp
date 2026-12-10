@@ -6,9 +6,12 @@
 
 VPRIV VirbuildContext *virbuild_context_get(CodegenContext *e)
 {
-    if (!e->vir_builder)
+    if (!e->vir_builder) {
         e->vir_builder =
             static_cast<VirbuildContext *>(calloc(1, sizeof(VirbuildContext)));
+        if (!e->vir_builder)
+            common::out_of_memory();
+    }
     return e->vir_builder;
 }
 

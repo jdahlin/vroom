@@ -168,8 +168,8 @@ bool Preprocessor::gnu_pragma(const PreprocessingToken *t, size_t count)
             return true;
         }
         OwnedBuffer path;
-        int32_t directory;
-        bool system;
+        int32_t directory = 0;
+        bool system = false;
         if (header.size() > 2 &&
             !find_header(header.data() + 1, header.size() - 2,
                          header.data()[0] == '<', -1, path, &directory,

@@ -221,8 +221,8 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
         after = include_next_start(name);
 
     OwnedBuffer path;
-    int32_t directory;
-    bool system;
+    int32_t directory = 0;
+    bool system = false;
     if (!find_header(header.data() + 1, header.size() - 2, angled, after, path,
                      &directory, &system)) {
         diagnostics.issue(DiagnosticId::ErrPpFileNotFound, at)

@@ -45,7 +45,9 @@ AnalysisResult SemanticAnalysis::clang_bit_int_type(SyntaxRef n,
     if (r == AnalysisResult::WellFormed)
         r = operand_value(n, m);
     bool constant = false;
-    if (r == AnalysisResult::WellFormed && is_integral(m.type))
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    if (is_integral(m.type))
         VTRY_SET(r, integral_constant_expression(n, m, constant));
     if (!constant)
         return not_supported_because(
