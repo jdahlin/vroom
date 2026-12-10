@@ -33,6 +33,8 @@ static const RecordOpDescriptor x64_op_descriptors[X64OpCount] = {
                          RecordEffectLoad | RecordEffectTrap | X_W),
     [X64OpTestm] = X_DESC(X_U | RecordOperandUses3,
                           RecordEffectLoad | RecordEffectTrap | X_W),
+    [X64OpAlum] =
+        X_DESC(X_D | X_U | X_V, RecordEffectLoad | RecordEffectTrap | X_W),
     [X64OpRmw] =
         X_DESC(X_U | X_V | RecordOperandUses3,
                RecordEffectLoad | RecordEffectStore | RecordEffectTrap | X_W),
@@ -269,9 +271,10 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
     if ((i->opcode == X64OpLd || i->opcode == X64OpSt ||
          i->opcode == X64OpLdx || i->opcode == X64OpStx ||
          i->opcode == X64OpTestm || i->opcode == X64OpCmpm ||
-         i->opcode == X64OpRmw || i->opcode == X64OpLea ||
-         i->opcode == X64OpXchg || i->opcode == X64OpXadd ||
-         i->opcode == X64OpCmpxchg || i->opcode == X64OpX87) &&
+         i->opcode == X64OpRmw || i->opcode == X64OpAlum ||
+         i->opcode == X64OpLea || i->opcode == X64OpXchg ||
+         i->opcode == X64OpXadd || i->opcode == X64OpCmpxchg ||
+         i->opcode == X64OpX87) &&
         i->registers[1] == Rbp && i->offset < 0 &&
         (!e || e->walk_state->frame_alignment > 16))
         f.used |=
@@ -337,52 +340,52 @@ VPRIV const uint8_t *x64_flow_table()
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const uint8_t flow[X64OpCount] = {
-        [X64OpLabel] = RecordFlowEntry,      [X64OpMov] = RecordFlowNext,
-        [X64OpCmov] = RecordFlowNext,        [X64OpTestm] = RecordFlowNext,
-        [X64OpMovi] = RecordFlowNext,        [X64OpLd] = RecordFlowNext,
-        [X64OpLdx] = RecordFlowNext,         [X64OpStx] = RecordFlowNext,
-        [X64OpSt] = RecordFlowNext,          [X64OpLea] = RecordFlowNext,
-        [X64OpLeascale] = RecordFlowNext,    [X64OpAdd] = RecordFlowNext,
-        [X64OpSub] = RecordFlowNext,         [X64OpAnd] = RecordFlowNext,
-        [X64OpOr] = RecordFlowNext,          [X64OpXor] = RecordFlowNext,
-        [X64OpImul] = RecordFlowNext,        [X64OpAdc] = RecordFlowNext,
-        [X64OpSbb] = RecordFlowNext,         [X64OpAddi] = RecordFlowNext,
-        [X64OpSubi] = RecordFlowNext,        [X64OpAndi] = RecordFlowNext,
-        [X64OpOri] = RecordFlowNext,         [X64OpXori] = RecordFlowNext,
-        [X64OpImuli] = RecordFlowNext,       [X64OpShli] = RecordFlowNext,
-        [X64OpShri] = RecordFlowNext,        [X64OpSari] = RecordFlowNext,
-        [X64OpShl] = RecordFlowNext,         [X64OpShr] = RecordFlowNext,
-        [X64OpSar] = RecordFlowNext,         [X64OpNeg] = RecordFlowNext,
-        [X64OpNot] = RecordFlowNext,         [X64OpCmp] = RecordFlowNext,
-        [X64OpCmpm] = RecordFlowNext,        [X64OpRmw] = RecordFlowNext,
-        [X64OpCmpi] = RecordFlowNext,        [X64OpTest] = RecordFlowNext,
-        [X64OpSetcc] = RecordFlowNext,       [X64OpJmp] = RecordFlowStop,
-        [X64OpJcc] = RecordFlowNext,         [X64OpCall] = RecordFlowNext,
-        [X64OpCallr] = RecordFlowNext,       [X64OpTail] = RecordFlowStop,
-        [X64OpTailcall] = RecordFlowStop,    [X64OpPush] = RecordFlowNext,
-        [X64OpPop] = RecordFlowNext,         [X64OpAdjsp] = RecordFlowNext,
-        [X64OpCqo] = RecordFlowNext,         [X64OpIdiv] = RecordFlowNext,
-        [X64OpDiv] = RecordFlowNext,         [X64OpMulw] = RecordFlowNext,
-        [X64OpSmulw] = RecordFlowNext,       [X64OpUd2] = RecordFlowNext,
-        [X64OpTls] = RecordFlowNext,         [X64OpGot] = RecordFlowNext,
-        [X64OpXchg] = RecordFlowNext,        [X64OpXadd] = RecordFlowNext,
-        [X64OpCmpxchg] = RecordFlowNext,     [X64OpMfence] = RecordFlowNext,
-        [X64OpBlendvb] = RecordFlowNext,     [X64OpPcmpstr] = RecordFlowNext,
-        [X64OpRaw] = RecordFlowEntry,        [X64OpBarrier] = RecordFlowEntry,
-        [X64OpLeal] = RecordFlowNext,        [X64OpJmpr] = RecordFlowEntry,
-        [X64OpJte] = RecordFlowEntry,        [X64OpNamed] = RecordFlowEntry,
-        [X64OpEhmark] = RecordFlowEntry,     [X64OpBsf] = RecordFlowNext,
-        [X64OpPopcnt] = RecordFlowNext,      [X64OpBsr] = RecordFlowNext,
-        [X64OpBswap] = RecordFlowNext,       [X64OpCrc32] = RecordFlowNext,
-        [X64OpExt] = RecordFlowNext,         [X64OpRep] = RecordFlowNext,
-        [X64OpFadd] = RecordFlowNext,        [X64OpFsub] = RecordFlowNext,
-        [X64OpFmul] = RecordFlowNext,        [X64OpFdiv] = RecordFlowNext,
-        [X64OpFxor] = RecordFlowNext,        [X64OpFsqrt] = RecordFlowNext,
-        [X64OpFcmp] = RecordFlowNext,        [X64OpFsetcc] = RecordFlowNext,
-        [X64OpCvti2f] = RecordFlowNext,      [X64OpCvtf2i] = RecordFlowNext,
-        [X64OpCvtf2f] = RecordFlowNext,      [X64OpX87] = RecordFlowNext,
-        [X64OpResumeFrame] = RecordFlowNext, [X64OpProbe] = RecordFlowNext,
-        [X64OpFrameaddr] = RecordFlowNext,
+        [X64OpLabel] = RecordFlowEntry,   [X64OpMov] = RecordFlowNext,
+        [X64OpCmov] = RecordFlowNext,     [X64OpTestm] = RecordFlowNext,
+        [X64OpMovi] = RecordFlowNext,     [X64OpLd] = RecordFlowNext,
+        [X64OpLdx] = RecordFlowNext,      [X64OpStx] = RecordFlowNext,
+        [X64OpSt] = RecordFlowNext,       [X64OpLea] = RecordFlowNext,
+        [X64OpLeascale] = RecordFlowNext, [X64OpAdd] = RecordFlowNext,
+        [X64OpSub] = RecordFlowNext,      [X64OpAnd] = RecordFlowNext,
+        [X64OpOr] = RecordFlowNext,       [X64OpXor] = RecordFlowNext,
+        [X64OpImul] = RecordFlowNext,     [X64OpAdc] = RecordFlowNext,
+        [X64OpSbb] = RecordFlowNext,      [X64OpAddi] = RecordFlowNext,
+        [X64OpSubi] = RecordFlowNext,     [X64OpAndi] = RecordFlowNext,
+        [X64OpOri] = RecordFlowNext,      [X64OpXori] = RecordFlowNext,
+        [X64OpImuli] = RecordFlowNext,    [X64OpShli] = RecordFlowNext,
+        [X64OpShri] = RecordFlowNext,     [X64OpSari] = RecordFlowNext,
+        [X64OpShl] = RecordFlowNext,      [X64OpShr] = RecordFlowNext,
+        [X64OpSar] = RecordFlowNext,      [X64OpNeg] = RecordFlowNext,
+        [X64OpNot] = RecordFlowNext,      [X64OpCmp] = RecordFlowNext,
+        [X64OpCmpm] = RecordFlowNext,     [X64OpRmw] = RecordFlowNext,
+        [X64OpAlum] = RecordFlowNext,     [X64OpCmpi] = RecordFlowNext,
+        [X64OpTest] = RecordFlowNext,     [X64OpSetcc] = RecordFlowNext,
+        [X64OpJmp] = RecordFlowStop,      [X64OpJcc] = RecordFlowNext,
+        [X64OpCall] = RecordFlowNext,     [X64OpCallr] = RecordFlowNext,
+        [X64OpTail] = RecordFlowStop,     [X64OpTailcall] = RecordFlowStop,
+        [X64OpPush] = RecordFlowNext,     [X64OpPop] = RecordFlowNext,
+        [X64OpAdjsp] = RecordFlowNext,    [X64OpCqo] = RecordFlowNext,
+        [X64OpIdiv] = RecordFlowNext,     [X64OpDiv] = RecordFlowNext,
+        [X64OpMulw] = RecordFlowNext,     [X64OpSmulw] = RecordFlowNext,
+        [X64OpUd2] = RecordFlowNext,      [X64OpTls] = RecordFlowNext,
+        [X64OpGot] = RecordFlowNext,      [X64OpXchg] = RecordFlowNext,
+        [X64OpXadd] = RecordFlowNext,     [X64OpCmpxchg] = RecordFlowNext,
+        [X64OpMfence] = RecordFlowNext,   [X64OpBlendvb] = RecordFlowNext,
+        [X64OpPcmpstr] = RecordFlowNext,  [X64OpRaw] = RecordFlowEntry,
+        [X64OpBarrier] = RecordFlowEntry, [X64OpLeal] = RecordFlowNext,
+        [X64OpJmpr] = RecordFlowEntry,    [X64OpJte] = RecordFlowEntry,
+        [X64OpNamed] = RecordFlowEntry,   [X64OpEhmark] = RecordFlowEntry,
+        [X64OpBsf] = RecordFlowNext,      [X64OpPopcnt] = RecordFlowNext,
+        [X64OpBsr] = RecordFlowNext,      [X64OpBswap] = RecordFlowNext,
+        [X64OpCrc32] = RecordFlowNext,    [X64OpExt] = RecordFlowNext,
+        [X64OpRep] = RecordFlowNext,      [X64OpFadd] = RecordFlowNext,
+        [X64OpFsub] = RecordFlowNext,     [X64OpFmul] = RecordFlowNext,
+        [X64OpFdiv] = RecordFlowNext,     [X64OpFxor] = RecordFlowNext,
+        [X64OpFsqrt] = RecordFlowNext,    [X64OpFcmp] = RecordFlowNext,
+        [X64OpFsetcc] = RecordFlowNext,   [X64OpCvti2f] = RecordFlowNext,
+        [X64OpCvtf2i] = RecordFlowNext,   [X64OpCvtf2f] = RecordFlowNext,
+        [X64OpX87] = RecordFlowNext,      [X64OpResumeFrame] = RecordFlowNext,
+        [X64OpProbe] = RecordFlowNext,    [X64OpFrameaddr] = RecordFlowNext,
     };
     return flow;
 }

@@ -159,6 +159,9 @@ enum {
     X64OpProbe, /* Windows: the stack pages rax bytes below rsp touched (callq ___chkstk_ms; it keeps every register) */
     X64OpFrameaddr, /* the Windows frame: r0 = rbp less its save area (print.c), the unwinder's establisher frame */
     X64OpTailcall, /* musttail: the epilogue, then jmp ref (cond 1: jmp *%rax) */
+    X64OpAlum, /* r0 = r2 op [r1 + off]: sz 4 or 8, op by cond: X64OpAdd, X64OpSub, X64OpAnd,
+                  X64OpOr, X64OpXor or X64OpImul; a frame slot read as the operand (two-address:
+                  a mov r0, r2 in front, then r2 is r0) */
     X64OpRmw, /* [r1 + (r3 << sh) + off] = [...] op r2 (X64_REGISTER_NONE: the immediate ref); op by
                  cond: X64OpAdd, X64OpSub, X64OpAnd, X64OpOr or X64OpXor; r3 optional; a read-modify-write of memory */
     X64OpCount
@@ -340,6 +343,11 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n);
 namespace codegen
 {
 VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
+/* an X64OpLd's shift (otherwise unused): its register is read once, by the record that
+   reads it next, and not after (set by the VIR lowering) */
+inline constexpr uint8_t X64LoadDiesAtReader = 1;
+/* the frame slot load k folded into its only reader as X64OpAlum (copies.cpp) */
+VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
 } // namespace codegen
 VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
                                 unsigned *operands);

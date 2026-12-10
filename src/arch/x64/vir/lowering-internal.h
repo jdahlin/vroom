@@ -192,6 +192,9 @@ VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
                                int64_t *k);
 /* folds.cpp: the store index when load v, the op after it and a store form a read-modify-write, else 0 */
 VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v);
+/* folds.cpp: value v's register is read by one instruction alone (its one use, or the one use
+   of the trunc that is its one use), never from a spill slot */
+VPRIV bool vir_value_dies_at_reader(X64VirContext *L, uint32_t b, uint32_t v);
 } // namespace x64
 /* inline-assembly.cpp */
 namespace codegen
