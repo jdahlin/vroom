@@ -4127,7 +4127,7 @@ class SemanticAnalysis
     AnalysisResult using_enum_declaration(UsingEnumDeclaration n,
                                           EntityIndex scope);
     AnalysisResult using_declarator(UsingDeclarator n, bool if_exists = false);
-    AnalysisResult using_typename(UsingDeclarator n);
+    AnalysisResult using_typename(UsingDeclarator n, bool if_exists = false);
     AnalysisResult using_conversion(UsingDeclarator n, SyntaxRef id);
     /* [temp.variadic]/5: in a using-declaration the pattern is a
        using-declarator: one followed by an ellipsis, once for each element

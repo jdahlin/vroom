@@ -2,9 +2,9 @@
  "constants_refuted": 22,
  "constants_verified": 120437,
  "crashes": 0,
- "decl_agree": 110254,
+ "decl_agree": 110262,
  "decl_not_parsed": 6098,
- "decl_unsupported": 17939,
+ "decl_unsupported": 17931,
  "decl_we_accept": 4856,
  "decl_we_reject": 400,
  "declared_refuted": 9,
@@ -202,7 +202,7 @@
   "temp.over.link": 10,
   "temp.param": 116,
   "temp.pre": 92,
-  "temp.res": 128,
+  "temp.res": 120,
   "temp.spec": 6,
   "temp.variadic": 119
  }

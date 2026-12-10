@@ -398,7 +398,8 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
  * of the type typename Q::name has (a dependent one when Q is dependent,
  * [temp.dep.type]/9).
  */
-AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n)
+AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
+                                                bool if_exists)
 {
     TypeIndex type = 0;
     Qualifiers cv = cv_none;
@@ -406,6 +407,38 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n)
         return not_supported_because(
             n, "namespace.udecl",
             "a using typename in a function of a class definition");
+    /* [namespace.udecl]/1: the name is a member of the namespace or
+       class the nested-name-specifier nominates; one that has none of the
+       name (a namespace, or a complete class not dependent) is clang's "no
+       member named" */
+    {
+        VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
+        uint32_t name = tokens.identifier(n[2].token());
+        LookupResult found;
+        bool definite = false;
+        if (q.entity && is_namespace(q.entity)) {
+            found = lookup_in_namespace(q.entity, name, LookupFilter::Any);
+            definite = true;
+        } else if (q.entity &&
+                   entity_table[q.entity].kind == Entity::Kind::ClassType &&
+                   entity_table[q.entity].details().size &&
+                   !depends_on_template_parameter(
+                       entity_table[q.entity].type)) {
+            found = lookup_qualified(q.entity, name, LookupFilter::Any);
+            definite = true;
+        }
+        /* ([ext:clang_using_declarator_attributes] using_if_exists lets it name
+           nothing) */
+        /* (in an instantiation the pack's attributes after the ellipsis
+           are not seen: not judged) */
+        if (definite && !if_exists && !instantiation_depth && !found.entity &&
+            !found.unknown_entity && !found.unknown && !found.ambiguous)
+            return ill_formed_at_token(n[2].token(),
+                                       "the name of a using-declarator shall "
+                                       "be a member of the scope its "
+                                       "nested-name-specifier nominates",
+                                       "namespace.udecl");
+    }
     VTRY(r, typename_type(n, type, cv));
     if (!type)
         return not_supported_because(n, "namespace.udecl",
@@ -431,7 +464,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
 {
     if (n.size() == 3 && n[0].is(StandardKeyword::Typename) &&
         n[1].is(SyntaxKind::NestedNameSpecifier) && n[2].is_identifier())
-        return using_typename(n);
+        return using_typename(n, if_exists);
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(
             n, "namespace.udecl",
