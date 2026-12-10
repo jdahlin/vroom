@@ -1,0 +1,274 @@
+/*
+ * address-sink (-O0, -O1; x86-64): the address computation of a load or store, built where the
+ * walker evaluated the lvalue, is moved to right before its access, so the lowering sees base,
+ * scaled index, displacement and access next to each other and makes them one operand
+ * (arch/x64/vir/folds.cpp: movl %eax, (%rcx,%rdx,4)).  As LLVM's CodeGenPrepare sinks
+ * addressing into the block of its memory use, here within the block.
+ *
+ *     v7 = load $0;  v8 = ...;  v10 = mul v9, 4        v7 = load $0;  v5 = load $2
+ *     v11 = add v7, v10;  v12 = i2p v11          =>    v6 = trunc v5;  v10 = mul v9, 4
+ *     v5 = load $2;  v6 = trunc v5                     v11 = add v7, v10;  v12 = i2p v11
+ *     store v12, v6                                    store v12, v6
+ *
+ * An address that several accesses of the block use (y[i] += x: its load and its store) is
+ * computed again in front of each, so each is one operand and no register holds the address
+ * between them (clang's -O0 instruction selection does the same per access).
+ *
+ * What moves: an i2p, an i64 add, or an i64 mul or shl by a constant, in the access's block,
+ * whose every use is the address of a load or store of that block or an operand of another such
+ * instruction that moves; chains of at most SINK_DEPTH.  They are pure, so moving them later in
+ * their block or computing them twice changes nothing but registers.  Not at -O2, whose
+ * address-clone shares an indexed part between the accesses of one block on purpose.
+ *
+ * Scratch: f->scratch per value: its uses in the low bits, how many of them move or are
+ * addresses in SINK_GOOD, the depth, SINK_MOVES, and SINK_REBUILD on a block's terminator.
+ */
+#include "../vir-internal.h"
+#include "vir/edit.h"
+#include "vir/pass.h"
+
+#include <array>
+
+namespace vir
+{
+
+namespace
+{
+
+constexpr uint32_t SINK_COUNT = (1u << 12) - 1, SINK_GOOD_SHIFT = 12,
+                   SINK_DEPTH_SHIFT = 24, SINK_DEPTH = 6, SINK_MOVES = 1u << 31,
+                   SINK_REBUILD =
+                       1u << 30; /* on a terminator: its block changes */
+
+uint32_t sink_uses(const uint32_t *s, uint32_t v)
+{
+    return s[v] & SINK_COUNT;
+}
+
+uint32_t sink_good(const uint32_t *s, uint32_t v)
+{
+    return (s[v] >> SINK_GOOD_SHIFT) & SINK_COUNT;
+}
+
+uint32_t sink_depth(const uint32_t *s, uint32_t v)
+{
+    return (s[v] >> SINK_DEPTH_SHIFT) & 7;
+}
+
+/* v is an instruction of block b of a kind that may move */
+bool sink_kind(const vir::Function *f, uint32_t b, uint32_t v)
+{
+    if (v < f->constant_count || v >= f->insn_count)
+        return false;
+    const vir::Block *k = &f->blocks[b];
+    if (v < k->first || v >= k->first + k->insn_count)
+        return false;
+    const vir::Insn &in = f->insns[v];
+    switch (in.op) {
+    case vir::Op::I2p:
+        return true;
+    case vir::Op::Add:
+        return in.type == vir::Type::I64;
+    case vir::Op::Mul:
+    case vir::Op::Shl:
+        return in.type == vir::Type::I64 && in.b < f->constant_count;
+    default:
+        return false;
+    }
+}
+
+bool sink_access(const vir::Insn &in)
+{
+    return in.op == vir::Op::Load || in.op == vir::Op::Store;
+}
+
+/* the operand fields of a movable kind that may name another movable value */
+uint32_t *sink_operand(vir::Insn *in, uint32_t n)
+{
+    if (n == 0)
+        return &in->a;
+    if (n == 1 && in->op == vir::Op::Add)
+        return &in->b;
+    return nullptr;
+}
+
+/* the placed values of an instruction's moved operands (0: not moved) */
+using SinkOperands = std::array<uint32_t, 2>;
+
+/* The order a block takes: each instruction that does not move, each access preceded by its
+   address chain (operands first).  emit(old, operands) is called per instruction placed, with
+   the placed values of its moved operands (0: not moved); it returns the placed value. */
+struct SinkPlan {
+    vir::Function *f;
+    uint32_t *s;
+    uint32_t b;
+    uint32_t first, n; /* the block's instructions before the edit */
+};
+
+template <typename Emit>
+uint32_t sink_chain(SinkPlan *P, uint32_t v, Emit &emit)
+{
+    vir::Insn in = P->f->insns[v];
+    SinkOperands operands{};
+
+    for (uint32_t n = 0; n < 2; n++) {
+        uint32_t *p = sink_operand(&in, n);
+        if (p && (P->s[*p] & SINK_MOVES))
+            operands[n] = sink_chain(P, *p, emit);
+    }
+    return emit(v, operands);
+}
+
+template <typename Emit> void sink_block(SinkPlan *P, Emit &emit)
+{
+    uint32_t first = P->first, n = P->n;
+
+    for (uint32_t i = first; i < first + n; i++) {
+        if (P->s[i] & SINK_MOVES)
+            continue;
+        SinkOperands operands{};
+        if (sink_access(P->f->insns[i]) &&
+            (P->s[P->f->insns[i].a] & SINK_MOVES))
+            operands[0] = sink_chain(P, P->f->insns[i].a, emit);
+        emit(i, operands);
+    }
+}
+
+} // namespace
+
+bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
+{
+    uint32_t *s = f->scratch;
+    bool any = false;
+
+    for (uint32_t v = 0; v < f->insn_count; v++)
+        s[v] = 0;
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *k = &f->blocks[b];
+
+        for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
+            vir::OperandIterator it;
+            const uint32_t *p;
+
+            vir::operand_iterator_init(&it, f, &f->insns[i], false);
+            while ((p = vir::operand_iterator_next(&it)))
+                if (*p < f->insn_count && sink_uses(s, *p) < SINK_COUNT)
+                    s[*p]++;
+            /* (depth: 1 + the deepest movable operand in the block) */
+            if (sink_kind(f, b, i)) {
+                uint32_t d = 1;
+                vir::Insn in = f->insns[i];
+                for (uint32_t n = 0; n < 2; n++) {
+                    uint32_t *q = sink_operand(&in, n);
+                    if (q && sink_kind(f, b, *q) && sink_depth(s, *q) + 1 > d)
+                        d = sink_depth(s, *q) + 1;
+                }
+                if (d > 7)
+                    d = 7;
+                s[i] |= d << SINK_DEPTH_SHIFT;
+            }
+        }
+    }
+    /* backwards, so every use of a value is seen before the value: it moves when each use is
+       an access's address or an operand of what moves */
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *k = &f->blocks[b];
+
+        for (uint32_t i = k->first + k->insn_count; i-- > k->first;) {
+            const vir::Insn in = f->insns[i];
+
+            if (sink_kind(f, b, i) && sink_uses(s, i) &&
+                sink_uses(s, i) < SINK_COUNT &&
+                sink_good(s, i) == sink_uses(s, i) &&
+                sink_depth(s, i) <= SINK_DEPTH)
+                s[i] |= SINK_MOVES;
+            if (sink_access(in) && sink_kind(f, b, in.a) &&
+                !(in.op == vir::Op::Store && in.b == in.a)) {
+                s[in.a] += 1u << SINK_GOOD_SHIFT;
+            } else if (s[i] & SINK_MOVES) {
+                vir::Insn c = in;
+                for (uint32_t n = 0; n < 2; n++) {
+                    uint32_t *q = sink_operand(&c, n);
+                    if (q && sink_kind(f, b, *q) && !(n == 1 && *q == c.a))
+                        s[*q] += 1u << SINK_GOOD_SHIFT;
+                }
+            }
+        }
+    }
+    /* (per value: placed once already; the editor's map later) */
+    uint32_t *placed = vir::context_get()->auxiliary;
+
+    /* which blocks change: the planned order differs from the block's */
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        const vir::Block *k = &f->blocks[b];
+        uint32_t t = vir::block_terminator(f, b), at = k->first;
+        bool differs = false;
+        SinkPlan P{.f = f,
+                   .s = s,
+                   .b = b,
+                   .first = f->blocks[b].first,
+                   .n = f->blocks[b].insn_count};
+
+        if (!t)
+            continue;
+        for (uint32_t i = k->first; i < k->first + k->insn_count; i++)
+            placed[i] = 0;
+        auto compare = [&](uint32_t v, const SinkOperands &) {
+            if (placed[v] || v != at)
+                differs = true;
+            placed[v] = 1;
+            at++;
+            return v;
+        };
+        sink_block(&P, compare);
+        if (differs) {
+            s[t] |= SINK_REBUILD;
+            any = true;
+        }
+    }
+    if (!any)
+        return false;
+    vir::Editor ed(f);
+
+    for (uint32_t b = 0; b < f->block_count; b++) {
+        uint32_t t = vir::block_terminator(f, b);
+        SinkPlan P{.f = f,
+                   .s = s,
+                   .b = b,
+                   .first = f->blocks[b].first,
+                   .n = f->blocks[b].insn_count};
+
+        if (!t || !(s[t] & SINK_REBUILD))
+            continue;
+        ed.block_restart(b);
+        /* (a value placed once already has its copy in the map: the next is a new instruction) */
+        auto place = [&](uint32_t v, const SinkOperands &operands) {
+            uint32_t q;
+
+            if (ed.map[v] == v) {
+                q = ed.copy(v);
+            } else {
+                q = ed.insert(f->insns[v], v);
+            }
+            if (!q)
+                return v;
+            vir::Insn *in = &f->insns[q];
+            if (sink_access(*in)) {
+                if (operands[0])
+                    in->a = operands[0];
+                return q;
+            }
+            for (uint32_t n = 0; n < 2; n++) {
+                uint32_t *p = sink_operand(in, n);
+                if (p && operands[n])
+                    *p = operands[n];
+            }
+            return q;
+        };
+        sink_block(&P, place);
+    }
+    ctx->changes += ed.changes;
+    return ed.finish();
+}
+
+} // namespace vir

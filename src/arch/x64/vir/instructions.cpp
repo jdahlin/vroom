@@ -681,19 +681,50 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             return;
         }
     }
-    /* base + index, then + k, as an integer and cast (p + i + 1 at -O0, print_element's
-       *(out+pos+1)): one operand k(base,index) */
+    /* base + index, then + k, then the cast and the access, each folded into the next
+       (x64::vir_folds_into_next): one operand k(base,index), p + i + 1 at -O0 */
+    if (int64_t k;
+        i->op == vir::Op::Add && i->type == vir::Type::I64 && !L->scaled_skip &&
+        x64::vir_folds_into_next(L, b, v) &&
+        L->function->insns[v + 1].op == vir::Op::Add &&
+        x64_vir_value_immediate(L->function, L->function->insns[v + 1].b, &k) &&
+        k == static_cast<int32_t>(k) && x64_vir_memory_cast_fold(L, b, v + 1) &&
+        x64::vir_offset_sum_fits(L, i->b, k)) {
+        int64_t low = 0;
+        bool indexed = !x64_vir_value_immediate(L->function, i->b, &low);
+
+        L->memory_value = v + 2;
+        L->memory_skip = v + 2;
+        L->scaled_skip = v + 1;
+        L->memory_base = a;
+        L->memory_offset = low + k;
+        L->memory_is_indexed = indexed;
+        if (L->scaled_value == i->b) {
+            L->memory_index = L->scaled_index;
+            L->memory_shift = L->scaled_shift;
+        } else {
+            L->memory_index = c;
+            L->memory_shift = 0;
+        }
+        return;
+    }
+    /* base + index cast, then + k as a pointer (a field of an indexed element, Oscar's
+       z[i].ip at -O0): one operand k(base,index) */
     if (int64_t k;
         i->op == vir::Op::Add && i->type == vir::Type::I64 && L->uses[v] == 1 &&
         L->allocation->slot[v] == VIR_BLOCK_NONE && !L->scaled_skip &&
         v + 3 <
             L->function->blocks[b].first + L->function->blocks[b].insn_count &&
-        L->function->insns[v + 1].op == vir::Op::Add &&
-        L->function->insns[v + 1].a == v &&
-        x64_vir_value_immediate(L->function, L->function->insns[v + 1].b, &k) &&
+        L->function->insns[v + 1].op == vir::Op::I2p &&
+        L->function->insns[v + 1].a == v && L->uses[v + 1] == 1 &&
+        L->allocation->slot[v + 1] == VIR_BLOCK_NONE &&
+        L->function->insns[v + 2].op == vir::Op::Ptradd &&
+        L->function->insns[v + 2].a == v + 1 &&
+        x64_vir_value_immediate(L->function, L->function->insns[v + 2].b, &k) &&
         k == static_cast<int32_t>(k) &&
         x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone) &&
-        x64_vir_memory_cast_fold(L, b, v + 1) &&
+        x64_vir_fold_edits_check(L, b, v + 2, X64RegisterNone) &&
+        x64_vir_memory_next_fold(L, b, v + 2) &&
         x64::vir_offset_sum_fits(L, i->b, k)) {
         int64_t low = 0;
         bool indexed = !x64_vir_value_immediate(L->function, i->b, &low);
@@ -1507,8 +1538,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             x64_record_emit(e, X64OpAdjsp)->immediate = total;
         }
         bool indirect = p[0] != vir::VirRegisterNone;
-        if (indirect)
-            x64_mov(e, R11, a); /* al is set for variadic calls */
+        /* the callee's own register, as clang's callq *%rax; r11 when al is set for a variadic
+           call (the callee may be in rax) or for a tail call */
+        int callee_register = R11;
+        if (indirect && !VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b]) &&
+            !musttail && !sibling)
+            callee_register = a;
+        else if (indirect)
+            x64_mov(e, R11, a);
         if (callms && VIR_SIGNATURE_IS_VARIADIC(L->function->extra[i->b]))
             for (uint32_t k = 0; k < ng && k < 4;
                  k++) { /* a float also in its integer register */
@@ -1543,7 +1580,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             eh_site = x64_vir_eh_site_begin(L, i);
         if (indirect) {
             call = x64_record_emit_three_registers(
-                e, X64OpCallr, 8, X64RegisterNone, R11, X64RegisterNone);
+                e, X64OpCallr, 8, X64RegisterNone, callee_register,
+                X64RegisterNone);
         } else if (tls_gd) {
             uint32_t variable = CODEGEN_REFERENCE_MAKE(
                 CodegenReferenceSymbol, CODEGEN_REFERENCE_INDEX(target->a));
