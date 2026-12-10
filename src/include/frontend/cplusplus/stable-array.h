@@ -163,8 +163,7 @@ template <typename T, typename Index = size_t> class StableArray
    position, so a position is asked for by name (at_index).  The templates
    and instantiations are made while analysis holds references to others,
    so they never move either. */
-template <typename T, typename Ref> class RecordTable : public StableArray<T>
-{
+template <typename T, typename Ref> struct RecordTable : public StableArray<T> {
   public:
     T &operator[](size_t) = delete;
     const T &operator[](size_t) const = delete;
