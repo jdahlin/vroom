@@ -492,7 +492,9 @@ Step insn_number(State *S, uint32_t q)
                     break;
                 x = next;
             }
-            if (x != v && f->insns[x].type == vir::Type::I32) {
+            /* (an i64 too: a call's char result, ext.1s by the walker before its byte store) */
+            if (x != v && (f->insns[x].type == vir::Type::I32 ||
+                           f->insns[x].type == vir::Type::I64)) {
                 use_count_decrement(S, v);
                 use_count_increment(S, x);
                 f->insns[q].b = x;
