@@ -235,7 +235,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        dropped, f stays what it was */
     {
         DeclaratorParts parts = DeclaratorParts::of_declaration(definition);
-        if (parts.id && parts.id.is(SyntaxKind::SimpleTemplateId) &&
+        if (parts.id &&
+            parts.id.is(SyntaxKind::SimpleTemplateId, SyntaxKind::TemplateId) &&
             parts.noptr && parts.noptr.size() >= 2 &&
             parts.noptr[1].parameters_and_qualifiers() && !defining_class &&
             !instantiation_depth)
