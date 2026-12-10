@@ -507,6 +507,7 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
         return not_supported_because(current_declaration, "dcl.fct.def.general",
                                      "a missing function definition");
     SyntaxRef n = definition;
+    defaulted_or_deleted_extension(definition);
     bool postponable = function_definition_postponable;
     function_definition_postponable = false;
     uint32_t k = leading_gnu_attributes(n);

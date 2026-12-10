@@ -2410,6 +2410,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
 {
     /* [ext:gnu_attributes] before it all (libc++'s _LIBCPP_HIDE_FROM_ABI
        friend ...) */
+    if (node.is(SyntaxKind::FunctionDefinition))
+        defaulted_or_deleted_extension(node.function_definition());
     uint32_t leading = leading_gnu_attributes(node);
     SyntaxTail tail(node, leading);
     if (leading < node.size() && tail[0].is(SyntaxKind::DeclSpecifierSeq)) {

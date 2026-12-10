@@ -4423,12 +4423,14 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
         abstract_class(entity_table[c].type))
         after_declaration = false;
     if (after_declaration &&
-        entity_table[f].special == Entity::SpecialMember::Constructor &&
+        (entity_table[f].special == Entity::SpecialMember::Constructor ||
+         entity_table[f].special == Entity::SpecialMember::Destructor) &&
         !entity_table[c].union_) {
         /* [dcl.fct.def.default]/3: defaulted after its first declaration, a
            function that would be implicitly deleted is ill-formed; a
            subobject's deleted or inaccessible destructor deletes a
-           constructor ([class.default.ctor]/2, [class.copy.ctor]/10) */
+           constructor ([class.default.ctor]/2, [class.copy.ctor]/10) and
+           the destructor ([class.dtor]/7) */
         OwnedArray<EntityIndex> subobjects;
         subobject_classes(c, subobjects);
         for (EntityIndex sub : subobjects)

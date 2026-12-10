@@ -617,6 +617,10 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
               (kd && entity_table[kd].deleted)))
             continue;
         EntityIndex own = entity_table[c].details().destructor;
+        /* (a user-provided destructor's subobject destructions are checked
+           where it is defined, [class.dtor]/13) */
+        if (own && !entity_table[own].implicit && !declared_defaulted(own))
+            continue;
         if (own && !entity_table[own].implicit)
             return not_supported_because(
                 n, "class.dtor",

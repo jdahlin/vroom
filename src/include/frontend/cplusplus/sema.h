@@ -3146,7 +3146,9 @@ class SemanticAnalysis
     /* the next function_definition is a declaration of the translation
        unit's own (declaration_by_kind) */
     bool function_definition_postponable = false;
-    AnalysisResult recoverable_extension_used(DiagnosticId id, TokenIndex at);
+    AnalysisResult recoverable_extension_used(DiagnosticId id, TokenIndex at,
+                                              const char *argument = "");
+    void defaulted_or_deleted_extension(FunctionDefinition definition);
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
        recorded on the declaration being analysed (declaration() judges it
        ill-formed, its entities declared): the analysis goes on, well-formed */

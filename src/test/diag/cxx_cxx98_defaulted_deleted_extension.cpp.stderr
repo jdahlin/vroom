@@ -1,0 +1,5 @@
+cxx_cxx98_defaulted_deleted_extension.cpp:8:32: error: defaulted function definitions are a C++11 extension [-Wc++11-extensions]
+cxx_cxx98_defaulted_deleted_extension.cpp:8:52: error: deleted function definitions are a C++11 extension [-Wc++11-extensions]
+cxx_cxx98_defaulted_deleted_extension.cpp:9:10: error: defaulted function definitions are a C++11 extension [-Wc++11-extensions]
+cxx_cxx98_defaulted_deleted_extension.cpp:12:11: error: defaulted function definitions are a C++11 extension [-Wc++11-extensions]
+cxx_cxx98_defaulted_deleted_extension.cpp:12:1: error: defaulting this function would delete it after its first declaration ([dcl.fct.def.default])

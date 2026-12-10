@@ -343,15 +343,37 @@ AnalysisResult SemanticAnalysis::extension_used(DiagnosticId id, TokenIndex at,
 /* extension_used for an error after which clang goes on as if the rule had
    been met: a well-formed result, the declaration judged ill-formed when it
    ends (declaration()), its entities declared */
-AnalysisResult SemanticAnalysis::recoverable_extension_used(DiagnosticId id,
-                                                            TokenIndex at)
+AnalysisResult
+SemanticAnalysis::recoverable_extension_used(DiagnosticId id, TokenIndex at,
+                                             const char *argument)
 {
-    AnalysisResult r = extension_used(id, at);
+    AnalysisResult r = extension_used(id, at, argument);
     if (r == AnalysisResult::IllFormed) {
         record_recovered_error();
         return AnalysisResult::WellFormed;
     }
     return r;
+}
+
+/* [ext:clang_later_edition_features] = default and = delete before C++11
+   ([dcl.fct.def.default], [dcl.fct.def.delete] are C++11's): clang's
+   -Wc++11-extensions at the keyword, the function defined all the same */
+void SemanticAnalysis::defaulted_or_deleted_extension(
+    FunctionDefinition definition)
+{
+    if (!definition ||
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences) ||
+        instantiation_depth)
+        return;
+    FunctionBody body = definition.function_body();
+    if (body.defaulted())
+        (void)recoverable_extension_used(DiagnosticId::SemaCxx11Extension,
+                                         body[1].token(),
+                                         "defaulted function definitions");
+    else if (body.deleted())
+        (void)recoverable_extension_used(DiagnosticId::SemaCxx11Extension,
+                                         body[1].token(),
+                                         "deleted function definitions");
 }
 
 AnalysisResult SemanticAnalysis::recovered_error_at(TokenIndex at,
