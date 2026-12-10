@@ -1735,12 +1735,15 @@ AnalysisResult SemanticAnalysis::construct(
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
         !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
-        /* (X(const X&) is the one candidate only without a constructor
-           template, which binds a non-const lvalue better (cwg535), and for
-           an argument that is not volatile, which it does not bind) */
+        /* (X(const X&) is the candidate for an argument that is not volatile,
+           which it does not bind, unless a constructor template binds a
+           non-const one better (cwg535); a const lvalue ties, and
+           [over.match.best]/2.4 prefers the non-template) */
         bool copy_only = arguments.size() == 1 &&
-                         !has_user_constructor_template(c) &&
-                         !arguments[0].type.cv().has(cv_volatile);
+                         !arguments[0].type.cv().has(cv_volatile) &&
+                         (!has_user_constructor_template(c) ||
+                          (arguments[0].category == ValueCategory::Lvalue &&
+                           arguments[0].type.cv().has(cv_const)));
         /* (C++03: [impl.clang] the class's error, the copy well-formed) */
         if (copy_only && cxx03_copy_used(c))
             return AnalysisResult::WellFormed;
