@@ -1252,6 +1252,11 @@ struct Entity {
     /* a class: its default constructor is declared = default
        ([dcl.fct.def.default]), declared as the implicit one is */
     bool defaulted_default_constructor : 1 = false;
+    /* a class: a special member defaulted on its first declaration with a
+       specification written that allows exceptions (noexcept(false),
+       throw(X)), which the member declared as the implicit one does not
+       keep (CWG1778) */
+    bool defaulted_member_throws : 1 = false;
     /* a class: its implicit copy constructor is deleted, a subobject's
        being deleted or not accessible ([class.copy.ctor]/10.1) */
     bool implicit_copy_deleted : 1 = false;
@@ -5713,6 +5718,7 @@ class SemanticAnalysis
     uint32_t expression_structure(SyntaxElement e);
     /* full_expression: x is one, whose temporaries' destructors it invokes
        ([except.spec]/6.2) */
+    bool defaulted_member_throws(QualifiedType t);
     AnalysisResult potentially_throwing(SyntaxRef n, uint32_t x, bool &throwing,
                                         bool full_expression = false);
     bool temporary_destructor_throws(uint32_t x);

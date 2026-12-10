@@ -1226,6 +1226,9 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
         return not_supported_because(n, "dcl.fct.def.default",
                                      "a variadic defaulted special member");
     Entity &x = entity_table[c];
+    if (m.exceptions.written &&
+        m.exceptions.allows != ExceptionSpecification::Allowance::None)
+        x.defaulted_member_throws = true;
     /* [dcl.fct.def.default]/3: constexpr only if constexpr-compatible.  The
        default, copy and move constructors of a class without virtual bases
        are ([class.default.ctor]/4, [class.copy.ctor]/13 with
@@ -1475,6 +1478,9 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
             n, "class.mem",
             "a defaulted assignment beside another declaration of that "
             "assignment, or with unknown lookup");
+    if (m.exceptions.written &&
+        m.exceptions.allows != ExceptionSpecification::Allowance::None)
+        entity_table[c].defaulted_member_throws = true;
     if (function_ref == RefQualifier::Lvalue)
         entity_table[c].defaulted_assignment_ref_qualified = true;
     if (move) {

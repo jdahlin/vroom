@@ -1,0 +1,2 @@
+[expr.unary.noexcept] noexcept-expression noexcept-defaulted-assignment.cpp:9:25	noexcept of a class object whose special member is defaulted with its specification written	frontend/cplusplus/sema/expression/unary-expression.cpp:N
+[expr.unary.noexcept] noexcept-expression noexcept-defaulted-assignment.cpp:14:24	noexcept of a class object whose special member is defaulted with its specification written	frontend/cplusplus/sema/expression/unary-expression.cpp:N
