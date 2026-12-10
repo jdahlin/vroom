@@ -362,9 +362,12 @@ static bool operands_all_constant(const State *S, const vir::Insn &in)
         (info.effects &
          ~(vir::VirEffectP | vir::VirEffectF | vir::VirEffectUf)))
         return false;
-    if (in.type ==
-        vir::Type::
-            Ptr) /* (addresses: left to the linker, as the walker leaves them) */
+    /* (addresses: left to the linker, as the walker leaves them; but a slot's address plus a
+       constant is a frame offset, $s+k, which the walker makes too and the lowerings read as
+       one operand: C++'s member of a local object at -O0, ptradd $1, 8) */
+    bool frame = in.op == vir::Op::Ptradd && S->is_constant(in.a) &&
+                 S->f->insns[in.a].op == vir::Op::Slotaddr;
+    if (in.type == vir::Type::Ptr && !frame)
         return false;
     for (size_t i = 0; i < operands.size(); i++) {
         uint8_t kind = info.operand_kinds[i];
@@ -375,7 +378,7 @@ static bool operands_all_constant(const State *S, const vir::Insn &in)
         if (!value)
             continue;
         if (!S->is_constant(operands[i]) ||
-            S->f->insns[operands[i]].type == vir::Type::Ptr)
+            (S->f->insns[operands[i]].type == vir::Type::Ptr && !frame))
             return false;
         any = true;
     }
