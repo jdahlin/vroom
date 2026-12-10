@@ -229,6 +229,13 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                               "declared in the scope as another kind of "
                               "entity",
                               "basic.scope.declarative");
+        /* [temp.over.link]/6: a redeclaration's template-head is
+           equivalent */
+        if (vt && function_templates[vt].parameter_count != parameters.size())
+            return ill_formed(n,
+                              "a variable template is redeclared with "
+                              "another template-head",
+                              "temp.over.link");
         return not_supported_because(
             n, "temp.pre",
             "a variable template whose name is already declared in the scope");
