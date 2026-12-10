@@ -349,7 +349,7 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
     if (a.string_literal &&
         pointee.unqualified() == target_pointee.unqualified() &&
         !target_pointee.cv()) {
-        /* C++03 [conv.array]/2: an array-to-pointer conversion, Exact
+        /* C++03 4.2/2 ([diff.lex]/3): an array-to-pointer conversion, Exact
            Match ([over.ics.scs]/3) */
         if (!tokens.files.behavior.has(LanguageFeature::ListInitialization))
             s.rank = 0;
