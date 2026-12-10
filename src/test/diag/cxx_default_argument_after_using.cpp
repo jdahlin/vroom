@@ -5,3 +5,8 @@
 namespace A { void f(int); }
 using A::f;
 namespace A { void f(int = "x"); }
+/* /4: a declaration in another scope has its own set of default
+   arguments: no redefinition, but its own are analysed */
+namespace X { extern "C" void cf(int a = 1); }
+namespace Y { extern "C" void cf(int a = 1); }
+namespace Z { extern "C" void cf(int a = "y"); }
