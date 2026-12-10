@@ -1156,7 +1156,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     if (r == AnalysisResult::WellFormed && three_way &&
         op != PreprocessingOpOrPunc::Spaceship)
         r = collect(spaceship, true, false);
-    if (r == AnalysisResult::WellFormed && three_way)
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    if (three_way)
         VTRY_SET(r, collect(spaceship, true, true));
     /* [over.match.oper] (P2468R2, C++23's /4; clang applies it to C++20):
        a rewritten operator== candidate is one only where it is a rewrite
@@ -2290,10 +2292,10 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                              {in_order.data() + skip,
                               static_cast<uint32_t>(in_order.size() - skip)},
                              deduced);
-        if (r == AnalysisResult::WellFormed)
-            VTRY_SET(r,
-                     instantiate(n, function_templates[c.template_index].entity,
-                                 deduced.data(), deduced.size(), f));
+        if (r != AnalysisResult::WellFormed)
+            return r;
+        VTRY_SET(r, instantiate(n, function_templates[c.template_index].entity,
+                                deduced.data(), deduced.size(), f));
     }
     const Entity &x = entity_table[f];
     const struct Type &type = type_table[x.type.unqualified()];

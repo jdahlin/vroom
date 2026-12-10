@@ -1694,8 +1694,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                  at, m, QualifiedType::make(to.unqualified(), cv_none), false)
                  .result());
     }
-    if (r == AnalysisResult::WellFormed)
-        VTRY_SET(r, operand_value(at, m));
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    VTRY_SET(r, operand_value(at, m));
     if (to_kind == Type::Kind::Enumeration) {
         /* [expr.const]/10's converted constant expression of an
            enumeration type: one of that type (no conversion) */
@@ -1802,7 +1803,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     }
     bool constant = false;
     r = integral_constant_expression(at, m, constant);
-    if (r == AnalysisResult::WellFormed && constant)
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    if (constant)
         VTRY_SET(r, converted_constant_expression(at, m, fundamental_of(to),
                                                   constant));
     if (!constant)

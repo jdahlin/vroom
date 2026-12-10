@@ -124,8 +124,9 @@ int Preprocessor::clang_dynamic_macro(PreprocessingToken &name,
         if (scope.size()) {
             /* clang: a scoped name is asked as [[scope::name]] */
             OwnedBuffer full;
-            print(full.get(), Text{scope.data(), scope.size()},
-                  "::", Text{o, n});
+            print(full.get(),
+                  Text{.data = scope.data(), .length = scope.size()},
+                  "::", Text{.data = o, .length = n});
             value = clang_cpp_attribute_value(behavior, full.data(),
                                               full.size(), false) != 0;
         } else
@@ -134,7 +135,8 @@ int Preprocessor::clang_dynamic_macro(PreprocessingToken &name,
     case DynamicMacro::HasCAttribute: {
         OwnedBuffer full;
         if (scope.size())
-            print(full.get(), Text{scope.data(), scope.size()}, "::");
+            print(full.get(),
+                  Text{.data = scope.data(), .length = scope.size()}, "::");
         common::buffer_append(full.get(), o, n);
         value =
             clang_cpp_attribute_value(behavior, full.data(), full.size(), true);

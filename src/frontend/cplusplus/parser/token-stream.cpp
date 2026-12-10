@@ -294,7 +294,7 @@ SourcePosition TokenStream::position(TokenIndex i)
 
 size_t TokenStream::spelling(TokenIndex i, common::Buffer *out)
 {
-    size_t count, written = 0;
+    size_t count = 0, written = 0;
     const PreprocessingToken *piece = pieces(i, &count, false);
     for (size_t k = 0; k < count; k++) {
         if (piece[k].kind == PreprocessingTokenKind::EndOfFile)

@@ -1740,17 +1740,21 @@ const char *analysis_result_name(AnalysisResult result);
  *     VTRY(r, expression(e, m));       analysis_result r = ...; return r unless well_formed
  *     VTRY_SET(r, operand_value(n, m)); r = ...; the same, for an r already declared
  *
- * Statements, not expressions: they are written on a line of their own, as
- * the two lines of the `if` they stand for.
+ * Statements, not expressions: they are written on a line of their own.
+ * VTRY_SET is one statement (do/while), so it may follow an unbraced `if`;
+ * VTRY declares its name in the enclosing scope and cannot be wrapped, so
+ * it never follows one (a declaration is not a substatement anyway).
  */
 #define VTRY(name, ...)                                                        \
     AnalysisResult name = (__VA_ARGS__);                                       \
     if (name != AnalysisResult::WellFormed)                                    \
     return name
 #define VTRY_SET(name, ...)                                                    \
-    name = (__VA_ARGS__);                                                      \
-    if (name != AnalysisResult::WellFormed)                                    \
-    return name
+    do {                                                                       \
+        name = (__VA_ARGS__);                                                  \
+        if (name != AnalysisResult::WellFormed)                                \
+            return name;                                                       \
+    } while (0)
 
 /*
  * Analysed<T>: what an analysis concludes, a T where it is well formed,
@@ -3024,10 +3028,10 @@ class SemanticAnalysis
     mutable bool number_closures = false;
 
     /* [stmt.dcl]/2, [class.temporary]/4: the destructor of the object of
-       type type, or of its elements when an array (0: none); object is the
-       element type */
+       type type, or of its elements when an array (0: none); element is
+       the innermost element type (type itself when not an array) */
     EntityIndex element_destructor(QualifiedType type,
-                                   QualifiedType &object) const;
+                                   QualifiedType &element) const;
     /* the i-th type of a dynamic exception specification that allows types */
     /* the node of a placement allocation call's argument node whose value or address is kept: a
        reference parameter's object (the deallocation function binds its own reference) */

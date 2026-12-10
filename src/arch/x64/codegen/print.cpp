@@ -1231,6 +1231,21 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         case X64OpAlum: {
             const char *name = "xor";
 
+            if (i->condition >= X64OpFadd && i->condition <= X64OpFdiv) {
+                static const auto fo = std::to_array<const char *const>(
+                    {"add", "sub", "mul", "div"});
+                common::vtext_char_append(b, '\t');
+                common::vtext_string_append(b, fo[i->condition - X64OpFadd]);
+                if (sz == 4)
+                    common::vtext_string_append(b, "ss\t");
+                else
+                    common::vtext_string_append(b, "sd\t");
+                x64_memory_operand_append(e, b, i);
+                common::vtext_string_append(b, ", ");
+                x64_register_name_append(b, i->registers[0], 8);
+                break;
+            }
+
             if (i->condition == X64OpAdd)
                 name = "add";
             else if (i->condition == X64OpSub)

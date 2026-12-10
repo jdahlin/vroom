@@ -128,7 +128,9 @@ AnalysisResult SemanticAnalysis::this_object(TokenIndex t, ExpressionMeaning &m,
     if (own)
         r = function_this(t, m);
     else
-        VTRY_SET(r, this_pointer(t, m));
+        r = this_pointer(t, m);
+    if (r != AnalysisResult::WellFormed)
+        return r;
     m.type = type_table[m.type.unqualified()].operand;
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::NotConstant;

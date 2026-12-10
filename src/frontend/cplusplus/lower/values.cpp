@@ -1,4 +1,5 @@
 /* values.cpp: values: reads, constants, string literals, conversions (lower-internal.h) */
+
 #include <array>
 #include "lower-internal.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -248,7 +249,7 @@ uint32_t CLowering::constant(const SemanticNode &n)
                 float_storage_bits(n.value));
             return cast(bits, t, cc::AstCastBitCast);
         }
-        double d;
+        double d = 0;
         memcpy(&d, &n.value, sizeof d);
         return cc::ast_builder_floating(c, t, d);
     }

@@ -1448,9 +1448,10 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
             if (rest != 1)
                 r = template_id_arguments_in(x.constraint, ct, scope,
                                              arguments);
-            if (r == AnalysisResult::WellFormed)
-                VTRY_SET(r, concept_satisfied(x.constraint, ct, arguments,
-                                              satisfied));
+            if (r != AnalysisResult::WellFormed)
+                return r;
+            VTRY_SET(r,
+                     concept_satisfied(x.constraint, ct, arguments, satisfied));
         }
     }
     if (!constraint || !satisfied)

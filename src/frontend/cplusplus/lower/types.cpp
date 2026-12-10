@@ -289,7 +289,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         fail("a class whose definition was not analysed", at);
         return cc::ast_builder_type_basic(cc::AstTypeInt);
     }
-    cc::AstQualifiedType made;
+    cc::AstQualifiedType made = 0;
     uint64_t whole = x.object_size();
     if (data_only) {
         made = cc::ast_builder_type_record(c, "", 0, false);
