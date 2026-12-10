@@ -706,8 +706,8 @@ void SemanticAnalysis::note_late_undeclared_call(
     LateUndeclaredCall c;
     c.at = at;
     c.name = name;
-    c.first_space = static_cast<uint32_t>(late_undeclared_spaces.size());
-    c.space_count = static_cast<uint32_t>(spaces.size());
+    c.first_space = late_undeclared_spaces.size();
+    c.space_count = spaces.size();
     for (EntityIndex s : spaces)
         late_undeclared_spaces.append(s);
     late_undeclared_calls.append(c);

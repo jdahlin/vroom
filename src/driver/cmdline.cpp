@@ -929,6 +929,10 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             job->wrapv = 0;
         else if (!strcmp(a, "-mgeneral-regs-only"))
             job->general_regs_only = 1;
+        else if (!strcmp(a, "-mno-red-zone"))
+            job->no_red_zone = 1;
+        else if (!strcmp(a, "-mred-zone"))
+            job->no_red_zone = 0;
         else if (!strcmp(a, "-mno-sse"))
             job->no_sse = 1;
         else if (!strcmp(a, "-msse"))

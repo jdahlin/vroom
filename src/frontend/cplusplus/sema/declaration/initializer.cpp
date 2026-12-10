@@ -1490,7 +1490,7 @@ void SemanticAnalysis::append_clause(SyntaxElement clause,
     if (!designated)
         return;
     ClauseDesignation d;
-    d.first = static_cast<uint32_t>(designated.value().pool.size());
+    d.first = designated.value().pool.size();
     d.count = count;
     for (uint32_t i = 0; i < count; i++)
         designated.value().pool.append(chain[i]);
@@ -1592,8 +1592,7 @@ SemanticAnalysis::gather_clauses(SyntaxRef list, SyntaxRef node,
             uint32_t pack = no_expansion;
             if (expansion)
                 pack = i;
-            append_clause(c, pending.data(),
-                          static_cast<uint32_t>(pending.size()), clauses, packs,
+            append_clause(c, pending.data(), pending.size(), clauses, packs,
                           pack, designated);
         }
         pending.clear();
@@ -3112,7 +3111,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     function_state.this_class = owner;
     current_scope = owner;
     uint32_t locations_before = source_location_uses;
-    auto nodes_before = static_cast<uint32_t>(semantics.size());
+    auto nodes_before = semantics.size();
     member_defaults_analysed.append(default_initializer);
     ScopedValue<TokenIndex> horizon(lookup_horizon,
                                     member_initializer_horizon(owner));
@@ -3136,8 +3135,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
        (a static member, a type, a function of another class): the value is
        the initializer's own, as anywhere else, with no object to bind */
     bool uses_this = false;
-    for (uint32_t n = nodes_before;
-         n < static_cast<uint32_t>(semantics.size()) && !uses_this; n++)
+    for (uint32_t n = nodes_before; n < semantics.size() && !uses_this; n++)
         uses_this = semantics[n].kind == SemanticNode::Kind::Entity &&
                     semantics[n].entity_a() == this_object_entity;
     if (!uses_this)

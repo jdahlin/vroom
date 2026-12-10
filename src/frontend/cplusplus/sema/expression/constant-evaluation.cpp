@@ -685,7 +685,7 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
                 x.bound > constant_full_expression_limit)
                 return false;
             auto count = static_cast<uint32_t>(x.bound);
-            auto first = static_cast<uint32_t>(state.elements.size());
+            auto first = state.elements.size();
             for (uint32_t i = 0; i < count; i++) {
                 if (!set[i / 8]) {
                     indeterminate = true;
@@ -720,7 +720,7 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
                 return false;
             count = static_cast<uint32_t>(x.bound);
         }
-        auto first = static_cast<uint32_t>(state.elements.size());
+        auto first = state.elements.size();
         for (uint32_t i = 0; i < count; i++) {
             state.elements.append(ConstantValue());
             state.element_read_only.append(0);
@@ -1642,8 +1642,8 @@ Constness SemanticAnalysis::leave_scope(ConstantEvaluation &state,
    invocation outlives it (a pointer to it may be the invocation's result) */
 void SemanticAnalysis::pin_objects(ConstantEvaluation &state) const
 {
-    state.object_floor = static_cast<uint32_t>(state.objects.size());
-    state.element_floor = static_cast<uint32_t>(state.elements.size());
+    state.object_floor = state.objects.size();
+    state.element_floor = state.elements.size();
 }
 
 /* the object of entity e in the invocation being evaluated, or none */
@@ -1756,7 +1756,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             z.kind = ConstantValue::Kind::Floating;
             z.floating = 0.0;
             v.kind = ConstantValue::Kind::Array;
-            v.first = static_cast<uint32_t>(state.elements.size());
+            v.first = state.elements.size();
             v.count = 2;
             state.elements.append(z);
             state.elements.append(z);
@@ -1854,7 +1854,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
            default-initialized, by the one construct node */
         if (k == SemanticNode::Kind::Construct && !c_entity &&
             !semantics[init].a && record.kind == Type::Kind::Array) {
-            auto first = static_cast<uint32_t>(state.elements.size());
+            auto first = state.elements.size();
             for (uint32_t i = 0; i < count; i++) {
                 state.elements.append(ConstantValue());
                 state.element_read_only.append(read_only);
@@ -1890,7 +1890,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             if (literal.kind != ConstantValue::Kind::Array ||
                 literal.first + literal.count > state.elements.size())
                 return CONST_UNKNOWN;
-            auto first = static_cast<uint32_t>(state.elements.size());
+            auto first = state.elements.size();
             for (uint32_t i = 0; i < count; i++) {
                 ConstantValue element = value_of(unit, 0);
                 if (i < literal.count)
@@ -1965,7 +1965,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
        has: those made now would be above the invocation's and go with it
        ([basic.stc.auto]/1) while the object holds them */
     const ConstantValue held = place_value(state, place);
-    auto first = static_cast<uint32_t>(state.elements.size());
+    auto first = state.elements.size();
     ConstantValue::Kind shape = ConstantValue::Kind::Array;
     if (c_entity)
         shape = ConstantValue::Kind::ClassObject;
@@ -2077,7 +2077,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
 template <class State>
 uint32_t inactive_slots(State &state, uint32_t count, bool read_only)
 {
-    const auto base = static_cast<uint32_t>(state.elements.size());
+    const auto base = state.elements.size();
     ConstantValue slot;
     slot.inactive = true;
     for (uint32_t i = 0; i < count; i++) {
@@ -2251,7 +2251,7 @@ ConstantValue SemanticAnalysis::copy_value(ConstantEvaluation &state,
         state.elements[r.first] = copied;
         return r;
     }
-    r.first = static_cast<uint32_t>(state.elements.size());
+    r.first = state.elements.size();
     for (uint32_t i = 0; i < v.count; i++) {
         state.elements.append(ConstantValue());
         state.element_read_only.append(read_only);
@@ -2345,7 +2345,7 @@ uint32_t SemanticAnalysis::unknown_referent_object(ConstantEvaluation &state,
     /* [expr.const]/5.8: a captured local variable is read as the
        variable, which is not usable in constant expressions */
     o.static_unusable = entity_table[e].captures_object;
-    auto object = static_cast<uint32_t>(state.objects.size());
+    auto object = state.objects.size();
     append_object(state, o);
     return object;
 }
@@ -2653,7 +2653,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
     case SemanticNode::Kind::CompoundLiteral: {
         ConstantEvaluation::Object o;
         o.frame = state.frame;
-        object = static_cast<uint32_t>(state.objects.size());
+        object = state.objects.size();
         append_object(state, o);
         return evaluate_initialization(state, x.type, x.a, false, object);
     }
@@ -2753,7 +2753,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             ConstantEvaluation::Object o;
             o.entity = x.entity_a();
             o.opaque = true;
-            object = static_cast<uint32_t>(state.objects.size());
+            object = state.objects.size();
             append_object(state, o);
             pin_objects(state);
             return Constness::Constant;
@@ -2798,7 +2798,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 FoldingRead folding_read(state.folding_reads, x.entity_a());
                 if (!folding_read.held)
                     return CONST_NOT_CONSTANT;
-                object = static_cast<uint32_t>(state.objects.size());
+                object = state.objects.size();
                 append_object(state, o);
                 state.objects[object].read_only = false;
                 uint32_t outer_reading = state.reading;
@@ -2812,7 +2812,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 return read;
             } else
                 o.unusable = true;
-            object = static_cast<uint32_t>(state.objects.size());
+            object = state.objects.size();
             append_object(state, o);
             pin_objects(state);
             return Constness::Constant;
@@ -2835,7 +2835,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             if (reference == no_frame_object) {
                 ConstantEvaluation::Object o;
                 o.entity = x.entity_a();
-                reference = static_cast<uint32_t>(state.objects.size());
+                reference = state.objects.size();
                 append_object(state, o);
                 /* (another variable's initializer reads nothing of the
                    object the expression reads: its members designated
@@ -2970,7 +2970,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             o.read_only = true;
             /* [expr.const]/5.8: a volatile object is never read */
             o.unusable = e.type.cv().has(cv_volatile);
-            object = static_cast<uint32_t>(state.objects.size());
+            object = state.objects.size();
             /* [expr.const]/4: another object of static storage duration
                (declared extern, or not constexpr) is not usable in
                constant expressions: its address is a constant
@@ -3070,7 +3070,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             o.entity = x.entity_a();
             o.opaque = true;
             o.outside = true;
-            object = static_cast<uint32_t>(state.objects.size());
+            object = state.objects.size();
             append_object(state, o);
             return Constness::Constant;
         }
@@ -3087,7 +3087,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             o.entity = x.entity_a();
             o.opaque = true;
             o.outside = true;
-            object = static_cast<uint32_t>(state.objects.size());
+            object = state.objects.size();
             append_object(state, o);
             return Constness::Constant;
         }
@@ -3142,7 +3142,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             ConstantEvaluation::Object o;
             o.frame = state.frame;
             o.value = p;
-            object = static_cast<uint32_t>(state.objects.size());
+            object = state.objects.size();
             append_object(state, o);
             return Constness::Constant;
         }
@@ -3329,11 +3329,10 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 p.part_key = x.entity_b();
                 p.frame = state.objects[whole].frame;
                 p.read_only = state.objects[whole].read_only;
-                object = static_cast<uint32_t>(state.objects.size());
+                object = state.objects.size();
                 append_object(state, p);
                 if (!p.frame)
-                    state.object_floor =
-                        static_cast<uint32_t>(state.objects.size());
+                    state.object_floor = state.objects.size();
                 return Constness::Constant;
             }
             return CONST_UNKNOWN;
@@ -3389,11 +3388,10 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                         p.tree = expression_node(SemanticNode::Kind::Address,
                                                  address, x.at, node);
                     }
-                    object = static_cast<uint32_t>(state.objects.size());
+                    object = state.objects.size();
                     append_object(state, p);
                     if (!p.frame)
-                        state.object_floor =
-                            static_cast<uint32_t>(state.objects.size());
+                        state.object_floor = state.objects.size();
                     return Constness::Constant;
                 }
                 activate_union_member(state, whole, x.entity_b());
@@ -3407,8 +3405,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                     /* the member's elements are the union's, which may be
                        older than the scope that makes them active: they
                        stay (as a string literal's do) */
-                    state.element_floor =
-                        static_cast<uint32_t>(state.elements.size());
+                    state.element_floor = state.elements.size();
                 }
             }
             object = element_place | o.first;
@@ -3423,7 +3420,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         if (entity_table[x.entity_b()].base_subobject &&
             empty_base_of_initialized_variable(state, whole, x.entity_b())) {
             ConstantEvaluation::Object scratch;
-            object = static_cast<uint32_t>(state.objects.size());
+            object = state.objects.size();
             append_object(state, scratch);
             return Constness::Constant;
         }
@@ -3542,7 +3539,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 ConstantEvaluation::Object o;
                 o.frame = state.frame;
                 o.value = made;
-                whole = static_cast<uint32_t>(state.objects.size());
+                whole = state.objects.size();
                 append_object(state, o);
             } else {
                 c = evaluate_object(state, x.a, whole);
@@ -3873,7 +3870,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         auto count = static_cast<uint32_t>(array.bound);
         ConstantValue a;
         a.kind = ConstantValue::Kind::Array;
-        a.first = static_cast<uint32_t>(state.elements.size());
+        a.first = state.elements.size();
         a.count = count;
         for (uint32_t i = 0; i < count; i++) {
             uint32_t u = 0;
@@ -3886,7 +3883,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         o.read_only = true;
         o.literal = true;
         o.value = a;
-        object = static_cast<uint32_t>(state.objects.size());
+        object = state.objects.size();
         append_object(state, o);
         ConstantEvaluation::LiteralObject entry;
         entry.at = x.at;
@@ -3908,7 +3905,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         ConstantEvaluation::Object o;
         o.frame = state.frame;
         o.value = u;
-        object = static_cast<uint32_t>(state.objects.size());
+        object = state.objects.size();
         append_object(state, o);
         pin_objects(state);
         return Constness::Constant;
@@ -3918,7 +3915,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         type_table[x.type.unqualified()].kind == Type::Kind::Array) {
         ConstantEvaluation::Object o;
         o.frame = state.frame;
-        object = static_cast<uint32_t>(state.objects.size());
+        object = state.objects.size();
         append_object(state, o);
         return evaluate_initialization(state, x.type, node, false, object);
     }
@@ -3943,7 +3940,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
     ConstantEvaluation::Object o;
     o.frame = state.frame;
     o.value = v;
-    object = static_cast<uint32_t>(state.objects.size());
+    object = state.objects.size();
     append_object(state, o);
     if (destructor)
         add_destroyed(state, x.type);
@@ -4073,7 +4070,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             FoldingRead folding_read(state.folding_reads, x.entity_a());
             if (!folding_read.held)
                 return CONST_NOT_CONSTANT;
-            auto object = static_cast<uint32_t>(state.objects.size());
+            auto object = state.objects.size();
             ConstantEvaluation::Object o;
             append_object(state, o);
             uint32_t outer_reading = state.reading;
@@ -4212,7 +4209,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             }
             ConstantEvaluation::Object temp;
             temp.frame = state.frame;
-            auto place = static_cast<uint32_t>(state.objects.size());
+            auto place = state.objects.size();
             append_object(state, temp);
             Constness made =
                 evaluate_initialization(state, x.type, 0, false, place);
@@ -4297,13 +4294,13 @@ bool SemanticAnalysis::designate_static_part(ConstantEvaluation &state,
     p.tree = address_tree;
     p.part_of = whole;
     p.part_key = key;
-    part = static_cast<uint32_t>(state.objects.size());
+    part = state.objects.size();
     /* (w dangles once the objects grow) */
     append_object(state, p);
     /* [basic.stc.static]/1: a subobject of a static-duration object outlives
        any constexpr call frame that first designates it */
     if (!p.mutable_temporary)
-        state.object_floor = static_cast<uint32_t>(state.objects.size());
+        state.object_floor = state.objects.size();
     return true;
 }
 
@@ -4377,7 +4374,7 @@ uint32_t SemanticAnalysis::empty_base_target(ConstantEvaluation &state,
             return place;
     }
     ConstantEvaluation::Object scratch;
-    place = static_cast<uint32_t>(state.objects.size());
+    place = state.objects.size();
     append_object(state, scratch);
     return place;
 }
@@ -5196,7 +5193,7 @@ uint32_t SemanticAnalysis::text_object(ConstantEvaluation &state,
     uint32_t count = static_cast<uint32_t>(size) + 1;
     ConstantValue a;
     a.kind = ConstantValue::Kind::Array;
-    a.first = static_cast<uint32_t>(state.elements.size());
+    a.first = state.elements.size();
     a.count = count;
     for (uint32_t i = 0; i < count; i++) {
         uint32_t u = 0;
@@ -5209,7 +5206,7 @@ uint32_t SemanticAnalysis::text_object(ConstantEvaluation &state,
     o.read_only = true;
     o.literal = true;
     o.value = a;
-    auto object = static_cast<uint32_t>(state.objects.size());
+    auto object = state.objects.size();
     append_object(state, o);
     pin_objects(state);
     return object;
@@ -5361,7 +5358,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
         v.stamp = seen.serial;
         return Constness::Constant;
     }
-    o.first = static_cast<uint32_t>(state.elements.size());
+    o.first = state.elements.size();
     for (uint32_t i = 0; i < k.member_count; i++) {
         state.elements.append(ConstantValue());
         state.element_read_only.append(1);
@@ -5379,7 +5376,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
     object.tree = expression_node(
         SemanticNode::Kind::SourceLocation, m, at, 0, function.index(),
         static_cast<uint8_t>(SourceLocationBuiltin::PlacedObject));
-    auto place = static_cast<uint32_t>(state.objects.size());
+    auto place = state.objects.size();
     append_object(state, object);
     pin_objects(state);
     v = ConstantValue();
@@ -5577,7 +5574,7 @@ Constness SemanticAnalysis::evaluate_binding(ConstantEvaluation &state,
         ConstantEvaluation::Object o;
         o.frame = state.frame;
         o.value = u;
-        object = static_cast<uint32_t>(state.objects.size());
+        object = state.objects.size();
         append_object(state, o);
         pin_objects(state);
     } else {
@@ -6180,7 +6177,7 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
         v = ConstantValue();
         v.kind = ConstantValue::Kind::ClassObject;
         v.designator = category;
-        v.first = static_cast<uint32_t>(state.elements.size());
+        v.first = state.elements.size();
         v.count = 1;
         state.elements.append(value_of(member, static_cast<uint64_t>(chosen)));
         state.element_read_only.append(0);
@@ -6375,8 +6372,8 @@ SemanticAnalysis::vector_value(ConstantEvaluation &state,
 {
     ConstantValue v;
     v.kind = ConstantValue::Kind::Array;
-    v.first = static_cast<uint32_t>(state.elements.size());
-    v.count = static_cast<uint32_t>(values.size());
+    v.first = state.elements.size();
+    v.count = values.size();
     for (const ConstantValue &lane : values) {
         state.elements.append(lane);
         state.element_read_only.append(false);
@@ -7253,8 +7250,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return Constness::Constant;
                 if (to_sz == 1 && (from_sz == 2 || from_sz == 4) &&
                     v.extent <= 4096) {
-                    auto new_base =
-                        static_cast<uint32_t>(state.elements.size());
+                    auto new_base = state.elements.size();
                     for (uint64_t i = 0; i < v.extent; i++) {
                         auto ch = static_cast<uint64_t>(
                             state.elements[v.base + i].integer);
@@ -7619,7 +7615,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             return c;
         v = ConstantValue();
         v.kind = ConstantValue::Kind::Array;
-        v.first = static_cast<uint32_t>(state.elements.size());
+        v.first = state.elements.size();
         v.count = 2;
         state.elements.append(re);
         state.elements.append(im);
@@ -7765,7 +7761,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         }
         ConstantEvaluation::Object o;
         o.frame = state.frame;
-        object = static_cast<uint32_t>(state.objects.size());
+        object = state.objects.size();
         append_object(state, o);
         c = evaluate_initialization(state, x.type, node, false, object);
         if (c == Constness::Constant)
@@ -7978,16 +7974,16 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             o.heap = true;
             o.heap_array = true;
             o.allocated_type = pointer.operand;
-            auto place = static_cast<uint32_t>(state.objects.size());
+            auto place = state.objects.size();
             append_object(state, o);
             pin_objects(state);
             state.heap_live++;
-            auto elem_base = static_cast<uint32_t>(state.elements.size());
+            auto elem_base = state.elements.size();
             for (uint32_t i = 0; i < n; i++) {
                 state.elements.append(ConstantValue());
                 state.element_read_only.append(0);
             }
-            state.element_floor = static_cast<uint32_t>(state.elements.size());
+            state.element_floor = state.elements.size();
             state.objects[place].value.kind = ConstantValue::Kind::Array;
             state.objects[place].value.first = elem_base;
             state.objects[place].value.count = n;
@@ -8148,7 +8144,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         ConstantEvaluation::Object o;
         o.heap = true;
         o.allocated_type = pointer.operand;
-        auto place = static_cast<uint32_t>(state.objects.size());
+        auto place = state.objects.size();
         append_object(state, o);
         pin_objects(state);
         state.heap_live++;
@@ -9169,7 +9165,7 @@ Constness SemanticAnalysis::evaluate_allocation_call(ConstantEvaluation &state,
         o.heap = true;
         o.raw = true;
         o.raw_bytes = static_cast<uint64_t>(argument.integer);
-        auto place = static_cast<uint32_t>(state.objects.size());
+        auto place = state.objects.size();
         append_object(state, o);
         pin_objects(state);
         state.heap_live++;
@@ -9215,7 +9211,7 @@ Constness SemanticAnalysis::cast_allocation(ConstantEvaluation &state,
     const auto n = static_cast<uint32_t>(o.raw_bytes / size);
     ConstantValue array;
     array.kind = ConstantValue::Kind::Array;
-    array.first = static_cast<uint32_t>(state.elements.size());
+    array.first = state.elements.size();
     array.count = n;
     for (uint32_t i = 0; i < n; i++) {
         state.elements.append(ConstantValue());
@@ -9943,7 +9939,7 @@ Constness SemanticAnalysis::evaluate_spaceship(
     v = ConstantValue();
     v.kind = ConstantValue::Kind::ClassObject;
     v.designator = category;
-    v.first = static_cast<uint32_t>(state.elements.size());
+    v.first = state.elements.size();
     v.count = 1;
     state.elements.append(value_of(member, static_cast<uint64_t>(chosen)));
     state.element_read_only.append(0);
@@ -11070,7 +11066,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         ConstantEvaluation::Object o;
         o.entity = x.entity_a();
         o.frame = state.frame;
-        auto index = static_cast<uint32_t>(state.objects.size());
+        auto index = state.objects.size();
         append_object(state, o);
         uint32_t init = x.b;
         if (state.seek)

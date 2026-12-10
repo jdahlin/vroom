@@ -444,7 +444,7 @@ SemanticAnalysis::list_array_sequence(SyntaxElement list, QualifiedType array,
     worst.from_list = true;
     worst.to_array = true;
     worst.list_array = array;
-    worst.list_elements = static_cast<uint32_t>(clauses.size());
+    worst.list_elements = clauses.size();
     return worst;
 }
 

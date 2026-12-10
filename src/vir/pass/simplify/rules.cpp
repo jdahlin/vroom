@@ -344,6 +344,22 @@ void float_arithmetic_fold(State *S, const vir::Insn &in, uint32_t *r)
     *r = constant_float(S, vir::Type::F64, zb);
 }
 
+/* fneg of a constant: its sign bit flipped (exact, a NaN's too, and raises nothing) */
+void float_negation_fold(State *S, const vir::Insn &in, uint32_t *r)
+{
+    const vir::Insn &x = S->f->insns[in.a];
+
+    if (x.op != vir::Op::Fconst || !S->is_constant(in.a))
+        return;
+    if (in.type == vir::Type::F32)
+        *r = constant_float(S, vir::Type::F32, x.b ^ 0x80000000u);
+    else if (in.type == vir::Type::F64)
+        *r = constant_float(
+            S, vir::Type::F64,
+            (static_cast<uint64_t>(x.b) | static_cast<uint64_t>(x.c) << 32) ^
+                (UINT64_C(1) << 63));
+}
+
 /* fext, ftrunc of a constant */
 void float_conversion_fold(State *S, const vir::Insn &in, uint32_t *r)
 {
@@ -807,20 +823,31 @@ bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
 
 } // namespace
 
+/* a commutative q with one integer constant gets it second, where a target takes an
+   immediate (clang's IR builder does the same as it builds, at -O0 too) */
+void constant_second(State *S, uint32_t q)
+{
+    vir::Insn *in = &S->f->insns[q];
+    int64_t k, k2;
+
+    if (opcode_is_commutative(in->op) && value_integer_constant(S, in->a, &k) &&
+        !value_integer_constant(S, in->b, &k2)) {
+        uint32_t a = in->a;
+
+        in->a = in->b;
+        in->b = a;
+    }
+}
+
 /* q rewritten in place (true), or the value that replaces it in *r (q itself: none) */
 bool insn_simplify(State *S, uint32_t q, uint32_t *r)
 {
     vir::Function *f = S->f;
-    vir::Insn in = f->insns[q];
     int64_t k, k2;
 
     *r = q;
-    if (opcode_is_commutative(in.op) && value_integer_constant(S, in.a, &k) &&
-        !value_integer_constant(S, in.b, &k2)) {
-        f->insns[q].a = in.b,
-        f->insns[q].b = in.a; /* the constant second (an immediate) */
-        in = f->insns[q];
-    }
+    constant_second(S, q);
+    vir::Insn in = f->insns[q];
     if (integer_fold(S, in, r)) {
         if (!*r)
             *r = q;
@@ -941,6 +968,10 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
     case vir::Op::Ftrunc:
         if (!(f->flags & vir::VirFunctionFlagFenv))
             float_conversion_fold(S, in, r);
+        break;
+    case vir::Op::
+        Fneg: /* (exact: no rounding, nothing raised, so under fenv too) */
+        float_negation_fold(S, in, r);
         break;
     case vir::Op::Add:
     case vir::Op::Sub:

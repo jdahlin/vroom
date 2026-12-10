@@ -299,12 +299,12 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         entity_table.set(entity_table[c], &EntityDetails::closure_variable,
                          deducing_variable);
     entity_table[c].defined = true;
-    entity_table[c].first_member = static_cast<uint32_t>(class_members.size());
+    entity_table[c].first_member = class_members.size();
     entity_table.set(entity_table[c], &EntityDetails::first_base,
-                     static_cast<uint32_t>(class_bases.size()));
+                     class_bases.size());
     entity_table.add_declaration(c, n);
     l.closure = c;
-    l.first_capture = static_cast<uint32_t>(lambda_captures.size());
+    l.first_capture = lambda_captures.size();
     AnalysisResult r = lambda_introducer(n.lambda_introducer(), l);
     if (r != AnalysisResult::WellFormed) {
         lambda_captures.resize(l.first_capture);
@@ -330,7 +330,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         k.lambda = n;
         k.closure = c;
         k.member = kept_key;
-        k.first_capture = static_cast<uint32_t>(member_closure_captures.size());
+        k.first_capture = member_closure_captures.size();
         /* (the generic closure's captures, off the shared list already:
            generic_lambda) */
         k.capture_count = 0;
@@ -407,8 +407,8 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         k.lambda = n;
         k.closure = c;
         k.member = kept_key;
-        k.first_capture = static_cast<uint32_t>(member_closure_captures.size());
-        k.capture_count = static_cast<uint32_t>(captures.size());
+        k.first_capture = member_closure_captures.size();
+        k.capture_count = captures.size();
         for (const CaptureRecord &x : captures)
             member_closure_captures.append(x);
         member_closures.append(k);
@@ -898,8 +898,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
         return r;
     uint32_t call_name = operator_name(PreprocessingOpOrPunc::LeftParenthesis);
     FunctionTemplate record =
-        new_template(call_name, c, n, index, first,
-                     static_cast<uint32_t>(parameters.size()));
+        new_template(call_name, c, n, index, first, parameters.size());
     record.definition = n;
     record.declarator = n;
     record.default_arguments = defaults;
@@ -933,8 +932,8 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     g.enclosing_this = l.enclosing_this;
     g.enclosing_function = l.enclosing_function;
     g.enclosing_class = l.enclosing_class;
-    g.first_capture = static_cast<uint32_t>(generic_closure_captures.size());
-    g.capture_count = static_cast<uint32_t>(captures.size());
+    g.first_capture = generic_closure_captures.size();
+    g.capture_count = captures.size();
     for (const CaptureRecord &x : captures)
         generic_closure_captures.append(x);
     generic_closures.append(g);
@@ -973,7 +972,7 @@ uint32_t SemanticAnalysis::invented_parameter_count(SyntaxRef n) const
     for (uint32_t i = 1; i + 1 < n.size(); i++)
         if (n[i].is(SyntaxKind::LambdaDeclarator))
             abbreviated_clause(n[i], placeholders);
-    return static_cast<uint32_t>(placeholders.size());
+    return placeholders.size();
 }
 
 /*
@@ -995,7 +994,7 @@ AnalysisResult SemanticAnalysis::lambda_specialization(
     while (entity_table[l.closure].kind != Entity::Kind::ClassType)
         l.closure = entity_table[l.closure].enclosing;
     l.call = specialization;
-    l.first_capture = static_cast<uint32_t>(lambda_captures.size());
+    l.first_capture = lambda_captures.size();
     /* the closure's captures, made where the lambda-expression is */
     uint32_t made = 0;
     for (const GenericClosure &g : generic_closures)

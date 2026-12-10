@@ -352,28 +352,46 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
     return next->a == v && x64_vir_vector_commutes(mnemonic);
 }
 
-VPRIV bool x64_vir_memory_next_fold(X64VirContext *L, uint32_t b, uint32_t v)
+/* The folds' contract: v is read once, by the next instruction of its block, as its first
+   operand, it is never spilled, and the allocator puts nothing in front of that reader.  Then
+   v's operands are still in their registers there and v itself need not be made.  (VIR's
+   address-sink, -O0 and -O1, places an access's address chain so; -O2's passes keep a single-use
+   address next to its access.) */
+VPRIV bool x64::vir_folds_into_next(X64VirContext *L, uint32_t b, uint32_t v)
 {
-    return v + 1 < L->function->blocks[b].first +
-                       L->function->blocks[b].insn_count &&
+    const vir::Function *f = L->function;
+
+    return v + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
            L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
-           L->function->insns[v + 1].a == v &&
-           (L->function->insns[v + 1].op == vir::Op::Load ||
-            L->function->insns[v + 1].op == vir::Op::Store) &&
+           f->insns[v + 1].a == v &&
            x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone);
 }
 
+VPRIV bool x64_vir_memory_next_fold(X64VirContext *L, uint32_t b, uint32_t v)
+{
+    return x64::vir_folds_into_next(L, b, v) &&
+           (L->function->insns[v + 1].op == vir::Op::Load ||
+            L->function->insns[v + 1].op == vir::Op::Store);
+}
+
 /* Integer-address form of the same single memory consumer. */
+/* k added to value index's constant (0 when it is not one) still fits a displacement */
+VPRIV bool x64::vir_offset_sum_fits(X64VirContext *L, uint32_t index, int64_t k)
+{
+    int64_t low = 0;
+
+    x64_vir_value_immediate(L->function, index, &low);
+    return low + k == static_cast<int32_t>(low + k);
+}
+
 VPRIV bool x64_vir_memory_cast_fold(X64VirContext *L, uint32_t b, uint32_t v)
 {
     const vir::Function *f = L->function;
     return f->insns[v].op == vir::Op::Add &&
-           f->insns[v].type == vir::Type::I64 && L->uses[v] == 1 &&
-           L->allocation->slot[v] == VIR_BLOCK_NONE &&
-           v + 2 < f->blocks[b].first + f->blocks[b].insn_count &&
-           f->insns[v + 1].op == vir::Op::I2p && f->insns[v + 1].a == v &&
-           x64_vir_memory_next_fold(L, b, v + 1) &&
-           x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone);
+           f->insns[v].type == vir::Type::I64 &&
+           x64::vir_folds_into_next(L, b, v) &&
+           f->insns[v + 1].op == vir::Op::I2p &&
+           x64_vir_memory_next_fold(L, b, v + 1);
 }
 
 /* Exact consecutive big-endian byte assembly, with no observable access or
@@ -667,6 +685,49 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
             return 0;
     return at;
 }
+
+namespace
+{
+/* the instruction of block b after v that reads v (v has one use there), or 0 */
+uint32_t vir_block_reader(vir::Function *f, uint32_t b, uint32_t v)
+{
+    uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
+
+    for (uint32_t q = v + 1; q < end; q++) {
+        vir::OperandIterator it;
+        vir::operand_iterator_init(&it, f, &f->insns[q], false);
+        for (uint32_t *p; (p = vir::operand_iterator_next(&it));)
+            if (*p == v)
+                return q;
+    }
+    return 0;
+}
+
+bool vir_value_read_once(const X64VirContext *L, uint32_t v)
+{
+    return L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE;
+}
+} // namespace
+
+VPRIV bool vir_value_dies_at_reader(X64VirContext *L, uint32_t b, uint32_t v)
+{
+    vir::Function *f = L->function;
+
+    /* (a trunc, bitcast, p2i or i2p may lower to nothing, in v's own register: its readers
+       read v's register then, and each of those must be read once too) */
+    for (uint32_t x = v;;) {
+        if (!vir_value_read_once(L, x))
+            return false;
+        uint32_t reader = vir_block_reader(f, b, x);
+        if (!reader)
+            return false;
+        vir::Op op = f->insns[reader].op;
+        if (op != vir::Op::Trunc && op != vir::Op::Bitcast &&
+            op != vir::Op::P2i && op != vir::Op::I2p)
+            return true;
+        x = reader;
+    }
+}
 } // namespace x64
 
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
@@ -679,7 +740,9 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
 VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v)
 {
     const vir::Insn *source = &L->function->insns[v];
-    if (source->type != vir::Type::I32)
+    /* (an i64 load or ext that sign-extends 4 bytes or fewer is movslq or movsbq: its
+       register is the 64-bit value; -O0's array index, ext.4s of a load.4s of the index) */
+    if (source->type != vir::Type::I32 && source->type != vir::Type::I64)
         return false;
     if ((source->op == vir::Op::Load || source->op == vir::Op::Ext) &&
         (source->flags & vir::VirInsnFlagMs) &&
@@ -692,6 +755,41 @@ VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v)
 
 /* Fold a frame operand into the memory record. Keeping it as a frame
  * reference lets frame layout select the base even for realigned locals. */
+namespace x64
+{
+VPRIV bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,
+                               int64_t *value)
+{
+    int64_t k;
+
+    if (i->op != vir::Op::Store || !x64_vir_value_immediate(f, i->b, &k))
+        return false;
+    unsigned width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
+    if (width == 1)
+        k = static_cast<int8_t>(k);
+    else if (width == 2)
+        k = static_cast<int16_t>(k);
+    if (value)
+        *value = k;
+    return true;
+}
+
+VPRIV bool vir_is_direct_operand(const X64VirContext *L, const vir::Function *f,
+                                 uint32_t value)
+{
+    const vir::Insn *addr = &f->insns[value];
+
+    if (x64_vir_is_frame_operand(f, value))
+        return true;
+    if (!L || addr->op != vir::Op::Symaddr ||
+        CODEGEN_REFERENCE_KIND(addr->a) >= CodegenReferenceTlsLe ||
+        codegen_symbol_needs_got(L->context->compile_context, addr->a))
+        return false;
+    int64_t offset = x64_vir_constant_bits(addr);
+    return offset >= INT32_MIN / 2 && offset <= INT32_MAX / 2;
+}
+} // namespace x64
+
 VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
                                            int reg)
 {
@@ -700,6 +798,12 @@ VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
         return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueFrame,
                            .offset =
                                L->slot[addr->a] + x64_vir_constant_bits(addr));
+    if (x64::vir_is_direct_operand(L, L->function, value)) {
+        codegen_reference_note(L->context, addr->a);
+        return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueSymbol,
+                           .reference = addr->a,
+                           .offset = x64_vir_constant_bits(addr));
+    }
     return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
                        .register_number = (uint8_t)(reg));
 }

@@ -110,7 +110,7 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     if (r != AnalysisResult::WellFormed)
         return r;
     if (index != function_templates.size()) {
-        index = static_cast<uint32_t>(function_templates.size());
+        index = function_templates.size();
         for (size_t i = 0; i < parameters.size(); i++) {
             EntityIndex e = template_parameter_entities[first + i];
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
@@ -119,7 +119,7 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     }
     FunctionTemplate record =
         new_template(tokens.identifier(guide_parts_of(n).name), outer, t, index,
-                     first, static_cast<uint32_t>(parameters.size()));
+                     first, parameters.size());
     record.declarator = n;
     record.guide_of = ct;
     entity_table[record.entity].type = type;
@@ -158,7 +158,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
                            [&] { return deduction_guide_type(n, type); });
         if (r == AnalysisResult::WellFormed) {
             if (index != function_templates.size())
-                index = static_cast<uint32_t>(function_templates.size());
+                index = function_templates.size();
             FunctionTemplate record =
                 new_template(tokens.identifier(guide_parts_of(n).name), outer,
                              n, index, first, 0);
@@ -368,16 +368,15 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     bind_guide_member_types(c.definition, scope);
     VTRY(typed, function(ctor.parameters(), type));
     if (index != function_templates.size()) {
-        index = static_cast<uint32_t>(function_templates.size());
+        index = function_templates.size();
         for (size_t i = 0; i < parameters.size(); i++) {
             EntityIndex e = template_parameter_entities[first + i];
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }
     }
-    FunctionTemplate record =
-        new_template(class_name, outer, c.declaration, index, first,
-                     static_cast<uint32_t>(parameters.size()));
+    FunctionTemplate record = new_template(class_name, outer, c.declaration,
+                                           index, first, parameters.size());
     record.declarator = ctor.parameters();
     record.guide_of = ct;
     record.implicit_guide = true;

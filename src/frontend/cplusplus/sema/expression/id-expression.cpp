@@ -877,8 +877,8 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
                     "length");
         }
         for (uint32_t k = 0; k < times; k++) {
-            uint32_t position = explicit_argument_position(
-                ft, static_cast<uint32_t>(specified.size()));
+            uint32_t position =
+                explicit_argument_position(ft, specified.size());
             if (position == UINT32_MAX)
                 return not_supported_because(
                     n, "temp.arg.explicit",
@@ -904,13 +904,12 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
             n, "over.over", "a template-id not giving every template argument");
     if (trailing_pack) {
         TemplateArgument rest =
-            make_pack({specified.data() + fixed,
-                       static_cast<uint32_t>(specified.size()) - fixed});
+            make_pack({specified.data() + fixed, specified.size() - fixed});
         specified.resize(fixed);
         specified.append(rest);
     }
     VTRY_SET(r, instantiate(n, function_templates[ft].entity, specified.data(),
-                            static_cast<uint32_t>(specified.size()), e));
+                            specified.size(), e));
     used(t, e);
     return AnalysisResult::WellFormed;
 }

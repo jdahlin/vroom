@@ -288,7 +288,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        template parameter, checked here */
     if (defines && !defining_class && is_namespace(outer))
         definition_checks(n, tail[1], tail[2 + trailing], first,
-                          static_cast<uint32_t>(parameters.size()));
+                          parameters.size());
     GnuFlags gnu_flags;
     TokenIndex abi_tag = 0;
     VTRY_SET(r, function_template_attributes(
@@ -314,7 +314,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
        last parameter's type the only pack expansion, a function parameter
        pack of the template parameter pack (its only one) */
     {
-        uint32_t last = static_cast<uint32_t>(parameters.size()) - 1;
+        uint32_t last = parameters.size() - 1;
         uint32_t packs = 0;
         for (uint32_t i = 0; i < parameters.size(); i++)
             if (template_parameter_is_pack(first + i)) {
@@ -436,11 +436,9 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         const FunctionTemplate f = function_templates[g];
         /* [ext:gnu_attributes] [impl.clang] one with clang's enable_if is
            another template than one without */
-        bool same =
-            f.gnu_flags.has(GnuFlag::EnableIf) ==
-                gnu_flags.has(GnuFlag::EnableIf) &&
-            equivalent_template(f, n, first,
-                                static_cast<uint32_t>(parameters.size()), type);
+        bool same = f.gnu_flags.has(GnuFlag::EnableIf) ==
+                        gnu_flags.has(GnuFlag::EnableIf) &&
+                    equivalent_template(f, n, first, parameters.size(), type);
         /* [namespace.udecl]/13: one a using-declaration introduced joins
            the overload set with this one unless they are equivalent */
         /* [namespace.udecl]/14: in a namespace, a declaration of the
@@ -569,8 +567,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         }
         return AnalysisResult::WellFormed;
     }
-    FunctionTemplate record = new_template(
-        name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
+    FunctionTemplate record =
+        new_template(name, outer, n, index, first, parameters.size());
     record.gnu_flags = gnu_flags;
     record.unanalysed_enable_if = enable_ifs_unanalysed != 0;
     record.enable_if = enable_if_joined(s.enable_if, m.enable_if);
@@ -802,8 +800,7 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
         VTRY(made,
              instantiate(
                  n, function_templates[candidates[0].template_index].entity,
-                 all.data() + first[0],
-                 static_cast<uint32_t>(all.size()) - first[0], chosen));
+                 all.data() + first[0], all.size() - first[0], chosen));
         size_t uses_before = name_uses.size();
         AnalysisResult named = named_entity(name, chosen, m);
         name_uses.resize(uses_before);
@@ -811,7 +808,7 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
     }
     EntityIndex e = 0;
     VTRY(r, instantiate(n, function_templates[ft].entity, specified.data(),
-                        static_cast<uint32_t>(specified.size()), e));
+                        specified.size(), e));
     size_t uses_before = name_uses.size();
     AnalysisResult named = named_entity(name, e, m);
     name_uses.resize(uses_before);

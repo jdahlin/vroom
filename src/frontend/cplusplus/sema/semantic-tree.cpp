@@ -35,14 +35,14 @@ const char *semantic_kind_name(SemanticNode::Kind kind)
 
 uint32_t SemanticTree::add(const SemanticNode &n)
 {
-    auto index = static_cast<uint32_t>(nodes.size());
+    auto index = nodes.size();
     nodes.append(n);
     return index;
 }
 
 uint32_t SemanticTree::list(CheckedSpan<const uint32_t> items)
 {
-    auto first = static_cast<uint32_t>(lists.size());
+    auto first = lists.size();
     size_t count = items.size();
     for (size_t i = 0; i < count; i++) {
         lists.append(items[i]);

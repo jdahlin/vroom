@@ -425,7 +425,7 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
             "a class-head attribute other than the handled ones, such as "
             "section");
     const SyntaxElement *head_children = head_list.data();
-    auto head_count = static_cast<uint32_t>(head_list.size());
+    auto head_count = head_list.size();
     if (!head_count || !head_children[0].is_token())
         return not_supported_because(
             n, "class.pre",
@@ -840,7 +840,7 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
         entity_table[c].trivial_abi_attribute = true;
     entity_table.set(entity_table[c], &EntityDetails::class_key,
                      head_children[0].token());
-    entity_table[c].first_member = static_cast<uint32_t>(class_members.size());
+    entity_table[c].first_member = class_members.size();
     entity_table[c].member_count = 0;
     type = entity_table[c].type.unqualified();
 
@@ -864,7 +864,7 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
             make_members_contiguous(outer);
     };
     entity_table.set(entity_table[c], &EntityDetails::first_base,
-                     static_cast<uint32_t>(class_bases.size()));
+                     class_bases.size());
     entity_table.set(entity_table[c], &EntityDetails::base_count, 0);
     AnalysisResult result = AnalysisResult::WellFormed;
     if (has_bases) {
@@ -923,8 +923,7 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
         return result;
     }
     OwnedArray<SyntaxRef> bodies;
-    EntityIndex first_member_entity =
-        EntityIndex{static_cast<uint32_t>(entity_table.size())};
+    EntityIndex first_member_entity = EntityIndex{entity_table.size()};
     size_t nested_start = nested_bodies.size();
     auto spec = n.class_specifier().member_specification();
     /* [temp.inst]/3: the member classes of a specialization whose
@@ -980,8 +979,7 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                     .declaration = SyntaxRef(declaration), .access = access});
                 continue;
             }
-            EntityIndex before_member =
-                EntityIndex{static_cast<uint32_t>(entity_table.size())};
+            EntityIndex before_member = EntityIndex{entity_table.size()};
             AnalysisResult declared =
                 member_declaration(c, declaration, access, bodies);
             /* [temp.inst]/3: a specialization's member class is declared, not
@@ -4070,9 +4068,9 @@ AnalysisResult SemanticAnalysis::instantiated_member_body(
             body_failures.append(unsupported[unsupported_before]);
             entity_table.set(entity_table[last_declared],
                              &EntityDetails::unsupported_body,
-                             static_cast<uint32_t>(body_failures.size()));
+                             body_failures.size());
             if (failure)
-                failure.value() = static_cast<uint32_t>(body_failures.size());
+                failure.value() = body_failures.size();
             if (ill_formed_unused)
                 unsupported.resize(unsupported_before);
         }
@@ -4925,7 +4923,7 @@ void SemanticAnalysis::make_members_contiguous(EntityIndex c)
     const Entity &x = entity_table[c];
     if (x.first_member + x.member_count == class_members.size())
         return;
-    auto first = static_cast<uint32_t>(class_members.size());
+    auto first = class_members.size();
     uint32_t old_first = x.first_member, count = x.member_count;
     for (uint32_t i = 0; i < count; i++)
         class_members.append(class_members[old_first + i]);

@@ -246,6 +246,25 @@ static const VirbuildPass virbuild_passes[] = {
      .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir |
               VirbuildPassFlagPassesLast,
      .vir = vir::pass_find("dead-stores", 11)}, /* vir/pass/dead-stores.cpp */
+    /* -O0, -O1: an instruction whose operands are all constants is its constant, as clang's IR
+       builder folds at every level (-O2's simplify below does this and more) */
+    {.name = "fold-constants",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagBelowO2,
+     .vir = vir::pass_find("fold-constants", 14)}, /* vir/pass/simplify.cpp */
+    /* -O0, -O1, x86-64: an access's address computation moved to right before it (computed
+       again for each access of the block that shares it), so the lowering makes one operand */
+    {.name = "address-sink",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagBelowO2 |
+              VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("address-sink", 12)}, /* vir/pass/address-sink.cpp */
     /* a straight-line loop of a constant trip count unrolled in full, for the simplifier after
        it to fold the counter (vir/pass/unroll.cpp) */
     {.name = "unroll",

@@ -37,6 +37,11 @@ static const vir::PassInfo passes[] = {
      .needs = 0,
      .keeps = 0,
      .flags = 0},
+    {.name = "address-sink",
+     .run = vir::address_sink_run,
+     .needs = 0,
+     .keeps = 0,
+     .flags = 0},
     {.name = "carry-placement",
      .run = vir::carry_placement_run,
      .needs = 0,
@@ -128,6 +133,11 @@ static const vir::PassInfo passes[] = {
      .needs = vir::VirValidCfg | vir::VirValidDom,
      .keeps = 0,
      .flags = 0},
+    {.name = "fold-constants",
+     .run = vir::fold_constants_run,
+     .needs = vir::VirValidCfg | vir::VirValidDom,
+     .keeps = 0,
+     .flags = 0},
     {.name = "unroll",
      .run = vir::unroll_run,
      .needs = vir::VirValidCfg,
@@ -191,8 +201,7 @@ static const char *analyses_check(vir::Function *f, uint8_t keeps)
         } else {
             selected = 1;
         }
-        lists =
-            static_cast<uint32_t *>(malloc(static_cast<size_t>(selected) * 4));
+        lists = static_cast<uint32_t *>(malloc(selected * 4));
         if (!lists) {
             free(snap);
             return nullptr;

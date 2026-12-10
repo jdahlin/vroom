@@ -510,6 +510,13 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
 
     a64_frame_shape.is_stack_pointer_leaf = a64_frame_shape.no_move = false;
 
+    /* -O0: a jump to the next block goes too, as clang's -O0 instruction selection emits none
+       (the -O1 clean-ups below do the same) */
+    if (e->unit->options->opt == 0) {
+        A64_RECORD_PASS_BEGIN(e);
+        a64_fallthrough_drop(e);
+        A64_RECORD_PASS_END(e, A64RecordPassFallthrough);
+    }
     if (e->unit->options->opt >= 1) { /* -O1 and up */
         unsigned fl;
         uint64_t u;

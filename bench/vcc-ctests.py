@@ -145,6 +145,17 @@ def dg_flags(src):
 INLINE_FLAGS = re.compile(r'-O\S*$|-[DU]\S+$|-std=\S+$|-w$|-W\S*$|-f(no-)?(inline|inline-functions|'
                           r'inline-small-functions|strict-aliasing|wrapv|builtin|gnu89-inline|common|'
                           r'unroll-loops|omit-frame-pointer|signed-char|unsigned-char)$')
+def suite_flags(suite, src):
+    """a test's own flags for both compilers: its dg options (the inline and alias suites':
+    what clang understands too) or its vcc-flags"""
+    if suite == 'gcc':
+        return dg_flags(src)
+    if suite in ('inline', 'alias'):
+        return [f for f in dg_flags(src) if INLINE_FLAGS.match(f)]
+    if suite == 'vcc':
+        return exec_marks(src)[0]
+    return []
+
 TMO_SCALE = int(os.environ.get('VCC_TIMEOUT_SCALE', '1'))
 
 
@@ -339,7 +350,7 @@ def one_(t):
         m = re.search(r'/\*\s*vcc-skip-vflags:(.*?)\*/', src)
         if m and set(m.group(1).split()) & set(VFLAGS):
             return t, 'skip', 'vflags', ' '.join(m.group(1).split())
-    flags = dg_flags(src) if suite == 'gcc' else [f for f in dg_flags(src) if INLINE_FLAGS.match(f)] if suite in ('inline', 'alias') else exec_marks(src)[0] if suite == 'vcc' else []
+    flags = suite_flags(suite, src)
     m = re.search(r'/\*\s*vcc-timeout:\s*(\d+)\s*\*/', src) if suite == 'vcc' else None
     tmo = int(m.group(1)) * TMO_SCALE if m else 60
     if name.startswith('76_dollars'):

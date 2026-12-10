@@ -420,7 +420,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     if (default_argument_nodes.empty())
         default_argument_nodes.append(0);
     entity_table.set(entity_table[f], &EntityDetails::first_default,
-                     static_cast<uint32_t>(default_argument_nodes.size()));
+                     default_argument_nodes.size());
     for (size_t i = 0; i < count; i++)
         default_argument_nodes.append(nodes[i]);
     entity_table.set(entity_table[f], &EntityDetails::default_arguments,
@@ -551,8 +551,8 @@ void SemanticAnalysis::defer_default_arguments(
     p.complete_class = complete_class;
     p.function = f;
     p.declaration = declaration;
-    p.first = static_cast<uint32_t>(member_default_parameters.size());
-    p.count = static_cast<uint32_t>(list.size());
+    p.first = member_default_parameters.size();
+    p.count = list.size();
     for (const ParameterMeaning &q : list)
         member_default_parameters.append(q);
     pending_defaults.append(p);

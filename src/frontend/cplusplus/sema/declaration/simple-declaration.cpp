@@ -614,8 +614,8 @@ bool SemanticAnalysis::postpone_inline_definition(SyntaxRef n, EntityIndex f)
                     .declaration = current_declaration,
                     .function = f};
     b.free_function = true;
-    b.first_parameter = static_cast<uint32_t>(postponed_parameters.size());
-    b.parameter_count = static_cast<uint32_t>(function_parameters.size());
+    b.first_parameter = postponed_parameters.size();
+    b.parameter_count = function_parameters.size();
     for (const ParameterMeaning &p : function_parameters)
         postponed_parameters.append(p);
     postponed_bodies.append(b);
@@ -643,7 +643,7 @@ AnalysisResult SemanticAnalysis::defer_unsupported_body(SyntaxRef n,
         return r;
     body_failures.append(unsupported[before]);
     entity_table.set(entity_table[f], &EntityDetails::unsupported_body,
-                     static_cast<uint32_t>(body_failures.size()));
+                     body_failures.size());
     entity_table[f].defined = false;
     unsupported.resize(before);
     return AnalysisResult::WellFormed;

@@ -80,9 +80,8 @@ AnalysisResult SemanticAnalysis::try_block(TryBlock n, uint32_t &built)
     {
         ScopedValue<size_t> inside(try_entities, entity_table.size());
         jump_region_parents.append(function_state.jump_region);
-        ScopedValue<uint32_t> region(
-            function_state.jump_region,
-            static_cast<uint32_t>(jump_region_parents.size()));
+        ScopedValue<uint32_t> region(function_state.jump_region,
+                                     jump_region_parents.size());
         result = statement(n[1], body);
     }
     uint32_t handled = 0;
@@ -130,9 +129,8 @@ SemanticAnalysis::handlers(SyntaxElement n,
         uint32_t one = 0;
         /* [except.handle]/5: "A handler for a ... catch (...) ... shall be the last handler" */
         jump_region_parents.append(function_state.jump_region);
-        ScopedValue<uint32_t> region(
-            function_state.jump_region,
-            static_cast<uint32_t>(jump_region_parents.size()));
+        ScopedValue<uint32_t> region(function_state.jump_region,
+                                     jump_region_parents.size());
         ScopedValue<uint32_t> in_handler(function_state.jump_handler,
                                          function_state.jump_region);
         result = worse(result, handler(Handler(items[i]), one, conflicts));

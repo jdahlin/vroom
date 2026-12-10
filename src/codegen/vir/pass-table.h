@@ -47,6 +47,9 @@ enum {
     VirbuildPassFlagTargetX64 =
         512, /* a target's own pass (arch/x64/vir/): runs for x86-64 alone; the next conditional
                 row asks about the row before it */
+    VirbuildPassFlagBelowO2 =
+        1024, /* runs at -O0 and -O1 alone (what a later row of -O2 does in full); not
+                 required: -fvir-passes=-NAME leaves it out */
 };
 
 struct VirbuildPass {
