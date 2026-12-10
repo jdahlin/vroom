@@ -130,6 +130,7 @@ struct Job {
         unwind_tables, no_seh, freestanding, no_builtin, no_jump_tables,
         instrument_functions, cfi, strict_align, code_model_tiny,
         general_regs_only, wrapv,
+        no_red_zone, /* -mno-red-zone: nothing below the stack pointer (x86-64) */
         default_visibility, /* -fvisibility=: STV_*; internal is hidden, as clang */
         inlines_hidden;     /* -f[no-]visibility-inlines-hidden */
     X86Features x64_features, x64_features_disabled, x64_features_raw,
