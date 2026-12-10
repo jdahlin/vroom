@@ -333,6 +333,7 @@ struct DecltypeSpecifierWritten;
 struct DestructorTypeIdDestructor;
 struct ElaboratedClassSpecifierNamed;
 struct ElaboratedClassSpecifierTemplated;
+struct EnumeratorWithValueValued;
 struct EqualityOperationBinary;
 struct ExclusiveOrOperationBinary;
 struct FoldExpressionBinaryFold;
@@ -5918,6 +5919,8 @@ struct EnumeratorWithValue : SyntaxExtra<EnumeratorWithValue> {
     static bool accepts(SyntaxKind k);
     ConstantExpression constant_expression() const;
     Enumerator enumerator() const;
+    /* enumerator = constant-expression */
+    EnumeratorWithValueValued valued() const;
 };
 
 /* the enumerator-list node */
@@ -15793,6 +15796,36 @@ inline ElaboratedClassSpecifierTemplated ElaboratedClassSpecifier::templated() c
     return ElaboratedClassSpecifierTemplated(*this);
 }
 
+/* EnumeratorWithValue::valued(): enumerator = constant-expression */
+struct EnumeratorWithValueValued : SyntaxAlternative<2> {
+    EnumeratorWithValueValued() = default;
+    explicit EnumeratorWithValueValued(SyntaxRef n)
+    {
+        static const SyntaxPatternItem a0[] = {
+            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, &Enumerator::accepts},
+            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Equal), -1, nullptr},
+            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, &ConstantExpression::accepts},
+        };
+        static const SyntaxPatternItem *const alternatives[] = {a0};
+        static const uint32_t counts[] = {3};
+        static const int8_t anchors[] = {1};
+        match(n, alternatives, counts, anchors, 1);
+    }
+    SyntaxElement enumerator() const
+    {
+        return slots[0];
+    }
+    SyntaxElement value() const
+    {
+        return slots[1];
+    }
+};
+
+inline EnumeratorWithValueValued EnumeratorWithValue::valued() const
+{
+    return EnumeratorWithValueValued(*this);
+}
+
 /* EqualityOperation::binary(): equality-expression == relational-expression; equality-expression != relational-expression */
 struct EqualityOperationBinary : SyntaxAlternative<3> {
     EqualityOperationBinary() = default;
@@ -19960,6 +19993,8 @@ static bool syntax_alternative_matches(SyntaxRef n)
         return static_cast<bool>(DestructorTypeIdDestructor(n));
     case SyntaxKind::ElaboratedTypeSpecifier:
         return static_cast<bool>(ElaboratedClassSpecifierNamed(n)) || static_cast<bool>(ElaboratedClassSpecifierTemplated(n));
+    case SyntaxKind::EnumeratorDefinition:
+        return static_cast<bool>(EnumeratorWithValueValued(n));
     case SyntaxKind::EqualityExpression:
         return static_cast<bool>(EqualityOperationBinary(n));
     case SyntaxKind::ExclusiveOrExpression:

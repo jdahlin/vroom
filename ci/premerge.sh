@@ -178,6 +178,9 @@ generic)
 	# the mangler reads the syntax tree only through the views: no child by
 	# its position (clang-tidy's custom check, syntax-audit.clang-tidy)
 	step cxx-mangler-views python3 bench/cxx-syntax-audit.py src/frontend/cplusplus/abi/itanium/mangling/*.cpp
+	# the analysis moves onto the views: no sema/ file reads more children by
+	# position than bench/cxx-syntax-audit.baseline holds
+	step cxx-sema-views python3 bench/cxx-syntax-audit.py $(find src/frontend/cplusplus/sema -name '*.cpp')
 	# the standard's examples (work/spec/conformance-examples from src/test/cxx/spec's
 	# manifest): no line that passed fails, none failing passes
 	step cxx-spec-render python3 src/tools/gen-spec-examples.py --render
