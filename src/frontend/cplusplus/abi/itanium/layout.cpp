@@ -574,6 +574,19 @@ const char *ClassLayout::data_member(Entity &m)
         member_size = analysis.pointer_size();
         member_alignment = member_size;
     }
+    /* [impl.clang] (since clang 16) a packed class does not pack a field
+       whose class is no POD for the purpose of layout ([abi:pod]); GCC
+       warns that it ignores packed there */
+    /* (one whose class is packed itself stays packed: clang's
+       non_pod_packed_packed::C, sizeof 7 with the member at 3) */
+    if (m.gnu_flags.has(GnuFlag::Packed) &&
+        table[c].gnu_flags.has(GnuFlag::Packed)) {
+        EntityIndex of = class_of_component(analysis, m);
+        if (of && !pod_for_layout(analysis, of)) {
+            if (!table[of].gnu_flags.has(GnuFlag::Packed))
+                m.gnu_flags -= GnuFlag::Packed;
+        }
+    }
     if (m.gnu_flags.has(GnuFlag::Packed))
         member_alignment = 1;
     if (m.details().alignment > member_alignment)
@@ -638,12 +651,12 @@ const char *ClassLayout::data_member(Entity &m)
 const char *ClassLayout::allocation_of_members()
 {
     const Entity &x = table[c];
-    /* [ext:gnu_attributes] a packed class's members have no padding; with
-       a base or a virtual table pointer clang packs them too, in rules this
-       does not follow yet */
+    /* [ext:gnu_attributes] a packed class's members have no padding; its
+       non-virtual bases keep their alignment ([impl.clang] since clang 7,
+       PR37275: "packed does not apply to base classes"); with a virtual
+       base or a virtual table pointer, rules this does not follow yet */
     if (x.gnu_flags.has(GnuFlag::Packed) &&
-        (x.details().base_count || x.details().virtual_base_count ||
-         x.details().dynamic))
+        (x.details().virtual_base_count || x.details().dynamic))
         return "ext.gnu";
     /* [ext.clang] #pragma pack with virtual bases: rules this does not
        follow yet */

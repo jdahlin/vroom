@@ -2366,12 +2366,6 @@ SemaCXX/c99-variable-length-array.cpp:59 -std=gnu++17 -Wvla-extension
 SemaCXX/class-base-member-init.cpp:32 -std=c++11
 SemaCXX/class-base-member-init.cpp:40 -std=c++11
 SemaCXX/class-base-member-init.cpp:47 -std=c++11
-SemaCXX/class-layout.cpp:658 -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof
-SemaCXX/class-layout.cpp:658 -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof
-SemaCXX/class-layout.cpp:658 -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof
-SemaCXX/class-layout.cpp:658 -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14
-SemaCXX/class-layout.cpp:658 -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15
-SemaCXX/class-layout.cpp:658 -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6
 SemaCXX/code-seg.cpp:37 -std=gnu++17 -fms-extensions
 SemaCXX/code-seg.cpp:38 -std=gnu++17 -fms-extensions
 SemaCXX/concept-crash-on-diagnostic.cpp:45 -std=c++20
