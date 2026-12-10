@@ -8403,7 +8403,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
             for (uint64_t at = 0; at < a.size_of_type(t); at += 8)
                 b->store({.address = b->offset(x.at, word(at)),
                           .scalar = Scalar::I64,
-                          .align = 8},
+                          .align = align_at(x.align, at)},
                          word(~uint64_t{0}));
             return true;
         }

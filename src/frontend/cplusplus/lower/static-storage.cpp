@@ -33,8 +33,8 @@ bool CLowering::static_zero_initialization(const Entity &x, uint32_t s,
 /*
  * The initializer of a zero-initialized object of type t whose pointers to
  * data members are -1: all of a bound array's elements, and a class's
- * members that hold one (the rest zero bits).  A union or a base holding
- * one is not lowered.
+ * members that hold one (the rest zero bits).  A union, a class with
+ * virtual bases or a base holding one is not lowered.
  */
 uint32_t CLowering::zero_with_null_members(QualifiedType t, TokenIndex at)
 {
@@ -54,8 +54,11 @@ uint32_t CLowering::zero_with_null_members(QualifiedType t, TokenIndex at)
                     cc::ast_builder_list(c, values.data(), values.size()), 1, 1,
                     0);
     }
+    /* (a virtual base is no member of members_of: its pointers would be
+       missed) */
     if (r.kind != Type::Kind::ClassType ||
-        analysis.entity_table[r.entity].union_) {
+        analysis.entity_table[r.entity].union_ ||
+        analysis.entity_table[r.entity].details().virtual_base_count) {
         fail("a pointer to data member zero-initialized as part of an object",
              at);
         return 0;
