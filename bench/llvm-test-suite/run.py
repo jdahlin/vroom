@@ -77,6 +77,8 @@ def build(name, jobs):
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL, env=env)
     # SingleSource/CMakeLists.txt copies it, which a subdirectory alone skips
     shutil.copy(os.path.join(SUITE, 'SingleSource/lit.local.cfg'), os.path.join(d, 'SingleSource'))
+    if name == 'vcc':  # the commands name clang: a new vpp changes none of them
+        subprocess.run(['ninja', '-C', d, '-t', 'clean'], stdout=subprocess.DEVNULL, check=True)
     t = time.time()
     p = subprocess.run(['ninja', '-C', d, '-k', '0', f'-j{jobs}'], env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
