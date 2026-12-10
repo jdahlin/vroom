@@ -1,0 +1,1 @@
+cxx-elaborated-template-keyword.cpp:6:13: error: uses of the template keyword outside a template are a C++11 extension [-Wc++11-extensions]

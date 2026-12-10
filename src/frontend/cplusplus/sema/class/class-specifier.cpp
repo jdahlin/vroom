@@ -1667,12 +1667,21 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         (count == 2 && e[at].is(SyntaxKind::SimpleTemplateId)) ||
         (count == 3 && e[at].nested_name_specifier() &&
          e[at + 1].is(SyntaxKind::SimpleTemplateId)) ||
-        (count == 4 && e[at].nested_name_specifier() && e[at + 1].is_token() &&
-         leading_keyword(e[at + 1]) == StandardKeyword::Template &&
+        (count == 4 && e[at].nested_name_specifier() &&
+         e[at + 1].is(StandardKeyword::Template) &&
          e[at + 2].is(SyntaxKind::SimpleTemplateId));
     if (is_template_id) {
         /* [dcl.type.elab]/1: class-key nested-name-specifier_opt template_opt
            simple-template-id */
+        /* [ext:clang_later_edition_features] the template keyword outside
+           a template before C++11 (CWG 468) */
+        if (count == 4 && !instantiation_depth &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+            VTRY(r, extension_used(DiagnosticId::SemaCxx11Extension,
+                                   e[at + 1].token(),
+                                   "uses of the template keyword outside a "
+                                   "template"));
+        }
         EntityIndex scope = 0;
         bool qualified = false;
         SyntaxElement id = e[at];
@@ -1682,6 +1691,12 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
             qualified = true;
             id = e[at + static_cast<uint32_t>(count - 2)];
         }
+        /* (with the template keyword in an instantiation, which may name
+           an alias template: not analysed) */
+        if (count == 4 && instantiation_depth)
+            return not_supported_because(
+                n, "dcl.type.elab",
+                "an elaborated-type-specifier of an unhandled form");
         TypeIndex t = 0;
         VTRY(r, template_type(id, scope, qualified, t));
         if (type_table[t].kind == Type::Kind::Dependent)
