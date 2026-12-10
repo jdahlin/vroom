@@ -2714,9 +2714,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             if (e.instantiation) {
                 const InstantiationRecord &made =
                     instantiations[e.instantiation];
-                for (uint32_t i = 0; i < made.argument_count; i++) {
-                    const TemplateArgument &a =
-                        template_arguments[made.first_argument + i];
+                for (const TemplateArgument &a : template_arguments.run(
+                         made.first_argument, made.argument_count)) {
                     if (a.kind != TemplateArgument::KindT::Type)
                         continue;
                     const struct Type &t = type_table[a.type.unqualified()];
@@ -6427,8 +6426,9 @@ Constness SemanticAnalysis::evaluate_vector_unary(ConstantEvaluation &state,
         operand.count != result.bound)
         return CONST_UNKNOWN;
     OwnedArray<ConstantValue> values;
-    for (uint32_t i = 0; i < operand.count; i++) {
-        ConstantValue lane = state.elements[operand.first + i];
+    for (const auto &element :
+         state.elements.run(operand.first, operand.count)) {
+        ConstantValue lane = element;
         if (fp_neg) {
             if (lane.kind != ConstantValue::Kind::Floating)
                 return CONST_UNKNOWN;
@@ -6527,8 +6527,7 @@ Constness SemanticAnalysis::evaluate_vector_binary(ConstantEvaluation &state,
     if (res == Constness::Constant && logical &&
         v.kind == ConstantValue::Kind::Array) {
         FundamentalType out = evaluated_type(result.operand);
-        for (uint32_t i = 0; i < v.count; i++) {
-            ConstantValue &elem = state.elements[v.first + i];
+        for (ConstantValue &elem : state.elements.run(v.first, v.count)) {
             elem = value_of(out, static_cast<uint64_t>(elem.integer != 0));
         }
     }

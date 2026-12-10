@@ -437,8 +437,8 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(EntityIndex c,
         const DynamicClass *bd = dynamic_of(b);
         if (b == v || !bd)
             continue;
-        for (uint32_t g = 0; g < bd->group_count; g++) {
-            const VtableGroup &h = vtable_groups[bd->first_group + g];
+        for (const VtableGroup &h :
+             vtable_groups.run(bd->first_group, bd->group_count)) {
             if (h.in_virtual_base != v || h.offset_in_virtual != bg.offset ||
                 h.subobject_class != bg.subobject_class)
                 continue;
@@ -720,8 +720,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        inheritance graph order */
     d.first_vbase_entry = vbase_entries.size();
     if (pd)
-        for (uint32_t k = 0; k < pd->vbase_entry_count; k++)
-            vbase_entries.append(vbase_entries[pd->first_vbase_entry + k]);
+        for (const auto &entry :
+             vbase_entries.run(pd->first_vbase_entry, pd->vbase_entry_count))
+            vbase_entries.append(entry);
     for (EntityIndex v : virtual_order) {
         bool seen = false;
         for (uint32_t k = d.first_vbase_entry; k < vbase_entries.size(); k++)

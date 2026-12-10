@@ -1921,7 +1921,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         bool renamed = false;
         for (uint32_t i = 0; i < f.parameter_count; i++) {
             EntityIndex pe = template_parameter_entities[first + i];
-            EntityIndex de = template_parameter_entities[f.first_parameter + i];
+            EntityIndex de = template_parameters_of(f)[i];
             if (entity_table[pe].name != entity_table[de].name)
                 renamed = true;
         }

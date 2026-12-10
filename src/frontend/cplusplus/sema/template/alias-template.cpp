@@ -197,10 +197,10 @@ bool SemanticAnalysis::alias_template_defaulted(SyntaxRef at, EntityIndex named,
     const FunctionTemplate ft = function_templates[alias];
     OwnedArray<TemplateArgument> values;
     OwnedArray<bool> set;
-    for (uint32_t i = 0; i < ft.parameter_count; i++) {
+    for (const auto &parameter_node :
+         template_parameter_nodes.run(ft.first_parameter, ft.parameter_count)) {
         TemplateParameterParts form;
-        if (!template_parameter_form(
-                template_parameter_nodes[ft.first_parameter + i], form) ||
+        if (!template_parameter_form(parameter_node, form) ||
             !form.has_default || form.pack)
             return false;
         values.append(TemplateArgument());
@@ -258,9 +258,8 @@ bool SemanticAnalysis::kept_alias_argument(const KeptAliasArguments &k,
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         uint32_t name = tokens.identifier(t);
-        for (uint32_t i = 0; i < k.parameter_count; i++)
-            if (entity_table[template_parameter_entities[k.first_parameter + i]]
-                    .name == name)
+        for (EntityIndex parameter : template_parameters_of(k))
+            if (entity_table[parameter].name == name)
                 return true;
     }
     return false;
@@ -351,12 +350,11 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
         const TemplateArgument &a = arguments[i];
         EntityIndex whole = 0;
         if (a.kind == TemplateArgument::KindT::Pack)
-            for (uint32_t k = 0; k < a.count; k++) {
-                const TemplateArgument &x = pack_arguments[a.value + k];
+            for (const TemplateArgument &x :
+                 pack_arguments.run(a.value, a.count)) {
                 if (x.count != UINT32_MAX)
                     continue;
-                EntityIndex parameter =
-                    template_parameter_entities[ft.first_parameter + i];
+                EntityIndex parameter = template_parameters_of(ft)[i];
                 bool same_non_type =
                     entity_table[x.template_entity].kind ==
                         Entity::Kind::None &&

@@ -671,12 +671,12 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                 function_templates[TemplateRef::from_number(record.pattern)];
             for (uint32_t i = 0; i < ps.parameter_count; i++)
                 bind_template_argument(
-                    c, template_parameter_entities[ps.first_parameter + i],
+                    c, template_parameters_of(ps)[i],
                     template_arguments[record.first_deduced + i]);
         } else {
             for (uint32_t i = 0; i < ft.parameter_count; i++)
                 bind_template_argument(
-                    c, template_parameter_entities[ft.first_parameter + i],
+                    c, template_parameters_of(ft)[i],
                     template_arguments[record.first_argument + i]);
         }
     } else if (!unnamed) {

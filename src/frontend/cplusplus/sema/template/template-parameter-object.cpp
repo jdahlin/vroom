@@ -128,9 +128,9 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         if (record.kind == Type::Kind::Array) {
             if (v.kind != ConstantValue::Kind::Array)
                 return 0;
-            for (uint32_t i = 0; i < v.count; i++) {
-                uint32_t item = parameter_object_node(
-                    state, record.operand, state.elements[v.first + i], at);
+            for (const auto &element : state.elements.run(v.first, v.count)) {
+                uint32_t item =
+                    parameter_object_node(state, record.operand, element, at);
                 if (!item)
                     return 0;
                 items.append(item);

@@ -297,6 +297,17 @@ template <typename T, typename Index = size_t> class OwnedArray
         check_element(table_slot(i) < count);
         return elements[table_slot(i)];
     }
+    /* count elements from first, checked: a record's run of this table */
+    CheckedSpan<const T> run(size_t first, size_t n) const
+    {
+        check_element(first + n <= size());
+        return {data() + first, n};
+    }
+    CheckedSpan<T> run(size_t first, size_t n)
+    {
+        check_element(first + n <= size());
+        return {data() + first, n};
+    }
     T &back() [[clang::lifetimebound]]
     {
         check_element(count);

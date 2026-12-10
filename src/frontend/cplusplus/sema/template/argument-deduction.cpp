@@ -313,8 +313,9 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 const TemplateArgument &y =
                     specialization_template_argument(ar.entity, i);
                 if (y.kind == TemplateArgument::KindT::Pack) {
-                    for (uint32_t k = 0; k < y.count; k++)
-                        flat.append(pack_arguments[y.value + k]);
+                    for (const auto &argument :
+                         pack_arguments.run(y.value, y.count))
+                        flat.append(argument);
                 } else {
                     flat.append(y);
                 }
@@ -352,8 +353,9 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 const TemplateArgument &y =
                     specialization_template_argument(ar.entity, i);
                 if (y.kind == TemplateArgument::KindT::Pack) {
-                    for (uint32_t k = 0; k < y.count; k++)
-                        flat.append(pack_arguments[y.value + k]);
+                    for (const auto &argument :
+                         pack_arguments.run(y.value, y.count))
+                        flat.append(argument);
                 } else {
                     flat.append(y);
                 }

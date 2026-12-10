@@ -688,8 +688,9 @@ uint32_t SemanticAnalysis::trailing_default_arguments(EntityIndex k) const
         if (p.function != k)
             continue;
         uint32_t trailing = 0;
-        for (uint32_t i = 0; i < p.count; i++) {
-            if (member_default_parameters[p.first + i].default_argument)
+        for (const auto &default_parameter :
+             member_default_parameters.run(p.first, p.count)) {
+            if (default_parameter.default_argument)
                 trailing++;
             else
                 trailing = 0;

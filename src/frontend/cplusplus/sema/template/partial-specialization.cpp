@@ -930,9 +930,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
     EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[s.entity].enclosing);
     for (uint32_t i = 0; i < s.parameter_count; i++)
-        bind_template_argument(
-            scope, template_parameter_entities[s.first_parameter + i],
-            deduced[i]);
+        bind_template_argument(scope, template_parameters_of(s)[i], deduced[i]);
     SubstitutionMark mark = mark_substitution();
     OwnedArray<TemplateArgument> again;
     substituting++;
@@ -1179,14 +1177,12 @@ AnalysisResult SemanticAnalysis::matching_specialization(
            is no competing partial specialization, substitution alone can
            decide the non-deduced context ([temp.class.spec.match]/2). */
         for (uint32_t i = 0; i < s.parameter_count; i++) {
-            EntityIndex parameter =
-                template_parameter_entities[s.first_parameter + i];
+            EntityIndex parameter = template_parameters_of(s)[i];
             if (!template_template_parameter(parameter))
                 continue;
             bool direct = false;
-            for (uint32_t j = 0; j < s.pattern_count; j++) {
-                const TemplateArgument &a =
-                    template_arguments[s.first_pattern + j];
+            for (const TemplateArgument &a :
+                 template_arguments.run(s.first_pattern, s.pattern_count)) {
                 if (a.kind == TemplateArgument::KindT::TemplateName &&
                     a.template_entity == parameter)
                     direct = true;

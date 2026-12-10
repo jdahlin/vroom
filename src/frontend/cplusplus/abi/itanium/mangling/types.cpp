@@ -774,8 +774,8 @@ bool ItaniumMangler::make_integer_seq_of_written(QualifiedType t)
 {
     const Entity &w = analysis.entity_table[record(t).entity];
     std::array<const SemanticAnalysis::WrittenBinding *, 3> parts = {};
-    for (uint32_t i = 0; i < w.member_count; i++) {
-        const auto &b = analysis.written_bindings[w.first_member + i];
+    for (const auto &b :
+         analysis.written_bindings.run(w.first_member, w.member_count)) {
         if (b.cast == w.value && !b.identifier && b.element < 3)
             parts[b.element] = &b;
     }

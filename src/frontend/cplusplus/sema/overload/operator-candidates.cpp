@@ -938,11 +938,10 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 entity_table[e.entity].instantiation) {
                 const InstantiationRecord &q =
                     instantiations[entity_table[e.entity].instantiation];
-                for (uint32_t i = 0; i < q.argument_count; i++)
-                    if (template_arguments[q.first_argument + i].kind ==
-                        TemplateArgument::KindT::Type)
-                        types.append(
-                            template_arguments[q.first_argument + i].type);
+                for (const auto &argument :
+                     template_arguments.run(q.first_argument, q.argument_count))
+                    if (argument.kind == TemplateArgument::KindT::Type)
+                        types.append(argument.type);
                 continue;
             }
             types.append(e.type);

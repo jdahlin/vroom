@@ -7896,6 +7896,14 @@ class SemanticAnalysis
        its type the parameter's); and its type-parameter or
        parameter-declaration, for its default template-argument */
     OwnedArray<EntityIndex> template_parameter_entities;
+    /* r's run of them: template_parameter_entities[r.first_parameter ..
+       + r.parameter_count), checked */
+    template <typename Record>
+    CheckedSpan<const EntityIndex> template_parameters_of(const Record &r) const
+    {
+        return {template_parameter_entities.data() + r.first_parameter,
+                r.parameter_count};
+    }
     /* the slots of template_parameter_entities that hold an entity: a chain
        from the entity (slot plus one, 0 ends it), written only by
        set_template_parameter_entity */
