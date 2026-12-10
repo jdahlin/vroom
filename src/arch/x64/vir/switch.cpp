@@ -40,7 +40,8 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
         labels[k] = x64_vir_edge_target(
             L, block, k, k ? vir::switch_case_get(f, in, k - 1).block : in->b);
     uint64_t lo, span;
-    if (vir::switch_is_dense(f, in, &lo, &span)) {
+    uint32_t first;
+    if (vir::switch_is_dense(f, in, &lo, &span, &first)) {
         uint32_t table = virbuild_walk_label_new(e);
         if (selector != R10 || (size == 4 && !x64_last_u32(e, R10)))
             x64_record_emit_three_registers(e, X64OpMov, static_cast<int>(size),
@@ -72,15 +73,12 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
         x64_record_emit_three_registers(e, X64OpJmpr, 8, X64RegisterNone, R10,
                                         X64RegisterNone);
         x64_label(e, table);
-        uint32_t k = 0;
+        uint32_t cursor = 0;
         for (uint64_t offset = 0; offset <= span; offset++) {
-            uint64_t v = lo + offset;
-            while (k < n && vir::switch_case_get(f, in, k).hi < v)
-                k++;
+            int32_t k =
+                vir::switch_table_case(f, in, first, lo, offset, &cursor);
             r = x64_record_emit(e, X64OpJte);
-            r->label = k < n && vir::switch_case_get(f, in, k).lo <= v
-                           ? labels[k + 1]
-                           : labels[0];
+            r->label = labels[k + 1];
             r->reference = table;
         }
     } else {

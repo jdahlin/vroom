@@ -554,17 +554,44 @@ static inline vir::SwitchCase switch_case_get(const vir::Function *f,
 }
 
 /* The lowerings' rule for a jump table: six cases or more, a span under 4096 that the cases
-   fill to at least a quarter (a range counts at most 64).  *low and *span: the table's first
-   value and its last minus its first. */
+   fill to at least a quarter (a range counts at most 64).  The table may wrap past the top of
+   the selector's type: it starts after the largest gap between the cases, which for
+   switch (c) { case -1: case 0: ... } (EOF and the bytes, as clang's signed range -1..255) is
+   the one across zero, since the index is (selector - *low) in the selector's width.  *low and
+   *span: the table's first value and its last minus its first (in that width); *first: the
+   case it starts with (the cases after it, then those before, in table order). */
 static inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
-                                   uint64_t *low, uint64_t *span)
+                                   uint64_t *low, uint64_t *span,
+                                   uint32_t *first = nullptr)
 {
     uint32_t n = vir::switch_count(f, in);
     uint64_t lo = 0, sp = 0, count = 0;
+    uint32_t start = 0;
 
     if (n) {
+        uint64_t mask = ~uint64_t{0};
+        if (f->insns[in->a].type != vir::Type::I64)
+            mask = 0xffffffffu;
         lo = vir::switch_case_get(f, in, 0).lo;
         sp = vir::switch_case_get(f, in, n - 1).hi - lo;
+        /* (the widest gap between neighbours; the table across it is shorter when it is
+           wider than the gap that wraps from the last case to the first) */
+        uint64_t widest = 0;
+        for (uint32_t k = 1; k < n; k++) {
+            uint64_t gap = vir::switch_case_get(f, in, k).lo -
+                           vir::switch_case_get(f, in, k - 1).hi;
+            if (gap > widest) {
+                widest = gap;
+                start = k;
+            }
+        }
+        uint64_t around = (lo - vir::switch_case_get(f, in, n - 1).hi) & mask;
+        if (start && widest > around) {
+            lo = vir::switch_case_get(f, in, start).lo;
+            sp = (vir::switch_case_get(f, in, start - 1).hi - lo) & mask;
+        } else {
+            start = 0;
+        }
         for (uint32_t k = 0; k < n; k++) {
             vir::SwitchCase c = vir::switch_case_get(f, in, k);
 
@@ -580,7 +607,36 @@ static inline bool switch_is_dense(const vir::Function *f, const vir::Insn *in,
         *low = lo;
     if (span)
         *span = sp;
+    if (first)
+        *first = start;
     return n >= 6 && sp < 4096 && sp + 1 <= 4 * count;
+}
+
+/* The jump table's entries in order: for the entry at `entry` (its value low + entry), the
+   case it goes to, or -1 for the default.  *cursor starts at 0 and only moves forward, so a
+   table costs one pass over the cases. */
+static inline int32_t switch_table_case(const vir::Function *f,
+                                        const vir::Insn *in, uint32_t first,
+                                        uint64_t low, uint64_t entry,
+                                        uint32_t *cursor)
+{
+    uint32_t n = vir::switch_count(f, in);
+    uint64_t mask = ~uint64_t{0};
+    if (f->insns[in->a].type != vir::Type::I64)
+        mask = 0xffffffffu;
+    while (*cursor < n) {
+        uint32_t k = (first + *cursor) % n;
+        vir::SwitchCase c = vir::switch_case_get(f, in, k);
+        if (((c.hi - low) & mask) >= entry)
+            break;
+        ++*cursor;
+    }
+    if (*cursor == n)
+        return -1;
+    uint32_t k = (first + *cursor) % n;
+    if (((vir::switch_case_get(f, in, k).lo - low) & mask) <= entry)
+        return static_cast<int32_t>(k);
+    return -1;
 }
 
 /* ---- 9: signatures ---- */
