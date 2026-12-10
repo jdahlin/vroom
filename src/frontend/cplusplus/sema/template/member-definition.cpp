@@ -1390,6 +1390,19 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
        a declaration nor excluded from one, not an array: those cases
        instantiate a definition clang does not [impl.clang], and stay
        refused until that is fixed) */
+    /* (a member function's: [temp.inst]/4, defined where its definition
+       is needed, which this analysis asks for there) */
+    if (r == AnalysisResult::IllFormed && !variable &&
+        unsupported.size() == refusals_before &&
+        entity_table[x.specialization].details().explicitly_instantiated ==
+            EntityDetails::InstantiationKind::None) {
+        if (recorded)
+            for (AnalysedDeclaration &d : declarations)
+                if (d.node == o.declaration &&
+                    d.result == AnalysisResult::WellFormed)
+                    d.result = AnalysisResult::IllFormed;
+        return r;
+    }
     bool judged =
         r == AnalysisResult::IllFormed && variable &&
         unsupported.size() == refusals_before &&
