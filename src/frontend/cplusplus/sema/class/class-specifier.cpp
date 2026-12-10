@@ -253,6 +253,9 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     class_members.append(e);
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
+    if (!entity_table[u].union_) {
+        VTRY(struct_members, cxx03_union_members(u, n));
+    }
     if (entity_table[c].union_ && variant_initialized(e))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */

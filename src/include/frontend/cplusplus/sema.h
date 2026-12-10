@@ -7335,6 +7335,7 @@ class SemanticAnalysis
     AnalysisResult special_member_definition(SyntaxRef n, uint32_t at);
     AnalysisResult added_special_defaults(SyntaxRef n, EntityIndex c,
                                           EntityIndex k);
+    AnalysisResult cxx03_union_members(EntityIndex c, SyntaxRef n);
     AnalysisResult anonymous_union_member(EntityIndex c, SyntaxRef n,
                                           const Specified &s, Access access);
     AnalysisResult bind_anonymous_members(EntityIndex c, SyntaxRef n,

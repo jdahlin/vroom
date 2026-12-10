@@ -3264,6 +3264,42 @@ AnalysisResult SemanticAnalysis::moved_by_template(SyntaxRef n, EntityIndex k,
     return AnalysisResult::WellFormed;
 }
 
+/*
+ * [class.union] before C++11 (C++03's 9.5/1): "An object of a class with a
+ * non-trivial constructor, a non-trivial copy constructor, a non-trivial
+ * destructor, or a non-trivial copy assignment operator cannot be a member
+ * of a union"; [impl.clang] nor of an anonymous struct.  c: the union or
+ * the anonymous struct.
+ */
+AnalysisResult SemanticAnalysis::cxx03_union_members(EntityIndex c, SyntaxRef n)
+{
+    if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+        return AnalysisResult::WellFormed;
+    for (EntityIndex member_index : members_of(entity_table[c])) {
+        const Entity &m = entity_table[member_index];
+        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
+            continue;
+        EntityIndex k = element_class(m.type);
+        if (!is_class_entity(k))
+            continue;
+        bool known = true;
+        bool trivial_default = trivial_default_constructor(k, known);
+        if (!known)
+            return not_supported_because(
+                n, "class.union",
+                "a union member whose default constructor's triviality is "
+                "not known, before C++11");
+        if (!trivial_default || !trivial_copy_constructor(k) ||
+            !assigned_bitwise(k) || destroys(k))
+            return ill_formed(n,
+                              "a member of a union shall have no non-trivial "
+                              "constructor, copy constructor, destructor or "
+                              "copy assignment operator (before C++11)",
+                              "class.union");
+    }
+    return AnalysisResult::WellFormed;
+}
+
 AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                                                           SyntaxRef n)
 {
@@ -3277,6 +3313,10 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         return not_supported_because(
             n, "ext.clang",
             "a move constructor or assignment declared before C++11");
+    /* [class.union] before C++11: the members of a union */
+    if (x.union_) {
+        VTRY(union_members, cxx03_union_members(c, n));
+    }
     for (EntityIndex member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
         QualifiedType t = m.type;
