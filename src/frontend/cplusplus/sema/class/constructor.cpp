@@ -189,7 +189,9 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                                item.size() == 2 &&
                                item[1].is(SyntaxKind::BraceOrEqualInitializer);
         bool declared_var = false;
-        if (!initialized_var && item.is_token() && item.is_identifier()) {
+        /* (or a partial specialization's template-id, declared only) */
+        if (!initialized_var && ((item.is_token() && item.is_identifier()) ||
+                                 item.is(SyntaxKind::SimpleTemplateId))) {
             for (auto sp : inner[at].elements())
                 if (sp.is(StandardKeyword::Static))
                     declared_var = true;

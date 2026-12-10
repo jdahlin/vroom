@@ -171,15 +171,27 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
        before (its initializer given in the class, then again outside it)
        is a redefinition; one declared there without an initializer is
        defined here */
+    bool primary_unusable = function_templates[vt].unusable;
     if (uint32_t prior = equivalent_partial_specializations(
-            static_cast<uint32_t>(function_templates.size())))
+            static_cast<uint32_t>(function_templates.size()))) {
+        FunctionTemplate &earlier =
+            function_templates[TemplateRef::from_number(prior)];
         if (declares_initializer(declaration) &&
-            declares_initializer(
-                function_templates[TemplateRef::from_number(prior)].declarator))
+            declares_initializer(earlier.declarator))
             return ill_formed(n,
                               "redefinition of a variable partial "
                               "specialization",
                               "basic.def.odr");
+        /* the definition of one declared only: that partial
+           specialization, not a second one, and no redefinition that
+           makes the template unusable */
+        function_templates[vt].unusable = primary_unusable;
+        if (declares_initializer(declaration)) {
+            earlier = function_templates[TemplateRef::from_number(
+                static_cast<uint32_t>(function_templates.size()))];
+            function_templates.truncate(function_templates.size() - 1);
+        }
+    }
     return AnalysisResult::WellFormed;
 }
 
