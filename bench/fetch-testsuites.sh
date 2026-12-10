@@ -58,7 +58,13 @@ if [ "$*" = llvm-mingw ]; then
   exit 0
 fi
 
-DST=work/testsuites
+# a git worktree has no work/: the main checkout's is the one the harnesses
+# read (bench/hostenv.py WORK)
+w=work
+if [ ! -d work ] && c=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+  [ -d "$(dirname "$c")/work" ] && w="$(dirname "$c")/work"
+fi
+DST=$w/testsuites
 mkdir -p "$DST"
 
 CXX_DRAFT_TAG=n4861
@@ -74,7 +80,7 @@ llvm|https://github.com/llvm/llvm-project.git|bb04dac04a0f9e9b99ffc2e28b4806d4f9
 llvm-runtimes|https://github.com/llvm/llvm-project.git|bb04dac04a0f9e9b99ffc2e28b4806d4f98e7966|libcxx libcxxabi libunwind runtimes cmake llvm/cmake llvm/utils/llvm-lit libc/shared libc/src/__support libc/include libc/hdr libc/utils llvm/include/llvm/Support/DataTypes.h.cmake third-party
 gcc|https://github.com/gcc-mirror/gcc.git|917da9c6e019407c9d469455ad4c50c062470d6c|gcc/testsuite/gcc.c-torture gcc/testsuite/gcc.dg gcc/testsuite/c-c++-common gcc/testsuite/gcc.target/aarch64 gcc/testsuite/lib COPYING3
 c-testsuite|https://github.com/c-testsuite/c-testsuite.git|5c7275656d751de0e68b2d340a95b5681858ed07|
-llvm-test-suite|https://github.com/llvm/llvm-test-suite.git|2ecf20c22c4c25051026fa450e0b0beb7d922209|SingleSource LICENSE.TXT
+llvm-test-suite|https://github.com/llvm/llvm-test-suite.git|2ecf20c22c4c25051026fa450e0b0beb7d922209|SingleSource MultiSource MicroBenchmarks CTMark CMakeLists.txt cmake tools litsupport lit.cfg lit.site.cfg.in HashProgramOutput.sh utils LICENSE.TXT
 csmith|https://github.com/csmith-project/csmith.git|0cdc710315cfee9035e22ef4363ca479270d1934|
 yarpgen|https://github.com/intel/yarpgen.git|1adb290f453505838f3aa33dc571f292b0c1810f|
 libc-test|https://repo.or.cz/libc-test.git|63e36e934e8f2bedf645303a90b64098e2af6c8f|
