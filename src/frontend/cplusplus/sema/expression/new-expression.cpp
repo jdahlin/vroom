@@ -105,6 +105,13 @@ AnalysisResult SemanticAnalysis::allocation_functions(
             in_class = true;
             return AnalysisResult::WellFormed;
         }
+        /* [class.member.lookup]/6: the name found in base subobjects of
+           different types is ambiguous, the program ill-formed */
+        if (found.ambiguous && !found.unknown)
+            return ill_formed(n,
+                              "the allocation or deallocation function's "
+                              "name is ambiguous in the class",
+                              "class.member.lookup");
         if (found.ambiguous || found.unknown)
             return not_supported_because(
                 n, "class.free",

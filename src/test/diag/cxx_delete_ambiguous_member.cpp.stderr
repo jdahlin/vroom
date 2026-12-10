@@ -1,0 +1,1 @@
+cxx_delete_ambiguous_member.cpp:7:18: error: the allocation or deallocation function's name is ambiguous in the class ([class.member.lookup])
