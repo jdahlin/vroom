@@ -1107,6 +1107,25 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
         x = lookup_unqualified(name, LookupFilter::Any);
     if (x.entity || !x.unknown_entity)
         return AnalysisResult::WellFormed;
+    /* [temp.expl.spec]/2, [temp.explicit]/3: a variable template's
+       explicit specialization, or (from C++11, clang's choice) explicit
+       instantiation, by a qualified name is declared in a namespace that
+       encloses the template's (clang's "not in a namespace enclosing") */
+    bool specialization = !strcmp(rule, "temp.expl.spec");
+    if (scope && is_namespace(scope) &&
+        names_variable_template(x.unknown_entity) &&
+        (specialization ||
+         tokens.files.behavior.has(LanguageFeature::RvalueReferences))) {
+        EntityIndex s = entity_table[x.unknown_entity].enclosing;
+        while (s && s != current_scope)
+            s = entity_table[s].enclosing;
+        if (s != current_scope)
+            return ill_formed(n,
+                              "a variable template is explicitly specialized "
+                              "or instantiated in a namespace that encloses "
+                              "it",
+                              rule);
+    }
     AnalysisResult refused = not_supported(n, rule);
     name_lookup_detail(id[0].token(), x);
     return refused;
