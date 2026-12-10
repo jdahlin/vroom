@@ -5881,6 +5881,12 @@ class SemanticAnalysis
     ExceptionSpecification
     resolved_exceptions(ExceptionSpecification exceptions, QualifiedType type,
                         GnuFlags gnu_flags) const;
+    /* [except.spec]/5 of C++14: 1 when f's exception specification
+       allows no exception that overridden's does not, 0 when it allows
+       more, -1 when that is not known */
+    int exceptions_no_laxer(ExceptionSpecification f,
+                            ExceptionSpecification overridden);
+    int exception_type_allowed(TypeIndex t, ExceptionSpecification list);
     bool same_exceptions(ExceptionSpecification a,
                          ExceptionSpecification b) const;
     void bind_guide_member_types(SyntaxRef definition, EntityIndex scope);

@@ -1605,7 +1605,6 @@ CXX/except/except.spec/p5-delayed.cpp:8 -std=c++11
 CXX/except/except.spec/p5-pointers.cpp:40 -std=c++11
 CXX/except/except.spec/p5-pointers.cpp:76 -std=c++11
 CXX/except/except.spec/p5-pointers.cpp:80 -std=c++11
-CXX/except/except.spec/p5-virtual.cpp:61 -std=c++11
 CXX/except/except.spec/template.cpp:12 -std=c++11
 CXX/except/except.spec/template.cpp:9 -std=c++11
 CXX/expr/expr.const/p2-0x.cpp:456 -std=c++11 -pedantic

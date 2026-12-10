@@ -801,6 +801,10 @@ SemanticAnalysis::dynamic_exception_types(SyntaxRef n, bool member,
         if (t->kind == Type::Kind::Fundamental &&
             (t->fundamental != FundamentalType::Void || through))
             continue;
+        /* (a reference to a pointer, or a pointer to one: a complete
+           type whatever it points to) */
+        if (through && t->kind == Type::Kind::Pointer)
+            continue;
         if (t->kind == Type::Kind::Enumeration ||
             t->kind == Type::Kind::PointerToMember ||
             t->kind == Type::Kind::TemplateParameter ||

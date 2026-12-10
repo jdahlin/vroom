@@ -627,6 +627,121 @@ SemanticAnalysis::resolved_exceptions(ExceptionSpecification exceptions,
     return exceptions;
 }
 
+/* (a reference to T and cv T handled as T, as a handler matches them,
+   [except.handle]/3) */
+static QualifiedType exception_type_core(const Types &types, QualifiedType t)
+{
+    if (types[t.unqualified()].kind == Type::Kind::LvalueReference)
+        t = types[t.unqualified()].operand;
+    return QualifiedType::make(t.unqualified(), cv_none);
+}
+
+/* [except.spec]/5 of C++14: "a type T is allowed by an
+   exception-specification if a handler of type T would match
+   ([except.handle]) an exception of type ...": here T allowed when the
+   list names T, a public unambiguous base class of T, or a pointer type
+   T converts to by a qualification or derived-to-base conversion */
+int SemanticAnalysis::exception_type_allowed(TypeIndex t,
+                                             ExceptionSpecification list)
+{
+    QualifiedType x =
+        exception_type_core(type_table, QualifiedType::make(t, cv_none));
+    const struct Type &xt = type_table[x.unqualified()];
+    if (xt.kind == Type::Kind::TemplateParameter ||
+        xt.kind == Type::Kind::Dependent)
+        return -1;
+    int result = 0;
+    for (uint32_t i = 0; i < list.type_count; i++) {
+        QualifiedType u = exception_type_core(
+            type_table, QualifiedType::make(exception_type(list, i), cv_none));
+        if (u.unqualified() == x.unqualified())
+            return 1;
+        const struct Type &ut = type_table[u.unqualified()];
+        if (ut.kind == Type::Kind::TemplateParameter ||
+            ut.kind == Type::Kind::Dependent)
+            result = -1;
+        EntityIndex derived = {};
+        EntityIndex base = {};
+        if (ut.kind == Type::Kind::ClassType &&
+            xt.kind == Type::Kind::ClassType) {
+            derived = xt.entity;
+            base = ut.entity;
+        } else if (ut.kind == Type::Kind::Pointer &&
+                   xt.kind == Type::Kind::Pointer) {
+            QualifiedType up = ut.operand;
+            QualifiedType xp = xt.operand;
+            /* [conv.qual]: the handler's pointee as qualified at least */
+            if (xp.cv().without(up.cv()))
+                continue;
+            if (up.unqualified() == xp.unqualified())
+                return 1;
+            const struct Type &upt = type_table[up.unqualified()];
+            const struct Type &xpt = type_table[xp.unqualified()];
+            /* [conv.ptr]/2: to cv void* */
+            if (upt.kind == Type::Kind::Fundamental &&
+                upt.fundamental == FundamentalType::Void &&
+                xpt.kind != Type::Kind::Function)
+                return 1;
+            if (upt.kind == Type::Kind::ClassType &&
+                xpt.kind == Type::Kind::ClassType) {
+                derived = xpt.entity;
+                base = upt.entity;
+            }
+        }
+        if (!derived || !base || derived == base)
+            continue;
+        if (!entity_table[derived].defined)
+            return -1;
+        if (!derived_from(derived, base))
+            continue;
+        /* (through a virtual base: not judged) */
+        if (!single_nonvirtual_path(derived, base)) {
+            OwnedArray<EntityIndex> any;
+            if (!nonvirtual_path(derived, base, any))
+                result = -1;
+            continue;
+        }
+        OwnedArray<EntityIndex> steps;
+        if (!nonvirtual_path(derived, base, steps)) {
+            result = -1;
+            continue;
+        }
+        bool public_ = true;
+        for (EntityIndex step : steps)
+            if (entity_table[step].access != Access::Public)
+                public_ = false;
+        if (public_)
+            return 1;
+    }
+    return result;
+}
+
+int SemanticAnalysis::exceptions_no_laxer(ExceptionSpecification f,
+                                          ExceptionSpecification overridden)
+{
+    using A = ExceptionSpecification::Allowance;
+    if (overridden.allows == A::All || f.allows == A::None)
+        return 1;
+    if (overridden.allows == A::Unknown || f.allows == A::Unknown ||
+        overridden.allows == A::Implicit || f.allows == A::Implicit)
+        return -1;
+    if (f.allows == A::All)
+        return 0;
+    if (f.allows != A::Types)
+        return -1;
+    int result = 1;
+    for (uint32_t i = 0; i < f.type_count; i++) {
+        int allowed = 0;
+        if (overridden.allows == A::Types)
+            allowed = exception_type_allowed(exception_type(f, i), overridden);
+        if (allowed == 0)
+            return 0;
+        if (allowed < 0)
+            result = -1;
+    }
+    return result;
+}
+
 /* [except.spec]/4's "compatible": both allow every exception, both none, or
    both the same set of types */
 bool SemanticAnalysis::same_exceptions(ExceptionSpecification a,

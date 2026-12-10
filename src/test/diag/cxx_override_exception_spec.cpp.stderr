@@ -1,0 +1,4 @@
+cxx_override_exception_spec.cpp:18:16: error: an overriding function shall only allow exceptions allowed by the overridden function's exception-specification ([except.spec])
+cxx_override_exception_spec.cpp:19:16: error: an overriding function shall only allow exceptions allowed by the overridden function's exception-specification ([except.spec])
+cxx_override_exception_spec.cpp:20:16: error: an overriding function shall only allow exceptions allowed by the overridden function's exception-specification ([except.spec])
+cxx_override_exception_spec.cpp:22:16: error: an overriding function shall only allow exceptions allowed by the overridden function's exception-specification ([except.spec])
