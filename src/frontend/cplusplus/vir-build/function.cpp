@@ -1047,6 +1047,8 @@ class Emitter
     /* the address of this thread's object of variable e */
     bool thread_object(EntityIndex e, Value &at, bool &wrapped);
     bool condition(uint32_t n, Label if_true, Label if_false);
+    bool logical_condition(uint32_t n, Label if_true, Label if_false);
+    bool branch_on(uint32_t n, Label if_true, Label if_false);
 
     /* expressions */
     Value value(uint32_t n);
@@ -6520,6 +6522,9 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
             b->branch(if_false);
         return true;
     }
+    if (node(index).kind == SemanticNode::Kind::LogicalAnd ||
+        node(index).kind == SemanticNode::Kind::LogicalOr)
+        return logical_condition(index, if_true, if_false);
     /* (a condition inside an expression is part of that one) */
     if (full_expression) {
         Value part = value(index);
@@ -6536,6 +6541,80 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
     if (!whole.end())
         return false;
     b->branch_if(v, if_true, if_false);
+    return true;
+}
+
+/* a && b or a || b as a condition: each operand branches to the targets, as clang, instead of
+   a bool temporary tested after (heapsort's j < ir && ra[j] < ra[j + 1]); temporaries the
+   operands made are destroyed once, where the two paths meet on that bool */
+bool Emitter::logical_condition(uint32_t index, Label if_true, Label if_false)
+{
+    if (full_expression)
+        return branch_on(index, if_true, if_false);
+    FullExpression whole(*this);
+    const size_t mark = cleanups.size();
+    Label yes = b->label(), no = b->label();
+    if (!branch_on(index, yes, no))
+        return false;
+    if (cleanups.size() == mark) {
+        b->place(yes);
+        b->branch(if_true);
+        b->place(no);
+        b->branch(if_false);
+        return whole.end();
+    }
+    Label done;
+    Place slot;
+    temporary(Scalar::Bool, done, slot);
+    b->place(yes);
+    b->store(slot, b->integer(vir::Type::I32, 1));
+    b->branch(done);
+    b->place(no);
+    b->store(slot, b->integer(vir::Type::I32, 0));
+    b->branch(done);
+    b->place(done);
+    Value v = b->load(slot);
+    if (!whole.end())
+        return false;
+    b->branch_if(v, if_true, if_false);
+    return true;
+}
+
+/* operand n of a condition, inside its full-expression: && and || branch on each operand
+   ([expr.log.and], [expr.log.or]: the second only when the first does not decide) */
+bool Emitter::branch_on(uint32_t index, Label if_true, Label if_false)
+{
+    const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::LogicalAnd ||
+        n.kind == SemanticNode::Kind::LogicalOr) {
+        Counted conditionally(branches);
+        /* (read before the operands: folding can add semantic nodes and move n) */
+        const uint32_t lhs = n.a, rhs = n.b;
+        Label second = b->label();
+        bool first = false;
+        if (n.kind == SemanticNode::Kind::LogicalAnd)
+            first = branch_on(lhs, second, if_false);
+        else
+            first = branch_on(lhs, if_true, second);
+        if (!first)
+            return false;
+        b->place(second);
+        return branch_on(rhs, if_true, if_false);
+    }
+    Scalar s = Scalar::I64;
+    if (!scalar_of(n.type, s))
+        return refuse("a condition that is not a scalar");
+    if (uint64_t folded = 0; folded_comparison(index, folded)) {
+        if (folded)
+            b->branch(if_true);
+        else
+            b->branch(if_false);
+        return true;
+    }
+    Value v = value(index);
+    if (!v)
+        return false;
+    b->branch_if(truth(v, s), if_true, if_false);
     return true;
 }
 
@@ -10899,7 +10978,14 @@ Value Emitter::pointer_arithmetic(const SemanticNode &n, Scalar left,
         Scalar result = Scalar::I64;
         if (!scalar_of(n.type, result))
             return refused("a difference's type");
-        if (size != 1)
+        /* (the bytes are a multiple of the size, [expr.add]/5: a power of two is an
+           arithmetic shift, as clang's exact division, std::vector's size()) */
+        if (size != 1 && std::has_single_bit(size))
+            bytes =
+                b->binary(Binary::Shr, bytes,
+                          b->integer(vir::Type::I64, std::countr_zero(size)),
+                          true, false);
+        else if (size != 1)
             bytes = b->binary(
                 Binary::Div, bytes,
                 b->integer(vir::Type::I64, static_cast<int64_t>(size)), true,
