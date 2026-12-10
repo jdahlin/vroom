@@ -88,11 +88,11 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
 {
     uint32_t i = 0;
     TokenIndex name = 0;
-    if (n[i].is(PreprocessingOpOrPunc::LeftBracket)) {
-        name = n[i + 1].token();
+    if (first_element(n.elements(i)).is(PreprocessingOpOrPunc::LeftBracket)) {
+        name = first_element(n.elements(i + 1)).token();
         i += 3;
     }
-    TokenIndex constraint = n[i].token();
+    TokenIndex constraint = first_element(n.elements(i)).token();
     OwnedBuffer written;
     gnu_asm_string_value(tokens, constraint, written);
     bool modifier = written.size() &&
@@ -106,7 +106,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
                           "nor '+'",
                           "ext.gnu");
     ExpressionMeaning m;
-    VTRY(r, expression(n[i + 2], m));
+    VTRY(r, expression(first_element(n.elements(i + 2)), m));
     if (!m.node || m.overload_name)
         return not_supported_because(
             n, "ext.gnu",
@@ -148,9 +148,11 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
 {
     uint64_t flags = 0;
     uint32_t i = 1;
-    for (; i < n.size() && !n[i].is(PreprocessingOpOrPunc::LeftParenthesis);
-         i++) {
-        switch (n[i].keyword()) {
+    for (SyntaxElement qualifier : n.elements(1)) {
+        if (qualifier.is(PreprocessingOpOrPunc::LeftParenthesis))
+            break;
+        i++;
+        switch (qualifier.keyword()) {
         case StandardKeyword::Volatile:
             flags |= 1;
             break;
@@ -166,13 +168,12 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         return not_supported_because(
             n, "ext.gnu",
             "an asm statement that ends before its template string");
-    TokenIndex tmpl = n[i + 1].token();
+    TokenIndex tmpl = first_element(n.elements(i + 1)).token();
     OwnedArray<uint32_t> operands, clobbers, labels;
     uint32_t outputs = 0;
     unsigned section = 0;
     AnalysisResult result = AnalysisResult::WellFormed;
-    for (i += 2; i < n.size(); i++) {
-        SyntaxElement c = n[i];
+    for (SyntaxElement c : n.elements(i + 2)) {
         if (c.is(PreprocessingOpOrPunc::Colon)) {
             section += 1;
         } else if (c.is(PreprocessingOpOrPunc::ColonColon)) {

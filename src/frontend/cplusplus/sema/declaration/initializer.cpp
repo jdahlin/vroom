@@ -17,6 +17,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "common/span.h"
 
@@ -718,7 +719,7 @@ AnalysisResult SemanticAnalysis::initialize_from(SyntaxRef at,
         SyntaxElement inner = clause;
         while (!inner.is_token() && inner.is(SyntaxKind::PrimaryExpression) &&
                inner.size() == 3)
-            inner = inner[1];
+            inner = first_element(inner.elements(1));
         if (is_unparenthesized_string_literal(tokens, inner) &&
             character_type(fundamental_of(target.operand))) {
             VTRY(r, expression(clause, m));
@@ -1433,8 +1434,10 @@ SemanticAnalysis::gather_clauses(SyntaxRef list, SyntaxRef node,
     /* [ext:gnu_designated_initializers]: the designation before the clause
        that follows it */
     OwnedArray<SyntaxElement> pending;
+    OwnedArray<SyntaxElement> part;
+    listed_elements(node, part);
     for (size_t k = 0; k < n; k++) {
-        SyntaxElement c = node[static_cast<uint32_t>(k)];
+        SyntaxElement c = part[static_cast<uint32_t>(k)];
         if (c.is(PreprocessingOpOrPunc::LeftBrace,
                  PreprocessingOpOrPunc::RightBrace,
                  PreprocessingOpOrPunc::Comma, PreprocessingOpOrPunc::Ellipsis))
@@ -1452,10 +1455,10 @@ SemanticAnalysis::gather_clauses(SyntaxRef list, SyntaxRef node,
                 return not_supported_because(
                     list, "dcl.init.aggr",
                     "a designator where none is allowed");
-            SyntaxElement initializer = c[1];
+            SyntaxElement initializer = first_element(c.elements(1));
             if (initializer.is(SyntaxKind::BraceOrEqualInitializer))
-                initializer = initializer[1];
-            SyntaxElement chain = c[0];
+                initializer = first_element(initializer.elements(1));
+            SyntaxElement chain = first_element(c.elements());
             append_clause(initializer, &chain, 1, clauses, packs, no_expansion,
                           designated);
             continue;
@@ -1466,8 +1469,7 @@ SemanticAnalysis::gather_clauses(SyntaxRef list, SyntaxRef node,
                                   "a GNU designator where none is allowed",
                                   "dcl.init.aggr");
             pending.clear();
-            for (uint32_t i = 0; i < c.size(); i++) {
-                SyntaxElement d = c[i];
+            for (SyntaxElement d : c.elements()) {
                 if (d.is(SyntaxKind::Designator) || d.is_identifier())
                     pending.append(d);
             }
@@ -1485,7 +1487,7 @@ SemanticAnalysis::gather_clauses(SyntaxRef list, SyntaxRef node,
                 list, "dcl.init.aggr",
                 "an unexpected node in an initializer list");
         uint32_t count = 1;
-        bool expansion = k + 1 < n && node[static_cast<uint32_t>(k + 1)].is(
+        bool expansion = k + 1 < n && part[static_cast<uint32_t>(k + 1)].is(
                                           PreprocessingOpOrPunc::Ellipsis);
         if (expansion) {
             TokenIndex first_t = 0, end_t = 0;
@@ -1649,7 +1651,7 @@ AnalysisResult SemanticAnalysis::array_list_initialization(
         character_type(fundamental_of(target.operand))) {
         SyntaxElement inner = clauses[0];
         while (inner.is(SyntaxKind::PrimaryExpression) && inner.size() == 3)
-            inner = inner[1];
+            inner = first_element(inner.elements(1));
         if (is_unparenthesized_string_literal(tokens, inner))
             return initialize_from(list, clauses[0], type,
                                    initialization_form(direct, true), result);
@@ -2007,7 +2009,7 @@ bool SemanticAnalysis::has_user_constructor_template(EntityIndex c) const
             function_templates[TemplateRef::from_number(i)];
         if (t.name == held && !entity_table[t.entity].deleted &&
             !(t.definition && t.definition.size() &&
-              deleted_body(t.definition[t.definition.size() - 1])))
+              deleted_body(last_element(t.definition.elements()))))
             return true;
     }
     return false;
@@ -3743,8 +3745,9 @@ AnalysisResult SemanticAnalysis::designator_elements(
     TokenIndex name_token = 0;
     if (designator.is_token())
         name_token = designator.token();
-    else if (designator[0].is(PreprocessingOpOrPunc::Dot))
-        name_token = designator[1].token();
+    else if (first_element(designator.elements())
+                 .is(PreprocessingOpOrPunc::Dot))
+        name_token = first_element(designator.elements(1)).token();
     if (name_token) {
         if (is_array)
             return ill_formed(at,
@@ -3791,7 +3794,7 @@ AnalysisResult SemanticAnalysis::designator_elements(
         operands = 2;
     for (auto &entry : common::vspan(bounds.data(), operands)) {
         ExpressionMeaning e;
-        VTRY(r, expression(designator[index], e));
+        VTRY(r, expression(first_element(designator.elements(index)), e));
         VTRY_SET(r, operand_value(at, e));
         /* an enumerator: its value as an integer */
         if (!promote_enumeration(e))

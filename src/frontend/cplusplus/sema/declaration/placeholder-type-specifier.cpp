@@ -566,8 +566,9 @@ bool SemanticAnalysis::initializer_form(SyntaxElement init,
         form = InitForm::DirectList;
         /* { E }: one initializer-clause between the braces */
         if (parts.clause.size() == 3 &&
-            !parts.clause[1].is(PreprocessingOpOrPunc::RightBrace))
-            only = parts.clause[1];
+            !first_element(parts.clause.elements(1))
+                 .is(PreprocessingOpOrPunc::RightBrace))
+            only = first_element(parts.clause.elements(1));
         break;
     case InitializerParts::SyntaxForm::None:
         break;
@@ -1156,7 +1157,8 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
                                                  QualifiedType &type,
                                                  DeclaratorMeaning &m)
 {
-    if (n.size() != 2 || !n[1].is(SyntaxKind::TrailingReturnType))
+    if (n.size() != 2 ||
+        !first_element(n.elements(1)).is(SyntaxKind::TrailingReturnType))
         return not_supported_because(
             n, "dcl.fct",
             "a declarator that is no single trailing-return-type form");
@@ -1188,7 +1190,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
                               "a declarator with a trailing-return-type "
                               "shall be the only one of its declaration",
                               "dcl.spec.auto");
-    VTRY(r, declarator(declaration, n[0], type, m));
+    VTRY(r, declarator(declaration, first_element(n.elements()), type, m));
     if (reanalysing_member_declarator)
         return AnalysisResult::WellFormed;
     const struct Type f = type_table[type.unqualified()];
@@ -1207,8 +1209,9 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         return not_supported_because(n, "dcl.fct",
                                      "a trailing-return-type on a declarator "
                                      "that is no function returning auto");
-    auto trailing = n[1];
-    if (trailing.size() != 2 || !trailing[1].is(SyntaxKind::TypeId))
+    auto trailing = first_element(n.elements(1));
+    if (trailing.size() != 2 ||
+        !first_element(trailing.elements(1)).is(SyntaxKind::TypeId))
         return not_supported_because(n, "dcl.fct",
                                      "a trailing-return-type with no type-id");
     /* the type-id's own function declarators would replace the
@@ -1268,7 +1271,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
            the return statements as auto f()'s; a type-id's (using A =
            auto () -> auto) is no function's declarator ([dcl.spec.auto]/6) */
         placeholder_allowed = !abstract;
-        r = type_id(trailing[1]).into(returned);
+        r = type_id(first_element(trailing.elements(1))).into(returned);
     }
     function_parameters.clear();
     for (const ParameterMeaning &parameter : parameters)
@@ -1298,7 +1301,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
        deduced from the argument as a lambda's or template-parameter's */
     if (declaration.is(SyntaxKind::ParameterDeclaration) && returns_auto &&
         contains_placeholder(returned))
-        return ill_formed(trailing[1],
+        return ill_formed(first_element(trailing.elements(1)),
                           "a placeholder type shall not be used in the "
                           "return type of a parameter's function declarator",
                           "dcl.spec.auto");
@@ -1315,7 +1318,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
                 n, "dcl.spec.auto",
                 "a placeholder in a nested function declarator's "
                 "trailing-return-type");
-        return ill_formed(trailing[1],
+        return ill_formed(first_element(trailing.elements(1)),
                           "a placeholder type shall not be used in the "
                           "return type of a function declarator that "
                           "declares no function",

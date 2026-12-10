@@ -25,11 +25,12 @@ void SemanticAnalysis::collect_labels(SyntaxElement s)
         return;
     if (s.is(SyntaxKind::LambdaExpression, SyntaxKind::ClassSpecifier))
         return;
-    if (s.is(SyntaxKind::LabeledStatement) && s.size() && s[0].is_token() &&
-        s[0].is_identifier()) {
+    if (s.is(SyntaxKind::LabeledStatement) && s.size() &&
+        first_element(s.elements()).is_token() &&
+        first_element(s.elements()).is_identifier()) {
         LabelRecord l;
-        l.name = tokens.identifier(s[0].token());
-        l.point.at = s[0].token();
+        l.name = tokens.identifier(first_element(s.elements()).token());
+        l.point.at = first_element(s.elements()).token();
         function_state.labels.append(l);
     }
     for (auto child : s.elements())
@@ -52,10 +53,12 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
        change nothing vcc generates, and those clang does not know, are
        passed over [impl.clang] */
     uint32_t lead = 0;
-    while (lead < n.size() && !n[lead].is_token()) {
-        if (!n[lead].is(SyntaxKind::AttributeSpecifier,
-                        SyntaxKind::AttributeSpecifierSeq) ||
-            !attributes_without_effect(n[lead]))
+    for (SyntaxElement part : n.elements()) {
+        if (part.is_token())
+            break;
+        if (!part.is(SyntaxKind::AttributeSpecifier,
+                     SyntaxKind::AttributeSpecifierSeq) ||
+            !attributes_without_effect(part))
             return not_supported_because(
                 n, "dcl.attr", "attributes of a label that change something");
         lead++;
@@ -66,7 +69,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
     SyntaxTail m(n, lead);
     TokenIndex first = m[0].token();
     const Token &t = tokens[first];
-    SyntaxElement last = n[n.size() - 1];
+    SyntaxElement last = last_element(n.elements());
     if (t.kind == TokenKind::Identifier) {
         if (m.size() != 3)
             return not_supported_because(
