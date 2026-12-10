@@ -1,2 +1,2 @@
 cxx_friend_member_template_unqualified.cpp:5:3: error: the rules of [temp.mem] are not implemented yet: a member template that is no function or member declaration, or not in a class within a namespace
-cxx_friend_member_template_unqualified.cpp:5:3: note: refused by vcc's frontend/cplusplus/sema/class/constructor.cpp:177 (member_template_declaration)
+cxx_friend_member_template_unqualified.cpp:5:3: note: refused by vcc's frontend/cplusplus/sema/class/constructor.cpp:194 (member_template_declaration)
