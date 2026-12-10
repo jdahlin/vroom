@@ -1124,6 +1124,39 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                             LanguageFeature::RvalueReferences),
                         non_throwing);
             }
+            /* [class.copy.ctor]/1, [dcl.init.ref]/5: a class whose only
+               constructors are copy constructors taking X& (C(C&), CWG
+               177) has none the prvalue result binds to */
+            Type::Kind returned =
+                type_table
+                    [type_table[entity_table[found.function].type.unqualified()]
+                         .operand.unqualified()]
+                        .kind;
+            if (!temporary_copy_usable &&
+                returned != Type::Kind::LvalueReference &&
+                returned != Type::Kind::RvalueReference &&
+                !has_user_constructor_template(target.entity)) {
+                bool only_nonconst_copies = false;
+                for (EntityIndex f : constructors_of(target.entity)) {
+                    only_nonconst_copies = false;
+                    if (!copy_or_move_constructor(target.entity, f))
+                        break;
+                    const struct Type &p =
+                        type_table[type_table
+                                       .parameters(entity_table[f]
+                                                       .type.unqualified())[0]
+                                       .unqualified()];
+                    if (p.kind != Type::Kind::LvalueReference ||
+                        p.operand.cv().has(cv_const))
+                        break;
+                    only_nonconst_copies = true;
+                }
+                if (only_nonconst_copies)
+                    return ill_formed(at,
+                                      "the copy of the conversion's prvalue "
+                                      "has no viable constructor",
+                                      "class.copy.ctor");
+            }
             if (!temporary_copy_usable ||
                 s.kind != ConversionSequence::Form::UserDefined ||
                 s.ambiguous || s.function != found.function)
