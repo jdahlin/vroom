@@ -761,6 +761,14 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         return not_supported_because(
             n, "class.compare.default",
             "a defaulted friend that is no accepted defaulted comparison");
+    /* [dcl.fct.default]/4: a local friend declaration is never a
+       definition, so it has no default argument */
+    if (local && default_argument)
+        static_cast<void>(recovered_error_at(
+            n.first_token(),
+            "a friend declaration specifying a default argument shall be a "
+            "definition",
+            "dcl.fct.default"));
     if (local)
         return local_friend_function(c, n, m, type);
     if (requires_clause)

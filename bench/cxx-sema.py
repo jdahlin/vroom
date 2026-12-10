@@ -1378,7 +1378,7 @@ def main():
     # every declaration we accept and clang rejects, one line each
     accepted = sorted(f'{relative(r["test"])}:{first} {" ".join(r["opts"])}'
                       for r in results for first in r.get('accepted', []))
-    if not a.patterns:
+    if not a.patterns and not a.std:
         # a step's new ones are the diff against the previous run's file
         path = os.path.join(R, 'work', 'cxx-sema-accepted.txt')
         os.makedirs(os.path.dirname(path), exist_ok=True)

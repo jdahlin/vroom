@@ -13,3 +13,4 @@ void i(int, int, int);
 void q() { j(A(), A()); }
 struct K { friend void k(int = 0) {} };
 struct L { friend void k(int); };
+void g() { void m(int); struct M { friend void m(int = 0); }; }
