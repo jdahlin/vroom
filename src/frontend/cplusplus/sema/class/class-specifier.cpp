@@ -2054,10 +2054,15 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
        outside the class */
     if (friend_function_head.name && !function_state.active)
         for (const FriendRecord &f : friends) {
-            if (!f.befriended)
+            /* ([temp.friend]/1: a function template's, by its entity) */
+            EntityIndex named = f.befriended;
+            if (!named)
+                named = f.template_entity;
+            if (!named)
                 continue;
-            const Entity &function = entity_table[f.befriended];
-            if (function.kind == Entity::Kind::Function &&
+            const Entity &function = entity_table[named];
+            if ((function.kind == Entity::Kind::Function ||
+                 function.kind == Entity::Kind::TemplateEntity) &&
                 function.name == friend_function_head.name &&
                 function.enclosing == friend_function_head.scope &&
                 as_member_of(f.granting))

@@ -49,6 +49,20 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     ScopedValue in_scope(current_scope, scope);
+    /* [class.access]/6: the types of a friend function template's
+       declaration outside the class have the friend's access */
+    ClassHeadContext head;
+    if (!member_of && !defining_class && !function_state.active) {
+        SyntaxElement id = DeclaratorParts::of_declaration(definition).id;
+        EntityIndex around = scope;
+        while (!is_namespace(around))
+            around = entity_table[around].enclosing;
+        if (id && id.is_identifier()) {
+            head.scope = around;
+            head.name = tokens.identifier(id.token());
+        }
+    }
+    ScopedValue<ClassHeadContext> function_context(friend_function_head, head);
     /* [dcl.spec.auto]/3: a declared return type with a placeholder,
        deduced per specialization (instantiate) */
     placeholder_allowed = true;
