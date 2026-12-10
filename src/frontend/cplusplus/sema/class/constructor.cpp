@@ -1066,9 +1066,16 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
            argument that needs the constructor itself ("recursive
            evaluation of default argument", clang): not told apart from
            one that does not */
+        /* (a first parameter of type cv X is /5's error, below) */
+        bool by_reference = false;
+        if (f.parameter_count > 1) {
+            Type::Kind first = type_table[parameters[0].unqualified()].kind;
+            by_reference = first == Type::Kind::LvalueReference ||
+                           first == Type::Kind::RvalueReference;
+        }
         if (has_defaults && f.parameter_count > 1 &&
             listed.size() == f.parameter_count && listed[1].default_argument &&
-            class_or_reference_to(parameters[0]) == c)
+            by_reference && class_or_reference_to(parameters[0]) == c)
             for (uint32_t i = 1; i < f.parameter_count; i++)
                 if (class_or_reference_to(parameters[i]) == c)
                     return not_supported_because(
