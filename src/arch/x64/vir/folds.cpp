@@ -352,15 +352,26 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
     return next->a == v && x64_vir_vector_commutes(mnemonic);
 }
 
+/* The folds' contract: v is read once, by the next instruction of its block, as its first
+   operand, it is never spilled, and the allocator puts nothing in front of that reader.  Then
+   v's operands are still in their registers there and v itself need not be made.  (VIR's
+   address-sink, -O0 and -O1, places an access's address chain so; -O2's passes keep a single-use
+   address next to its access.) */
+VPRIV bool x64::vir_folds_into_next(X64VirContext *L, uint32_t b, uint32_t v)
+{
+    const vir::Function *f = L->function;
+
+    return v + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
+           L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
+           f->insns[v + 1].a == v &&
+           x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone);
+}
+
 VPRIV bool x64_vir_memory_next_fold(X64VirContext *L, uint32_t b, uint32_t v)
 {
-    return v + 1 < L->function->blocks[b].first +
-                       L->function->blocks[b].insn_count &&
-           L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE &&
-           L->function->insns[v + 1].a == v &&
+    return x64::vir_folds_into_next(L, b, v) &&
            (L->function->insns[v + 1].op == vir::Op::Load ||
-            L->function->insns[v + 1].op == vir::Op::Store) &&
-           x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone);
+            L->function->insns[v + 1].op == vir::Op::Store);
 }
 
 /* Integer-address form of the same single memory consumer. */
@@ -377,12 +388,10 @@ VPRIV bool x64_vir_memory_cast_fold(X64VirContext *L, uint32_t b, uint32_t v)
 {
     const vir::Function *f = L->function;
     return f->insns[v].op == vir::Op::Add &&
-           f->insns[v].type == vir::Type::I64 && L->uses[v] == 1 &&
-           L->allocation->slot[v] == VIR_BLOCK_NONE &&
-           v + 2 < f->blocks[b].first + f->blocks[b].insn_count &&
-           f->insns[v + 1].op == vir::Op::I2p && f->insns[v + 1].a == v &&
-           x64_vir_memory_next_fold(L, b, v + 1) &&
-           x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone);
+           f->insns[v].type == vir::Type::I64 &&
+           x64::vir_folds_into_next(L, b, v) &&
+           f->insns[v + 1].op == vir::Op::I2p &&
+           x64_vir_memory_next_fold(L, b, v + 1);
 }
 
 /* Exact consecutive big-endian byte assembly, with no observable access or
