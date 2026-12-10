@@ -441,11 +441,12 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     if (qualified) {
         /* a typedef-name is no member a qualified declarator-id declares
            again ([dcl.meaning]/1 has a function or variable in mind):
-           clang's error, by a rule C++20 does not word */
+           clang's error [impl.clang], by a rule C++20 does not word */
         if (kind == Entity::Kind::TypedefName)
-            return not_supported_because(
-                declaration, "dcl.meaning",
-                "a typedef declared with a qualified declarator-id");
+            return ill_formed_at_token(id,
+                                       "a typedef declarator cannot be "
+                                       "qualified",
+                                       "dcl.meaning");
         scope = qualified_scope;
         /* [namespace.memdef]/2: "Members of a named namespace can also be
            defined outside that namespace by explicit qualification of the

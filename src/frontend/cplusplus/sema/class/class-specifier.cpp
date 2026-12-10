@@ -167,9 +167,10 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
        automatic storage duration */
     bool in_block = entity_table[c].kind == Entity::Kind::BlockScope;
     if (in_namespace && !s.static_ && !within_unnamed_namespace(c))
-        return not_supported_because(
-            n, "class.union.anon",
-            "a namespace-scope anonymous union that is not static");
+        return ill_formed(n,
+                          "an anonymous union declared in a namespace shall "
+                          "be declared static",
+                          "class.union.anon");
     if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
         s.inline_ || s.constexpr_ || s.type.cv().without(cv_const) ||
         s.aligned || s.gnu_flags.without(GnuFlag::DefaultVisibility) ||
