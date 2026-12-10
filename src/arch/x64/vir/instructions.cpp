@@ -1842,6 +1842,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
     }
     case vir::Op::Fcmp: {
         int cc = i->flags & 15;
+        /* (une x, x is uno x, x: only a NaN is unequal to itself, so jp, not jne and jp) */
+        if (cc == 1 && i->a == i->b)
+            cc = 6;
         bool swap = cc == 2 || cc == 3;
         x64_record_emit_three_registers(
             e, X64OpFcmp, x64_vir_type_size(L->function->insns[i->a].type),
