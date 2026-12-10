@@ -6,6 +6,7 @@
  */
 #include "frontend/c/ast-builder.h"
 #include "codegen.h"
+#include "../cplusplus-internal.h"
 #include "constant-data.h"
 
 #include <algorithm>
@@ -359,10 +360,12 @@ class Emitter
        storage is free again after it ([basic.stc.auto]/1) */
     uint32_t block_depth = 0;
     uint64_t block_bytes = 0;
+    /* inside a pad's cleanups, whatever blocks are built there */
+    bool pad_storage = false;
     /* the slot of a variable or temporary of the innermost block */
     Value local_slot(uint64_t size, uint32_t align)
     {
-        if (!block_depth)
+        if (!block_depth || pad_storage)
             return b->slot(size, align);
         uint64_t at = (block_bytes + align - 1) / align * align;
         block_bytes = at + size;
@@ -9343,7 +9346,7 @@ bool Emitter::run_pad_cleanups(const Pad &p, bool handled)
 {
     /* a pad's cleanups may be built after their blocks, whose objects live
        until they run ([except.ctor]): its temporaries share no storage */
-    ScopedValue<uint32_t> unshared(block_depth, 0);
+    ScopedValue<bool> unshared(pad_storage, true);
     for (uint32_t i = p.count; i-- > 0;) {
         Cleanup c = pad_cleanups[p.first + i];
         for (const PadFlag &f : pad_flags)
