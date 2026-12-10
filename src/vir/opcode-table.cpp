@@ -348,7 +348,8 @@ uint32_t type_size(vir::Type ty)
     }
     if (ty == vir::Type::I64x8) {
         return 64;
-    } else if (vir::type_is_vector(ty)) {
+    }
+    if (vir::type_is_vector(ty)) {
         return 16;
     } else {
         return 0;
@@ -399,9 +400,8 @@ vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)
         }
         if (ty == vir::Type::F64) {
             return vir::Type::F64x2;
-        } else {
-            return vir::Type::Void;
         }
+        return vir::Type::Void;
     }
     case vir::VirOperandKindVred: {
         if (ty == vir::Type::I32) {
@@ -424,9 +424,8 @@ vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)
         }
         if (ty == vir::Type::F64) {
             return vir::Type::I64;
-        } else {
-            return vir::Type::Void;
         }
+        return vir::Type::Void;
     }
     default:
         return vir::Type::Void;

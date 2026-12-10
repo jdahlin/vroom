@@ -93,9 +93,8 @@ static inline vir::Type type_element(vir::Type ty)
     }
     if (ty == vir::Type::I64x2) {
         return vir::Type::I64;
-    } else {
-        return ty;
     }
+    return ty;
 }
 /* the integer vector with a vector's lane width (its mask), the float one; Type::Void for a scalar */
 static inline vir::Type type_vector_integer(vir::Type ty)

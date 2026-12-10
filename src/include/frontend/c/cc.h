@@ -491,9 +491,8 @@ static inline int tls_model_parse(const char *m)
     }
     if (!strcmp(m, "local-exec")) {
         return cc::CcTlsLocalExec;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */

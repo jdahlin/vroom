@@ -666,9 +666,8 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
     }
     if (sgn) {
         return RX866432s;
-    } else {
-        return RX866432;
     }
+    return RX866432;
 }
 
 /* whether the two sources of the 0f-map VEX instruction f may trade places,
@@ -1054,9 +1053,8 @@ VPRIV int sfxsize(char c)
     }
     if (c == 'q') {
         return 8;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* an operand's size from its register, 0 for none */
