@@ -4509,11 +4509,18 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
         return not_supported_because(
             declaration, "class.static.data",
             "an out-of-class redeclaration that is not of function type");
-    if (!definition || s.static_ || s.typedef_ || s.extern_)
+    /* [class.static]/1 with [dcl.stc]: static is the in-class
+       declaration's alone */
+    if (s.static_)
+        return ill_formed(declaration,
+                          "'static' can only be specified inside the class "
+                          "definition",
+                          "class.static");
+    if (!definition || s.typedef_ || s.extern_)
         return not_supported_because(
             declaration, "class.mfct",
             "an out-of-class member function that is no definition or is "
-            "static, typedef or extern");
+            "typedef or extern");
     EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
     if (e && entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(declaration, "over",
