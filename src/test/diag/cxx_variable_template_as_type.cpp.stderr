@@ -1,0 +1,1 @@
+cxx_variable_template_as_type.cpp:9:26: error: a variable template's name where a type is required ([temp.names])

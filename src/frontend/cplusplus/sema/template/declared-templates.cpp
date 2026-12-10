@@ -1758,6 +1758,12 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
             used(template_name.token(), function_templates[at].entity);
             return alias_template_type(id, at, type, cv);
         }
+        /* [temp.names]: a variable template's template-id is no type */
+        if (named && !x.ambiguous && variable_template_of(named))
+            return ill_formed_at_token(template_name.token(),
+                                       "a variable template's name where a "
+                                       "type is required",
+                                       "temp.names");
         AnalysisResult refused = not_supported(id, "temp.names");
         template_name_detail(template_name.token(), x, named);
         return refused;
