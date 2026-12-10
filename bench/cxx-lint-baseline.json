@@ -918,6 +918,9 @@
   "src/vir/vir.cpp": 6
  },
  "custom-print-not-format": {
+  "src/frontend/cplusplus/dump/analysis.cpp": 1,
+  "src/frontend/cplusplus/dump/dump.cpp": 1,
+  "src/frontend/cplusplus/dump/tokens.cpp": 5,
   "src/frontend/cplusplus/lower/operators-and-calls.cpp": 1
  },
  "modernize-avoid-c-arrays": {
