@@ -1362,8 +1362,8 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
     }
     CommonFound found = CommonFound::None;
     QualifiedType c;
-    VTRY_SET(r, common_type_of(id, templates[0], types.data(),
-                               static_cast<uint32_t>(types.size()), found, c));
+    VTRY_SET(r, common_type_of(id, templates[0], types.data(), types.size(),
+                               found, c));
     if (found == CommonFound::None) {
         if (empty.cv())
             return not_supported_because(
@@ -1646,8 +1646,8 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
     if (ft.is_alias)
         return alias_template_specialization(id, t, arguments, type);
     EntityIndex c = 0;
-    VTRY_SET(r, instantiate_class(id, t, arguments.data(),
-                                  static_cast<uint32_t>(arguments.size()), c));
+    VTRY_SET(r,
+             instantiate_class(id, t, arguments.data(), arguments.size(), c));
     type = entity_table[c].type.unqualified();
     return AnalysisResult::WellFormed;
 }
@@ -1886,8 +1886,7 @@ AnalysisResult SemanticAnalysis::template_with_types(SyntaxRef id,
     if (alias)
         return alias_template_specialization(id, t, arguments, type);
     EntityIndex c = 0;
-    VTRY(r, instantiate_class(id, t, arguments.data(),
-                              static_cast<uint32_t>(arguments.size()), c));
+    VTRY(r, instantiate_class(id, t, arguments.data(), arguments.size(), c));
     type = entity_table[c].type.unqualified();
     return AnalysisResult::WellFormed;
 }

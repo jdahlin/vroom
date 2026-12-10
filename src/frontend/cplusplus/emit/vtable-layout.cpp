@@ -296,7 +296,7 @@ void VtableLayout::table_shape(const TableSpec &t, TableShape &out) const
     out.offsets.clear();
     out.first_offset.clear();
     for (uint32_t g = 0; g < d->group_count; g++) {
-        out.first_offset.append(static_cast<uint32_t>(out.offsets.size()));
+        out.first_offset.append(out.offsets.size());
         if (!group_included(t, g)) {
             out.points.append(UINT32_MAX);
             continue;
@@ -307,7 +307,7 @@ void VtableLayout::table_shape(const TableSpec &t, TableShape &out) const
         out.points.append(out.length);
         out.length += analysis.vtable_groups[d->first_group + g].slot_count;
     }
-    out.first_offset.append(static_cast<uint32_t>(out.offsets.size()));
+    out.first_offset.append(out.offsets.size());
 }
 
 uint32_t VtableLayout::table_length(const TableSpec &t) const
@@ -348,10 +348,10 @@ void VtableLayout::vtt_tables(VttLayout &out, EntityIndex b, uint64_t at,
         SubVtt sub;
         sub.of = b;
         sub.offset = at;
-        sub.index = static_cast<uint32_t>(out.entries.size());
+        sub.index = out.entries.size();
         out.subs.append(sub);
     }
-    auto table = static_cast<uint32_t>(out.tables.size());
+    auto table = out.tables.size();
     TableSpec spec;
     spec.k = b;
     spec.layout = out.k;

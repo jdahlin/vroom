@@ -398,7 +398,7 @@ uint32_t SemanticAnalysis::expression_node_make(uint32_t tag, uint64_t word,
         if (n.tag == tag && n.word == word && n.a == a && n.b == b)
             return k;
     }
-    auto made = static_cast<uint32_t>(expression_nodes.size());
+    auto made = expression_nodes.size();
     expression_nodes.append(StructureNode{
         .word = word, .tag = tag, .a = a, .b = b, .dependent_value = 0});
     expression_node_slots[i] = made;

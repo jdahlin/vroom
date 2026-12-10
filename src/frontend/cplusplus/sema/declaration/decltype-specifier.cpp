@@ -1103,7 +1103,7 @@ TypeIndex SemanticAnalysis::dependent_written_type(
     });
     for (uint32_t k = written_types_by_key.first(
              hashed(n.end_token() - n.first_token(), bindings.data(),
-                    static_cast<uint32_t>(bindings.size())));
+                    bindings.size()));
          k; k = written_types_by_key.after(k)) {
         EntityIndex e = dependent_written_types[k - 1];
         auto y =
@@ -1142,9 +1142,8 @@ TypeIndex SemanticAnalysis::dependent_written_type(
     }
     EntityIndex e = entity_table.make(Entity::Kind::DependentWritten, 0, 0);
     entity_table[e].value = n.index().index();
-    entity_table[e].first_member =
-        static_cast<uint32_t>(written_bindings.size());
-    entity_table[e].member_count = static_cast<uint32_t>(bindings.size());
+    entity_table[e].first_member = written_bindings.size();
+    entity_table[e].member_count = bindings.size();
     for (const WrittenBinding &b : bindings)
         written_bindings.append(b);
     entity_table[e].type = QualifiedType::make(

@@ -201,8 +201,7 @@ static const char *analyses_check(vir::Function *f, uint8_t keeps)
         } else {
             selected = 1;
         }
-        lists =
-            static_cast<uint32_t *>(malloc(static_cast<size_t>(selected) * 4));
+        lists = static_cast<uint32_t *>(malloc(selected * 4));
         if (!lists) {
             free(snap);
             return nullptr;

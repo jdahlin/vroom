@@ -261,6 +261,13 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
         f.used |= x64_effect_register_mask(i->registers[2]);
     if (d->registers & RecordOperandUses3)
         f.used |= x64_effect_register_mask(i->registers[3]);
+    /* an SSE op on memory (addsd -8(%rbp), %xmm0: copies.cpp's fold) writes no integer flag
+       and is floating point, unlike the integer ALU ops X64OpAlum otherwise holds */
+    if (i->opcode == X64OpAlum && i->condition >= X64OpFadd &&
+        i->condition <= X64OpFdiv) {
+        f.flags &= static_cast<uint16_t>(~RecordEffectWritesFlags);
+        f.flags |= RecordEffectFloat;
+    }
 
     /* Only MOV and narrow ALU/atomic operations can leave GPR high bits.
 	 * SETCC and EXT contain a widening move; LD also always widens GPRs.

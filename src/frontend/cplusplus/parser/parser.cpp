@@ -123,6 +123,15 @@ ExtensionKeyword Parser::extension_keyword_of(const Token &t) const
     return extension_kinds[static_cast<size_t>(t.keyword)];
 }
 
+bool Parser::later_edition_extension(LanguageFeature feature, TokenIndex at)
+{
+    if (tokens.files.behavior.has(feature) || at < extension_diagnosed_at ||
+        (at == extension_diagnosed_at && at != TokenIndex{}))
+        return false;
+    extension_diagnosed_at = at;
+    return true;
+}
+
 bool Parser::at(ExtensionKeyword k, unsigned ahead)
 {
     return extension_keyword_of(peek(ahead)) == k;
@@ -320,7 +329,7 @@ Parser::TentativeParse::TentativeParse(Parser &p)
       errors(p.diagnostics.error_count), lookups(p.names.lookups.size()),
       splits(p.tree.split_tokens.size()), split_active(p.split_active),
       split_rest(p.split_rest), names(p.names.journal_mark()),
-      failure(p.failure)
+      failure(p.failure), extension_diagnosed_at(p.extension_diagnosed_at)
 {
     p.counters.tentative_parses++;
     p.speculation++;
@@ -352,6 +361,7 @@ Parser::TentativeParse::~TentativeParse()
     p.split_rest = split_rest;
     p.names.rollback(names);
     p.failure = failure;
+    p.extension_diagnosed_at = extension_diagnosed_at;
 }
 
 void Parser::TentativeParse::commit()

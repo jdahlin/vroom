@@ -331,8 +331,7 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
                                          "template arguments are not deduced");
     VTRY(dr, default_template_arguments(at, ft, values, set));
     EntityIndex call = 0;
-    VTRY(ir, instantiate(at, call_tpl, values.data(),
-                         static_cast<uint32_t>(values.size()), call));
+    VTRY(ir, instantiate(at, call_tpl, values.data(), values.size(), call));
     if (!call)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
