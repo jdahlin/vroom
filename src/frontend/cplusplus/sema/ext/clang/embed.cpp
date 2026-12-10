@@ -196,7 +196,7 @@ bool Preprocessor::find_embed(const char *name, size_t length, bool angled,
         return true;
     for (const char *d : options.embed_directories) {
         path.clear();
-        print(path.get(), d, "/", Text{name, length});
+        print(path.get(), d, "/", Text{.data = name, .length = length});
         common::buffer_append(path.get(), "", 1);
         struct stat st;
         if (stat_file(path.data(), &st) == 0)

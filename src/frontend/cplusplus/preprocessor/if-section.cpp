@@ -1343,7 +1343,7 @@ int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
         return 0;
     OwnedBuffer full;
     if (scope_length)
-        print(full.get(), Text{scope, scope_length}, "::");
+        print(full.get(), Text{.data = scope, .length = scope_length}, "::");
     common::buffer_append(full.get(), name, length);
     return clang_cpp_attribute_value(b, full.data(), full.size(), false);
 }
