@@ -196,6 +196,25 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                 if (sp.is(StandardKeyword::Static))
                     declared_var = true;
         }
+        /* [temp.pre]/3: "A variable template at class scope is a static
+           data member template": one without static is ill-formed (clang's
+           "non-static data member cannot be declared as a template") */
+        bool plain_declarator = (item.is_token() && item.is_identifier()) ||
+                                item.is(SyntaxKind::SimpleTemplateId);
+        if (item.is(SyntaxKind::MemberDeclarator) && item.size() == 2 &&
+            item[1].is(SyntaxKind::BraceOrEqualInitializer))
+            plain_declarator =
+                (item[0].is_token() && item[0].is_identifier()) ||
+                item[0].is(SyntaxKind::SimpleTemplateId);
+        bool is_static = false;
+        for (auto sp : inner[at].elements())
+            if (sp.is(StandardKeyword::Static))
+                is_static = true;
+        if (plain_declarator && !is_static)
+            return ill_formed(n,
+                              "a variable template at class scope is a static "
+                              "data member template",
+                              "temp.pre");
         if (initialized_var || declared_var) {
             ScopedValue saved(current_scope, c);
             /* [temp.class.spec]/1: a partial specialization of a member
