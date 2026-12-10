@@ -1487,7 +1487,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             }
             if (x.kind != SemanticNode::Kind::Conversion)
                 return false;
-            auto kind = static_cast<ConversionKind>(x.op);
+            auto kind = x.conversion();
             if (kind == ConversionKind::ArrayToPointer ||
                 kind == ConversionKind::FunctionToPointer) {
                 place = x.a;

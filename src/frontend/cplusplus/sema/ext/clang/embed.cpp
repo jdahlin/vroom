@@ -102,10 +102,10 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
         /* 1 limit, 2 prefix, 3 suffix, 4 if_empty, 5 clang::offset */
         static constexpr auto standard = std::to_array<const char *>(
             {"limit", "prefix", "suffix", "if_empty"});
-        int which = 0;
+        size_t which = 0;
         if (!scope.size()) {
-            for (int k = 0; k < 4; k++)
-                if (is_named(name, standard[static_cast<size_t>(k)]))
+            for (size_t k = 0; k < standard.size(); k++)
+                if (is_named(name, standard[k]))
                     which = k + 1;
         } else if (clang && is_named(name, "offset"))
             which = 5;
@@ -125,7 +125,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
         auto seen = std::to_array<bool *>({nullptr, &p.has_limit, &p.has_prefix,
                                            &p.has_suffix, &p.has_if_empty,
                                            &p.has_offset});
-        if (*seen[static_cast<size_t>(which)]) {
+        if (*seen[which]) {
             OwnedBuffer full;
             if (scope.size()) {
                 common::buffer_append(full.get(), scope.data(), scope.size());
@@ -136,7 +136,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                 .text(full.data(), full.size());
             return -1;
         }
-        *seen[static_cast<size_t>(which)] = true;
+        *seen[which] = true;
         if (!parenthesized) {
             diagnostics.issue(DiagnosticId::ErrPpExpectedAfter, at)
                 << "embed parameter"

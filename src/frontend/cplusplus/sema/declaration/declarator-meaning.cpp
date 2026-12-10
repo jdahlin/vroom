@@ -787,7 +787,7 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
     case SemanticNode::Kind::Entity:
         return false;
     case SemanticNode::Kind::Conversion:
-        if (x.op == static_cast<uint8_t>(ConversionKind::LvalueToRvalue)) {
+        if (x.conversion() == ConversionKind::LvalueToRvalue) {
             /* [impl.clang] a fold reads a static const integral variable's
                initializer (one not a constant expression where it appeared) */
             const SemanticNode &read = semantics[x.a];
@@ -817,8 +817,7 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
            clang folds: its value is the run's */
         uint32_t callee = x.a;
         if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
-            static_cast<ConversionKind>(semantics[callee].op) ==
-                ConversionKind::FunctionToPointer)
+            semantics[callee].conversion() == ConversionKind::FunctionToPointer)
             callee = semantics[callee].a;
         if (semantics[callee].kind == SemanticNode::Kind::Entity &&
             semantics[callee].a) {

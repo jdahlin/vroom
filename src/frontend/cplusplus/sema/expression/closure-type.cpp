@@ -380,8 +380,7 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
        ([conv.lval]) is the object expression */
     if (obj.node &&
         semantics[obj.node].kind == SemanticNode::Kind::Conversion &&
-        semantics[obj.node].op ==
-            static_cast<uint8_t>(ConversionKind::LvalueToRvalue))
+        semantics[obj.node].conversion() == ConversionKind::LvalueToRvalue)
         obj.node = semantics[obj.node].a;
     QualifiedType this_ptr =
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(

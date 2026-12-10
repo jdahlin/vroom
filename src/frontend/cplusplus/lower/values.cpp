@@ -440,7 +440,7 @@ uint32_t CLowering::default_argument(const SemanticNode &n)
 uint32_t CLowering::conversion(const SemanticNode &n)
 {
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
-    switch (static_cast<ConversionKind>(n.op)) {
+    switch (n.conversion()) {
     case ConversionKind::LvalueToRvalue:
         /* [dcl.init.list]/5: a std::initializer_list's pointer to its
            backing array (backing_array): the array's address, said so for

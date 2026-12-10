@@ -2213,9 +2213,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         }
         if (semantics[value.node].type.unqualified() ==
             entity_table[c].type.unqualified()) {
-            uint32_t copy = expression_node(
-                SemanticNode::Kind::Assignment, self, id, self.node, value.node,
-                static_cast<uint8_t>(PreprocessingOpOrPunc::Equal));
+            uint32_t copy = expression_node(SemanticNode::Kind::Assignment,
+                                            self, id, self.node, value.node,
+                                            PreprocessingOpOrPunc::Equal);
             built = statement_node(SemanticNode::Kind::ExpressionStatement, id,
                                    copy);
             return AnalysisResult::WellFormed;
@@ -3044,9 +3044,9 @@ uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
     stored.type = QualifiedType::make(type.unqualified(), cv_none);
     stored.evaluation = Constness::NotConstant;
     stored.entity = 0;
-    uint32_t assigned = expression_node(
-        SemanticNode::Kind::Assignment, stored, at, object.node, value,
-        static_cast<uint8_t>(PreprocessingOpOrPunc::Equal));
+    uint32_t assigned =
+        expression_node(SemanticNode::Kind::Assignment, stored, at, object.node,
+                        value, PreprocessingOpOrPunc::Equal);
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
     if (initializes || semantics[value].kind == SemanticNode::Kind::Zero)
         semantics[assigned].c = 1;
@@ -3088,9 +3088,8 @@ SemanticAnalysis::array_element_at_index(TokenIndex at, uint32_t array,
     pointer.type = QualifiedType::make(type_table.pointer_to(element), cv_none);
     pointer.category = ValueCategory::Prvalue;
     pointer.evaluation = Constness::NotConstant;
-    pointer.node =
-        expression_node(SemanticNode::Kind::Conversion, pointer, at, array, 0,
-                        static_cast<uint8_t>(ConversionKind::ArrayToPointer));
+    pointer.node = expression_node(SemanticNode::Kind::Conversion, pointer, at,
+                                   array, 0, ConversionKind::ArrayToPointer);
     ExpressionMeaning index;
     index.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::LongInt), cv_none);

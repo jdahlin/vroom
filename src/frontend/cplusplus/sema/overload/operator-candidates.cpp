@@ -2517,9 +2517,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         negated.category = ValueCategory::Prvalue;
         /* a constant expression where the call is one ([expr.const]) */
         negated.evaluation = m.evaluation;
-        negated.node = expression_node(
-            SemanticNode::Kind::Unary, negated, at, m.node, 0,
-            static_cast<uint8_t>(PreprocessingOpOrPunc::Exclamation));
+        negated.node =
+            expression_node(SemanticNode::Kind::Unary, negated, at, m.node, 0,
+                            PreprocessingOpOrPunc::Exclamation);
         m = negated;
     }
     handled = true;

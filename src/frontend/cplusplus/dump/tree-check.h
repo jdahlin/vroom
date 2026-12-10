@@ -188,21 +188,17 @@ struct TreeChecker {
         case SemanticNode::Kind::Conversion: {
             /* (a discarded int{} is its zero) */
             TreeSort operand = TreeSort::Expression;
-            if (node.op == static_cast<uint8_t>(ConversionKind::ToVoid))
+            if (node.conversion() == ConversionKind::ToVoid)
                 operand = TreeSort::Initializer;
             child(n, node.a, operand, false, "operand");
             if (node.category != ValueCategory::Prvalue)
                 problem(n, "a conversion's value is not a prvalue");
-            if (node.op ==
-                    static_cast<uint8_t>(ConversionKind::LvalueToRvalue) &&
-                node.a &&
+            if (node.conversion() == ConversionKind::LvalueToRvalue && node.a &&
                 analysis.semantics[node.a].category == ValueCategory::Prvalue)
                 problem(n, "the operand of an lvalue-to-rvalue conversion is "
                            "a prvalue");
-            if ((node.op ==
-                     static_cast<uint8_t>(ConversionKind::DerivedToBase) ||
-                 node.op ==
-                     static_cast<uint8_t>(ConversionKind::BaseToDerived)) &&
+            if ((node.conversion() == ConversionKind::DerivedToBase ||
+                 node.conversion() == ConversionKind::BaseToDerived) &&
                 (!node.b ||
                  !analysis.entity_table[node.entity_b()].base_subobject))
                 problem(n, "no base subobject");
@@ -210,19 +206,16 @@ struct TreeChecker {
                value ([expr.static.cast]/6); [ext:clang_bit_cast] an array
                operand is its object */
             bool array_bit_cast =
-                node.op == static_cast<uint8_t>(ConversionKind::BitCast) &&
-                node.a && node.a < analysis.semantics.size() &&
+                node.conversion() == ConversionKind::BitCast && node.a &&
+                node.a < analysis.semantics.size() &&
                 analysis.type_table[analysis.semantics[node.a]
                                         .type.unqualified()]
                         .kind == Type::Kind::Array;
             if (!array_bit_cast &&
-                node.op !=
-                    static_cast<uint8_t>(ConversionKind::LvalueToRvalue) &&
-                node.op !=
-                    static_cast<uint8_t>(ConversionKind::ArrayToPointer) &&
-                node.op !=
-                    static_cast<uint8_t>(ConversionKind::FunctionToPointer) &&
-                node.op != static_cast<uint8_t>(ConversionKind::ToVoid))
+                node.conversion() != ConversionKind::LvalueToRvalue &&
+                node.conversion() != ConversionKind::ArrayToPointer &&
+                node.conversion() != ConversionKind::FunctionToPointer &&
+                node.conversion() != ConversionKind::ToVoid)
                 prvalue(n, node.a, "operand");
             break;
         }

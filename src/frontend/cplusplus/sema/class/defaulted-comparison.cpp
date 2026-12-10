@@ -183,9 +183,9 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
     /* [expr.unary.op]/9: the contextually converted operand negated */
     VTRY(r4, contextual_bool(current_declaration, equal));
     equal.value = !equal.value;
-    equal.node = expression_node(
-        SemanticNode::Kind::Unary, equal, at, equal.node, 0,
-        static_cast<uint8_t>(PreprocessingOpOrPunc::Exclamation));
+    equal.node =
+        expression_node(SemanticNode::Kind::Unary, equal, at, equal.node, 0,
+                        PreprocessingOpOrPunc::Exclamation);
     bool literal = true;
     for (size_t k = 0; k < parameters.size(); k++)
         if (!(of_class && k == 0) &&

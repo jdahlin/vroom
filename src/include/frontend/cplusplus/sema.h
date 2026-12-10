@@ -2207,6 +2207,23 @@ struct SemanticNode {
     uint32_t first = 0, count = 0;
     uint64_t value = 0;
 
+    /* op by kind: a Conversion's conversion, an Increment's direction, an
+       operator's token; the ASan build checks the kind where it is one */
+    ConversionKind conversion() const
+    {
+        check_payload(kind == Kind::Conversion);
+        return static_cast<ConversionKind>(op);
+    }
+    IncrementKind increment() const
+    {
+        check_payload(kind == Kind::Increment);
+        return static_cast<IncrementKind>(op);
+    }
+    PreprocessingOpOrPunc operator_token() const
+    {
+        return static_cast<PreprocessingOpOrPunc>(op);
+    }
+
     /* a and b hold a node, an entity or neither, by kind: an entity is
        read and written only through these, which the ASan build checks
        against the kind */
@@ -4893,6 +4910,15 @@ class SemanticAnalysis
     uint32_t expression_node(SemanticNode::Kind kind,
                              const ExpressionMeaning &m, TokenIndex at,
                              uint32_t a = 0, uint32_t b = 0, uint8_t op = 0);
+    /* the same with op an enumerator (a ConversionKind, an operator, ...) */
+    template <typename Op>
+        requires __is_enum
+    (Op) uint32_t
+        expression_node(SemanticNode::Kind kind, const ExpressionMeaning &m,
+                        TokenIndex at, uint32_t a, uint32_t b, Op op)
+    {
+        return expression_node(kind, m, at, a, b, static_cast<uint8_t>(op));
+    }
     /* m's node, converted to what m now is */
     void converted(ExpressionMeaning &m, ConversionKind kind);
     uint32_t statement_node(SemanticNode::Kind kind, TokenIndex at,
