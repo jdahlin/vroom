@@ -1464,6 +1464,17 @@ struct EntityDeclaration {
 class Entities
 {
   public:
+    /* the entities declared with this name, in the order made: a record is
+       an entity's index plus one, 0 ends them */
+    uint32_t first_named(uint32_t name) const
+    {
+        by_name.update(records, [](const Entity &e) { return e.name; });
+        return by_name.first(name);
+    }
+    uint32_t after_named(uint32_t record) const
+    {
+        return by_name.after(record);
+    }
     Entities();
     Entities(const Entities &) = delete;
     Entities &operator=(const Entities &) = delete;
@@ -1552,6 +1563,8 @@ class Entities
     void grow();
     /* the entities with C language linkage, chained by name */
     OwnedArray<EntityIndex> c_linkage;
+    /* every entity by its own name, which never changes */
+    mutable RecordChains by_name;
     mutable RecordChains c_linkage_by_name;
 };
 
