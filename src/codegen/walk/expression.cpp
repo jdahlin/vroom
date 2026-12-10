@@ -2311,6 +2311,17 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
         walk_scalar_check_t<Target>(e, x->a, lt);
         walk_scalar_check_t<Target>(e, x->b, rt);
         a = walk_value_emit_t<Target>(e, x->a);
+        /* x != x on one node (the front end's NaN tests, complex products): one read of x,
+           compared with itself, as clang's fcmp uno x, x */
+        if (x->a == x->b && codegen_type_is_float(c, lt) &&
+            a.kind == CodegenValueRegister &&
+            !codegen_expression_has_side_effects(c, x->a)) {
+            int ra = walk_value_to_register_t<Target>(e, &a),
+                rb = walk_register_temporary_new_t<Target>(e, lt);
+            Target::op_mov(e, rb, ra);
+            return Target::op_fcmp(e, op, lt, a,
+                                   walk_value_from_register_t<Target>(rb));
+        }
         b = walk_right_operand_emit_t<Target>(e, &a, x->b, lt);
         if (codegen_type_is_float(c, lt))
             return Target::op_fcmp(e, op, lt, a, b);

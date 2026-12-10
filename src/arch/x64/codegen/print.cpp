@@ -49,6 +49,9 @@ static const uint8_t x64_two_address_kind[256] = {
 VPRIV void x64_two_address_convert(CodegenContext *e)
 {
     bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
+    /* (-O0 and -O1, as clang's -O0 instruction selection folds a load into its reader; at -O2
+       the loads left are mostly reloads, whose register is a variable's location for -g) */
+    bool folds = e->unit->options->opt < 2 && !e->unit->cleanups_disabled;
     X64LoweringContext *X = e->x64_context;
     uint32_t n = 0;
     Record *o = X->two_address_records;
@@ -66,6 +69,19 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
             continue;
         if (X->frame_free && !x64_framefree_record(e, i))
             X->frame_free = false;
+        if (folds && i->opcode == X64OpLd &&
+            codegen::x64_load_operand_fold_at(e, k))
+            continue; /* (its reader, later in records, reads the slot itself) */
+        if (i->opcode == X64OpAlum) { /* r0 = r2 op [...]: r0 = r0 op [...] */
+            if (i->registers[0] != i->registers[2])
+                o[n++] = VCC_LITERAL(
+                    Record, .opcode = X64OpMov, .size = 8,
+                    .registers = {i->registers[0], i->registers[2],
+                                  X64RegisterNone, X64RegisterNone});
+            o[n] = *i;
+            o[n++].registers[2] = i->registers[0];
+            continue;
+        }
         unsigned kind = x64_two_address_kind[i->opcode];
         if (!kind || i->registers[0] == i->registers[1]) {
             o[n++] = *i;
@@ -1084,6 +1100,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 x64_register_name_append(b, i->registers[0], selected_7);
                 break;
             }
+        case X64OpSti:
+            x64_mnemonic_append(b, "mov", sz);
+            x64_immediate_append(b, codegen::x64_store_immediate(i));
+            common::vtext_string_append(b, ", ");
+            x64_memory_operand_append(e, b, i);
+            break;
         case X64OpStx:
         case X64OpSt:
             if (X64_REGISTER_IS_XMM(i->registers[2]))
@@ -1206,6 +1228,24 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 x64_memory_operand_append(e, b, i);
             }
             break;
+        case X64OpAlum: {
+            const char *name = "xor";
+
+            if (i->condition == X64OpAdd)
+                name = "add";
+            else if (i->condition == X64OpSub)
+                name = "sub";
+            else if (i->condition == X64OpAnd)
+                name = "and";
+            else if (i->condition == X64OpOr)
+                name = "or";
+            else if (i->condition == X64OpImul)
+                name = "imul";
+            x64_mnemonic_append(b, name, sz);
+            x64_memory_operand_append(e, b, i);
+            common::vtext_string_append(b, ", ");
+            x64_register_name_append(b, i->registers[0], sz);
+        } break;
         case X64OpRmw: {
             const char *name = "xor";
 

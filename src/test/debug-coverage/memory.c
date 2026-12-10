@@ -1,4 +1,6 @@
-// COVER x86_64: n=0 a=86
+// COVER x86_64: n=0 a=85
+// (x86_64: 86 before stores of constants took their immediate; the body is three
+// instructions shorter, the setup before a has a location the same bytes: a larger share)
 // COVER aarch64: n=0 a=70
 /* An array whose address escapes stays in the frame, visible throughout. */
 void use(int *);
