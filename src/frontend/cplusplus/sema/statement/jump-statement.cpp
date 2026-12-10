@@ -174,8 +174,9 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
             "decltype(auto) returning a parenthesized movable entity");
     if (function_state.deducing) {
         AnalysisResult r = expression(operand, m);
-        if (r == AnalysisResult::WellFormed)
-            VTRY_SET(r, deduce_return(n, m, names_entity(operand)));
+        if (r != AnalysisResult::WellFormed)
+            return r;
+        VTRY_SET(r, deduce_return(n, m, names_entity(operand)));
         returns = function_state.returns;
         returns_void = fundamental_of(returns) == FundamentalType::Void;
     }

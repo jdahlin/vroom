@@ -142,7 +142,7 @@ uint32_t CLowering::expression(uint32_t index)
         uint32_t a = expression(n.a);
         if (!a)
             return 0;
-        int op = c_operator(static_cast<PreprocessingOpOrPunc>(n.op));
+        int op = c_operator(n.operator_token());
         if (op == lex::LexTokenExclamation)
             return to_bool(make(cc::AstNodeUnary,
                                 cc::ast_builder_type_basic(cc::AstTypeInt),
@@ -177,7 +177,7 @@ uint32_t CLowering::expression(uint32_t index)
         if (!a)
             return 0;
         int op = cc::AstNodePreIncrement;
-        switch (static_cast<IncrementKind>(n.op)) {
+        switch (n.increment()) {
         case IncrementKind::PreIncrement:
             op = cc::AstNodePreIncrement;
             break;

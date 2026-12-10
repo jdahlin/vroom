@@ -8,7 +8,6 @@
 19 sema/declaration/attribute-specifier.cpp
 31 sema/declaration/decl-specifier.cpp
 46 sema/declaration/declarator-meaning.cpp
-80 sema/declaration/decltype-specifier.cpp
 2 sema/declaration/deleted-definition.cpp
 2 sema/declaration/enumeration.cpp
 12 sema/declaration/initializer.cpp
@@ -77,11 +76,9 @@
 74 sema/template/definition-check.cpp
 28 sema/template/friend-template.cpp
 17 sema/template/function-template.cpp
-76 sema/template/member-definition.cpp
 1 sema/template/member-template.cpp
 19 sema/template/partial-ordering.cpp
 48 sema/template/partial-specialization.cpp
-84 sema/template/template-argument.cpp
 8 sema/template/typename-specifier.cpp
 7 sema/template/variable-template.cpp
 37 sema/template/variadic-template.cpp

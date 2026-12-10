@@ -1,6 +1,9 @@
 /* types.cpp: types: C types of C++ types, a class as a C struct, parameters (lower-internal.h) */
+#include <algorithm>
+
 #include "lower-internal.h"
 #include "frontend/cplusplus/sema/enum.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus::lowering
 {
@@ -286,7 +289,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         fail("a class whose definition was not analysed", at);
         return cc::ast_builder_type_basic(cc::AstTypeInt);
     }
-    cc::AstQualifiedType made;
+    cc::AstQualifiedType made = 0;
     uint64_t whole = x.object_size();
     if (data_only) {
         made = cc::ast_builder_type_record(c, "", 0, false);
@@ -329,7 +332,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         end = analysis.pointer_size();
     }
     auto padding = [&](uint64_t bytes) {
-        common::buffer_format_append(generated.get(), "__pad%u", fields.size());
+        print(generated.get(), "__pad", fields.size());
         common::buffer_append(generated.get(), "", 1);
         add(cc::ast_builder_type_array(c, byte, bytes, true), nullptr, 0, 0,
             false, -1);
@@ -358,8 +361,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         }
         if (m.gnu_flags.has(GnuFlag::Packed))
             align = 1;
-        if (m.details().alignment > align)
-            align = m.details().alignment;
+        align = std::max<uint64_t>(m.details().alignment, align);
         if (!x.union_ && !m.bit_field) {
             uint64_t natural = end;
             if (align)
@@ -398,7 +400,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         if (m.base_subobject || (!m.name && !m.bit_field)) {
             /* a base class subobject or an anonymous union's object: a
                field no C name can refer to */
-            common::buffer_format_append(generated.get(), "__base%u", i);
+            print(generated.get(), "__base", i);
             common::buffer_append(generated.get(), "", 1);
             add(t, nullptr, 0, field_align, m.gnu_flags.has(GnuFlag::Packed),
                 width);
@@ -452,7 +454,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
             continue;
         if (v.details().offset > end)
             padding(v.details().offset - end);
-        common::buffer_format_append(generated.get(), "__vbase%u", i);
+        print(generated.get(), "__vbase", i);
         common::buffer_append(generated.get(), "", 1);
         add(cc::ast_builder_type_array(c, byte, of.details().nv_size, true),
             nullptr, 0, of.details().nv_alignment, false, -1);
@@ -540,7 +542,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         cc::ast_builder_type_record_in_memory(c, made);
     classes_in_progress--;
     /* the classes only a pointer named, now that no struct is half made */
-    while (!classes_in_progress && deferred_classes.size()) {
+    while (!classes_in_progress && !deferred_classes.empty()) {
         EntityIndex waiting = deferred_classes[deferred_classes.size() - 1];
         TokenIndex named = deferred_at[deferred_at.size() - 1];
         deferred_classes.resize(deferred_classes.size() - 1);

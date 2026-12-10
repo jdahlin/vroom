@@ -1,4 +1,6 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
+#include <algorithm>
+
 #include "codegen/x86-stencil.h"
 #include "lower-internal.h"
 
@@ -645,8 +647,7 @@ int CLowering::thread_model(bool local) const
         model = cc::CcTlsLocalExec;
     if (o->pic == 2)
         model = cc::CcTlsGlobalDynamic;
-    if (o->tlsmodel > model)
-        model = o->tlsmodel;
+    model = std::max(o->tlsmodel, model);
     if (model == cc::CcTlsLocalExec)
         return 0;
     if (model == cc::CcTlsInitialExec)
@@ -1487,7 +1488,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             }
             if (x.kind != SemanticNode::Kind::Conversion)
                 return false;
-            auto kind = static_cast<ConversionKind>(x.op);
+            auto kind = x.conversion();
             if (kind == ConversionKind::ArrayToPointer ||
                 kind == ConversionKind::FunctionToPointer) {
                 place = x.a;

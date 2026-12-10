@@ -57,8 +57,9 @@ AnalysisResult SemanticAnalysis::pack_index(SyntaxRef n, uint32_t &element,
     }
     ExpressionMeaning m;
     AnalysisResult r = expression(index, m);
-    if (r == AnalysisResult::WellFormed)
-        VTRY_SET(r, operand_value(n, m));
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    VTRY_SET(r, operand_value(n, m));
     bool constant = false;
     if (is_integral(m.type)) {
         VTRY_SET(r, converted_constant_expression(

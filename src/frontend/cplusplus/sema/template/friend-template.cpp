@@ -475,9 +475,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
         outer = s;
     EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0, outer);
     for (uint32_t i = 0; i < f.parameter_count; i++)
-        bind_template_argument(
-            scope, template_parameter_entities[f.first_parameter + i],
-            deduced[i]);
+        bind_template_argument(scope, template_parameters_of(f)[i], deduced[i]);
     size_t issued = diagnostics.messages.size();
     size_t refused = unsupported.size();
     EntityIndex member = 0;

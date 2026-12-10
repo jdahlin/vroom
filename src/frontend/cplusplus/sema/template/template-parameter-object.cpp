@@ -128,9 +128,9 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         if (record.kind == Type::Kind::Array) {
             if (v.kind != ConstantValue::Kind::Array)
                 return 0;
-            for (uint32_t i = 0; i < v.count; i++) {
-                uint32_t item = parameter_object_node(
-                    state, record.operand, state.elements[v.first + i], at);
+            for (const auto &element : state.elements.run(v.first, v.count)) {
+                uint32_t item =
+                    parameter_object_node(state, record.operand, element, at);
                 if (!item)
                     return 0;
                 items.append(item);
@@ -147,14 +147,15 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
             }
         } else if (v.kind == ConstantValue::Kind::ClassObject) {
             EntityIndex c = record.entity;
-            for (uint32_t i = 0; i < v.count; i++) {
+            for (auto [i, element] :
+                 enumerate(state.elements.run(v.first, v.count))) {
                 EntityIndex member =
                     class_members[entity_table[c].first_member + i];
                 if (!initializer_member(member))
                     continue;
                 QualifiedType member_type = entity_table[member].type;
-                uint32_t item = parameter_object_node(
-                    state, member_type, state.elements[v.first + i], at);
+                uint32_t item =
+                    parameter_object_node(state, member_type, element, at);
                 if (!item)
                     return 0;
                 items.append(item);

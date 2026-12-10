@@ -74,15 +74,15 @@ static bool find_literal_start(const Lexer &l, uint32_t at, LiteralStart *start)
     std::array<char, 4> letters;
     std::array<uint32_t, 4> positions;
     uint32_t p = at;
-    for (int i = 0; i < 4; i++) {
+    for (size_t i = 0; i < 4; i++) {
         Lexer::TranslationCharacter t = l.peek(p);
-        letters[static_cast<size_t>(i)] = 0;
-        positions[static_cast<size_t>(i)] = p;
+        letters[i] = 0;
+        positions[i] = p;
         if (t.extent) {
-            letters[static_cast<size_t>(i)] = static_cast<char>(t.character);
+            letters[i] = static_cast<char>(t.character);
             /* where the character itself is: after any splices before it
                (a quote is never a trigraph) */
-            positions[static_cast<size_t>(i)] = p + t.extent - 1;
+            positions[i] = p + t.extent - 1;
         }
         p += t.extent;
     }
@@ -245,9 +245,9 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
             }
         }
         if (t.character >= 0x80) {
-            uint32_t code_point,
-                n = decode_utf8(p + start + t.extent - 1, file.size - start,
-                                &code_point);
+            uint32_t code_point = 0,
+                     n = decode_utf8(p + start + t.extent - 1,
+                                     file.size - start, &code_point);
             /* [ext:clang_unicode_white_space] */
             if (n && is_unicode_white_space(code_point) &&
                 !options.preprocessed_input &&
@@ -288,7 +288,7 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
         /* [lex.pptoken]/3.3: a header-name "is only formed after the include
            or import preprocessing token in an #include or import directive,
            or within a has-include-expression" */
-        bool ok;
+        bool ok = false;
         end = scan_header_name(start, &ok);
         if (ok)
             token.kind = PreprocessingTokenKind::HeaderName;
@@ -307,7 +307,7 @@ PreprocessingToken Lexer::lex(bool header_name_permitted)
         }
         token.spelling_differs = differs;
         if (literal.raw) {
-            bool ok;
+            bool ok = false;
             end = scan_raw_string(literal.quote_at, token, &ok);
             if (ok)
                 token.kind = PreprocessingTokenKind::StringLiteral;

@@ -8,6 +8,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -26,8 +27,7 @@ bool SemanticAnalysis::names_entity(SyntaxElement operand) const
         return true;
     if (!operand.is(SyntaxKind::PostfixExpression) || operand.size() != 3)
         return false;
-    SyntaxElement op = operand[1];
-    return op.is(PreprocessingOpOrPunc::Dot, PreprocessingOpOrPunc::Arrow);
+    return static_cast<bool>(operand.postfix_operation().member_access());
 }
 
 /*
@@ -119,7 +119,7 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
         return not_supported_because(
             n, "dcl.type.decltype",
             "a decltype-specifier of an unexpected shape");
-    SyntaxElement operand = n[2];
+    SyntaxElement operand = DecltypeSpecifier(n).written().operand();
     /* [ext:clang_pack_indexing] an unparenthesized E...[I] is its element's
        unparenthesized id-expression (not a type-dependent one, below) */
     uint32_t element = 0;
@@ -129,7 +129,7 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
         VTRY(r, pack_index(operand, element, dependent));
         if (!dependent) {
             indexed = true;
-            operand = operand[0];
+            operand = first_element(operand.elements());
         }
     }
     ExpansionScope scope(*this, indexed, element);
@@ -159,14 +159,14 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
            first) */
         SyntaxElement inner = operand;
         while (inner.is_node() && inner.size() == 1)
-            inner = inner[0];
+            inner = first_element(inner.elements());
         /* ([temp.over.link]/5: in the template's own declaration it is
            the expression's decltype all the same, a distinct type the
            mangling spells as written, [abi:mangle.decltype]) */
         if (inner.is_node() && inner.is(SyntaxKind::UnaryExpression) &&
             inner.size() > 1 &&
-            (inner[0].is(StandardKeyword::Sizeof) ||
-             inner[0].is(StandardKeyword::Alignof)) &&
+            (first_element(inner.elements()).is(StandardKeyword::Sizeof) ||
+             first_element(inner.elements()).is(StandardKeyword::Alignof)) &&
             (instantiating || class_instantiating || substituting)) {
             type = QualifiedType::make(
                 type_table.fundamental(FundamentalType::UnsignedLongInt),
@@ -344,11 +344,11 @@ void SemanticAnalysis::collect_written_calls(SyntaxElement x, uint32_t element,
         }
         return;
     }
-    if (x.is(SyntaxKind::PostfixExpression) &&
-        (x.size() == 3 || x.size() == 4) &&
-        (x[0].is(SyntaxKind::QualifiedId) || x[0].is_identifier() ||
-         x[0].is(SyntaxKind::SimpleTemplateId)) &&
-        x[1].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+    PostfixOperationCall call = x.postfix_operation().call();
+    if (call &&
+        (call.callee().is(SyntaxKind::QualifiedId) ||
+         call.callee().is_identifier() ||
+         call.callee().is(SyntaxKind::SimpleTemplateId)) &&
         !names_dependent_entity(x.first_token(), x.end_token())) {
         size_t unsupported_before = unsupported.size();
         ExpressionMeaning m;
@@ -465,17 +465,21 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
         named =
             lookup_unqualified(tokens.identifier(x.token()), LookupFilter::Any);
     } else {
-        if (!x.is(SyntaxKind::SimpleTypeSpecifier) || x.size() != 2 ||
-            !x[0].is(SyntaxKind::NestedNameSpecifier) || !x[1].is_token() ||
-            !x[1].is_identifier())
+        SyntaxElement qualifier, name;
+        if (x.is(SyntaxKind::SimpleTypeSpecifier) && x.size() == 2) {
+            qualifier = first_element(x.elements());
+            name = last_element(x.elements());
+        }
+        if (!qualifier || !qualifier.is(SyntaxKind::NestedNameSpecifier) ||
+            !name.is_token() || !name.is_identifier())
             return 0;
         NominatedScope scope;
         size_t unsupported_before = unsupported.size();
-        AnalysisResult r = nested_name_specifier(x[0], false).into(scope);
+        AnalysisResult r = nested_name_specifier(qualifier, false).into(scope);
         unsupported.resize(unsupported_before);
         if (r != AnalysisResult::WellFormed || !scope.entity)
             return 0;
-        named = lookup_qualified(scope.entity, tokens.identifier(x[1].token()),
+        named = lookup_qualified(scope.entity, tokens.identifier(name.token()),
                                  LookupFilter::Any);
     }
     EntityIndex e = named.unknown_entity;
@@ -502,18 +506,12 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
        (static_cast < type-id > ( e )): the type-id's type, for the mangler
        (cast the type-id's node) */
     SyntaxElement operand_type_id;
-    if (x.is(SyntaxKind::UnaryExpression) && x.size() == 4 &&
-        (x[0].is(StandardKeyword::Sizeof) ||
-         x[0].is(StandardKeyword::Alignof)) &&
-        x[2].is(SyntaxKind::TypeId))
-        operand_type_id = x[2];
-    if (x.is(SyntaxKind::PostfixExpression) && x.size() == 7 &&
-        (x[0].is(StandardKeyword::StaticCast) ||
-         x[0].is(StandardKeyword::DynamicCast) ||
-         x[0].is(StandardKeyword::ConstCast) ||
-         x[0].is(StandardKeyword::ReinterpretCast)) &&
-        x[2].is(SyntaxKind::TypeId))
-        operand_type_id = x[2];
+    UnaryOperationOfType measured = x.unary_operation().of_type();
+    if (measured && measured.type().is(SyntaxKind::TypeId))
+        operand_type_id = measured.type();
+    PostfixOperationNamedCast converted = x.postfix_operation().named_cast();
+    if (converted && converted.type_id().is(SyntaxKind::TypeId))
+        operand_type_id = converted.type_id();
     if (operand_type_id) {
         size_t unsupported_before = unsupported.size();
         QualifiedType t;
@@ -529,10 +527,10 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     }
     /* f<A>() (std::declval<const T &>()): which specialization it calls,
        for a mangler that names it ([abi:expressions] L_Z) */
-    if (x.is(SyntaxKind::PostfixExpression) && x.size() == 3 &&
-        x[0].is(SyntaxKind::SimpleTemplateId) &&
-        names_nothing_dependent(SyntaxRef(x[0])) &&
-        x[1].is(PreprocessingOpOrPunc::LeftParenthesis)) {
+    PostfixOperationCall called = x.postfix_operation().call();
+    if (called && x.size() == 3 &&
+        called.callee().is(SyntaxKind::SimpleTemplateId) &&
+        names_nothing_dependent(SyntaxRef(called.callee()))) {
         size_t unsupported_before = unsupported.size();
         ExpressionMeaning m;
         unevaluated++;
@@ -545,7 +543,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             if (callee &&
                 semantics[callee].kind == SemanticNode::Kind::Entity) {
                 WrittenBinding b;
-                SyntaxRef named = x[0];
+                SyntaxRef named = called.callee();
                 b.cast = named.index().index();
                 b.specialization = semantics[callee].entity_a();
                 b.type = m.type;
@@ -555,11 +553,17 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     }
     /* S<A>{...}: the class it makes, for tl <type>; S<T>{} of a dependent
        specialization ([temp.dep.type]), the type the name denotes */
-    if (x.is(SyntaxKind::PostfixExpression) && x.size() == 2 &&
-        x[0].is(SyntaxKind::SimpleTemplateId,
-                SyntaxKind::SimpleTypeSpecifier) &&
-        x[1].is(SyntaxKind::BracedInitList)) {
-        SyntaxRef named = x[0];
+    PostfixOperationTypeConversion made_by =
+        x.postfix_operation().type_conversion();
+    SyntaxElement braced;
+    SyntaxElement made_type;
+    if (made_by) {
+        braced = made_by.braced();
+        made_type = made_by.type();
+    }
+    if (braced && made_type.is(SyntaxKind::SimpleTemplateId,
+                               SyntaxKind::SimpleTypeSpecifier)) {
+        SyntaxRef named = made_type;
         bool dependent =
             !names_nothing_dependent(named) ||
             names_dependent_entity(named.first_token(), named.end_token());
@@ -572,14 +576,14 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             ok = expression(x, m) == AnalysisResult::WellFormed;
             unevaluated--;
             t = m.type;
-        } else if (x[1].size() == 2) {
+        } else if (braced.size() == 2) {
             TypeIndex q = 0;
             Qualifiers cv = cv_none;
-            if (x[0].is(SyntaxKind::SimpleTemplateId))
-                ok = template_type(x[0], 0, false, q) ==
+            if (made_type.is(SyntaxKind::SimpleTemplateId))
+                ok = template_type(made_type, 0, false, q) ==
                      AnalysisResult::WellFormed;
             else
-                ok = qualified_type_name(x[0], q, cv) ==
+                ok = qualified_type_name(made_type, q, cv) ==
                      AnalysisResult::WellFormed;
             ok = ok && q;
             t = QualifiedType::make(q, cv);
@@ -593,11 +597,11 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             found.append(b);
         }
     }
-    if (x.is(SyntaxKind::CastExpression) && x.size() == 4 &&
-        x[1].is(SyntaxKind::TypeId)) {
+    CastNotationCast cast = x.cast_notation().cast();
+    if (cast && cast.type().is(SyntaxKind::TypeId)) {
         size_t unsupported_before = unsupported.size();
         QualifiedType t;
-        AnalysisResult r = type_id(x[1]).into(t);
+        AnalysisResult r = type_id(cast.type()).into(t);
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed) {
             WrittenBinding b;
@@ -611,11 +615,9 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
        postfix-expression's node).  Only the empty one of a class: other
        forms, mangled, would let redefinitions through that are not told
        apart yet */
-    if (x.is(SyntaxKind::PostfixExpression) && x.size() == 2 &&
-        x[0].is_identifier() && x[1].is(SyntaxKind::BracedInitList) &&
-        x[1].size() == 2) {
-        LookupResult named = lookup_unqualified(tokens.identifier(x[0].token()),
-                                                LookupFilter::Any);
+    if (braced && made_type.is_identifier() && braced.size() == 2) {
+        LookupResult named = lookup_unqualified(
+            tokens.identifier(made_type.token()), LookupFilter::Any);
         EntityIndex e = named.entity;
         if (e && !named.ambiguous && !named.unknown &&
             entity_table[e].kind == Entity::Kind::ClassType) {
@@ -628,9 +630,8 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     }
     /* size_t{1}, a typedef-name of a fundamental type: that type, for
        tl <type> */
-    if (x.is(SyntaxKind::PostfixExpression) && x.size() == 2 &&
-        x[0].is_identifier() && x[1].is(SyntaxKind::BracedInitList)) {
-        EntityIndex e = lookup_unqualified(tokens.identifier(x[0].token()),
+    if (braced && made_type.is_identifier()) {
+        EntityIndex e = lookup_unqualified(tokens.identifier(made_type.token()),
                                            LookupFilter::Any)
                             .entity;
         if (e && entity_table[e].kind == Entity::Kind::TypedefName &&
@@ -646,9 +647,12 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     /* C(e...) and N::C(e...), C a class template with no arguments: a
        placeholder for a deduced class type ([dcl.type.class.deduct]), which
        [abi:expressions] cv <type> names as the template */
-    if (x.is(SyntaxKind::PostfixExpression) && x.size() >= 3 &&
-        x[1].is(PreprocessingOpOrPunc::LeftParenthesis)) {
-        if (EntityIndex ct = placeholder_template_named(x[0])) {
+    SyntaxElement head = first_element(x.elements());
+    bool parenthesized =
+        x.is(SyntaxKind::PostfixExpression) && x.size() >= 3 &&
+        first_element(x.elements(1)).is(PreprocessingOpOrPunc::LeftParenthesis);
+    if (parenthesized) {
+        if (EntityIndex ct = placeholder_template_named(head)) {
             WrittenBinding b;
             SyntaxRef whole = x;
             b.cast = whole.index().index();
@@ -658,17 +662,15 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     }
     /* N::C() and N::C(x), a class named by a qualified name: that class, for
        cv <type> (cast the simple-type-specifier's node) */
-    if (x.is(SyntaxKind::PostfixExpression) && x.size() >= 3 &&
-        x[0].is(SyntaxKind::SimpleTypeSpecifier) &&
-        x[1].is(PreprocessingOpOrPunc::LeftParenthesis)) {
+    if (parenthesized && head.is(SyntaxKind::SimpleTypeSpecifier)) {
         size_t unsupported_before = unsupported.size();
         TypeIndex named = 0;
         Qualifiers named_cv = cv_none;
-        AnalysisResult r = qualified_type_name(x[0], named, named_cv);
+        AnalysisResult r = qualified_type_name(head, named, named_cv);
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed && named) {
             WrittenBinding b;
-            SyntaxRef ar = x[0];
+            SyntaxRef ar = head;
             b.cast = ar.index().index();
             b.type = QualifiedType::make(named, named_cv);
             found.append(b);
@@ -677,10 +679,12 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     /* N::A and C<args>::A as a template-argument, A a class or alias
        template ([temp.arg.template]): the template, for the mangler's
        <template-template-arg> (cast the type-id's node) */
+    SyntaxElement sole_specifier;
     if (x.is(SyntaxKind::TypeId) && x.size() == 1 &&
-        x[0].is(SyntaxKind::TypeSpecifierSeq) && x[0].size() == 1 &&
-        x[0][0].is(SyntaxKind::SimpleTypeSpecifier)) {
-        if (EntityIndex ct = placeholder_template_named(x[0][0], true)) {
+        head.is(SyntaxKind::TypeSpecifierSeq) && head.size() == 1)
+        sole_specifier = first_element(head.elements());
+    if (sole_specifier && sole_specifier.is(SyntaxKind::SimpleTypeSpecifier)) {
+        if (EntityIndex ct = placeholder_template_named(sole_specifier, true)) {
             WrittenBinding b;
             SyntaxRef ar = x;
             b.cast = ar.index().index();
@@ -691,15 +695,23 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     /* Q<args>:: in a nested-name-specifier, Q a class template: its
        (dependent) specialization, for the mangler (cast the template-id's
        node) */
-    if (x.is(SyntaxKind::NestedNameSpecifier) && x.size() == 2 &&
-        x[0].is(SyntaxKind::SimpleTemplateId)) {
+    OwnedArray<SyntaxElement> names;
+    bool global = false;
+    if (x.is(SyntaxKind::NestedNameSpecifier)) {
+        QualifierSegments path(x);
+        global = path.global;
+        for (SyntaxElement name : path.names)
+            names.append(name);
+    }
+    if (!global && names.size() == 1 &&
+        names[0].is(SyntaxKind::SimpleTemplateId)) {
         size_t unsupported_before = unsupported.size();
         TypeIndex q = 0;
-        AnalysisResult r = template_type(x[0], 0, false, q);
+        AnalysisResult r = template_type(names[0], 0, false, q);
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed) {
             WrittenBinding b;
-            SyntaxRef ar = x[0];
+            SyntaxRef ar = names[0];
             b.cast = ar.index().index();
             b.type = QualifiedType::make(q, cv_none);
             found.append(b);
@@ -709,24 +721,27 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
        names of its members, ns::A<args>::B::): the type it names, for the
        same */
     uint32_t template_at = 0;
-    if (x.is(SyntaxKind::NestedNameSpecifier) && x.size() % 2 == 0)
-        for (uint32_t i = 2; i < x.size() && !template_at; i += 2)
-            if (x[i].is(SyntaxKind::SimpleTemplateId))
+    if (!global)
+        for (uint32_t i = 1; i < names.size() && !template_at; i++)
+            if (names[i].is(SyntaxKind::SimpleTemplateId))
                 template_at = i;
-    if (template_at && x[0].is_identifier()) {
-        EntityIndex scope = lookup_unqualified(tokens.identifier(x[0].token()),
-                                               LookupFilter::Any)
-                                .entity;
-        for (uint32_t i = 2; i < template_at && scope; i += 2)
-            scope = entity_table.find(scope, tokens.identifier(x[i].token()));
+    if (template_at && names[0].is_identifier()) {
+        EntityIndex scope =
+            lookup_unqualified(tokens.identifier(names[0].token()),
+                               LookupFilter::Any)
+                .entity;
+        for (uint32_t i = 1; i < template_at && scope; i++)
+            scope =
+                entity_table.find(scope, tokens.identifier(names[i].token()));
         if (scope) {
             size_t unsupported_before = unsupported.size();
             TypeIndex made = 0;
-            AnalysisResult r = template_type(x[template_at], scope, true, made);
+            AnalysisResult r =
+                template_type(names[template_at], scope, true, made);
             unsupported.resize(unsupported_before);
             if (r == AnalysisResult::WellFormed) {
                 WrittenBinding b;
-                SyntaxRef ar = x[template_at];
+                SyntaxRef ar = names[template_at];
                 b.cast = ar.index().index();
                 b.type = QualifiedType::make(made, cv_none);
                 found.append(b);
@@ -735,14 +750,18 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     }
     /* typename Q::template X<args> ([temp.dep.type]/9): the qualifier's
        type (element 0) and the type arguments, for the mangler */
-    if (x.is(SyntaxKind::TypenameSpecifier) && x.size() >= 3 &&
-        x[1].is(SyntaxKind::NestedNameSpecifier) &&
-        x[x.size() - 1].is(SyntaxKind::SimpleTemplateId)) {
+    SyntaxElement second, last;
+    if (x.is(SyntaxKind::TypenameSpecifier) && x.size() >= 3) {
+        second = first_element(x.elements(1));
+        last = last_element(x.elements());
+    }
+    if (second && second.is(SyntaxKind::NestedNameSpecifier) &&
+        last.is(SyntaxKind::SimpleTemplateId)) {
         size_t before = found.size();
         size_t unsupported_before = unsupported.size();
         SyntaxRef r = x;
         NominatedScope scope;
-        bool ok = nested_name_specifier(x[1], true).into(scope) ==
+        bool ok = nested_name_specifier(second, true).into(scope) ==
                       AnalysisResult::WellFormed &&
                   scope.dependent;
         if (ok) {
@@ -751,23 +770,27 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             b.element = 0;
             b.type = QualifiedType::make(scope.dependent, cv_none);
             found.append(b);
-            SyntaxElement id = x[x.size() - 1];
+            SyntaxElement id = last;
             uint32_t count = 0;
             /* the arguments, a pack expansion of a pack an alias
                template's instantiation bound (Rest...) one per element, as
                clang lists them */
             OwnedArray<SyntaxElement> written;
             OwnedArray<bool> expansion;
-            for (uint32_t i = 2; i + 1 < id.size() && ok; i++) {
-                if (id[i].is(SyntaxKind::TemplateArgumentList)) {
-                    ok = expansion_list(id[i], written, expansion);
-                } else if (id[i].is(PreprocessingOpOrPunc::Ellipsis)) {
+            OwnedArray<SyntaxElement> angled;
+            between_angles(id, angled);
+            for (SyntaxElement part : angled) {
+                if (!ok)
+                    break;
+                if (part.is(SyntaxKind::TemplateArgumentList)) {
+                    ok = expansion_list(part, written, expansion);
+                } else if (part.is(PreprocessingOpOrPunc::Ellipsis)) {
                     if (written.empty() || expansion.back())
                         ok = false;
                     else
                         expansion.back() = true;
-                } else if (!id[i].is(PreprocessingOpOrPunc::Comma)) {
-                    written.append(id[i]);
+                } else if (!part.is(PreprocessingOpOrPunc::Comma)) {
+                    written.append(part);
                     expansion.append(false);
                 }
             }
@@ -781,7 +804,8 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
                     continue;
                 }
                 if (a.is(SyntaxKind::TypeId) && a.size() == 2 &&
-                    a[1].is(PreprocessingOpOrPunc::Ellipsis))
+                    last_element(a.elements())
+                        .is(PreprocessingOpOrPunc::Ellipsis))
                     expanded = true;
                 uint32_t times = 1;
                 if (expanded) {
@@ -817,23 +841,22 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     }
     /* A<args>() and A<args>(e...), A a class or alias template: the type it
        names, for cv <type> (cast the template-id's node) */
-    if (x.is(SyntaxKind::PostfixExpression) &&
-        (x.size() == 3 || x.size() == 4) &&
-        x[0].is(SyntaxKind::SimpleTemplateId) &&
-        x[1].is(PreprocessingOpOrPunc::LeftParenthesis) &&
-        x[x.size() - 1].is(PreprocessingOpOrPunc::RightParenthesis) &&
-        x[0][0].is_identifier()) {
+    if (parenthesized && (x.size() == 3 || x.size() == 4) &&
+        head.is(SyntaxKind::SimpleTemplateId) &&
+        last_element(x.elements())
+            .is(PreprocessingOpOrPunc::RightParenthesis) &&
+        first_element(head.elements()).is_identifier()) {
         LookupResult named = lookup_unqualified(
-            tokens.identifier(x[0][0].token()), LookupFilter::Any);
+            tokens.identifier(head.first_token()), LookupFilter::Any);
         if (named.unknown_entity &&
             !names_function_template(named.unknown_entity)) {
             size_t unsupported_before = unsupported.size();
             TypeIndex made = 0;
-            AnalysisResult r = template_type(x[0], 0, false, made);
+            AnalysisResult r = template_type(head, 0, false, made);
             unsupported.resize(unsupported_before);
             if (r == AnalysisResult::WellFormed) {
                 WrittenBinding b;
-                SyntaxRef id = x[0];
+                SyntaxRef id = head;
                 b.cast = id.index().index();
                 b.type = QualifiedType::make(made, cv_none);
                 found.append(b);
@@ -845,12 +868,14 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
        type-id's node) */
     if (x.is(SyntaxKind::SimpleTemplateId) && x.size() >= 3) {
         OwnedArray<SyntaxElement> written;
-        for (uint32_t i = 2; i + 1 < x.size(); i++) {
-            if (x[i].is(SyntaxKind::TemplateArgumentList))
-                for (SyntaxElement y : x[i].elements())
+        OwnedArray<SyntaxElement> angled;
+        between_angles(x, angled);
+        for (SyntaxElement part : angled) {
+            if (part.is(SyntaxKind::TemplateArgumentList))
+                for (SyntaxElement y : part.elements())
                     written.append(y);
             else
-                written.append(x[i]);
+                written.append(part);
         }
         for (SyntaxElement a : written) {
             if (!a.is(SyntaxKind::TypeId))
@@ -860,7 +885,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             SyntaxElement inner = a;
             while (inner.is_node() && inner.size() == 1 &&
                    inner.is(SyntaxKind::TypeId, SyntaxKind::TypeSpecifierSeq))
-                inner = inner[0];
+                inner = first_element(inner.elements());
             /* (a keyword or a name: a class's, which the mangler cannot
                look up where the signature is written) */
             if (inner.is_token() && !inner.is_identifier() &&

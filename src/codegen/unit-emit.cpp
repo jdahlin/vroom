@@ -332,6 +332,97 @@ static int codegen_chunk_compare(const void *a, const void *b)
     }
 }
 
+/* The functions in the order clang emits them: a function that is emitted only because something
+ * refers to it (an inline or template function, a static one: clang's deferred declarations)
+ * follows the first function that refers to it, depth first, in the order of that function's
+ * references (CodeGenModule::EmitDeferred emits a deferred function's own deferred ones right
+ * after it); the others (the roots) keep their order.  A caller and its helpers are then
+ * neighbours in .text, as clang's: nlohmann/json's vector<char>::emplace_back and its libc++
+ * helpers were spread over 90 KB at -O0, twice clang's instruction cache misses.  Only the
+ * function chunks move, among the places they had: data, strings and every key stay. */
+namespace codegen
+{
+static void function_chunks_order(CodegenUnit *E, cc::Context *c)
+{
+    uint32_t n = E->chunk_count, symbols = codegen_symbol_count(c);
+    auto is_function = [](const CodegenChunk &ch) {
+        return !(ch.key & 1) && ch.key < (static_cast<uint64_t>(1) << 62);
+    };
+    auto *first =
+        static_cast<uint32_t *>(calloc(symbols + 1, sizeof(uint32_t)));
+    auto *placed =
+        static_cast<CodegenChunk *>(malloc((n + 1) * sizeof(CodegenChunk)));
+    auto *stack = static_cast<uint32_t *>(
+        malloc((2 * static_cast<size_t>(n) + 2) * sizeof(uint32_t)));
+    auto *seen = static_cast<uint8_t *>(calloc(symbols + 1, 1));
+    if (!first || !placed || !stack || !seen)
+        common::out_of_memory();
+    /* each function's first chunk + 1 (a function's chunks are neighbours: same key) */
+    for (uint32_t i = n; i-- > 0;)
+        if (is_function(E->chunks[i]) && (E->chunks[i].key >> 1) < symbols)
+            first[E->chunks[i].key >> 1] = i + 1;
+    uint32_t out = 0;
+    auto place = [&](uint32_t s) {
+        seen[s] = 1;
+        for (uint32_t i = first[s] - 1;
+             i < n && E->chunks[i].key == static_cast<uint64_t>(s) << 1; i++)
+            placed[out++] = E->chunks[i];
+    };
+    /* the roots first, each with what it pulls in; then the functions nothing reached */
+    for (int pass = 0; pass < 2; pass++)
+        for (uint32_t i = 0; i < n; i++) {
+            if (!is_function(E->chunks[i]))
+                continue;
+            auto root = static_cast<uint32_t>(E->chunks[i].key >> 1);
+            if (root >= symbols) {
+                if (pass)
+                    placed[out++] = E->chunks[i];
+                continue;
+            }
+            if (seen[root] || (!pass && !codegen_symbol_is_root(c, root)))
+                continue;
+            place(root);
+            /* (function, next log entry) pairs: an explicit stack, as deep as the call chains */
+            uint32_t depth = 0;
+            stack[depth++] = root;
+            stack[depth++] = 0;
+            while (depth) {
+                uint32_t f = stack[depth - 2], &at = stack[depth - 1];
+                const CodegenChunk &ch = E->chunks[first[f] - 1];
+                uint32_t next = 0;
+                while (at < ch.log_count && !next) {
+                    uint32_t tag = ch.log[2 * at], ref = ch.log[2 * at + 1];
+                    at++;
+                    if (tag != CodegenLogReference ||
+                        CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
+                        continue;
+                    uint32_t t = codegen_symbol_canonical(
+                        c, CODEGEN_REFERENCE_INDEX(ref));
+                    if (t < symbols && first[t] && !seen[t] &&
+                        !codegen_symbol_is_root(c, t))
+                        next = t;
+                }
+                if (!next) {
+                    depth -= 2;
+                    continue;
+                }
+                place(next);
+                stack[depth++] = next;
+                stack[depth++] = 0;
+            }
+        }
+    /* back into the places the function chunks had */
+    uint32_t k = 0;
+    for (uint32_t i = 0; i < n; i++)
+        if (is_function(E->chunks[i]))
+            E->chunks[i] = placed[k++];
+    free(first);
+    free(placed);
+    free(stack);
+    free(seen);
+}
+} // namespace codegen
+
 VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s, false);
@@ -767,6 +858,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     E.once = nullptr;
     /* stitch */
     qsort(E.chunks, E.chunk_count, sizeof(CodegenChunk), codegen_chunk_compare);
+    codegen::function_chunks_order(&E, c);
     common::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
                               "emit.hdr");
     if (CODEGEN_IS_X64(c) && (o->xcf & 1))

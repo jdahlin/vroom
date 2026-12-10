@@ -170,7 +170,7 @@ uint32_t CLowering::counted_loop(uint32_t i, cc::AstQualifiedType t,
     cc::AstQualifiedType truth = cc::ast_builder_type_basic(cc::AstTypeInt);
     auto index = [&] { return c_variable(c, i, t); };
     uint32_t zero = cc::ast_builder_integer(c, t, 0);
-    uint32_t init, cond, step = 0;
+    uint32_t init = 0, cond = 0, step = 0;
     if (reverse) {
         init = assign(t, index(), count);
         cond = make(cc::AstNodeBinary, truth,

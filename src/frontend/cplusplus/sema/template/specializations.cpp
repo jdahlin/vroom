@@ -20,11 +20,8 @@ static bool declared_class_name(SyntaxRef specifier)
     ElaboratedParts parts(specifier);
     if (parts.others)
         return false;
-    if (parts.count == 1) {
-        if (parts.template_id)
-            return true;
-        return false;
-    }
+    if (parts.count == 1)
+        return static_cast<bool>(parts.template_id);
     return parts.count == 2 && parts.qualifier &&
            (parts.template_id || parts.identifier);
 }
@@ -228,7 +225,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     for (SyntaxElement attribute : inner.elements()) {
         if (!unread--)
             break;
-        bool without;
+        bool without = false;
         if (attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
             without = gnu_attributes_without_effect(attribute);
             if (!without) {
@@ -879,10 +876,9 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     if (ft.friend_class)
         scope = ft.friend_class;
     record.scope = entity_table.make(Entity::Kind::BlockScope, 0, scope);
-    for (uint32_t i = 0; i < count; i++)
-        bind_template_argument(
-            record.scope, template_parameter_entities[ft.first_parameter + i],
-            arguments[i]);
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(ft.first_parameter, count)))
+        bind_template_argument(record.scope, parameter, arguments[i]);
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
             EntityIndex old_p =

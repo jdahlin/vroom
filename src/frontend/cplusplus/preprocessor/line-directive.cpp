@@ -122,7 +122,7 @@ void Preprocessor::directive_line(const PreprocessingToken &name)
                           directive_end);
         return;
     }
-    uint32_t number;
+    uint32_t number = 0;
     if (!line_number(operands[0], false, &number))
         return;
     /* [cpp.line]/3: "If the digit sequence specifies zero or a number
