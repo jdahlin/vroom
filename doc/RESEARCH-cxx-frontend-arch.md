@@ -144,6 +144,45 @@ Each step is useful alone, and each can be the last.
 A1 to A3 are the experiment: if a shuffled order cannot be made to produce
 the same output, parallel analysis is off and the rest is not worth it.
 
+## A0: how bodies depend on each other
+
+2026-12-10, temporary instrumentation (not in the tree): each outermost
+function body of `-fsyntax-only`, timed with the cycle counter, flagged when
+during it a constexpr function was evaluated, a class specialization added,
+a function or member instantiated, an implicit member declared, or its own
+return type deduced.  The unity file was analysed preprocessed, with one
+builtin refused in one function; Stockfish is its 23 files.  Percentages are
+of all analysis time.
+
+| | unity file: share of bodies | of analysis | Stockfish: share of bodies | of analysis |
+|---|---|---|---|---|
+| all bodies | | 72% | | 41% |
+| instantiated from templates | 37% | 8% | 72% | 27% |
+| written, nothing flagged | 54% | 19% | 23% | 2% |
+| written, only adds declarations | 2% | 6% | 3% | 8% |
+| written, evaluates constexpr or deduces its type | 8% | 38% | 2% | 3% |
+
+The largest single body is 18% of body time on the unity file's run and the
+ten largest 25% (Stockfish's first file: 6% and 33%).
+
+What this says:
+
+- Few bodies have a dependency (8% on the unity file), but they are the big
+  ones.  A flag covers the whole body, so the 38% is what is *touched* by a
+  dependency, not time that must run serially: a constexpr callee analysed on
+  demand, once, is one wait.
+- Own deduced return types are rare (0.1% and 0.4% of bodies).
+- Instantiation inside written bodies (about 29% of analysis on the unity
+  file) makes the shared specialization table the thing to get right: it is
+  not a corner case.
+- One body of 18% caps the speedup of body analysis at about 5x, which is
+  above what the target needs.
+
+Not measured: calls of functions with a deduced return type (the caller's
+side), which bodies are template definitions, and how long a body would
+actually wait.  So A0 does not rule the design out and does not show that it
+pays; A3 (shuffled order) is still the test.
+
 ## Not recommended now
 
 - Per-kind node sizes: 25 MB, 2500 accesses to change.
