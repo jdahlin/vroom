@@ -276,6 +276,31 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     return AnalysisResult::WellFormed;
 }
 
+/* t names the overload set of e unqualified, inside a non-static member
+   function, and every function of the set is a non-static member */
+bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t, EntityIndex e)
+{
+    if (!has_this_object() || t == TokenIndex{})
+        return false;
+    const Token &before = tokens[t - 1];
+    if (before.kind == TokenKind::OperatorOrPunctuator) {
+        PreprocessingOpOrPunc p =
+            preprocessing_op_or_punc_primary(before.op_or_punc);
+        if (p == PreprocessingOpOrPunc::ColonColon ||
+            p == PreprocessingOpOrPunc::Dot ||
+            p == PreprocessingOpOrPunc::Arrow ||
+            p == PreprocessingOpOrPunc::Ampersand)
+            return false;
+    }
+    OwnedArray<EntityIndex> set;
+    overload_set(e, set);
+    for (EntityIndex f : set)
+        if (entity_table[f].kind != Entity::Kind::Function ||
+            !entity_table[f].nonstatic_member)
+            return false;
+    return set.size() > 0;
+}
+
 AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                                               ExpressionMeaning &m,
                                               bool record_use)
@@ -322,6 +347,18 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        a specific function that is chosen from a set of functions selected
        from S determined based on the target type required in the context":
        not analysed; the name of a function called is [over.call.func]'s */
+    if (x.kind == Entity::Kind::Function && x.details().next_overload &&
+        t != overloaded_callee && !chosen && t &&
+        nonstatic_overload_set_alone(t, e))
+        /* [expr.prim.id]/2 with [class.mfct.non-static]/2: an unqualified
+           name of member functions all non-static is this->name, which
+           [expr.ref]/6.3.2 allows only before a call */
+        return ill_formed_at_token(t,
+                                   "a non-static member function named by "
+                                   "a class member access can be used only "
+                                   "as the left-hand operand of a member "
+                                   "function call",
+                                   "expr.ref");
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
         t != overloaded_callee && !chosen)
         return not_supported_because(

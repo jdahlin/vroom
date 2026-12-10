@@ -6935,6 +6935,7 @@ class SemanticAnalysis
     /* whether this names an object here: the function's own, or the
        enclosing function's of a lambda */
     bool has_this_object();
+    bool nonstatic_overload_set_alone(TokenIndex t, EntityIndex e);
     TemplateRef member_function_template_of(EntityIndex held) const
     {
         return function_template_of(held, true);
