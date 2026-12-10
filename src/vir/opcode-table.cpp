@@ -351,9 +351,8 @@ uint32_t type_size(vir::Type ty)
     }
     if (vir::type_is_vector(ty)) {
         return 16;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)

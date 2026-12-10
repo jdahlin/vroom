@@ -929,9 +929,8 @@ static vir::Type virbuild_pass_class_type(uint32_t pc)
     }
     if (pc == vir::VirClassF64) {
         return vir::Type::F64;
-    } else {
-        return vir::Type::I64;
     }
+    return vir::Type::I64;
 }
 
 /* a record's piece of 1, 2 or 4 bytes, zero-extended.  Loading the whole word
