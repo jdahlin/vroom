@@ -3699,6 +3699,12 @@ walk_call_emit_t(CodegenContext *e, uint32_t n)
             ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s);
         }
     }
+    /* an indirect callee first, then the arguments, as clang ([expr.call]: the order is
+       unspecified; f(x)->g(x) then keeps no argument across the inner call: methcall) */
+    if (!ref) {
+        fn = walk_value_emit_t<Target>(e, x->a);
+        walk_value_to_register_t<Target>(e, &fn);
+    }
     for (uint32_t i = 0; i < na; i++) {
         uint32_t an = c->lists[x->b + i];
         cc::AstQualifiedType at = N(an)->ty;
@@ -3716,10 +3722,6 @@ walk_call_emit_t(CodegenContext *e, uint32_t n)
         r.slot = walk_slot_temporary_t<Target>(
             e, (r.size + 7) & ~static_cast<uint64_t>(7) ?: 8, r.align);
         r.destination = into;
-    }
-    if (!ref) {
-        fn = walk_value_emit_t<Target>(e, x->a);
-        walk_value_to_register_t<Target>(e, &fn);
     }
     e->has_calls = true;
     em_abi(e, ft);
