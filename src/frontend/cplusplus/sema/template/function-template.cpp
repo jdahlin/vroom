@@ -230,6 +230,21 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     QualifiedType type;
     ScopedValue<bool> unchecked(enable_if_template_allowed, true);
     ScopedValue<uint32_t> unanalysed(enable_ifs_unanalysed, 0);
+    /* [temp.decls]/1: a function template has no partial specialization
+       (template<class T> void f<T*>()): [impl.clang] the declaration is
+       dropped, f stays what it was */
+    {
+        DeclaratorParts parts = DeclaratorParts::of_declaration(definition);
+        if (parts.id && parts.id.is(SyntaxKind::SimpleTemplateId) &&
+            parts.noptr && parts.noptr.size() >= 2 &&
+            parts.noptr[1].parameters_and_qualifiers() && !defining_class &&
+            !instantiation_depth)
+            return recovered_error_at(parts.id.first_token(),
+                                      "a template-id shall not be the name "
+                                      "of a primary function template's "
+                                      "declaration",
+                                      "temp.decls");
+    }
     VTRY(r,
          function_template_declarator(definition, lead, 0, scope, s, m, type));
     /* an operator function template (libc++'s byte& operator<<=(byte&,
