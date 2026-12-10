@@ -14,7 +14,8 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
     uint32_t dl = a64_vir_successor_label(L, b, 0, in->b);
     uint64_t span, lo;
 
-    if (vir::switch_is_dense(f, in, &lo, &span) &&
+    uint32_t first = 0;
+    if (vir::switch_is_dense(f, in, &lo, &span, &first) &&
         !e->unit->cleanups_disabled) {
         uint32_t tab = a64_label_new(e), off = e->jump_table_label_count;
         int ix = r;
@@ -37,24 +38,25 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
             common::vector_reserve(e->jump_tables, &e->jump_table_capacity,
                                    static_cast<size_t>(e->jump_table_count) + 1,
                                    sizeof *e->jump_tables));
-        uint32_t k = 0, l = 0;
+        uint32_t cursor = 0, l = 0;
+        int32_t labelled = -1;
 
         /* (span + 1 entries counted, not v <= lo + span: a table ending at the top of the
            type wraps v to 0, switch_values' UINT64_MAX case) */
         for (uint64_t entry = 0; entry <= span; entry++) {
-            uint64_t v = lo + entry;
+            int32_t k =
+                vir::switch_table_case(f, in, first, lo, entry, &cursor);
+            uint32_t t = dl;
 
-            while (k < n && vir::switch_case_get(f, in, k).hi < v)
-                k++, l = 0;
-            uint32_t t;
-
-            if (k < n && vir::switch_case_get(f, in, k).lo <= v) {
-                if (!l)
+            if (k >= 0) {
+                if (k != labelled) {
                     l = a64_vir_successor_label(
-                        L, b, 1 + k, vir::switch_case_get(f, in, k).block);
+                        L, b, 1 + static_cast<uint32_t>(k),
+                        vir::switch_case_get(f, in, static_cast<uint32_t>(k))
+                            .block);
+                    labelled = k;
+                }
                 t = l;
-            } else {
-                t = dl;
             }
             e->jump_table_labels[e->jump_table_label_count++] = t;
             if (!(e->label_reference_counts[t] & CODEGEN_LABEL_EXTERNAL)) {
