@@ -364,6 +364,15 @@ VPRIV bool x64_vir_memory_next_fold(X64VirContext *L, uint32_t b, uint32_t v)
 }
 
 /* Integer-address form of the same single memory consumer. */
+/* k added to value index's constant (0 when it is not one) still fits a displacement */
+VPRIV bool x64::vir_offset_sum_fits(X64VirContext *L, uint32_t index, int64_t k)
+{
+    int64_t low = 0;
+
+    x64_vir_value_immediate(L->function, index, &low);
+    return low + k == static_cast<int32_t>(low + k);
+}
+
 VPRIV bool x64_vir_memory_cast_fold(X64VirContext *L, uint32_t b, uint32_t v)
 {
     const vir::Function *f = L->function;

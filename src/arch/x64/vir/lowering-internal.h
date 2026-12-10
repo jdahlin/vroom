@@ -199,6 +199,8 @@ VPRIV void vir_va_start_lower(X64VirContext *L, int ap);
 /* folds.cpp: an indexed address, then a constant, then the access: one operand */
 VPRIV bool vir_memory_offset_fold(X64VirContext *L, uint32_t b, uint32_t v,
                                   int base, int index, int64_t *k);
+/* folds.cpp: k added to an index's constant still fits a displacement */
+VPRIV bool vir_offset_sum_fits(X64VirContext *L, uint32_t index, int64_t k);
 /* folds.cpp: an i64 lshr whose one use, the next and, keeps no bit past 31: 32-bit */
 VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
                                int64_t *k);
