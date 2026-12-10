@@ -2396,6 +2396,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 e = declared_in(c, name, LookupFilter::Any);
             }
             EntityIndex found_name = e;
+            EntityIndex named_base = {};
             if (e && entity_table[e].kind == Entity::Kind::TypedefName)
                 e = 0;
             if (!e) {
@@ -2427,6 +2428,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     if (alias.kind == Type::Kind::ClassType)
                         base = alias.entity;
                 }
+                named_base = base;
                 for (uint32_t i = 0;
                      base && i < entity_table[c].details().base_count; i++) {
                     EntityIndex b =
@@ -2470,6 +2472,19 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         item, "over",
                         "a mem-initializer naming a member whose declaration "
                         "was not analysed");
+                /* [class.base.init]/2: a complete class that is no base,
+                   in a class that is no template's */
+                /* (named by its own name: an alias is not judged) */
+                if (!e && named_base && entity_table[named_base].name == name &&
+                    entity_table[named_base].kind == Entity::Kind::ClassType &&
+                    entity_table[named_base].defined && !templated_class(c) &&
+                    !depends_on_template_parameter(
+                        entity_table[named_base].type))
+                    return ill_formed_at_token(
+                        id,
+                        "a mem-initializer-id shall name a direct or virtual "
+                        "base of the constructor's class",
+                        "class.base.init");
                 if (!e && (qualified_class || found_name))
                     /* a name of an enclosing scope */
                     return not_supported_because(
