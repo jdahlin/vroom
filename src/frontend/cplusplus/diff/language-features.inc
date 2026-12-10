@@ -65,6 +65,9 @@ LANGUAGE_FEATURE(AggregatesWithoutUserDeclaredConstructors, "aggregates_without_
                  "never an aggregate")
 LANGUAGE_FEATURE(DesignatedInitializers, "designated_initializers", Cplusplus20, Never,
                  "P0329R4: designated-initializer-list")
+LANGUAGE_FEATURE(ParenthesizedAggregateInitialization, "parenthesized_aggregate_initialization", Cplusplus20, Never,
+                 "P0960R3: an aggregate (an array too) initialized from a "
+                 "parenthesized expression-list")
 /* [dcl.struct.bind], [dcl.fct.spec] */
 LANGUAGE_FEATURE(StructuredBindings, "structured_bindings", Cplusplus17, Never, "P0217R3: structured bindings")
 LANGUAGE_FEATURE(AggregatesWithBases, "aggregates_with_bases", Cplusplus17, Never,

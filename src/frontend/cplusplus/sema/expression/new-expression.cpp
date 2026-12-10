@@ -510,6 +510,18 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             /* (a type-id of array type: not yet) */
             listed_array =
                 !value_initialized && init.is(SyntaxKind::BracedInitList);
+            /* [expr.new]/(C++17 18): before C++20's parenthesized
+               aggregate initialization, an array new's new-initializer is
+               () or a braced-init-list ([impl.clang] "array 'new' cannot
+               have initialization arguments") */
+            if (!value_initialized && !listed_array &&
+                init.is(SyntaxKind::NewInitializer) &&
+                !tokens.files.behavior.has(
+                    LanguageFeature::ParenthesizedAggregateInitialization))
+                return ill_formed(init,
+                                  "an array new's new-initializer shall be "
+                                  "() or a braced-init-list",
+                                  "expr.new");
             if ((!value_initialized && !listed_array) || !bound)
                 return not_supported_because(
                     n, "expr.new",
