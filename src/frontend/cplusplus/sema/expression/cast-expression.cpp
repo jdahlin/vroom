@@ -963,6 +963,18 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         m.category = category;
         return AnalysisResult::WellFormed;
     }
+    /* [expr.reinterpret.cast]/11: a function lvalue to a reference to a
+       function of another type, as /6 converts their pointers (CWG2780):
+       an lvalue of that function type, the same function */
+    if (kinds == CastKind::Reinterpret && lvalue_reference &&
+        type_table[referenced.unqualified()].kind == Type::Kind::Function &&
+        type_table[m.type.unqualified()].kind == Type::Kind::Function &&
+        m.category == ValueCategory::Lvalue) {
+        m.type = referenced;
+        m.entity = {};
+        m.evaluation = Constness::NotConstant;
+        return AnalysisResult::WellFormed;
+    }
     if (type_table[referenced.unqualified()].kind == Type::Kind::Function ||
         m.bit_field_width)
         return not_supported_because(
