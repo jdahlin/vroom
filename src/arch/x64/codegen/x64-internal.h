@@ -215,6 +215,8 @@ struct X64LoweringContext {
     int outstanding_pushes; /* 8-byte pushes outstanding (the call alignment) */
     bool frame_free; /* frame.c: no frame/stack dependency in the final body */
     bool
+        red_zone; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
+    bool
         stack_pointer_frame; /* allocated VIR: virtual frame base, leaving rbp allocatable */
     int64_t frame_size,
         stack_pointer_delta; /* printer's final frame and temporary outgoing arguments */
@@ -340,6 +342,8 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n);
 namespace codegen
 {
 VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
+/* the locals of `frame` bytes fit System V's red zone and nothing moves rsp (frame.cpp) */
+VPRIV bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame);
 } // namespace codegen
 VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
                                 unsigned *operands);

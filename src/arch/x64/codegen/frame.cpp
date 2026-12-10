@@ -21,3 +21,30 @@ VPRIV bool x64_framefree_record(CodegenContext *e, const Record *i)
 	   Two-address expansion only adds moves among these same registers. */
     return !((f.used | f.defines) & frame) && !(f.flags & RecordEffectCall);
 }
+
+namespace codegen
+{
+/* System V's 128 bytes below rsp are the function's own while it calls nothing, as clang's
+ * -O0 uses them: a leaf whose locals fit there leaves rsp where the push of rbp put it, so
+ * its prologue has no subq and its epilogue no movq %rbp, %rsp.  Not with -mno-red-zone
+ * (kernels, interrupt code), Windows, a realigned frame, or any record that moves rsp
+ * (alloca, a call, a probe) or may (inline assembly). */
+VPRIV bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame)
+{
+    X64LoweringContext *x = e->x64_context;
+    constexpr int64_t red_zone_bytes = 128;
+
+    if (frame <= 0 || frame > red_zone_bytes || e->unit->options->no_red_zone ||
+        x->winframe || x->interrupt || x->stack_pointer_frame ||
+        x->frame_free || e->has_calls || e->walk_state->frame_alignment > 16)
+        return false;
+    for (uint32_t k = 0; k < x->record_count; k++) {
+        RecordEffects f = x64_record_effects(e, &x->records[k]);
+
+        if ((f.defines & (UINT64_C(1) << Rsp)) ||
+            (f.flags & (RecordEffectCall | RecordEffectBarrier)))
+            return false;
+    }
+    return true;
+}
+} // namespace codegen
