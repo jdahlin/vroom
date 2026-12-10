@@ -269,6 +269,14 @@ int x64_vir_dwarf_register(uint8_t r)
         return 17 + n - Xmm0;
     return -1;
 }
+/* no inline asm, whose operands may name a callee-saved register */
+bool x64_vir_function_has_no_asm(const vir::Function *f)
+{
+    for (const auto &insn : common::vspan(f->insns, f->insn_count))
+        if (insn.op == vir::Op::Asm || insn.op == vir::Op::Asmgoto)
+            return false;
+    return true;
+}
 } // namespace
 
 VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
@@ -403,7 +411,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             !x64_vir_call_rest_on_stack(f, &f->insns[i])) {
             *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);
             return false;
-        } else if (f->insns[i].op == vir::Op::Call &&
+        } else if ((f->insns[i].op == vir::Op::Call ||
+                    f->insns[i].op == vir::Op::Invoke) &&
                    virbuild_call_returns_twice(e, &f->insns[f->insns[i].a])) {
             L.has_returns_twice = true;
         }
@@ -467,6 +476,12 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     } else {
         selected_2 = nullptr;
     }
+    /* -O0: a value live across a call goes to its spill slot, as clang keeps it in its
+       variable's: a callee-saved register costs its save and restore beside the two moves
+       (ackermann's M - 1 across the inner Ack) */
+    if (e->unit->options->opt == 0 && !L.has_returns_twice && !ms &&
+        x64_vir_function_has_no_asm(f))
+        regs.alloc[0] &= ~cs;
     vir::AllocOptions options = {.private_spills = L.has_returns_twice,
                                  .entry = selected_2,
                                  .entry_context = &entries};
