@@ -87,8 +87,16 @@ bool SourceFile::open(const char *path)
        and a file that grew meanwhile, chunk by chunk */
     size_t chunk = 65536;
     struct stat st;
-    if (fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode))
+    if (fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode)) {
+        /* too big for the 32-bit offsets: refused here, with f closed (the
+           array's own limit check would leave it open) */
+        if (static_cast<uint64_t>(st.st_size) >=
+            UINT32_MAX - source_file_padding) {
+            fclose(f);
+            return false;
+        }
         chunk = static_cast<size_t>(st.st_size) + source_file_padding;
+    }
     OwnedArray<char> text;
     size_t length = 0;
     for (;;) {
