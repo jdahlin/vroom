@@ -204,7 +204,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                                      function_templates[vt].parameter_count) &&
             function_templates[vt].declarator &&
             declared_type_text_matches(function_templates[vt].declarator,
-                                       declaration, skip)) {
+                                       declaration)) {
             FunctionTemplate &record = function_templates[vt];
             VTRY(merged,
                  merge_template_defaults(n, record.first_parameter, first,
@@ -253,8 +253,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     return AnalysisResult::WellFormed;
 }
 
-bool SemanticAnalysis::declared_type_text_matches(SyntaxRef a, SyntaxRef b,
-                                                  uint32_t skip)
+bool SemanticAnalysis::declared_type_text_matches(SyntaxRef a, SyntaxRef b)
 {
     auto next = [&](TokenIndex t, TokenIndex end) {
         while (t < end && tokens[t].kind == TokenKind::Keyword &&
@@ -262,8 +261,12 @@ bool SemanticAnalysis::declared_type_text_matches(SyntaxRef a, SyntaxRef b,
             t++;
         return t;
     };
-    TokenIndex x = first_element(a.elements(skip)).first_token(),
-               y = first_element(b.elements(skip)).first_token();
+    TokenIndex x = first_element(
+                       a.elements(attributes_without_effect_before(a)))
+                       .first_token(),
+               y = first_element(
+                       b.elements(attributes_without_effect_before(b)))
+                       .first_token();
     TokenIndex xe = a.end_token(), ye = b.end_token();
     auto ends = [&](TokenIndex t) {
         if (tokens[t].kind != TokenKind::OperatorOrPunctuator)
@@ -288,7 +291,8 @@ bool SemanticAnalysis::declared_type_text_matches(SyntaxRef a, SyntaxRef b,
         if (!same_token_spelling(x, y))
             return false;
         /* (the declarator-id: the type is all before it) */
-        if (xi && yi && x + 1 < xe &&
+        if (xi && yi && x + 1 < xe && y + 1 < ye &&
+            ends(x + 1) == ends(y + 1) &&
             tokens[x + 1].kind == TokenKind::OperatorOrPunctuator &&
             (preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
                  PreprocessingOpOrPunc::Semicolon ||

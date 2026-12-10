@@ -3006,6 +3006,13 @@ SemanticAnalysis::empty_base_element(SyntaxRef list,
             list, "dcl.init.aggr",
             "an empty base with non-trivial special members");
     if (omitted) {
+        /* [over.match.list]/1: copy-list-initialization chooses no explicit
+           constructor */
+        if (entity_table[base].explicit_default_constructor)
+            return ill_formed_at_token(list.end_token() - 1,
+                                       "an omitted base's constructor is "
+                                       "explicit",
+                                       "over.match.list");
         /* /5.2: from an empty initializer list */
         return omitted_element_checks(list, element, false);
     }

@@ -87,7 +87,7 @@ bool is_overloadable_operator(const Token &t)
  * encoding-prefix and shall contain no characters other than the implicit
  * terminating '\0'."  User-defined literals are C++11's (N2765).
  */
-NodeIndex Parser::operator_unqualified_id()
+NodeIndex Parser::operator_unqualified_id(bool template_keyword)
 {
     size_t mark = begin_node();
     TokenIndex first = position;
@@ -177,7 +177,7 @@ NodeIndex Parser::operator_unqualified_id()
         operator_templates[key] = true;
     /* template-id: operator-function-id < template-argument-list_opt > */
     if (at(PreprocessingOpOrPunc::Less) &&
-        (!punct || operator_templates[key] ||
+        (!punct || template_keyword || operator_templates[key] ||
          tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
         return template_id_rest(mark, first, SyntaxKind::TemplateId);
     return n;

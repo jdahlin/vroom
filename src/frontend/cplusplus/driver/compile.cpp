@@ -62,6 +62,7 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;
         b.array_cookie_has_element_size = true;
+        b.packs_non_pod_fields = true;
     } else if (co->target == pp::PpLinuxX8664) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 63;

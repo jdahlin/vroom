@@ -3011,6 +3011,7 @@ class SemanticAnalysis
     EntityIndex implicitly_movable(SyntaxElement operand);
     /* [class.copy.elision]/3, a returned entity of another class */
     bool same_specifiers_but_extern(SyntaxRef a, SyntaxRef b);
+    bool same_ptr_operators(SyntaxElement a, SyntaxElement b);
     bool takes_only_lvalue_of(QualifiedType result, QualifiedType from) const;
     AnalysisResult move_to_other_class(SyntaxRef n, ExpressionMeaning &m,
                                        QualifiedType returns);
@@ -3027,6 +3028,11 @@ class SemanticAnalysis
     /* ... or has one in it: pointed to, referred to, an element or a
        parameter */
     bool has_variable_bound(QualifiedType t) const;
+    /* whether a packed class packs a field of a non-POD class (Darwin) */
+    bool packs_non_pod_fields() const
+    {
+        return tokens.files.behavior.packs_non_pod_fields;
+    }
     /* the size (and alignment) of a pointer, which a reference member
        takes in a class ([abi:class-types]) */
     uint64_t pointer_size() const;
@@ -4704,6 +4710,12 @@ class SemanticAnalysis
        [entity::first_default .. + its parameter count), 0 for a parameter
        without one */
     OwnedArray<uint32_t> default_argument_nodes;
+    /* [dcl.fct.default]/4: the other namespace whose declarations gave a
+       function its present set */
+    struct DefaultArgumentScope {
+        EntityIndex function, scope;
+    };
+    OwnedArray<DefaultArgumentScope> default_argument_scopes;
     /* [basic.def.odr]/8, [temp.inst]/4: the functions a default argument
        names (its constructors, destructors, functions called) are needed
        by a call that uses it, not by the declaration, which analyses it
@@ -8642,7 +8654,7 @@ class SemanticAnalysis
     bool same_tokens(SyntaxRef a, SyntaxRef b);
     /* whether two declarations of a variable template spell their type
        (decl-specifiers but extern, declarator up to the name) alike */
-    bool declared_type_text_matches(SyntaxRef a, SyntaxRef b, uint32_t skip);
+    bool declared_type_text_matches(SyntaxRef a, SyntaxRef b);
     size_t parameter_named_by(TokenIndex t,
                               const OwnedArray<SyntaxRef> &parameters) const;
     bool same_constraint_tokens(SyntaxRef a, SyntaxRef b,

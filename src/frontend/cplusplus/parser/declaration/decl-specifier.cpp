@@ -109,7 +109,8 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 bool own_dependent = false;
                 NameKind k = p.lookup_qualified_or_specialization(
                     scope, name, own, own_dependent);
-                injected = k == NameKind::TypeName && own == scope;
+                injected = k == NameKind::TypeName && own == scope &&
+                           p.names.injected_class_name(scope, name);
             }
             if (injected &&
                 (p.at(PreprocessingOpOrPunc::LeftParenthesis, i + 1) ||

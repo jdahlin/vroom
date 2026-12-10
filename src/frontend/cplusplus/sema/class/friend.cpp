@@ -1149,6 +1149,16 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
     if (destructor)
         return !user_destructor &&
                !type_table[type.unqualified()].parameter_count;
+    /* the implicit ones take no volatile reference */
+    if (type_table[type.unqualified()].parameter_count) {
+        const struct Type &p =
+            type_table[type_table.parameters(type.unqualified())[0]
+                           .unqualified()];
+        if ((p.kind == Type::Kind::LvalueReference ||
+             p.kind == Type::Kind::RvalueReference) &&
+            p.operand.cv().has(cv_volatile))
+            return false;
+    }
     bool user_constructor = false, user_copy = false, user_move = false;
     for (EntityIndex o : constructors_of(x)) {
         if (entity_table[o].implicit)

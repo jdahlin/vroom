@@ -167,6 +167,9 @@ struct ImplementationDefinedBehavior {
     /* [abi:array-cookies] [impl.clang] Apple's arm64 cookie is the
        element's size and the count, at least 16 bytes */
     bool array_cookie_has_element_size = false;
+    /* [impl.clang] Darwin keeps packing a field whose class is no POD for
+       layout */
+    bool packs_non_pod_fields = false;
 
     /* the choices of clang -cc1 -triple aarch64-unknown-linux-gnu -std=... */
     static ImplementationDefinedBehavior for_edition(StandardEdition edition,

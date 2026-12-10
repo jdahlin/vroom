@@ -1929,7 +1929,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
         /* [temp.explicit]/3: in an enclosing namespace of the template */
         /* ([impl.clang] before C++11 an instantiation from another
            namespace is accepted) */
-        if (!namespace_encloses(current_scope, owner_scope) &&
+        if (!friend_of && !namespace_encloses(current_scope, owner_scope) &&
             (!strcmp(rule, "temp.expl.spec") ||
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
             return ill_formed_at_token(
@@ -2114,6 +2114,12 @@ AnalysisResult SemanticAnalysis::named_specialization(
             index = prior - 1;
             return AnalysisResult::WellFormed;
         }
+        /* [temp.friend]/1: a friend names the specialization, whatever
+           instantiated it */
+        if (friend_of) {
+            index = prior - 1;
+            return AnalysisResult::WellFormed;
+        }
         /* [temp.explicit]/7, /11: a second definition, or a declaration
            after the definition */
         if (entity_table[e].details().explicitly_instantiated ==
@@ -2138,7 +2144,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
     /* [temp.explicit]/13: "if the explicit instantiation declaration
        names ... an entity with internal linkage, the program is
        ill-formed" */
-    if (!specialization && extern_ && !member_of &&
+    if (!specialization && extern_ && !friend_of && !member_of &&
         is_namespace(entity_table[f.entity].enclosing) &&
         entity_table[f.entity].linkage_of_name == Entity::Linkage::Internal)
         return ill_formed(

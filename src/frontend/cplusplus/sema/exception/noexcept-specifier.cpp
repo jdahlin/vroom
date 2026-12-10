@@ -669,6 +669,9 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
             base = ut.entity;
         } else if (ut.kind == Type::Kind::Pointer &&
                    xt.kind == Type::Kind::Pointer) {
+            /* [conv.qual], at every level */
+            if (qualification_convertible(x, u))
+                return 1;
             QualifiedType up = ut.operand;
             QualifiedType xp = xt.operand;
             /* [conv.qual]: the handler's pointee as qualified at least */
