@@ -1157,12 +1157,17 @@ AnalysisResult SemanticAnalysis::named_member_type(
     if (entity_table[e].enclosing &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
-        !accessible(e, through))
-        return ill_formed_at_token(t,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+        !accessible(e, through)) {
+        const char *rule = "a private or protected member's name can be used "
+                           "only by members and friends of the class in "
+                           "which it is declared";
+        /* (a substitution fails by it) */
+        if (instantiation_depth || substituting)
+            return ill_formed_at_token(t, rule, "class.access");
+        /* [impl.clang] the type named all the same: the declaration is
+           ill-formed and declares */
+        static_cast<void>(recovered_error_at(t, rule, "class.access"));
+    }
     /* [ext:gnu_attributes] a qualified typedef-name's aligned */
     if ((entity_table[e].kind == Entity::Kind::TypedefName &&
          entity_table[e].details().alignment) ||

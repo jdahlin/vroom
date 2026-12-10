@@ -1,0 +1,3 @@
+cxx_inaccessible_type_name_recovered.cpp:6:25: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_inaccessible_type_name_recovered.cpp:6:33: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_inaccessible_type_name_recovered.cpp:8:9: error: use of an undeclared identifier ([basic.lookup.unqual])
