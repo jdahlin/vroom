@@ -919,6 +919,17 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 n, c, {Deallocation::ClassComplete, Deallocation::AtDefinition},
                 d.deallocation, d.deallocation_sized);
         }
+        /* (before C++11, no usual deallocation function, reported: clang
+           [impl.clang] goes on with the class, which stays declared and
+           usable; from C++11 the destructor is deleted, [class.dtor]/6) */
+        if (dr == AnalysisResult::IllFormed && dtor_defined &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            unsupported.size() == unsupported_before) {
+            record_recovered_error();
+            d.deallocation = {};
+            d.deallocation_sized = false;
+            dr = AnalysisResult::WellFormed;
+        }
         if (dr != AnalysisResult::WellFormed) {
             if (dtor_defined)
                 return dr;
