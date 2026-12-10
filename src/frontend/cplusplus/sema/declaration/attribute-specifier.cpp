@@ -209,16 +209,17 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
             continue;
         }
         if (c.is(SyntaxKind::AttributeSpecifier) && c.size() > 2 &&
-            c[2].is(SyntaxKind::AttributeUsingPrefix)) {
+            first_element(c.elements(2)).is(SyntaxKind::AttributeUsingPrefix)) {
             /* [dcl.attr.grammar]/3: "If an attribute-specifier contains an
                attribute-using-prefix, ... each attribute-token in that
                attribute-list is treated as if its identifier were prefixed
                with N::" */
-            auto prefix = c[2];
-            if (c[2].size() != 3 || !prefix[1].is_token())
+            auto prefix = first_element(c.elements(2));
+            SyntaxElement spelled = first_element(prefix.elements(1));
+            if (prefix.size() != 3 || !spelled.is_token())
                 return false;
             OwnedBuffer ns_spelling;
-            tokens.spelling(prefix[1].token(), ns_spelling.get());
+            tokens.spelling(spelled.token(), ns_spelling.get());
             const char *ns;
             size_t ns_length;
             attribute_name(ns_spelling, &ns, &ns_length);
@@ -231,17 +232,17 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 if (!a.is_token()) {
                     auto an = a;
                     if (an.is(SyntaxKind::AttributeList)) {
-                        for (uint32_t i = 0; i < an.size(); i++)
-                            names.append(a[i]);
+                        for (SyntaxElement each : an.elements())
+                            names.append(each);
                         continue;
                     }
                     /* an attribute: its token and an argument clause,
                        which none of these takes for anything vcc
                        generates */
                     if (!an.is(SyntaxKind::Attribute) || !an.size() ||
-                        !a[0].is_token())
+                        !first_element(a.elements()).is_token())
                         return false;
-                    a = a[0];
+                    a = first_element(a.elements());
                 }
                 if (tokens[a.token()].kind == TokenKind::OperatorOrPunctuator)
                     continue; /* , ] ] */
@@ -270,18 +271,20 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
         if (c.is(SyntaxKind::Attribute)) {
             /* the token and an attribute-argument-clause, which none of
                these takes for anything vcc generates */
-            if (!c.size() || c[0].is(SyntaxKind::Attribute))
+            if (!c.size() ||
+                first_element(c.elements()).is(SyntaxKind::Attribute))
                 return false;
-            work.append(c[0]);
+            work.append(first_element(c.elements()));
             continue;
         }
         if (!c.is(SyntaxKind::AttributeScopedToken) || c.size() != 3 ||
-            !c[0].is_token() || !c[2].is_token())
+            !first_element(c.elements()).is_token() ||
+            !last_element(c.elements()).is_token())
             /* an attribute-using-prefix, an alignment-specifier */
             return false;
         OwnedBuffer ns_spelling, spelling;
-        tokens.spelling(c[0].token(), ns_spelling.get());
-        tokens.spelling(c[2].token(), spelling.get());
+        tokens.spelling(first_element(c.elements()).token(), ns_spelling.get());
+        tokens.spelling(last_element(c.elements()).token(), spelling.get());
         const char *ns, *name;
         size_t ns_length, length;
         attribute_name(ns_spelling, &ns, &ns_length);
@@ -325,9 +328,9 @@ bool SemanticAnalysis::gnu_attributes_without_effect(SyntaxElement n) const
                 continue;
             /* an attribute with arguments: its name first */
             if (!c.is(SyntaxKind::GnuAttribute) || !c.size() ||
-                !c[0].is_token())
+                !first_element(c.elements()).is_token())
                 return false;
-            name_token = c[0];
+            name_token = first_element(c.elements());
             /* visibility("default") (libc++'s _LIBCPP_EXPORTED_FROM_ABI):
                the visibility every symbol vcc emits has already
                (gnu_attribute_specifier's rule) */
@@ -337,9 +340,12 @@ bool SemanticAnalysis::gnu_attributes_without_effect(SyntaxElement n) const
             size_t length;
             attribute_name(spelling, &name, &length);
             if (name_is(name, length, "visibility")) {
-                if (c.size() != 4 || !c[2].is_token())
+                SyntaxElement argument;
+                if (c.size() == 4)
+                    argument = first_element(c.elements(2));
+                if (!argument || !argument.is_token())
                     return false;
-                tokens.spelling(c[2].token(), value.get());
+                tokens.spelling(argument.token(), value.get());
                 if (value.size() != 9 || memcmp(value.data(), "\"default\"", 9))
                     return false;
                 any = true;
@@ -484,11 +490,11 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
         SyntaxElement name_token = e;
         TokenIndex ns;
         if (e.is_node()) {
-            name_token = e[0];
+            name_token = first_element(e.elements());
             if (name_token.is(SyntaxKind::AttributeScopedToken) &&
                 name_token.size() == 3) {
-                ns = name_token[0].token();
-                name_token = name_token[2];
+                ns = first_element(name_token.elements()).token();
+                name_token = last_element(name_token.elements());
             }
             if (!name_token.is_token()) {
                 out.append(use);

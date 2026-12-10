@@ -17,11 +17,11 @@ namespace cplusplus
    among its type-specifiers */
 static bool conversion_has_placeholder(SyntaxRef id)
 {
-    if (id.size() != 2 || id[1].is_token())
+    if (id.size() != 2 || first_element(id.elements(1)).is_token())
         return false;
-    SyntaxRef seq = id[1];
+    SyntaxRef seq = first_element(id.elements(1));
     if (seq.is(SyntaxKind::ConversionTypeId))
-        seq = seq[0];
+        seq = first_element(seq.elements());
     for (auto child : seq.elements())
         if (child.is(StandardKeyword::Auto) ||
             child.is(SyntaxKind::PlaceholderTypeSpecifier))
@@ -42,10 +42,12 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     SyntaxRef definition, uint32_t lead, EntityIndex member_of,
     EntityIndex scope, Specified &s, DeclaratorMeaning &m, QualifiedType &type)
 {
-    bool specifiers = definition[lead].is(SyntaxKind::DeclSpecifierSeq);
+    bool specifiers = first_element(definition.elements(lead))
+                          .is(SyntaxKind::DeclSpecifierSeq);
     bool constructor =
         member_of &&
-        declares_special_member(member_of, definition[lead + specifiers]);
+        declares_special_member(
+            member_of, first_element(definition.elements(lead + specifiers)));
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     ScopedValue in_scope(current_scope, scope);
@@ -54,17 +56,23 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     placeholder_allowed = true;
     AnalysisResult r = AnalysisResult::WellFormed;
     if (constructor && specifiers)
-        r = constructor_specifiers(definition[lead], s);
+        r = constructor_specifiers(first_element(definition.elements(lead)), s);
     else if (specifiers) {
         /* [class.conv.fct]/2: a conversion function may be explicit */
         SyntaxRef conversion;
         if (member_of)
             conversion = conversion_function_id_of(definition);
         ScopedValue allowed(explicit_allowed, explicit_allowed || conversion);
-        r = decl_specifier_seq(definition[lead], s, false);
+        r = decl_specifier_seq(first_element(definition.elements(lead)), s,
+                               false);
     }
-    for (uint32_t i = 0; i < lead && r == AnalysisResult::WellFormed; i++)
-        r = gnu_attribute_specifier(definition[i], s);
+    uint32_t attributes = lead;
+    for (SyntaxElement part : definition.elements()) {
+        if (!attributes || r != AnalysisResult::WellFormed)
+            break;
+        attributes--;
+        r = gnu_attribute_specifier(part, s);
+    }
     if (r == AnalysisResult::WellFormed) {
         type = s.type;
         function_cv = cv_none;
@@ -76,7 +84,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
         if (member_of)
             conversion = conversion_function_id_of(definition);
         if (conversion && s.has_type)
-            r = ill_formed(definition[lead],
+            r = ill_formed(first_element(definition.elements(lead)),
                            "no return type can be specified for a "
                            "conversion function",
                            "class.conv.fct");
@@ -92,17 +100,19 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
         /* [temp.decls]/1: "A template-id ... shall not be specified in the
            declaration of a primary template declaration" (a function
            template has no partial specialization) */
-        SyntaxElement id = definition[lead + specifiers];
+        SyntaxElement id =
+            first_element(definition.elements(lead + specifiers));
         bool function_declarator = false;
         while (id.is_node()) {
             if (id.is(SyntaxKind::PtrDeclarator) && id.size()) {
-                id = id[id.size() - 1];
+                id = last_element(id.elements());
             } else if (id.is(SyntaxKind::Declarator,
                              SyntaxKind::NoptrDeclarator) &&
                        id.size()) {
                 function_declarator =
-                    id.size() >= 2 && id[1].parameters_and_qualifiers();
-                id = id[0];
+                    id.size() >= 2 &&
+                    first_element(id.elements(1)).parameters_and_qualifiers();
+                id = first_element(id.elements());
             } else {
                 break;
             }
@@ -120,9 +130,12 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
             member_template_declarator(1);
         if (constructor)
             r = constructor_template_declarator(
-                definition, definition[lead + specifiers], type, m);
+                definition,
+                first_element(definition.elements(lead + specifiers)), type, m);
         else
-            r = declarator(definition, definition[lead + specifiers], type, m);
+            r = declarator(
+                definition,
+                first_element(definition.elements(lead + specifiers)), type, m);
         if (member_of)
             member_template_declarator(0);
         if (r == AnalysisResult::WellFormed)
@@ -324,8 +337,9 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                     !pack_only_expanded(
                         entity_table[template_parameter_entities[first + i]]
                             .name,
-                        definition[lead].first_token(),
-                        definition[lead + 1].end_token()))
+                        first_element(definition.elements(lead)).first_token(),
+                        first_element(definition.elements(lead + 1))
+                            .end_token()))
                     return not_supported_because(
                         n, "temp.variadic",
                         "several template parameter packs not only used in "

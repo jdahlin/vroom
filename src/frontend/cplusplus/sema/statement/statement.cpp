@@ -68,7 +68,7 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s, uint32_t &built)
     return view.visit(Overloaded{
         [&](GnuExtensionDeclaration x) {
             /* [ext:gnu_extension_keyword]: __extension__ changes no meaning */
-            return statement(x[1], built);
+            return statement(first_element(x.elements(1)), built);
         },
         [&](CompoundStatement c) { return compound_statement(c, 0, built); },
         [&](ExpressionStatement e) { return expression_statement(e, built); },
@@ -125,7 +125,7 @@ bool SemanticAnalysis::fallthrough_statement(SyntaxElement s) const
 {
     if (!s.is(SyntaxKind::Statement) || s.size() < 2)
         return false;
-    SyntaxElement inner = s[s.size() - 1];
+    SyntaxElement inner = last_element(s.elements());
     if (!inner.is(SyntaxKind::ExpressionStatement) || inner.size() != 1)
         return false;
     for (TokenIndex t = s.first_token(); t < inner.first_token(); t++) {
@@ -144,13 +144,18 @@ bool SemanticAnalysis::case_or_default_label(SyntaxElement s) const
         return false;
     /* (the label's attribute-specifier-seq, [[likely]] case 2:) */
     uint32_t at = 0;
-    while (at < s.size() && !s[at].is_token() &&
-           s[at].is(SyntaxKind::AttributeSpecifierSeq,
-                    SyntaxKind::AttributeSpecifier))
+    SyntaxElement label;
+    for (SyntaxElement part : s.elements()) {
+        if (part.is_token() || !part.is(SyntaxKind::AttributeSpecifierSeq,
+                                        SyntaxKind::AttributeSpecifier)) {
+            label = part;
+            break;
+        }
         at++;
-    if (at == s.size() || !s[at].is_token())
+    }
+    if (at == s.size() || !label.is_token())
         return false;
-    StandardKeyword k = s[at].keyword();
+    StandardKeyword k = label.keyword();
     return k == StandardKeyword::Case || k == StandardKeyword::Default;
 }
 
@@ -228,7 +233,7 @@ AnalysisResult SemanticAnalysis::assume_argument(Statement n, SyntaxElement c,
                                      "expression");
     /* (clang odr-uses what the expression names: a lambda captures it) */
     ExpressionMeaning m;
-    AnalysisResult r = expression(clause[1], m);
+    AnalysisResult r = expression(first_element(clause.elements(1)), m);
     if (r == AnalysisResult::WellFormed)
         r = contextual_bool(n, m);
     condition = m.node;
@@ -251,12 +256,15 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
     if (n.size() < 2)
         return not_supported_because(
             n, "stmt.pre", "an attributed statement with too few parts");
-    SyntaxElement inner = n[n.size() - 1];
+    SyntaxElement inner = last_element(n.elements());
     bool musttail = false;
     uint32_t assumed = 0;
     bool declaration = inner.is(SyntaxKind::SimpleDeclaration);
-    for (uint32_t i = 0; i + 1 < n.size(); i++) {
-        SyntaxElement c = n[i];
+    uint32_t before = n.size() - 1;
+    for (SyntaxElement c : n.elements()) {
+        if (!before)
+            break;
+        before--;
         if (!c.is(SyntaxKind::AttributeSpecifier,
                   SyntaxKind::AttributeSpecifierSeq,
                   SyntaxKind::GnuAttributeSpecifier))
@@ -316,8 +324,9 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
                 t += 3;
             } else if (a == StatementAttribute::Musttail) {
                 if (!inner.is(SyntaxKind::JumpStatement) ||
-                    !inner[0].is_token() ||
-                    inner[0].keyword() != StandardKeyword::Return)
+                    !first_element(inner.elements()).is_token() ||
+                    first_element(inner.elements()).keyword() !=
+                        StandardKeyword::Return)
                     return ill_formed(n,
                                       "'musttail' attribute only applies to "
                                       "return statements",
@@ -601,12 +610,16 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         /* attribute-specifier-seq_opt: one that changes nothing generated
            ([[maybe_unused]]) */
         uint32_t lead = 0;
-        while (lead < at.size() &&
-               at[lead].is(SyntaxKind::AttributeSpecifierSeq,
-                           SyntaxKind::AttributeSpecifier) &&
-               attributes_without_effect(at[lead]))
+        for (SyntaxElement part : at.elements()) {
+            if (!part.is(SyntaxKind::AttributeSpecifierSeq,
+                         SyntaxKind::AttributeSpecifier) ||
+                !attributes_without_effect(part))
+                break;
             lead++;
-        if (at.size() != lead + 3 || !at[lead].is(SyntaxKind::DeclSpecifierSeq))
+        }
+        DeclarationTail declared(at, lead);
+        if (at.size() != lead + 3 ||
+            !declared.first.is(SyntaxKind::DeclSpecifierSeq))
             return not_supported_because(
                 at, "dcl.attr",
                 "a condition declaration with attributes or no specifiers");
@@ -615,7 +628,7 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         ScopedValue<QualifiedType> deduced(declaration_deduced,
                                            QualifiedType());
         ScopedValue<bool> group(placeholder_group, false);
-        r = decl_specifier_seq(at[lead], s, false);
+        r = decl_specifier_seq(declared.first, s, false);
         if (r == AnalysisResult::WellFormed &&
             (s.typedef_ || s.static_ || s.extern_ || s.inline_))
             /* [stmt.pre]/8: "In the decl-specifier-seq of a condition, each
@@ -630,8 +643,8 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         if (r == AnalysisResult::WellFormed) {
             ScopedValue unclaimable(declarations_claimable, false);
             in_condition = true;
-            r = declare_with_initializer(at, at[lead + 1], at[lead + 2], true,
-                                         s, false);
+            r = declare_with_initializer(at, declared.second, declared.third,
+                                         true, s, false);
             in_condition = false;
         }
         if (r != AnalysisResult::WellFormed) {
@@ -658,8 +671,9 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
             m.type = record.operand;
             m.entity = 0;
         }
-        m.node = expression_node(SemanticNode::Kind::Entity, m,
-                                 first_token(at[lead + 1]), variable.index());
+        m.node =
+            expression_node(SemanticNode::Kind::Entity, m,
+                            first_token(declared.second), variable.index());
     } else {
         VTRY_SET(r, expression(c, m));
     }

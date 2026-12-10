@@ -16,6 +16,7 @@
  * P9's, as is P1938R3's if consteval (C++23).
  */
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 #include "../../parser/statement/ambiguity-resolution.h"
 
 namespace cplusplus
@@ -46,21 +47,23 @@ struct StatementParts {
 AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
                                                         uint32_t &built)
 {
-    bool negated = n[1].is(PreprocessingOpOrPunc::Exclamation);
+    bool negated =
+        first_element(n.elements(1)).is(PreprocessingOpOrPunc::Exclamation);
     uint32_t first = 2;
     if (negated)
         first = 3;
     if (first >= n.size())
         return not_supported_because(n, "stmt.if",
                                      "an if consteval with too few parts");
-    TokenIndex at = n[0].token();
+    TokenIndex at = first_element(n.elements()).token();
     uint32_t evaluated = 0, run = 0;
     AnalysisResult result = AnalysisResult::WellFormed;
     {
         ScopedValue<bool> immediate(consteval_branch,
                                     consteval_branch || !negated);
         uint32_t made = 0;
-        result = worse(result, substatement(n[first], 0, made));
+        result = worse(result,
+                       substatement(first_element(n.elements(first)), 0, made));
         if (negated)
             run = made;
         else
@@ -70,7 +73,9 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         ScopedValue<bool> immediate(consteval_branch,
                                     consteval_branch || negated);
         uint32_t made = 0;
-        result = worse(result, substatement(n[first + 2], 0, made));
+        result =
+            worse(result,
+                  substatement(first_element(n.elements(first + 2)), 0, made));
         if (negated)
             evaluated = made;
         else
@@ -96,30 +101,36 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
 AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
                                                      uint32_t &built)
 {
-    if (n.size() >= 3 && n[0].is_token() &&
-        (n[1].is(PreprocessingOpOrPunc::Exclamation) ||
-         (n[1].is_token() && n[1].keyword() == StandardKeyword::Consteval)))
+    if (n.size() >= 3 && first_element(n.elements()).is_token() &&
+        (first_element(n.elements(1)).is(PreprocessingOpOrPunc::Exclamation) ||
+         (first_element(n.elements(1)).is_token() &&
+          first_element(n.elements(1)).keyword() ==
+              StandardKeyword::Consteval)))
         return consteval_if_statement(n, built);
-    if (n.size() < 5 || !n[0].is_token())
+    if (n.size() < 5 || !first_element(n.elements()).is_token())
         return not_supported_because(
             n, "stmt.if", "a selection statement with too few parts");
     /* [stmt.if]/1: if constexpr */
     bool constexpr_if =
-        n[1].is_token() && n[1].keyword() == StandardKeyword::Constexpr;
+        first_element(n.elements(1)).is_token() &&
+        first_element(n.elements(1)).keyword() == StandardKeyword::Constexpr;
     uint32_t open = 1;
     if (constexpr_if)
         open = 2;
-    if (n.size() < open + 4 ||
-        !n[open].is(PreprocessingOpOrPunc::LeftParenthesis))
+    if (n.size() < open + 4 || !first_element(n.elements(open))
+                                    .is(PreprocessingOpOrPunc::LeftParenthesis))
         return not_supported_because(n, "stmt.if", "a missing parenthesis");
-    bool is_switch = n[0].keyword() == StandardKeyword::Switch;
+    bool is_switch =
+        first_element(n.elements()).keyword() == StandardKeyword::Switch;
     StatementParts parts;
     uint32_t i = open + 1;
     OwnedArray<SyntaxElement> inside;
-    for (; i < n.size(); i++) {
-        if (n[i].is(PreprocessingOpOrPunc::RightParenthesis))
+    OwnedArray<SyntaxElement> part;
+    listed_elements(n, part);
+    for (; i < part.size(); i++) {
+        if (part[i].is(PreprocessingOpOrPunc::RightParenthesis))
             break;
-        inside.append(n[i]);
+        inside.append(part[i]);
     }
     if (i + 1 >= n.size() || inside.empty() || inside.size() > 2)
         return not_supported_because(
@@ -129,10 +140,10 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         parts.init = inside[0];
     }
     parts.condition = inside[inside.size() - 1];
-    parts.body = n[i + 1];
+    parts.body = part[i + 1];
     if (i + 3 < n.size()) {
         parts.has_otherwise = true;
-        parts.otherwise = n[i + 3];
+        parts.otherwise = part[i + 3];
     }
     EntityIndex outer = current_scope, statement_scope = 0;
     if ((parts.has_init && !parts.init.is(SyntaxKind::ExpressionStatement)) ||
@@ -146,7 +157,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
     ExpressionMeaning m;
     AnalysisResult c = condition(parts.condition, is_switch, m);
     result = worse(result, c);
-    TokenIndex at = n[0].token();
+    TokenIndex at = first_element(n.elements()).token();
     if (constexpr_if) {
         /* [stmt.if]/2: "The condition shall be a contextually converted
            constant expression of type bool"; "If the value of the converted
@@ -266,7 +277,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
     if (c == AnalysisResult::WellFormed)
         sw.enumeration = switched_enumeration;
     sw.point.scope = current_scope;
-    sw.point.at = n[i].token();
+    sw.point.at = part[i].token();
     sw.first_value = function_state.case_values.size();
     function_state.switches.append(sw);
     function_state.breakable++;
