@@ -298,7 +298,7 @@ bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t, EntityIndex e)
         if (entity_table[f].kind != Entity::Kind::Function ||
             !entity_table[f].nonstatic_member)
             return false;
-    return set.size() > 0;
+    return !set.empty();
 }
 
 AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
@@ -441,10 +441,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                    evaluated operand, is odr-used ([basic.def.odr]/5: no
                    constant read, no unevaluated operand) */
                 const Type::Kind kind = type_table[x.type.unqualified()].kind;
+                /* (a reference too before C++11, where reading one is no
+                   constant expression) */
+                const bool reference = kind == Type::Kind::LvalueReference ||
+                                       kind == Type::Kind::RvalueReference;
                 if (!unevaluated && !x.type.cv() &&
-                    kind != Type::Kind::LvalueReference &&
-                    kind != Type::Kind::RvalueReference &&
-                    kind != Type::Kind::Dependent)
+                    kind != Type::Kind::Dependent &&
+                    (!reference || !tokens.files.behavior.has(
+                                       LanguageFeature::RvalueReferences)))
                     return ill_formed_at_token(
                         t,
                         "if a local entity is odr-used in a declarative "
@@ -1099,7 +1103,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
     require_complete(c);
     OwnedArray<EntityIndex> functions, templates;
     if (!visible_conversion_functions(c, functions, templates) ||
-        templates.size())
+        !templates.empty())
         return not_supported_because(n, "class.conv.fct",
                                      "a qualified conversion function name "
                                      "in a class with conversion templates");

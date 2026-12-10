@@ -1,0 +1,1 @@
+cxx_cxx98_local_reference_use.cpp:9:26: error: if a local entity is odr-used in a declarative region in which it is not odr-usable, the program is ill-formed ([basic.def.odr])
