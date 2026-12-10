@@ -25,9 +25,12 @@ static uint32_t virbuild_scaled_address_clone(CodegenContext *e, uint32_t b,
         V->insns[add.b].block != b)
         return 0;
     const vir::Insn scale = V->insns[add.b].insn;
-    const vir::Insn k = V->insns[scale.b].insn;
+    /* (the opcode first: only a mul or shl has a value as its second operand) */
     if ((scale.op != vir::Op::Mul && scale.op != vir::Op::Shl) ||
-        scale.type != vir::Type::I64 || k.op != vir::Op::Iconst || k.c)
+        scale.type != vir::Type::I64)
+        return 0;
+    const vir::Insn k = V->insns[scale.b].insn;
+    if (k.op != vir::Op::Iconst || k.c)
         return 0;
     bool fits;
     if (scale.op == vir::Op::Mul) {
