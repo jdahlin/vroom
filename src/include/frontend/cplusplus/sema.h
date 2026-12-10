@@ -7058,8 +7058,8 @@ class SemanticAnalysis
        class subobjects that no other subobject declaring it hides, 0 when
        there are more; proven when they are declarations of different
        entities analysis knows (else they may be one) */
-    EntityIndex dominant_member(EntityIndex c, uint32_t name,
-                                bool &proven) const;
+    EntityIndex dominant_member(EntityIndex c, uint32_t name, bool &proven,
+                                LookupFilter filter = LookupFilter::Any) const;
     struct SubobjectNode {
         EntityIndex of;
         uint32_t first_base, base_count; /* in the graph's edges */

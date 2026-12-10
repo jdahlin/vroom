@@ -738,7 +738,8 @@ bool SemanticAnalysis::subobject_reaches(const OwnedArray<SubobjectNode> &nodes,
 }
 
 EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
-                                              bool &proven) const
+                                              bool &proven,
+                                              LookupFilter filter) const
 {
     OwnedArray<SubobjectNode> nodes;
     OwnedArray<uint32_t> edges;
@@ -753,7 +754,14 @@ EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
         if (!i)
             continue;
         if (EntityIndex e = entity_table.find(of, name)) {
-            if (!names_template_argument(of, name, e))
+            /* (a lookup that ignores non-type names: the class or
+               enumeration a member of the name hides, [basic.lookup.elab]) */
+            Entity::Kind k = entity_table[e].kind;
+            if (filter == LookupFilter::Types && k != Entity::Kind::ClassType &&
+                k != Entity::Kind::Enumeration &&
+                k != Entity::Kind::TypedefName && k != Entity::Kind::None)
+                e = entity_table[e].details().hidden_type;
+            if (e && !names_template_argument(of, name, e))
                 declares[i] = e;
             continue;
         }

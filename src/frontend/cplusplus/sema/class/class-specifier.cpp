@@ -1816,6 +1816,8 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
            elaborated-type-specifier is a declaration that introduces the
            class-name as described in [basic.scope.pdecl]." */
         LookupResult found = lookup_unqualified(name, LookupFilter::Types);
+        if (found.ambiguous && found.naming_class)
+            return ambiguous_member_name(id);
         if (found.ambiguous)
             return ill_formed_at_token(id,
                                        "a name found in two different "

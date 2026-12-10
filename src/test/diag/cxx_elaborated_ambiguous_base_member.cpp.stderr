@@ -1,0 +1,1 @@
+cxx_elaborated_ambiguous_base_member.cpp:6:26: error: a name whose member name lookup finds different declarations in base class subobjects that do not hide each other is ambiguous, and the program is ill-formed ([class.member.lookup])

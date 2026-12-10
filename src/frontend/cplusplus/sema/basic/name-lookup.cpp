@@ -812,10 +812,10 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
 bool SemanticAnalysis::proven_member_ambiguity(EntityIndex c, uint32_t name,
                                                LookupFilter filter) const
 {
-    if (filter != LookupFilter::Any)
+    if (filter != LookupFilter::Any && filter != LookupFilter::Types)
         return false;
     bool proven = false;
-    if (dominant_member(c, name, proven))
+    if (dominant_member(c, name, proven, filter))
         return false;
     return proven;
 }
