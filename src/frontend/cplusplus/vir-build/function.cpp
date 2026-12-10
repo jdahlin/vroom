@@ -6,6 +6,7 @@
  */
 #include "frontend/c/ast-builder.h"
 #include "codegen.h"
+#include "../cplusplus-internal.h"
 #include "constant-data.h"
 
 #include <algorithm>
@@ -355,6 +356,21 @@ class Emitter
     }
     bool instrumented = false;
     FunctionBuilder *b = nullptr;
+    /* the blocks being built, and the bytes of their locals: a block's
+       storage is free again after it ([basic.stc.auto]/1) */
+    uint32_t block_depth = 0;
+    uint64_t block_bytes = 0;
+    /* inside a pad's cleanups, whatever blocks are built there */
+    bool pad_storage = false;
+    /* the slot of a variable or temporary of the innermost block */
+    Value local_slot(uint64_t size, uint32_t align)
+    {
+        if (!block_depth || pad_storage)
+            return b->slot(size, align);
+        uint64_t at = (block_bytes + align - 1) / align * align;
+        block_bytes = at + size;
+        return b->slot(size, align, static_cast<int64_t>(at));
+    }
     OwnedArray<Local> locals;
     OwnedArray<Loop> loops;
     OwnedArray<CaseTarget> case_targets;
@@ -3196,7 +3212,7 @@ Address Emitter::temporary_object(QualifiedType t)
     uint32_t align = align_of(t);
     if (align < 8)
         align = 8;
-    return {.at = b->slot(size, align), .align = align};
+    return {.at = local_slot(size, align), .align = align};
 }
 
 bool Emitter::build(vir::Function *f)
@@ -5417,6 +5433,9 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
         auto mark = cleanups.size();
+        uint64_t bytes = block_bytes;
+        if (n.kind == SemanticNode::Kind::Block)
+            block_depth++;
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             if (!statement(items[i]))
@@ -5426,7 +5445,11 @@ bool Emitter::statement(uint32_t index)
             return true;
         if (scoped)
             debug_event(::codegen::gen::DebugEvent::Leave, 0);
-        return leave(mark, true);
+        /* the block's storage is free once its cleanups have run */
+        bool left = leave(mark, true);
+        block_depth--;
+        block_bytes = bytes;
+        return left;
     }
     case SemanticNode::Kind::NullStatement:
         return true;
@@ -5953,7 +5976,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         l.object = true;
         l.referee = t;
         stack_object = true;
-        l.place = {.address = b->slot(size, align),
+        l.place = {.address = local_slot(size, align),
                    .scalar = Scalar::I8,
                    .align = align};
         locals.append(l);
@@ -5968,7 +5991,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         align = requested;
     l.entity = e;
     l.reference = referee_of(t, l.referee);
-    l.place = {.address = b->slot(size, align),
+    l.place = {.address = local_slot(size, align),
                .scalar = s,
                .align = align,
                .is_volatile = !l.reference && t.cv().has(cv_volatile)};
@@ -9321,6 +9344,9 @@ void Emitter::clear_pad_flag(Value normal)
 
 bool Emitter::run_pad_cleanups(const Pad &p, bool handled)
 {
+    /* a pad's cleanups may be built after their blocks, whose objects live
+       until they run ([except.ctor]): its temporaries share no storage */
+    ScopedValue<bool> unshared(pad_storage, true);
     for (uint32_t i = p.count; i-- > 0;) {
         Cleanup c = pad_cleanups[p.first + i];
         for (const PadFlag &f : pad_flags)
