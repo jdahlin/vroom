@@ -3657,6 +3657,12 @@ class SemanticAnalysis
     void name_held_detail(TokenIndex t, EntityDetails::HeldCause by);
     const char *unknown_scope_subclause(EntityIndex s) const;
     LookupResult lookup_unqualified(uint32_t name, LookupFilter filter) const;
+    LookupResult lookup_unqualified_chain(uint32_t name,
+                                          LookupFilter filter) const;
+    /* [impl.clang] the class a friend declaration with a namespace-qualified
+       declarator-id is in: what follows the declarator-id and is not
+       found from the namespace is looked up there */
+    EntityIndex friend_lookup_class = {};
     /* a member definition of a class template that names the template's
        parameters otherwise than the class, instantiated for specialization
        member_of: within definition, names holds the definition's own

@@ -166,6 +166,7 @@ AnalysisResult
 SemanticAnalysis::friend_declaration(EntityIndex c, SyntaxRef n,
                                      OwnedArray<SyntaxRef> &bodies)
 {
+    ScopedValue<EntityIndex> fallback(friend_lookup_class, {});
     return n.member_declaration().visit(Overloaded{
         [&](FunctionDefinition f) { return friend_function(c, f, bodies); },
         [&](MemberSimpleDeclaration d) {

@@ -430,6 +430,16 @@ EntityIndex SemanticAnalysis::renamed_parameter(EntityIndex s, uint32_t name,
 SemanticAnalysis::LookupResult
 SemanticAnalysis::lookup_unqualified(uint32_t name, LookupFilter filter) const
 {
+    LookupResult r = lookup_unqualified_chain(name, filter);
+    if (!r.entity && !r.unknown && !r.ambiguous && friend_lookup_class)
+        return lookup_qualified(friend_lookup_class, name, filter);
+    return r;
+}
+
+SemanticAnalysis::LookupResult
+SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
+                                           LookupFilter filter) const
+{
     LookupResult r;
     OwnedArray<VisibleNamespace> visible;
     /* [basic.scope.class]: in a member-specification, the names its

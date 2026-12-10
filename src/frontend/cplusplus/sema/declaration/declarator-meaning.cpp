@@ -1621,7 +1621,11 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
             "a qualified declarator at block or class scope");
     }
     /* [basic.lookup.qual]/3: what follows the qualified-id is looked up in
-       its namespace, not in the class a friend declaration is in */
+       its namespace, not in the class a friend declaration is in
+       ([impl.clang] which clang still searches after the namespace's
+       scopes, friend_lookup_class) */
+    if (is_namespace(scope.entity) && friend_declarator && defining_class)
+        friend_lookup_class = defining_class;
     defining_class = 0;
     if (is_namespace(scope.entity)) {
         m.qualified_namespace = true;
