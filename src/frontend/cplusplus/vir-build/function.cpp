@@ -5440,11 +5440,13 @@ bool Emitter::statement(uint32_t index)
         /* (a declarations node's variables are the enclosing block's) */
         if (n.kind == SemanticNode::Kind::Declarations)
             return true;
-        block_depth--;
-        block_bytes = bytes;
         if (scoped)
             debug_event(::codegen::gen::DebugEvent::Leave, 0);
-        return leave(mark, true);
+        /* the block's storage is free once its cleanups have run */
+        bool left = leave(mark, true);
+        block_depth--;
+        block_bytes = bytes;
+        return left;
     }
     case SemanticNode::Kind::NullStatement:
         return true;
@@ -9339,6 +9341,9 @@ void Emitter::clear_pad_flag(Value normal)
 
 bool Emitter::run_pad_cleanups(const Pad &p, bool handled)
 {
+    /* a pad's cleanups may be built after their blocks, whose objects live
+       until they run ([except.ctor]): its temporaries share no storage */
+    ScopedValue<uint32_t> unshared(block_depth, 0);
     for (uint32_t i = p.count; i-- > 0;) {
         Cleanup c = pad_cleanups[p.first + i];
         for (const PadFlag &f : pad_flags)
