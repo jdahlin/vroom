@@ -1250,10 +1250,14 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         placeholder_forbidden = "in a template argument";
         return type_id(written).into(out.type);
     }
+    /* [temp.arg]/2: what may be a type-id is one, and [temp.arg.nontype]/1:
+       a non-type parameter's argument is an expression (clang's "template
+       argument for non-type template parameter must be an expression") */
     if (written.is(SyntaxKind::TypeId))
-        return not_supported_because(
-            at, "temp.arg",
-            "a type-id as the argument of a non-type template parameter");
+        return ill_formed(at,
+                          "the template argument of a non-type template "
+                          "parameter shall be an expression, not a type-id",
+                          "temp.arg");
     QualifiedType to = entity_table[p].type;
     /* ([dcl.type.auto.deduct]/4: auto* is a placeholder parameter too,
        its argument's whole type deduced and then checked below) */
