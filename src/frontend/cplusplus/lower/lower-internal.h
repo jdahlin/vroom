@@ -936,7 +936,6 @@ class CLowering : public codegen::UnitServices
     uint32_t generated_function(const char *base);
     /* [dcl.stc]/8: the class or array of classes type has a mutable
        subobject (a const object of it is not in read-only memory) */
-    bool has_mutable_subobject(QualifiedType type) const;
     /* [expr.new], [expr.delete]: the pointer the enclosing new_object or
        delete_object holds (a variable of type allocated_type) */
     uint32_t allocated_symbol = 0;
