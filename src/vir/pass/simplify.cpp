@@ -347,8 +347,11 @@ void dead_remove(State *S, bool conversions_only)
         if (S->resolve(q) != q || S->use_counts[q] || S->is_constant(q) ||
             op == vir::Op::Nop)
             continue;
+        /* (and loads with their addresses: what a product folded to 0 read, himeno's
+           0 * mt->mrows * mt->mcols) */
         if (conversions_only && op != vir::Op::Ext && op != vir::Op::Trunc &&
-            op != vir::Op::I2p && op != vir::Op::P2i)
+            op != vir::Op::I2p && op != vir::Op::P2i && op != vir::Op::Load &&
+            op != vir::Op::Ptradd)
             continue;
         /* an unused F instruction of a fenv function may still raise (SPEC 10.2) */
         if (vir::may_raise(op) && (f->flags & vir::VirFunctionFlagFenv))
