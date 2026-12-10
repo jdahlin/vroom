@@ -189,11 +189,12 @@ template <typename T, typename Index = size_t> class OwnedArray
     /* room for at least n elements */
     void reserve(size_t n)
     {
-        if (n <= capacity)
-            return;
-        /* size() is a uint32_t: no array grows past that */
+        /* size() is a uint32_t: no array grows past that (checked before
+           the room already there, which doubling may have made larger) */
         if (n > UINT32_MAX)
             common::out_of_memory();
+        if (n <= capacity)
+            return;
         size_t grown = 16;
         if (capacity)
             grown = capacity * 2;
