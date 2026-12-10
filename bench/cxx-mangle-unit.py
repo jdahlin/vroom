@@ -24,7 +24,10 @@ R = os.path.dirname(B)
 TESTS = os.path.join(R, 'src', 'test', 'cxx', 'mangle')
 NM = '/usr/lib/llvm-23/bin/llvm-nm'
 CLANG = '/usr/lib/llvm-23/bin/clang++'
+# (-fvir-cxx=on: a function of a _BitInt parameter is not built directly yet and
+# the test is about the symbol, doc/PLAN-cxx-emit.md U6)
 FLAGS = ['--target=aarch64-linux-gnu', '-nostdinc', '-O0', '-w', '-c']
+VCC_FLAGS = ['-fvir-cxx=on']
 LANGUAGE = {'.cpp': ['-x', 'c++', '-std=c++20', '-fno-exceptions'],
             '.c': ['-x', 'c', '-std=c11']}
 EXPECT = re.compile(r'^//\s*MANGLE(-XFAIL)?:\s*(\S+)', re.M)
@@ -34,7 +37,8 @@ def symbols(compiler, src, extra):
     with tempfile.TemporaryDirectory() as tmp:
         obj = os.path.join(tmp, 'x.o')
         language = LANGUAGE[os.path.splitext(src)[1]]
-        p = subprocess.run([compiler] + extra + FLAGS + language +
+        own = [] if compiler == CLANG else VCC_FLAGS
+        p = subprocess.run([compiler] + extra + own + FLAGS + language +
                            [src, '-o', obj],
                            capture_output=True, text=True)
         if p.returncode:

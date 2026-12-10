@@ -47,7 +47,7 @@ VPRIV bool codegen_target_supports_sve(cc::Context *c)
 
     if (c->o->target != pp::PpLinuxAarch64 && c->o->target != pp::PpDarwin)
         return true;
-    for (uint32_t i = 1; i < c->nsym && !loc; i++) {
+    for (uint32_t i = 1; i < codegen_symbol_count(c) && !loc; i++) {
         const cc::Sym *s = &c->syms[i];
         const cc::Ctype *t = T(c, s->ty);
 
@@ -89,7 +89,7 @@ VPRIV bool codegen_target_supports_bitint(cc::Context *c)
 {
     if (PP_IS_X86_64(c->o->target) || c->o->target == pp::PpLinuxAarch64)
         return true;
-    for (uint32_t i = 1; i < c->nsym; i++) {
+    for (uint32_t i = 1; i < codegen_symbol_count(c); i++) {
         const cc::Sym *s = &c->syms[i];
         const cc::Ctype *t = T(c, s->ty);
         bool bad = false;
@@ -365,7 +365,7 @@ static void codegen_prepass_assignment_note(CodegenPrepassState *P, uint32_t s,
 VPRIV uint8_t *codegen_function_once_flags(cc::Context *c)
 {
     auto *r = static_cast<uint8_t *>(
-        calloc(static_cast<size_t>(c->nsym) + 64,
+        calloc(static_cast<size_t>(codegen_symbol_count(c)) + 64,
                1)); /* refs in bits 0-1, calls in 2-3 (saturating) */
 
     if (!r)
@@ -376,7 +376,8 @@ VPRIV uint8_t *codegen_function_once_flags(cc::Context *c)
 
         if (x->op == cc::AstNodeVariable) {
             s = x->a;
-            if (s < c->nsym && c->syms[s].kind == cc::AstSymbolFunction &&
+            if (s < codegen_symbol_count(c) &&
+                c->syms[s].kind == cc::AstSymbolFunction &&
                 ((r[s = codegen_symbol_canonical(c, s)] & 3) != 3))
                 r[s]++;
         } else if (x->op == cc::AstNodeCall) {
@@ -387,13 +388,14 @@ VPRIV uint8_t *codegen_function_once_flags(cc::Context *c)
                     f->aux == cc::AstCastNop ||
                     f->aux == cc::AstCastPointerToPointer))
                 f = &c->nodes[f->a];
-            if (f->op == cc::AstNodeVariable && f->a < c->nsym &&
+            if (f->op == cc::AstNodeVariable &&
+                f->a < codegen_symbol_count(c) &&
                 c->syms[f->a].kind == cc::AstSymbolFunction &&
                 ((r[s = codegen_symbol_canonical(c, f->a)] >> 2) != 3))
                 r[s] += 4;
         }
     }
-    for (auto &entry : common::vspan(r, c->nsym))
+    for (auto &entry : common::vspan(r, codegen_symbol_count(c)))
         entry =
             entry == (1 | 4); /* (bit 1: calls setjmp, set by the prepass) */
     return r;
@@ -437,7 +439,7 @@ VPRIV bool codegen::inline_frame_too_large(CodegenUnit *E, cc::Context *c,
     codegen_function_walk_ensure(E, c, s);
     uint32_t lo = E->function_local_span[2 * s],
              hi = E->function_local_span[2 * s + 1];
-    for (uint32_t l = lo; l <= hi && l < c->nsym; l++) {
+    for (uint32_t l = lo; l <= hi && l < codegen_symbol_count(c); l++) {
         const cc::Sym *y = &c->syms[l];
 
         if (E->local_owner[l] != s || y->kind != cc::AstSymbolVariable ||
@@ -502,7 +504,7 @@ static bool codegen_inline_search_walks(cc::Context *c, uint32_t s)
 VPRIV void codegen_inline_sizes_init(CodegenUnit *E, cc::Context *c,
                                      void *edge_space)
 {
-    size_t n = static_cast<size_t>(c->nsym) + 64;
+    size_t n = static_cast<size_t>(codegen_symbol_count(c)) + 64;
 
     E->inline_parameter_reads = static_cast<uint8_t *>(calloc(n, 1));
     E->call_edge_offsets = static_cast<uint32_t *>(calloc(n, 4));
@@ -559,7 +561,7 @@ static void codegen_inline_search(CodegenUnit *E, cc::Context *c, uint32_t r)
     uint32_t sp = 0, csp = 0, lim = WALK_INLINE_VIR_MAX;
 
     if (!G->index) {
-        size_t n = static_cast<size_t>(c->nsym) + 64;
+        size_t n = static_cast<size_t>(codegen_symbol_count(c)) + 64;
 
         G->index = static_cast<uint32_t *>(calloc(n, 4)),
         G->low = static_cast<uint32_t *>(calloc(n, 4)),
@@ -717,7 +719,8 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
         }
         codegen_prepass_node_walk(&P, c->syms[s].body);
         if (P.catches) /* (the allocators know no edge from a call to a landing pad) */
-            for (uint32_t l = P.llo; l <= P.lhi && l < c->nsym; l++)
+            for (uint32_t l = P.llo; l <= P.lhi && l < codegen_symbol_count(c);
+                 l++)
                 if (E->local_owner[l] == s)
                     E->local_needs_memory[l] = 1;
         E->function_local_span[2 * s] = P.llo,

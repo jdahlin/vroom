@@ -541,7 +541,9 @@ int asm_register_variable(CodegenContext *e, uint32_t en)
     if (CODEGEN_IS_X64(c)) {
         const Attrs *at = codegen_symbol_attributes(c, N(en)->a);
 
-        if (c->syms[N(en)->a].sc != cc::AstStorageRegister || !at->asmname)
+        if (SymbolInfo::of(c, N(en)->a, false).storage !=
+                cc::AstStorageRegister ||
+            !at->asmname)
             return -1;
         int r = x64_asm_register_lookup(c->strs[at->asmname - 1].s);
         if (r < 0 || r == Rsp || r == Rbp || r >= Xmm0)

@@ -120,7 +120,7 @@ static __attribute__((noinline)) bool em_sibling_match(cc::Context *c,
 {
     EmSiblingState s = {.table.entries[0].key.operation = 0};
     uint32_t left, right;
-    s.next = c->nsym + 1;
+    s.next = codegen_symbol_count(c) + 1;
     s.nodes = 32;
     em_values_reset(&s.table, 64);
     left = em_sibling_value(c, &s, a);
@@ -145,7 +145,7 @@ VPRIV bool em_sibling_values(CodegenContext *e, uint32_t n)
             AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) ||
         AST_QUALIFIED_TYPE_UNQUALIFIED(b->ty) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(x->ty) ||
-        c->nsym >= UINT32_MAX - 32)
+        codegen_symbol_count(c) >= UINT32_MAX - 32)
         return false;
     return em_sibling_match(c, x->a, x->b);
 }
@@ -160,7 +160,7 @@ em_decl_reuse_match(cc::Context *c, uint32_t init, uint32_t ret,
 {
     EmSiblingState s = {.table.entries[0].key.operation = 0};
     uint32_t result;
-    s.next = c->nsym + 1;
+    s.next = codegen_symbol_count(c) + 1;
     s.nodes = 32;
     s.symbol = symbol;
     s.killed = killed;
@@ -194,7 +194,8 @@ VPRIV bool em_decl_reuse_values(CodegenContext *e, uint32_t decl,
     d = N(decl);
     r = N(consumer);
     if (d->op != cc::AstNodeDeclaration || !d->b ||
-        N(d->b)->op != cc::AstNodeBinary || c->nsym >= UINT32_MAX - 32)
+        N(d->b)->op != cc::AstNodeBinary ||
+        codegen_symbol_count(c) >= UINT32_MAX - 32)
         return false;
     s = &c->syms[d->a];
     for (auto entry : common::vspan(killed, nkilled))
@@ -300,9 +301,9 @@ static __attribute__((noinline)) bool em_value_pure_decl(CodegenContext *e,
         return true;
     if (AST_QUALIFIED_TYPE_UNQUALIFIED(y->ty) !=
             AST_QUALIFIED_TYPE_UNQUALIFIED(N(d->b)->ty) ||
-        c->nsym >= UINT32_MAX - 32)
+        codegen_symbol_count(c) >= UINT32_MAX - 32)
         return false;
-    s.next = c->nsym + 1;
+    s.next = codegen_symbol_count(c) + 1;
     s.nodes = 32;
     em_values_reset(&s.table, 64);
     return em_sibling_value(c, &s, d->b) != 0;
@@ -347,7 +348,7 @@ static bool em_value_local_write(CodegenContext *e, uint32_t n,
         codegen_type_is_bitint(c, y->ty) ||
         (codegen_type_size(c, y->ty) != 4 &&
          codegen_type_size(c, y->ty) != 8) ||
-        c->nsym >= UINT32_MAX - 32 ||
+        codegen_symbol_count(c) >= UINT32_MAX - 32 ||
         (!increment && AST_QUALIFIED_TYPE_UNQUALIFIED(y->ty) !=
                            AST_QUALIFIED_TYPE_UNQUALIFIED(N(a->b)->ty)))
         return false;
@@ -364,7 +365,7 @@ em_value_local_assignment(CodegenContext *e, uint32_t n)
     EmSiblingState s = {.table.entries[0].key.operation = 0};
     if (a->op != cc::AstNodeAssign)
         return true; /* preflight accepted an increment */
-    s.next = c->nsym + 1;
+    s.next = codegen_symbol_count(c) + 1;
     s.nodes = 32;
     em_values_reset(&s.table, 64);
     return em_sibling_value(c, &s, a->b) != 0;

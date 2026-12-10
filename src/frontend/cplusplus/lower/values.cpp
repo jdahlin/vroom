@@ -126,27 +126,6 @@ uint32_t CLowering::object(uint32_t n)
     return dereference(address, t);
 }
 
-/* [conv.lval]/3.4: the value of a glvalue: "the value contained in the
-   object indicated by the glvalue is the prvalue result".  C reads an
-   lvalue where it is used as a value; a comma's or conditional's glvalue
-   is read in each operand, and an assignment's value is the one stored */
-bool CLowering::folded_read(const SemanticNode &x) const
-{
-    /* (not x.evaluation: a glvalue naming an automatic variable is no
-       constant expression, its read is [expr.const]/5.8) */
-    return x.kind == SemanticNode::Kind::Entity &&
-           !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
-           analysis.entity_table[x.entity_a()].kind == Entity::Kind::Variable &&
-           analysis.entity_table[x.entity_a()].usable == Constness::Constant &&
-           /* (a reference's entity keeps no value of the object it is bound
-              to, which may change: read through it) */
-           !is_reference(analysis.entity_table[x.entity_a()].type) &&
-           /* (a class object or a vector has no scalar value to fold: its
-              definition is read) */
-           record(x.type).kind != Type::Kind::ClassType &&
-           !is_vector_kind(record(x.type).kind);
-}
-
 uint32_t CLowering::read(uint32_t n)
 {
     const SemanticNode &x = node(n);
@@ -166,10 +145,10 @@ uint32_t CLowering::read(uint32_t n)
     if (x.kind == SemanticNode::Kind::Entity) {
         const Entity &e = analysis.entity_table[x.entity_a()];
         if (e.kind == Entity::Kind::Variable && e.constexpr_ && e.definition &&
-            address_constant(e.definition))
+            constants.address_constant(e.definition))
             return expression(e.definition);
     }
-    if (folded_read(x)) {
+    if (constants.folded_read(x)) {
         SemanticNode value = x;
         value.value = analysis.entity_table[x.entity_a()].value;
         value.evaluation = Constness::Constant;
@@ -482,7 +461,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
             /* (a constant's value, of the value type: clang folds a
                constexpr atomic's read) */
             const SemanticNode &object = node(n.a);
-            if (folded_read(object)) {
+            if (constants.folded_read(object)) {
                 SemanticNode value = object;
                 value.value = analysis.entity_table[object.entity_a()].value;
                 value.type = n.type;

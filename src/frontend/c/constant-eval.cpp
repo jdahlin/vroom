@@ -343,12 +343,42 @@ struct ConstexprObject {
     uint32_t init; /* 0: implicit zero or the integer value below */
     cc::AstQualifiedType ty;
     I128 integer;
+    const cc::RawData *raw; /* the object's bytes (a const static, no tree) */
+    uint64_t raw_at;        /* byte offset of this subobject in raw */
 };
+
+/* The scalar a raw subobject holds; false for what bytes cannot say
+   (relocations, bit-fields, pointers, long double). */
+static bool constexpr_raw_scalar(cc::Context *c, const cc::ConstexprObject &o,
+                                 cc::Value *v)
+{
+    uint64_t size = cc::type_size(c, o.ty);
+
+    if (!cc::type_is_scalar(c, o.ty) || cc::type_is_pointer(c, o.ty) ||
+        size == 0 || size > 8 || o.raw_at + size > o.raw->size)
+        return false;
+    for (uint32_t i = 0; i < o.raw->relocation_count; i++)
+        if (o.raw->relocations[i].offset < o.raw_at + size &&
+            o.raw->relocations[i].offset + o.raw->relocations[i].size >
+                o.raw_at)
+            return false;
+    uint64_t bits = 0;
+    for (uint64_t i = 0; i < size; i++)
+        bits |= static_cast<uint64_t>(o.raw->bytes[o.raw_at + i]) << (8 * i);
+    memset(v, 0, sizeof *v);
+    if (cc::type_is_float(c, o.ty))
+        return false;
+    v->kind = cc::CcValueInteger;
+    v->i = cc::constant_truncate(c, static_cast<I128>(bits), o.ty);
+    return true;
+}
 
 static bool constexpr_object_unwrap(cc::Context *c, cc::ConstexprObject *obj,
                                     bool *ice)
 {
     if (!obj->init)
+        return true;
+    if (obj->raw)
         return true;
     if (!cc::constexpr_unwrap(c, obj->init, &obj->init, ice))
         return false;
@@ -370,8 +400,11 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
     case cc::AstNodeVariable: {
         const cc::Sym *s = &c->syms[x->a];
 
-        if (!s->body || (s->flags & cc::AstSymbolFlagInvalid) ||
+        if ((!s->body && !s->raw) || (s->flags & cc::AstSymbolFlagInvalid) ||
             s->kind != cc::AstSymbolVariable)
+            return false;
+        if (!s->body &&
+            (!static_fold || (s->flags & cc::AstSymbolFlagConstexpr)))
             return false;
         if (!(s->flags & cc::AstSymbolFlagConstexpr)) {
             /* clang, static data only: a read of a const, non-volatile object with an
@@ -389,6 +422,10 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
             *ice = false;
         }
         out->init = s->body;
+        if (!s->body) {
+            out->raw = s->raw;
+            out->ty = s->ty;
+        }
         return true;
     }
     case cc::AstNodeComplex:
@@ -423,6 +460,17 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
         if (!cc::constexpr_subobject(c, x->a, &obj, ice, static_fold) ||
             !cc::constexpr_object_unwrap(c, &obj, ice))
             return false;
+        if (obj.raw) {
+            const cc::Field *f = cc::node_member_field(c, x);
+
+            if (AST_TYPE(c, obj.ty)->kind != cc::AstTypeStruct || f->bitfield ||
+                (f->off & 7))
+                return false;
+            *out = obj;
+            out->raw_at += f->off / 8;
+            out->ty = f->ty;
+            return true;
+        }
         uint32_t init = obj.init;
         if (!init || AST_NODE(init)->op == cc::AstNodeZero)
             return true;
@@ -451,6 +499,14 @@ static bool constexpr_subobject(cc::Context *c, uint32_t n,
             static_cast<U128>(v.i) >=
                 static_cast<U128>(cc::type_array_length(c, obj.ty)))
             return false;
+        if (obj.raw) {
+            cc::AstQualifiedType elem = AST_TYPE(c, obj.ty)->base;
+
+            *out = obj;
+            out->raw_at += static_cast<uint64_t>(v.i) * cc::type_size(c, elem);
+            out->ty = elem;
+            return true;
+        }
         uint32_t init = obj.init;
         if (!init || AST_NODE(init)->op == cc::AstNodeZero)
             return true;
@@ -507,7 +563,7 @@ bool initializer_subobject_find(cc::Context *c, uint32_t n, uint32_t *init)
     if (indexed && AST_NODE(root)->op == cc::AstNodeCompoundLiteral)
         return false;
     if (!cc::constexpr_subobject(c, n, &obj, &ice, true) || obj.init == n ||
-        (!obj.init && obj.integer))
+        obj.raw || (!obj.init && obj.integer))
         return false;
     *init = obj.init;
     return true;
@@ -535,7 +591,9 @@ static bool constexpr_value(cc::Context *c, uint32_t n, cc::Value *v)
     cc::constant_eval_path = &frame;
     bool ok = cc::constexpr_subobject(c, n, &obj, &ice, true) && obj.init != n;
     if (ok) {
-        if (obj.init)
+        if (obj.raw)
+            ok = cc::constexpr_raw_scalar(c, obj, v);
+        else if (obj.init)
             ok = cc::constant_eval(c, obj.init, v);
         else {
             memset(v, 0, sizeof *v);

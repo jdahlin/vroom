@@ -1047,3 +1047,59 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   validate with `bench/debug-values.py`.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
+
+## C++ direct builder: -Wpsabi on calls (2026-12-09)
+`-Wpsabi` for a call that passes or returns a vector over 16 bytes
+(x86-64) is found by `codegen_psabi_warn` walking the C bodies of the C
+lowering; the direct builder has none, so `src/test/diag/psabi_x86_vector_cxx.cpp`
+runs with `-fvir-cxx=off`.  Done when the direct path reports the same
+warnings (walk semantic trees, or report at the call in the Emitter) and the
+test drops the flag.
+
+## C++ direct builder as the default: what it still refuses or changes (2026-12-09)
+Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before
+`-fvir-cxx=only` plus skip-body became the default.
+- (Done 2026-12-09 for the complete-object destructor with virtual bases and a throwing member or base destructor (vir-direct-throwing-subobject-destructor); a throwing destructor in other positions is still refused, "destroying_subobjects", array elements.) A complete-object destructor that may throw (`~D() noexcept(false)` with a
+  virtual base, any `noexcept(false)` destructor under `-fexceptions`) is
+  refused (`vir-build/function.cpp` `complete_destructor`; six "a destructor
+  that may throw" sites).
+- (Declined as the C lowering did, since 2026-12-09) `static const int &r = S{get()}.x;` in a function: the temporary S is bound
+  to the static; the C initializer refused it, the VIR initializer takes a
+  frame slot (wrong lifetime).
+- (Checked 2026-12-09: no type-generic vector builtin of integer vectors is
+  refused on x86-64 any more; the lane builtins are built per lane.)
+- `-g` keeps the C body: its scopes and variables are read from it (U2d).
+- `-Wpsabi` on calls (above).
+- `src/test/builtins/consistency-failures.txt`: ~110 builtins (long double
+  functions, `__sync_swap`, `__sync_fetch_and_min/max`, `__c11_atomic_fetch_min/max`,
+  `__builtin_setjmp`, ...) are not compiled for C++ by the direct builder;
+  listed so that a new one is an error.
+- `src/test/cxx/sema/clang-failures.txt` rows 118-124: lowering regressions
+  the gate accepts (typeid-ref `_ZTI1X`, ...), to be fixed, not kept.
+- `__builtin_ia32_reduce_fadd_ph128/fmul_ph256` (C++, `vcc-x86intrinsics.py
+  --stride 8`) are refused.
+
+## VIR inliner: each inlined body is canonicalised again (PLAN-vir-inline.md)
+`vir::inline_calls` (`src/vir/inline.cpp`) runs `canon` after every round, so a
+function that inlines many small callees pays for re-canonicalising the
+whole growing caller each time; the old path inlined in the walker for free.
+Measured 2026-12-09 on 3000 one-line `inline` functions in a chain
+(`vir-direct-worklist-deep-chain`, linear in N: 750/1500/3000 functions cost
+118/235/476 M instructions at -O2): about +40 k instructions per tiny function
+over `origin/main` (+118.6 M; `canon_dominated` is 15% of the profile).  It is
+what keeps the whole -O2 C++ compile at +0.94% over main (+0.24% without that
+test; +0.09% without the three stress programs), against a budget of +0.5%.
+Fix: canonicalise once after the last round, or only the blocks a round
+touched.  A recursive callee is already copied once (61a27e516).
+
+## C++ direct builder: -g without the C body (U2d, slice 1)
+
+- Done 2026-12-09: the direct builder notes scopes, variables and statement
+  positions (`NamedBlocks::debug_events`), the back end replays them
+  (`debug_prebuilt_replay`), and `-g` no longer turns `cxx_skip_body` off.
+  Over `src/test/cxx/run` the DWARF subprograms match the C-body path except
+  for thunks and deleting destructors (the direct ones have no unnamed `this`
+  parameter, as clang's thunks) and one static local of a destructor variant
+  (`abi.mangle-local-in-constructor`: listed under another variant).
+- Still the C lowering's: the symbol of each variable (`direct_variable` makes
+  it on demand), which U2c replaces.

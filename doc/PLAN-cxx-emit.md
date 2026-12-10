@@ -187,12 +187,26 @@ Status 2026-12-09: the nounwind inference's fixpoint is `infer_may_throw`
 wrappers.  693 compiles byte for byte, `vcc-eh.py` 344/344.  The drop decision too: `definition_policy` and `definition_waits_for_use`
 (`emit/definition-policy.cpp`; 1584 compiles byte for byte, `cxx-prefix.py`
 0 differ); `function_definition_or_drop` keeps the use bookkeeping
-(`used_symbols`, waiting list, dropped failures).  Left: that bookkeeping,
-`lower_waiting_functions`, `complete_variants`.
+(`used_symbols`, waiting list, dropped failures).  The two worklist loops (`lower_waiting_functions`,
+`complete_variants`) are `drain_waiting_functions` / `drain_variants`
+(`include/frontend/cplusplus/emission-worklist.h`), `CLowering` passing its
+definition as a callback (700 compiles equal modulo labels, `cxx-reuse.py`
+2682 identical).  Left: the use bookkeeping (`used_symbols`, waiting list,
+dropped failures) and the callback bodies, which lower to C.
 Emission order and linkage decisions (`function_definition_or_drop`,
 `lower_waiting_functions`, `complete_variants`, `non_throwing_inference`,
 explicit instantiations) out of `CLowering` into `emit/`.  Risk: symbol order
 in the object.  Gate: `cxx-reuse.py` byte for byte, Stockfish, json, Highway.
+
+Status 2026-12-09 (later): the use bookkeeping is `EmissionWorklist`
+(`emission-worklist.h`: used flags, waiting list, queued structor variants,
+two heaps of positions that keep the order of the repeated scan, so a deep
+chain costs n log n); objects byte for byte over cxx/run -O0, cxx-reuse 2691
+identical.  The unit interface is `codegen::UnitServices`
+(`vir-build/codegen.h`), 34 virtual functions `CLowering` overrides, in place
+of 33 function pointers and a `void *context`.  Left in U4: the dropped-
+failure records of `function_definition_or_drop`, and the callback bodies,
+which still lower to C.
 
 ### U5 Directory split
 Status 2026-12-09: `emit/` exists (U2); `frontend/cplusplus/codegen/` is
@@ -201,7 +215,7 @@ renamed `vir-build/` (pure rename; `cxx-run.py`, `cxx-nullptr.py`,
 vtable shape stay in `lower/` until U3.
 `git mv` into `abi/`, `emit/`, `vir-build/`; gather name lookup into
 `sema/lookup/` only if reading `sema/basic/name-lookup.cpp` and its
-neighbours shows it scattered (not read).  `bench/cxx-layering.py` extended:
+neighbours shows it scattered (not read).  `bench/cxx-layering.py` extended (done 2026-12-09, checked on a planted include):
 `abi/` and `emit/` never include `lower/`.
 
 ### U6 Delete `lower/` (= CV8)
@@ -238,3 +252,329 @@ parts: `ty` (a C type: 167 reads, layout through the C AST types) and `body`
 plain fields first behind an accessor (`SymbolView`), switching consumers
 file by file; `ty` next, through a type record the back end owns; `body` last
 (it goes away with the walker, PLAN-cxx-vir.md).
+
+U2c, first slice (2026-12-09): `SymbolInfo` / `SymbolInfo::of(c, s)`
+(`codegen/codegen-internal.h`, `symbol-name.cpp`): the canonical symbol's
+name, kind, storage, block-scope flag and attributes in one value, built from
+`cc::Sym` today and from the unit's symbol table later.  `symbol-name.cpp`
+reads only that.  Next consumers: only those the direct C++ path reaches.  `prepass.cpp` (43
+reads) and the walker (`walk/`, 87) read `ty`, `body` and the C nodes
+throughout and go with the pre-IR (PLAN-cxx-vir.md), so converting their
+`kind`/`sc`/`flags` reads is churn; they stay on `cc::Sym`.  The direct path
+reaches `symbol-name.cpp` (done), `data-objects.cpp`, `unit-emit.cpp`,
+`debug-unit.cpp` (18) and VIR's `lower-call.cpp`/`build-attempt.cpp`/
+`lowering-driver.cpp`: those are the ones to move, then `ty`.
+
+U2c, the type record, scoped (2026-12-09).  The back ends already ask types
+through one seam, `codegen_type_*(c, AstQualifiedType)`: about 25 functions,
+most-read `size` 245, `is_float` 97, `is_integer` 61, `is_vector` 59,
+`primitive` 57, `is_pointer` 57, `alignment` 40, `is_bitint_big` 40,
+`is_bool_vector` 38, `is_signed` 26, `is_record` 25, `is_array` 21.  So the
+type record is not a rewrite of 167 reads of `ty`; it is one change behind
+that seam: a `BackendType` handle (index into a unit type table: kind,
+size, alignment, signedness, element, fields for records) that those 25
+functions answer, filled from C types today (`AstQualifiedType` converts to
+it) and from sema's types for the direct path.  Steps: (1) `BackendType`
+with `of(AstQualifiedType)`, the 25 functions taking it, callers unchanged by
+an implicit conversion; (2) the direct path builds `BackendType` from sema
+(`TypeIndex`) without creating C types; (3) `SymbolInfo` gains `type`.
+Check per step: the C suites -O0..3 on both targets, `-S` bytes against the
+main build.
+
+Correction to the type record (2026-12-09): `AstQualifiedType` is already a
+flat handle (`type index << 3 | qualifiers`) into `c->types`, which
+`ast_builder_type_*` fills without any AST node; the direct path already
+makes its types that way.  A second `BackendType` handle would copy that
+table, so step 1 is dropped.  What ties the back ends to the C front end is
+only where the table lives (`cc::Context`) and that `codegen_type_*` read it
+there.  The change is to move the type table (`types`, record/enum member
+lists the layout reads) into a unit-owned `TypeTable` that `cc::Context`
+points to, and have `codegen_type_*` take that; the C front end keeps
+filling the same table.  That is a mechanical, shared-code move (the
+`c->types` reads), checked by the C suites -O0..3 on both targets.
+
+U3, static initializers, first slice (2026-12-09; floats and doubles too): a non-const object of
+integer, enumeration or bool type (1, 2, 4 or 8 bytes) constant-initialized
+with a value analysis knows is raw data (`CLowering::raw_integer_object`).
+A const object stays on the C initializer: the walker folds its reads from
+the body, and without it `static const int` is no longer dropped (found by
+`is-constant-evaluated-const-initializer`).  So the next slices need either
+the fold on VIR (PLAN-vir-passes.md) or a value table the fold reads.
+
+U3, static initializers, aggregates (2026-12-09): `raw_object_bytes` writes a
+non-const object of scalars, arrays of them and plain classes of them (no
+bases, virtual functions, unions, bit-fields or const members) as bytes at
+the members' offsets.  `-S` equals the main build's on all of cxx/run at -O0
+(x86-64, arm64) but one test, where only the `.LBB<N>` function number of a
+later function is one lower: a function the C path built to lower the
+initializer (and then dropped) is no longer built.
+
+Tried and reverted (2026-12-09): const aggregates as raw data.  A const
+scalar's body is already one number node (nothing to save), and a const
+aggregate's reads are folded from its body somewhere in the walker:
+`expr.const.scalar-prvalue-ref-in-fn` kept an unused `static const` class
+(`_ZL1X`) once its body was bytes.  So const objects wait for the fold on VIR
+or for a bytes-reading fold (`cc::eval` over `Sym::raw`).
+
+U3, const objects: what reads their body (2026-12-09).  Three readers, all of
+the C initializer tree: (1) the walker's `walk_global_constant_value_t`
+(`codegen/walk/expression.cpp`, a const scalar: `cc::eval` of `body`; a number
+node already, so raw saves nothing); (2) the C constant evaluator's object
+read (`frontend/c/constant-eval.cpp` ~370-391: `ConstexprObject.init = s->body`,
+`clk_main[0]`, `ca[1].index` folded from a const aggregate) and its integer
+variable read (~985-1010); (3) the inliner (`codegen/vir/simplify.cpp`) and
+tail-borrow, which only test `body != 0`.  Only (2) blocks const aggregates:
+`cc::eval` would have to read a typed object out of `Sym::raw` (bytes at a
+member path, plus the relocation for an address) instead of walking an
+initializer node.  That is a C evaluator change, and with it the whole
+`ConstexprObject` path moves off the AST, so it belongs to PLAN-cxx-vir.md
+(CV9: "what blocks removing the pre-IR"), not to a U3 slice.
+
+U2c, second slice (2026-12-09): `SymbolInfo` gains `flags` and `has_body`
+and `SymbolInfo::of(c, s, canonical)`; `codegen_symbol_is_root` (the unit
+driver's root test) reads only that.  vcc suite 532/532 at -O0..3, `-S` of
+250 suite files byte-identical to the main build (x86-64, arm64, -O0, -O2).
+
+U2c, third slice (2026-12-09): `SymbolInfo` also carries `body`, `type`, `raw`
+and `location`; `codegen_data_object_emit` reads only that.  vcc suite
+532/532 at -O0..3, `cxx-run.py` 10748 passed, `-S` of 300 suite files
+byte-identical to the main build.  Left of the direct path's readers:
+`debug-unit.cpp` (18), the alias block of `unit-emit.cpp`, and the three VIR
+files.
+
+U3, const aggregates (2026-12-09): the C evaluator's `constexpr_subobject`
+reads a const static object's `Sym::raw` bytes (member by field offset, index
+by element size, integer scalars without relocations; unions, bit-fields,
+floats, pointers and the constexpr/ICE paths decline), and `raw_object` now
+takes const arrays and classes.  cxx-run.py -O0123 10748 passed, cxx-sema
+--check unchanged, vcc suite 532/532 at -O0 and -O2.  Const scalars stay on
+the tree (an unused one must still be dropped).
+
+Measurement for U6 (2026-12-09): with `-fvir-cxx=only` and the C lowering of
+function bodies skipped (an empty C body, the direct builder alone), `cxx-run.py
+-O 2` passes 2621 of 2688 programs.  The 67 failures (51 wrong runs, 16
+refusals) are what the C body lowering still makes for the direct path:
+dynamic initializers and destructor registration of statics, symbols of
+temporaries in static initializers, member pointers and constexpr data
+(`expr.const-*`, `constexpr-*`), thread-locals, tail calls
+(`sibling-calls`), `old-*` aggregate initializers, builtins that read a C
+node.  List: bench output of that run.  Next steps, in order: give each
+class a direct path (U3's dynamic initializers and member pointers, then
+registration), then make `only` skip the C body, then `on`, then delete
+`lower/`'s body files (expression, statements, initialization,
+operators-and-calls, exceptions, scopes, new-delete: ~7k lines).
+
+U6, the C body skipped (2026-12-09): `-fvir-cxx-skip-body` (developer option,
+with `-fvir-cxx=only`) lowers no C body for a C++ function: the direct builder
+alone, the static locals' definitions made from the statement tree
+(`define_static_locals`).  `cxx-run.py --vflags -fvir-cxx-skip-body`: 10728 of
+10752 pass (-O0..3); at -O2 2681 of 2688.  The 7 left: `gnu-asm-operands`
+(asm statement record), `labels-as-values` and `gnu-labels-always-inline`
+(label addresses), `gnu-builtin-object-size`, `vir-direct-exception-specification`
+and `vir-direct-many-handlers` (landing pads for calls that may throw in a
+function with a dynamic exception specification or many handlers) and
+`vir-direct-thread-local-init` (a VIR limit).  When these pass the option is
+the default and the body files of `lower/` go.
+
+U6, all of cxx/run without the C body (2026-12-09): the seven programs pass:
+the filter's `__cxa_call_unexpected` and `__cxa_rethrow` are declared when the
+direct builder asks, an asm goto record is made on demand, a label's address
+is taken through its own callback (`label_address`, which names a label placed
+before it), and the thread wrappers are made before any function.
+`cxx-run.py --vflags -fvir-cxx-skip-body`: 10752/10752 (-O0..3).  What stands
+between this and deleting the body files of `lower/`: `-fvir-cxx=only` and
+the option become the default (today off), which needs the other suites
+under them: -g, Windows, Stockfish, json, Highway, V8's TUs, vccd.
+
+U6, making it the default (2026-12-09, tried and not kept): with
+`-fvir-cxx=only` and `-fvir-cxx-skip-body` as the C++ default for Linux and
+Apple targets, cxx-run, cxx-reuse, cxx-depfile, cxx-thread, cxx-debug-lines,
+cxx-include-guard and Stockfish's 18 TUs (-c) pass; Windows keeps the C path.
+What fails: `vcc-eh.py` 76 of 344 (10 programs: `cxx_array_dtor`,
+`cxx_ctor_throw`, `cxx_dynamic_cast_reference`, `cxx_function_try`,
+`cxx_many_blocks`, `cxx_member_array_dtor`, `cxx_placement_array_new`,
+`cxx_placement_class_argument`, `cxx_placement_trivial_abi`,
+`cxx_trivial_abi_arguments`), by the direct builder's refusals: 32 "a call that
+may throw where an exception needs a landing pad", 24 "a destructor that may
+throw", 8 "a throw where ... a landing pad", 8 "a conversion" (CV4's left
+list: partial construction of arrays and new, delegating constructors,
+destructors' epilogues), and `cxx-mangle-unit.py` 1 (`_Z6bitintDB7_DU9_` not
+emitted).  These come first; then the default, then the deletion.
+
+U6, exceptions (2026-12-09): `dynamic_cast` to a reference is built directly;
+`vcc-eh.py --vflags "-fvir-cxx=only -fvir-cxx-skip-body"` passes 276 of 344.
+Nine programs are left (68 runs): `cxx_array_dtor`, `cxx_member_array_dtor`
+(an element's destructor that may throw: the other elements need a pad),
+`cxx_ctor_throw`, `cxx_placement_array_new`, `cxx_placement_class_argument`,
+`cxx_placement_trivial_abi`, `cxx_trivial_abi_arguments` (partial construction
+of members, arrays and new-expressions on a pad), `cxx_function_try`
+(a function-try-block with a dynamic exception specification) and
+`cxx_many_blocks` (one -O level).  These are PLAN-cxx-vir.md CV4's left list.
+
+U6, exceptions, later (2026-12-09): a destructor body that throws destroys its
+subobjects on the pad (`subobject_cleanups`), the arm64 landing pad table holds
+one node per call site; `vcc-eh.py --vflags "-fvir-cxx=only
+-fvir-cxx-skip-body"` 288 of 344, `--lsda` 74/74 same structure.  Seven
+programs are left: `cxx_placement_array_new`, `cxx_placement_class_argument`,
+`cxx_placement_trivial_abi`, `cxx_trivial_abi_arguments` (a placement
+deallocation function's class-type arguments, passed by value, kept for the
+pad: `save_placement` keeps scalars and glvalues only), `cxx_array_dtor`,
+`cxx_member_array_dtor` (an array element's destructor that may throw) and
+`cxx_function_try` (a function-try-block around a destructor's subobjects).
+
+U6, exceptions, done (2026-12-09): a throwing destructor's subobjects (members,
+member arrays, bases) and `delete[]` of elements whose destructor may throw are
+built directly, with pads that destroy the rest; placement new keeps its
+deallocation arguments (scalars, glvalues, class prvalues) for the pad.
+`vcc-eh.py --vflags "-fvir-cxx=only -fvir-cxx-skip-body"`: 344 of 344; `--lsda`
+74/74; cxx-run 10752/10752; cxx-mangle-unit 0 failed.  What is left of U6 is
+the flip of the default and deleting `lower/`.
+
+U6, the default (2026-12-09): C++ for Linux and Apple targets is now
+`-fvir-cxx=only -fvir-cxx-skip-body` (`vir_aids_resolve`, job.cpp); Windows x64
+keeps the C lowering, `-fvir-cxx=off|on` select the old path.  Needed first:
+`__builtin_object_size` of a variable's address (`object_remaining`), the libm
+builtins as calls, type-generic x86 vector builtins as stencils
+(`generic_stencil`), x87 classes in memory, a deleting destructor that may
+throw.  Checked: cxx-run 10756/10756 at -O0..3, vcc-eh 344/344 and --lsda
+74/74, cxx-reuse, cxx-depfile, cxx-thread, cxx-debug-lines, cxx-include-guard,
+cxx-apple, vcc-abi, vccd-test, vcc-ctests (C), Stockfish (23 TUs, `bench`
+nodes as clang++'s), json (71 of 71 -c), Highway (134 of 137 linked and passed;
+the three lost fail in sema, `[temp.arg.nontype]`, on main too).
+`cxx-mangle-unit.py` uses `-fvir-cxx=on` (a `_BitInt` parameter is not built
+directly yet); `cxx-sema.py` blessed (lowering_lowered -8: functions only the C
+lowering built).  What is left of U6: deleting the body files of `lower/`, the
+`off` and `on` options, the type and symbol tables.
+
+Measurement for the deletion (2026-12-09): taking out the seven body files
+(`expression`, `statements`, `initialization`, `operators-and-calls`,
+`exceptions`, `scopes`, `new-delete`; about 7.5k lines) fails to link on 73
+references from `values.cpp` (31 calls of `expression`/`statement`/`block`),
+`static-storage.cpp` (24), `virtual-bases.cpp` (13), `definitions.cpp` (13),
+`member-pointers.cpp` (10), `symbols.cpp` (1): the data objects and the
+dynamic-initialization functions of statics, the virtual-base and vtable data
+and the member-pointer constants still build C AST initializers through the
+expression lowering.  That is U3's remainder (data objects without the C AST);
+it comes before the files can go, and it must keep object bytes identical
+(`cxx-reuse.py`, `cxx-mangle-same.py`).
+
+The callers of the seven body files, by function (linker's undefined
+references with the files taken out, 2026-12-09): `static-storage.cpp`
+(`dynamic_initialization`, `global_initializer`, `guarded_initialization`,
+`guarded_by_thread`, `thread_initializer`, `thread_initialization`,
+`static_destruction`, `static_initialization`, `initialization`: the
+initialization functions of statics that `build_initializer` builds directly
+now; these are the first to go once the unit driver stops asking for them),
+`definitions.cpp` (`definition_body`, `function_definition`: dead under
+`only`; `variable_definition`, `direct_static_initialized`,
+`direct_integer_value`, `direct_label_*`, `direct_asm_statement`,
+`direct_filter`, `direct_referent`: live, they ask the C evaluator for
+constants), `symbols.cpp` (`symbol`, `parameter_object_symbol`: constant data
+of statics), `values.cpp` (`conversion`, `discard`, `object`, `read`,
+`default_argument`: used by the live ones), `member-pointers.cpp` (the
+member-pointer builders, used by `values.cpp`), `virtual-bases.cpp`
+(`thunk_body`, `deleting_destructor`, `complete_variant`: dead under `only`;
+`vtable_pointer_stores`, `null_checked_offset`).  Order: the dead ones first,
+then the constant evaluator's callers (`constant_initializer`,
+`integer_value`) onto sema's own constant values.
+
+U6, thunks, deleting and complete-object destructors (2026-12-09): built
+without a C body by default (`direct_only()`).  Tried and not kept:
+`global_initializer` without `static_initialization`: the direct builder
+asks the unit for the symbols of a static's extended temporaries and of its
+destructor registration (`static_storage` records, `direct_destroy_array`),
+which `static_initialization`'s collection of the initializer makes, so
+`vir-direct-global-init` fails ("a static's temporary without a symbol").
+The collection (`collect`, `backing_array`, `extend_members`) is what has to
+become a walk over the semantic tree before that C lowering can go.
+
+U3, a static's temporaries (2026-12-09): the direct builder asks the unit for
+each object of static storage as it needs it (`StaticGuard`-independent
+`static_temporary` callback: `_ZGR<owner>_<n>` with n the builder's own count,
+the array destroyer), and the unit no longer lowers a static's initializer to
+C when the direct builder is alone (`direct_only()`): `global_initializer`,
+guarded statics and thread-local ones.  cxx-run 10756/10756, vcc-eh 344/344,
+cxx-reuse identical; `cxx-mangle-same --against`: the same symbols, only the
+order of local statics in .bss differs.
+
+U2c, fourth slice (2026-12-09): `SymbolInfo` gains `value` (an enumerator's);
+`debug-unit.cpp` no longer reads `cc::Sym` at all (enumerations through
+`SymbolInfo::of`).  debug-info, cxx-debug-lines and vcc-dwarf (1699/1699)
+unchanged.  Left of the direct path's readers: the alias block of
+`unit-emit.cpp` and the three VIR files.
+
+U2c, fifth slice (2026-12-09): VIR's `virbuild_inline_callee` reads the
+callee's flags, storage and attributes through `SymbolInfo`.  vcc suite
+532/532, inline suite, host-dispatch unchanged.
+
+U2c, sixth slice (2026-12-09): `SymbolInfo` gains `align`;
+`symbol_defined_here` and `codegen_symbol_is_inline_only` take it; the readers
+of `cc::Sym` outside the walker and the pre-IR (pipeline, lower-memory,
+lower-control, lower-asm, simplify, pass-table, function-output,
+symbol-access, references, `arch/x64/vir/function.cpp`, `arch/a64/codegen/func.cpp`)
+read `SymbolInfo::of`.  What still reads `cc::Sym` is the walker, the pre-IR,
+`prepass.cpp` and the record optimizers (`opt/`), which go with U6.  vcc-ctests
+-O0/-O2/-O3 2380/2380, vcc-x86 2369/2369, cxx-run -O0123 10780/10780,
+vcc-dwarf 1699/1699, vcc-eh 344/344.
+
+U2c, the type record, second scoping (2026-12-09): `SymbolInfo.type` is an
+`AstQualifiedType`, an index into the C AST's type table that
+`codegen_type_*` (`codegen-internal.h`: size at 1142 and 1977, `is_float`,
+`is_pointer`, ...) reads through `T(c, t)`; the direct path's symbols get
+that handle from `CLowering::type()`.  A type record the back end owns means
+(1) a `TypeRecord` table in the unit (kind, size, alignment, element, fields,
+qualifiers) behind the same ~25 queries, (2) `CLowering::type()` and the
+direct builder both filling it, (3) the C front end filling it from its
+AST at the end of a TU, so that `T(c, t)` stays only in the walker and the
+pre-IR.  (2) is the step that frees U3's data objects from the C AST; it is
+done together with U3's first slice, not before, so the record has its
+first consumer.
+
+U3, vtables, first commit (2026-12-09): the layout of virtual tables and VTTs
+(`group_*`, `table_shape`, `vtt_*`, `vcall_*`, `subobject_location`) is
+`VtableLayout` (`emit/vtable-layout.cpp`, `include/frontend/cplusplus/
+vtable-layout.h`), computed from the analysis alone; `lower/vtables.cpp`
+807 -> 361 lines and keeps the definitions (`vtable`, `define_table`,
+`table_definition`, `vtt_define`), which still make C symbols.  Gates:
+`cxx-mangle-same` 2845 inputs, 0 differ; `cxx-reuse` 2690 identical; cxx-run
+-O0123 10780/10780; vcc-eh 344/344; vcc-abi 60 pass; cxx-thread 42/42.
+Next: the definitions onto the unit symbol table, then typeinfo.
+
+U3, typeinfo (2026-12-09): which library class describes a type, the
+object's length, its linkage and its entries are `plan_typeinfo`
+(`emit/typeinfo-plan.cpp`, `typeinfo-plan.h`: `TypeinfoPlan`), from the
+analysis alone; `CLowering::typeinfo` makes the symbols and the table from
+the plan (the pointee objects in the same order, so numbering is unchanged).
+Objects byte for byte against the previous commit's binary over all of
+cxx/run (-O0), `cxx-mangle-same` 2845 inputs 0 differ, `cxx-reuse` 2690
+identical, cxx-run -O0123 10780/10780, vcc-eh 344/344, --lsda 74/74.
+
+U2c step 1 (81aa08802) made `SymbolInfo::of` read `c->usyms`, a snapshot of `c->syms` built at emit.  The snapshot cannot be replaced by direct filling before `lower/` goes: the C lowering of bodies (`off`/`on`) and the C walker read and mutate `c->syms` through the same `ast_builder_*` calls, so a table filled directly would be written twice (a mirror).  The order that avoids it is U6's: delete the C lowering of bodies and the `off`/`on` modes (needs the default flip), then let `define_table`, the vtable/VTT definitions and static storage create their symbols in the table only.
+
+Where U2c-U6 stand (2026-12-09, after 4bcefd9c1): analysis-only parts of the
+data objects are in emit/ and ConstantData (VtableLayout, plan_typeinfo,
+needs_/exports_thread_wrapper); the back end asks codegen_symbol_count and
+codegen_label_count, not c->nsym/c->nlabel.  What is left is one coupled
+change: a C++ unit symbol table (a tag bit on the symbol index, or a
+separate store) that SymbolInfo::of reads, the driver's per-symbol arrays
+(unit-emit.cpp, prepass.cpp: sized by the count) and per-label arrays on it,
+then define_table, the vtable/VTT definitions and static storage emitting
+into it (they still call cc::ast_builder_symbol), U4's unit driver, U5's
+directory split, U6's deletion of lower/ (~14k lines) and the off/on options.
+
+U2c, unit symbol table, step 1 (2026-12-09): `cc::UnitSymbol` (`cc.h`), `c->usyms`/`c->nusym` (`ast.h`),
+built by `ast_builder_emit` (every C++ unit, none of C's) from the symbols
+the lowering made, same numbering; `SymbolInfo::of`, `codegen_symbol_canonical`,
+`codegen_symbol_attributes` and `codegen_symbol_count` read it for such a unit
+and `c->syms` stays C's (the C walker keeps its reads, parent's decision).  A
+snapshot is the bridge: the next steps make the lowering fill the table
+directly and delete it.
+
+PR #1165 CI and review round (2026-12-09): `__sync_*` and/or/xor/nand (and
+the `_N`-suffixed names) in the Emitter, a CAS loop as `__atomic_*`'s;
+`__builtin_object_size`'s kind through `small_constant` (conversions and
+unsigned order of [conv.integral], [expr.arith.conv]); the x86 stencil probe
+only for x86-64; static locals of function-try handlers and statement
+expressions defined; `-g` keeps the C body until U2d moves the scopes and
+variable list to the builder; `-Wpsabi` calls stay with `-fvir-cxx=off`
+(TODO.md); consistency baseline blessed (direct default refusals listed).

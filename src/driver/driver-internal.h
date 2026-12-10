@@ -249,6 +249,9 @@ VPRIV size_t defines_delta(const char *prefix, size_t prefix_length,
 VPRIV void pch_implicit(Job *job);
 VPRIV bool optimization_option(driver::Job *job, const char *a);
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job);
+/* the -fvir-* aids with the defaults of the target: C++ built straight to
+   VIR, no C body, except for Windows x64 (doc/PLAN-cxx-emit.md U6) */
+VPRIV cc::VirAids vir_aids_resolve(const struct driver::Job *job);
 /* warning-groups.c */
 VPRIV int warning_groups_check(driver::Job *job);
 /* job.c */

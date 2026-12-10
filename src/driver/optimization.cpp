@@ -95,7 +95,10 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
         v->stats = !no;
     else if (!strcmp(name, "vir-vectorize-report"))
         v->vectorize_report = !no;
-    else if (!no && !strncmp(name, "vir-cxx=", 8)) {
+    else if (!strcmp(name, "vir-cxx-skip-body")) {
+        v->cxx_skip_body = !no;
+        v->cxx_skip_given = true;
+    } else if (!no && !strncmp(name, "vir-cxx=", 8)) {
         static constexpr std::array<const char *, 3> modes = {"off", "on",
                                                               "only"};
         uint8_t mode = 0;
@@ -103,8 +106,10 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
             mode++;
         if (mode == modes.size())
             job->bad_value_option = a;
-        else
+        else {
             v->cxx_vir = mode;
+            v->cxx_vir_given = true;
+        }
     } else if (!no && !strncmp(name, "vir-ccmp=", 9)) {
         const char *m = name + 9;
 
@@ -144,6 +149,19 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
 }
 
 /* what the job's level and options turn on */
+VPRIV cc::VirAids vir_aids_resolve(const struct driver::Job *job)
+{
+    cc::VirAids v = job->vir_aid;
+    if (job->target_win64)
+        return v;
+    if (!v.cxx_vir_given)
+        v.cxx_vir = 2;
+    /* (-g's scopes and variables are read from the C body: U2d, PLAN-cxx-emit.md) */
+    if (!v.cxx_skip_given)
+        v.cxx_skip_body = v.cxx_vir == 2;
+    return v;
+}
+
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)
 {
     std::array<bool, cc::CcOptimizationCount> on;

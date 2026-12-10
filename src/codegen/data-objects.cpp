@@ -82,7 +82,9 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                 "initializer element is not a compile-time constant");
         codegen_fatal_report(
             e, 0, "initializer element of '%s' is not a compile-time constant",
-            common::intern_ents[c->syms[e->data_object].name].s);
+            common::intern_ents[SymbolInfo::of(c, e->data_object, false)
+                                    .name_id]
+                .s);
     };
     cc::Value cv;
 
@@ -251,8 +253,10 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         /* a const aggregate object as the initializer (clang extension) */
         uint32_t m = codegen_expression_casts_strip(c, init);
 
-        if (N(m)->op == cc::AstNodeVariable && c->syms[N(m)->a].body) {
-            codegen_data_initializer_store(e, off, ty, c->syms[N(m)->a].body);
+        if (N(m)->op == cc::AstNodeVariable &&
+            SymbolInfo::of(c, N(m)->a, false).body) {
+            codegen_data_initializer_store(
+                e, off, ty, SymbolInfo::of(c, N(m)->a, false).body);
             return;
         }
         not_constant();
@@ -584,10 +588,10 @@ static bool codegen_type_is_all_const(cc::Context *c, cc::AstQualifiedType t)
 VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
-    const cc::Sym *y = &c->syms[s];
+    SymbolInfo y = SymbolInfo::of(c, s, false);
     common::Tbuf *b = &e->out;
     size_t start = b->n;
-    uint64_t size = codegen_type_size(c, y->ty);
+    uint64_t size = codegen_type_size(c, y.type);
     uint32_t align = codegen_symbol_alignment(c, s);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool zero;
@@ -598,23 +602,23 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     e->relocation_count = 0, e->relocation_end = 0;
     e->is_reachable = true;
     e->data_object = s;
-    if (y->raw) {
-        for (uint32_t i = 0; i < y->raw->size; i++)
-            codegen_data_store(e, i, y->raw->bytes[i], 1);
-        for (uint32_t i = 0; i < y->raw->relocation_count; i++) {
-            const cc::RawRelocation &r = y->raw->relocations[i];
+    if (y.raw) {
+        for (uint32_t i = 0; i < y.raw->size; i++)
+            codegen_data_store(e, i, y.raw->bytes[i], 1);
+        for (uint32_t i = 0; i < y.raw->relocation_count; i++) {
+            const cc::RawRelocation &r = y.raw->relocations[i];
             codegen_data_relocation_add(e, r.offset, r.reference, r.addend,
                                         r.size);
         }
     }
-    if (y->body)
-        codegen_data_initializer_store(e, 0, y->ty, y->body);
+    if (y.body)
+        codegen_data_initializer_store(e, 0, y.type, y.body);
     if (e->data.n > size)
         size = e->data.n; /* flexible array member initialised */
-    if (size == 0 && !y->body && codegen_type_is_array(c, y->ty) &&
-        (T(c, y->ty)->flags & cc::AstTypeFlagIncomplete))
+    if (size == 0 && !y.body && codegen_type_is_array(c, y.type) &&
+        (T(c, y.type)->flags & cc::AstTypeFlagIncomplete))
         size = codegen_type_size(
-            c, T(c, y->ty)->base); /* int x[]; is one element */
+            c, T(c, y.type)->base); /* int x[]; is one element */
     zero = e->relocation_count == 0;
     for (uint64_t i = 0; zero && i < e->data.n; i++)
         zero = !e->data.p[i];
@@ -629,10 +633,10 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
             start = b->n;
         }
         codegen_symbol_header_append(e, b, s, false,
-                                     (y->flags & cc::AstSymbolFlagThread) &&
+                                     (y.flags & cc::AstSymbolFlagThread) &&
                                              !a->section
                                          ? "\t.section\t.tls$,\"dw\"\n"
-                                     : codegen_type_is_all_const(c, y->ty)
+                                     : codegen_type_is_all_const(c, y.type)
                                          ? "\t.section\t.rdata,\"dr\"\n"
                                      : zero ? "\t.bss\n"
                                             : "\t.data\n",
@@ -656,7 +660,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
-    if (!a->section && (y->flags & cc::AstSymbolFlagThread) &&
+    if (!a->section && (y.flags & cc::AstSymbolFlagThread) &&
         !CODEGEN_IS_DARWIN(c)) {
         /* ELF: .tdata/.tbss; code reaches it through A64_OP_TLV (lval.c) */
         const char *sec;
@@ -715,15 +719,15 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
-    if (!a->section && (y->flags & cc::AstSymbolFlagThread) &&
+    if (!a->section && (y.flags & cc::AstSymbolFlagThread) &&
         !codegen_context_is_direct(e) && !CODEGEN_IS_DARWIN(e->compile_context))
-        codegen_fatal_report(e, y->loc,
+        codegen_fatal_report(e, y.location,
                              "thread-local storage is not supported");
     if (!codegen_context_is_direct(e) &&
         CODEGEN_IS_DARWIN(e->compile_context) &&
-        (y->flags & cc::AstSymbolFlagThread)) {
+        (y.flags & cc::AstSymbolFlagThread)) {
         /* the same TLV layout as text; a64_darwin_text_translate names the sections */
-        bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
+        bool global = y.storage != cc::AstStorageStatic && !y.local && y.name;
 
         const char *selected_7;
         if (zero) {
@@ -760,7 +764,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         common::vtext_string_append(b, "\t.section\t.tlv,\"aw\",@progbits\n");
         if (global) {
             const char *selected_10;
-            if ((y->flags & cc::AstSymbolFlagWeak)) {
+            if ((y.flags & cc::AstSymbolFlagWeak)) {
                 selected_10 = "\t.weak\t";
             } else {
                 selected_10 = "\t.globl\t";
@@ -779,14 +783,14 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         codegen_chunk_add(e, (static_cast<uint64_t>(s) << 1) | 1, start);
         return;
     }
-    if (codegen_context_is_direct(e) && (y->flags & cc::AstSymbolFlagThread)) {
+    if (codegen_context_is_direct(e) && (y.flags & cc::AstSymbolFlagThread)) {
         /*
 		 * Darwin TLV: the initial value in __thread_data/__thread_bss under
 		 * a local label, the symbol itself on a descriptor in
 		 * __thread_vars: { __tlv_bootstrap, 0, initial value }.
 		 */
         size_t h;
-        bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
+        bool global = y.storage != cc::AstStorageStatic && !y.local && y.name;
 
         b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
@@ -826,7 +830,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         common::vtext_string_append(b, "\t.section\t.tlv,\"aw\",@progbits\n");
         if (global) {
             const char *selected_13;
-            if ((y->flags & cc::AstSymbolFlagWeak)) {
+            if ((y.flags & cc::AstSymbolFlagWeak)) {
                 selected_13 = "\t.weak\t";
             } else {
                 selected_13 = "\t.globl\t";
@@ -861,7 +865,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         b->n = (b->n + 7) & ~static_cast<size_t>(7);
         start = b->n;
         codegen_symbol_header_append(e, b, s, false,
-                                     codegen_type_is_all_const(c, y->ty)
+                                     codegen_type_is_all_const(c, y.type)
                                          ? constant_section
                                      : zero ? "\t.bss\n"
                                             : "\t.data\n",
@@ -887,7 +891,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         return;
     }
     codegen_symbol_header_append(e, b, s, false,
-                                 codegen_type_is_all_const(c, y->ty)
+                                 codegen_type_is_all_const(c, y.type)
                                      ? constant_section
                                  : zero ? "\t.bss\n"
                                         : "\t.data\n",

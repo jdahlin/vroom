@@ -188,7 +188,10 @@ struct AstAsmStatement {
     uint32_t *toplevel; /* file-scope syms in declaration order */                              \
     uint32_t                                                                                    \
         *tlasm; /* file-scope asm("...") statements (AST_NODE_ASM nodes) */                     \
-    uint32_t ntlasm;
+    uint32_t ntlasm;                                                                            \
+    cc::UnitSymbol                                                                              \
+        *usyms; /* the unit symbol table (0: the unit's are c->syms) */                         \
+    uint32_t nusym;
 
 struct Ast {
     AST_FIELDS

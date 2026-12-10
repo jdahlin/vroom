@@ -36,42 +36,6 @@ cc::AstQualifiedType CLowering::member_function_pointer_type()
     return member_function_pair;
 }
 
-bool CLowering::member_pointer_value(uint32_t n, EntityIndex &member,
-                                     int64_t &adjustment, bool *variable) const
-{
-    adjustment = 0;
-    for (;;) {
-        const SemanticNode &x = node(n);
-        if (x.kind == SemanticNode::Kind::MemberPointer) {
-            member = x.entity_a();
-            return true;
-        }
-        if (x.kind != SemanticNode::Kind::Conversion)
-            return false;
-        switch (static_cast<ConversionKind>(x.op)) {
-        case ConversionKind::NullMemberPointer:
-            member = 0;
-            return true;
-        case ConversionKind::LvalueToRvalue:
-            /* a variable's value, for rereadable_member_pointer */
-            if (variable && node(x.a).kind == SemanticNode::Kind::Entity)
-                return *variable = true;
-            return false;
-        case ConversionKind::MemberPointerToDerived:
-            adjustment += static_cast<int64_t>(x.value);
-            break;
-        case ConversionKind::MemberPointerToBase:
-            adjustment -= static_cast<int64_t>(x.value);
-            break;
-        case ConversionKind::MemberPointerQualification:
-            break;
-        default:
-            return false;
-        }
-        n = x.a;
-    }
-}
-
 /* {ptr, adj}: an initializer at namespace scope, an object in a
    function */
 uint32_t CLowering::member_function_pointer_of(uint32_t ptr, uint32_t adj,
@@ -104,7 +68,7 @@ uint32_t CLowering::member_pointer(uint32_t n)
     const SemanticNode &x = node(n);
     EntityIndex member = 0;
     int64_t adjustment = 0;
-    if (!member_pointer_value(n, member, adjustment))
+    if (!constants.member_pointer_value(n, member, adjustment))
         return fail("a pointer to member", x.at);
     return member_pointer_constant(x.type, member, adjustment, x.at);
 }
@@ -180,7 +144,7 @@ bool CLowering::rereadable_member_pointer(uint32_t n) const
     EntityIndex member = 0;
     int64_t adjustment = 0;
     bool variable = false;
-    return member_pointer_value(n, member, adjustment, &variable);
+    return constants.member_pointer_value(n, member, adjustment, &variable);
 }
 
 uint32_t CLowering::read_again(const Reread &r)
@@ -211,7 +175,7 @@ uint32_t CLowering::member_pointer_conversion(const SemanticNode &n)
         offset = -offset;
     EntityIndex member = 0;
     int64_t adjustment = 0;
-    if (member_pointer_value(n.a, member, adjustment))
+    if (constants.member_pointer_value(n.a, member, adjustment))
         return member_pointer_constant(n.type, member, adjustment + offset,
                                        n.at);
     cc::AstQualifiedType d = cc::ast_builder_type_ptrdiff(c);

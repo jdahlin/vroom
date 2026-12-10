@@ -19,7 +19,7 @@ bool CLowering::static_zero_initialization(const Entity &x, uint32_t s,
 {
     if (!analysis.holds_data_member_pointer(x.type))
         return true;
-    if (x.definition && constant_initializer(x.definition))
+    if (x.definition && constants.constant_initializer(x.definition))
         return true;
     if (!x.definition && record(x.type).kind == Type::Kind::PointerToMember) {
         cc::ast_builder_symbol_body(c, s, null_member_pointer(x.type, at));
@@ -153,6 +153,42 @@ uint32_t CLowering::runtime_call(uint32_t &slot, const char *name,
     }
     return make(cc::AstNodeCall, result, callee,
                 cc::ast_builder_list(c, all.data(), count), count, 0, 0);
+}
+
+/* the registration function and __dso_handle, declared before a call of
+   them is built (the direct builder makes the call) */
+void CLowering::declare_atexit(bool thread_local_var)
+{
+    cc::AstQualifiedType pointer = pointer_to(void_type);
+    cc::AstQualifiedType dt =
+        cc::ast_builder_type_function(c, void_type, &pointer, 1, false);
+    cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
+    if (!dso_handle) {
+        dso_handle = cc::ast_builder_symbol(
+            c, cc::AstSymbolVariable, "__dso_handle", 12, byte,
+            cc::AstStorageExtern, cc::AstSymbolFlagGlobal, 0);
+        cc::ast_builder_toplevel(c, dso_handle);
+    }
+    cc::ast_builder_symbol_flags_add(c, dso_handle, cc::AstSymbolFlagUsed);
+    std::array<cc::AstQualifiedType, 3> parameters = {pointer_to(dt), pointer,
+                                                      pointer};
+    uint32_t *registration = &cxa_atexit;
+    const char *name = "__cxa_atexit";
+    if (thread_local_var) {
+        registration = &cxa_thread_atexit;
+        name = "__cxa_thread_atexit";
+    }
+    uint32_t &slot = *registration;
+    if (!slot) {
+        cc::AstQualifiedType ft = cc::ast_builder_type_function(
+            c, cc::ast_builder_type_basic(cc::AstTypeInt), parameters.data(), 3,
+            false);
+        slot = cc::ast_builder_symbol(c, cc::AstSymbolFunction, name,
+                                      strlen(name), ft, cc::AstStorageNone,
+                                      cc::AstSymbolFlagGlobal, 0);
+        cc::ast_builder_toplevel(c, slot);
+    }
+    cc::ast_builder_symbol_flags_add(c, slot, cc::AstSymbolFlagUsed);
 }
 
 /* [basic.start.term]/3, [abi:dso-dtor]: "__cxa_atexit(f, p, d) ... f(p)
@@ -371,7 +407,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         fail("a guarded local static outside a function", n.at);
         return;
     }
-    bool constant = !n.b || constant_initializer(n.b);
+    bool constant = !n.b || constants.constant_initializer(n.b);
     uint32_t s = symbol(e, n.at);
     if (!s)
         return;
@@ -400,7 +436,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         /* [stmt.dcl]/3, [impl.clang]: one thread's object, so no
            concurrent initialization: a thread-local guard byte, set once
            the object is made */
-        if (!constant)
+        if (!constant && !direct_only())
             static_initialization(e, n.b, inner, n.at);
         if (destructor)
             static_destruction(e, inner, n.at);
@@ -421,7 +457,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         if (!aborting)
             return;
     }
-    if (!constant)
+    if (!constant && !direct_only())
         static_initialization(e, n.b, inner, n.at);
     if (destructor)
         static_destruction(e, inner, n.at);
@@ -476,7 +512,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
     labels.clear();
     live.clear();
     OwnedArray<uint32_t> statements;
-    if (!only_destroy) {
+    if (!only_destroy && !direct_only()) {
         static_owner = e;
         static_root = x.definition;
         static_temporaries = 0;
@@ -488,6 +524,8 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
        constructed ([abi:dso-dtor]) */
     if (!failure.what)
         static_destruction(e, statements, init.at);
+    if (direct_only() && statements.empty())
+        statements.append(block(nullptr, 0));
     in_function = false;
     if (failure.what || statements.empty())
         return false;
@@ -541,6 +579,8 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
        the rest */
     uint32_t called =
         c_statement(c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0));
+    called_statements.append(called);
+    called_functions.append(f);
     bool member_of_specialization =
         x.instantiation ||
         (x.enclosing && analysis.entity_table[x.enclosing].instantiation);
@@ -566,17 +606,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
 
 bool CLowering::needs_thread_wrapper(EntityIndex e) const
 {
-    const Entity &x = analysis.entity_table[e];
-    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local ||
-        x.automatic || enclosing_function(e))
-        return false;
-    QualifiedType object;
-    bool destroyed = element_destructor(x.type, object) != 0;
-    if (!x.defined)
-        /* another translation unit's: [dcl.constinit]/1 says it needs no
-           code, unless it is destroyed */
-        return destroyed || !x.constinit_;
-    return destroyed || (x.definition && !constant_initializer(x.definition));
+    return constants.needs_thread_wrapper(e);
 }
 
 /* the symbol prefix + the encoding of variable e's name ([abi:mangling]
@@ -636,7 +666,24 @@ uint32_t CLowering::call_void(uint32_t f)
     cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
     uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
                            pointer_to(ft), cc::AstCastFunctionDecay);
-    return c_statement(c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0));
+    uint32_t statement =
+        c_statement(c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0));
+    called_statements.append(statement);
+    called_functions.append(f);
+    return statement;
+}
+
+uint32_t CLowering::called_by(uint32_t statement) const
+{
+    size_t low = 0, high = called_statements.size();
+    while (low < high) {
+        size_t middle = low + (high - low) / 2;
+        if (called_statements[middle] < statement)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return called_functions[low];
 }
 
 /* [impl.clang] a definition with constant initialization other translation
@@ -645,18 +692,7 @@ uint32_t CLowering::call_void(uint32_t f)
    does), nor on Darwin */
 bool CLowering::exports_thread_wrapper(EntityIndex e) const
 {
-    const Entity &x = analysis.entity_table[e];
-    if (x.kind != Entity::Kind::Variable || !x.cxx_thread_local || !x.defined ||
-        x.automatic || enclosing_function(e) || target_id == pp::PpDarwin ||
-        needs_thread_wrapper(e))
-        return false;
-    int storage = cc::AstStorageNone;
-    uint32_t flags = cc::AstSymbolFlagGlobal;
-    symbol_linkage(e, storage, flags);
-    return storage != cc::AstStorageStatic &&
-           (x.instantiation ||
-            (x.enclosing && analysis.entity_table[x.enclosing].instantiation) ||
-            !(flags & cc::AstSymbolFlagLinkonce));
+    return constants.exports_thread_wrapper(e, target_id == pp::PpDarwin);
 }
 
 /* the index in thread_variables of e's, its _ZTW and _ZTH declared and the
@@ -794,7 +830,8 @@ bool CLowering::thread_initializer(EntityIndex e)
     labels.clear();
     live.clear();
     OwnedArray<uint32_t> statements;
-    if (x.definition && !constant_initializer(x.definition)) {
+    if (x.definition && !direct_only() &&
+        !constants.constant_initializer(x.definition)) {
         static_owner = e;
         static_root = x.definition;
         static_temporaries = 0;
@@ -818,7 +855,8 @@ bool CLowering::thread_initializer(EntityIndex e)
     if (!direct_function(
             e, f, at, 0,
             {.kind = codegen::Synthesis::Kind::Initialize,
-             .constant = !x.definition || constant_initializer(x.definition),
+             .constant =
+                 !x.definition || constants.constant_initializer(x.definition),
              .model = thread_model(true),
              .per_thread = true}))
         return false;

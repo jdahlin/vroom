@@ -308,9 +308,10 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             break;
         }
     /* (a variadic function's va_start: the incoming stack arguments from rbp) */
-    bool variadic =
-        (T(e->compile_context, e->compile_context->syms[sym].ty)->flags &
-         cc::AstTypeFlagVariadic) != 0;
+    bool variadic = (T(e->compile_context,
+                       SymbolInfo::of(e->compile_context, sym, false).type)
+                         ->flags &
+                     cc::AstTypeFlagVariadic) != 0;
     /* __attribute__((interrupt)): the printer saves every general register (and the FP state with
        fxsave), keeps the hardware frame at rbp and realigns the locals' frame to r12 (print.cpp) */
     const Attrs *fattrs = codegen_symbol_attributes(e->compile_context, sym);
@@ -447,7 +448,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     /* -fvir-map, -fvir-probe, -fvir-map-function (doc/OPTIMIZATION.md) */
     const cc::VirAids *aid = &e->unit->options->vir_aid;
     const common::Vident *name =
-        &common::intern_ents[e->compile_context->syms[sym].name];
+        &common::intern_ents[SymbolInfo::of(e->compile_context, sym, false)
+                                 .name_id];
     bool selected =
         !aid->map_function || (strlen(aid->map_function) == name->len &&
                                !memcmp(aid->map_function, name->s, name->len));
@@ -586,7 +588,9 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     e->x64_context->interrupt = e->x64_context->local_register_count = 0;
     if (interrupt)
         e->x64_context->interrupt = static_cast<int>(
-            T(e->compile_context, e->compile_context->syms[sym].ty)->n);
+            T(e->compile_context,
+              SymbolInfo::of(e->compile_context, sym, false).type)
+                ->n);
     e->walk_state->statement_depth =
         e->walk_state->temporary_slot_in_use_count =
             e->walk_state->temporary_slot_free_count = 0;
@@ -680,7 +684,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     L.loops = &V->loops;
     {
         const cc::Ctype *ft =
-            T(e->compile_context, e->compile_context->syms[sym].ty);
+            T(e->compile_context,
+              SymbolInfo::of(e->compile_context, sym, false).type);
         auto *frame_address = static_cast<uint8_t *>(
             calloc(static_cast<size_t>(f->insn_count) + 1, 1));
 

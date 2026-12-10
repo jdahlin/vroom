@@ -123,6 +123,41 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     }
     OwnedArray<uint32_t> initializations, ending;
     destruction_guards.clear();
+    if (cc::ast_builder_options(c)->vir_aid.cxx_vir == 2 &&
+        cc::ast_builder_options(c)->vir_aid.cxx_skip_body) {
+        /* the direct builder only: no C body, but the static locals'
+           definitions (their symbols hold their initializers) */
+        define_static_locals(body.a);
+        /* (a function-try-block's handlers, [except.pre]/1) */
+        if (body.d) {
+            const SemanticNode &handlers = node(body.d);
+            CheckedSpan<const uint32_t> catches =
+                analysis.semantics.items(handlers.first);
+            for (uint32_t i = 0; i < handlers.count; i++)
+                define_static_locals(catches[i]);
+        }
+        if (failure.what)
+            return false;
+        uint32_t empty = block(nullptr, 0);
+        cc::ast_builder_node_location(c, empty,
+                                      tokens.location(node(body.a).at));
+        struct cc::Node &nb = cc::ast_builder_ast(c)->nodes[empty];
+        auto n = static_cast<uint32_t>(parameters.size());
+        nb.a = cc::ast_builder_list(c, parameters.data(), n);
+        nb.aux = static_cast<uint16_t>(n);
+        cc::ast_builder_symbol_body(c, s, empty);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+        live.clear();
+        in_function = false;
+        defining_symbol = 0;
+        structor_variant = 0;
+        structor_class = 0;
+        structor_this = 0;
+        vtt_parameter = 0;
+        /* -Wpsabi of the definition: its sites, not its statements */
+        psabi_definition(e, s, body, parameters);
+        return direct_function(e, s, body.at, variant);
+    }
     if (body.c) {
         /* (in the scope the destructions are in) */
         guard_subobjects(body.c, ending);
@@ -223,6 +258,94 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     return direct_function(e, s, body.at, variant);
 }
 
+/* the static locals declared in the statement n: defined as the C body's
+   declarations would */
+void CLowering::define_static_locals(uint32_t n)
+{
+    if (!n || failure.what || n >= analysis.semantics.size())
+        return;
+    using Kind = SemanticNode::Kind;
+    const SemanticNode &x = node(n);
+    switch (x.kind) {
+    case Kind::DeclarationStatement:
+        if (analysis.entity_table[x.entity_a()].kind ==
+                Entity::Kind::Variable &&
+            !analysis.entity_table[x.entity_a()].automatic) {
+            OwnedArray<uint32_t> discarded;
+            declaration_items(x, discarded);
+        }
+        return;
+    case Kind::ExpressionStatement:
+    case Kind::ReturnStatement:
+        define_static_locals_in(x.a);
+        return;
+    case Kind::Block:
+    case Kind::Declarations:
+    case Kind::TryStatement: {
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
+        for (uint32_t i = 0; i < x.count; i++)
+            define_static_locals(items[i]);
+        if (x.kind == Kind::TryStatement)
+            define_static_locals(x.a);
+        return;
+    }
+    case Kind::Handler:
+        define_static_locals(x.c);
+        return;
+    case Kind::IfStatement:
+        define_static_locals(x.d);
+        define_static_locals(x.b);
+        define_static_locals(x.c);
+        return;
+    case Kind::WhileStatement:
+        define_static_locals(x.b);
+        return;
+    case Kind::DoStatement:
+    case Kind::CaseLabel:
+    case Kind::DefaultLabel:
+    case Kind::IdentifierLabel:
+        define_static_locals(x.a);
+        return;
+    case Kind::ForStatement:
+        define_static_locals(x.a);
+        define_static_locals(x.d);
+        return;
+    case Kind::SwitchStatement:
+        define_static_locals(x.d);
+        define_static_locals(x.b);
+        return;
+    default:
+        return;
+    }
+}
+
+/* the static locals of the statement expressions in the expression n
+   ([ext:gnu_statement_expressions]), through the operators that hold them */
+void CLowering::define_static_locals_in(uint32_t n)
+{
+    if (!n || failure.what || n >= analysis.semantics.size())
+        return;
+    using Kind = SemanticNode::Kind;
+    const SemanticNode &x = node(n);
+    switch (x.kind) {
+    case Kind::StatementExpression:
+        define_static_locals(x.a);
+        define_static_locals_in(x.b);
+        return;
+    case Kind::Comma:
+    case Kind::Binary:
+        define_static_locals_in(x.a);
+        define_static_locals_in(x.b);
+        return;
+    case Kind::Conversion:
+    case Kind::Unary:
+        define_static_locals_in(x.a);
+        return;
+    default:
+        return;
+    }
+}
+
 bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
 {
     const cc::Options *o = cc::ast_builder_options(c);
@@ -247,33 +370,37 @@ bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
     return true;
 }
 
-uint32_t CLowering::direct_location(void *self, TokenIndex at)
+uint32_t CLowering::location_of(TokenIndex at)
 {
-    return static_cast<CLowering *>(self)->tokens.location(at);
+    return this->tokens.location(at);
 }
 
-uint32_t CLowering::direct_variable(void *self, EntityIndex e)
+uint32_t CLowering::variable_of(EntityIndex e)
 {
-    return static_cast<CLowering *>(self)->symbols[e];
+    CLowering *l = this;
+    if (l->symbols[e])
+        return l->symbols[e];
+    /* (made here when the C body is not lowered: -g's variables) */
+    return l->symbol(e, TokenIndex());
 }
 
-codegen::SymbolIndex CLowering::direct_symbol(void *self, EntityIndex e)
+codegen::SymbolIndex CLowering::symbol_of(EntityIndex e)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     return {.index = l->symbol(e, TokenIndex())};
 }
 
-codegen::SymbolIndex CLowering::direct_special_symbol(void *self, EntityIndex e)
+codegen::SymbolIndex CLowering::special_symbol_of(EntityIndex e)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     return {.index = l->special_callee(e, TokenIndex())};
 }
 
-bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
-                                  uint32_t *begin_catch, uint32_t *terminate,
-                                  uint32_t *end_catch, uint32_t *rethrow)
+bool CLowering::eh_symbols(uint32_t *personality, uint32_t *begin_catch,
+                           uint32_t *terminate, uint32_t *end_catch,
+                           uint32_t *rethrow)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     const cc::Options *o = cc::ast_builder_options(l->c);
     /* (the tables are written with the unwind information, for ELF) */
     if (!o->cfi || o->target == pp::PpDarwin)
@@ -282,15 +409,16 @@ bool CLowering::direct_eh_symbols(void *self, uint32_t *personality,
     cc::ast_builder_exception_symbols(l->c, personality, begin_catch,
                                       terminate);
     *end_catch = cc::ast_builder_end_catch_function(l->c);
-    /* (declared by the C lowering of a body that rethrows, 0 else) */
+    if (!l->cxa_rethrow)
+        l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type, nullptr,
+                        nullptr, 0);
     *rethrow = l->cxa_rethrow;
     return true;
 }
 
-bool CLowering::direct_throw_symbols(void *self, const SemanticNode *n,
-                                     codegen::ThrowSymbols *out)
+bool CLowering::throw_symbols(const SemanticNode *n, codegen::ThrowSymbols *out)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
     cc::AstQualifiedType size =
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
@@ -327,16 +455,14 @@ bool CLowering::direct_throw_symbols(void *self, const SemanticNode *n,
     return out->type != 0;
 }
 
-codegen::SymbolIndex CLowering::direct_typeinfo_symbol(void *self, TypeIndex t,
-                                                       TokenIndex at)
+codegen::SymbolIndex CLowering::typeinfo_symbol(TypeIndex t, TokenIndex at)
 {
-    return {.index = static_cast<CLowering *>(self)->typeinfo(t, at)};
+    return {.index = this->typeinfo(t, at)};
 }
 
-codegen::SymbolIndex CLowering::direct_cpu_symbol(void *self, const char *name,
-                                                  uint32_t words)
+codegen::SymbolIndex CLowering::cpu_symbol(const char *name, uint32_t words)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     for (const CpuSymbol &x : l->cpu_symbols)
         if (!strcmp(x.name, name))
             return {.index = x.symbol};
@@ -358,32 +484,28 @@ codegen::SymbolIndex CLowering::direct_cpu_symbol(void *self, const char *name,
     return {.index = s};
 }
 
-uint32_t CLowering::direct_label_reference(void *self, uint32_t identifier)
+uint32_t CLowering::label_reference(uint32_t identifier)
 {
-    auto *l = static_cast<CLowering *>(self);
-    for (const LabelRecord &x : l->labels)
-        if (x.identifier == identifier)
-            return cc::ast_builder_label_reference(l->c, x.label);
-    return 0;
+    CLowering *l = this;
+    return cc::ast_builder_label_reference(l->c, l->label(identifier));
 }
 
-bool CLowering::direct_static_initialized(void *self, uint32_t node)
+uint32_t CLowering::label_address(uint32_t identifier)
 {
-    auto *l = static_cast<CLowering *>(self);
-    return !node || l->constant_initializer(node);
+    CLowering *l = this;
+    return cc::ast_builder_label_address_taken(l->c, l->label(identifier));
 }
 
-bool CLowering::direct_asm_statement(void *self, const SemanticNode &n,
-                                     uint32_t *index)
+bool CLowering::asm_statement(const SemanticNode &n, uint32_t *index)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     for (size_t i = l->asm_records.size(); i-- > 0;)
         if (l->asm_records[i].node == &n) {
             *index = l->asm_records[i].index;
             return true;
         }
     /* an always_inline callee's: its record apart from the operands */
-    if (n.value >> 8)
+    if ((n.value >> 8) && !cc::ast_builder_options(l->c)->vir_aid.cxx_skip_body)
         return false;
     if (!l->asm_statement(n, true))
         return false;
@@ -391,11 +513,10 @@ bool CLowering::direct_asm_statement(void *self, const SemanticNode &n,
     return true;
 }
 
-bool CLowering::direct_filter(void *self, EntityIndex e, uint32_t *types,
-                              uint32_t room, uint32_t *count,
-                              uint32_t *unexpected)
+bool CLowering::filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
+                               uint32_t *count, uint32_t *unexpected)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     const Entity &x = l->analysis.entity_table[e];
     TokenIndex at = l->node(x.definition).at;
     if (x.exceptions.type_count > room)
@@ -406,14 +527,23 @@ bool CLowering::direct_filter(void *self, EntityIndex e, uint32_t *types,
             return false;
     }
     *count = x.exceptions.type_count;
-    /* (declared by the C lowering of this body's filter) */
+    if (!l->call_unexpected_function) {
+        /* (made for its declaration; the node is not used) */
+        cc::AstQualifiedType v = l->pointer_to(l->void_type);
+        uint32_t null = l->cast(
+            cc::ast_builder_integer(
+                l->c, cc::ast_builder_type_basic(cc::AstTypeUnsignedLong), 0),
+            v, cc::AstCastIntegerToPointer);
+        l->runtime_call(l->call_unexpected_function, "__cxa_call_unexpected",
+                        l->void_type, &v, &null, 1);
+    }
     *unexpected = l->call_unexpected_function;
     return *unexpected != 0;
 }
 
-bool CLowering::direct_hooks(void *self, uint32_t *enter, uint32_t *exit)
+bool CLowering::instrument_symbols(uint32_t *enter, uint32_t *exit)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
     std::array<cc::AstQualifiedType, 2> parameters = {v, v};
     std::array<uint32_t, 2> arguments = {};
@@ -451,10 +581,11 @@ void CLowering::static_temporaries_of(EntityIndex e, codegen::StaticGuard *out)
     out->temporary_model = thread_model(true);
 }
 
-bool CLowering::direct_global_guard(void *self, EntityIndex e,
-                                    codegen::StaticGuard *out)
+bool CLowering::global_guard(EntityIndex e, codegen::StaticGuard *out)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
+    if (l->direct_only())
+        l->declare_atexit(l->analysis.entity_table[e].c11_thread_local);
     uint32_t registered = l->cxa_atexit;
     if (l->analysis.entity_table[e].c11_thread_local)
         registered = l->cxa_thread_atexit;
@@ -476,9 +607,7 @@ bool CLowering::direct_thread_calls(uint32_t s, uint32_t guard,
     OwnedArray<uint32_t> callees;
     for (uint32_t statement_node : statements) {
         /* (call_void's: a statement of a call of a function's name) */
-        const struct cc::Node *nodes = cc::ast_builder_ast(c)->nodes;
-        uint32_t call = nodes[statement_node].a;
-        callees.append(nodes[nodes[nodes[call].a].a].a);
+        callees.append(called_by(statement_node));
     }
     return direct_function(EntityIndex(), s, TokenIndex(), 0,
                            {.kind = codegen::Synthesis::Kind::Calls,
@@ -525,9 +654,9 @@ int CLowering::thread_model(bool local) const
     return 2;
 }
 
-codegen::SymbolIndex CLowering::direct_memset(void *self)
+codegen::SymbolIndex CLowering::memset_symbol()
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
     cc::AstQualifiedType size =
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
@@ -544,9 +673,9 @@ codegen::SymbolIndex CLowering::direct_memset(void *self)
     return {.index = l->memset_function};
 }
 
-codegen::SymbolIndex CLowering::direct_nan(void *self, bool single)
+codegen::SymbolIndex CLowering::nan_symbol(bool single)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     cc::AstQualifiedType text =
         l->pointer_to(cc::ast_builder_type_basic(cc::AstTypeUnsignedChar));
     cc::AstQualifiedType size =
@@ -567,11 +696,10 @@ codegen::SymbolIndex CLowering::direct_nan(void *self, bool single)
     return {.index = *slot};
 }
 
-bool CLowering::direct_machine_asm(void *self, const char *text,
-                                   uint32_t outputs, bool input,
-                                   uint32_t *index)
+bool CLowering::machine_asm(const char *text, uint32_t outputs, bool input,
+                            uint32_t *index)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     static const auto fixed =
         std::to_array<const char *const>({"=a", "=d", "=c"});
     cc::AstQualifiedType word = cc::ast_builder_type_basic(cc::AstTypeLong);
@@ -593,9 +721,9 @@ bool CLowering::direct_machine_asm(void *self, const char *text,
     return true;
 }
 
-bool CLowering::direct_thread_pointer_asm(void *self, uint32_t *index)
+bool CLowering::thread_pointer_asm(uint32_t *index)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     const char *tmpl = nullptr;
     auto target = cc::ast_builder_options(l->c)->target;
     if (target == pp::PpLinuxX8664)
@@ -630,10 +758,9 @@ uint32_t CLowering::noop_coroutine_function()
     return noop_coro_symbol;
 }
 
-bool CLowering::direct_noop_coroutine(void *self, uint32_t *frame,
-                                      uint32_t *function)
+bool CLowering::noop_coroutine(uint32_t *frame, uint32_t *function)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     *function = l->noop_coroutine_function();
     cc::ast_builder_symbol_flags_add(l->c, *function, cc::AstSymbolFlagUsed);
     if (!l->noop_frame) {
@@ -664,17 +791,16 @@ bool CLowering::direct_noop_coroutine(void *self, uint32_t *frame,
 uint32_t CLowering::noop_coroutine_handle(cc::AstQualifiedType result)
 {
     uint32_t frame = 0, function = 0;
-    direct_noop_coroutine(this, &frame, &function);
+    noop_coroutine(&frame, &function);
     cc::AstQualifiedType slot = pointer_to(void_type);
     cc::AstQualifiedType array = cc::ast_builder_type_array(c, slot, 2, true);
     return cast(address_of(c_variable(c, frame, array), pointer_to(slot)),
                 result, cc::AstCastPointerToPointer);
 }
 
-bool CLowering::direct_object_size(void *self, const SemanticNode &n,
-                                   uint64_t *size)
+bool CLowering::object_size(const SemanticNode &n, uint64_t *size)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     for (size_t i = l->object_sizes.size(); i-- > 0;)
         if (l->object_sizes[i].node == &n)
             return cc::ast_builder_integer_value(l->c, l->object_sizes[i].made,
@@ -682,10 +808,10 @@ bool CLowering::direct_object_size(void *self, const SemanticNode &n,
     return false;
 }
 
-bool CLowering::direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
-                               codegen::Stencil *out)
+bool CLowering::stencil(const SemanticNode &n, EntityIndex e,
+                        codegen::Stencil *out)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     const Entity &f = l->analysis.entity_table[e];
     if (!f.name || n.count > 32)
         return false;
@@ -716,10 +842,33 @@ bool CLowering::direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
     return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
 }
 
-bool CLowering::direct_thread_access(void *self, EntityIndex e,
-                                     codegen::ThreadAccess *out)
+bool CLowering::generic_stencil(const SemanticNode &n, codegen::Stencil *out)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
+    /* (x86-64's lane bodies and stencils: other targets build the builtin
+       themselves, and x86_generic_build reports an error there) */
+    if (cc::ast_builder_options(l->c)->target != pp::PpLinuxX8664 ||
+        n.count > 3 || n.op < 15)
+        return false;
+    CheckedSpan<const uint32_t> items = l->analysis.semantics.items(n.first);
+    std::array<uint32_t, 3> arguments = {0, 0, 0};
+    for (uint32_t i = 0; i < n.count; i++) {
+        /* (a value stands for itself by its type) */
+        cc::AstQualifiedType t = l->type(l->node(items[i]).type, n.at);
+        arguments[i] = c_variable(l->c, c_local(l->c, t), t);
+    }
+    out->record = cc::ast_builder_x86_generic(
+        l->c, SemanticAnalysis::x86_generic_builtin(n.op), arguments.data(),
+        n.count);
+    if (l->failure.what || !out->record)
+        return false;
+    out->op = ::codegen::x64_operator_of(l->c, out->record, l->direct_built);
+    return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
+}
+
+bool CLowering::thread_access(EntityIndex e, codegen::ThreadAccess *out)
+{
+    CLowering *l = this;
     if (l->needs_thread_wrapper(e)) {
         size_t i = l->thread_entry(e, TokenIndex());
         if (i == SIZE_MAX)
@@ -738,12 +887,59 @@ bool CLowering::direct_thread_access(void *self, EntityIndex e,
     return true;
 }
 
-bool CLowering::direct_static_guard(void *self, EntityIndex e,
-                                    codegen::StaticGuard *out)
+/* the next object of static storage of owner's initialization, made when
+   the direct builder asks for it: _ZGR<owner>_<n>, and for an array with
+   destructors the function that destroys its elements */
+bool CLowering::static_temporary(EntityIndex owner, uint32_t n, bool backing,
+                                 uint32_t taken, codegen::StaticTemporary *out)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
+    const SemanticNode &x = l->node(n);
+    EntityIndex outer_owner = l->static_owner;
+    uint32_t outer_count = l->static_temporaries;
+    l->static_owner = owner;
+    l->static_temporaries = taken;
+    cc::AstQualifiedType t = l->type(x.type, x.at);
+    QualifiedType element;
+    bool destroyed = false;
+    if (backing) {
+        const struct Type &array = l->record(x.type);
+        t = cc::ast_builder_type_array(
+            l->c, ast_unqualified_type(l->type(array.operand, x.at)),
+            array.bound, true);
+        if (l->element_destructor(x.type, element))
+            destroyed = true;
+    }
+    uint32_t s = l->reference_temporary_symbol(t, x.at);
+    l->static_owner = outer_owner;
+    l->static_temporaries = outer_count;
+    if (!s)
+        return false;
+    uint32_t destroyer = 0;
+    if (destroyed) {
+        destroyer = l->generated_function("__cxx_global_array_dtor");
+        OwnedArray<uint32_t> none;
+        cc::ast_builder_symbol_body(l->c, destroyer, l->block(none));
+        cc::ast_builder_symbol_flags_add(l->c, destroyer,
+                                         cc::AstSymbolFlagDefined);
+        l->pending_destroyers.append(
+            {.function = destroyer,
+             .object = s,
+             .type = x.type,
+             .at = x.at,
+             .per_thread = l->analysis.entity_table[owner].c11_thread_local});
+    }
+    *out = {.symbol = s, .destroyer = destroyer};
+    return true;
+}
+
+bool CLowering::static_guard(EntityIndex e, codegen::StaticGuard *out)
+{
+    CLowering *l = this;
     for (size_t i = 0; i < l->guarded_entities.size(); i++)
         if (l->guarded_entities[i] == e) {
+            if (l->direct_only())
+                l->declare_atexit(l->analysis.entity_table[e].c11_thread_local);
             uint32_t registered = l->cxa_atexit;
             if (l->analysis.entity_table[e].c11_thread_local)
                 registered = l->cxa_thread_atexit;
@@ -759,14 +955,15 @@ bool CLowering::direct_static_guard(void *self, EntityIndex e,
     /* (a declaration the lowering did not reach) */
     if (!l->guarded_static_symbols(e))
         return false;
-    return direct_static_guard(self, e, out);
+    return static_guard(e, out);
 }
 
-bool CLowering::direct_dynamic_cast(void *self, TypeIndex source,
-                                    TypeIndex target, uint32_t *source_info,
-                                    uint32_t *target_info, uint32_t *function)
+bool CLowering::dynamic_cast_symbols(TypeIndex source, TypeIndex target,
+                                     uint32_t *source_info,
+                                     uint32_t *target_info, uint32_t *function,
+                                     uint32_t *bad_cast)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     *source_info = l->typeinfo(source, TokenIndex());
     *target_info = l->typeinfo(target, TokenIndex());
     if (!*source_info || !*target_info)
@@ -785,12 +982,16 @@ bool CLowering::direct_dynamic_cast(void *self, TypeIndex source,
     l->runtime_call(l->cxa_dynamic_cast, "__dynamic_cast", vp,
                     parameters.data(), arguments.data(), 4);
     *function = l->cxa_dynamic_cast;
-    return *function != 0;
+    /* [expr.dynamic.cast]/9 (made for its declaration too) */
+    l->runtime_call(l->cxa_bad_cast, "__cxa_bad_cast", l->void_type, nullptr,
+                    nullptr, 0);
+    *bad_cast = l->cxa_bad_cast;
+    return *function != 0 && *bad_cast != 0;
 }
 
-uint32_t CLowering::direct_string(void *self, uint32_t node)
+uint32_t CLowering::string_of(uint32_t node)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     const SemanticNode &n = l->node(node);
     StringLiteralData data;
     if (n.kind == SemanticNode::Kind::PredefinedName)
@@ -804,16 +1005,11 @@ uint32_t CLowering::direct_string(void *self, uint32_t node)
                                                     data.kind);
 }
 
-uint32_t CLowering::direct_referent(void *self, EntityIndex e)
+bool CLowering::source_location(const SemanticNode &n, TokenIndex at,
+                                EntityIndex function,
+                                codegen::SourceLocationValue *out)
 {
-    return static_cast<CLowering *>(self)->constant_reference_referent(e);
-}
-
-bool CLowering::direct_source_location(void *self, const SemanticNode &n,
-                                       TokenIndex at, EntityIndex function,
-                                       codegen::SourceLocationValue *out)
-{
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     TokenIndex outer_at = l->call_site_at;
     EntityIndex outer_function = l->call_site_function;
     l->call_site_at = at;
@@ -840,55 +1036,51 @@ bool CLowering::direct_source_location(void *self, const SemanticNode &n,
     return out->reference != 0;
 }
 
-bool CLowering::direct_integer_value(void *self, uint32_t node, uint64_t *value)
+bool CLowering::integer_value(uint32_t node, uint64_t *value)
 {
-    auto *l = static_cast<CLowering *>(self);
-    /* (only a question: what cannot be built outside its function does not
-       fold, and is not the unit's error) */
-    LoweringFailure before = l->failure;
-    uint32_t made = l->expression(node);
-    l->failure = before;
-    return made && cc::ast_builder_integer_value(l->c, made, value);
+    CLowering *l = this;
+    /* [expr.const]: the node's value as the analysis evaluates it (not
+       manifestly constant-evaluated: std::is_constant_evaluated() is
+       false), where it is no constant expression nothing folds */
+    return l->evaluator.integer_constant(node, *value);
 }
 
-codegen::SymbolIndex CLowering::direct_base_symbol(void *self, EntityIndex e)
+codegen::SymbolIndex CLowering::base_symbol_of(EntityIndex e)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     uint32_t s = l->symbol(e, TokenIndex(), 2);
     if (s)
         cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
     return {.index = s};
 }
 
-codegen::SymbolIndex CLowering::direct_vtt_symbol(void *self, EntityIndex k)
+codegen::SymbolIndex CLowering::vtt_symbol_of(EntityIndex k)
 {
-    return {.index = static_cast<CLowering *>(self)->vtt(k, TokenIndex())};
+    return {.index = this->vtt(k, TokenIndex())};
 }
 
-bool CLowering::direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
-                               uint32_t *index)
+bool CLowering::sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index)
 {
-    return static_cast<CLowering *>(self)->base_sub_vtt(k, b, *index);
+    return this->base_sub_vtt(k, b, *index);
 }
 
-uint32_t CLowering::direct_vtt_group(void *self, EntityIndex k, uint32_t group)
+uint32_t CLowering::vtt_group(EntityIndex k, uint32_t group)
 {
-    return static_cast<CLowering *>(self)->vtt_group_index(k, group);
+    return this->vtt_group_index(k, group);
 }
 
-codegen::SymbolIndex CLowering::direct_address_point(void *self, EntityIndex k,
-                                                     uint32_t group,
-                                                     int64_t *offset)
+codegen::SymbolIndex CLowering::address_point(EntityIndex k, uint32_t group,
+                                              int64_t *offset)
 {
-    auto *l = static_cast<CLowering *>(self);
+    CLowering *l = this;
     uint32_t s = l->vtable(k, TokenIndex());
     if (!s)
         return {};
     TableSpec t;
     t.k = k;
     t.layout = k;
-    Shape sh;
-    l->table_shape(t, sh);
+    TableShape sh;
+    l->vtable_layout.table_shape(t, sh);
     cc::ast_builder_symbol_flags_add(l->c, s, cc::AstSymbolFlagUsed);
     *offset = static_cast<int64_t>(sh.points[group]) * 8;
     return {.index = s};
@@ -896,6 +1088,21 @@ codegen::SymbolIndex CLowering::direct_address_point(void *self, EntityIndex k,
 
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
                                 int variant, const codegen::Synthesis &made)
+{
+    bool built = direct_function_built(e, s, at, variant, made);
+    while (!pending_destroyers.empty()) {
+        PendingDestroyer d = pending_destroyers.back();
+        pending_destroyers.resize(pending_destroyers.size() - 1);
+        if (!direct_destroy_array(d.function, d.object, d.type, d.at,
+                                  d.per_thread))
+            built = false;
+    }
+    return built;
+}
+
+bool CLowering::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
+                                      int variant,
+                                      const codegen::Synthesis &made)
 {
     const cc::Options *o = cc::ast_builder_options(c);
     uint8_t mode = o->vir_aid.cxx_vir;
@@ -919,13 +1126,12 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.function = e;
     request.symbol = s;
     request.keep_variables = !o->opt;
-    if (o->debug)
-        request.variable_of = direct_variable;
+    request.has_variables = o->debug != 0;
     const Entity &x = analysis.entity_table[e];
     /* (a nodebug function has no line rows of its own, so an inlined copy
        is at its caller's line) */
     if (o->debug && !(x.gnu_flags & GnuFlag::Nodebug)) {
-        request.location_of = direct_location;
+        request.has_locations = true;
     }
     direct_built = s;
     request.variant = variant;
@@ -937,9 +1143,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     request.exceptions = cc::ast_builder_exceptions_enabled(c);
     request.wrapv = o->wrapv != 0;
     request.auto_zero = o->autozero != 0;
-    request.filter_symbols = direct_filter;
-    if (o->instrument)
-        request.instrument_symbols = direct_hooks;
+    request.instruments = o->instrument != 0;
     request.builtin_functions = !o->no_builtin;
     std::array<uint64_t, cc::CcDisabledBuiltinWords> memcpy_bit = {};
     cc::builtin_disable(memcpy_bit.data(), "memcpy");
@@ -947,39 +1151,11 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
     for (size_t i = 0; i < memcpy_bit.size(); i++)
         if (memcpy_bit[i] & o->disabled_builtins[i])
             request.builtin_memcpy = false;
-    request.symbol_of = direct_symbol;
-    request.special_symbol_of = direct_special_symbol;
-    request.address_point = direct_address_point;
-    request.base_symbol_of = direct_base_symbol;
-    request.vtt_symbol_of = direct_vtt_symbol;
-    request.sub_vtt = direct_sub_vtt;
-    request.vtt_group = direct_vtt_group;
-    request.string_of = direct_string;
-    request.referent_of = direct_referent;
-    request.integer_value = direct_integer_value;
-    request.source_location = direct_source_location;
-    request.static_initialized = direct_static_initialized;
-    request.static_guard = direct_static_guard;
-    request.thread_access = direct_thread_access;
-    if (made.kind == codegen::Synthesis::Kind::Initialize)
-        request.static_guard = direct_global_guard;
-    request.memset_symbol = direct_memset;
-    request.nan_symbol = direct_nan;
-    request.thread_pointer_asm = direct_thread_pointer_asm;
-    request.noop_coroutine = direct_noop_coroutine;
-    request.object_size = direct_object_size;
-    request.stencil = direct_stencil;
-    request.machine_asm = direct_machine_asm;
-    request.asm_statement = direct_asm_statement;
-    request.eh_symbols = direct_eh_symbols;
-    request.cpu_symbol = direct_cpu_symbol;
-    request.throw_symbols = direct_throw_symbols;
-    request.typeinfo_symbol = direct_typeinfo_symbol;
-    request.label_reference = direct_label_reference;
+    request.static_temporaries = direct_only();
+    request.global_guard = made.kind == codegen::Synthesis::Kind::Initialize;
     ::codegen::gen::NamedBlocks named_blocks;
     request.named_blocks = &named_blocks;
-    request.dynamic_cast_symbols = direct_dynamic_cast;
-    request.context = this;
+    request.unit = this;
     if (e) {
         /* [basic.start.main]/1: main in the global namespace */
         OwnedBuffer name;
@@ -1008,14 +1184,9 @@ bool CLowering::function_definition_or_drop(EntityIndex e)
         break;
     }
     /* (a use lowered before this definition: its symbol is called) */
-    bool used = used_symbols[e];
+    bool used = worklist.used(e);
     if (!used && !lowering_waiting && definition_waits_for_use(analysis, e)) {
-        while (is_waiting.size() <= e.index())
-            is_waiting.append(0);
-        if (is_waiting[e])
-            return true;
-        is_waiting[e] = 1;
-        waiting_functions.append(e);
+        worklist.wait(e);
         return true;
     }
     if (function_definition(e))
@@ -1060,7 +1231,7 @@ bool CLowering::function_definition(EntityIndex e)
             analysis.explicitly_instantiated(e) !=
                 EntityDetails::InstantiationKind::Definition) {
             /* [abi:vague-inline]: made where called (complete_variants) */
-            inline_structors.append(e);
+            worklist.queue_variant(e);
         } else if (!complete_variant(e)) {
             return false;
         }
@@ -1173,6 +1344,262 @@ uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
     return cast(value, type(t, 0), cc::AstCastInteger);
 }
 
+/*
+ * [basic.start.static]/2: a constant-initialized object of scalar types is
+ * its bytes, as the target stores them (both targets are little-endian),
+ * with no C node (PLAN-cxx-emit.md U3).  Written at `base` in `bytes`
+ * (zeros already): a constant integer, enumeration, bool, float or double; a
+ * Zero value; an array of such; a null pointer, a plain class of such (no virtual bases or
+ * functions, no union, no bit-field, no const member).  False for anything
+ * else, with `bytes` to be dropped.
+ */
+bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
+                                 uint64_t base, EntityIndex complete,
+                                 uint64_t at, OwnedArray<uint8_t> &bytes,
+                                 OwnedArray<cc::RawRelocation> &relocations)
+{
+    const SemanticNode &n = node(index);
+    const struct Type &r = record(object);
+    uint64_t size = analysis.size_of_type(object);
+    if (base + size > bytes.size() ||
+        analysis.holds_data_member_pointer(object))
+        return false;
+    if (n.kind == SemanticNode::Kind::Zero) {
+        /* (a dynamic class's zero value is not zero bits: its table pointer) */
+        if (r.kind == Type::Kind::ClassType)
+            return !analysis.dynamic_of(r.entity);
+        return r.kind == Type::Kind::Fundamental ||
+               r.kind == Type::Kind::Enumeration || r.kind == Type::Kind::Array;
+    }
+    if (n.kind == SemanticNode::Kind::InitializerList) {
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
+        if (r.kind == Type::Kind::Array) {
+            QualifiedType element = r.operand;
+            uint64_t stride = analysis.size_of_type(element);
+            if (!stride || element.cv().has(cv_const))
+                return false;
+            for (uint32_t i = 0; i < n.count; i++)
+                if (!raw_object_bytes(items[i], element, base + i * stride, {},
+                                      0, bytes, relocations))
+                    return false;
+            return true;
+        }
+        if (r.kind != Type::Kind::ClassType)
+            return false;
+        const Entity &x = analysis.entity_table[r.entity];
+        if (x.details().virtual_base_count)
+            return false;
+        if (x.union_) {
+            /* the active member's value alone, the rest of the bytes zero */
+            if (n.count > 1 || analysis.dynamic_of(r.entity) ||
+                x.details().base_count)
+                return false;
+            if (!n.count)
+                return true;
+            EntityIndex active;
+            if (n.a)
+                active = n.entity_a();
+            if (!active) {
+                for (uint32_t i = 0; i < x.member_count && !active; i++)
+                    if (analysis.initializer_member(
+                            analysis.class_members[x.first_member + i]))
+                        active = analysis.class_members[x.first_member + i];
+            }
+            if (!active)
+                return false;
+            const Entity &m = analysis.entity_table[active];
+            return !m.bit_field && !m.type.cv().has(cv_const) &&
+                   raw_object_bytes(items[0], m.type, base, {}, 0, bytes,
+                                    relocations);
+        }
+        if (n.a)
+            return false;
+        if (!complete) {
+            complete = r.entity;
+            at = 0;
+        }
+        /* [basic.start.static]/2, [abi:class-types]: a constant dynamic
+           object's table pointer is part of its value: the address point,
+           in the complete object's table, of the group at this subobject */
+        const DynamicClass *dynamic = analysis.dynamic_of(r.entity);
+        if (dynamic && !dynamic->primary_base) {
+            if (analysis.entity_table[complete].details().virtual_base_count)
+                return false;
+            const DynamicClass *whole = analysis.dynamic_of(complete);
+            uint32_t group = 0;
+            while (group < whole->group_count &&
+                   analysis.vtable_groups[whole->first_group + group].offset !=
+                       at)
+                group++;
+            if (group == whole->group_count)
+                return false;
+            TableSpec t;
+            t.k = complete;
+            t.layout = complete;
+            uint32_t table = vtable(complete, n.at);
+            if (!table)
+                return false;
+            TableShape sh;
+            vtable_layout.table_shape(t, sh);
+            cc::ast_builder_symbol_flags_add(c, table, cc::AstSymbolFlagUsed);
+            relocations.append(
+                {.offset = static_cast<uint32_t>(base),
+                 .reference = table,
+                 .addend = static_cast<int64_t>(sh.points[group] * 8),
+                 .size = 8});
+        }
+        uint32_t item = 0;
+        for (uint32_t i = 0; item < n.count; i++) {
+            if (i >= x.member_count)
+                return false;
+            EntityIndex member = analysis.class_members[x.first_member + i];
+            if (!analysis.initializer_member(member))
+                continue;
+            const Entity &m = analysis.entity_table[member];
+            uint64_t member_at = at + m.details().offset;
+            /* (a base subobject is part of the complete object, a member
+               is an object of its own) */
+            EntityIndex member_complete;
+            if (m.base_subobject)
+                member_complete = complete;
+            if (m.bit_field) {
+                if (!raw_bit_field(items[item++], m, base, bytes))
+                    return false;
+                continue;
+            }
+            if (!raw_object_bytes(items[item++], m.type,
+                                  base + m.details().offset, member_complete,
+                                  member_at, bytes, relocations))
+                return false;
+        }
+        return true;
+    }
+    /* the address of a variable of static storage duration or of a function:
+       a relocation against its symbol (the walker's address constants) */
+    if (r.kind == Type::Kind::Pointer && size == 8 &&
+        n.kind != SemanticNode::Kind::Constant) {
+        uint32_t place = index;
+        for (;;) {
+            const SemanticNode &x = node(place);
+            if (x.kind == SemanticNode::Kind::Address) {
+                place = x.a;
+                break;
+            }
+            if (x.kind != SemanticNode::Kind::Conversion)
+                return false;
+            auto kind = static_cast<ConversionKind>(x.op);
+            if (kind == ConversionKind::ArrayToPointer ||
+                kind == ConversionKind::FunctionToPointer) {
+                place = x.a;
+                break;
+            }
+            if (kind != ConversionKind::Pointer &&
+                kind != ConversionKind::QualificationCast &&
+                kind != ConversionKind::PointerCast)
+                return false;
+            place = x.a;
+        }
+        const SemanticNode &target = node(place);
+        if (target.kind != SemanticNode::Kind::Entity ||
+            !constants.static_lvalue(place))
+            return false;
+        const Entity &e = analysis.entity_table[target.entity_a()];
+        /* (a reference's symbol is not the address of its object) */
+        if (analysis.type_table[e.type.unqualified()].kind ==
+                Type::Kind::LvalueReference ||
+            analysis.type_table[e.type.unqualified()].kind ==
+                Type::Kind::RvalueReference)
+            return false;
+        if (e.c11_thread_local || e.cxx_thread_local ||
+            (e.kind != Entity::Kind::Variable &&
+             e.kind != Entity::Kind::Function))
+            return false;
+        uint32_t sym = symbol(target.entity_a(), n.at);
+        if (!sym)
+            return false;
+        cc::ast_builder_symbol_flags_add(
+            c, sym, cc::AstSymbolFlagUsed | cc::AstSymbolFlagAddressTaken);
+        relocations.append({.offset = static_cast<uint32_t>(base),
+                            .reference = sym,
+                            .addend = 0,
+                            .size = 8});
+        return true;
+    }
+    if (n.kind != SemanticNode::Kind::Constant ||
+        n.evaluation != Constness::Constant ||
+        n.type.unqualified() != object.unqualified())
+        return false;
+    /* a null pointer: zero bits, as the walker's null pointer constant */
+    if (r.kind == Type::Kind::Pointer ||
+        (r.kind == Type::Kind::Fundamental &&
+         r.fundamental == FundamentalType::StdNullptrT))
+        return !n.value && size == 8;
+    bool scalar = r.kind == Type::Kind::Enumeration;
+    uint64_t value = n.value;
+    if (r.kind == Type::Kind::Fundamental) {
+        scalar = fundamental_type_is_integral(r.fundamental);
+        /* a float's bits as the target stores it, a double's as held */
+        if (r.fundamental == FundamentalType::Float) {
+            scalar = true;
+            value = float_storage_bits(n.value);
+        } else if (r.fundamental == FundamentalType::Double) {
+            scalar = true;
+        }
+    }
+    if (!scalar || (size != 1 && size != 2 && size != 4 && size != 8))
+        return false;
+    for (uint64_t i = 0; i < size; i++)
+        bytes[base + i] = static_cast<uint8_t>(value >> (8 * i));
+    return true;
+}
+
+/* a bit-field's constant, its width in bits written at the field's bit
+   offset in the class at byte `base` (the bytes are zero already) */
+bool CLowering::raw_bit_field(uint32_t index, const Entity &m, uint64_t base,
+                              OwnedArray<uint8_t> &bytes)
+{
+    const SemanticNode &n = node(index);
+    const Type &r = analysis.type_table[m.type.unqualified()];
+    bool integral = r.kind == Type::Kind::Enumeration ||
+                    (r.kind == Type::Kind::Fundamental &&
+                     fundamental_type_is_integral(r.fundamental));
+    uint64_t width = m.details().bit_width;
+    uint64_t at = base * 8 + m.details().bit_offset;
+    if (!integral || n.kind != SemanticNode::Kind::Constant ||
+        n.evaluation != Constness::Constant || !width || width > 64 ||
+        (at + width + 7) / 8 > bytes.size())
+        return false;
+    for (uint64_t i = 0; i < width; i++)
+        if ((n.value >> i) & 1)
+            bytes[(at + i) / 8] |= static_cast<uint8_t>(1u << ((at + i) % 8));
+    return true;
+}
+
+/* the whole object of a variable as raw data, or false (a const object's
+   reads are folded from its initializer: the walker needs the body) */
+bool CLowering::raw_object(uint32_t s, QualifiedType object,
+                           uint32_t definition)
+{
+    if (object.cv().has(cv_const) &&
+        analysis.type_table[object.unqualified()].kind != Type::Kind::Array &&
+        !analysis.is_class_type(object))
+        return false;
+    uint64_t size = analysis.size_of_type(object);
+    if (!size || size > 4096)
+        return false;
+    OwnedArray<uint8_t> bytes;
+    bytes.resize(size);
+    for (uint8_t &b : bytes)
+        b = 0;
+    OwnedArray<cc::RawRelocation> relocations;
+    if (!raw_object_bytes(definition, object, 0, {}, 0, bytes, relocations))
+        return false;
+    cc::ast_builder_symbol_raw_data(
+        c, s, bytes.data(), static_cast<uint32_t>(bytes.size()),
+        relocations.data(), static_cast<uint32_t>(relocations.size()));
+    return true;
+}
+
 bool CLowering::variable_definition(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
@@ -1204,7 +1631,7 @@ bool CLowering::variable_definition(EntityIndex e)
         return true;
     }
     if (x.definition && !x.c11_thread_local &&
-        constant_extended_temporary(x.definition)) {
+        constants.constant_extended_temporary(x.definition)) {
         uint32_t address = extended_temporary_data(e, x.definition);
         if (!address)
             return false;
@@ -1215,11 +1642,11 @@ bool CLowering::variable_definition(EntityIndex e)
     if (x.definition) {
         /* [basic.start.static]/2: constant initialization; anything else is
            dynamic initialization, which needs code before main */
-        if (!constant_initializer(x.definition) &&
+        if (!constants.constant_initializer(x.definition) &&
             !needs_run_time(x.definition))
             return fail("a constant whose value analysis does not know",
                         node(x.definition).at);
-        bool constant = constant_initializer(x.definition);
+        bool constant = constants.constant_initializer(x.definition);
         /* clang: "initializer for thread-local variable must be a constant
            expression", "type of thread-local variable has non-trivial
            destruction" */
@@ -1240,10 +1667,12 @@ bool CLowering::variable_definition(EntityIndex e)
                 return thread_initializer(e);
             return global_initializer(e, false);
         }
-        uint32_t init = expression(x.definition);
-        if (!init)
-            return false;
-        cc::ast_builder_symbol_body(c, s, init);
+        if (!raw_object(s, x.type, x.definition)) {
+            uint32_t init = expression(x.definition);
+            if (!init)
+                return false;
+            cc::ast_builder_symbol_body(c, s, init);
+        }
         if (destructor && !needs_thread_wrapper(e)) {
             /* [basic.start.term]/1: constant-initialized, its destructor
                registered at start-up */
@@ -1421,6 +1850,29 @@ bool CLowering::translation_unit()
             defining_name.append(UINT32_MAX);
         defining_name[d.entity] = i;
     }
+    /* the thread wrappers a function built without a C body asks for,
+       made before any function (they are made inside a C body otherwise) */
+    if (cc::ast_builder_options(c)->vir_aid.cxx_skip_body) {
+        /* ([basic.stc.thread], clang: an external declaration nothing names
+           has no wrapper) */
+        OwnedArray<uint8_t, EntityIndex> named;
+        named.resize(analysis.entity_table.size());
+        for (uint8_t &flag : named)
+            flag = 0;
+        for (uint32_t i = 1; i < analysis.semantics.size(); i++) {
+            const SemanticNode &x = analysis.semantics[i];
+            if (x.kind == SemanticNode::Kind::Entity && x.entity_a())
+                named[x.entity_a()] = 1;
+        }
+        for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
+            const Entity &t = analysis.entity_table[k];
+            if (t.kind == Entity::Kind::Variable && t.c11_thread_local &&
+                !t.automatic && (t.defined || named[k]) &&
+                needs_thread_wrapper(k) &&
+                thread_entry(k, TokenIndex()) == SIZE_MAX)
+                return false;
+        }
+    }
     /* by entity: those of declared_names seen */
     OwnedArray<uint8_t, EntityIndex> done;
     for (uint32_t i = 0; i < analysis.declared_names.size(); i++) {
@@ -1520,10 +1972,7 @@ bool CLowering::translation_unit()
     for (bool again = true; again;) {
         if (!lower_waiting_functions() || !complete_variants())
             return false;
-        again = false;
-        for (EntityIndex e : waiting_functions)
-            if (e && used_symbols[e])
-                again = true;
+        again = worklist.waiting_used();
     }
     /* (not while a function that takes the handle is being built) */
     if (noop_coro_symbol &&
@@ -1571,21 +2020,8 @@ void CLowering::non_throwing_inference()
 bool CLowering::lower_waiting_functions()
 {
     ScopedValue<bool> waiting(lowering_waiting, true);
-    for (bool progress = true; progress;) {
-        progress = false;
-        /* by index: a function's lowering appends to waiting_functions */
-        for (size_t i = 0; i < waiting_functions.size(); i++) {
-            EntityIndex e = waiting_functions[i];
-            if (!e || !used_symbols[e])
-                continue;
-            waiting_functions[i] = 0;
-            is_waiting[e] = 0;
-            progress = true;
-            if (!function_definition_or_drop(e))
-                return false;
-        }
-    }
-    return true;
+    return worklist.drain_waiting(
+        [&](EntityIndex e) { return function_definition_or_drop(e); });
 }
 
 } // namespace cplusplus::lowering
@@ -1672,11 +2108,10 @@ bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why)
     return true;
 }
 
-bool lower_translation_unit(const SemanticAnalysis &analysis,
-                            TokenStream &tokens, cc::Context *c, int target,
-                            LoweringFailure &why, const char *main_path,
-                            bool rtti, bool inlines_hidden,
-                            int default_visibility)
+bool lower_translation_unit(SemanticAnalysis &analysis, TokenStream &tokens,
+                            cc::Context *c, int target, LoweringFailure &why,
+                            const char *main_path, bool rtti,
+                            bool inlines_hidden, int default_visibility)
 {
     CLowering lowering(analysis, tokens, c, target, main_path, rtti,
                        inlines_hidden, default_visibility);

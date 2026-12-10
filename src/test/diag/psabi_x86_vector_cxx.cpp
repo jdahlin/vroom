@@ -1,5 +1,6 @@
 /* diag-mode: -c */
 /* diag-flags: --target=x86_64-linux-gnu -std=c++17 */
+/* diag-vpp-flags: -fvir-cxx=off */
 /* -Wpsabi in C++: an out-of-line member at its definition, templates,
    member, qualified, virtual and constructor calls. */
 typedef int v8 __attribute__((vector_size(32)));

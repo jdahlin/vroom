@@ -89,17 +89,17 @@ bool CLowering::base_sub_vtt(EntityIndex k, EntityIndex b,
         return true;
     uint64_t offset = base.details().offset;
     if (base.virtual_base)
-        offset = virtual_base_offset(k, of);
+        offset = vtable_layout.virtual_base_offset(k, of);
     else if (base.enclosing != k)
         return true;
-    index = sub_vtt_index(k, of, offset);
+    index = vtable_layout.sub_vtt_index(k, of, offset);
     return index != UINT32_MAX;
 }
 
 uint32_t CLowering::vtt_group_index(EntityIndex k, uint32_t group) const
 {
     VttLayout layout;
-    vtt_of(k, layout);
+    vtable_layout.vtt_of(k, layout);
     for (uint32_t i = 0; i < layout.entries.size(); i++)
         if (!layout.entries[i].table && layout.entries[i].group == group)
             return i;
@@ -134,7 +134,7 @@ uint32_t CLowering::vtt_argument(EntityIndex b, TokenIndex at)
     if (!s)
         return 0;
     VttLayout layout;
-    vtt_of(structor_class, layout);
+    vtable_layout.vtt_of(structor_class, layout);
     cc::AstQualifiedType array = cc::ast_builder_type_array(
         c, pointer_to(void_type), layout.entries.size(), true);
     return element_address(s, array, index);
@@ -352,7 +352,7 @@ bool CLowering::thunk_definitions(EntityIndex f, TokenIndex at)
         for (uint32_t i = 0; i < group.slot_count; i++) {
             uint32_t slot = group.first_slot + i;
             int64_t adjustment = analysis.vtable_adjustments[slot];
-            int64_t vcall = vcall_offset_offset(group, i);
+            int64_t vcall = vtable_layout.vcall_offset_offset(group, i);
             if (analysis.vtable_slots[slot] != f || (!adjustment && !vcall))
                 continue;
             int variant = 2;
@@ -391,6 +391,28 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
     const struct Type &ft = record(x.type);
     if (ft.variadic)
         return fail("a thunk of a variadic function", at);
+    if (direct_only()) {
+        /* the direct builder alone: no C body, only the symbol of the
+           function it calls */
+        uint32_t callee = 0;
+        if (x.special == Entity::SpecialMember::Destructor && r.variant == 1)
+            callee = special_callee(f, at);
+        else
+            callee = symbol(f, at, r.variant);
+        if (!callee)
+            return false;
+        cc::ast_builder_symbol_flags_add(c, callee, cc::AstSymbolFlagUsed);
+        cc::ast_builder_symbol_body(c, r.symbol, block(nullptr, 0));
+        cc::ast_builder_symbol_flags_add(c, r.symbol, cc::AstSymbolFlagDefined);
+        return direct_function(
+            f, r.symbol, at, 0,
+            {.kind = codegen::Synthesis::Kind::Thunk,
+             .returns_this = x.special == Entity::SpecialMember::Destructor &&
+                             r.variant != 0,
+             .adjustment = r.adjustment,
+             .vcall = r.vcall,
+             .target = callee});
+    }
     cc::AstQualifiedType function = entity_type(f, at);
     CheckedSpan<const QualifiedType> types =
         analysis.type_table.parameters(x.type.unqualified());
@@ -497,6 +519,25 @@ bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
     if (!d || !d->deallocation) {
         fail("a deleting destructor without a deallocation function", at);
         return false;
+    }
+    if (direct_only()) {
+        /* no C body: the symbols of the destructor and the deallocation
+           function, which the direct builder calls */
+        uint32_t freeing = symbol(d->deallocation, at);
+        uint32_t destroying = special_callee(e, at);
+        if (!freeing || !destroying)
+            return false;
+        cc::ast_builder_symbol_flags_add(c, freeing, cc::AstSymbolFlagUsed);
+        cc::ast_builder_symbol_flags_add(c, destroying, cc::AstSymbolFlagUsed);
+        cc::ast_builder_symbol_body(c, s, block(nullptr, 0));
+        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+        return direct_function(
+            e, s, at, 0,
+            {.kind = codegen::Synthesis::Kind::Deleting,
+             .target = destroying,
+             .deallocation = freeing,
+             .sized = d->deallocation_sized,
+             .size = analysis.entity_table[k].details().size});
     }
     cc::AstQualifiedType self =
         pointer_to(type(analysis.entity_table[k].type, at));
@@ -607,6 +648,18 @@ bool CLowering::complete_variant(EntityIndex e)
         return false;
     if (x.special != Entity::SpecialMember::Destructor)
         return definition_body(e, complete, 1);
+    if (direct_only()) {
+        /* no C body: the class's VTT and the base object destructor, which
+           the direct builder calls */
+        uint32_t table = vtt(x.enclosing, body.at);
+        uint32_t base = symbol(e, body.at, 2);
+        if (!table || !base)
+            return false;
+        cc::ast_builder_symbol_flags_add(c, base, cc::AstSymbolFlagUsed);
+        cc::ast_builder_symbol_body(c, complete, block(nullptr, 0));
+        cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
+        return direct_function(e, complete, body.at, 3);
+    }
     CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
     uint32_t self = symbol(entity_index_in(items[0]), body.at);
     if (!self)
@@ -617,7 +670,7 @@ bool CLowering::complete_variant(EntityIndex e)
     if (!table)
         return false;
     VttLayout layout;
-    vtt_of(k, layout);
+    vtable_layout.vtt_of(k, layout);
     cc::AstQualifiedType array = cc::ast_builder_type_array(
         c, pointer_to(void_type), layout.entries.size(), true);
     cc::AstQualifiedType pointer =
@@ -651,20 +704,8 @@ bool CLowering::complete_variant(EntityIndex e)
 
 bool CLowering::complete_variants()
 {
-    for (bool again = true; again;) {
-        again = false;
-        /* by index: a variant's lowering appends to inline_structors */
-        for (uint32_t i = 0; i < inline_structors.size(); i++) {
-            EntityIndex e = inline_structors[i];
-            if (!e || !complete_symbols[e])
-                continue;
-            inline_structors[i] = 0;
-            again = true;
-            if (!complete_variant(e))
-                return false;
-        }
-    }
-    return true;
+    return worklist.drain_variants(
+        [&](EntityIndex e) { return complete_variant(e); });
 }
 
 bool CLowering::with_virtual_bases(EntityIndex e) const

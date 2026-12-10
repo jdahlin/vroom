@@ -262,6 +262,8 @@ void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
 /* the code generator's reference to label l's address, 0 if it is not
    taken */
 uint32_t ast_builder_label_reference(cc::Context *c, uint32_t l);
+/* the same, for a label whose address is taken now (&&label): marked so */
+uint32_t ast_builder_label_address_taken(cc::Context *c, uint32_t l);
 codegen::gen::PrebuiltFunctions *
 ast_builder_prebuilt_functions(cc::Context *c, vir::Target target);
 const cc::Options *ast_builder_options(const cc::Context *c);

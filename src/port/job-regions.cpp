@@ -68,9 +68,14 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
             continue;
         res += pg;
         if (used == VJOB_REGION_SCRATCH) {
-            if (port::job_region_debug_mode & 1)
+            if (__atomic_load_n(&port::job_region_debug_mode,
+                                __ATOMIC_RELAXED) &
+                1)
                 memset(pp, 0xa5, pg);
-        } else if ((port::job_region_debug_mode & 1) && k * pg + pg > used) {
+        } else if ((__atomic_load_n(&port::job_region_debug_mode,
+                                    __ATOMIC_RELAXED) &
+                    1) &&
+                   k * pg + pg > used) {
             size_t from;
             if (k * pg < used) {
                 from = used - k * pg;
@@ -101,7 +106,8 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
     port::job_region_debug_table[i].puts++;
     port::job_region_debug_table[i].bad += bad;
     pthread_mutex_unlock(&port::job_region_debug_mutex);
-    if (bad && (port::job_region_debug_mode & 1))
+    if (bad &&
+        (__atomic_load_n(&port::job_region_debug_mode, __ATOMIC_RELAXED) & 1))
         VBUG("a job region holds a nonzero byte past the bytes given back "
              "(VCC_VMREG_CHECK)");
 }

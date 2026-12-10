@@ -26,10 +26,12 @@
 #define VCC_CPLUSPLUS_LOWER_INTERNAL_H
 
 #include "../cplusplus-internal.h"
+#include "../vir-build/constant-data.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "../vir-build/codegen.h"
+#include "frontend/cplusplus/emission-worklist.h"
 #include "frontend/cplusplus/definition-policy.h"
 #include "frontend/cplusplus/nothrow-inference.h"
 #include "frontend/cplusplus/string-literal-data.h"
@@ -37,6 +39,8 @@
 #include "frontend/cplusplus/symbol-linkage.h"
 #include "frontend/cplusplus/symbol-rules.h"
 #include "frontend/cplusplus/symbol-visibility.h"
+#include "frontend/cplusplus/typeinfo-plan.h"
+#include "frontend/cplusplus/vtable-layout.h"
 
 namespace cplusplus::lowering
 {
@@ -102,14 +106,15 @@ inline uint32_t c_local(cc::Context *c, cc::AstQualifiedType t)
                                   cc::AstStorageAuto, 0, 1);
 }
 
-class CLowering
+class CLowering : public codegen::UnitServices
 {
   public:
-    CLowering(const SemanticAnalysis &analysis, TokenStream &tokens,
-              cc::Context *c, int target, const char *main_path, bool rtti,
-              bool inlines_hidden, int default_visibility)
-        : analysis(analysis), tokens(tokens), c(c), target_id(target),
-          main_path(main_path), rtti(rtti),
+    CLowering(SemanticAnalysis &analysis, TokenStream &tokens, cc::Context *c,
+              int target, const char *main_path, bool rtti, bool inlines_hidden,
+              int default_visibility)
+        : analysis(analysis), evaluator(analysis), tokens(tokens), c(c),
+          target_id(target), main_path(main_path), rtti(rtti),
+          constants(analysis),
           visibility(analysis, inlines_hidden, default_visibility)
     {
         cover_tables();
@@ -151,7 +156,6 @@ class CLowering
         cover(c_fields, n);
         cover(deferred_class, n);
         cover(tail_reused, n);
-        cover(used_symbols, n);
         cover(complete_symbols, n);
         cover(deleting_symbols, n);
         cover(vtables, n);
@@ -166,12 +170,19 @@ class CLowering
 
   private:
     const SemanticAnalysis &analysis;
+    /* the same analysis, for a question that evaluates (integer_value): the
+       callbacks run one at a time, as the C AST they build requires */
+    SemanticAnalysis &evaluator;
+    /* where everything is in the virtual tables and VTTs */
+    VtableLayout vtable_layout{analysis};
     TokenStream &tokens;
     cc::Context *c;
     int target_id;
     const char *main_path;
     /* -frtti: classes' type_info objects are made */
     bool rtti;
+    /* what is constant data, which addresses the linker resolves */
+    codegen::ConstantData constants;
     /* -fvisibility-inlines-hidden, -fvisibility= */
     VisibilityRules visibility;
     /* [basic.start.dynamic]: the calls of the functions initializing the
@@ -221,6 +232,10 @@ class CLowering
     uint32_t thread_symbol(EntityIndex e, const char *prefix,
                            cc::AstQualifiedType f, TokenIndex at);
     uint32_t call_void(uint32_t f);
+    /* the function each call_void statement calls: statement nodes rise as
+       they are made, so a binary search finds one */
+    OwnedArray<uint32_t> called_statements, called_functions;
+    uint32_t called_by(uint32_t statement) const;
     uint32_t guarded_by_thread(uint32_t guard,
                                const OwnedArray<uint32_t> &calls);
     bool thread_initializer(EntityIndex e);
@@ -384,34 +399,6 @@ class CLowering
        ([abi:vtable-general]: after the offset to top and the RTTI
        pointer), a void ** */
     uint32_t address_point(EntityIndex k, uint32_t group, TokenIndex at);
-    /* [abi:vtable-ctor]: a virtual table group as laid out for class k
-       whose subobject is at base_offset in an object of class layout: k's
-       own (k == layout) or a construction virtual table, which leaves out
-       the tables of non-virtual bases without virtual bases
-       ([abi:vtable-ctor-entries]) */
-    struct TableSpec {
-        EntityIndex k = 0, layout = 0;
-        uint64_t base_offset = 0;
-        /* a construction virtual table; of a virtual base of layout */
-        bool construction = false, is_virtual = false;
-    };
-    uint64_t virtual_base_offset(EntityIndex layout, EntityIndex v) const;
-    /* the offset of group's subobject from k's in the table's layout */
-    int64_t group_location(const TableSpec &t, uint32_t group) const;
-    bool group_included(const TableSpec &t, uint32_t group) const;
-    /* [abi:vtable-components]: the vbase and vcall offsets before group's
-       offset to top, nearest the address point first */
-    void group_offsets(const TableSpec &t, uint32_t group,
-                       OwnedArray<int64_t> &out) const;
-    /* the number of pointers of the table, and the index of group's
-       address point in it (UINT32_MAX if left out) */
-    struct Shape {
-        uint32_t length = 0;
-        OwnedArray<uint32_t> points, first_offset;
-        OwnedArray<int64_t> offsets;
-    };
-    void table_shape(const TableSpec &t, Shape &out) const;
-    uint32_t table_length(const TableSpec &t) const;
     struct TableEntry {
         uint32_t symbol = 0;
         int64_t value = 0;
@@ -422,51 +409,12 @@ class CLowering
     /* &table[index], a void ** */
     uint32_t element_address(uint32_t s, cc::AstQualifiedType array,
                              uint32_t index);
-    /* [abi:vtable-ctor-vtt]: the VTT of class k: its virtual tables (the
-       first k's own, the others construction virtual tables), its
-       entries (a table's group's address point each), and where each
-       base's sub-VTT starts */
-    struct VttEntry {
-        uint32_t table = 0, group = 0;
-    };
-    struct SubVtt {
-        EntityIndex of = 0;
-        uint64_t offset = 0;
-        uint32_t index = 0;
-    };
-    struct VttLayout {
-        EntityIndex k = 0;
-        OwnedArray<TableSpec> tables;
-        OwnedArray<VttEntry> entries;
-        OwnedArray<SubVtt> subs;
-    };
-    void vtt_of(EntityIndex k, VttLayout &out) const;
-    void vtt_tables(VttLayout &out, EntityIndex b, uint64_t at,
-                    bool is_virtual) const;
-    void vtt_pointer(VttLayout &out, uint64_t at, uint32_t table) const;
-    void vtt_secondary_pointers(VttLayout &out, EntityIndex b, uint64_t at,
-                                bool morally_virtual, uint32_t table,
-                                OwnedArray<EntityIndex> &seen) const;
-    /* whether e is not in seen yet, which it then is */
-    static bool first_time(OwnedArray<EntityIndex> &seen, EntityIndex e)
-    {
-        for (EntityIndex s : seen)
-            if (s == e)
-                return false;
-        seen.append(e);
-        return true;
-    }
-    void vtt_virtual(VttLayout &out, EntityIndex b,
-                     OwnedArray<EntityIndex> &seen) const;
     /* class k's VTT symbol, defined with its construction virtual tables
        where k's virtual table is */
     OwnedArray<uint32_t, EntityIndex> vtts;
     uint32_t vtt(EntityIndex k, TokenIndex at);
     uint32_t vtt_define(EntityIndex k, uint32_t table, int storage,
                         uint32_t flags, TokenIndex at);
-    /* the index in class k's VTT of the sub-VTT of its base of class b at
-       offset */
-    uint32_t sub_vtt_index(EntityIndex k, EntityIndex b, uint64_t offset) const;
     /* the address of the virtual base v of the object of class k at the
        address p (and again, a second copy of it): it plus
        the vbase offset in its virtual table ([abi:vtable-components]) */
@@ -499,36 +447,43 @@ class CLowering
        false: -fvir-cxx=only and it cannot be */
     bool direct_function(EntityIndex e, uint32_t s, TokenIndex at, int variant,
                          const codegen::Synthesis &made = {});
+    bool direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
+                               int variant, const codegen::Synthesis &made);
+    /* the array destroyers a function asked for while it was built: built
+       after it (one function is built at a time) */
+    struct PendingDestroyer {
+        uint32_t function, object;
+        QualifiedType type;
+        TokenIndex at;
+        bool per_thread;
+    };
+    OwnedArray<PendingDestroyer> pending_destroyers;
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
+    void define_static_locals(uint32_t n);
+    void define_static_locals_in(uint32_t n);
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
-    static codegen::SymbolIndex direct_symbol(void *self, EntityIndex e);
-    static uint32_t direct_location(void *self, TokenIndex at);
-    static uint32_t direct_variable(void *self, EntityIndex e);
-    static codegen::SymbolIndex direct_special_symbol(void *self,
-                                                      EntityIndex e);
-    static bool direct_dynamic_cast(void *self, TypeIndex source,
-                                    TypeIndex target, uint32_t *source_info,
-                                    uint32_t *target_info, uint32_t *function);
-    static uint32_t direct_string(void *self, uint32_t node);
-    static uint32_t direct_referent(void *self, EntityIndex e);
-    static bool direct_integer_value(void *self, uint32_t node,
-                                     uint64_t *value);
-    static bool direct_source_location(void *self, const SemanticNode &n,
-                                       TokenIndex at, EntityIndex function,
-                                       codegen::SourceLocationValue *out);
+    codegen::SymbolIndex symbol_of(EntityIndex e) override;
+    uint32_t location_of(TokenIndex at) override;
+    uint32_t variable_of(EntityIndex e) override;
+    codegen::SymbolIndex special_symbol_of(EntityIndex e) override;
+    bool dynamic_cast_symbols(TypeIndex source, TypeIndex target,
+                              uint32_t *source_info, uint32_t *target_info,
+                              uint32_t *function, uint32_t *bad_cast) override;
+    uint32_t string_of(uint32_t node) override;
+    bool integer_value(uint32_t node, uint64_t *value) override;
+    bool source_location(const SemanticNode &n, TokenIndex at,
+                         EntityIndex function,
+                         codegen::SourceLocationValue *out) override;
     /* the symbol or string the last SourceLocation made, as the code
        generator's reference */
     uint32_t location_reference = 0;
-    static bool direct_static_initialized(void *self, uint32_t node);
-    static bool direct_filter(void *self, EntityIndex e, uint32_t *types,
-                              uint32_t room, uint32_t *count,
-                              uint32_t *unexpected);
-    static bool direct_hooks(void *self, uint32_t *enter, uint32_t *exit);
+    bool filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
+                        uint32_t *count, uint32_t *unexpected) override;
+    bool instrument_symbols(uint32_t *enter, uint32_t *exit) override;
     uint32_t enter_hook = 0, exit_hook = 0;
-    static codegen::SymbolIndex direct_memset(void *self);
-    static bool direct_global_guard(void *self, EntityIndex e,
-                                    codegen::StaticGuard *out);
+    codegen::SymbolIndex memset_symbol() override;
+    bool global_guard(EntityIndex e, codegen::StaticGuard *out) override;
     /* the access model of a thread-local variable defined here or not */
     int thread_model(bool local) const;
     /* the function s that only calls what the statements call, once per
@@ -540,12 +495,10 @@ class CLowering
                               TokenIndex at, bool per_thread);
     /* the function s that only calls what the statements call */
     bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements);
-    static codegen::SymbolIndex direct_nan(void *self, bool single);
-    static bool direct_thread_pointer_asm(void *self, uint32_t *index);
-    static bool direct_noop_coroutine(void *self, uint32_t *frame,
-                                      uint32_t *function);
-    static bool direct_object_size(void *self, const SemanticNode &n,
-                                   uint64_t *size);
+    codegen::SymbolIndex nan_symbol(bool single) override;
+    bool thread_pointer_asm(uint32_t *index) override;
+    bool noop_coroutine(uint32_t *frame, uint32_t *function) override;
+    bool object_size(const SemanticNode &n, uint64_t *size) override;
     /* [ext:clang_builtin_functions] the function of a no-operation
        coroutine's frame */
     uint32_t noop_coroutine_function();
@@ -556,45 +509,43 @@ class CLowering
         uint32_t made = 0;
     };
     OwnedArray<ObjectSizeRecord> object_sizes;
-    static bool direct_machine_asm(void *self, const char *text,
-                                   uint32_t outputs, bool input,
-                                   uint32_t *index);
+    bool machine_asm(const char *text, uint32_t outputs, bool input,
+                     uint32_t *index) override;
     /* the symbol of the function the direct builder is on */
     uint32_t direct_built = 0;
-    static bool direct_stencil(void *self, const SemanticNode &n, EntityIndex e,
-                               codegen::Stencil *out);
-    static bool direct_thread_access(void *self, EntityIndex e,
-                                     codegen::ThreadAccess *out);
-    static bool direct_static_guard(void *self, EntityIndex e,
-                                    codegen::StaticGuard *out);
-    static uint32_t direct_label_reference(void *self, uint32_t identifier);
-    static bool direct_eh_symbols(void *self, uint32_t *personality,
-                                  uint32_t *begin_catch, uint32_t *terminate,
-                                  uint32_t *end_catch, uint32_t *rethrow);
-    static bool direct_throw_symbols(void *self, const SemanticNode *n,
-                                     codegen::ThrowSymbols *out);
-    static codegen::SymbolIndex direct_cpu_symbol(void *self, const char *name,
-                                                  uint32_t words);
+    bool generic_stencil(const SemanticNode &n, codegen::Stencil *out) override;
+    bool stencil(const SemanticNode &n, EntityIndex e,
+                 codegen::Stencil *out) override;
+    bool thread_access(EntityIndex e, codegen::ThreadAccess *out) override;
+    bool static_temporary(EntityIndex owner, uint32_t n, bool backing,
+                          uint32_t taken,
+                          codegen::StaticTemporary *out) override;
+    bool static_guard(EntityIndex e, codegen::StaticGuard *out) override;
+    uint32_t label_reference(uint32_t identifier) override;
+    uint32_t label_address(uint32_t identifier) override;
+    bool eh_symbols(uint32_t *personality, uint32_t *begin_catch,
+                    uint32_t *terminate, uint32_t *end_catch,
+                    uint32_t *rethrow) override;
+    bool throw_symbols(const SemanticNode *n,
+                       codegen::ThrowSymbols *out) override;
+    codegen::SymbolIndex cpu_symbol(const char *name, uint32_t words) override;
     struct CpuSymbol {
         const char *name;
         uint32_t symbol;
     };
     OwnedArray<CpuSymbol> cpu_symbols;
-    static codegen::SymbolIndex direct_typeinfo_symbol(void *self, TypeIndex t,
-                                                       TokenIndex at);
-    static codegen::SymbolIndex direct_base_symbol(void *self, EntityIndex e);
-    static codegen::SymbolIndex direct_vtt_symbol(void *self, EntityIndex k);
-    static bool direct_sub_vtt(void *self, EntityIndex k, EntityIndex b,
-                               uint32_t *index);
-    static uint32_t direct_vtt_group(void *self, EntityIndex k, uint32_t group);
+    codegen::SymbolIndex typeinfo_symbol(TypeIndex t, TokenIndex at) override;
+    codegen::SymbolIndex base_symbol_of(EntityIndex e) override;
+    codegen::SymbolIndex vtt_symbol_of(EntityIndex k) override;
+    bool sub_vtt(EntityIndex k, EntityIndex b, uint32_t *index) override;
+    uint32_t vtt_group(EntityIndex k, uint32_t group) override;
     /* the element of class k's VTT that is the sub-VTT of its base
        subobject b, UINT32_MAX if b takes none; false: not found */
     bool base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const;
     /* the element of class k's VTT vtable group group is stored from */
     uint32_t vtt_group_index(EntityIndex k, uint32_t group) const;
-    static codegen::SymbolIndex direct_address_point(void *self, EntityIndex k,
-                                                     uint32_t group,
-                                                     int64_t *offset);
+    codegen::SymbolIndex address_point(EntityIndex k, uint32_t group,
+                                       int64_t *offset) override;
     /* [abi:mangling-special-thunks]: the non-virtual thunk of virtual function f that adds
        adjustment to this, declared or (where f is defined) defined */
     /* and the virtual thunk ([abi:mangling-special-thunks] _ZTv): this
@@ -613,28 +564,12 @@ class CLowering
                    int64_t vcall = 0, int variant = 2);
     bool thunk_definitions(EntityIndex f, TokenIndex at);
     bool thunk_body(const ThunkRecord &r, TokenIndex at);
-    /* [abi:vtable-components]: the functions of virtual base v's vcall
-       offsets, in order (v's own final overriders: the first of each
-       signature in its tables not in its virtual bases) */
-    struct VcallEntry {
-        EntityIndex f = 0;
-        uint32_t group = 0, slot = 0;
-    };
-    void vcall_functions(EntityIndex v, OwnedArray<VcallEntry> &out) const;
-    /* slot i of group g, a virtual base's own table (offset 0 in it): the
-       virtual base's own function there, and where the vcall offset a
-       virtual thunk reads is (bytes from the address point, 0: the slot
-       needs none, its function is the virtual base's own) */
-    EntityIndex virtual_slot_own(const VtableGroup &g, uint32_t i) const;
-    int64_t vcall_offset_offset(const VtableGroup &g, uint32_t i) const;
-    EntityIndex primary_virtual_class(EntityIndex k) const;
-    /* the offset of the subobject of class f in the table's class k (the
-       table's coordinates); false if not found once */
-    bool subobject_location(const TableSpec &t, EntityIndex f,
-                            int64_t &out) const;
-    /* set when a vcall offset's overrider was not located (the table is
-       then refused) */
-    mutable bool vcall_unknown = false;
+    /* the C++ is built by the direct builder alone, without a C body */
+    bool direct_only() const
+    {
+        const cc::Options *o = cc::ast_builder_options(c);
+        return o->vir_aid.cxx_vir == 2 && o->vir_aid.cxx_skip_body;
+    }
     /* &((char *)p)[offset] as a pointer of type t */
     uint32_t offset_pointer(uint32_t p, int64_t offset, cc::AstQualifiedType t);
     /* the pointer conversion n's operand plus offset bytes, a null pointer
@@ -927,7 +862,6 @@ class CLowering
     /* the complete object variant of e, a constructor or destructor of a
        class with virtual bases; of an inline one, made once called */
     bool complete_variant(EntityIndex e);
-    OwnedArray<EntityIndex> inline_structors;
     bool complete_variants();
     /* the destructor calls of live[mark ..], last constructed first */
     void destroy(size_t mark, OwnedArray<uint32_t> &out, TokenIndex at);
@@ -1093,6 +1027,7 @@ class CLowering
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
     const SemanticNode *static_backing = nullptr;
+    void declare_atexit(bool thread_local_var);
     uint32_t reference_temporary_symbol(cc::AstQualifiedType t, TokenIndex at);
     uint32_t static_array(uint32_t n);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic
@@ -1109,10 +1044,7 @@ class CLowering
     bool static_glvalue = false;
     uint32_t static_temporary(const SemanticNode &n,
                               cc::AstQualifiedType pointer);
-    uint32_t cast_temporary(uint32_t glvalue, uint32_t &materialized) const;
-    bool constant_extended_temporary(uint32_t binding) const;
     uint32_t extended_temporary_data(EntityIndex e, uint32_t binding);
-    uint32_t temporary_of_member(uint32_t glvalue) const;
     uint32_t extended_member_data(EntityIndex e, uint32_t binding,
                                   uint32_t whole);
     uint32_t extended_temporary_object(EntityIndex e);
@@ -1230,7 +1162,6 @@ class CLowering
     uint32_t address_of(uint32_t lvalue, cc::AstQualifiedType pointer);
     /* a read of a variable usable in constant expressions, lowered to its
        value */
-    bool folded_read(const SemanticNode &x) const;
     uint32_t data_size_assignment(const SemanticNode &n, uint32_t a,
                                   uint32_t b);
     uint32_t constant(const SemanticNode &n);
@@ -1286,9 +1217,6 @@ class CLowering
     /* whether n is a member pointer constant (&C::m, a null member
        pointer) through conversions: the member (0: the null value) and
        the offset the conversions add */
-    bool member_pointer_value(uint32_t n, EntityIndex &member,
-                              int64_t &adjustment,
-                              bool *variable = nullptr) const;
     uint32_t member_pointer(uint32_t n);
     uint32_t member_pointer_constant(QualifiedType t, EntityIndex member,
                                      int64_t adjustment, TokenIndex at);
@@ -1343,8 +1271,7 @@ class CLowering
         uint32_t index = 0;
     };
     OwnedArray<AsmRecord> asm_records;
-    static bool direct_asm_statement(void *self, const SemanticNode &n,
-                                     uint32_t *index);
+    bool asm_statement(const SemanticNode &n, uint32_t *index) override;
     bool labels_declaration(uint32_t item) const;
     uint32_t empty_label(uint32_t item);
     void block_items(uint32_t first, uint32_t count, OwnedArray<uint32_t> &out);
@@ -1373,33 +1300,33 @@ class CLowering
        emits none that nothing uses (<immintrin.h> defines hundreds over
        builtins vcc lacks); one a use already named is not */
     bool function_definition_or_drop(EntityIndex e);
-    /* per entity: a use made its symbol (symbol(), not declaring) */
-    OwnedArray<uint8_t, EntityIndex> used_symbols;
+    /* the unit's emission order: which functions a use made symbols of
+       (symbol(), not declaring), the functions that wait for one and the
+       structor variants made once called */
+    EmissionWorklist worklist;
     struct DroppedFunction {
         EntityIndex entity;
         LoweringFailure failure;
     };
     OwnedArray<DroppedFunction> dropped_functions;
     /* [basic.def.odr]/11: the inline functions the analysis did not find
-       needed, lowered at the end only if a lowered definition uses them
-       (lower_waiting_functions); 0 for one lowered */
-    OwnedArray<EntityIndex> waiting_functions;
-    /* by entity: whether it is in waiting_functions now */
-    OwnedArray<uint8_t, EntityIndex> is_waiting;
+       needed wait in the worklist, lowered at the end only if a lowered
+       definition uses them (lower_waiting_functions) */
     bool lowering_waiting = false;
     bool lower_waiting_functions();
     bool variable_definition(EntityIndex e);
-    bool constant_initializer(uint32_t n) const;
+    bool raw_bit_field(uint32_t index, const Entity &m, uint64_t base,
+                       OwnedArray<uint8_t> &bytes);
+    bool raw_object(uint32_t s, QualifiedType object, uint32_t definition);
+    bool raw_object_bytes(uint32_t index, QualifiedType object, uint64_t base,
+                          EntityIndex complete, uint64_t at,
+                          OwnedArray<uint8_t> &bytes,
+                          OwnedArray<cc::RawRelocation> &relocations);
     bool calls_immediate_function(const SemanticNode &n) const;
-    bool wide_constant_arithmetic(uint32_t n) const;
     uint32_t wide_integer(QualifiedType t, unsigned __int128 v);
-    bool address_constant(uint32_t n) const;
-    bool constant_offset(uint32_t n) const;
     bool nonnull_address(uint32_t n) const;
     bool null_pointer(uint32_t n) const;
     bool needs_run_time(uint32_t n) const;
-    bool static_lvalue(uint32_t n) const;
-    uint32_t constant_reference_referent(EntityIndex e) const;
 };
 
 /* the C token of an operator, and whether it is a comparison

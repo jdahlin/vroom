@@ -1124,6 +1124,14 @@ Label FunctionBuilder::label()
 
 void FunctionBuilder::place(Label l)
 {
+    /* a label directly after another (the open block has no instruction
+       yet, and is not the entry) is the same block: a run of case labels
+       is one switch target, not a chain of jumps */
+    if (!terminated && f->block_count > 1 && f->block_count != unshared_block &&
+        f->blocks[f->block_count - 1].insn_count == 0) {
+        label_blocks[l.id - 1] = f->block_count;
+        return;
+    }
     if (!terminated)
         branch(l);
     open_block();
@@ -1141,6 +1149,28 @@ void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
 {
     terminate(insn(vir::Op::Brif, vir::Type::Void, 0, condition.id, if_true.id,
                    if_false.id));
+}
+
+void FunctionBuilder::switch_on(Value selector, Label fallback,
+                                const SwitchArm *arms, uint32_t count)
+{
+    uint32_t stride = vir::switch_stride(selector.type);
+    uint32_t at = vir::extra_add(f, &count, 1);
+    for (uint32_t i = 0; i < count; i++) {
+        std::array<uint32_t, 5> w = {};
+        w[0] = static_cast<uint32_t>(arms[i].lo);
+        if (stride == 5) {
+            w[1] = static_cast<uint32_t>(arms[i].lo >> 32);
+            w[2] = static_cast<uint32_t>(arms[i].hi);
+            w[3] = static_cast<uint32_t>(arms[i].hi >> 32);
+        } else {
+            w[1] = static_cast<uint32_t>(arms[i].hi);
+        }
+        w[stride - 1] = arms[i].target.id;
+        vir::extra_add(f, w.data(), stride);
+    }
+    terminate(insn(vir::Op::Switch, vir::Type::Void, 0, selector.id,
+                   fallback.id, at));
 }
 
 void FunctionBuilder::hook(uint32_t symbol, uint32_t self)
@@ -1213,6 +1243,9 @@ uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
     uint32_t made = insn(vir::Op::Invoke, t, 0, callee.id, sig, list);
     terminate(made);
     place(normal);
+    /* (an invoke's normal block has the invoke as its only predecessor: no
+       label placed next is that block) */
+    unshared_block = f->block_count;
     return made;
 }
 
@@ -1813,6 +1846,19 @@ bool FunctionBuilder::finish()
                 }
                 continue;
             }
+            if (in.op == vir::Op::Switch) {
+                uint32_t *list = &f->extra[in.c];
+                uint32_t stride = vir::switch_stride(f->insns[in.a].type);
+                for (uint32_t i = 0; i < list[0]; i++) {
+                    uint32_t *arm = &list[1 + i * stride + stride - 1];
+                    uint32_t block = label_blocks[*arm - 1];
+                    if (!block)
+                        return false;
+                    if (rewrite)
+                        *arm = block - 1;
+                }
+                targets = {&in.b, nullptr};
+            }
             if (in.op == vir::Op::Ibr) {
                 uint32_t *list = &f->extra[in.c];
                 for (uint32_t i = 0; i < list[0]; i++) {
@@ -1901,9 +1947,27 @@ bool PrebuiltFunctions::dispatches(uint32_t s) const
     return at && labels[at + 1];
 }
 
+const uint32_t *PrebuiltFunctions::debug_events(uint32_t s,
+                                                uint32_t &count) const
+{
+    for (uint32_t i = 0; i < events.size(); i += 2 + events[i + 1])
+        if (events[i] == s) {
+            count = events[i + 1];
+            return &events[i + 2];
+        }
+    count = 0;
+    return nullptr;
+}
+
 void PrebuiltFunctions::add(uint32_t s, const vir::Function *f,
                             const NamedBlocks &named)
 {
+    if (named.debug_events.size()) {
+        events.push(s);
+        events.push(named.debug_events.size());
+        for (uint32_t k = 0; k < named.debug_events.size(); k++)
+            events.push(named.debug_events[k]);
+    }
     if (named.references.size()) {
         labels.push(s);
         labels.push(named.references.size());

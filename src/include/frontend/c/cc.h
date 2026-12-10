@@ -334,6 +334,24 @@ struct Sym {
         *raw; /* a variable's bytes instead of its body (0: none) */
 };
 
+/*
+ * A symbol as the back end reads it, for a unit another front end built
+ * (ast_builder_emit; doc/PLAN-cxx-emit.md U2c): the unit symbol table, one
+ * entry per symbol of the unit, same numbering as c->syms.  The back end
+ * reads a C++ unit's symbols here and never in c->syms, which stays the C
+ * front end's.  The fields are what SymbolInfo (codegen-internal.h) reports.
+ */
+struct UnitSymbol {
+    uint32_t name, loc, flags, body, tdef, attrs, align;
+    uint32_t
+        canonical; /* the symbol's first declaration (a block-scope redeclaration names it), else itself */
+    int64_t val;
+    cc::AstQualifiedType ty;
+    const cc::RawData *raw;
+    uint8_t kind, sc;
+    bool local; /* declared in a function's block scope */
+};
+
 /* ---------------- nodes ---------------- */
 
 enum {
@@ -544,6 +562,11 @@ struct VirAids {
        analysis (doc/PLAN-cxx-vir.md), with on those it cannot build lowered
        to C as before, with only those an error */
     uint8_t cxx_vir;
+    bool
+        cxx_skip_body; /* -fvir-cxx-skip-body: no C body for a C++ function (with only) */
+    /* either option given on the command line: the default is only with
+       skip-body, except for Windows x64 (job.cpp) */
+    bool cxx_vir_given, cxx_skip_given;
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */

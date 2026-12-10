@@ -36,9 +36,9 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
                             bool fn, const char *defsec)
 {
     cc::Context *c = e->compile_context;
-    const cc::Sym *y = &c->syms[s];
+    SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
+    bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
 
     if (fn) {
         common::vtext_string_append(b, "\t.def\t");
@@ -57,7 +57,7 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
         const char *selected_2;
         if (fn) {
             selected_2 = ",\"xr\"\n";
-        } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
+        } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
                     cc::AstQualifierConst)) {
             selected_2 = ",\"dr\"\n";
         } else {
@@ -142,14 +142,14 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
                                         uint32_t align)
 {
     cc::Context *c = e->compile_context;
-    const cc::Sym *y = &c->syms[s];
+    SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool global = y->sc != cc::AstStorageStatic && y->depth == 0 && y->name;
+    bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
     size_t h = codegen_item_open(e, CodegenItemText);
 
     if (CODEGEN_IS_WIN64(c)) {
         sym_header_coff(e, b, s, fn, defsec);
-    } else if (global && (y->flags & cc::AstSymbolFlagComdat) && !a->section &&
+    } else if (global && (y.flags & cc::AstSymbolFlagComdat) && !a->section &&
                !CODEGEN_IS_DARWIN(c)) {
         sym_section_comdat(c, b, s, defsec);
     } else if (a->section) {
@@ -163,7 +163,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
             selected = "\",\"ax\",@progbits\n";
         } else if (bss) {
             selected = "\",\"aw\",@nobits\n";
-        } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) &
+        } else if ((AST_QUALIFIED_TYPE_QUALIFIERS(y.type) &
                     cc::AstQualifierConst) &&
                    !strncmp(sn, ".rodata", 7)) {
             selected = "\",\"a\",@progbits\n";
@@ -231,7 +231,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
                               static_cast<unsigned>(align ? align : 1)),
                           .is_function = fn);
         if (global) {
-            if ((y->flags & cc::AstSymbolFlagWeak)) {
+            if ((y.flags & cc::AstSymbolFlagWeak)) {
                 sh->bind = obj::StbWeak;
             } else {
                 sh->bind = obj::StbGlobal;
@@ -244,7 +244,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     }
     if (global) {
         const char *selected_2;
-        if ((y->flags & cc::AstSymbolFlagWeak)) {
+        if ((y.flags & cc::AstSymbolFlagWeak)) {
             selected_2 = "\t.weak\t";
         } else {
             selected_2 = "\t.globl\t";

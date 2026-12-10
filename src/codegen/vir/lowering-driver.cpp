@@ -18,10 +18,14 @@ VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
     s = codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(callee->a));
     return (codegen_symbol_attributes(c, s)->flags &
             CcAttributeFlagTailReturnsTwice) ||
-           CODEGEN_IDENTIFIER_IS(c->syms[s].name, "setjmp") ||
-           CODEGEN_IDENTIFIER_IS(c->syms[s].name, "_setjmp") ||
-           CODEGEN_IDENTIFIER_IS(c->syms[s].name, "sigsetjmp") ||
-           CODEGEN_IDENTIFIER_IS(c->syms[s].name, "__sigsetjmp");
+           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(c, s, false).name_id,
+                                 "setjmp") ||
+           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(c, s, false).name_id,
+                                 "_setjmp") ||
+           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(c, s, false).name_id,
+                                 "sigsetjmp") ||
+           CODEGEN_IDENTIFIER_IS(SymbolInfo::of(c, s, false).name_id,
+                                 "__sigsetjmp");
 }
 
 /* the edits at position pos, from *ei on */

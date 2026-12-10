@@ -120,8 +120,9 @@ VPRIV void virbuild_statistics_print(CodegenUnit *E)
     for (auto entry : common::vspan(ord.data(), n)) {
         int k = entry;
         const common::Vident *id =
-            &common::intern_ents
-                [E->compile_context->syms[E->vir_failures[k].sym].name];
+            &common::intern_ents[SymbolInfo::of(E->compile_context,
+                                                E->vir_failures[k].sym, false)
+                                     .name_id];
 
         fprintf(stderr,
                 "vcc vir-failure: reason=%s count=%u example=%.*s detail=%s\n",
@@ -157,7 +158,8 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
                                        size_t n)
 {
     const common::Vident *id =
-        &common::intern_ents[e->compile_context->syms[s].name];
+        &common::intern_ents[SymbolInfo::of(e->compile_context, s, false)
+                                 .name_id];
 
     snprintf(o, n, "%.*s", static_cast<int>(id->len), id->s);
 }
@@ -186,20 +188,20 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     cc::Context *c = e->compile_context;
     uint32_t caller = e->walk_state->function_symbol;
 
-    if (s >= c->nsym || s == caller)
+    if (s >= codegen_symbol_count(c) || s == caller)
         return nullptr;
     const vir::Function *g = c->prebuilt_functions->find(s);
     if (!g)
         return nullptr;
-    const cc::Sym *y = &c->syms[s];
+    SymbolInfo y = SymbolInfo::of(c, s, false);
     /* a weak definition may be replaced at link time, unless it is one of
        the one definition's copies, as the walker's rule */
     bool declared =
-        y->flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
-    if ((y->flags & cc::AstSymbolFlagNoinline) ||
-        (!declared && (y->flags & cc::AstSymbolFlagWeak)))
+        y.flags & (cc::AstSymbolFlagInline | cc::AstSymbolFlagLinkonce);
+    if ((y.flags & cc::AstSymbolFlagNoinline) ||
+        (!declared && (y.flags & cc::AstSymbolFlagWeak)))
         return nullptr;
-    if (codegen_symbol_attributes(c, s)->alias)
+    if (y.attributes->alias)
         return nullptr;
     if (CODEGEN_IS_X64(c) &&
         !x86_features_subset(cc::x86_features_get(c, s),
@@ -209,7 +211,7 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
     if (declared)
         max = INLINE_COST_DECLARED_MAX;
     if (e->unit->once && (e->unit->once[s] & 1) &&
-        y->sc == cc::AstStorageStatic && !codegen_symbol_attributes(c, s)->used)
+        y.storage == cc::AstStorageStatic && !y.attributes->used)
         max = INLINE_COST_ONCE_MAX;
     if (vir::inline_cost(g) > max)
         return nullptr;
@@ -288,13 +290,13 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     e->top_symbol = s;
     e->is_reachable = true;
     e->has_calls = false;
-    e->current_location = c->syms[s].loc;
+    e->current_location = SymbolInfo::of(c, s, false).location;
     e->debug_row_count = 0;
     codegen::debug_prebuilt_locals(e, s);
     /* (location 0: the function's own, the prologue's) */
     for (auto &l : common::vspan(V->f.locations, V->f.location_count))
         if (!l.SourceLocation)
-            l.SourceLocation = c->syms[s].loc;
+            l.SourceLocation = SymbolInfo::of(c, s, false).location;
     V->failure_reason = nullptr;
     V->failure_detail[0] = 0;
     V->slot_count = V->block_count = V->extra_count = 0;
@@ -562,10 +564,11 @@ VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
         separator = ": ";
     }
     const common::Vident *id =
-        &common::intern_ents[e->compile_context->syms[s].name];
-    codegen_error_report(e, e->compile_context->syms[s].loc,
-                         "cannot compile function '%.*s': %s%s%s",
-                         static_cast<int>(id->len), id->s, why, separator,
-                         detail);
+        &common::intern_ents[SymbolInfo::of(e->compile_context, s, false)
+                                 .name_id];
+    codegen_error_report(
+        e, SymbolInfo::of(e->compile_context, s, false).location,
+        "cannot compile function '%.*s': %s%s%s", static_cast<int>(id->len),
+        id->s, why, separator, detail);
 }
 } // namespace codegen

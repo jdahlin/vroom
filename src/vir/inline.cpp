@@ -43,7 +43,6 @@ Shape shape_of(const vir::Function *g)
         switch (in.op) {
         case vir::Op::Labeladdr:
         case vir::Op::Ibr:
-        case vir::Op::Asm:
         case vir::Op::Asmgoto:
         case vir::Op::VaStart:
         case vir::Op::VaArg:
@@ -69,8 +68,9 @@ Shape shape_of(const vir::Function *g)
                 return s;
         }
         if (in.op == vir::Op::Call || in.op == vir::Op::Invoke ||
-            in.op == vir::Op::Ret || in.op == vir::Op::Br ||
-            in.op == vir::Op::Switch || in.op == vir::Op::Landingpad)
+            in.op == vir::Op::Asm || in.op == vir::Op::Ret ||
+            in.op == vir::Op::Br || in.op == vir::Op::Switch ||
+            in.op == vir::Op::Landingpad)
             continue;
         /* any other list of extra words is not copied */
         for (uint8_t kind : vir::opcode_info(in.op).operand_kinds)
@@ -366,6 +366,18 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
             case vir::Op::Landingpad:
                 in.a = extra(&g->extra[from.a], 2 + g->extra[from.a + 1]);
                 break;
+            case vir::Op::Asm: {
+                /* [outputs, inputs, output descriptors, (descriptor, value)
+                   per input, two words of clobbered registers]: the values
+                   are the callee's */
+                uint32_t no = g->extra[from.b], ni = g->extra[from.b + 1];
+                in.b = extra(&g->extra[from.b], 4 + no + 2 * ni);
+                for (uint32_t p = 0; !vir::is_failed() && p < ni; p++) {
+                    uint32_t &value = f->extra[in.b + 3 + no + 2 * p];
+                    value = s.values[value];
+                }
+                break;
+            }
             case vir::Op::Call:
             case vir::Op::Invoke: {
                 in.b = extra(&g->extra[from.b],
@@ -412,8 +424,21 @@ void Splicer::splice(Site &s, uint16_t block_flags, uint32_t *ids)
 }
 
 /* the calls of f to replace, in block order */
+/* g calls the function it was asked for by symbol: expanding it again in
+   its own copy would unroll the recursion until the caller is full */
+bool calls_symbol(const vir::Function *g, uint32_t symbol)
+{
+    for (uint32_t i = g->constant_count; i < g->insn_count; i++) {
+        const vir::Insn &in = g->insns[i];
+        if (vir::op_is_call(in.op) && g->insns[in.a].op == vir::Op::Symaddr &&
+            g->insns[in.a].a == symbol)
+            return true;
+    }
+    return false;
+}
+
 uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
-                    uint32_t max)
+                    uint32_t max, bool first)
 {
     uint32_t count = 0, size = f->insn_count;
     /* a function has one personality: the caller's, else the first
@@ -431,6 +456,10 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
             continue;
         const vir::Function *g = host.callee(host.context, f->insns[in.a].a);
         if (!g || size + g->insn_count > host.caller_max)
+            continue;
+        /* (a recursive callee is copied into f once: the calls its copy
+           holds stay calls, as LLVM's inliner leaves them) */
+        if (!first && calls_symbol(g, f->insns[in.a].a))
             continue;
         Shape shape = shape_of(g);
         if (!shape.usable || (shape.pads && in.op == vir::Op::Invoke))
@@ -457,13 +486,13 @@ uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
 }
 
 /* one round: false if it found nothing */
-uint32_t round_run(vir::Function *f, const vir::InlineHost &host)
+uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
 {
     constexpr uint32_t SITE_MAX = 512;
     auto *sites = static_cast<Site *>(malloc(SITE_MAX * sizeof(Site)));
     if (!sites)
         common::out_of_memory();
-    uint32_t count = sites_find(f, host, sites, SITE_MAX);
+    uint32_t count = sites_find(f, host, sites, SITE_MAX, first);
     if (!count) {
         free(sites);
         return 0;
@@ -576,7 +605,7 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
 {
     uint32_t made = 0;
     for (uint32_t r = 0; r < host.rounds && !vir::is_failed(); r++) {
-        uint32_t n = round_run(f, host);
+        uint32_t n = round_run(f, host, r == 0);
         if (!n)
             break;
         made += n;

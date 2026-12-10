@@ -109,6 +109,13 @@ struct Label {
     uint32_t id = 0;
 };
 
+/* one arm of a switch: the selector values lo..hi (inclusive, unsigned at
+   the selector's width) go to target */
+struct SwitchArm {
+    uint64_t lo = 0, hi = 0;
+    Label target;
+};
+
 /* [ext:gnu_labels_as_values] the labels of a built function whose address
    is taken: the code generator's reference to each, in the order of the
    computed gotos' targets; dispatches: the function has a goto * */
@@ -119,7 +126,16 @@ struct NamedBlocks {
     bool stack_object = false;
     /* no_stack_protector */
     bool unprotected = false;
+    /* -g: what the debug records need of the body, in order: a block entered
+       (DebugEnter), left (DebugLeave), a variable declared (DebugLocal: its
+       symbol), a statement at a location (DebugPosition), each as
+       kind << 28 | payload */
+    Array<uint32_t> debug_events;
 };
+namespace DebugEvent
+{
+inline constexpr uint32_t Enter = 1, Leave = 2, Local = 3, Position = 4;
+} // namespace DebugEvent
 
 /* a scalar of an aggregate, at its offset: what the calling conventions
    classify ([abi:calls]'s C rules; a front end flattens its classes, bases
@@ -131,6 +147,8 @@ struct Field {
     uint8_t vector = 0;
     /* a _Float16 or __bf16: two bytes of the floating-point class (U16) */
     bool half = false;
+    /* an x87 long double (SysV: MEMORY class as an argument) */
+    bool x87 = false;
 };
 
 /* how the target passes an aggregate (SPEC-vir.md 9.1's group) */
@@ -393,6 +411,11 @@ class FunctionBuilder
     void place(Label l);
     void branch(Label to);
     void branch_if(Value condition, Label if_true, Label if_false);
+    /* a VIR switch on selector (an i32 or i64) by the arms, which are
+       sorted and disjoint (SPEC-vir.md 6); the lowering picks a jump
+       table, a bit set or a search */
+    void switch_on(Value selector, Label fallback, const SwitchArm *arms,
+                   uint32_t count);
     /* the address of the label placed at l is reference (a
        symbol_address); a goto * to such an address */
     void named_label(Label l, uint32_t reference);
@@ -524,7 +547,9 @@ class FunctionBuilder
 
     vir::Function *f;
     Array<uint32_t> label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */
-    Array<uint32_t> terminators;  /* branch instructions to remap */
+    uint32_t unshared_block =
+        0; /* block_count while that block takes no other label */
+    Array<uint32_t> terminators;    /* branch instructions to remap */
     Array<uint32_t> argument_words; /* scratch for call and br extras */
     Label unwind;
     NamedBlocks named;
@@ -560,6 +585,8 @@ class PrebuiltFunctions
     uint32_t label_count(uint32_t s) const;
     uint32_t label_reference(uint32_t s, uint32_t k) const;
     bool dispatches(uint32_t s) const;
+    /* s's debug events (NamedBlocks); null: none, count set */
+    const uint32_t *debug_events(uint32_t s, uint32_t &count) const;
     vir::Target target() const
     {
         return unit.target;
@@ -580,6 +607,8 @@ class PrebuiltFunctions
     /* the functions that name labels: symbol, count, dispatches, then the
        references */
     Array<uint32_t> labels;
+    /* the debug events: symbol, count, then the events */
+    Array<uint32_t> events;
     /* where s's entry starts in labels, plus 1; 0: none */
     uint32_t label_entry(uint32_t s) const;
 };

@@ -743,12 +743,11 @@ static bool virbuild_symbol_owns_storage(const void *data, uint32_t ref)
 
     if (CODEGEN_REFERENCE_KIND(ref) != CodegenReferenceSymbol)
         return false;
-    const cc::Sym *y = &c->syms[CODEGEN_REFERENCE_INDEX(ref)];
-    if (y->kind != cc::AstSymbolVariable ||
-        (y->flags & cc::AstSymbolFlagWeak) ||
-        !(y->flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
+    SymbolInfo y = SymbolInfo::of(c, CODEGEN_REFERENCE_INDEX(ref), false);
+    if (y.kind != cc::AstSymbolVariable || (y.flags & cc::AstSymbolFlagWeak) ||
+        !(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return false;
-    return !(y->attrs && c->attr[y->attrs].alias);
+    return !y.attributes->alias;
 }
 
 /* The adapter: a VIR pass's row runs its registry entry on V->f.  A pass cannot fail the function, but
@@ -916,8 +915,10 @@ static const char *virbuild_function_name(CodegenContext *e, char *buf,
                                           size_t n)
 {
     const common::Vident *id =
-        &common::intern_ents
-            [e->compile_context->syms[e->walk_state->function_symbol].name];
+        &common::intern_ents[SymbolInfo::of(e->compile_context,
+                                            e->walk_state->function_symbol,
+                                            false)
+                                 .name_id];
 
     snprintf(buf, n, "%.*s", static_cast<int>(id->len), id->s);
     return buf;
@@ -1002,8 +1003,10 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
     virbuild_function_name(e, nm.data(), nm.size());
     if (w->dump_function) { /* the whole identifier, not nm's shortened copy */
         const common::Vident *id =
-            &common::intern_ents
-                [e->compile_context->syms[e->walk_state->function_symbol].name];
+            &common::intern_ents[SymbolInfo::of(e->compile_context,
+                                                e->walk_state->function_symbol,
+                                                false)
+                                     .name_id];
         if (strlen(w->dump_function) != id->len ||
             memcmp(w->dump_function, id->s, id->len))
             return;

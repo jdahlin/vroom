@@ -573,7 +573,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     if (bp) {
         if (e->callee_saved_used & (1u << A64_REGISTER_FRAME_BASE))
             codegen_fatal_report(
-                e, c->syms[s].loc,
+                e, SymbolInfo::of(c, s, false).location,
                 "over-aligned local in a function with a VLA or alloca that "
                 "needs every temporary register");
         e->callee_saved_used |= 1u << A64_REGISTER_FRAME_BASE;
@@ -583,7 +583,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
             cs[static_cast<size_t>(ncs++)] = r;
     if (e->saves_x29) { /* an asm clobbers fp: saved as x19-x28 are */
         if (!a64_frame_shape.is_stack_pointer_leaf)
-            codegen_fatal_report(e, c->syms[s].loc,
+            codegen_fatal_report(e, SymbolInfo::of(c, s, false).location,
                                  "internal: an asm clobbers fp in a function "
                                  "with a frame record");
         cs[static_cast<size_t>(ncs++)] = 29;
@@ -700,8 +700,8 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     A64_RECORD_PASS_END(e, A64RecordPassFrameRewrite);
     if (a->aligned > align)
         align = a->aligned;
-    if (c->syms[s].align > align)
-        align = c->syms[s].align;
+    if (SymbolInfo::of(c, s, false).align > align)
+        align = SymbolInfo::of(c, s, false).align;
     A64_RECORD_PASS_BEGIN(e);
     a64_test_branch_relax(e);
     A64_RECORD_PASS_END(e, A64RecordPassTestBranchRelax);
@@ -722,10 +722,10 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
 
         /* clang: the line of the body's '{', column 0 */
         uint32_t selected;
-        if (c->syms[s].body) {
-            selected = N(c->syms[s].body)->loc;
+        if (SymbolInfo::of(c, s, false).body) {
+            selected = N(SymbolInfo::of(c, s, false).body)->loc;
         } else {
-            selected = c->syms[s].loc;
+            selected = SymbolInfo::of(c, s, false).location;
         }
         if (codegen_debug_location_get(e, selected, &f, &l, &cl))
             common::vtext_format_append(b, "\t.loc\t%u %u 0\n", f, l);

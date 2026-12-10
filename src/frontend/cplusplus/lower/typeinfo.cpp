@@ -5,56 +5,6 @@
 namespace cplusplus::lowering
 {
 
-/* [abi:rtti]: the flags of a __vmi_class_type_info and of one of its bases
-   ([impl.clang]: clang's ComputeVMIClassTypeInfoFlags) */
-namespace
-{
-constexpr uint32_t vmi_non_diamond_repeat = 1, vmi_diamond_shaped = 2;
-constexpr uint32_t base_virtual = 1, base_public = 2;
-/* __pointer_type_info's flags */
-constexpr uint32_t pointer_const = 1, pointer_volatile = 2;
-
-struct SeenBases {
-    OwnedArray<EntityIndex> direct, virtual_;
-    static bool has(const OwnedArray<EntityIndex> &a, EntityIndex e)
-    {
-        for (EntityIndex s : a)
-            if (s == e)
-                return true;
-        return false;
-    }
-};
-
-uint32_t vmi_flags(const SemanticAnalysis &analysis, EntityIndex base,
-                   SeenBases &seen)
-{
-    const Entity &b = analysis.entity_table[base];
-    EntityIndex of = analysis.type_table[b.type.unqualified()].entity;
-    uint32_t flags = 0;
-    if (b.virtual_base) {
-        if (SeenBases::has(seen.virtual_, of))
-            flags |= vmi_diamond_shaped;
-        else {
-            seen.virtual_.append(of);
-            if (SeenBases::has(seen.direct, of))
-                flags |= vmi_non_diamond_repeat;
-        }
-    } else {
-        if (SeenBases::has(seen.direct, of))
-            flags |= vmi_non_diamond_repeat;
-        else {
-            seen.direct.append(of);
-            if (SeenBases::has(seen.virtual_, of))
-                flags |= vmi_non_diamond_repeat;
-        }
-    }
-    const Entity &x = analysis.entity_table[of];
-    for (EntityIndex base_index : analysis.bases_of(x))
-        flags |= vmi_flags(analysis, base_index, seen);
-    return flags;
-}
-} // namespace
-
 /* a class without linkage or with internal linkage, or an instantiation
    of a template with such an argument: its symbols are local.  [impl.clang]
    not a local class that other translation units name too
@@ -147,92 +97,31 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     OwnedBuffer name;
     if (!itanium_typeinfo_name(analysis, tokens.pp, t, 0, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
-    bool runtime = typeinfo_in_runtime(t);
+    TypeinfoPlan plan;
+    plan_typeinfo(
+        analysis, t, typeinfo_in_runtime(t), rtti, typeinfo_internal(t),
+        r.kind == Type::Kind::ClassType && analysis.dynamic_of(r.entity) &&
+            tables_elsewhere(r.entity),
+        plan);
+    if (plan.refused)
+        return fail(plan.refusal, at);
     int storage = cc::AstStorageNone;
     uint32_t flags = cc::AstSymbolFlagGlobal;
-    bool define = true;
-    const char *library = "__class_type_info";
-    uint32_t length = 2;
-    EntityIndex k = 0;
-    const DynamicClass *d = nullptr;
-    switch (r.kind) {
-    case Type::Kind::Fundamental:
-        library = "__fundamental_type_info";
+    switch (plan.storage) {
+    case TypeinfoPlan::Storage::Strong:
         break;
-    case Type::Kind::ClassType: {
-        k = r.entity;
-        if (!analysis.entity_table[k].details().size)
-            return fail("the std::type_info object of an incomplete class", at);
-        d = analysis.dynamic_of(k);
-        const Entity &x = analysis.entity_table[k];
-        if (x.details().base_count) {
-            /* [impl.clang]: one public non-virtual base, dynamic as
-               the class is unless it is empty */
-            bool single = x.details().base_count == 1;
-            if (single) {
-                const Entity &b =
-                    analysis.entity_table
-                        [analysis.class_bases[x.details().first_base]];
-                EntityIndex be = record(b.type).entity;
-                single =
-                    !b.virtual_base && b.access == Access::Public &&
-                    (analysis.empty_class(be) ||
-                     (analysis.dynamic_of(be) != nullptr) == (d != nullptr));
-            }
-            if (single) {
-                library = "__si_class_type_info";
-                length = 3;
-            } else {
-                library = "__vmi_class_type_info";
-                length = 3 + 2 * x.details().base_count;
-            }
-        }
-        break;
-    }
-    case Type::Kind::Enumeration:
-        library = "__enum_type_info";
-        break;
-    case Type::Kind::Function:
-        library = "__function_type_info";
-        break;
-    case Type::Kind::Array:
-        library = "__array_type_info";
-        break;
-    case Type::Kind::Pointer:
-        library = "__pointer_type_info";
-        length = 4;
-        break;
-    case Type::Kind::PointerToMember:
-        library = "__pointer_to_member_type_info";
-        length = 5;
-        break;
-    default:
-        return fail("the std::type_info object of this kind of type", at);
-    }
-    if (runtime) {
-        storage = cc::AstStorageExtern;
-        define = false;
-    } else if (!rtti) {
-        return fail("a std::type_info object with -fno-rtti", at);
-    } else if (typeinfo_internal(t)) {
+    case TypeinfoPlan::Storage::Internal:
         storage = cc::AstStorageStatic;
-    } else if (d && tables_elsewhere(k)) {
+        break;
+    case TypeinfoPlan::Storage::Declared:
         storage = cc::AstStorageExtern;
-        define = false;
-    } else if (d && d->key_function &&
-               !analysis.entity_table[d->key_function].inline_ &&
-               (!analysis.entity_table[analysis.type_table[t].entity]
-                     .instantiation ||
-                analysis.is_explicit_specialization(
-                    analysis.type_table[t].entity))) {
-        if (!analysis.entity_table[d->key_function].defined) {
-            storage = cc::AstStorageExtern;
-            define = false;
-        }
-    } else {
+        break;
+    case TypeinfoPlan::Storage::Weak:
         flags |= cc::AstSymbolFlagLinkonce | cc::AstSymbolFlagWeak |
                  cc::AstSymbolFlagComdat;
+        break;
     }
+    uint32_t length = plan.length;
     cc::AstQualifiedType array =
         cc::ast_builder_type_array(c, vp, length, true);
     uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, name.data(),
@@ -243,7 +132,7 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     typeinfo_symbols.append(s);
     typeinfo_arrays.append(array);
     cc::ast_builder_toplevel(c, s);
-    if (!define)
+    if (!plan.define)
         return s;
 
     /* the name string, _ZTS <type> */
@@ -276,88 +165,20 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     entries.resize(length);
     for (TableEntry &e : entries)
         e = {};
-    auto integer = [&](uint32_t index, uint64_t value) {
-        entries[index] = {.value = static_cast<int64_t>(value)};
-    };
     /* the address point of the library's virtual table: after the offset
        to top and the type_info pointer ... [abi:rtti]'s "+ 16" */
-    entries[0] = {.symbol = typeinfo_class_vtable(library), .value = 16};
+    entries[0] = {.symbol = typeinfo_class_vtable(plan.library), .value = 16};
     entries[1] = {.symbol = ns};
-    auto pointee = [&](uint32_t index, TypeIndex p) {
-        uint32_t address = typeinfo(p, at);
-        if (!address)
-            return false;
-        entries[index] = {.symbol = address};
-        return true;
-    };
-    switch (r.kind) {
-    case Type::Kind::Pointer:
-    case Type::Kind::PointerToMember: {
-        QualifiedType to = r.operand;
-        const struct Type &pr = analysis.type_table[to.unqualified()];
-        if (pr.kind == Type::Kind::Function && pr.non_throwing)
-            return fail("the std::type_info object of a pointer to a "
-                        "noexcept function",
-                        at);
-        uint32_t qualifiers = 0;
-        if (to.cv().has(cv_const))
-            qualifiers |= pointer_const;
-        if (to.cv().has(cv_volatile))
-            qualifiers |= pointer_volatile;
-        integer(2, qualifiers);
-        if (!pointee(3, to.unqualified()))
-            return 0;
-        if (r.kind == Type::Kind::PointerToMember &&
-            !pointee(4, analysis.entity_table[r.entity].type.unqualified()))
-            return 0;
-        break;
-    }
-    case Type::Kind::ClassType: {
-        const Entity &x = analysis.entity_table[k];
-        if (length == 3 && x.details().base_count) {
-            const Entity &b =
-                analysis
-                    .entity_table[analysis.class_bases[x.details().first_base]];
-            if (!pointee(2, b.type.unqualified()))
+    for (uint32_t i = 2; i < length; i++) {
+        const TypeinfoPlan::Entry &entry = plan.entries[i - 2];
+        if (entry.kind == TypeinfoPlan::Entry::Kind::Integer) {
+            entries[i] = {.value = static_cast<int64_t>(entry.integer)};
+        } else if (entry.kind == TypeinfoPlan::Entry::Kind::Pointee) {
+            uint32_t address = typeinfo(entry.type, at);
+            if (!address)
                 return 0;
-        } else if (x.details().base_count) {
-            SeenBases seen;
-            uint32_t vmi = 0;
-            for (EntityIndex base : analysis.bases_of(x))
-                vmi |= vmi_flags(analysis, base, seen);
-            integer(
-                2, vmi | (static_cast<uint64_t>(x.details().base_count) << 32));
-            for (uint32_t i = 0; i < x.details().base_count; i++) {
-                EntityIndex be =
-                    analysis.class_bases[x.details().first_base + i];
-                const Entity &b = analysis.entity_table[be];
-                if (!pointee(3 + 2 * i, b.type.unqualified()))
-                    return 0;
-                /* [abi:rtti-layout]: "__offset_flags: the low-order byte
-                   are flags, the rest is the offset" ... a virtual base's
-                   is its vbase offset's place in the virtual table
-                   ([abi:vtable-components]), a negative number of bytes */
-                auto offset = static_cast<int64_t>(b.details().offset);
-                uint64_t bits = 0;
-                if (b.access == Access::Public)
-                    bits |= base_public;
-                if (b.virtual_base) {
-                    bits |= base_virtual;
-                    offset = 0;
-                    EntityIndex of = record(b.type).entity;
-                    for (uint32_t j = 0; j < d->vbase_entry_count; j++)
-                        if (analysis.vbase_entries[d->first_vbase_entry + j] ==
-                            of)
-                            offset = -8 * static_cast<int64_t>(3 + j);
-                }
-                bits |= static_cast<uint64_t>(offset) << 8;
-                integer(4 + 2 * i, bits);
-            }
+            entries[i] = {.symbol = address};
         }
-        break;
-    }
-    default:
-        break;
     }
     define_table(s, entries);
     return s;
