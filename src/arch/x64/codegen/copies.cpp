@@ -257,6 +257,31 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             continue;
         }
         uint8_t other;
+        /* a compare of the slot's width: cmpl -8(%rbp), %eax (X64OpCmpm: condition 1, the
+           register first, when the slot was the right operand) */
+        if (reader->opcode == X64OpCmp && reader->size == load->size &&
+            reader->registers[1] != reader->registers[2] &&
+            reader->registers[1] != X64RegisterNone &&
+            reader->registers[2] != X64RegisterNone) {
+            bool right = reader->registers[2] == r;
+            if (right) {
+                other = reader->registers[1];
+            } else {
+                other = reader->registers[2];
+            }
+            if (!load_operand_dead_after(e, j, bit, false, true))
+                return false;
+            uint8_t size = reader->size;
+            *reader = *load;
+            reader->opcode = X64OpCmpm;
+            reader->size = size;
+            reader->registers[0] = X64RegisterNone;
+            reader->registers[2] = other;
+            reader->registers[3] = X64RegisterNone;
+            reader->shift = 0;
+            reader->condition = static_cast<uint8_t>(right);
+            return true;
+        }
         if (!load_operand_reader(reader, r, load->size, &other))
             return false;
         bool lea = reader->opcode == X64OpLeascale;
