@@ -5888,6 +5888,11 @@ class SemanticAnalysis
     /* [except.spec]/5 of C++14: 1 when f's exception specification
        allows no exception that overridden's does not, 0 when it allows
        more, -1 when that is not known */
+    /* [except.spec]/5 of C++14: a pointer to function initialized or
+       assigned from the function the semantic node `node` names */
+    AnalysisResult pointer_exceptions_superset(SyntaxRef at,
+                                               ExceptionSpecification target,
+                                               uint32_t node);
     int exceptions_no_laxer(ExceptionSpecification f,
                             ExceptionSpecification overridden);
     int exception_type_allowed(TypeIndex t, ExceptionSpecification list);

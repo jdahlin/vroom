@@ -716,6 +716,51 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
     return result;
 }
 
+/* [except.spec]/5 of C++14 (removed by P0012R1 with the specification in
+   the type): "a similar restriction applies to assignment to and
+   initialization of pointers to functions, pointers to member functions,
+   and references to functions: the target entity shall allow at least the
+   exceptions allowed by the source value"; the source here is a function
+   named, perhaps through & ([impl.clang] "target exception specification
+   is not superset of source") */
+AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
+    SyntaxRef at, ExceptionSpecification target, uint32_t node)
+{
+    if (!target.written || tokens.files.behavior.has(
+                               LanguageFeature::ExceptionSpecificationInType))
+        return AnalysisResult::WellFormed;
+    EntityIndex f = {};
+    while (node && !f) {
+        const SemanticNode &s = semantics[node];
+        switch (s.kind) {
+        case SemanticNode::Kind::Conversion:
+        case SemanticNode::Kind::Address:
+            node = s.a;
+            continue;
+        case SemanticNode::Kind::Entity:
+        case SemanticNode::Kind::MemberPointer:
+            f = s.entity_a();
+            continue;
+        default:
+            node = 0;
+        }
+    }
+    if (!f || entity_table[f].kind != Entity::Kind::Function)
+        return AnalysisResult::WellFormed;
+    int no_laxer = exceptions_no_laxer(entity_table[f].exceptions, target);
+    if (no_laxer == 0)
+        return ill_formed(at,
+                          "target exception specification is not superset "
+                          "of source",
+                          "except.spec");
+    if (no_laxer < 0)
+        return not_supported_because(
+            at, "except.spec",
+            "a pointer to function whose source's exception specification "
+            "is not known");
+    return AnalysisResult::WellFormed;
+}
+
 int SemanticAnalysis::exceptions_no_laxer(ExceptionSpecification f,
                                           ExceptionSpecification overridden)
 {

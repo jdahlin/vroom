@@ -269,6 +269,12 @@ AnalysisResult SemanticAnalysis::assignment_of(
                 VTRY_SET(r, implicit_conversion(n, result, target, false));
         }
     }
+    /* [except.spec]/5 of C++14: to a variable that is a pointer to
+       function */
+    if (r == AnalysisResult::WellFormed && op == PreprocessingOpOrPunc::Equal &&
+        left.entity && entity_table[left.entity].kind == Entity::Kind::Variable)
+        VTRY_SET(r, pointer_exceptions_superset(
+                        n, entity_table[left.entity].exceptions, right.node));
     uint32_t assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;

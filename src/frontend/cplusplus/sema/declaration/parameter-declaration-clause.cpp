@@ -716,14 +716,31 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         }
         OwnedArray<uint32_t> types;
         size_t unsupported_before = unsupported.size();
+        SubstitutionMark listed_mark = mark_substitution();
         AnalysisResult listed =
             dynamic_exception_types(dynamic_exceptions, may_qualify, types);
-        /* [class.mem]/6: a member's exception specification is a
-           complete-class context: a type declared later in the class is
-           not found here yet; the specification is analysed at the class's
-           closing } (member_noexcept_specifiers), unknown until then */
-        if (listed == AnalysisResult::Unsupported && may_qualify &&
-            defining_class && !entity_table[defining_class].instantiation) {
+        /* [temp.inst]/15: a member of a class template specialization has
+           its exception specification instantiated only when needed (B<int>
+           with throw(typename U::type), cwg1330): one that fails for these
+           arguments is not an error of the class's instantiation
+           ([impl.clang] from C++11 on; before it the class's instantiation
+           fails, cwg1330's FIXME) */
+        bool lazy =
+            listed != AnalysisResult::WellFormed && may_qualify &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            defining_class && entity_table[defining_class].instantiation;
+        if (lazy) {
+            undo_substitution(listed_mark);
+            unsupported.resize(unsupported_before);
+            value.allows = ExceptionSpecification::Allowance::Unknown;
+        } else if (listed == AnalysisResult::Unsupported && may_qualify &&
+                   defining_class &&
+                   !entity_table[defining_class].instantiation) {
+            /* [class.mem]/6: a member's exception specification is a
+               complete-class context: a type declared later in the class
+               is not found here yet; the specification is analysed at the
+               class's closing } (member_noexcept_specifiers), unknown
+               until then */
             unsupported.resize(unsupported_before);
             value.allows = ExceptionSpecification::Allowance::Unknown;
             deferred_dynamic = dynamic_exceptions;
