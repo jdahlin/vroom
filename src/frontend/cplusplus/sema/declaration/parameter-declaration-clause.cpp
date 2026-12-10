@@ -646,6 +646,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
        member function is instantiated when it is needed, not with the class:
        its types are not analysed with the member's declaration (C++98
        made it with the class) */
+    SyntaxRef deferred_dynamic;
     if (dynamic_exceptions &&
         !(may_qualify &&
           tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
@@ -661,14 +662,27 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                         dynamic_exceptions.first_token()));
         }
         OwnedArray<uint32_t> types;
-        VTRY(r,
-             dynamic_exception_types(dynamic_exceptions, may_qualify, types));
-        value = dynamic_exception_value(dynamic_exceptions, types);
+        size_t unsupported_before = unsupported.size();
+        AnalysisResult listed =
+            dynamic_exception_types(dynamic_exceptions, may_qualify, types);
+        /* [class.mem]/6: a member's exception specification is a
+           complete-class context: a type declared later in the class is
+           not found here yet; the specification is analysed at the class's
+           closing } (member_noexcept_specifiers), unknown until then */
+        if (listed == AnalysisResult::Unsupported && may_qualify &&
+            defining_class && !entity_table[defining_class].instantiation) {
+            unsupported.resize(unsupported_before);
+            value.allows = ExceptionSpecification::Allowance::Unknown;
+            deferred_dynamic = dynamic_exceptions;
+        } else {
+            VTRY(r, listed);
+            value = dynamic_exception_value(dynamic_exceptions, types);
+        }
     } else if (dynamic_exceptions) {
         /* not analysed with the declaration ([temp.inst]/15) */
         value.allows = ExceptionSpecification::Allowance::Unknown;
     }
-    deferred_noexcept = SyntaxRef();
+    deferred_noexcept = deferred_dynamic;
     /* [temp.inst]/15's specification, which is not instantiated yet: one
        that needs itself without end is not accepted for that */
     if (exceptions && may_qualify && defining_class &&

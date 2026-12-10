@@ -147,6 +147,20 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
         size_t unsupported_before = unsupported.size();
         SubstitutionMark mark = mark_substitution();
         AnalysisResult r = AnalysisResult::WellFormed;
+        /* a dynamic-exception-specification naming a later member type
+           (C++14 [except.spec]/1) */
+        if (p.specifier.dynamic_exception_specification()) {
+            OwnedArray<uint32_t> types;
+            {
+                ScopedValue in_class(current_scope, c);
+                r = dynamic_exception_types(p.specifier, true, types);
+            }
+            result = worse(result, r);
+            if (r == AnalysisResult::WellFormed)
+                entity_table[p.function].exceptions =
+                    dynamic_exception_value(p.specifier, types);
+            continue;
+        }
         {
             ScopedValue in_class(current_scope, c);
             DiagnosticsSuppressedIf hush(diagnostics, specialization);
