@@ -1780,6 +1780,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
         declarator_template_id = true;
         ScopedValue<bool> of_specialization(specialization_declarator,
                                             specialization);
+        ScopedValue<bool> of_friend(friend_declarator,
+                                    friend_declarator || friend_of);
         r = declarator(declaration, tail[has_spec], type, m);
         declarator_template_id = false;
         cv = function_cv;
@@ -1807,8 +1809,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
        default arguments are [dcl.fct.default]/4's error */
     /* [dcl.meaning]/1: an explicit instantiation may name the template by
        a namespace-qualified declarator-id */
-    if (!m.has_id || (m.qualified_namespace && friend_of) ||
-        m.literal_operator ||
+    if (!m.has_id || m.literal_operator ||
         (!m.qualifier && (cv || ref != RefQualifier::None)) || defaults ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(

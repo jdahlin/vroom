@@ -1,45 +1,46 @@
-/* [temp.friend]/1: a friend declaration naming a specialization by a
-   qualified template-id chooses no partial specialization, which here would
-   ask what the class being defined derives from (V8's inspector protocol) */
+/* [temp.friend]/1: a qualified friend that only function templates declare
+   names the specialization the declared type picks; friends named by
+   template-id, and a friend of an extern "C" function */
 extern "C" int printf(const char *, ...);
 
-template <bool B> struct enable {};
-template <> struct enable<true> {
-    using type = void;
-};
-template <typename T> struct up {
-    T *pointer;
+namespace N {
+template <class T> int f(T);
+template <class T> int g(T);
+int h(int);
+template <class T> int h(T);
+}
+
+struct Y {
+    template <class T> int f(T);
+    template <class T> int g(T);
 };
 
-namespace traits
-{
-struct Base {};
-template <typename T, typename = void> struct Traits;
-template <typename T>
-struct Traits<up<T>, typename enable<__is_base_of(Base, T)>::type> {
-    static int read(const T &t)
-    {
-        return t.secret;
-    }
-};
-} // namespace traits
+extern "C" int cf(void);
 
-namespace protocol
-{
-class Object : public traits::Base {
-  public:
-    static up<Object> from();
-    up<Object> clone() const;
+class X {
+    friend int N::f<>(int);
+    friend int N::g(int);
+    friend int N::h(int);
+    friend int Y::f(int);
+    friend int Y::g<>(int);
+    friend int ::cf(void);
+    int n;
 
-  private:
-    int secret = 7;
-    friend struct traits::Traits<up<Object>, void>;
+public:
+    X() : n(7) {}
 };
-} // namespace protocol
+
+template <class T> int N::f(T t) { return X().n + int(t); }
+template <class T> int N::g(T t) { return X().n * int(t); }
+int N::h(int t) { return X().n - t; }
+template <class T> int Y::f(T t) { return X().n + 2 * int(t); }
+template <class T> int Y::g(T t) { return X().n + 3 * int(t); }
+extern "C" int cf(void) { return X().n; }
 
 int main()
 {
-    protocol::Object o;
-    printf("%d\n", traits::Traits<up<protocol::Object>>::read(o));
+    Y y;
+    printf("%d %d %d %d %d %d\n", N::f(1), N::g(2), N::h(3), y.f(4), y.g(5),
+           cf());
     return 0;
 }

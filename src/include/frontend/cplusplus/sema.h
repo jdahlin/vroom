@@ -3952,6 +3952,8 @@ class SemanticAnalysis
     CopyKind copy_parameter(EntityIndex k, QualifiedType function) const;
     bool implicitly_declares(EntityIndex k, bool destructor, bool assignment,
                              QualifiedType type);
+    AnalysisResult friend_specialization(EntityIndex c, SyntaxRef n,
+                                         uint32_t lead);
     AnalysisResult friend_member_function(EntityIndex c, SyntaxRef n,
                                           const DeclaratorMeaning &m,
                                           QualifiedType type, bool no_type,
