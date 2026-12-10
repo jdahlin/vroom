@@ -1,1 +1,1 @@
-cxx_cxx98_move_members.cpp:12:11: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])
+cxx_cxx98_move_members.cpp:12:13: error: use of an undeclared identifier ([basic.lookup.unqual])

@@ -9,4 +9,4 @@ M c((M &&)a);
 struct P { P(); P(P &&); P(const P &); };
 P p1;
 P p2(p1);
-int error = 0 + "";
+int error = undeclared;
