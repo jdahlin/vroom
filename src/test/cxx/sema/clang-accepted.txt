@@ -3445,6 +3445,7 @@ SemaCXX/paren-list-agg-init.cpp:454 -std=c++20
 SemaCXX/paren-list-agg-init.cpp:467 -Wc++20-extensions -std=c++20
 SemaCXX/paren-list-agg-init.cpp:467 -std=c++20
 SemaCXX/pass-object-size.cpp:119 -std=c++11
+SemaCXX/pass-object-size.cpp:36 -std=c++11
 SemaCXX/pass-object-size.cpp:67 -std=c++11
 SemaCXX/pass-object-size.cpp:72 -std=c++11
 SemaCXX/pass-object-size.cpp:88 -std=c++11

@@ -3481,10 +3481,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             if (x.has_qualifiers(function_cv, function_ref) &&
                 x.nonstatic_member == !is_static && x.type == type)
                 /* [class.mem]/5 */
-                return ill_formed_at_token(m.id,
-                                           "a member shall not be declared "
-                                           "twice in the member-specification",
-                                           "class.mem");
+                return member_declared_twice(declaration, m.id);
             if (x.has_qualifiers(function_cv, function_ref) &&
                 x.nonstatic_member == !is_static)
                 return ill_formed_at_token(m.id,
@@ -3519,10 +3516,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                          "a repeated member named _");
         /* [class.mem]/5: "A member shall not be declared twice in the
            member-specification" */
-        return ill_formed_at_token(m.id,
-                                   "a member shall not be declared twice in "
-                                   "the member-specification",
-                                   "class.mem");
+        return member_declared_twice(declaration, m.id);
     }
     EntityIndex e = 0;
     if (is_function) {
@@ -4173,6 +4167,12 @@ SemanticAnalysis::member_function_definition(EntityIndex c,
          overloads_of(entity_table.find(c, tokens.identifier(m.id))))
         if (entity_table[o].enclosing == c && declared_by(o, definition))
             last_declared = o;
+    /* (a definition dropped as a member declared twice,
+       member_declared_twice: no function of its own) */
+    if (!last_declared)
+        for (SyntaxRef dropped : dropped_members)
+            if (dropped == definition)
+                return AnalysisResult::WellFormed;
     if (!last_declared)
         return not_supported_because(
             definition, "class.mfct",
@@ -4872,6 +4872,20 @@ void SemanticAnalysis::make_members_contiguous(EntityIndex c)
     for (uint32_t i = 0; i < count; i++)
         class_members.append(class_members[old_first + i]);
     entity_table[c].first_member = first;
+}
+
+/* [class.mem]/5: "A member shall not be declared twice in the
+   member-specification": ([impl.clang] the second declaration is dropped
+   and the class goes on, outside an instantiation) */
+AnalysisResult SemanticAnalysis::member_declared_twice(SyntaxRef declaration,
+                                                       TokenIndex id)
+{
+    const char *rule =
+        "a member shall not be declared twice in the member-specification";
+    if (instantiation_depth || substituting)
+        return ill_formed_at_token(id, rule, "class.mem");
+    dropped_members.append(declaration);
+    return recovered_error_at(id, rule, "class.mem");
 }
 
 } // namespace cplusplus

@@ -3150,6 +3150,10 @@ class SemanticAnalysis
                                               const char *argument = "");
     void defaulted_or_deleted_extension(FunctionDefinition definition);
     AnalysisResult extra_qualification(TokenIndex id);
+    AnalysisResult member_declared_twice(SyntaxRef declaration, TokenIndex id);
+    /* member declarations dropped as declared twice ([class.mem]/5,
+       member_declared_twice) */
+    OwnedArray<SyntaxRef> dropped_members;
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
        recorded on the declaration being analysed (declaration() judges it
        ill-formed, its entities declared): the analysis goes on, well-formed */
