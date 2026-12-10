@@ -667,6 +667,49 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
             return 0;
     return at;
 }
+
+namespace
+{
+/* the instruction of block b after v that reads v (v has one use there), or 0 */
+uint32_t vir_block_reader(vir::Function *f, uint32_t b, uint32_t v)
+{
+    uint32_t end = f->blocks[b].first + f->blocks[b].insn_count;
+
+    for (uint32_t q = v + 1; q < end; q++) {
+        vir::OperandIterator it;
+        vir::operand_iterator_init(&it, f, &f->insns[q], false);
+        for (uint32_t *p; (p = vir::operand_iterator_next(&it));)
+            if (*p == v)
+                return q;
+    }
+    return 0;
+}
+
+bool vir_value_read_once(const X64VirContext *L, uint32_t v)
+{
+    return L->uses[v] == 1 && L->allocation->slot[v] == VIR_BLOCK_NONE;
+}
+} // namespace
+
+VPRIV bool vir_value_dies_at_reader(X64VirContext *L, uint32_t b, uint32_t v)
+{
+    vir::Function *f = L->function;
+
+    /* (a trunc, bitcast, p2i or i2p may lower to nothing, in v's own register: its readers
+       read v's register then, and each of those must be read once too) */
+    for (uint32_t x = v;;) {
+        if (!vir_value_read_once(L, x))
+            return false;
+        uint32_t reader = vir_block_reader(f, b, x);
+        if (!reader)
+            return false;
+        vir::Op op = f->insns[reader].op;
+        if (op != vir::Op::Trunc && op != vir::Op::Bitcast &&
+            op != vir::Op::P2i && op != vir::Op::I2p)
+            return true;
+        x = reader;
+    }
+}
 } // namespace x64
 
 VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
@@ -679,7 +722,9 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
 VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v)
 {
     const vir::Insn *source = &L->function->insns[v];
-    if (source->type != vir::Type::I32)
+    /* (an i64 load or ext that sign-extends 4 bytes or fewer is movslq or movsbq: its
+       register is the 64-bit value; -O0's array index, ext.4s of a load.4s of the index) */
+    if (source->type != vir::Type::I32 && source->type != vir::Type::I64)
         return false;
     if ((source->op == vir::Op::Load || source->op == vir::Op::Ext) &&
         (source->flags & vir::VirInsnFlagMs) &&

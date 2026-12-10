@@ -73,6 +73,19 @@ CC_PRIVATE uint32_t complex_part(cc::Context *c, uint32_t n, int k)
 static void complex_parts(cc::Context *c, uint32_t n, uint32_t *re,
                           uint32_t *im, uint32_t *pre)
 {
+    /* (e, f): e first, then f's parts (a product's NaN recovery ends in the complex of two
+       scalars), not the pair stored to a temporary and read back */
+    if (AST_NODE(n)->op == cc::AstNodeComma) {
+        uint32_t first = AST_NODE(n)->a, rest = 0;
+
+        complex_parts(c, AST_NODE(n)->b, re, im, &rest);
+        if (rest)
+            first =
+                cc::node_new_operands(c, cc::AstNodeComma, AST_NODE(rest)->ty,
+                                      AST_NODE(n)->loc, first, rest);
+        *pre = first;
+        return;
+    }
     if (AST_NODE(n)->op == cc::AstNodeComplex &&
         !cc::lowering_is_pure(c, n, 0)) {
         uint32_t p1, p2;
@@ -455,15 +468,33 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
     uint32_t y_nan =
         cc::node_binary_new(c, lex::LexTokenExclamationEqual,
                             cc::type_basic(cc::AstTypeInt), y, y, loc);
-    uint32_t n = cc::node_new(c, cc::AstNodeConditional, ct, loc);
+    /* (x_nan && y_nan ? (t = helper, x = real t, y = imag t) : 0), then the complex of x
+       and y: the parts stay scalars, as clang's, where a conditional of the complex type
+       picked one of two temporaries by address and copied it */
+    uint32_t save_t;
+    uint32_t t = cc::lowering_save(
+        c, cc::complex_helper_call(c, lex::LexTokenStar, ct, et, args, loc),
+        &save_t);
+    uint32_t real =
+        cc::node_new_operands(c, cc::AstNodeAssign, AST_NODE(x)->ty, loc, x,
+                              cc::node_rvalue(c, cc::complex_part(c, t, 0)));
+    uint32_t imaginary =
+        cc::node_new_operands(c, cc::AstNodeAssign, AST_NODE(y)->ty, loc, y,
+                              cc::node_rvalue(c, cc::complex_part(c, t, 1)));
+    cc::AstQualifiedType void_type = cc::type_basic(cc::AstTypeVoid);
+    uint32_t n = cc::node_new(c, cc::AstNodeConditional, void_type, loc);
     AST_NODE(n)->a = cc::node_new_operands(c, cc::AstNodeLogicalAnd,
                                            cc::type_basic(cc::AstTypeInt), loc,
                                            x_nan, y_nan);
-    AST_NODE(n)->b =
-        cc::complex_helper_call(c, lex::LexTokenStar, ct, et, args, loc);
-    AST_NODE(n)->c = cc::complex_node_new(c, ct, x, y, loc);
+    AST_NODE(n)->b = cc::lowering_sequence(
+        c, save_t, cc::lowering_sequence(c, real, imaginary));
+    AST_NODE(n)->c =
+        cc::node_integer_new(c, 0, cc::type_basic(cc::AstTypeInt), loc);
+    uint32_t result =
+        cc::node_new_operands(c, cc::AstNodeComma, ct, loc, n,
+                              cc::complex_node_new(c, ct, x, y, loc));
     return cc::lowering_sequence(c, save_x,
-                                 cc::lowering_sequence(c, save_y, n));
+                                 cc::lowering_sequence(c, save_y, result));
 }
 
 /* l op r with a complex operand: + - * / == != on the parts */
