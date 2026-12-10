@@ -1,0 +1,2 @@
+cxx-member-without-object.cpp:9:22: error: a non-static data member can be used only as part of a class member access or to form a pointer to member ([expr.prim.id])
+cxx-member-without-object.cpp:11:6: error: a non-static data member can be used only as part of a class member access, to form a pointer to member, or in an unevaluated operand ([expr.prim.id])
