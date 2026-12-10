@@ -33,7 +33,7 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
     QualifiedType object;
     if (n.size() > 1) {
         ExpressionMeaning operand;
-        VTRY(r, expression(n[1], operand));
+        VTRY(r, expression(first_element(n.elements(1)), operand));
         object = decayed(operand.type);
         const struct Type &k = type_table[object.unqualified()];
         if (k.kind == Type::Kind::Fundamental &&
@@ -55,7 +55,8 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
             /* [class.copy.elision]/3: "An implicitly movable entity ... If the expression in a throw-expression
                is an id-expression that names an implicitly movable entity ... overload resolution to select the
                constructor for the copy is first performed as if the expression were an rvalue" */
-            EntityIndex movable = implicitly_movable(n[1]);
+            EntityIndex movable =
+                implicitly_movable(first_element(n.elements(1)));
             if (movable && movable.index() >= try_entities &&
                 operand.category == ValueCategory::Lvalue &&
                 operand.type.unqualified() == object.unqualified() &&

@@ -35,17 +35,18 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, false, false, true));
     uint32_t skip = attributes_without_effect_before(declaration);
-    auto item = declaration[skip + 1];
+    auto item = first_element(declaration.elements(skip + 1));
     if (item.is(SyntaxKind::MemberDeclaratorList) && item.size() == 1)
-        item = item[0];
+        item = first_element(item.elements());
     bool has_init = false, has_definition = false;
     SyntaxElement decl_part = item;
     if (item.is(SyntaxKind::InitDeclarator, SyntaxKind::MemberDeclarator)) {
-        if (item.size() != 2 || item[1].is(SyntaxKind::RequiresClause))
+        if (item.size() != 2 ||
+            first_element(item.elements(1)).is(SyntaxKind::RequiresClause))
             return not_supported_because(n, "temp.pre",
                                          "a variable template declarator with "
                                          "a requires-clause or extra parts");
-        decl_part = item[0];
+        decl_part = first_element(item.elements());
         has_init = true;
     } else if (declaration.is(SyntaxKind::SimpleDeclaration)) {
         /* (no initializer: the declaration is a definition) */
@@ -83,7 +84,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     /* [dcl.spec.auto]/4: a placeholder in a variable template's
        declaration with an initializer; deduced in each specialization */
     placeholder_allowed = has_init;
-    r = decl_specifier_seq(declaration[skip], s, false);
+    r = decl_specifier_seq(first_element(declaration.elements(skip)), s, false);
     placeholder_allowed = false;
     QualifiedType type = s.type;
     if (r == AnalysisResult::WellFormed) {
@@ -107,7 +108,8 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         return not_supported_because(n, "temp.pre",
                                      "a variable template declaration with "
                                      "specifiers or a type not handled");
-    for (SyntaxElement k : declaration[skip].elements()) {
+    for (SyntaxElement k :
+         first_element(declaration.elements(skip)).elements()) {
         if (k.is(SyntaxKind::ClassSpecifier,
                  SyntaxKind::ElaboratedTypeSpecifier,
                  SyntaxKind::EnumSpecifier))
@@ -235,7 +237,7 @@ AnalysisResult SemanticAnalysis::variable_template_id_of(SyntaxRef n,
     VTRY_SET(
         r, instantiate_variable(n, vt, arguments.data(), arguments.size(), e));
     size_t uses_before = name_uses.size();
-    r = named_entity(n[0].token(), e, m);
+    r = named_entity(first_element(n.elements()).token(), e, m);
     /* (clang's lookup of the name finds the template, no claim here) */
     name_uses.resize(uses_before);
     return r;

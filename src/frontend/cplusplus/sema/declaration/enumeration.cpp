@@ -493,12 +493,14 @@ AnalysisResult SemanticAnalysis::elaborated_enum_type(SyntaxRef n,
 AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
                                                         EntityIndex scope)
 {
-    if (n.size() != 3 || !n[1].is(SyntaxKind::ElaboratedEnumSpecifier))
+    if (n.size() != 3 ||
+        !first_element(n.elements(1)).is(SyntaxKind::ElaboratedEnumSpecifier))
         return not_supported_because(
             n, "enum.udecl",
             "a using enum without an elaborated-enum-specifier");
     TypeIndex type;
-    VTRY(r, elaborated_enum_specifier(ElaboratedEnumSpecifier(n[1]), type));
+    VTRY(r, elaborated_enum_specifier(
+                ElaboratedEnumSpecifier(first_element(n.elements(1))), type));
     const struct Type &t = type_table[type];
     if (t.kind != Type::Kind::Enumeration || !t.entity)
         return not_supported_because(

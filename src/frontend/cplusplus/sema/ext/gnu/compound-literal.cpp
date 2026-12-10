@@ -28,20 +28,21 @@ namespace cplusplus
 AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
                                                       ExpressionMeaning &m)
 {
-    if (n.size() != 4 || !n[1].is(SyntaxKind::TypeId) ||
-        !n[3].is(SyntaxKind::BracedInitList))
+    if (n.size() != 4 || !first_element(n.elements(1)).is(SyntaxKind::TypeId) ||
+        !first_element(n.elements(3)).is(SyntaxKind::BracedInitList))
         return not_supported_because(
             n, "ext.gnu",
             "a compound literal that is not ( type-id ) braced-init-list");
     /* [ext:clang_vla] the type may be variably modified in a function
        ((int (*)[n]){0}) */
     variable_type_id = true;
-    VTRY_VALUE(to, type_id(n[1]));
+    VTRY_VALUE(to, type_id(first_element(n.elements(1))));
     if (!is_vector_kind(type_table[to.unqualified()].kind))
         return not_supported_because(
             n, "ext.gnu", "a compound literal of a type that is not a vector");
     InitializedValue result;
-    VTRY(r, list_initialization(n[3], to, true, result));
+    VTRY(r,
+         list_initialization(first_element(n.elements(3)), to, true, result));
     m = ExpressionMeaning();
     m.type = to;
     m.category = ValueCategory::Lvalue;

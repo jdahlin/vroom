@@ -363,8 +363,8 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
     entity_table[t].nonstatic_member = !s.static_;
     entity_table[t].explicit_object = explicit_object;
     if (explicit_object && defines) {
-        VTRY(body, explicit_object_body(n, c, definition[definition.size() - 1],
-                                        true, name));
+        VTRY(body, explicit_object_body(
+                       n, c, last_element(definition.elements()), true, name));
     }
     entity_table[t].member_cv = function_cv;
     entity_table[t].member_ref = function_ref;

@@ -148,10 +148,11 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
 AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
                                                ExpressionMeaning &m)
 {
-    if (n.size() != 3 || !n[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+    if (n.size() != 3 ||
+        !first_element(n.elements()).is(PreprocessingOpOrPunc::LeftParenthesis))
         return not_supported_because(
             n, "expr.prim", "a primary expression of an unhandled form");
-    if (n[1].is(SyntaxKind::CompoundStatement)) {
+    if (first_element(n.elements(1)).is(SyntaxKind::CompoundStatement)) {
         /* [ext.gnu] statement expression ({ stmt; ... expr; }) */
         if (!function_state.active)
             return not_supported_because(
@@ -159,7 +160,7 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
         ScopedValue outer(current_scope);
         open_scope(0, false);
         OwnedArray<SyntaxElement> items;
-        for (auto c : n[1].elements()) {
+        for (auto c : first_element(n.elements(1)).elements()) {
             if (c.is(PreprocessingOpOrPunc::LeftBrace,
                      PreprocessingOpOrPunc::RightBrace))
                 continue;
@@ -188,7 +189,8 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
         uint32_t val_node = 0;
         if (has_value && result == AnalysisResult::WellFormed) {
             ExpressionMeaning val;
-            result = expression(items[items.size() - 1][0], val);
+            result = expression(
+                first_element(items[items.size() - 1].elements()), val);
             if (result == AnalysisResult::WellFormed) {
                 if (fundamental_of(val.type) != FundamentalType::Void &&
                     type_table[val.type.unqualified()].kind !=
@@ -227,7 +229,7 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
                                  n.first_token(), block, val_node);
         return AnalysisResult::WellFormed;
     }
-    return expression(n[1], m);
+    return expression(first_element(n.elements(1)), m);
 }
 
 bool SemanticAnalysis::string_literal_meaning(TokenIndex t,

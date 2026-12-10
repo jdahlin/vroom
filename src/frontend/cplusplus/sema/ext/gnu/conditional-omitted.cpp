@@ -36,13 +36,14 @@ namespace cplusplus
 AnalysisResult SemanticAnalysis::gnu_conditional_omitted(SyntaxRef n,
                                                          ExpressionMeaning &m)
 {
-    if (n.size() != 4 || !n[1].is_token() || !n[2].is_token())
+    if (n.size() != 4 || !first_element(n.elements(1)).is_token() ||
+        !first_element(n.elements(2)).is_token())
         return not_supported_because(
             n, "ext.gnu",
             "a ?: with omitted middle operand of unrecognized form");
     ExpressionMeaning e2, e3;
-    VTRY(r, expression(n[0], e2));
-    VTRY_SET(r, expression(n[3], e3));
+    VTRY(r, expression(first_element(n.elements()), e2));
+    VTRY_SET(r, expression(first_element(n.elements(3)), e3));
     /* clang: the first operand is converted, before it is saved as the
        second, as an operand of a unary operator is (lvalue-to-rvalue,
        array-to-pointer, function-to-pointer and the integral promotions)
@@ -58,7 +59,7 @@ AnalysisResult SemanticAnalysis::gnu_conditional_omitted(SyntaxRef n,
     if (first.kind != Type::Kind::Enumeration && !is_arithmetic(e2.type) &&
         !is_pointer(e2.type)) {
         r = not_supported(n, "ext.gnu");
-        name_unsupported_detail(n[1].token(),
+        name_unsupported_detail(first_element(n.elements(1)).token(),
                                 "with a first operand that is not arithmetic, "
                                 "an enumeration or a pointer is not analysed");
         return r;

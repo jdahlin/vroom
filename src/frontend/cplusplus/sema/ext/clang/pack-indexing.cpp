@@ -36,7 +36,7 @@ AnalysisResult SemanticAnalysis::pack_index(SyntaxRef n, uint32_t &element,
 {
     element = 0;
     dependent = false;
-    TokenIndex name = n[0].token();
+    TokenIndex name = first_element(n.elements()).token();
     uint32_t count = 0;
     bool own = false;
     if (!expansion_count(name, name + 1, count, own)) {
@@ -46,7 +46,7 @@ AnalysisResult SemanticAnalysis::pack_index(SyntaxRef n, uint32_t &element,
         dependent = true;
         return AnalysisResult::WellFormed;
     }
-    SyntaxElement index = n[3];
+    SyntaxElement index = first_element(n.elements(3));
     TokenIndex first = first_token(index);
     TokenIndex end = first + 1;
     if (!index.is_token())
@@ -91,7 +91,7 @@ AnalysisResult SemanticAnalysis::pack_index_type(SyntaxRef n,
         type = QualifiedType::make(dependent_written_type(n), cv_none);
         return AnalysisResult::WellFormed;
     }
-    TokenIndex name = n[0].token();
+    TokenIndex name = first_element(n.elements()).token();
     ExpansionScope scope(*this, true, element, true);
     LookupResult found =
         lookup_unqualified(tokens.identifier(name), LookupFilter::Types);
@@ -117,14 +117,15 @@ AnalysisResult SemanticAnalysis::pack_index_expression(SyntaxRef n,
         return not_supported_because(n, "temp.dep.expr",
                                      "a type-dependent pack indexing");
     ExpansionScope scope(*this, true, element);
-    LookupResult found =
-        lookup_unqualified(tokens.identifier(n[0].token()), LookupFilter::Any);
+    LookupResult found = lookup_unqualified(
+        tokens.identifier(first_element(n.elements()).token()),
+        LookupFilter::Any);
     if (found.entity &&
         entity_table[found.entity].kind == Entity::Kind::TypedefName)
         return not_supported_because(
             n, "expr.type.conv",
             "a pack-index-specifier as the type of a conversion");
-    return expression(n[0], m);
+    return expression(first_element(n.elements()), m);
 }
 
 } // namespace cplusplus

@@ -29,7 +29,7 @@ AnalysisResult SemanticAnalysis::clang_bit_int_type(SyntaxRef n,
                                                     bool is_unsigned,
                                                     QualifiedType &type)
 {
-    SyntaxElement width = n[2];
+    SyntaxElement width = first_element(n.elements(2));
     if (EntityIndex named = value_parameter_named(width)) {
         if (!is_integral(entity_table[named].type))
             return not_supported_because(

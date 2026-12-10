@@ -52,7 +52,8 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
             n, "except.spec",
             "a noexcept-specifier naming a later class member");
     bool constant = false, value = false;
-    VTRY(r, bool_constant_expression(n, n[2], constant, value));
+    VTRY(r, bool_constant_expression(n, first_element(n.elements(2)), constant,
+                                     value));
     if (!constant)
         return ill_formed(n,
                           "in a noexcept-specifier, the constant-expression "

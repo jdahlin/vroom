@@ -33,8 +33,9 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     uint32_t count = n.size();
     uint32_t i = 0;
     bool global = false;
-    if (n[0].is_token() &&
-        tokens[n[0].token()].kind == TokenKind::OperatorOrPunctuator) {
+    if (first_element(n.elements()).is_token() &&
+        tokens[first_element(n.elements()).token()].kind ==
+            TokenKind::OperatorOrPunctuator) {
         global = true;
         i++;
     }
@@ -45,7 +46,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     /* delete [ ] cast-expression */
     bool array = count - i == 3;
     ExpressionMeaning operand;
-    VTRY(r, expression(n[count - 1], operand));
+    VTRY(r, expression(first_element(n.elements(count - 1)), operand));
     if (type_table[operand.type.unqualified()].kind == Type::Kind::ClassType) {
         /* /1: "the class type shall have a single non-explicit conversion
            function to a pointer to object type"; /2: "the operand is

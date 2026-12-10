@@ -302,8 +302,8 @@ AnalysisResult SemanticAnalysis::clang_base_of_trait(SyntaxRef n,
                                                      ExpressionMeaning &m,
                                                      bool interconvertible)
 {
-    VTRY_VALUE(b, trait_type_id(n[2]));
-    VTRY_VALUE(d, trait_type_id(n[4]));
+    VTRY_VALUE(b, trait_type_id(first_element(n.elements(2))));
+    VTRY_VALUE(d, trait_type_id(first_element(n.elements(4))));
     if (depends_on_template_parameter(b) || depends_on_template_parameter(d))
         return not_supported_because(n, "temp.dep.constexpr",
                                      "a base-of trait of a dependent type");
@@ -1869,8 +1869,8 @@ AnalysisResult
 SemanticAnalysis::clang_layout_compatible_trait(SyntaxRef n,
                                                 ExpressionMeaning &m)
 {
-    VTRY_VALUE(t, trait_type_id(n[2]));
-    VTRY_VALUE(u, trait_type_id(n[4]));
+    VTRY_VALUE(t, trait_type_id(first_element(n.elements(2))));
+    VTRY_VALUE(u, trait_type_id(first_element(n.elements(4))));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(
             n, "temp.dep.constexpr",

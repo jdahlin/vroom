@@ -32,8 +32,9 @@ bool SemanticAnalysis::explicit_body(SyntaxElement body,
     if (body.is_token() || !body || !body.is(SyntaxKind::FunctionBody) ||
         body.size() < 3)
         return false;
-    return body[0].is(PreprocessingOpOrPunc::Equal) && body[1].is_token() &&
-           body[1].keyword() == k;
+    return first_element(body.elements()).is(PreprocessingOpOrPunc::Equal) &&
+           first_element(body.elements(1)).is_token() &&
+           first_element(body.elements(1)).keyword() == k;
 }
 
 AnalysisResult SemanticAnalysis::deleted_definition(SyntaxRef n, EntityIndex f)
