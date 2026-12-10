@@ -1736,6 +1736,18 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], 8);
             break;
         }
+        case X64OpFld:
+            if (sz == 4) {
+                common::vtext_string_append(b, "\tmovss\t.LCPI");
+            } else {
+                common::vtext_string_append(b, "\tmovsd\t.LCPI");
+            }
+            common::vtext_unsigned_append(b, s);
+            common::vtext_char_append(b, '_');
+            common::vtext_unsigned_append(b, i->label);
+            common::vtext_string_append(b, "(%rip), ");
+            x64_register_name_append(b, i->registers[0], 8);
+            break;
         case X64OpFxor:
             common::vtext_string_append(b, "\txorps\t");
             x64_register_name_append(b, i->registers[2], 8);
@@ -2003,6 +2015,17 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     common::vtext_char_append(b, '-');
     codegen_symbol_name_append(c, b, s);
     common::vtext_char_append(b, '\n');
+    /* the constants X64OpFld loads, as clang's .LCPI: merged across the program */
+    if (X->float_pool_count) {
+        common::vtext_string_append(
+            b,
+            "\t.pushsection\t.rodata.cst8,\"aM\",@progbits,8\n\t.p2align\t3\n");
+        for (uint32_t k = 0; k < X->float_pool_count; k++)
+            common::vtext_format_append(
+                b, ".LCPI%u_%u:\n\t.quad\t0x%llx\n", s, k,
+                static_cast<unsigned long long>(X->float_pool[k]));
+        common::vtext_string_append(b, "\t.popsection\n");
+    }
     if (cfi && x64_eh_wanted(e)) {
         common::vtext_string_append(
             b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");

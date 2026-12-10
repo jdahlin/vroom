@@ -275,6 +275,7 @@ VPRIV void x64_begin(CodegenContext *e, uint32_t s)
     X->wsave = 0;
     X->stack_pointer_frame = false;
     X->frame_size = X->stack_pointer_delta = 0;
+    X->float_pool_count = 0;
     X->temporaries_in_use = 0;
     X->outstanding_pushes = 0;
     e->discarded_scalar = false;

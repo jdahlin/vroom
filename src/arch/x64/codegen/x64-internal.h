@@ -15,6 +15,7 @@
  */
 #ifndef VCC_X64_INTERNAL_H
 #define VCC_X64_INTERNAL_H
+#include <array>
 #include "../../../codegen/walk/walk.h"
 
 enum {
@@ -166,6 +167,8 @@ enum {
                  cond: X64OpAdd, X64OpSub, X64OpAnd, X64OpOr or X64OpXor; r3 optional; a read-modify-write of memory */
     X64OpSti, /* [r1 + off (+ ref)] = imm32 (sz 1, 2, 4, or 8 sign-extended): the immediate
                  in r2, r3, cond and shift (x64_store_immediate) */
+    X64OpFld, /* r0 (an xmm register) = the function's pooled constant `label` (sz 4 or 8),
+                 movss/movsd .LCPI<function>_<label>(%rip) */
     X64OpCount
 };
 
@@ -219,6 +222,9 @@ struct X64LoweringContext {
         asm_callee_saved; /* inside an asm: out of temporaries, take a callee-saved register (saved by the prologue) */
     int outstanding_pushes; /* 8-byte pushes outstanding (the call alignment) */
     bool frame_free; /* frame.c: no frame/stack dependency in the final body */
+    /* the function's floating-point constants, X64OpFld's pool (printed after it) */
+    std::array<uint64_t, 64> float_pool;
+    uint32_t float_pool_count;
     bool
         red_zone; /* frame.cpp: the locals below rsp, which never moves (no subq, no movq %rbp, %rsp) */
     bool
@@ -352,6 +358,18 @@ VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 inline constexpr uint8_t X64LoadDiesAtReader = 1;
 /* the frame slot load k folded into its only reader as X64OpAlum (copies.cpp) */
 VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k);
+/* bits' index in the function's constant pool, added if new; the pool's size when full */
+inline uint32_t x64_float_pool_index(X64LoweringContext *x, int64_t bits)
+{
+    auto u = static_cast<uint64_t>(bits);
+    for (uint32_t k = 0; k < x->float_pool_count; k++)
+        if (x->float_pool[k] == u)
+            return k;
+    if (x->float_pool_count == x->float_pool.size())
+        return x->float_pool_count;
+    x->float_pool[x->float_pool_count] = u;
+    return x->float_pool_count++;
+}
 /* the locals of `frame` bytes fit System V's red zone and nothing moves rsp (frame.cpp) */
 VPRIV bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame);
 } // namespace codegen
