@@ -3,8 +3,11 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-typedef long jmp_buf[22];
-typedef long sigjmp_buf[22];
+/* start.S's setjmp uses the first 22 words; -fexceptions programs of
+   bench/cxx-run.py link glibc's instead, whose setjmp also stores the signal
+   mask after them (arm64: 312 bytes), so the buffer has glibc's room. */
+typedef long jmp_buf[40];
+typedef long sigjmp_buf[40];
 int setjmp(jmp_buf);
 int _setjmp(jmp_buf);
 void longjmp(jmp_buf, int) __attribute__((noreturn));

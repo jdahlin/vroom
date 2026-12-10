@@ -408,7 +408,8 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         for (uint32_t i = f->constant_count; i < f->insn_count; i++) {
             if (f->insns[i].op == vir::Op::Setjmp)
                 returns_twice = true;
-            if (f->insns[i].op == vir::Op::Call &&
+            if ((f->insns[i].op == vir::Op::Call ||
+                 f->insns[i].op == vir::Op::Invoke) &&
                 virbuild_call_returns_twice(e, &f->insns[f->insns[i].a]))
                 returns_twice = true;
         }
