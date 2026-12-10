@@ -1099,6 +1099,17 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                 if (rt.kind == Type::Kind::LvalueReference ||
                     rt.kind == Type::Kind::RvalueReference)
                     yielded = rt.operand;
+                /* [class.copy.ctor]/7: the implicit copy constructor's
+                   const T& (and the move one's T&&) binds no volatile
+                   object ([dcl.init.ref]/5): CWG 59's convert_to<const
+                   volatile A>, clang's "no viable constructor copying" */
+                if (yielded.cv().has(cv_volatile) &&
+                    !declares_copy_constructor(target.entity) &&
+                    !user_declares_move_constructor(target.entity))
+                    return ill_formed(at,
+                                      "the copy of a volatile result has no "
+                                      "viable constructor",
+                                      "class.copy.ctor");
                 if (yielded.cv().has(cv_volatile) ||
                     entity_table[found.function].member_ref !=
                         RefQualifier::None)
