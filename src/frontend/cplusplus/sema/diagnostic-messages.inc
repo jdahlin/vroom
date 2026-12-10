@@ -75,6 +75,11 @@ DIAGNOSTIC(SemaNonPodVarargs, "sema_non_pod_varargs", Warning, Error, "non-pod-v
    C++11 with -Wc++11-extensions (an error under -pedantic-errors) */
 DIAGNOSTIC(SemaCxx11Extension, "sema_cxx11_extension", ExtensionWarning, Warning, "c++11-extensions",
            "%0 are a C++11 extension")
+/* [expr.delete]/1 before C++26: void is no object type, so delete of a
+   void * is undefined; clang's -Wdelete-incomplete warning (P3144R2 makes
+   it ill-formed) */
+DIAGNOSTIC(SemaDeleteVoidPointer, "sema_delete_void_pointer", ExtensionWarning, Warning, "delete-incomplete",
+           "the operand of delete is a pointer to void, which is no object type ([expr.delete]/1)")
 /* [stmt.return]/2: clang's -Wreturn-mismatch, an error by default */
 DIAGNOSTIC(SemaReturnWithoutValue, "sema_return_without_value", ExtensionWarning, Error, "return-mismatch",
            "a return statement with no operand shall be used only in a function whose return type is cv void ([stmt.return]/2)")

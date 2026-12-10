@@ -126,14 +126,23 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                           "the operand shall be of pointer to object type or "
                           "of class type",
                           "expr.delete");
-    if (object.kind == Type::Kind::Fundamental &&
-        object.fundamental == FundamentalType::Void)
-        /* clang: a warning, "cannot delete expression with pointer-to-'void'
-           type" */
-        return not_supported_because(n, "expr.delete",
-                                     "a delete of a pointer to void");
+    bool void_object = object.kind == Type::Kind::Fundamental &&
+                       object.fundamental == FundamentalType::Void;
+    if (void_object && tokens.files.behavior.has(
+                           LanguageFeature::DeleteOfIncompleteTypeIllFormed))
+        return ill_formed(n,
+                          "the operand of delete shall not be a pointer to an "
+                          "incomplete type such as void",
+                          "expr.delete");
+    /* [impl.clang] before C++26 a warning, "cannot delete expression with
+       pointer-to-'void' type", the storage freed by operator delete */
+    if (void_object)
+        VTRY_SET(r, recoverable_extension_used(
+                        DiagnosticId::SemaDeleteVoidPointer, n.first_token()));
     EntityIndex c = 0;
-    bool incomplete = false;
+    /* (void is incomplete: the unsized global deallocation function, no
+       destructor, as for an incomplete class) */
+    bool incomplete = void_object;
     if (object.kind == Type::Kind::ClassType) {
         c = object.entity;
         require_complete(c);

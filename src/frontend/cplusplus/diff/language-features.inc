@@ -48,6 +48,8 @@ LANGUAGE_FEATURE(RawStringDelimiterDollarAtGrave, "raw_string_delimiter_dollar_a
                  "P2558R2: $ @ ` in the basic character set")
 LANGUAGE_FEATURE(DeletedFunctionMessage, "deleted_function_message", Cplusplus26, Never,
                  "P2573R2: = delete(\"should have a reason\")")
+LANGUAGE_FEATURE(DeleteOfIncompleteTypeIllFormed, "delete_of_incomplete_type_ill_formed", Cplusplus26, Never,
+                 "P3144R2: deleting a pointer to an incomplete type (void too) is ill-formed")
 /* [dcl.spec] */
 LANGUAGE_FEATURE(AutoTypeSpecifier, "auto_type_specifier", Cplusplus11, Never,
                  "[diff.cpp03.dcl.dcl]/1: Remove auto as a storage class specifier")

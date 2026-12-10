@@ -1,0 +1,1 @@
+cxx_delete_void_pointer.cpp:4:19: warning: the operand of delete is a pointer to void, which is no object type ([expr.delete]/1) [-Wdelete-incomplete]
