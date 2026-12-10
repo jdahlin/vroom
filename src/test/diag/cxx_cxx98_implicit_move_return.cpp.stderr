@@ -1,0 +1,1 @@
+cxx_cxx98_implicit_move_return.cpp:11:14: error: a program that refers to a deleted function, other than to declare it, is ill-formed ([dcl.fct.def.delete])
