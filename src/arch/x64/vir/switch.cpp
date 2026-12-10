@@ -40,7 +40,7 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
         labels[k] = x64_vir_edge_target(
             L, block, k, k ? vir::switch_case_get(f, in, k - 1).block : in->b);
     uint64_t lo, span;
-    uint32_t first;
+    uint32_t first = 0;
     if (vir::switch_is_dense(f, in, &lo, &span, &first)) {
         uint32_t table = virbuild_walk_label_new(e);
         if (selector != R10 || (size == 4 && !x64_last_u32(e, R10)))

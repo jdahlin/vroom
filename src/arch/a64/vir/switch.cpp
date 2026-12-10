@@ -14,7 +14,7 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
     uint32_t dl = a64_vir_successor_label(L, b, 0, in->b);
     uint64_t span, lo;
 
-    uint32_t first;
+    uint32_t first = 0;
     if (vir::switch_is_dense(f, in, &lo, &span, &first) &&
         !e->unit->cleanups_disabled) {
         uint32_t tab = a64_label_new(e), off = e->jump_table_label_count;
