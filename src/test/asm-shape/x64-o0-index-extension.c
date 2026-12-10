@@ -6,7 +6,7 @@
  *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
- * NO-TEXT: k: \tmovslq\t%e
+ * NO-TEXT: k: \tmovslq\t%(e[a-z]+|r\d+d),
  */
 void k(int n, double x1[2000], double A[2000][2000], double y_1[2000])
 {
