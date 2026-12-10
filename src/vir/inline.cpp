@@ -2,8 +2,11 @@
  * Inlining on VIR (include/vir/inline.h).  One round replaces every call
  * chosen in the function: the blocks that hold one are rebuilt (edit.h), the
  * callee's blocks appended, the rest of the calling block becomes a
- * continuation block whose parameters are the returned values, and canon
- * puts the function in order.  The next round sees the calls of the copies.
+ * continuation block whose parameters are the returned values.  The next
+ * round sees the calls of the copies.  A round only renames the operands
+ * (Editor::rename): the function is not canonical until the last round, when
+ * canon puts it in order once, so that a chain of small callees does not
+ * pay for the whole caller again at each level.
  *
  * Exceptions (SPEC-vir.md 8.8).  At an invoke the callee's calls become
  * invokes of the same landing pad, so a callee that has landing pads of its
@@ -173,12 +176,14 @@ bool site_matches(const vir::Function *f, Site &s)
         s.result_types[0] = call.type;
         return returned_count == 1 && returned[0] == call.type;
     }
-    for (uint32_t k = f->constant_count; k < f->insn_count; k++) {
-        const vir::Insn &in = f->insns[k];
-        if (in.op == vir::Op::Proj && in.a == i &&
-            (in.b >= returned_count || returned[in.b] != in.type))
-            return false;
-    }
+    for (const vir::Block &block : f->blocks_range())
+        for (uint32_t k = block.first; k < block.first + block.insn_count;
+             k++) {
+            const vir::Insn &in = f->insns[k];
+            if (in.op == vir::Op::Proj && in.a == i &&
+                (in.b >= returned_count || returned[in.b] != in.type))
+                return false;
+        }
     s.result_count = returned_count;
     for (uint32_t p = 0; p < returned_count; p++)
         s.result_types[p] = returned[p];
@@ -440,48 +445,57 @@ bool calls_symbol(const vir::Function *g, uint32_t symbol)
 uint32_t sites_find(vir::Function *f, const vir::InlineHost &host, Site *sites,
                     uint32_t max, bool first)
 {
-    uint32_t count = 0, size = f->insn_count;
+    /* (the instructions the function has once canon has dropped the dead
+       ranges and the nops of the rounds before) */
+    uint32_t count = 0, size = f->constant_count;
+    for (const vir::Block &block : f->blocks_range())
+        for (uint32_t i = block.first; i < block.first + block.insn_count; i++)
+            if (f->insns[i].op != vir::Op::Nop)
+                size++;
     /* a function has one personality: the caller's, else the first
        accepted callee's */
     bool has_personality = f->flags & vir::VirFunctionFlagEh;
     uint32_t personality = f->personality;
-    for (uint32_t i = f->constant_count; i < f->insn_count && count < max;
-         i++) {
-        const vir::Insn &in = f->insns[i];
-        if (!vir::op_is_call(in.op) ||
-            (in.flags &
-             (vir::VirInsnFlagCallNoreturn | vir::VirInsnFlagCallMusttail)) ||
-            f->insns[in.a].op != vir::Op::Symaddr || f->insns[in.a].b ||
-            f->insns[in.a].c)
-            continue;
-        const vir::Function *g = host.callee(host.context, f->insns[in.a].a);
-        if (!g || size + g->insn_count > host.caller_max)
-            continue;
-        /* (a recursive callee is copied into f once: the calls its copy
-           holds stay calls, as LLVM's inliner leaves them) */
-        if (!first && calls_symbol(g, f->insns[in.a].a))
-            continue;
-        Shape shape = shape_of(g);
-        if (!shape.usable || (shape.pads && in.op == vir::Op::Invoke))
-            continue;
-        constexpr uint32_t environment = vir::VirFunctionFlagNofp |
-                                         vir::VirFunctionFlagFenv |
-                                         vir::VirFunctionFlagNullinvalid;
-        if ((g->flags ^ f->flags) & environment)
-            continue;
-        if ((g->flags & vir::VirFunctionFlagEh) && has_personality &&
-            g->personality != personality)
-            continue;
-        Site site = {.insn = i, .callee = g};
-        if (!site_matches(f, site))
-            continue;
-        if (g->flags & vir::VirFunctionFlagEh) {
-            has_personality = true;
-            personality = g->personality;
+    for (uint32_t b = 0; b < f->block_count && count < max; b++)
+        for (uint32_t i = f->blocks[b].first;
+             i < f->blocks[b].first + f->blocks[b].insn_count && count < max;
+             i++) {
+            const vir::Insn &in = f->insns[i];
+            if (!vir::op_is_call(in.op) ||
+                (in.flags & (vir::VirInsnFlagCallNoreturn |
+                             vir::VirInsnFlagCallMusttail)) ||
+                f->insns[in.a].op != vir::Op::Symaddr || f->insns[in.a].b ||
+                f->insns[in.a].c)
+                continue;
+            const vir::Function *g =
+                host.callee(host.context, f->insns[in.a].a);
+            if (!g || size + g->insn_count > host.caller_max)
+                continue;
+            /* (a recursive callee is copied into f once: the calls its copy
+               holds stay calls, as LLVM's inliner leaves them) */
+            if (!first && calls_symbol(g, f->insns[in.a].a))
+                continue;
+            Shape shape = shape_of(g);
+            if (!shape.usable || (shape.pads && in.op == vir::Op::Invoke))
+                continue;
+            constexpr uint32_t environment = vir::VirFunctionFlagNofp |
+                                             vir::VirFunctionFlagFenv |
+                                             vir::VirFunctionFlagNullinvalid;
+            if ((g->flags ^ f->flags) & environment)
+                continue;
+            if ((g->flags & vir::VirFunctionFlagEh) && has_personality &&
+                g->personality != personality)
+                continue;
+            Site site = {.insn = i, .callee = g};
+            if (!site_matches(f, site))
+                continue;
+            if (g->flags & vir::VirFunctionFlagEh) {
+                has_personality = true;
+                personality = g->personality;
+            }
+            size += g->insn_count;
+            sites[count++] = site;
         }
-        size += g->insn_count;
-        sites[count++] = site;
-    }
     return count;
 }
 
@@ -546,18 +560,24 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
             if (sites[i].result_count &&
                 f->insns[sites[i].insn].type != vir::Type::Multi)
                 edit.replace(sites[i].insn, sites[i].results[0]);
-        for (uint32_t i = 0; i < f->insn_count; i++) {
-            vir::Insn &in = f->insns[i];
-            if (in.op != vir::Op::Proj)
-                continue;
-            for (uint32_t k = 0; k < count; k++)
-                if (in.a == sites[k].insn && in.b < sites[k].result_count) {
-                    edit.replace(i, sites[k].results[in.b]);
-                    in.op = vir::Op::Nop;
-                    break;
-                }
-        }
-        edit.finish();
+        for (const vir::Block &block : f->blocks_range())
+            for (uint32_t i = block.first; i < block.first + block.insn_count;
+                 i++) {
+                vir::Insn &in = f->insns[i];
+                if (in.op != vir::Op::Proj)
+                    continue;
+                for (uint32_t k = 0; k < count; k++)
+                    if (in.a == sites[k].insn && in.b < sites[k].result_count) {
+                        edit.replace(i, sites[k].results[in.b]);
+                        in.op = vir::Op::Nop;
+                        break;
+                    }
+            }
+        /* (debug values go with canon's renumbering: one canon per round) */
+        if (f->debug_value_count)
+            edit.finish();
+        else
+            edit.rename();
     }
     free(values);
     free(sites);
@@ -610,6 +630,8 @@ uint32_t inline_calls(vir::Function *f, const vir::InlineHost &host)
             break;
         made += n;
     }
+    if (made && !f->debug_value_count && !vir::is_failed() && !vir::canon(f))
+        vir::context_get()->fail = true;
     return made;
 }
 

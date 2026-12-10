@@ -66,6 +66,9 @@ struct Editor {
     uint32_t resolve(uint32_t v) const;
     /* the operands renamed, then vir::canon; false if a limit stopped it (f is then not canonical) */
     bool finish();
+    /* only the renaming of finish: f is left as the edit made it, not canonical, and no debug
+       value may exist; the next Editor (a block rebuilt again) or vir::canon takes it from there */
+    bool rename();
 
   private:
     uint32_t location_of(uint32_t v) const;
