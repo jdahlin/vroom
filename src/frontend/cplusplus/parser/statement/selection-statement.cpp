@@ -66,7 +66,7 @@ NodeIndex Parser::selection_statement()
     }
     DeclarativeRegion statement_scope(names, ScopeKind::Block);
     if (scan_parenthesized(*this).semicolons) {
-        /* [stmt.select.general]/1's init-statement; before C++17 clang's
+        /* [stmt.select]'s init-statement; before C++17 clang's
            extension ([ext:clang_later_edition_features]) */
         if (later_edition_extension(LanguageFeature::SelectionInitStatement,
                                     position)) {

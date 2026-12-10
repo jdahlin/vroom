@@ -329,7 +329,7 @@ Parser::TentativeParse::TentativeParse(Parser &p)
       errors(p.diagnostics.error_count), lookups(p.names.lookups.size()),
       splits(p.tree.split_tokens.size()), split_active(p.split_active),
       split_rest(p.split_rest), names(p.names.journal_mark()),
-      failure(p.failure)
+      failure(p.failure), extension_diagnosed_at(p.extension_diagnosed_at)
 {
     p.counters.tentative_parses++;
     p.speculation++;
@@ -361,6 +361,7 @@ Parser::TentativeParse::~TentativeParse()
     p.split_rest = split_rest;
     p.names.rollback(names);
     p.failure = failure;
+    p.extension_diagnosed_at = extension_diagnosed_at;
 }
 
 void Parser::TentativeParse::commit()

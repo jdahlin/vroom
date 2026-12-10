@@ -1206,6 +1206,7 @@ class Parser
         Token split_rest;
         DeclaredNames::Mark names;
         FailureState failure;
+        TokenIndex extension_diagnosed_at;
         bool committed = false;
     };
 
