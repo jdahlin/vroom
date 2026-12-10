@@ -585,6 +585,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   prvalue needs `constexpr int *n = X{1, 2}.a;` refused first (accepted
   today), or the same line with `(X){1, 2}` becomes accepted too.
   Validate: both forms against clang, constant-expression-cxx11.cpp:1681.
+- **C++: default arguments per scope.**  Two namespaces' extern "C"
+  declarations of one function with defaults: a call that needs them is
+  refused (an entity has one set).  Keep a set per declaring scope and
+  pick it by the call's lookup.
 - **C++: constant evaluation's pinned temporaries.**  Each loop iteration
   rescans the ones earlier iterations pinned (quadratic); end each once.
   Check: a constexpr loop binding `const int &r = 4;` 20000 times.

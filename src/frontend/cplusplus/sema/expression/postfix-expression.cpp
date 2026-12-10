@@ -252,13 +252,18 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         size_t entities_before = entity_table.size();
         unevaluated++;
         unevaluated_operator++;
-        AnalysisResult r = expression(written, e);
+        AnalysisResult r = AnalysisResult::WellFormed;
+        bool outermost = !typeid_probing;
+        {
+            ScopedValue<bool> probing(typeid_probing, true);
+            r = expression(written, e);
+        }
         unevaluated_operator--;
         unevaluated--;
         if (r != AnalysisResult::WellFormed)
             return r;
         operand = e.type;
-        if (e.category != ValueCategory::Prvalue &&
+        if (outermost && e.category != ValueCategory::Prvalue &&
             type_table[operand.unqualified()].kind == Type::Kind::ClassType &&
             entity_table[type_table[operand.unqualified()].entity]
                 .details()

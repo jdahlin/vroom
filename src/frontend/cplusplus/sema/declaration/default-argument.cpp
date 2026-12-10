@@ -146,7 +146,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     }
     /* ([temp.inst]/12: a specialization's are its template's, in the
        instantiation's scope wherever the call that names it is) */
-    if (x.unknown_defaults ||
+    /* (another scope's set is analysed whatever calls are judged by) */
+    if ((x.unknown_defaults && !own_set) ||
         (!specialization && ((!is_namespace(x.enclosing) && !member) ||
                              (at_block_scope() && !member && !in_block) ||
                              (function_state.active && !in_block))))
@@ -461,6 +462,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
        the earlier declarations': a call takes the latest declaration's
        (CWG 1, open) */
     if (after_using || (new_set && earlier_defaults != trailing))
+        entity_table[f].unknown_defaults = true;
+    /* two namespaces' sets (extern "C"): which one a call sees depends on
+       its scope, which the entity's one set does not say: not judged */
+    if (own_set && new_set && earlier_defaults)
         entity_table[f].unknown_defaults = true;
     return AnalysisResult::WellFormed;
 }

@@ -361,8 +361,16 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
     return AnalysisResult::WellFormed;
 }
 
+bool SemanticAnalysis::base_class_of(QualifiedType base, QualifiedType derived)
+{
+    const struct Type &b = type_table[base.unqualified()];
+    const struct Type &d = type_table[derived.unqualified()];
+    return b.kind == Type::Kind::ClassType && d.kind == Type::Kind::ClassType &&
+           derived_from(d.entity, b.entity);
+}
+
 bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
-                                            QualifiedType from) const
+                                            QualifiedType from)
 {
     EntityIndex c = type_table[result.unqualified()].entity;
     bool lvalue = false;
@@ -374,7 +382,8 @@ bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
             type_table.parameters(entity_table[k].type.unqualified())[0];
         const struct Type &p = type_table[first.unqualified()];
         if (p.kind == Type::Kind::RvalueReference &&
-            p.operand.unqualified() == from.unqualified())
+            (p.operand.unqualified() == from.unqualified() ||
+             base_class_of(p.operand, from)))
             return false;
         if (p.kind == Type::Kind::LvalueReference &&
             p.operand.unqualified() == from.unqualified() &&
