@@ -75,6 +75,10 @@ DIAGNOSTIC(SemaNonPodVarargs, "sema_non_pod_varargs", Warning, Error, "non-pod-v
    C++11 with -Wc++11-extensions (an error under -pedantic-errors) */
 DIAGNOSTIC(SemaCxx11Extension, "sema_cxx11_extension", ExtensionWarning, Warning, "c++11-extensions",
            "%0 are a C++11 extension")
+/* [expr.new] before C++11: an array bound of class type converted by its
+   conversion function, clang's extension shown under -pedantic */
+DIAGNOSTIC(SemaArraySizeConversion, "sema_array_size_conversion", Extension, Ignore, "c++11-extensions",
+           "the implicit conversion of an array size expression of class type to an integral type is a C++11 extension")
 /* [expr.delete]/1 before C++26: void is no object type, so delete of a
    void * is undefined; clang's -Wdelete-incomplete warning (P3144R2 makes
    it ill-formed) */

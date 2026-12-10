@@ -1,0 +1,1 @@
+cxx_new_array_class_bound.cpp:6:18: warning: the implicit conversion of an array size expression of class type to an integral type is a C++11 extension [-Wc++11-extensions]

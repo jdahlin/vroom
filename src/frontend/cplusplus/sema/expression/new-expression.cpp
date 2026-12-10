@@ -569,6 +569,20 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         ExpressionMeaning b;
         VTRY_SET(r, expression(bound, b));
         VTRY_SET(r, operand_value(n, b));
+        /* C++11 [expr.new]/6: a bound of class type with a single
+           non-explicit conversion function to an integral or enumeration
+           type is converted by it (from C++14 it is converted to
+           std::size_t by overload resolution: not here); before C++11
+           [impl.clang] an extension ("implicit conversion from array size
+           expression ... is a C++11 extension") */
+        if (type_table[b.type.unqualified()].kind == Type::Kind::ClassType &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus14) {
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+                VTRY_SET(r, recoverable_extension_used(
+                                DiagnosticId::SemaArraySizeConversion,
+                                first_token(bound)));
+            VTRY_SET(r, switch_class_condition(bound, b, true));
+        }
         const struct Type &bt = type_table[b.type.unqualified()];
         bool integral = (bt.kind == Type::Kind::Fundamental &&
                          fundamental_type_is_integral(bt.fundamental)) ||
