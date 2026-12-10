@@ -298,7 +298,7 @@ bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t, EntityIndex e)
         if (entity_table[f].kind != Entity::Kind::Function ||
             !entity_table[f].nonstatic_member)
             return false;
-    return set.size() > 0;
+    return !set.empty();
 }
 
 AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
@@ -1099,7 +1099,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
     require_complete(c);
     OwnedArray<EntityIndex> functions, templates;
     if (!visible_conversion_functions(c, functions, templates) ||
-        templates.size())
+        !templates.empty())
         return not_supported_because(n, "class.conv.fct",
                                      "a qualified conversion function name "
                                      "in a class with conversion templates");
