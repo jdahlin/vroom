@@ -465,9 +465,10 @@ VPRIV bool codegen_inline_is_candidate(CodegenUnit *E, cc::Context *c,
         !(y->flags & cc::AstSymbolFlagDefined) || !y->body)
         return false;
     ft = T(c, y->ty);
-    if ((ft->flags & (cc::AstTypeFlagVariadic | cc::AstTypeFlagNoPrototype)) ||
-        N(y->body)->aux > 64 || (E->symbol_flags[s] & CodegenSymbolNoInline) ||
-        (E->once[s] & 2))
+    /* (an unprototyped one too: walk_call_can_inline checks each call's
+       arguments) */
+    if ((ft->flags & cc::AstTypeFlagVariadic) || N(y->body)->aux > 64 ||
+        (E->symbol_flags[s] & CodegenSymbolNoInline) || (E->once[s] & 2))
         return false;
     if (y->flags & cc::AstSymbolFlagAlwaysInline)
         return true;
