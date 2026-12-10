@@ -146,16 +146,22 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
     QualifiedType pointer =
         QualifiedType::make(type_table.pointer_to(v), cv_none);
     std::array<QualifiedType, 2> new_parameters = {size, align};
-    declare_implicit_allocation_function(AllocationFunction::New, pointer,
-                                         new_parameters.data(), 2);
-    std::array<QualifiedType, 3> delete_parameters = {pointer, align, align};
-    declare_implicit_allocation_function(AllocationFunction::Delete, v,
-                                         delete_parameters.data(), 2);
-    if (tokens.files.behavior.has(LanguageFeature::SizedDeallocation)) {
-        delete_parameters[1] = size;
-        delete_parameters[2] = align;
-        declare_implicit_allocation_function(AllocationFunction::Delete, v,
-                                             delete_parameters.data(), 3);
+    for (AllocationFunction kind :
+         {AllocationFunction::New, AllocationFunction::NewArray})
+        declare_implicit_allocation_function(kind, pointer,
+                                             new_parameters.data(), 2);
+    for (AllocationFunction kind :
+         {AllocationFunction::Delete, AllocationFunction::DeleteArray}) {
+        std::array<QualifiedType, 3> delete_parameters = {pointer, align,
+                                                          align};
+        declare_implicit_allocation_function(kind, v, delete_parameters.data(),
+                                             2);
+        if (tokens.files.behavior.has(LanguageFeature::SizedDeallocation)) {
+            delete_parameters[1] = size;
+            delete_parameters[2] = align;
+            declare_implicit_allocation_function(kind, v,
+                                                 delete_parameters.data(), 3);
+        }
     }
 }
 
@@ -214,10 +220,12 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
 /* the operator new and operator delete tokens of the translation unit:
    each a declaration's name (or a call's, counted too: a smaller count
    would conclude more) */
-uint32_t SemanticAnalysis::allocation_names_spelled()
+uint32_t SemanticAnalysis::allocation_names_spelled(TokenIndex before)
 {
     uint32_t count = 0;
     size_t end = tokens.made();
+    if (before && before.index() < end)
+        end = before.index();
     for (size_t i = 0; i + 1 < end; i++) {
         const Token &t = tokens[TokenIndex{static_cast<uint32_t>(i)}];
         if (t.kind != TokenKind::Keyword ||
@@ -229,7 +237,8 @@ uint32_t SemanticAnalysis::allocation_names_spelled()
              syntax_parser.keyword_of(next) == StandardKeyword::Delete))
             count++;
     }
-    allocation_names_answered = count;
+    if (!before)
+        allocation_names_answered = count;
     return count;
 }
 

@@ -738,7 +738,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         with_alignment = false;
     }
     if (none_viable) {
-        if (allocation_names_spelled() != allocation_declarations_analysed ||
+        if (allocation_names_spelled(n.first_token()) !=
+                allocation_declarations_analysed ||
             tokens.files.behavior.microsoft_extensions)
             /* a declaration not analysed may be the one chosen; Microsoft's
                mode falls back from operator new[] to operator new (clang) */

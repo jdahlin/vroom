@@ -2492,7 +2492,9 @@ class SemanticAnalysis
        all made, or none */
     uint32_t allocation_names_answered = UINT32_MAX;
     /* the operator new and delete tokens made so far */
-    uint32_t allocation_names_spelled();
+    /* (before: only the names spelled before that token, which are all
+       a lookup there can find) */
+    uint32_t allocation_names_spelled(TokenIndex before = {});
     /* one declaration of a declaration-seq */
     AnalysisResult declaration(SyntaxRef n);
     /* for -fcxx-dump=type-claims: the value of each analysed prvalue that
