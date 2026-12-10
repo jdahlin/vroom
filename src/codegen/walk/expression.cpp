@@ -11,6 +11,8 @@
  * the walker has allocated and must free (walk_value_free); getting this ownership wrong leaks a register.  Folding agrees with the hardware through codegen_integer_truncate and
  * the opt/ recipes, and is gated by -O1 (cc_options.opt) where clang does it only with optimisation.
  */
+#include <bit>
+
 #include "common/literal.h"
 #include "walk.h"
 #include "templates.h"
@@ -2369,6 +2371,14 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
 
         if (es <= 1)
             return d;
+        /* (d is a multiple of es, C11 6.5.6p9: a power of two is an arithmetic shift, as
+           clang's exact division) */
+        if (std::has_single_bit(static_cast<uint64_t>(es)))
+            return walk_arithmetic_emit_t<Target>(
+                e, lex::LexTokenGreaterGreater, e->compile_context->t_ptrdiff,
+                d,
+                codegen_value_constant(
+                    std::countr_zero(static_cast<uint64_t>(es))));
         return walk_arithmetic_emit_t<Target>(e, lex::LexTokenSlash,
                                               e->compile_context->t_ptrdiff, d,
                                               codegen_value_constant(es));
