@@ -10,6 +10,41 @@
 
 /* ---------------- conversions ---------------- */
 
+/* v = add base, (mul index, 1|2|4|8) (or shl by 0-3) in block b: a copy of the two
+   instructions appended to b, the copy of the add returned; 0 when v is not of that form */
+namespace codegen
+{
+
+static uint32_t virbuild_scaled_address_clone(CodegenContext *e, uint32_t b,
+                                              uint32_t v)
+{
+    VirbuildContext *V = e->vir_builder;
+    const vir::Insn add = V->insns[v].insn;
+
+    if (add.op != vir::Op::Add || add.type != vir::Type::I64 ||
+        V->insns[add.b].block != b)
+        return 0;
+    const vir::Insn scale = V->insns[add.b].insn;
+    const vir::Insn k = V->insns[scale.b].insn;
+    if ((scale.op != vir::Op::Mul && scale.op != vir::Op::Shl) ||
+        scale.type != vir::Type::I64 || k.op != vir::Op::Iconst || k.c)
+        return 0;
+    bool fits;
+    if (scale.op == vir::Op::Mul) {
+        fits = k.b == 1 || k.b == 2 || k.b == 4 || k.b == 8;
+    } else {
+        fits = k.b <= 3;
+    }
+    if (!fits)
+        return 0;
+    uint32_t m = virbuild_block_insn_append(e, b, scale.op, scale.type,
+                                            scale.flags, scale.a, scale.b, 0);
+    return virbuild_block_insn_append(e, b, vir::Op::Add, add.type, add.flags,
+                                      add.a, m, 0);
+}
+
+} // namespace codegen
+
 VPRIV uint32_t virbuild_value_convert_in_block(CodegenContext *e, uint32_t b,
                                                uint32_t v, vir::Type to)
 {
@@ -47,8 +82,15 @@ VPRIV uint32_t virbuild_value_convert_in_block(CodegenContext *e, uint32_t b,
 
             for (int n = 0; k && n < 32; n++, k = V->insns[k].next)
                 if (V->insns[k].insn.op == vir::Op::I2p &&
-                    V->insns[k].insn.a == v)
+                    V->insns[k].insn.a == v) {
+                    /* base + index * 1, 2, 4 or 8: the computation again for this access,
+                       from the same base and index, so the lowering makes each access one
+                       operand, (%rax,%rcx,8), with no lea of the address held between */
+                    if (uint32_t clone =
+                            codegen::virbuild_scaled_address_clone(e, b, v))
+                        return I(vir::Op::I2p, vir::Type::Ptr, 0, clone);
                     return k;
+                }
         }
         return I(vir::Op::I2p, vir::Type::Ptr, 0, v);
     }
