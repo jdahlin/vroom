@@ -471,8 +471,11 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
     if (imported) {
         uint32_t name = tokens.identifier(t.name);
         EntityIndex prior = entity_table.find(current_scope, name);
-        if (!prior || prior == imported) {
-            if (!prior)
+        bool same_alias =
+            prior && entity_table[prior].kind == Entity::Kind::TypedefName &&
+            entity_table[prior].type == t.type;
+        if (!prior || prior == imported || same_alias) {
+            if (!prior || same_alias)
                 entity_table.bind(current_scope, name, imported, true);
             used(t.name, imported);
             return AnalysisResult::WellFormed;

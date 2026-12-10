@@ -37,6 +37,30 @@ static bool declared_extern(SyntaxRef declaration)
     return false;
 }
 
+/* two decl-specifier-seqs of the same tokens, extern aside */
+bool SemanticAnalysis::same_specifiers_but_extern(SyntaxRef a, SyntaxRef b)
+{
+    auto next = [&](TokenIndex t, TokenIndex end) {
+        while (t < end && tokens[t].kind == TokenKind::Keyword &&
+               syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Extern)
+            t++;
+        return t;
+    };
+    TokenIndex x = next(a.first_token(), a.end_token());
+    TokenIndex y = next(b.first_token(), b.end_token());
+    while (x < a.end_token() && y < b.end_token()) {
+        OwnedBuffer first, second;
+        tokens.spelling(x, first.get());
+        tokens.spelling(y, second.get());
+        if (first.size() != second.size() ||
+            memcmp(first.data(), second.data(), first.size()))
+            return false;
+        x = next(x + 1, a.end_token());
+        y = next(y + 1, b.end_token());
+    }
+    return x == a.end_token() && y == b.end_token();
+}
+
 /* a variable's declaration (simple-declaration or member-declaration) whose
    one declarator has a brace-or-equal-initializer */
 bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
@@ -209,6 +233,14 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                               "redefinition of a variable partial "
                               "specialization",
                               "basic.def.odr");
+        /* (the types compared as written) */
+        if (!in_class && earlier.declarator.is(SyntaxKind::SimpleDeclaration) &&
+            declaration.is(SyntaxKind::SimpleDeclaration) &&
+            !same_specifiers_but_extern(earlier.declarator[0], declaration[0]))
+            return not_supported_because(
+                n, "temp.spec.partial",
+                "a variable partial specialization declared again with "
+                "another type");
         /* the definition of one declared only: that partial
            specialization, not a second one, and no redefinition that
            makes the template unusable */

@@ -1296,6 +1296,8 @@ def main():
     declared, symbols, lowering = collections.Counter(), collections.Counter(), collections.Counter()
     lookup, layout = collections.Counter(), collections.Counter()
     crashes = failures = skipped = clang_crashed = clang_retried = 0
+    if results and all(r.get('skip') for r in results):
+        sys.exit('cxx-sema: every run was skipped, nothing checked')
     seen = set()
     failed = set()
     for r in results:

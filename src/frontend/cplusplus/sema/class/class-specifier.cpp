@@ -4068,6 +4068,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
                          static_cast<uint32_t>(m.aligned));
         if (named > entity_table[e].details().alignment)
             entity_table.set(entity_table[e], &EntityDetails::alignment, named);
+        /* (layout takes one flag, and clang unpacks a member of non-POD
+           class packed by its class only: both written is not told apart) */
+        if (m.gnu_flags.has(GnuFlag::Packed) &&
+            entity_table[c].gnu_flags.has(GnuFlag::Packed) &&
+            type_table[type.unqualified()].kind == Type::Kind::ClassType)
+            return not_supported_because(
+                declaration, "ext.gnu",
+                "a packed member of class type in a packed class");
         entity_table[e].gnu_flags =
             (m.gnu_flags | entity_table[c].gnu_flags) & GnuFlag::Packed;
         /* [dcl.attr.nouniqueaddr]/2: the declaration's or the

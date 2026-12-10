@@ -253,7 +253,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             if (SyntaxRef id =
                     qualified_variable_specialization_id(def, member_owner))
                 if (is_class_entity(member_owner) &&
-                    entity_table[member_owner].instantiation)
+                    entity_table[member_owner].instantiation &&
+                    (nested_explicit_specialization ||
+                     !explicitly_specialized_class(member_owner)))
                     return variable_partial_specialization(inner, def, id,
                                                            member_owner);
         uint32_t lead_attr = leading_gnu_attributes(def);
@@ -1324,6 +1326,11 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
         return not_supported_because(
             n, "temp.explicit",
             "a variable template instantiation with an extra specifier");
+    for (SyntaxElement part : d.elements())
+        if (part.is(SyntaxKind::PtrDeclarator, SyntaxKind::Declarator))
+            return not_supported_because(
+                n, "temp.explicit",
+                "a variable template instantiation with a pointer declarator");
     /* [temp.explicit]/5 (CWG 1584 wording in [temp.expl.spec]): an
        explicit instantiation of an explicit specialization has no
        effect ([impl.clang] a warning) */

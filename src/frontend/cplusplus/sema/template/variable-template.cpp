@@ -204,6 +204,9 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             declared_type_text_matches(function_templates[vt].declarator,
                                        declaration, skip)) {
             FunctionTemplate &record = function_templates[vt];
+            VTRY(merged,
+                 merge_template_defaults(n, record.first_parameter, first,
+                                         record.parameter_count, false));
             record.declaration = n;
             record.declarator = declaration;
             record.first_parameter = first;

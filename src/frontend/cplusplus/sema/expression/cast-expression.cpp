@@ -969,7 +969,10 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
     if (kinds == CastKind::Reinterpret && lvalue_reference &&
         type_table[referenced.unqualified()].kind == Type::Kind::Function &&
         type_table[m.type.unqualified()].kind == Type::Kind::Function &&
-        m.category == ValueCategory::Lvalue) {
+        m.category == ValueCategory::Lvalue &&
+        /* (a constant evaluation would call a constexpr function through
+           the cast's node, which is still the function's) */
+        !(m.entity && entity_table[m.entity].constexpr_)) {
         m.type = referenced;
         m.entity = {};
         m.evaluation = Constness::NotConstant;

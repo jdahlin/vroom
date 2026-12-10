@@ -2986,6 +2986,17 @@ SemanticAnalysis::empty_base_element(SyntaxRef list,
     /* (an omitted one is only default-constructed and destroyed) */
     bool omitted = next >= clauses.size();
     bool known = true;
+    /* [dcl.init.aggr]/5 (C++20): value-initialization, which a deleted
+       default constructor ill-forms */
+    if (omitted &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
+        for (EntityIndex k : constructors_of(base))
+            if (entity_table[k].deleted &&
+                !type_table[entity_table[k].type.unqualified()].parameter_count)
+                return ill_formed_at_token(list.end_token() - 1,
+                                           "call to deleted constructor of an "
+                                           "omitted base",
+                                           "dcl.init.aggr");
     bool trivial = omitted && trivial_default_constructor(base, known) &&
                    known && !destroys(base);
     if (!trivial && !trivial_special_members(base))

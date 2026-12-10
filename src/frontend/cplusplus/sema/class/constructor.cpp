@@ -5630,7 +5630,10 @@ bool SemanticAnalysis::cxx03_copy_used(EntityIndex c)
         return false;
     for (Cxx03IllFormedDefault &d : cxx03_ill_formed_copies)
         if (d.entity == c) {
-            /* [impl.clang] reported once, at the class */
+            /* [impl.clang] reported once, at the class; an unevaluated
+               operand or a constructibility trait defines nothing */
+            if (unevaluated || constructible_trait_depth)
+                return true;
             if (!d.reported)
                 static_cast<void>(
                     ill_formed(d.specifier,
@@ -5651,7 +5654,10 @@ bool SemanticAnalysis::cxx03_assignment_used(EntityIndex c)
         return false;
     for (Cxx03IllFormedDefault &d : cxx03_ill_formed_assignments)
         if (d.entity == c) {
-            /* [impl.clang] reported once, at the class */
+            /* [impl.clang] reported once, at the class; an unevaluated
+               operand defines nothing ([basic.def.odr]) */
+            if (unevaluated)
+                return true;
             if (!d.reported)
                 static_cast<void>(ill_formed(
                     d.specifier,
