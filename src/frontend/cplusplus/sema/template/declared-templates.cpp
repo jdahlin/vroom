@@ -699,7 +699,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
         for (SyntaxRef p : parameters) {
             TemplateParameterParts form;
             if (template_parameter_form(p, form) && form.pack) {
-                /* (at the ellipsis, as clang) */
+                /* ([impl.clang] at the ellipsis) */
                 TokenIndex at = p.first_token();
                 while (
                     at + 1 < p.end_token() &&
