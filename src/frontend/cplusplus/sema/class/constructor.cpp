@@ -96,6 +96,27 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                 if (x.is(StandardKeyword::Friend))
                     return friend_function_template(c, n, inner);
     }
+    /* [temp.friend]/1: a friend member template of a class template,
+       template<class T> template<T U> friend T A<T>::i():
+       [impl.clang] such a friend "is not supported; turning off access
+       control for" the granting class (-Wunsupported-friend) */
+    if (inner.is(SyntaxKind::TemplateDeclaration) && inner.size() == 2 &&
+        !inner[1].is_token() && inner[1].is(SyntaxKind::MemberDeclaration)) {
+        SyntaxRef innermost = inner[1];
+        uint32_t lead = leading_gnu_attributes(innermost);
+        bool befriends = false;
+        if (lead < innermost.size() &&
+            innermost[lead].is(SyntaxKind::DeclSpecifierSeq))
+            for (auto x : innermost[lead].elements())
+                if (x.is(StandardKeyword::Friend))
+                    befriends = true;
+        if (befriends) {
+            entity_table[c].access_unchecked = true;
+            if (entity_table[c].instantiation)
+                entity_table[specialized_template(c)].access_unchecked = true;
+            return AnalysisResult::WellFormed;
+        }
+    }
     /* [temp.mem]/2: a local class shall not have member templates; a nested
        class of a namespace-scope class may */
     EntityIndex top = entity_table[c].enclosing;

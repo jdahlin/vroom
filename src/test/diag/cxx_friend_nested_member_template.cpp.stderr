@@ -1,0 +1,1 @@
+cxx_friend_nested_member_template.cpp:14:9: error: use of an undeclared identifier ([basic.lookup.unqual])
