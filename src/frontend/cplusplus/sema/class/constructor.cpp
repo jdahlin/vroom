@@ -1866,8 +1866,16 @@ AnalysisResult SemanticAnalysis::construct(
         arguments[0].category != ValueCategory::Lvalue &&
         has_user_constructor_template(c))
         moved = true;
+    /* (a non-const lvalue binds a constructor template's T& better than the
+       deleted X(const X&): overload resolution below tells, cwg535) */
+    bool template_may_win = arguments.size() == 1 &&
+                            arguments[0].category == ValueCategory::Lvalue &&
+                            !arguments[0].type.cv().has(cv_const) &&
+                            !arguments[0].type.cv().has(cv_volatile) &&
+                            x.details().constructor_templates &&
+                            !x.details().constructor_template;
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
-        !x.defaulted_move_constructor &&
+        !template_may_win && !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
         /* (X(const X&) is the candidate for an argument that is not volatile,
            which it does not bind, unless a constructor template binds a
@@ -2084,6 +2092,12 @@ AnalysisResult SemanticAnalysis::construct(
             VTRY(inherited, inherit_specialization(at, c, chosen));
         }
     }
+    if (!chosen && template_may_win && x.implicit_copy_deleted &&
+        best == implicit_copy_index)
+        return ill_formed(at,
+                          "the implicitly-declared copy constructor is "
+                          "defined as deleted",
+                          "class.copy.ctor");
     if (!chosen) {
         bool nonconst_by_bytes =
             x.defaulted_nonconst_copy_constructor && best == nonconst_copy;
