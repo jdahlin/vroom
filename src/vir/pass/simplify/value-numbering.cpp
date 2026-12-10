@@ -390,8 +390,10 @@ Step insn_number(State *S, uint32_t q)
 
     operands_resolve(S, q);
     if (S->constants_only) {
-        if (!operands_all_constant(S, f->insns[q]))
+        if (!operands_all_constant(S, f->insns[q])) {
+            constant_second(S, q);
             return Step::Next;
+        }
         for (int it = 0; insn_simplify(S, q, &r) && it < 8; it++)
             ;
         if (r != q)
