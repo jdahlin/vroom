@@ -1,0 +1,920 @@
+{
+ "host": {
+  "clang": "Ubuntu clang version 23.1.6 (++20261116013916+5b10d2d74929-1~exp1~20261116133927.96)",
+  "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+  "date": "2026-12-10",
+  "flags": "-O0 -stdlib=libc++",
+  "jobs": 1,
+  "kernel": "7.0.0-30-generic",
+  "machine": "x86_64",
+  "repeat": 2,
+  "run_type": "test",
+  "subdirs": "SingleSource/Benchmarks",
+  "suite": "2ecf20c22c4c25051026fa450e0b0beb7d922209"
+ },
+ "tests": {
+  "SingleSource/Benchmarks/Adobe-C++/functionobjects": {
+   "cycles": 12411402034.0,
+   "instructions": 20279781918.0,
+   "status": "PASS",
+   "task_clock": 2257.39,
+   "text": 32018
+  },
+  "SingleSource/Benchmarks/Adobe-C++/loop_unroll": {
+   "cycles": 28016852129.0,
+   "instructions": 88711093330.0,
+   "status": "PASS",
+   "task_clock": 5128.27,
+   "text": 79131
+  },
+  "SingleSource/Benchmarks/Adobe-C++/simple_types_constant_folding": {
+   "cycles": 37229068882.0,
+   "instructions": 120716504805.0,
+   "status": "PASS",
+   "task_clock": 6792.99,
+   "text": 86793
+  },
+  "SingleSource/Benchmarks/Adobe-C++/simple_types_loop_invariant": {
+   "cycles": 13782917031.0,
+   "instructions": 41639114062.0,
+   "status": "PASS",
+   "task_clock": 2505.63,
+   "text": 71153
+  },
+  "SingleSource/Benchmarks/Adobe-C++/stepanov_abstraction": {
+   "cycles": 220606543061.0,
+   "instructions": 407078745408.0,
+   "status": "PASS",
+   "task_clock": 39930.27,
+   "text": 22417
+  },
+  "SingleSource/Benchmarks/Adobe-C++/stepanov_vector": {
+   "cycles": 94912925530.0,
+   "instructions": 289016644131.0,
+   "status": "PASS",
+   "task_clock": 17367.64,
+   "text": 39421
+  },
+  "SingleSource/Benchmarks/BenchmarkGame/Large/fasta": {
+   "cycles": 2859398925.0,
+   "instructions": 2594543835.0,
+   "status": "PASS",
+   "task_clock": 532.17,
+   "text": 1139
+  },
+  "SingleSource/Benchmarks/BenchmarkGame/fannkuch": {
+   "cycles": 12374655977.0,
+   "instructions": 25758849756.0,
+   "status": "PASS",
+   "task_clock": 2246.14,
+   "text": 1013
+  },
+  "SingleSource/Benchmarks/BenchmarkGame/n-body": {
+   "cycles": 2053371048.0,
+   "instructions": 7515144323.0,
+   "status": "PASS",
+   "task_clock": 373.8,
+   "text": 1991
+  },
+  "SingleSource/Benchmarks/BenchmarkGame/nsieve-bits": {
+   "cycles": 1636430180.0,
+   "instructions": 6470317507.0,
+   "status": "PASS",
+   "task_clock": 299.35,
+   "text": 616
+  },
+  "SingleSource/Benchmarks/BenchmarkGame/partialsums": {
+   "cycles": 425606750.0,
+   "instructions": 1001691142.0,
+   "status": "PASS",
+   "task_clock": 77.2,
+   "text": 1476
+  },
+  "SingleSource/Benchmarks/BenchmarkGame/puzzle": {
+   "cycles": 1467093937.0,
+   "instructions": 7685185415.0,
+   "status": "PASS",
+   "task_clock": 268.76,
+   "text": 1085
+  },
+  "SingleSource/Benchmarks/BenchmarkGame/recursive": {
+   "cycles": 2650631547.0,
+   "instructions": 8298730250.0,
+   "status": "PASS",
+   "task_clock": 482.6,
+   "text": 1176
+  },
+  "SingleSource/Benchmarks/BenchmarkGame/spectral-norm": {
+   "cycles": 1920134540.0,
+   "instructions": 6241493401.0,
+   "status": "PASS",
+   "task_clock": 347.58,
+   "text": 1145
+  },
+  "SingleSource/Benchmarks/CoyoteBench/almabench": {
+   "cycles": 13513032956.0,
+   "instructions": 38534137816.0,
+   "status": "PASS",
+   "task_clock": 2446.06,
+   "text": 4818
+  },
+  "SingleSource/Benchmarks/CoyoteBench/fftbench": {
+   "cycles": 5488482531.0,
+   "instructions": 13121226106.0,
+   "status": "PASS",
+   "task_clock": 1012.24,
+   "text": 12075
+  },
+  "SingleSource/Benchmarks/CoyoteBench/huffbench": {
+   "cycles": 93240666780.0,
+   "instructions": 141941793059.0,
+   "status": "PASS",
+   "task_clock": 16938.68,
+   "text": 3429
+  },
+  "SingleSource/Benchmarks/CoyoteBench/lpbench": {
+   "cycles": 11606414966.0,
+   "instructions": 56463473342.0,
+   "status": "PASS",
+   "task_clock": 2127.94,
+   "text": 2843
+  },
+  "SingleSource/Benchmarks/Dhrystone/dry": {
+   "cycles": 9389447026.0,
+   "instructions": 41600142710.0,
+   "status": "PASS",
+   "task_clock": 1733.12,
+   "text": 1931
+  },
+  "SingleSource/Benchmarks/Dhrystone/fldry": {
+   "cycles": 11321979919.0,
+   "instructions": 44700145235.0,
+   "status": "PASS",
+   "task_clock": 2075.28,
+   "text": 2363
+  },
+  "SingleSource/Benchmarks/Linpack/linpack-pc": {
+   "cycles": 22011206714.0,
+   "instructions": 78568756219.0,
+   "status": "PASS",
+   "task_clock": 4005.61,
+   "text": 9690
+  },
+  "SingleSource/Benchmarks/McGill/chomp": {
+   "cycles": 1915987555.0,
+   "instructions": 5933509901.0,
+   "status": "PASS",
+   "task_clock": 349.96,
+   "text": 3911
+  },
+  "SingleSource/Benchmarks/McGill/misr": {
+   "cycles": 504329132.0,
+   "instructions": 1233047340.0,
+   "status": "PASS",
+   "task_clock": 92.42,
+   "text": 2136
+  },
+  "SingleSource/Benchmarks/McGill/queens": {
+   "cycles": 7418838821.0,
+   "instructions": 9918305692.0,
+   "status": "PASS",
+   "task_clock": 1347.27,
+   "text": 1636
+  },
+  "SingleSource/Benchmarks/Misc-C++-EH/spirit": {
+   "cycles": 81198960003.0,
+   "instructions": 201102665006.0,
+   "status": "PASS",
+   "task_clock": 14826.3,
+   "text": 254171
+  },
+  "SingleSource/Benchmarks/Misc-C++/Large/ray": {
+   "cycles": 25286975184.0,
+   "instructions": 55603861693.0,
+   "status": "PASS",
+   "task_clock": 4622.94,
+   "text": 11723
+  },
+  "SingleSource/Benchmarks/Misc-C++/Large/sphereflake": {
+   "cycles": 33023196632.0,
+   "instructions": 54658515893.0,
+   "status": "PASS",
+   "task_clock": 5971.0,
+   "text": 11163
+  },
+  "SingleSource/Benchmarks/Misc-C++/bigfib": {
+   "cycles": 5089435490.0,
+   "instructions": 14960976137.0,
+   "status": "PASS",
+   "task_clock": 986.43,
+   "text": 28036
+  },
+  "SingleSource/Benchmarks/Misc-C++/mandel-text": {
+   "cycles": 8942781601.0,
+   "instructions": 9980184718.0,
+   "status": "PASS",
+   "task_clock": 1612.72,
+   "text": 770
+  },
+  "SingleSource/Benchmarks/Misc-C++/oopack_v1p8": {
+   "cycles": 1418767794.0,
+   "instructions": 4561600560.0,
+   "status": "PASS",
+   "task_clock": 258.77,
+   "text": 5835
+  },
+  "SingleSource/Benchmarks/Misc-C++/stepanov_container": {
+   "cycles": 16448237275.0,
+   "instructions": 32628873209.0,
+   "status": "PASS",
+   "task_clock": 3004.91,
+   "text": 58989
+  },
+  "SingleSource/Benchmarks/Misc-C++/stepanov_v1p2": {
+   "cycles": 259259172575.0,
+   "instructions": 756254056754.0,
+   "status": "PASS",
+   "task_clock": 47270.37,
+   "text": 9491
+  },
+  "SingleSource/Benchmarks/Misc/ReedSolomon": {
+   "cycles": 10295571835.0,
+   "instructions": 49357094827.0,
+   "status": "PASS",
+   "task_clock": 1879.17,
+   "text": 5900
+  },
+  "SingleSource/Benchmarks/Misc/dt": {
+   "cycles": 1074531329.0,
+   "instructions": 3759857089.0,
+   "status": "PASS",
+   "task_clock": 194.97,
+   "text": 643
+  },
+  "SingleSource/Benchmarks/Misc/evalloop": {
+   "cycles": 1654936938.0,
+   "instructions": 4506465284.0,
+   "status": "PASS",
+   "task_clock": 301.68,
+   "text": 2192
+  },
+  "SingleSource/Benchmarks/Misc/fbench": {
+   "cycles": 2226140952.0,
+   "instructions": 5356167791.0,
+   "status": "PASS",
+   "task_clock": 403.26,
+   "text": 3325
+  },
+  "SingleSource/Benchmarks/Misc/ffbench": {
+   "cycles": 2345926218.0,
+   "instructions": 5326238179.0,
+   "status": "PASS",
+   "task_clock": 425.03,
+   "text": 2586
+  },
+  "SingleSource/Benchmarks/Misc/flops": {
+   "cycles": 25221709991.0,
+   "instructions": 72708457226.0,
+   "status": "PASS",
+   "task_clock": 4554.04,
+   "text": 8852
+  },
+  "SingleSource/Benchmarks/Misc/flops-1": {
+   "cycles": 4406720319.0,
+   "instructions": 12812644039.0,
+   "status": "PASS",
+   "task_clock": 796.82,
+   "text": 1061
+  },
+  "SingleSource/Benchmarks/Misc/flops-2": {
+   "cycles": 6205740687.0,
+   "instructions": 8593894709.0,
+   "status": "PASS",
+   "task_clock": 1118.74,
+   "text": 1112
+  },
+  "SingleSource/Benchmarks/Misc/flops-3": {
+   "cycles": 5068788184.0,
+   "instructions": 17500144172.0,
+   "status": "PASS",
+   "task_clock": 915.92,
+   "text": 1186
+  },
+  "SingleSource/Benchmarks/Misc/flops-4": {
+   "cycles": 2188748688.0,
+   "instructions": 6562643278.0,
+   "status": "PASS",
+   "task_clock": 395.45,
+   "text": 1314
+  },
+  "SingleSource/Benchmarks/Misc/flops-5": {
+   "cycles": 3905090411.0,
+   "instructions": 11406393573.0,
+   "status": "PASS",
+   "task_clock": 704.97,
+   "text": 1396
+  },
+  "SingleSource/Benchmarks/Misc/flops-6": {
+   "cycles": 3907117656.0,
+   "instructions": 11406393568.0,
+   "status": "PASS",
+   "task_clock": 705.65,
+   "text": 1396
+  },
+  "SingleSource/Benchmarks/Misc/flops-7": {
+   "cycles": 2506073033.0,
+   "instructions": 5468893067.0,
+   "status": "PASS",
+   "task_clock": 452.04,
+   "text": 1007
+  },
+  "SingleSource/Benchmarks/Misc/flops-8": {
+   "cycles": 4011065301.0,
+   "instructions": 11406393707.0,
+   "status": "PASS",
+   "task_clock": 724.09,
+   "text": 1400
+  },
+  "SingleSource/Benchmarks/Misc/fp-convert": {
+   "cycles": 19342462457.0,
+   "instructions": 35860196662.0,
+   "status": "PASS",
+   "task_clock": 3489.6,
+   "text": 718
+  },
+  "SingleSource/Benchmarks/Misc/himenobmtxpa": {
+   "cycles": 7214687548.0,
+   "instructions": 25937111790.0,
+   "status": "PASS",
+   "task_clock": 1311.3,
+   "text": 5803
+  },
+  "SingleSource/Benchmarks/Misc/lowercase": {
+   "cycles": 51195232009.0,
+   "instructions": 225760190190.0,
+   "status": "PASS",
+   "task_clock": 9384.51,
+   "text": 816
+  },
+  "SingleSource/Benchmarks/Misc/mandel": {
+   "cycles": 1007734257.0,
+   "instructions": 3646189966.0,
+   "status": "PASS",
+   "task_clock": 183.28,
+   "text": 1696
+  },
+  "SingleSource/Benchmarks/Misc/mandel-2": {
+   "cycles": 4847844733.0,
+   "instructions": 13176901365.0,
+   "status": "PASS",
+   "task_clock": 877.54,
+   "text": 1712
+  },
+  "SingleSource/Benchmarks/Misc/matmul_f64_4x4": {
+   "cycles": 6980169621.0,
+   "instructions": 28950174885.0,
+   "status": "PASS",
+   "task_clock": 1287.22,
+   "text": 2264
+  },
+  "SingleSource/Benchmarks/Misc/oourafft": {
+   "cycles": 21689464894.0,
+   "instructions": 91511975809.0,
+   "status": "PASS",
+   "task_clock": 3942.16,
+   "text": 14977
+  },
+  "SingleSource/Benchmarks/Misc/perlin": {
+   "cycles": 13483301505.0,
+   "instructions": 34757158433.0,
+   "status": "PASS",
+   "task_clock": 2464.89,
+   "text": 2087
+  },
+  "SingleSource/Benchmarks/Misc/pi": {
+   "cycles": 2928023813.0,
+   "instructions": 2974089866.0,
+   "status": "PASS",
+   "task_clock": 529.73,
+   "text": 831
+  },
+  "SingleSource/Benchmarks/Misc/revertBits": {
+   "cycles": 482280288.0,
+   "instructions": 3003262552.0,
+   "status": "PASS",
+   "task_clock": 87.99,
+   "text": 1292
+  },
+  "SingleSource/Benchmarks/Misc/richards_benchmark": {
+   "cycles": 2986097788.0,
+   "instructions": 7757109956.0,
+   "status": "PASS",
+   "task_clock": 549.16,
+   "text": 3004
+  },
+  "SingleSource/Benchmarks/Misc/salsa20": {
+   "cycles": 26755396568.0,
+   "instructions": 124831092832.0,
+   "status": "PASS",
+   "task_clock": 4865.36,
+   "text": 1507
+  },
+  "SingleSource/Benchmarks/Misc/whetstone": {
+   "cycles": 4908353654.0,
+   "instructions": 9833085145.0,
+   "status": "PASS",
+   "task_clock": 889.08,
+   "text": 4088
+  },
+  "SingleSource/Benchmarks/Polybench/datamining/correlation/correlation": {
+   "cycles": 12224838331.0,
+   "instructions": 26588500559.0,
+   "status": "PASS",
+   "task_clock": 2220.22,
+   "text": 2763
+  },
+  "SingleSource/Benchmarks/Polybench/datamining/covariance/covariance": {
+   "cycles": 4457341.0,
+   "instructions": 10034552.0,
+   "status": "PASS",
+   "task_clock": 0.94,
+   "text": 2283
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/blas/gemver/gemver": {
+   "cycles": 162045631.0,
+   "instructions": 411716015.0,
+   "status": "PASS",
+   "task_clock": 34.69,
+   "text": 2489
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/blas/gesummv/gesummv": {
+   "cycles": 460035.0,
+   "instructions": 743630.0,
+   "status": "PASS",
+   "task_clock": 0.19,
+   "text": 2155
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/blas/symm/symm": {
+   "cycles": 2491460.0,
+   "instructions": 7078429.0,
+   "status": "PASS",
+   "task_clock": 0.58,
+   "text": 2443
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/blas/syr2k/syr2k": {
+   "cycles": 13964611152.0,
+   "instructions": 60183794169.0,
+   "status": "PASS",
+   "task_clock": 2567.8,
+   "text": 3067
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/blas/syrk/syrk": {
+   "cycles": 8698987265.0,
+   "instructions": 40710789647.0,
+   "status": "PASS",
+   "task_clock": 1606.66,
+   "text": 2795
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/blas/trmm/trmm": {
+   "cycles": 7199193948.0,
+   "instructions": 15819422432.0,
+   "status": "PASS",
+   "task_clock": 1307.86,
+   "text": 2091
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/kernels/atax/atax": {
+   "cycles": 96290897.0,
+   "instructions": 267879618.0,
+   "status": "PASS",
+   "task_clock": 21.52,
+   "text": 2043
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/kernels/bicg/bicg": {
+   "cycles": 76470215.0,
+   "instructions": 244210764.0,
+   "status": "PASS",
+   "task_clock": 17.78,
+   "text": 2251
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/kernels/doitgen/doitgen": {
+   "cycles": 12617527202.0,
+   "instructions": 29973380811.0,
+   "status": "PASS",
+   "task_clock": 2288.15,
+   "text": 3115
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/kernels/mvt/mvt": {
+   "cycles": 274026987.0,
+   "instructions": 457003129.0,
+   "status": "PASS",
+   "task_clock": 54.41,
+   "text": 2923
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/solvers/cholesky/cholesky": {
+   "cycles": 80725799253.0,
+   "instructions": 287746204843.0,
+   "status": "PASS",
+   "task_clock": 14727.42,
+   "text": 3547
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/solvers/durbin/durbin": {
+   "cycles": 76166333.0,
+   "instructions": 209590555.0,
+   "status": "PASS",
+   "task_clock": 14.28,
+   "text": 2761
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/solvers/gramschmidt/gramschmidt": {
+   "cycles": 15506985697.0,
+   "instructions": 46166930017.0,
+   "status": "PASS",
+   "task_clock": 3259.89,
+   "text": 2393
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/solvers/lu/lu": {
+   "cycles": 161930101424.0,
+   "instructions": 574545005846.0,
+   "status": "PASS",
+   "task_clock": 29581.0,
+   "text": 3355
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/solvers/ludcmp/ludcmp": {
+   "cycles": 160599366935.0,
+   "instructions": 547472911482.0,
+   "status": "PASS",
+   "task_clock": 29326.38,
+   "text": 4009
+  },
+  "SingleSource/Benchmarks/Polybench/linear-algebra/solvers/trisolv/trisolv": {
+   "cycles": 36176558.0,
+   "instructions": 86518655.0,
+   "status": "PASS",
+   "task_clock": 9.54,
+   "text": 1883
+  },
+  "SingleSource/Benchmarks/Polybench/medley/deriche/deriche": {
+   "cycles": 2715964648.0,
+   "instructions": 6010705425.0,
+   "status": "PASS",
+   "task_clock": 538.14,
+   "text": 6315
+  },
+  "SingleSource/Benchmarks/Polybench/medley/floyd-warshall/floyd-warshall": {
+   "cycles": 377685355605.0,
+   "instructions": 1872337044728.0,
+   "status": "PASS",
+   "task_clock": 69161.21,
+   "text": 2683
+  },
+  "SingleSource/Benchmarks/Polybench/medley/nussinov/nussinov": {
+   "cycles": 42681249642.0,
+   "instructions": 231030695685.0,
+   "status": "PASS",
+   "task_clock": 7869.05,
+   "text": 4235
+  },
+  "SingleSource/Benchmarks/Polybench/stencils/adi/adi": {
+   "cycles": 46953350946.0,
+   "instructions": 123713008594.0,
+   "status": "PASS",
+   "task_clock": 8487.34,
+   "text": 3547
+  },
+  "SingleSource/Benchmarks/Polybench/stencils/fdtd-2d/fdtd-2d": {
+   "cycles": 26411799063.0,
+   "instructions": 149274396403.0,
+   "status": "PASS",
+   "task_clock": 4867.85,
+   "text": 3835
+  },
+  "SingleSource/Benchmarks/Polybench/stencils/heat-3d/heat-3d": {
+   "cycles": 36462652971.0,
+   "instructions": 220701697978.0,
+   "status": "PASS",
+   "task_clock": 6655.98,
+   "text": 3211
+  },
+  "SingleSource/Benchmarks/Polybench/stencils/jacobi-1d/jacobi-1d": {
+   "cycles": 20623155.0,
+   "instructions": 108466352.0,
+   "status": "PASS",
+   "task_clock": 3.87,
+   "text": 2443
+  },
+  "SingleSource/Benchmarks/Polybench/stencils/jacobi-2d/jacobi-2d": {
+   "cycles": 32466816628.0,
+   "instructions": 185781484034.0,
+   "status": "PASS",
+   "task_clock": 5947.3,
+   "text": 3323
+  },
+  "SingleSource/Benchmarks/Polybench/stencils/seidel-2d/seidel-2d": {
+   "cycles": 140090619153.0,
+   "instructions": 380125741499.0,
+   "status": "PASS",
+   "task_clock": 25311.35,
+   "text": 2939
+  },
+  "SingleSource/Benchmarks/Shootout-C++/EH/Shootout-C++-except": {
+   "cycles": 294952520.0,
+   "instructions": 1428449710.0,
+   "status": "PASS",
+   "task_clock": 53.92,
+   "text": 4587
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-ackermann": {
+   "cycles": 5699700329.0,
+   "instructions": 14672564931.0,
+   "status": "PASS",
+   "task_clock": 1034.1,
+   "text": 4011
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-ary": {
+   "cycles": 846573693.0,
+   "instructions": 2521357102.0,
+   "status": "PASS",
+   "task_clock": 165.35,
+   "text": 4888
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-ary2": {
+   "cycles": 847104353.0,
+   "instructions": 2464657104.0,
+   "status": "PASS",
+   "task_clock": 164.81,
+   "text": 5688
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-ary3": {
+   "cycles": 25618823038.0,
+   "instructions": 85838869366.0,
+   "status": "PASS",
+   "task_clock": 4696.43,
+   "text": 8137
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-fibo": {
+   "cycles": 7078756317.0,
+   "instructions": 23147818339.0,
+   "status": "PASS",
+   "task_clock": 1301.34,
+   "text": 776
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-hash": {
+   "cycles": 2004532857.0,
+   "instructions": 2934041178.0,
+   "status": "PASS",
+   "task_clock": 375.76,
+   "text": 9240
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-hash2": {
+   "cycles": 12123034350.0,
+   "instructions": 28527913669.0,
+   "status": "PASS",
+   "task_clock": 2213.0,
+   "text": 13211
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-heapsort": {
+   "cycles": 7488382205.0,
+   "instructions": 6608292291.0,
+   "status": "PASS",
+   "task_clock": 1366.5,
+   "text": 832
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-lists": {
+   "cycles": 30244904426.0,
+   "instructions": 103290564777.0,
+   "status": "PASS",
+   "task_clock": 5550.6,
+   "text": 6600
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-lists1": {
+   "cycles": 1123131506.0,
+   "instructions": 4019903592.0,
+   "status": "PASS",
+   "task_clock": 213.47,
+   "text": 11350
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-matrix": {
+   "cycles": 13742269788.0,
+   "instructions": 52960218286.0,
+   "status": "PASS",
+   "task_clock": 2502.74,
+   "text": 4603
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-methcall": {
+   "cycles": 19945271416.0,
+   "instructions": 72334677270.0,
+   "status": "PASS",
+   "task_clock": 3666.15,
+   "text": 4667
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-moments": {
+   "cycles": 1424686141.0,
+   "instructions": 4309170278.0,
+   "status": "PASS",
+   "task_clock": 274.88,
+   "text": 12812
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-nestedloop": {
+   "cycles": 15335544924.0,
+   "instructions": 97270781358.0,
+   "status": "PASS",
+   "task_clock": 2800.93,
+   "text": 872
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-objinst": {
+   "cycles": 5114618315.0,
+   "instructions": 24431361123.0,
+   "status": "PASS",
+   "task_clock": 941.25,
+   "text": 4939
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-random": {
+   "cycles": 6355616486.0,
+   "instructions": 10401333627.0,
+   "status": "PASS",
+   "task_clock": 1145.91,
+   "text": 952
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-sieve": {
+   "cycles": 14544898878.0,
+   "instructions": 40971745105.0,
+   "status": "PASS",
+   "task_clock": 2651.22,
+   "text": 13259
+  },
+  "SingleSource/Benchmarks/Shootout-C++/Shootout-C++-strcat": {
+   "cycles": 136993462.0,
+   "instructions": 652887530.0,
+   "status": "PASS",
+   "task_clock": 31.88,
+   "text": 1704
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-ackermann": {
+   "cycles": 20527764.0,
+   "instructions": 54464098.0,
+   "status": "PASS",
+   "task_clock": 3.88,
+   "text": 460
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-ary3": {
+   "cycles": 4525795512.0,
+   "instructions": 19518158480.0,
+   "status": "PASS",
+   "task_clock": 831.34,
+   "text": 523
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-fib2": {
+   "cycles": 6389176566.0,
+   "instructions": 23146628260.0,
+   "status": "PASS",
+   "task_clock": 1168.07,
+   "text": 432
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-hash": {
+   "cycles": 6248477592.0,
+   "instructions": 13528487389.0,
+   "status": "PASS",
+   "task_clock": 1166.56,
+   "text": 1395
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-heapsort": {
+   "cycles": 7470824785.0,
+   "instructions": 6607112080.0,
+   "status": "PASS",
+   "task_clock": 1364.08,
+   "text": 832
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-lists": {
+   "cycles": 26010973900.0,
+   "instructions": 108135148972.0,
+   "status": "PASS",
+   "task_clock": 4779.32,
+   "text": 2744
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-matrix": {
+   "cycles": 15673517391.0,
+   "instructions": 62844160666.0,
+   "status": "PASS",
+   "task_clock": 2852.15,
+   "text": 1023
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-methcall": {
+   "cycles": 8475878714.0,
+   "instructions": 37833476035.0,
+   "status": "PASS",
+   "task_clock": 1564.08,
+   "text": 934
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-nestedloop": {
+   "cycles": 15611671783.0,
+   "instructions": 97269591555.0,
+   "status": "PASS",
+   "task_clock": 2853.13,
+   "text": 523
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-objinst": {
+   "cycles": 3087133690.0,
+   "instructions": 16590143036.0,
+   "status": "PASS",
+   "task_clock": 572.28,
+   "text": 1038
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-random": {
+   "cycles": 6353128854.0,
+   "instructions": 10000142191.0,
+   "status": "PASS",
+   "task_clock": 1145.37,
+   "text": 459
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-sieve": {
+   "cycles": 13064727746.0,
+   "instructions": 57845702557.0,
+   "status": "PASS",
+   "task_clock": 2380.57,
+   "text": 524
+  },
+  "SingleSource/Benchmarks/Shootout/Shootout-strcat": {
+   "cycles": 473305477.0,
+   "instructions": 599104438.0,
+   "status": "PASS",
+   "task_clock": 94.25,
+   "text": 596
+  },
+  "SingleSource/Benchmarks/SmallPT/smallpt": {
+   "cycles": 42465765211.0,
+   "instructions": 86704860813.0,
+   "status": "PASS",
+   "task_clock": 7723.75,
+   "text": 9764
+  },
+  "SingleSource/Benchmarks/Stanford/Bubblesort": {
+   "cycles": 61455629.0,
+   "instructions": 318136137.0,
+   "status": "PASS",
+   "task_clock": 11.47,
+   "text": 903
+  },
+  "SingleSource/Benchmarks/Stanford/FloatMM": {
+   "cycles": 3848127025.0,
+   "instructions": 8542490922.0,
+   "status": "PASS",
+   "task_clock": 694.83,
+   "text": 906
+  },
+  "SingleSource/Benchmarks/Stanford/Oscar": {
+   "cycles": 6563690.0,
+   "instructions": 28573347.0,
+   "status": "PASS",
+   "task_clock": 1.3,
+   "text": 2548
+  },
+  "SingleSource/Benchmarks/Stanford/Perm": {
+   "cycles": 56286696.0,
+   "instructions": 217146924.0,
+   "status": "PASS",
+   "task_clock": 10.42,
+   "text": 772
+  },
+  "SingleSource/Benchmarks/Stanford/Puzzle": {
+   "cycles": 363604081.0,
+   "instructions": 1440958030.0,
+   "status": "PASS",
+   "task_clock": 66.68,
+   "text": 3284
+  },
+  "SingleSource/Benchmarks/Stanford/Queens": {
+   "cycles": 44726849.0,
+   "instructions": 153991178.0,
+   "status": "PASS",
+   "task_clock": 8.32,
+   "text": 1015
+  },
+  "SingleSource/Benchmarks/Stanford/Quicksort": {
+   "cycles": 113216627.0,
+   "instructions": 146462058.0,
+   "status": "PASS",
+   "task_clock": 20.77,
+   "text": 1015
+  },
+  "SingleSource/Benchmarks/Stanford/RealMM": {
+   "cycles": 7562972.0,
+   "instructions": 17247015.0,
+   "status": "PASS",
+   "task_clock": 1.48,
+   "text": 887
+  },
+  "SingleSource/Benchmarks/Stanford/Towers": {
+   "cycles": 47779509.0,
+   "instructions": 220462419.0,
+   "status": "PASS",
+   "task_clock": 8.82,
+   "text": 1348
+  },
+  "SingleSource/Benchmarks/Stanford/Treesort": {
+   "cycles": 178073794.0,
+   "instructions": 299697636.0,
+   "status": "PASS",
+   "task_clock": 34.11,
+   "text": 1271
+  }
+ }
+}
