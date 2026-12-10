@@ -53,4 +53,50 @@ int structor_variant_used(const SemanticAnalysis &analysis, EntityIndex e,
     return variant;
 }
 
+bool has_mutable_subobject(const SemanticAnalysis &analysis, QualifiedType type)
+{
+    QualifiedType object = type;
+    while (analysis.type_table[object.unqualified()].kind == Type::Kind::Array)
+        object = analysis.type_table[object.unqualified()].operand;
+    const Type &t = analysis.type_table[object.unqualified()];
+    if (t.kind != Type::Kind::ClassType)
+        return false;
+    for (EntityIndex member :
+         analysis.members_of(analysis.entity_table[t.entity])) {
+        const Entity &m = analysis.entity_table[member];
+        if (m.mutable_member || has_mutable_subobject(analysis, m.type))
+            return true;
+    }
+    return false;
+}
+
+/* a static-storage variable with a definition whose type is const (an
+   array's const is its elements') */
+bool symbol_object_const(const SemanticAnalysis &analysis, EntityIndex e)
+{
+    const Entity &x = analysis.entity_table[e];
+    if (x.kind != Entity::Kind::Variable || x.automatic || !x.definition)
+        return false;
+    QualifiedType object = x.type;
+    while (analysis.type_table[object.unqualified()].kind == Type::Kind::Array)
+        object = analysis.type_table[object.unqualified()].operand;
+    return object.cv().has(cv_const);
+}
+
+/* [basic.start.static]/2: an object of static storage duration initialized
+   dynamically is written at start-up, so not in read-only memory whatever
+   its type's cv-qualifiers; nor is one whose class has a destructor that
+   runs, [class.dtor]/5: "const and volatile semantics are not applied on
+   an object under destruction"; nor is an object with a mutable
+   subobject, [dcl.stc]/8 */
+bool symbol_object_written(const SemanticAnalysis &analysis, EntityIndex e,
+                           bool constant_initializer)
+{
+    QualifiedType element;
+    const QualifiedType type = analysis.entity_table[e].type;
+    return !constant_initializer ||
+           analysis.element_destructor(type, element) ||
+           has_mutable_subobject(analysis, type);
+}
+
 } // namespace cplusplus

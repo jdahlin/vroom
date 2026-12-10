@@ -211,21 +211,9 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
     cc::AstQualifiedType t = entity_type(e, at);
     if (variant == 2 && with_virtual_bases(e))
         t = structor_type(e, at);
-    /* [basic.start.static]/2: an object of static storage duration
-       initialized dynamically is written at start-up, so not in read-only
-       memory whatever its type's cv-qualifiers; nor is one whose class
-       has a destructor that runs, [class.dtor]/5: "const and volatile
-       semantics are not applied on an object under destruction"; nor is
-       an object with a mutable subobject, [dcl.stc]/8 */
-    QualifiedType element;
-    /* (an array's const is its elements') */
-    QualifiedType object = x.type;
-    while (record(object).kind == Type::Kind::Array)
-        object = record(object).operand;
-    if (x.kind == Entity::Kind::Variable && !x.automatic && x.definition &&
-        object.cv().has(cv_const) &&
-        (!constants.constant_initializer(x.definition) ||
-         element_destructor(x.type, element) || has_mutable_subobject(x.type)))
+    if (symbol_object_const(analysis, e) &&
+        symbol_object_written(analysis, e,
+                              constants.constant_initializer(x.definition)))
         t = writable_type(x.type, at);
     OwnedBuffer name;
     uint32_t s = 0;

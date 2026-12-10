@@ -51,6 +51,20 @@ bool structor_with_virtual_bases(const SemanticAnalysis &analysis,
 int structor_variant_used(const SemanticAnalysis &analysis, EntityIndex e,
                           int variant, bool aliases);
 
+/* [dcl.stc]/8: a class (or array of it) with a mutable subobject */
+bool has_mutable_subobject(const SemanticAnalysis &analysis,
+                           QualifiedType type);
+
+/* a variable with static storage and a definition whose type is const */
+bool symbol_object_const(const SemanticAnalysis &analysis, EntityIndex e);
+
+/* such an object is nevertheless written (at start-up, on destruction or
+   through a mutable member), so it is not in read-only memory;
+   constant_initializer: its initializer is a constant (the code
+   generator's verdict) */
+bool symbol_object_written(const SemanticAnalysis &analysis, EntityIndex e,
+                           bool constant_initializer);
+
 } // namespace cplusplus
 
 #endif

@@ -116,7 +116,7 @@ alignment; 996 compiles byte for byte).  U2a's analysis-only rules are done too 
 `symbol_refusal_early`, `symbol_refusal_entity`, `structor_variant_used`,
 `structor_with_virtual_bases`; 593 compiles byte for byte); the
 `dropped_functions` and `used_symbols` parts stay with `CLowering` until U4.
-Left in U2b: the type of the symbol, the mangled name call.
+U2b: the "writable" test of the symbol's type is `symbol_object_const`, `symbol_object_written` and `has_mutable_subobject` in `emit/symbol-rules.cpp` (the C type itself stays with `CLowering` until U2c); the mangled name call is `itanium_symbol_name`, already a function of the analysis alone, so it needs no wrapper.  Done 2026-12-10.
 
 So U2 is split: U2a refusal/drop/variant rules as pure functions
 with the old `symbol` calling them; U2b linkage/visibility/flags as a

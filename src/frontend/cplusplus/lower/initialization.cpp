@@ -669,22 +669,6 @@ EntityIndex CLowering::element_destructor(QualifiedType type,
     return analysis.element_destructor(type, object);
 }
 
-bool CLowering::has_mutable_subobject(QualifiedType type) const
-{
-    QualifiedType object = type;
-    while (record(object).kind == Type::Kind::Array)
-        object = record(object).operand;
-    if (record(object).kind != Type::Kind::ClassType)
-        return false;
-    const Entity &k = analysis.entity_table[record(object).entity];
-    for (EntityIndex member : analysis.members_of(k)) {
-        const Entity &m = analysis.entity_table[member];
-        if (m.mutable_member || has_mutable_subobject(m.type))
-            return true;
-    }
-    return false;
-}
-
 uint32_t CLowering::full_expression_temporary(cc::AstQualifiedType t)
 {
     uint32_t temporary = cc::ast_builder_symbol(
@@ -1142,7 +1126,7 @@ uint32_t CLowering::extended_temporary_data(EntityIndex e, uint32_t binding)
     /* [dcl.stc]/8: a mutable subobject may be written through a const
        reference, so such a temporary is writable data */
     Qualifiers cv = referred.cv();
-    if (has_mutable_subobject(bound.type))
+    if (has_mutable_subobject(analysis, bound.type))
         cv = {};
     cc::AstQualifiedType t =
         type(QualifiedType::make(bound.type.unqualified(), cv), n.at);
