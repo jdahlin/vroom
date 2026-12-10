@@ -1051,7 +1051,13 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         (prior_kind == Entity::Kind::Variable ||
          prior_kind == Entity::Kind::Function ||
          prior_kind == Entity::Kind::Enumerator);
-    if (!plain || entity_table[e].details().hidden_type ||
+    /* (two classes or enumerations: neither hides the other) */
+    bool types = (kind == Entity::Kind::ClassType ||
+                  kind == Entity::Kind::Enumeration) &&
+                 (prior_kind == Entity::Kind::ClassType ||
+                  prior_kind == Entity::Kind::Enumeration) &&
+                 prior != e;
+    if ((!plain && !types) || entity_table[e].details().hidden_type ||
         entity_table[prior].details().hidden_type)
         return not_supported_because(
             n, "namespace.udecl",
