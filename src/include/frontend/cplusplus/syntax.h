@@ -978,7 +978,7 @@ template <uint32_t Slots> struct SyntaxAlternative {
                                               SyntaxElement(children[at])))) {
                 /* (GCC's attributes before it move it) */
                 if (!attributes_known) {
-                    for (auto &child : common::vspan(children, size))
+                    for (const auto &child : common::vspan(children, size))
                         attributes = attributes ||
                                      SyntaxElement(child).is(
                                          SyntaxKind::GnuAttributeSpecifier);

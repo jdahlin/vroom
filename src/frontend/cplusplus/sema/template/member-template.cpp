@@ -165,8 +165,9 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
        parameters name the slot it takes */
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (size_t i = 0; i < parameters.size(); i++) {
-            EntityIndex e = template_parameter_entities[first + i];
+        for (auto &parameter :
+             template_parameter_entities.run(first, parameters.size())) {
+            EntityIndex e = parameter;
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }

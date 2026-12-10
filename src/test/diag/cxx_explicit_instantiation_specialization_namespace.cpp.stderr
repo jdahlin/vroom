@@ -1,0 +1,1 @@
+cxx_explicit_instantiation_specialization_namespace.cpp:12:21: error: an explicit instantiation outside the enclosing namespaces ([temp.explicit])

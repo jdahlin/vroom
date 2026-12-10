@@ -114,7 +114,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
     if (first != '\\') {
         /* a member of the basic source character set, or an extended
            character: [lex.phases]/1.1 made it a universal-character-name */
-        uint32_t code_point;
+        uint32_t code_point = 0;
         uint32_t length = decode_utf8(
             bytes_of(s + start), static_cast<uint32_t>(n - start), &code_point);
         if (!length) {
@@ -295,7 +295,7 @@ Lexer::CChar Lexer::evaluate_c_char(const char *s, size_t n, size_t *i,
         size_t digits = 0;
         for (; j < n; j++) {
             auto h = static_cast<unsigned char>(s[j]);
-            unsigned v;
+            unsigned v = 0;
             if (base == 16 && is_hexadecimal_digit(h))
                 v = escape_digit_value(h);
             else if (base == 8 && h >= '0' && h <= '7')
@@ -386,7 +386,7 @@ void Lexer::convert_character_literal(const char *spelling, size_t length,
     size_t end = length - 1; /* the closing quote */
 
     /* [lex.ccon]/2-5: what one code unit of each encoding can hold */
-    uint32_t largest;
+    uint32_t largest = 0;
     switch (prefix) {
     case EncodingPrefix::U8:
         largest = 0x7F;

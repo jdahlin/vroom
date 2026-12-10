@@ -1,6 +1,7 @@
 /* static-storage.cpp: static storage: zero, dynamic and guarded initialization, destruction at exit (lower-internal.h) */
 #include <array>
 #include "lower-internal.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus::lowering
 {
@@ -39,7 +40,7 @@ uint32_t CLowering::generated_function(const char *base)
     OwnedBuffer name;
     common::buffer_string_append(name.get(), base);
     if (used)
-        common::buffer_format_append(name.get(), ".%u", ++generated_suffix);
+        print(name.get(), ".", ++generated_suffix);
     else
         generated_names.append(base);
     return local_function(name.data(), name.size());
@@ -625,7 +626,7 @@ uint32_t CLowering::thread_symbol(EntityIndex e, const char *prefix,
         common::buffer_append(name.get(), symbol_name.data() + 2,
                               symbol_name.size() - 2);
     } else {
-        common::buffer_format_append(name.get(), "%zu", symbol_name.size());
+        print(name.get(), symbol_name.size());
         common::buffer_append(name.get(), symbol_name.data(),
                               symbol_name.size());
     }

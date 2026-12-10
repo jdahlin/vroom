@@ -69,7 +69,7 @@ struct GnuAttributeRule {
     const char *name;
     GnuFlags flag;
     /* what it may appertain to (any: not checked yet) */
-    AttributeSubjects subjects = AttributeSubjects::any();
+    AttributeSubjects subjects = AttributeSubjects::all();
 };
 
 static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({

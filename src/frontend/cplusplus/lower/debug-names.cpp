@@ -167,7 +167,7 @@ void CLowering::gather_enumerators()
 cc::AstQualifiedType CLowering::debug_enum_type(sema::Enum enumeration,
                                                 TokenIndex at)
 {
-    EntityIndex e = enumeration.as_scope();
+    EntityIndex e = enumeration.index();
     if (debug_enums[e])
         return debug_enums[e];
     const EnumProperties &known = enumeration.properties();
@@ -252,7 +252,7 @@ void CLowering::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
         pairs.append(type(b.type, at));
         pairs.append((3 + index) * 8);
     }
-    if (pairs.size())
+    if (!pairs.empty())
         cc::ast_builder_type_record_debug_virtual_bases(c, made, pairs.data(),
                                                         pairs.size() / 2);
 }

@@ -43,6 +43,11 @@ template <typename E> class Flags
     {
         return Flags(b);
     }
+    /* every flag of E: a set nothing is excluded from */
+    static constexpr Flags all()
+    {
+        return Flags(static_cast<Bits>(~Bits{0}));
+    }
 
     /* the set with e added when on: a set from computed conditions, without
        a branch per flag */

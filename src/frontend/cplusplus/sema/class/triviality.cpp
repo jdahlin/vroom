@@ -53,6 +53,7 @@ bool SemanticAnalysis::cxx03_trivial_default(EntityIndex c) const
             (k && !cxx03_trivial_default(k)))
             return false;
     }
+    bool trivial = true;
     for (EntityIndex member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
         /* (a base subobject was checked above: walking it again is
@@ -61,9 +62,9 @@ bool SemanticAnalysis::cxx03_trivial_default(EntityIndex c) const
             continue;
         EntityIndex k = element_class(m.type);
         if (m.virtual_base || (k && k != c && !cxx03_trivial_default(k)))
-            return false;
+            trivial = false;
     }
-    return true;
+    return trivial;
 }
 
 /* [class.default.ctor]/1: X() = default is the class's default constructor

@@ -241,6 +241,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 
 ## Tier 2: vccd as a safe long-lived service
 
+- [ ] **A job that fails inside `pp_open` keeps its region set** (CodeRabbit on
+  jdahlin/vroom#1234).  Any `job_fail` there (a region or arena that cannot be
+  had, an allocation in `header_cache_signatures_get`) longjmps past
+  `pp_close`, so the set never returns to its pool (and the signature buffer
+  leaks).  Needs cleanup of a partly opened preprocessor, not `pp_close`.
+  *Validate:* vccd with failing allocations: the pool's size stays flat.
 - [ ] **Input-driven `abort()` / stack overflow kill the whole server** [P].  (recursion
   done: `include/port/stack-guard.h` checks the stack pointer in cast_expr, the #if evaluator
   and argument pre-expansion; 128 KB left ends the TU (clang itself crashes
@@ -566,6 +572,14 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   ([abi:mangling-member-like-friend]), `_Z1f1AIiEi` for vcc.  Validate:
   `cxx/run/class.friend-default-argument-constrained.cpp` without its
   `cxx-run-symbols-differ`.
+- **C++: a static member template's definition of another type.**
+  `struct S { template<class T> static long v; }; template<class T> int
+  S::v;` is accepted (`sema/template/variable-template.cpp` compares the
+  parameters only).  Validate: a `test/diag` case.
+- **C++: `extern template` of a static member template's specialization
+  before the template's definition.**  The `template int S::v<int>;` after
+  that definition is refused: the specialization made by the declaration
+  has to be completed.  Validate: a `cxx/run` case.
 - **C++: friend access by a template's name alone.**  The types of a
   namespace-scope function template declaration get a friend's access by
   namespace and name (`class-specifier.cpp`, `friend_function_head`), so

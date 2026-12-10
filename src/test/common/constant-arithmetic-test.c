@@ -138,8 +138,33 @@ static void floats(void)
 	CHECK(common::float_compare(common::Comparison::Equal, q(0.0), q(-0.0)));
 }
 
+/* decimal parsing at the ends of binary128's range, where the powers of ten
+   are thousands of digits */
+static unsigned __int128 parse(const char *s, int p)
+{
+	return common::softfloat_parse_with_precision(s, __builtin_strlen(s), p);
+}
+
+static unsigned __int128 bits(uint64_t high, uint64_t low)
+{
+	return static_cast<unsigned __int128>(high) << 64 | low;
+}
+
+static void parsing(void)
+{
+	CHECK(parse("1.18973149535723176508575932662800702e+4932", 112) == bits(0x7ffeffffffffffff, ~0ull));
+	CHECK(parse("3.36210314311209350626267781732175260e-4932", 112) == bits(0x0001000000000000, 0));
+	CHECK(parse("6.47517511943802511092443895822764655e-4966", 112) == bits(0, 1));
+	CHECK(parse("1e4933", 112) == bits(0x7fff000000000000, 0));
+	CHECK(parse("1e-4967", 112) == 0);
+	CHECK(parse("123456789012345678901234567890e-29", 52) == q(1.23456789012345678901234567890));
+	CHECK(parse("9007199254740993", 52) == q(9007199254740992.0));
+	CHECK(parse("9007199254740993.000000000000000000001", 52) == q(9007199254740994.0));
+}
+
 int main(void)
 {
+	parsing();
 	integers();
 	floats();
 	host_arithmetic();

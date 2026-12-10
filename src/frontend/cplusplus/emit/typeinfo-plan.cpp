@@ -220,9 +220,9 @@ void plan_typeinfo(const SemanticAnalysis &analysis, TypeIndex t, bool runtime,
                     offset = 0;
                     EntityIndex of =
                         analysis.type_table[b.type.unqualified()].entity;
-                    for (uint32_t j = 0; j < d->vbase_entry_count; j++)
-                        if (analysis.vbase_entries[d->first_vbase_entry + j] ==
-                            of)
+                    for (auto [j, entry] : enumerate(analysis.vbase_entries.run(
+                             d->first_vbase_entry, d->vbase_entry_count)))
+                        if (entry == of)
                             offset = -8 * static_cast<int64_t>(3 + j);
                 }
                 bits |= static_cast<uint64_t>(offset) << 8;

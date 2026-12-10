@@ -310,7 +310,7 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(EntityIndex e) const
     /* const_cast: an Enum is a handle that reads the analysis; only its
        declare, define and abandon write, called from analysis code that is
        not const */
-    return sema::Enum(const_cast<SemanticAnalysis &>(*this), EnumIndex(e));
+    return sema::Enum(const_cast<SemanticAnalysis &>(*this), e);
 }
 
 Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
@@ -467,13 +467,13 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
            represented exactly, it is an implementation-defined choice of
            either the next lower or higher representable value": the
            nearest, as the target's conversion instructions round */
-        double d;
+        double d = 0;
         if (fundamental_type_is_signed(b, from))
             d = static_cast<double>(static_cast<int64_t>(v));
         else
             d = static_cast<double>(static_cast<uint64_t>(v));
         if (to == FundamentalType::Float) {
-            float f;
+            float f = 0;
             if (fundamental_type_is_signed(b, from))
                 f = static_cast<float>(static_cast<int64_t>(v));
             else

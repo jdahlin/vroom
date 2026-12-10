@@ -688,7 +688,9 @@ uint32_t runtime_reference(Runtime h)
         CodegenLibraryTruncdfhf2,  CodegenLibraryTruncxfhf2,
         CodegenLibraryTrunctfhf2,  CodegenLibraryFloattixf,
         CodegenLibraryFloatuntixf, CodegenLibraryFixxfti,
-        CodegenLibraryFixunsxfti,
+        CodegenLibraryFixunsxfti,  CodegenLibraryMulsc3,
+        CodegenLibraryMuldc3,      CodegenLibraryDivsc3,
+        CodegenLibraryDivdc3,
     };
     return CODEGEN_FIXED_REFERENCE(helpers[static_cast<size_t>(h)]);
 }

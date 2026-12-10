@@ -167,11 +167,10 @@ uint32_t CLowering::read_again(const Reread &r)
  */
 uint32_t CLowering::member_pointer_conversion(const SemanticNode &n)
 {
-    if (static_cast<ConversionKind>(n.op) == ConversionKind::NullMemberPointer)
+    if (n.conversion() == ConversionKind::NullMemberPointer)
         return null_member_pointer(n.type, n.at);
     auto offset = static_cast<int64_t>(n.value);
-    if (static_cast<ConversionKind>(n.op) ==
-        ConversionKind::MemberPointerToBase)
+    if (n.conversion() == ConversionKind::MemberPointerToBase)
         offset = -offset;
     EntityIndex member = 0;
     int64_t adjustment = 0;

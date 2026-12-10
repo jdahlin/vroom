@@ -157,14 +157,14 @@ TypeIndex Types::array_of(QualifiedType element, uint64_t bound)
 /* [temp.deduct.type]/8's T[i]: an array whose bound is a non-type
    template-parameter (its entity) */
 TypeIndex Types::array_of_parameter_bound(QualifiedType element,
-                                          uint32_t parameter,
+                                          EntityIndex parameter,
                                           uint64_t expression)
 {
     Type t;
     t.kind = Type::Kind::Array;
     t.operand = element;
     t.bound_known = true;
-    t.entity = EntityIndex{parameter};
+    t.entity = parameter;
     t.bound = expression;
     return intern(t, {});
 }
@@ -262,7 +262,8 @@ TypeIndex Types::pack_expansion_of(QualifiedType pattern)
 }
 
 /* [ext:clang_bit_int] _BitInt(width), or _BitInt(N) of the parameter N */
-TypeIndex Types::bit_int(uint64_t width, uint32_t parameter, bool is_unsigned)
+TypeIndex Types::bit_int(uint64_t width, EntityIndex parameter,
+                         bool is_unsigned)
 {
     Type t;
     t.kind = Type::Kind::BitInt;
@@ -270,20 +271,20 @@ TypeIndex Types::bit_int(uint64_t width, uint32_t parameter, bool is_unsigned)
     if (is_unsigned)
         t.fundamental = FundamentalType::UnsignedInt;
     t.bound = width;
-    t.entity = EntityIndex{parameter};
+    t.entity = parameter;
     return intern(t, {});
 }
 
 /* [ext:clang_ext_vector_type] element
    __attribute__((ext_vector_type(count))), or of the parameter N */
 TypeIndex Types::ext_vector_of(QualifiedType element, uint64_t count,
-                               uint32_t parameter)
+                               EntityIndex parameter)
 {
     Type t;
     t.kind = Type::Kind::ExtVector;
     t.operand = element;
     t.bound = count;
-    t.entity = EntityIndex{parameter};
+    t.entity = parameter;
     return intern(t, {});
 }
 

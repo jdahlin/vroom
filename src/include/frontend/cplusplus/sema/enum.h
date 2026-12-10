@@ -1,6 +1,6 @@
 /*
- * sema/enum.h: enumerations in semantic analysis ([dcl.enum]): the typed
- * indexes of an enumeration and of an enumerator, and Enum, one enumeration.
+ * sema/enum.h: enumerations in semantic analysis ([dcl.enum]): Enum, one
+ * enumeration.
  * One header per category of declaration; sema.h has what is generic.
  */
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_ENUM_H
@@ -8,32 +8,23 @@
 
 #include "frontend/cplusplus/sema.h"
 
-namespace cplusplus
-{
-
-using EnumIndex = EntityIndexOf<Entity::Kind::Enumeration>;
-using EnumeratorIndex = EntityIndexOf<Entity::Kind::Enumerator>;
-
-namespace sema
+namespace cplusplus::sema
 {
 
 /*
  * [dcl.enum]: one enumeration, as the analysis sees it: a handle of the
- * context and the EnumIndex (small, passed by value; records store the
- * EnumIndex).  It answers what enumeration code asks of the enumeration, its
+ * context and the entity (small, passed by value; records store the
+ * EntityIndex).  It answers what enumeration code asks of the enumeration, its
  * EnumProperties (kept in semantic_analysis::enum_records) and the entity's
  * own facts, and does its enum-specifier steps, so enumeration code reads no
- * entity_table.  semantic_analysis::as_enumeration makes one.
+ * entity_table.  Only semantic_analysis::as_enumeration (a check of the
+ * entity's kind) makes one, so a function taking an Enum checks nothing.
  */
 class Enum
 {
   public:
     Enum() = default;
-    Enum(SemanticAnalysis &context, EnumIndex enumeration)
-        : analysis(&context), id(enumeration)
-    {
-    }
-    EnumIndex index() const
+    EntityIndex index() const
     {
         return id;
     }
@@ -67,12 +58,6 @@ class Enum
     bool defined() const;
     QualifiedType type() const;
     Access access() const;
-    /* its own scope, for a name looked up in it: where enumeration code
-       meets the rest of the analysis */
-    EntityIndex as_scope() const
-    {
-        return id.index();
-    }
     /* [dcl.enum]/8: whether n is a value of it: in the smallest bit-field
        that holds every enumerator value ([expr.static.cast]/10); every value
        of one whose underlying type is fixed or that is not defined */
@@ -87,10 +72,10 @@ class Enum
        [ext:gnu_attributes]: from char up) and each of the enumerators takes
        its value in it and its type */
     bool define(unsigned positive_bits, unsigned negative_bits, bool packed,
-                const OwnedArray<EnumeratorIndex> &enumerators) const;
+                const OwnedArray<EntityIndex> &enumerators) const;
     /* [dcl.enum]/5: after the closing brace each enumerator has the type of
        its enumeration, however far the definition got */
-    void type_enumerators(const OwnedArray<EnumeratorIndex> &enumerators) const;
+    void type_enumerators(const OwnedArray<EntityIndex> &enumerators) const;
     /* another declaration of it */
     void redeclare() const;
     /* [dcl.enum]/2: declares the enumerator at (a token) with its value
@@ -98,19 +83,23 @@ class Enum
        it, the enumerators declared so far being the caller's */
     AnalysisResult add_enumerator(SyntaxRef n, TokenIndex at,
                                   FundamentalType value_type, __int128 value,
-                                  bool value_unknown,
-                                  EnumeratorIndex &added) const;
+                                  bool value_unknown, EntityIndex &added) const;
     /* [enum.udecl]/2: its enumerators' names brought into scope */
     AnalysisResult introduce_enumerators(SyntaxRef n, EntityIndex scope) const;
     /* a definition analysis gave up in leaves it incomplete */
     void abandon() const;
 
   private:
+    friend class cplusplus::SemanticAnalysis;
+    Enum(SemanticAnalysis &context, EntityIndex enumeration)
+        : analysis(&context), id(enumeration)
+    {
+    }
     /* the records are one of the properties' kept whole: a new one replaces
        it, one published is never changed */
     void publish(const EnumProperties &replacement) const;
     SemanticAnalysis *analysis{};
-    EnumIndex id;
+    EntityIndex id;
 };
 
 /* a name's declaration in a scope: the enumeration it is, or another entity
@@ -118,29 +107,26 @@ class Enum
 struct PriorDeclaration {
     Optional<Enum> enumeration;
     bool other = false;
-    EntityIndex hider{}, other_entity{};
+    EntityIndex hider, other_entity;
 };
 
 inline const EnumProperties &Enum::properties() const
 {
     return analysis
-        ->enum_records[analysis->entity_table[id.index()].details().properties -
-                       1];
+        ->enum_records[analysis->entity_table[id].details().properties - 1];
 }
 inline bool Enum::defined() const
 {
-    return analysis->entity_table[id.index()].defined;
+    return analysis->entity_table[id].defined;
 }
 inline QualifiedType Enum::type() const
 {
-    return analysis->entity_table[id.index()].type;
+    return analysis->entity_table[id].type;
 }
 inline Access Enum::access() const
 {
-    return analysis->entity_table[id.index()].access;
+    return analysis->entity_table[id].access;
 }
-} // namespace sema
-
-} // namespace cplusplus
+} // namespace cplusplus::sema
 
 #endif

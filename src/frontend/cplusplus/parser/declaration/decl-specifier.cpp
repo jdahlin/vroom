@@ -720,13 +720,6 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 if (failed())
                     return 0;
                 facts.has_defining_type_specifier = true;
-            } else if (pack_index_follows() &&
-                       (c == NameClass::Type || c == NameClass::Unknown)) {
-                /* [ext:clang_pack_indexing] a simple-type-specifier */
-                clang_pack_index(SyntaxKind::ClangPackIndexSpecifier);
-                if (failed())
-                    return 0;
-                facts.has_defining_type_specifier = true;
             } else if (c == NameClass::Concept &&
                        (at(StandardKeyword::Auto, length) ||
                         at(StandardKeyword::Decltype, length))) {
@@ -929,7 +922,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
         return violates("template before a dependent template-name",
                         "temp.names", name_first);
     if (at(PreprocessingOpOrPunc::Less)) {
-        bool is_template_id;
+        bool is_template_id = false;
         if (qualifier && (!known || kind == NameKind::NotDeclared))
             /* (or one classify() took for a member type template) */
             is_template_id =

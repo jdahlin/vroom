@@ -337,9 +337,9 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         for (const GenericClosure &g : generic_closures)
             if (g.closure == c) {
                 k.capture_count = g.capture_count;
-                for (uint32_t i = 0; i < g.capture_count; i++)
-                    member_closure_captures.append(
-                        generic_closure_captures[g.first_capture + i]);
+                for (const auto &capture : generic_closure_captures.run(
+                         g.first_capture, g.capture_count))
+                    member_closure_captures.append(capture);
             }
         member_closures.append(k);
     }
@@ -1006,9 +1006,9 @@ AnalysisResult SemanticAnalysis::lambda_specialization(
             l.enclosing_function = g.enclosing_function;
             l.enclosing_class = g.enclosing_class;
             made = g.capture_count;
-            for (uint32_t i = 0; i < g.capture_count; i++)
-                lambda_captures.append(
-                    generic_closure_captures[g.first_capture + i]);
+            for (const auto &capture :
+                 generic_closure_captures.run(g.first_capture, g.capture_count))
+                lambda_captures.append(capture);
         }
     l.sealed = true;
     OwnedArray<ParameterMeaning> parameters;

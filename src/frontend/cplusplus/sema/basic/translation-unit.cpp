@@ -149,8 +149,8 @@ bool SemanticAnalysis::argument_unit_local(const TemplateArgument &a) const
            template parameter pack has no elements here) */
         if (a.template_entity)
             return false;
-        for (uint32_t k = 0; k < a.count; k++) {
-            const TemplateArgument &element = pack_arguments[a.value + k];
+        for (const TemplateArgument &element :
+             pack_arguments.run(a.value, a.count)) {
             if (element.kind != TemplateArgument::KindT::Pack &&
                 argument_unit_local(element))
                 return true;
@@ -251,9 +251,9 @@ bool SemanticAnalysis::unit_local_uncached(EntityIndex e) const
         if (!x.instantiation)
             continue;
         const InstantiationRecord &made = instantiations[x.instantiation];
-        for (uint32_t i = 0; i < made.argument_count; i++)
-            if (argument_unit_local(
-                    template_arguments[made.first_argument + i]))
+        for (const auto &argument :
+             template_arguments.run(made.first_argument, made.argument_count))
+            if (argument_unit_local(argument))
                 return true;
     }
     return false;

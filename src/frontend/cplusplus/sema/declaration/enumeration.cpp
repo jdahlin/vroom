@@ -14,7 +14,7 @@ void Enum::publish(const EnumProperties &replacement) const
 {
     uint32_t next = analysis->enum_records.size() + 1;
     analysis->enum_records.append(replacement);
-    analysis->entity_table.set(analysis->entity_table[id.index()],
+    analysis->entity_table.set(analysis->entity_table[id],
                                &EntityDetails::properties, next);
 }
 
@@ -39,18 +39,17 @@ void Enum::abandon() const
     publish(unfinished);
 }
 
-void Enum::type_enumerators(
-    const OwnedArray<EnumeratorIndex> &enumerators) const
+void Enum::type_enumerators(const OwnedArray<EntityIndex> &enumerators) const
 {
-    for (EnumeratorIndex enumerator : enumerators)
-        analysis->entity_table[enumerator.index()].type = type();
+    for (EntityIndex enumerator : enumerators)
+        analysis->entity_table[enumerator].type = type();
 }
 
 /* [dcl.enum]/7: "If the underlying type is not fixed, the type of each
    enumerator prior to the closing brace is determined as follows ..."; the
    underlying type is clang's (enum_specifier) */
 bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
-                  const OwnedArray<EnumeratorIndex> &enumerators) const
+                  const OwnedArray<EntityIndex> &enumerators) const
 {
     const ImplementationDefinedBehavior &b = analysis->tokens.files.behavior;
     EnumProperties known = properties();
@@ -100,9 +99,9 @@ bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
         known.negative_bits = static_cast<uint8_t>(negative_bits);
     }
     publish(known);
-    analysis->entity_table[id.index()].defined = true;
-    for (EnumeratorIndex enumerator : enumerators) {
-        struct Entity &constant = analysis->entity_table[enumerator.index()];
+    analysis->entity_table[id].defined = true;
+    for (EntityIndex enumerator : enumerators) {
+        struct Entity &constant = analysis->entity_table[enumerator];
         __int128 value = integer_value(
             b, analysis->fundamental_of(constant.type), constant.value);
         constant.value = integer_wrap(b, known.underlying,
@@ -135,16 +134,16 @@ bool Enum::holds(__int128 n) const
 AnalysisResult Enum::add_enumerator(SyntaxRef n, TokenIndex at,
                                     FundamentalType value_type, __int128 value,
                                     bool value_unknown,
-                                    EnumeratorIndex &added) const
+                                    EntityIndex &added) const
 {
     auto &entities = analysis->entity_table;
     const ImplementationDefinedBehavior &b = analysis->tokens.files.behavior;
-    EntityIndex scope = entities[id.index()].enclosing;
+    EntityIndex scope = entities[id].enclosing;
     uint32_t name = analysis->tokens.identifier(at);
     EntityIndex conflict = entities.find(scope, name);
     EntityIndex enumerator_scope = scope;
     if (scoped()) {
-        enumerator_scope = id.index();
+        enumerator_scope = id;
         conflict = entities.find(enumerator_scope, name);
     }
     EntityIndex hidden_by_enumerator = {};
@@ -198,21 +197,20 @@ AnalysisResult Enum::add_enumerator(SyntaxRef n, TokenIndex at,
        enumeration */
     if (!scoped())
         entities.bind(scope, name, made);
-    entities.bind(id.index(), name, made);
-    added = EnumeratorIndex(made);
+    entities.bind(id, name, made);
+    added = made;
     return AnalysisResult::WellFormed;
 }
 
 void Enum::redeclare() const
 {
-    analysis->entity_table.add_declaration(id.index(),
-                                           analysis->current_declaration);
+    analysis->entity_table.add_declaration(id, analysis->current_declaration);
 }
 
 AnalysisResult Enum::introduce_enumerators(SyntaxRef n, EntityIndex scope) const
 {
     auto &entity_table = analysis->entity_table;
-    EntityIndex enumeration = id.index();
+    EntityIndex enumeration = id;
     TypeIndex own = type().unqualified();
     bool any = false, seen = false;
     /* (the enumerators are made after their enumeration's entity, an
@@ -507,7 +505,7 @@ AnalysisResult SemanticAnalysis::using_enum_declaration(UsingEnumDeclaration n,
     auto enumeration = as_enumeration(t.entity).value();
     /* [temp.inst]/3: a scoped member enumeration of a specialization,
        defined where its enumerators are named */
-    VTRY(defined, define_member_enumeration(enumeration.as_scope()));
+    VTRY(defined, define_member_enumeration(enumeration.index()));
     /* [enum.udecl]/1 (C++20 as amended): "the type shall have a reachable
        enum-specifier": an enumeration declared only opaquely is not
        (clang's "is incomplete") */

@@ -186,10 +186,10 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
 
 uint32_t CLowering::binary(const SemanticNode &n)
 {
-    if (n.op == static_cast<uint8_t>(PreprocessingOpOrPunc::Spaceship) &&
+    if (n.operator_token() == PreprocessingOpOrPunc::Spaceship &&
         record(n.type).kind == Type::Kind::ClassType)
         return spaceship(n);
-    int op = c_operator(static_cast<PreprocessingOpOrPunc>(n.op));
+    int op = c_operator(n.operator_token());
     if (!op)
         return fail("a binary operator", n.at);
     /* [conv.ptr]/1: a null pointer value is distinct from every pointer to
@@ -392,7 +392,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
             return data_size_assignment(n, a, b);
         return assign(t, a, b);
     }
-    int op = c_operator(static_cast<PreprocessingOpOrPunc>(n.op));
+    int op = c_operator(n.operator_token());
     if (!op)
         return fail("an assignment operator", n.at);
     cc::AstQualifiedType computation = 0;

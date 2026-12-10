@@ -20,11 +20,8 @@ static bool declared_class_name(SyntaxRef specifier)
     ElaboratedParts parts(specifier);
     if (parts.others)
         return false;
-    if (parts.count == 1) {
-        if (parts.template_id)
-            return true;
-        return false;
-    }
+    if (parts.count == 1)
+        return static_cast<bool>(parts.template_id);
     return parts.count == 2 && parts.qualifier &&
            (parts.template_id || parts.identifier);
 }
@@ -326,7 +323,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     for (SyntaxElement attribute : inner.elements()) {
         if (!unread--)
             break;
-        bool without;
+        bool without = false;
         if (attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
             without = gnu_attributes_without_effect(attribute);
             if (!without) {
@@ -994,10 +991,9 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     if (ft.friend_class)
         scope = ft.friend_class;
     record.scope = entity_table.make(Entity::Kind::BlockScope, 0, scope);
-    for (uint32_t i = 0; i < count; i++)
-        bind_template_argument(
-            record.scope, template_parameter_entities[ft.first_parameter + i],
-            arguments[i]);
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(ft.first_parameter, count)))
+        bind_template_argument(record.scope, parameter, arguments[i]);
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
             EntityIndex old_p =
@@ -1329,17 +1325,25 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
             n, "temp.explicit",
             "a variable template instantiation with an extra specifier");
     /* [temp.explicit]/5 (CWG 1584 wording in [temp.expl.spec]): an
-       explicit instantiation of an explicitly specialized member has no
+       explicit instantiation of an explicit specialization has no
        effect ([impl.clang] a warning) */
+    bool specialized = false;
     if (uint32_t prior = find_instantiation(function_templates[vt].entity,
                                             arguments.data(), arguments.size()))
-        if (instantiations.at_index(prior - 1).explicit_specialization &&
-            !is_namespace(
-                entity_table[function_templates[vt].entity].enclosing))
-            return AnalysisResult::WellFormed;
+        specialized =
+            instantiations.at_index(prior - 1).explicit_specialization;
     EntityIndex e = 0;
     VTRY_SET(
         r, instantiate_variable(n, vt, arguments.data(), arguments.size(), e));
+    /* (an explicit instantiation declaration before the definition left
+       the specialization without one, which is not completed here) */
+    if (!extern_ && !entity_table[e].defined &&
+        entity_table[e].details().explicitly_instantiated ==
+            EntityDetails::InstantiationKind::Declaration)
+        return not_supported_because(
+            n, "temp.explicit",
+            "an explicit instantiation definition after a declaration that "
+            "came before the template's definition");
     /* (the type repeated; not a second explicit instantiation, a template
        with internal linkage or one outside the enclosing namespaces, which
        clang reports: not yet) [impl.clang] */
@@ -1350,6 +1354,18 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
     bool member = !is_namespace(home);
     while (home && !is_namespace(home))
         home = entity_table[home].enclosing;
+    /* (the type and the namespace are still checked, as clang does)
+       [impl.clang] */
+    if (specialized && !namespace_encloses(current_scope, home))
+        return ill_formed_at_token(
+            id.first_token(),
+            "an explicit instantiation outside the enclosing namespaces",
+            "temp.explicit");
+    if (specialized && entity_table[e].type == s.type)
+        return AnalysisResult::WellFormed;
+    if (specialized)
+        return ill_formed(n, "a variable instantiation of mismatched type",
+                          "temp.explicit");
     bool internal = false;
     if (!member && primary.declarator &&
         first_element(primary.declarator.elements())
