@@ -702,7 +702,7 @@ static bool assign_trait(int which)
            w == SemanticAnalysis::UnaryTraitKind::HasNothrowAssign;
 }
 
-/* C++03's [class]/4 beyond C++11's trivial standard-layout class c: an
+/* C++03's POD-struct (its clause 9, paragraph 4) beyond C++11's trivial standard-layout class c: an
    aggregate (C++03's [dcl.init.aggr]/1: no user-declared constructor, no
    private or protected non-static data member, no base class), no member
    of reference type, every member's class (an array's element's) a POD
@@ -816,7 +816,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                 static_cast<int>(UnaryTraitKind::IsStandardLayout), t, layout))
             return false;
         answer = trivial && layout;
-        /* [impl.clang] before C++11 a POD class is C++03's ([class]/4):
+        /* [impl.clang] before C++11 a POD class is C++03's (its clause 9, paragraph 4):
            also an aggregate, with no reference member and its members'
            classes PODs */
         if (answer && is_class &&
