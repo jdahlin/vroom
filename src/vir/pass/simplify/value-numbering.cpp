@@ -406,6 +406,55 @@ Step insn_number(State *S, uint32_t q)
                 return Step::Next;
             }
         }
+        /* an extension with sign from N bytes of a value already so from N or fewer: that
+           value (a char loaded as load.1s, then ext.1s by the walker) */
+        if (f->insns[q].op == vir::Op::Ext &&
+            (f->insns[q].flags & vir::VirInsnFlagMs)) {
+            uint32_t x = S->resolve(f->insns[q].a);
+            const vir::Insn &src = f->insns[x];
+
+            if (x < S->value_count && src.type == f->insns[q].type &&
+                (src.op == vir::Op::Load || src.op == vir::Op::Ext) &&
+                (src.flags & vir::VirInsnFlagMs) &&
+                !(src.flags & vir::VirInsnFlagVol) &&
+                VIR_INSN_FLAG_WIDTH_LOG2(src.flags) <=
+                    VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags)) {
+                value_forward(S, q, x);
+                return Step::Next;
+            }
+        }
+        /* a store of 1, 2 or 4 bytes writes its value's low bytes: the value under truncs and
+           extensions that keep at least those bytes (print_element's char of an int) */
+        if (f->insns[q].op == vir::Op::Store &&
+            VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags) <= 2) {
+            uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags);
+            uint32_t v = S->resolve(f->insns[q].b), x = v;
+
+            for (;;) {
+                const vir::Insn &in = f->insns[x];
+                uint32_t next;
+
+                if (x >= S->value_count)
+                    break;
+                if (in.op == vir::Op::Trunc && in.type == vir::Type::I32) {
+                    next = S->resolve(in.a);
+                } else if (in.op == vir::Op::Ext &&
+                           VIR_INSN_FLAG_WIDTH_LOG2(in.flags) >= w) {
+                    next = S->resolve(in.a);
+                } else {
+                    break;
+                }
+                if (f->insns[next].type != vir::Type::I32 &&
+                    f->insns[next].type != vir::Type::I64)
+                    break;
+                x = next;
+            }
+            if (x != v && f->insns[x].type == vir::Type::I32) {
+                use_count_decrement(S, v);
+                use_count_increment(S, x);
+                f->insns[q].b = x;
+            }
+        }
         if (!operands_all_constant(S, f->insns[q])) {
             constant_second(S, q);
             return Step::Next;
