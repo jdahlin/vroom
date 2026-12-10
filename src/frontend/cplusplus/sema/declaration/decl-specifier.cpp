@@ -637,9 +637,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                declaration of a non-static data member": analysed on a
                member-declaration's decl-specifier-seq (member_declarator) */
             if (!mutable_allowed)
-                return not_supported_because(
-                    seq, specifier_subclause(kw),
-                    "mutable outside a member declaration");
+                return ill_formed_at_token(
+                    t, "'mutable' can only be applied to member variables",
+                    "dcl.stc");
             count(mutable_, t, "mutable");
             break;
         case StandardKeyword::Register:
