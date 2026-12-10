@@ -5102,6 +5102,17 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         e = overload_of_type(own_conversion_functions(c), type, function_cv,
                              function_ref);
     } else if (tokens.identifier(m.id) != entity_table[c].name) {
+        /* [class.ctor]/1, [class.dtor]/1: a constructor's declarator-id
+           and the name after a destructor's ~ is the injected-class-name:
+           a typedef-name of the class is ill-formed (cwg298's B::B() and
+           C::~C()) */
+        if (!entity_table[c].instantiation &&
+            !tokens.files.behavior.microsoft_extensions)
+            return ill_formed_at_token(m.id,
+                                       "a constructor or destructor is "
+                                       "declared with the injected-class-name, "
+                                       "not a typedef-name of the class",
+                                       "class.dtor");
         /* ~ with another name */
         return not_supported_because(
             n, "class.dtor",

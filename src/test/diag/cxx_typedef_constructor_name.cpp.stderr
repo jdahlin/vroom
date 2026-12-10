@@ -1,0 +1,3 @@
+cxx_typedef_constructor_name.cpp:8:6: error: expected a declarator ([dcl.decl])
+cxx_typedef_constructor_name.cpp:7:4: error: a constructor or destructor is declared with the injected-class-name, not a typedef-name of the class ([class.dtor])
+cxx_typedef_constructor_name.cpp:9:5: error: a constructor or destructor is declared with the injected-class-name, not a typedef-name of the class ([class.dtor])
