@@ -940,6 +940,26 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                      !structural_parameter_type(type)) ||
                     sp.typedef_ || sp.static_ || sp.extern_ || sp.constexpr_ ||
                     sp.inline_ || sp.gnu_flags) {
+                    /* [temp.param]/6: "A non-type template-parameter
+                       shall have one of the following (possibly
+                       cv-qualified) types: a structural type, a type that
+                       contains a placeholder type, a placeholder for a
+                       deduced class type"; a fundamental type that is not
+                       structural (floating-point before C++20, void) or an
+                       rvalue reference is none */
+                    Type::Kind k = type_table[type.unqualified()].kind;
+                    bool plain = !sp.typedef_ && !sp.static_ && !sp.extern_ &&
+                                 !sp.constexpr_ && !sp.inline_ && !sp.gnu_flags;
+                    if (plain && !own_parameter_type && !placeholder &&
+                        ((k == Type::Kind::Fundamental &&
+                          (!is_floating(type) ||
+                           tokens.files.behavior.edition <
+                               StandardEdition::Cplusplus20)) ||
+                         k == Type::Kind::RvalueReference))
+                        return ill_formed(node,
+                                          "a non-type template-parameter "
+                                          "shall have a structural type",
+                                          "temp.param");
                     AnalysisResult refused = not_supported(node, "temp.param");
                     const char *why = parameter_refusal_reason(type, sp);
                     last_unsupported_detail(why, strlen(why));
