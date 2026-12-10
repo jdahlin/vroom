@@ -722,7 +722,9 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f, uint32_t v)
 VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v)
 {
     const vir::Insn *source = &L->function->insns[v];
-    if (source->type != vir::Type::I32)
+    /* (an i64 load or ext that sign-extends 4 bytes or fewer is movslq or movsbq: its
+       register is the 64-bit value; -O0's array index, ext.4s of a load.4s of the index) */
+    if (source->type != vir::Type::I32 && source->type != vir::Type::I64)
         return false;
     if ((source->op == vir::Op::Load || source->op == vir::Op::Ext) &&
         (source->flags & vir::VirInsnFlagMs) &&
