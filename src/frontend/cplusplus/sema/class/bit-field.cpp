@@ -40,22 +40,28 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
 {
     TokenIndex id = 0;
     uint32_t k = 0;
-    if (k < d.size() && d[k].is_token() && d[k].is_identifier())
-        id = d[k++].token();
+    if (k < d.size() && first_element(d.elements(k)).is_token() &&
+        first_element(d.elements(k)).is_identifier()) {
+        id = first_element(d.elements(k)).token();
+        k++;
+    }
     SyntaxRef default_init = 0;
-    if (k + 3 == d.size() && d[k].is(PreprocessingOpOrPunc::Colon) &&
-        d[k + 2].is(SyntaxKind::BraceOrEqualInitializer,
-                    SyntaxKind::BracedInitList) &&
+    if (k + 3 == d.size() &&
+        first_element(d.elements(k)).is(PreprocessingOpOrPunc::Colon) &&
+        first_element(d.elements(k + 2))
+            .is(SyntaxKind::BraceOrEqualInitializer,
+                SyntaxKind::BracedInitList) &&
         tokens.files.behavior.edition >= StandardEdition::Cplusplus20) {
-        default_init = d[k + 2];
-    } else if (k + 2 != d.size() || !d[k].is(PreprocessingOpOrPunc::Colon)) {
+        default_init = first_element(d.elements(k + 2));
+    } else if (k + 2 != d.size() ||
+               !first_element(d.elements(k)).is(PreprocessingOpOrPunc::Colon)) {
         /* attributes, a brace-or-equal-initializer */
         return not_supported_because(
             d, "class.bit",
             "a bit-field declarator with attributes, an initializer or another "
             "form than name : width");
     }
-    SyntaxElement width_expression = d[k + 1];
+    SyntaxElement width_expression = first_element(d.elements(k + 1));
     /* [dcl.stc]/8: mutable applies to a bit-field as to any non-static
        data member (LLVM's mutable bool IsSplatSet : 1) */
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||

@@ -30,10 +30,10 @@ namespace cplusplus
 AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
                                                 uint32_t &built)
 {
-    if (!n.size() || !n[0].is_token())
+    if (!n.size() || !first_element(n.elements()).is_token())
         return not_supported_because(n, "stmt.jump",
                                      "a jump statement with no keyword");
-    TokenIndex at = n[0].token();
+    TokenIndex at = first_element(n.elements()).token();
     switch (syntax_parser.keyword_of(tokens[at])) {
     case StandardKeyword::Break:
         /* [stmt.break]/1: "The break statement shall occur only in an
@@ -56,14 +56,14 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
         built = statement_node(SemanticNode::Kind::ContinueStatement, at);
         return AnalysisResult::WellFormed;
     case StandardKeyword::Goto: {
-        if (n.size() != 3 || !n[1].is_identifier())
+        if (n.size() != 3 || !first_element(n.elements(1)).is_identifier())
             /* GNU's computed goto */
             return not_supported_because(n, "stmt.goto",
                                          "a goto that is not to an identifier");
         GotoRecord g;
-        g.name = tokens.identifier(n[1].token());
+        g.name = tokens.identifier(first_element(n.elements(1)).token());
         g.point.scope = current_scope;
-        g.point.at = n[0].token();
+        g.point.at = first_element(n.elements()).token();
         g.point.region = function_state.jump_region;
         g.node = n;
         function_state.gotos.append(g);
@@ -114,9 +114,10 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
        it */
     if (function_state.deducing && function_state.discarded) {
         ExpressionMeaning dropped;
-        if (n.size() != 3 || n[1].is(SyntaxKind::BracedInitList))
+        if (n.size() != 3 ||
+            first_element(n.elements(1)).is(SyntaxKind::BracedInitList))
             return AnalysisResult::WellFormed;
-        return expression(n[1], dropped);
+        return expression(first_element(n.elements(1)), dropped);
     }
     if (function_state.deducing && n.size() == 2) {
         /* [dcl.type.auto.deduct]/2: "If the return statement has no
@@ -125,7 +126,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         returns_void = true;
     }
     if (function_state.deducing && n.size() == 3 &&
-        n[1].is(SyntaxKind::BracedInitList))
+        first_element(n.elements(1)).is(SyntaxKind::BracedInitList))
         /* [dcl.type.auto.deduct]/3 */
         return ill_formed(n,
                           "if the deduction is for a return statement and E "
@@ -135,12 +136,12 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         if (returns_void)
             return AnalysisResult::WellFormed;
         return extension_used(DiagnosticId::SemaReturnWithoutValue,
-                              n[0].token());
+                              first_element(n.elements()).token());
     }
     if (n.size() != 3)
         return not_supported_because(n, "stmt.return",
                                      "a return statement of unexpected shape");
-    SyntaxElement operand = n[1];
+    SyntaxElement operand = first_element(n.elements(1));
     InitializedValue result;
     if (operand.is(SyntaxKind::BracedInitList)) {
         if (returns_void)
@@ -289,7 +290,8 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     if (returns_void) {
         if (void_operand)
             return AnalysisResult::WellFormed;
-        return extension_used(DiagnosticId::SemaReturnWithValue, n[0].token());
+        return extension_used(DiagnosticId::SemaReturnWithValue,
+                              first_element(n.elements()).token());
     }
     if (void_operand)
         return ill_formed(n,
@@ -355,7 +357,7 @@ EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
     SyntaxElement named = operand;
     while (!named.is_token() && named.is(SyntaxKind::PrimaryExpression) &&
            named.size() == 3)
-        named = named[1];
+        named = first_element(named.elements(1));
     if (!named.is_token() ||
         tokens[named.token()].kind != TokenKind::Identifier)
         return 0;

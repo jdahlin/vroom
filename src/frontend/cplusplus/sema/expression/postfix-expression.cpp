@@ -27,6 +27,7 @@
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
 {
@@ -339,48 +340,52 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
     TypeIndex named = 0;
     /* [dcl.type.simple]/1: nested-name-specifier(opt) type-name */
     EntityIndex class_named = 0;
+    SyntaxElement head = first_element(n.elements());
+    DeclarationTail head_parts(SyntaxRef(head), 0);
     Qualifiers named_cv = cv_none;
     TemplateRef deduced_ct = 0;
-    if ((parenthesized || braced) && n[0].is(SyntaxKind::SimpleTypeSpecifier) &&
-        n[0].size() == 2 && n[0][0].is(SyntaxKind::NestedNameSpecifier) &&
-        n[0][1].is_token() &&
-        tokens[n[0][1].token()].kind == TokenKind::Identifier) {
+    if ((parenthesized || braced) && head.is(SyntaxKind::SimpleTypeSpecifier) &&
+        head.size() == 2 &&
+        head_parts.first.is(SyntaxKind::NestedNameSpecifier) &&
+        head_parts.second.is_token() &&
+        tokens[head_parts.second.token()].kind == TokenKind::Identifier) {
         NominatedScope qscope;
-        if (nested_name_specifier(n[0][0], false).into(qscope) ==
+        if (nested_name_specifier(head_parts.first, false).into(qscope) ==
                 AnalysisResult::WellFormed &&
             !qscope.dependent) {
             EntityIndex scope = qscope.entity;
             if (qscope.global)
                 scope = 0;
             LookupResult qf = lookup_qualified(
-                scope, tokens.identifier(n[0][1].token()), LookupFilter::Any);
+                scope, tokens.identifier(head_parts.second.token()),
+                LookupFilter::Any);
             if (!qf.entity && !qf.ambiguous)
                 deduced_ct = class_template_for_deduction(qf.unknown_entity);
         }
     }
     if ((parenthesized || braced) && !deduced_ct &&
-        n[0].is(SyntaxKind::SimpleTypeSpecifier)) {
-        VTRY(r, qualified_type_name(n[0], named, named_cv));
+        head.is(SyntaxKind::SimpleTypeSpecifier)) {
+        VTRY(r, qualified_type_name(head, named, named_cv));
         if (type_table[named].kind == Type::Kind::ClassType &&
             entity_table[type_table[named].entity].kind ==
                 Entity::Kind::ClassType)
             class_named = type_table[named].entity;
     }
-    if ((parenthesized || braced) && n[0].is(SyntaxKind::TypenameSpecifier)) {
+    if ((parenthesized || braced) && head.is(SyntaxKind::TypenameSpecifier)) {
         /* [temp.res]/3 with [expr.type.conv]/1: typename Q::name(args), the
            type the typename-specifier denotes */
-        VTRY(r, typename_type(n[0], named, named_cv));
+        VTRY(r, typename_type(head, named, named_cv));
         if (type_table[named].kind == Type::Kind::ClassType &&
             entity_table[type_table[named].entity].kind ==
                 Entity::Kind::ClassType)
             class_named = type_table[named].entity;
     }
-    if ((parenthesized || braced) && n[0].is(SyntaxKind::DecltypeSpecifier)) {
+    if ((parenthesized || braced) && head.is(SyntaxKind::DecltypeSpecifier)) {
         /* [dcl.type.simple]/1 with [expr.type.conv]/1: a decltype-specifier
            is a simple-type-specifier, decltype(e)(args) of the type it
            denotes ([dcl.type.decltype]/1) */
         QualifiedType denoted;
-        VTRY(r, decltype_type(n[0], denoted));
+        VTRY(r, decltype_type(head, denoted));
         named = denoted.unqualified();
         named_cv = denoted.cv();
         if (type_table[named].kind == Type::Kind::ClassType &&
@@ -394,17 +399,18 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
        such a name may have been dependent, and needs typename
        ([temp.res]/10): class_member_value reports it */
     if ((parenthesized || braced) && !instantiation_depth &&
-        n[0].is(SyntaxKind::QualifiedId) && n[0].size() == 2 &&
-        n[0][0].is(SyntaxKind::NestedNameSpecifier) && n[0][1].is_token() &&
-        tokens[n[0][1].token()].kind == TokenKind::Identifier) {
+        head.is(SyntaxKind::QualifiedId) && head.size() == 2 &&
+        head_parts.first.is(SyntaxKind::NestedNameSpecifier) &&
+        head_parts.second.is_token() &&
+        tokens[head_parts.second.token()].kind == TokenKind::Identifier) {
         NominatedScope qscope;
-        if (nested_name_specifier(n[0][0], false).into(qscope) ==
+        if (nested_name_specifier(head_parts.first, false).into(qscope) ==
                 AnalysisResult::WellFormed &&
             !qscope.dependent) {
             EntityIndex scope = qscope.entity;
             if (qscope.global)
                 scope = 0;
-            TokenIndex at = n[0][1].token();
+            TokenIndex at = head_parts.second.token();
             LookupResult found = lookup_qualified(scope, tokens.identifier(at),
                                                   LookupFilter::Any);
             EntityIndex e = found.entity;
@@ -439,19 +445,19 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             }
         }
     }
-    if ((parenthesized || braced) && n[0].is_token()) {
-        const Token &t = tokens[n[0].token()];
+    if ((parenthesized || braced) && head.is_token()) {
+        const Token &t = tokens[head.token()];
         if (t.kind == TokenKind::Identifier) {
-            EntityIndex e = lookup(tokens.identifier(n[0].token()));
+            EntityIndex e = lookup(tokens.identifier(head.token()));
             if (e && entity_table[e].kind == Entity::Kind::ClassType) {
                 class_named = e;
-                used(n[0].token(), e);
+                used(head.token(), e);
             } else if (e &&
                        (entity_table[e].kind == Entity::Kind::TypedefName ||
                         entity_table[e].kind == Entity::Kind::Enumeration)) {
                 named = entity_table[e].type.unqualified();
                 named_cv = entity_table[e].type.cv();
-                used(n[0].token(), e);
+                used(head.token(), e);
             }
         } else if (t.kind == TokenKind::Keyword) {
             SimpleTypeKeywords k;
@@ -518,9 +524,10 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                                       "expr.type.conv");
                 SyntaxElement only = written.list;
                 if (braced && written.clause.size() == 3 &&
-                    !written.clause[1].is(SyntaxKind::InitializerList,
-                                          SyntaxKind::BracedInitList))
-                    only = written.clause[1];
+                    !first_element(written.clause.elements(1))
+                         .is(SyntaxKind::InitializerList,
+                             SyntaxKind::BracedInitList))
+                    only = first_element(written.clause.elements(1));
                 if (!only || (parenthesized && written.list_of_several()) ||
                     has_pack_expansion(only))
                     return ill_formed(
@@ -549,15 +556,15 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         }
     }
     if ((parenthesized || braced) &&
-        (deduced_ct || (n[0].is_token() &&
-                        tokens[n[0].token()].kind == TokenKind::Identifier &&
+        (deduced_ct || (head.is_token() &&
+                        tokens[head.token()].kind == TokenKind::Identifier &&
                         !class_named && !named))) {
         /* [dcl.type.class.deduct]/1: a template-name of a class template
            alone is a placeholder for a deduced class type, which
            [expr.type.conv]/1 allows as the simple-type-specifier */
         TemplateRef ct = deduced_ct;
         if (!ct) {
-            LookupResult x = lookup_unqualified(tokens.identifier(n[0].token()),
+            LookupResult x = lookup_unqualified(tokens.identifier(head.token()),
                                                 LookupFilter::Any);
             ct = class_template_for_deduction(x.unknown_entity);
         }
@@ -595,20 +602,22 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
     }
     if (class_named)
         return class_conversion(n, class_named, m);
-    if ((parenthesized || braced) && n[0].is(SyntaxKind::SimpleTemplateId)) {
+    if ((parenthesized || braced) && head.is(SyntaxKind::SimpleTemplateId)) {
         /* [temp.names]/1 with [expr.type.conv]/1: a simple-template-id
            naming a class template is a simple-type-specifier
            ([dcl.type.simple]/1), the specialization's class */
-        auto id = n[0];
-        if (n[0].size() >= 3 && id[0].is_token() && id[0].is_identifier()) {
+        auto id = head;
+        SyntaxElement template_name = first_element(id.elements());
+        if (head.size() >= 3 && template_name.is_token() &&
+            template_name.is_identifier()) {
             LookupResult x = lookup_unqualified(
-                tokens.identifier(id[0].token()), LookupFilter::Any);
+                tokens.identifier(template_name.token()), LookupFilter::Any);
             EntityIndex found = x.entity;
             if (!found)
                 found = x.unknown_entity;
             if (class_template_of(found)) {
                 TypeIndex t = 0;
-                VTRY(r, template_type(n[0], 0, false, t));
+                VTRY(r, template_type(head, 0, false, t));
                 if (type_table[t].kind != Type::Kind::ClassType)
                     return not_supported_because(
                         n, "temp.res",
@@ -618,7 +627,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             }
             /* [ext:clang_builtin_templates] clang's predeclared templates
                name types too, with no declaration lookup finds */
-            uint32_t spelled = tokens.identifier(id[0].token());
+            uint32_t spelled = tokens.identifier(template_name.token());
             bool builtin = !found && !x.ambiguous &&
                            (is_builtin_make_integer_seq(spelled) ||
                             is_builtin_type_pack_element(spelled) ||
@@ -629,7 +638,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                    type: the simple-type-specifier names that type */
                 TypeIndex t = 0;
                 Qualifiers cv = cv_none;
-                VTRY(r, template_type(n[0], 0, false, t, cv));
+                VTRY(r, template_type(head, 0, false, t, cv));
                 if (cv)
                     return not_supported_because(n, "expr.type.conv",
                                                  "an explicit conversion to a "
@@ -1042,8 +1051,10 @@ bool SemanticAnalysis::pack_base_aggregate(const FunctionTemplate &record,
                       SyntaxKind::SimpleDeclaration)) {
             uint32_t at = leading_gnu_attributes(member);
             if (at + 1 < member.size() &&
-                member[at].is(SyntaxKind::DeclSpecifierSeq) &&
-                !DeclaratorParts(member[at + 1]).parameters())
+                first_element(member.elements(at))
+                    .is(SyntaxKind::DeclSpecifierSeq) &&
+                !DeclaratorParts(first_element(member.elements(at + 1)))
+                     .parameters())
                 return false;
         }
     return true;
@@ -1127,13 +1138,14 @@ bool SemanticAnalysis::aggregate_deduction(
                        SyntaxKind::SimpleDeclaration))
             continue;
         uint32_t at = leading_gnu_attributes(member);
+        DeclarationTail tail(member, at);
         if (at + 1 >= member.size() ||
-            !member[at].is(SyntaxKind::DeclSpecifierSeq))
+            !tail.first.is(SyntaxKind::DeclSpecifierSeq))
             continue;
-        DeclaratorParts d(member[at + 1]);
+        DeclaratorParts d(tail.second);
         if (!d.direct || !d.id.is_identifier() || d.parameters())
             continue;
-        SyntaxElement type = member[at];
+        SyntaxElement type = tail.first;
         uint32_t parameter = UINT32_MAX;
         bool dependent = false;
         for (TokenIndex t = type.first_token(); t < type.end_token(); t++)
@@ -1142,7 +1154,7 @@ bool SemanticAnalysis::aggregate_deduction(
                 dependent = true;
             }
         if (!dependent || type.end_token() != type.first_token() + 1 ||
-            !member[at + 1].is_identifier() || braced[element])
+            !tail.second.is_identifier() || braced[element])
             return false;
         {
             TemplateArgument a;
@@ -1413,11 +1425,13 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                     function_templates[candidates[chosen].template_index];
                 bool explicit_chosen = guide.explicit_guide;
                 bool conditional = guide.explicit_conditional;
-                SyntaxElement first = guide.declarator[0];
+                SyntaxElement first =
+                    first_element(guide.declarator.elements());
                 if (first.is_token() &&
                     first.keyword() == StandardKeyword::Explicit) {
                     explicit_chosen = true;
-                    SyntaxElement next = guide.declarator[1];
+                    SyntaxElement next =
+                        first_element(guide.declarator.elements(1));
                     if (next.is_token() &&
                         next.is(PreprocessingOpOrPunc::LeftParenthesis))
                         conditional = true;
@@ -1497,10 +1511,11 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                              SyntaxKind::MemberDeclaration)) {
                     uint32_t at = leading_gnu_attributes(inner);
                     if (at < inner.size() &&
-                        inner[at].is(SyntaxKind::DeclSpecifierSeq))
+                        first_element(inner.elements(at))
+                            .is(SyntaxKind::DeclSpecifierSeq))
                         at++;
                     if (at < inner.size()) {
-                        DeclaratorParts ctor(inner[at]);
+                        DeclaratorParts ctor(first_element(inner.elements(at)));
                         if (ctor.direct && ctor.id.is_identifier() &&
                             tokens.identifier(ctor.id.token()) == class_name &&
                             ctor.parameters())
@@ -1513,11 +1528,12 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                         SyntaxKind::MemberDeclaration))
                 continue;
             uint32_t at = leading_gnu_attributes(mem);
-            if (at < mem.size() && mem[at].is(SyntaxKind::DeclSpecifierSeq))
+            if (at < mem.size() && first_element(mem.elements(at))
+                                       .is(SyntaxKind::DeclSpecifierSeq))
                 at++;
             if (at >= mem.size())
                 continue;
-            DeclaratorParts ctor(mem[at]);
+            DeclaratorParts ctor(first_element(mem.elements(at)));
             if (!ctor.direct || !ctor.id.is_identifier() ||
                 tokens.identifier(ctor.id.token()) != class_name ||
                 !ctor.parameters())
@@ -1657,8 +1673,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        ([basic.lookup.argdep]/1), which a qualified name has none of */
     SyntaxElement within = callee;
     while (within.is(SyntaxKind::PrimaryExpression) && within.size() == 3 &&
-           within[0].is(PreprocessingOpOrPunc::LeftParenthesis))
-        within = within[1];
+           first_element(within.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis))
+        within = first_element(within.elements(1));
     /* ((f<T>)(a): the template-id's function templates are the
        candidates, their remaining arguments deduced from the call's,
        googletest's (PrintSmartPointer<T>)(ptr, os, 0); the parentheses
@@ -2484,12 +2501,13 @@ AnalysisResult SemanticAnalysis::member_callee(
     NominatedScope scope;
     bool qualified = false;
     if (callee.is(SyntaxKind::QualifiedId)) {
+        DeclarationTail parts(callee, 0);
         bool keyword =
-            callee.size() == 3 && callee[1].is(StandardKeyword::Template);
+            callee.size() == 3 && parts.second.is(StandardKeyword::Template);
         if ((callee.size() != 2 && !keyword) ||
-            !callee[0].is(SyntaxKind::NestedNameSpecifier))
+            !parts.first.is(SyntaxKind::NestedNameSpecifier))
             return AnalysisResult::WellFormed;
-        id = callee[callee.size() - 1];
+        id = last_element(callee.elements());
         qualified = true;
     }
     TokenIndex name = 0;
@@ -2507,11 +2525,15 @@ AnalysisResult SemanticAnalysis::member_callee(
         VTRY(r, operator_function_id(function, function_name));
         name = function_name.id;
     } else if (id.is(SyntaxKind::TemplateId) && id.size() >= 3 &&
-               id[0].operator_function_id()) {
+               first_element(id.elements()).operator_function_id()) {
         /* [temp.names]/1: operator-function-id <
            template-argument-list > (abseil's operator<< <char>(v)) */
-        name_operator_function(id[0].operator_function_id());
-        name = id[0].operator_function_id().operator_keyword().token();
+        name_operator_function(
+            first_element(id.elements()).operator_function_id());
+        name = first_element(id.elements())
+                   .operator_function_id()
+                   .operator_keyword()
+                   .token();
     } else {
         return AnalysisResult::WellFormed;
     }
@@ -2520,7 +2542,8 @@ AnalysisResult SemanticAnalysis::member_callee(
        again by its analysis) */
     size_t uses_before = name_uses.size();
     if (qualified) {
-        VTRY(r, nested_name_specifier(callee[0]).into(scope));
+        VTRY(r, nested_name_specifier(first_element(callee.elements()))
+                    .into(scope));
         if (is_namespace(scope.entity) ||
             entity_table[scope.entity].kind != Entity::Kind::ClassType) {
             name_uses.resize(uses_before);
@@ -2569,22 +2592,24 @@ SemanticAnalysis::written_arguments_of(SyntaxElement id,
                                        OwnedArray<SyntaxElement> &written,
                                        OwnedArray<bool> &expansion)
 {
-    for (uint32_t i = 2; i + 1 < id.size(); i++) {
+    OwnedArray<SyntaxElement> angled;
+    between_angles(id, angled);
+    for (SyntaxElement part : angled) {
         /* [temp.variadic]/5: an item may be followed by an ellipsis
            (a lone argument is the template-id's own child) */
-        if (id[i].is(PreprocessingOpOrPunc::Ellipsis)) {
+        if (part.is(PreprocessingOpOrPunc::Ellipsis)) {
             if (written.empty() || expansion.back())
                 return not_supported_because(
                     id, "temp.variadic",
                     "a misplaced ellipsis in explicit template arguments");
             expansion.back() = true;
-        } else if (id[i].is(SyntaxKind::TemplateArgumentList)) {
-            if (!expansion_list(id[i], written, expansion))
+        } else if (part.is(SyntaxKind::TemplateArgumentList)) {
+            if (!expansion_list(part, written, expansion))
                 return not_supported_because(id, "temp.variadic",
                                              "an unhandled pack expansion in "
                                              "explicit template arguments");
         } else {
-            written.append(id[i]);
+            written.append(part);
             expansion.append(false);
         }
     }
@@ -2592,7 +2617,8 @@ SemanticAnalysis::written_arguments_of(SyntaxElement id,
        before it */
     for (size_t w = 0; w < written.size(); w++)
         if (written[w].is(SyntaxKind::TypeId) && written[w].size() == 2 &&
-            written[w][1].is(PreprocessingOpOrPunc::Ellipsis)) {
+            last_element(written[w].elements())
+                .is(PreprocessingOpOrPunc::Ellipsis)) {
             if (expansion[w])
                 return not_supported_because(
                     id, "temp.variadic",
@@ -2612,13 +2638,15 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
         /* [namespace.qual]: a function template of a namespace;
            [expr.prim.id.qual]/2: a member function template of a class,
            with the keyword template ([temp.names]/4) or without */
+        DeclarationTail parts(callee, 0);
         bool keyword =
-            callee.size() == 3 && callee[1].is(StandardKeyword::Template);
+            callee.size() == 3 && parts.second.is(StandardKeyword::Template);
         if ((callee.size() != 2 && !keyword) ||
-            !callee[0].is(SyntaxKind::NestedNameSpecifier))
+            !parts.first.is(SyntaxKind::NestedNameSpecifier))
             return AnalysisResult::WellFormed;
-        id = callee[callee.size() - 1];
-        VTRY(r, nested_name_specifier(callee[0]).into(scope));
+        id = last_element(callee.elements());
+        VTRY(r, nested_name_specifier(first_element(callee.elements()))
+                    .into(scope));
         qualified = true;
     }
     OwnedArray<SyntaxElement> written;
@@ -2630,7 +2658,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
     } else if (id.is(SyntaxKind::SimpleTemplateId)) {
         if (!id.simple_template_id().template_name())
             return AnalysisResult::WellFormed;
-        name = id[0].token();
+        name = first_element(id.elements()).token();
         VTRY(r, written_arguments_of(id, written, expansion));
     } else if (qualified && id.operator_function_id()) {
         /* [namespace.qual]: N::operator@(args), operator functions and
@@ -2639,11 +2667,16 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
         name_operator_function(id.operator_function_id());
         name = id.operator_function_id().operator_keyword().token();
     } else if (id.is(SyntaxKind::TemplateId) && id.size() >= 3 &&
-               id[0].operator_function_id() && !qualified) {
+               first_element(id.elements()).operator_function_id() &&
+               !qualified) {
         /* [temp.names]/1: operator-function-id < template-argument-list >,
            looked up by the operator's name */
-        name_operator_function(id[0].operator_function_id());
-        name = id[0].operator_function_id().operator_keyword().token();
+        name_operator_function(
+            first_element(id.elements()).operator_function_id());
+        name = first_element(id.elements())
+                   .operator_function_id()
+                   .operator_keyword()
+                   .token();
         VTRY(r, written_arguments_of(id, written, expansion));
     } else {
         return AnalysisResult::WellFormed;
@@ -3512,15 +3545,16 @@ static bool callee_is_qualified(SyntaxRef n)
 {
     if (!n.size())
         return false;
-    SyntaxElement name = n[0];
+    SyntaxElement name = first_element(n.elements());
     while (!name.is_token()) {
         if (name.is(SyntaxKind::PrimaryExpression) && name.size() == 3)
-            name = name[1];
+            name = first_element(name.elements(1));
         else if (name.is(SyntaxKind::PostfixExpression) && name.size() >= 3 &&
-                 (name[1].is(PreprocessingOpOrPunc::Dot,
-                             PreprocessingOpOrPunc::Arrow)))
+                 (first_element(name.elements(1))
+                      .is(PreprocessingOpOrPunc::Dot,
+                          PreprocessingOpOrPunc::Arrow)))
             /* (the id-expression after . or ->, past a template keyword) */
-            name = name[name.size() - 1];
+            name = last_element(name.elements());
         else
             return name.is(SyntaxKind::QualifiedId);
     }

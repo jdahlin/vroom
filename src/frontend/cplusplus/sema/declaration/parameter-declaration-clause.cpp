@@ -9,6 +9,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
 {
@@ -62,8 +63,8 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
        (libc++'s __attribute__((noescape))), are left out */
     using Punct = PreprocessingOpOrPunc;
     uint32_t lead = 0;
-    while (n[lead].is_node()) {
-        auto c = n[lead];
+    while (first_element(n.elements(lead)).is_node()) {
+        auto c = first_element(n.elements(lead));
         if (c.gnu_attribute_specifier()) {
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
@@ -79,10 +80,10 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
        object parameter: analysed as the parameter it declares; the clause
        makes the function one whose object is its first argument */
-    if (n[lead].is(StandardKeyword::This))
+    if (first_element(n.elements(lead)).is(StandardKeyword::This))
         lead++;
     /* the children after the attributes left out */
-    auto at = [&](uint32_t i) { return n[lead + i]; };
+    auto at = [&](uint32_t i) { return first_element(n.elements(lead + i)); };
     uint32_t child_count = n.size() - lead;
     /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
        object parameter: its meaning (the member function's object, its
@@ -236,8 +237,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     /* [except.spec]/1: the noexcept-specifier */
     bool specified_exceptions = false, non_throwing = false;
     SyntaxRef exceptions = 0, dynamic_exceptions = 0;
-    for (uint32_t i = parameters.size(); i-- > 0;) {
-        auto c = parameters[i];
+    OwnedArray<SyntaxElement> clause_part;
+    listed_elements(parameters, clause_part);
+    for (uint32_t i = clause_part.size(); i-- > 0;) {
+        auto c = clause_part[i];
         if (c.is(Punct::RightParenthesis)) {
             closed = true;
         } else if (!closed) {
@@ -886,9 +889,9 @@ bool SemanticAnalysis::abbreviated_parameters(
 {
     auto d = declaration;
     if (d.template_declaration()) {
-        if (d.size() != 2 || !d[1].is_node())
+        if (d.size() != 2 || !first_element(d.elements(1)).is_node())
             return true;
-        d = d[1];
+        d = first_element(d.elements(1));
     }
     if (!d.is(SyntaxKind::FunctionDefinition, SyntaxKind::SimpleDeclaration,
               SyntaxKind::MemberDeclaration))

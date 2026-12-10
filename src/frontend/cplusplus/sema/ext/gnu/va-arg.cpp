@@ -70,8 +70,8 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
 AnalysisResult SemanticAnalysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
 {
     ExpressionMeaning list;
-    VTRY(r, expression(n[2], list));
-    VTRY_VALUE(t, type_id(n[4]));
+    VTRY(r, expression(first_element(n.elements(2)), list));
+    VTRY_VALUE(t, type_id(first_element(n.elements(4))));
     if (depends_on_template_parameter(t) ||
         depends_on_template_parameter(list.type))
         return not_supported_because(n, "temp.dep.constexpr",

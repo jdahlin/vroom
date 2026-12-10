@@ -532,10 +532,12 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
 AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                                               ExpressionMeaning &m)
 {
-    if (n.size() >= 2 && n[0].is(SyntaxKind::NestedNameSpecifier) &&
-        n[n.size() - 1].is(SyntaxKind::SimpleTemplateId) &&
+    if (n.size() >= 2 &&
+        first_element(n.elements()).is(SyntaxKind::NestedNameSpecifier) &&
+        last_element(n.elements()).is(SyntaxKind::SimpleTemplateId) &&
         (n.size() == 2 ||
-         (n.size() == 3 && n[1].is(StandardKeyword::Template))))
+         (n.size() == 3 &&
+          first_element(n.elements(1)).is(StandardKeyword::Template))))
         return qualified_template_id(n, m);
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(n, "expr.prim.id.qual",
@@ -546,12 +548,14 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (n.identifier()) {
         t = n.identifier().token();
         name = tokens.identifier(t);
-    } else if (auto function = n[1].operator_function_id()) {
+    } else if (auto function =
+                   first_element(n.elements(1)).operator_function_id()) {
         DeclaratorMeaning function_name;
         VTRY(or_, operator_function_id(function, function_name));
         t = function_name.id;
         name = tokens.identifier(t);
-    } else if (auto conversion = n[1].conversion_function_id()) {
+    } else if (auto conversion =
+                   first_element(n.elements(1)).conversion_function_id()) {
         return qualified_conversion_function(n, conversion, scope.entity, m);
     } else {
         return ill_formed(n,
@@ -719,13 +723,13 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
 AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                                                        ExpressionMeaning &m)
 {
-    SyntaxElement id = n[n.size() - 1];
-    if (id.size() < 3 || !id[0].is_identifier())
+    SyntaxElement id = last_element(n.elements());
+    if (id.size() < 3 || !first_element(id.elements()).is_identifier())
         return not_supported_because(
             n, "temp.names",
             "a qualified template-id without an identifier and arguments");
-    VTRY_VALUE(scope, nested_name_specifier(n[0]));
-    TokenIndex t = id[0].token();
+    VTRY_VALUE(scope, nested_name_specifier(first_element(n.elements())));
+    TokenIndex t = first_element(id.elements()).token();
     if (is_namespace(scope.entity)) {
         LookupResult x = lookup_qualified(scope.entity, tokens.identifier(t),
                                           LookupFilter::Any);
@@ -928,11 +932,11 @@ EntityIndex SemanticAnalysis::qualified_naming_class(SyntaxRef n)
 {
     EntityIndex naming = {};
     if (!n.is(SyntaxKind::QualifiedId) || !n.size() ||
-        !n[0].is(SyntaxKind::NestedNameSpecifier))
+        !first_element(n.elements()).is(SyntaxKind::NestedNameSpecifier))
         return naming;
     size_t uses_before = name_uses.size();
     NominatedScope q;
-    if (nested_name_specifier(n[0], false).into(q) ==
+    if (nested_name_specifier(first_element(n.elements()), false).into(q) ==
             AnalysisResult::WellFormed &&
         !q.dependent && q.entity &&
         entity_table[q.entity].kind == Entity::Kind::ClassType)

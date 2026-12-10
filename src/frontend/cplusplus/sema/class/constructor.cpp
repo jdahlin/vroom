@@ -50,9 +50,10 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
         return false;
     SyntaxElement head = parts.unqualified();
     if (head.is(SyntaxKind::UnqualifiedId)) {
-        if (head.size() != 2 || !head[0].is(PreprocessingOpOrPunc::Tilde))
+        if (head.size() != 2 ||
+            !first_element(head.elements()).is(PreprocessingOpOrPunc::Tilde))
             return false;
-        head = head[1];
+        head = last_element(head.elements());
     }
     if (!head.is_token() || tokens[head.token()].kind != TokenKind::Identifier)
         return false;
@@ -76,7 +77,8 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
 AnalysisResult SemanticAnalysis::member_template_declaration(
     EntityIndex c, TemplateDeclaration n, Access access)
 {
-    if (n.size() != 2 || !n.template_head() || n[1].is_token())
+    if (n.size() != 2 || !n.template_head() ||
+        first_element(n.elements(1)).is_token())
         return not_supported_because(n, "temp.mem",
                                      "a member template declaration without a "
                                      "template-head and a declaration");
@@ -86,13 +88,14 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         return not_supported_because(
             n, "temp.mem",
             "a member template with no analysable template-parameter-list");
-    auto inner = n[1];
+    auto inner = first_element(n.elements(1));
     /* [temp.friend]/1: a friend template */
     if (inner.is(SyntaxKind::MemberDeclaration,
                  SyntaxKind::FunctionDefinition)) {
         uint32_t lead = leading_gnu_attributes(inner);
-        if (lead < inner.size() && inner[lead].is(SyntaxKind::DeclSpecifierSeq))
-            for (auto x : inner[lead].elements())
+        if (lead < inner.size() && first_element(inner.elements(lead))
+                                       .is(SyntaxKind::DeclSpecifierSeq))
+            for (auto x : first_element(inner.elements(lead)).elements())
                 if (x.is(StandardKeyword::Friend))
                     return friend_function_template(c, n, inner);
     }
@@ -147,7 +150,8 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
             defining_class = saved_class;
             /* [class.access.spec]/1: the member class template has the
                access of its member-declaration */
-            SyntaxElement head_name = class_head_name(only[0]);
+            SyntaxElement head_name =
+                class_head_name(first_element(only.elements()));
             if (head_name && head_name.is_identifier()) {
                 EntityIndex t =
                     entity_table.find(c, tokens.identifier(head_name.token()));
@@ -179,26 +183,30 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
        declaration (if any) shall be friend, inline, constexpr, or an
        explicit-specifier" (and consteval, [dcl.consteval]) */
     uint32_t at = leading_gnu_attributes(inner);
+    /* what follows the attributes, and what follows that */
+    DeclarationTail declared(SyntaxRef(inner), at);
     if (inner.is(SyntaxKind::FunctionDefinition) && at < inner.size() &&
-        !declares_special_member(c, inner[at]) &&
-        !(at + 1 < inner.size() && inner[at].is(SyntaxKind::DeclSpecifierSeq) &&
-          declares_special_member(c, inner[at + 1])))
+        !declares_special_member(c, declared.first) &&
+        !(at + 1 < inner.size() &&
+          declared.first.is(SyntaxKind::DeclSpecifierSeq) &&
+          declares_special_member(c, declared.second)))
         return member_function_template(c, n, inner, access);
     /* [temp.mem]/1: a static data member variable template (defined in-class
        or declared only) */
     if (inner.is(SyntaxKind::MemberDeclaration) && at + 1 < inner.size() &&
-        inner[at].is(SyntaxKind::DeclSpecifierSeq)) {
-        SyntaxElement item = inner[at + 1];
+        declared.first.is(SyntaxKind::DeclSpecifierSeq)) {
+        SyntaxElement item = declared.second;
         if (item.is(SyntaxKind::MemberDeclaratorList) && item.size() == 1)
-            item = item[0];
+            item = first_element(item.elements());
         bool initialized_var = item.is(SyntaxKind::MemberDeclarator) &&
                                item.size() == 2 &&
-                               item[1].is(SyntaxKind::BraceOrEqualInitializer);
+                               last_element(item.elements())
+                                   .is(SyntaxKind::BraceOrEqualInitializer);
         bool declared_var = false;
         /* (or a partial specialization's template-id, declared only) */
         if (!initialized_var && ((item.is_token() && item.is_identifier()) ||
                                  item.is(SyntaxKind::SimpleTemplateId))) {
-            for (auto sp : inner[at].elements())
+            for (auto sp : declared.first.elements())
                 if (sp.is(StandardKeyword::Static))
                     declared_var = true;
         }
@@ -226,24 +234,25 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
     /* [temp.mem]/1: a member function template only declared (defined
        outside the class) */
     if (inner.is(SyntaxKind::MemberDeclaration) && at + 1 < inner.size() &&
-        inner[at].is(SyntaxKind::DeclSpecifierSeq) &&
-        !declares_special_member(c, inner[at + 1]))
+        declared.first.is(SyntaxKind::DeclSpecifierSeq) &&
+        !declares_special_member(c, declared.second))
         return member_function_template(c, n, inner, access);
-    if (at < inner.size() && inner[at].is(SyntaxKind::DeclSpecifierSeq)) {
+    if (at < inner.size() && declared.first.is(SyntaxKind::DeclSpecifierSeq)) {
         /* (the template-parameters are not in scope here: a condition is
            analysed with the template's declarator, member_function_template;
            a template only declared records no explicit-ness, as with the
            keyword) */
         Specified s;
-        VTRY(r, constructor_specifiers(inner[at], s, false));
+        VTRY(r, constructor_specifiers(declared.first, s, false));
         at++;
     }
     /* a constructor's or conversion function's declarator, not a destructor's
        (which [temp.mem]/3 does not allow a template of) */
+    DeclarationTail special(SyntaxRef(inner), at);
     if (at >= inner.size() ||
-        (!declares_special_member(c, inner[at]) &&
+        (!declares_special_member(c, special.first) &&
          !conversion_function_id_of(inner)) ||
-        inner[at][0].is(SyntaxKind::UnqualifiedId))
+        first_element(special.first.elements()).is(SyntaxKind::UnqualifiedId))
         return not_supported_because(
             n, "temp.mem",
             "a member template declaration with no recognised constructor or "
@@ -279,7 +288,8 @@ AnalysisResult SemanticAnalysis::constructor_specifiers(SyntaxRef seq,
             }
             bool constant = false, value = false;
             invalid_specialization_called = false;
-            VTRY(r, bool_constant_expression(x, x[2], constant, value));
+            VTRY(r, bool_constant_expression(x, first_element(x.elements(2)),
+                                             constant, value));
             /* (an error in a function's instantiation is a hard error, not
                a candidate dropped: not told apart here) */
             if (!constant && invalid_specialization_called)
@@ -887,8 +897,8 @@ bool SemanticAnalysis::function_specifiers_only(
                 return false;
             bool constant = false, value = false;
             size_t unsupported_before = unsupported.size();
-            AnalysisResult r =
-                bool_constant_expression(c, c[2], constant, value);
+            AnalysisResult r = bool_constant_expression(
+                c, first_element(c.elements(2)), constant, value);
             unsupported.resize(unsupported_before);
             if (r != AnalysisResult::WellFormed || !constant)
                 return false;
@@ -974,15 +984,20 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         return r;
     /* [ext:gnu_attributes] before the declaration (libc++'s
        _LIBCPP_HIDE_FROM_ABI) */
-    for (uint32_t i = 0; i < leading_gnu_attributes(declaration); i++) {
-        VTRY_SET(r, gnu_attribute_specifier(declaration[i], m));
+    uint32_t attributes = leading_gnu_attributes(declaration);
+    for (SyntaxElement part : declaration.elements()) {
+        if (!attributes)
+            break;
+        attributes--;
+        VTRY_SET(r, gnu_attribute_specifier(part, m));
     }
     /* ... and between the function-specifiers */
     uint32_t lead = leading_gnu_attributes(declaration);
     bool consteval_specified = false;
-    if (declaration.size() > lead &&
-        declaration[lead].is(SyntaxKind::DeclSpecifierSeq)) {
-        for (SyntaxElement x : declaration[lead].elements()) {
+    if (declaration.size() > lead && first_element(declaration.elements(lead))
+                                         .is(SyntaxKind::DeclSpecifierSeq)) {
+        for (SyntaxElement x :
+             first_element(declaration.elements(lead)).elements()) {
             if (x.is(StandardKeyword::Consteval))
                 consteval_specified = true;
             if (x.is(SyntaxKind::GnuAttributeSpecifier)) {
@@ -2193,8 +2208,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         at = default_constructor_location(function_state.function, at);
     OwnedArray<SyntaxElement> items;
     OwnedArray<bool> item_expands;
-    for (uint32_t i = 0; list && i < list.size(); i++) {
-        SyntaxElement item = list[i];
+    OwnedArray<SyntaxElement> mem_list;
+    if (list)
+        for (SyntaxElement part : list.elements())
+            mem_list.append(part);
+    for (SyntaxElement item : mem_list) {
         if (item.is(SyntaxKind::MemInitializerList)) {
             for (SyntaxElement one : item.elements()) {
                 if (one.is(SyntaxKind::MemInitializer)) {
@@ -2220,29 +2238,30 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     }
     /* [class.base.init]/6: a delegating constructor (the sole mem-initializer
        names the constructor's own class) */
+    SyntaxElement sole, sole_id;
+    if (items.size() == 1 && !item_expands[0] && items[0].size() >= 2) {
+        sole = items[0];
+        sole_id = first_element(sole.elements());
+    }
     bool delegating_item =
-        items.size() == 1 && !item_expands[0] && items[0].size() >= 2 &&
-        items[0][0].is_identifier() &&
-        tokens.identifier(items[0][0].token()) == entity_table[c].name;
+        sole_id && sole_id.is_identifier() &&
+        tokens.identifier(sole_id.token()) == entity_table[c].name;
     TokenIndex delegating_id = 0;
-    if (items.size() == 1 && !item_expands[0] && items[0].size() >= 2 &&
-        !delegating_item &&
-        items[0][0].is(SyntaxKind::SimpleTemplateId,
-                       SyntaxKind::ClassOrDecltype)) {
-        /* (the class named by its template-id, numpunct_byname<char>(...)
+    if (sole && !delegating_item &&
+        sole_id.is(SyntaxKind::SimpleTemplateId, SyntaxKind::ClassOrDecltype)) {
+        /* (the class sole_id by its template-id, numpunct_byname<char>(...)
            in numpunct_byname<char>'s constructor: the same type) */
         EntityIndex named_class = 0;
-        VTRY(r, base_class_name(items[0][0], items[0], named_class,
-                                delegating_id));
+        VTRY(r, base_class_name(sole_id, sole, named_class, delegating_id));
         delegating_item = named_class == c;
     }
     if (delegating_item) {
         if (function_state.function)
             entity_table[function_state.function].delegating = true;
-        SyntaxElement item = items[0];
+        SyntaxElement item = sole;
         TokenIndex id = delegating_id;
-        if (item[0].is_identifier())
-            id = item[0].token();
+        if (sole_id.is_identifier())
+            id = sole_id.token();
         OwnedArray<ExpressionMeaning> arguments;
         OwnedArray<SyntaxElement> listed_arguments;
         InitializedValue value;
@@ -2256,8 +2275,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                         value));
         } else {
             if (item.size() == 4) {
-                VTRY(r, expression_list_meanings(item[2], arguments,
-                                                 listed_arguments));
+                VTRY(r,
+                     expression_list_meanings(first_element(item.elements(2)),
+                                              arguments, listed_arguments));
             } else if (item.size() != 3) {
                 return not_supported_because(
                     item, "class.base.init",
@@ -2350,10 +2370,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             /* a class-or-decltype with a nested-name-specifier: the class it
            names ([basic.lookup.qual]) */
             EntityIndex qualified_class = 0;
-            if (item[0].is(SyntaxKind::SimpleTemplateId,
-                           SyntaxKind::ClassOrDecltype)) {
+            SyntaxElement written_id = first_element(item.elements());
+            if (written_id.is(SyntaxKind::SimpleTemplateId,
+                              SyntaxKind::ClassOrDecltype)) {
                 /* [class.base.init]/3: a base class named by its type. */
-                VTRY(r, base_class_name(item[0], item, qualified_class, id));
+                VTRY(r, base_class_name(written_id, item, qualified_class, id));
                 if (qualified_class == c)
                     return not_supported_because(
                         item, "class.base.init",
@@ -2361,11 +2382,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         "constructor's own class");
                 name = tokens.identifier(id);
             } else {
-                if (!item[0].is_identifier())
+                if (!written_id.is_identifier())
                     return not_supported_because(item, "class.base.init",
                                                  "a mem-initializer-id that is "
                                                  "no identifier or class name");
-                id = item[0].token();
+                id = written_id.token();
                 name = tokens.identifier(id);
                 if (name == entity_table[c].name)
                     /* [class.base.init]/6: a delegating constructor */
@@ -5014,8 +5035,11 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     /* a decl-specifier-seq before the declarator holds constexpr and inline
        alone (function_specifiers_only) */
     bool constexpr_specified = false, inline_specified = false;
-    if (at > 0 && n[at - 1].is(SyntaxKind::DeclSpecifierSeq))
-        function_specifiers_only(n[at - 1], constexpr_specified, none_value,
+    SyntaxElement preceding;
+    if (at > 0)
+        preceding = first_element(n.elements(at - 1));
+    if (at > 0 && preceding.is(SyntaxKind::DeclSpecifierSeq))
+        function_specifiers_only(preceding, constexpr_specified, none_value,
                                  none_value, inline_specified);
     auto body = n.function_definition().function_body();
     if (n.size() != at + 2 || !body || at_block_scope() ||
@@ -5040,7 +5064,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
     if (!context)
         context = access_class;
     ScopedValue<EntityIndex> member_context(access_class, context);
-    AnalysisResult r = declarator(n, n[at], type, m);
+    AnalysisResult r = declarator(n, first_element(n.elements(at)), type, m);
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)
         return r;

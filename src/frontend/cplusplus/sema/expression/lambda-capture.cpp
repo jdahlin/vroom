@@ -261,14 +261,17 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
             VTRY_SET(r, init_capture(c, l, record));
             continue;
         } else if (c.is(SyntaxKind::SimpleCapture)) {
-            if (c.size() == 2 && c[0].is(PreprocessingOpOrPunc::Star)) {
+            if (c.size() == 2 &&
+                first_element(c.elements()).is(PreprocessingOpOrPunc::Star)) {
                 /* * this: *this captured by copy (/10) */
-                record.at = c[1].token();
+                record.at = first_element(c.elements(1)).token();
                 record.star_this = true;
             } else if (c.size() == 2 &&
-                       c[0].is(PreprocessingOpOrPunc::Ampersand) &&
-                       c[1].is_token() && c[1].is_identifier()) {
-                name = c[1].token();
+                       first_element(c.elements())
+                           .is(PreprocessingOpOrPunc::Ampersand) &&
+                       first_element(c.elements(1)).is_token() &&
+                       first_element(c.elements(1)).is_identifier()) {
+                name = first_element(c.elements(1)).token();
                 record.by_reference = true;
                 if (l.default_capture == CaptureDefault::Reference)
                     return ill_formed_at_token(name,
@@ -280,19 +283,25 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
             } else {
                 /* a pack expansion (/17): the capture of each element */
                 bool reference =
-                    c.size() == 3 && c[0].is(PreprocessingOpOrPunc::Ampersand);
+                    c.size() == 3 && first_element(c.elements())
+                                         .is(PreprocessingOpOrPunc::Ampersand);
                 size_t at = reference;
                 if (c.size() != at + 2 ||
-                    !c[static_cast<uint32_t>(at)].is_token() ||
-                    !c[static_cast<uint32_t>(at)].is_identifier() ||
-                    !c[static_cast<uint32_t>(at + 1)].is(
-                        PreprocessingOpOrPunc::Ellipsis))
+                    !first_element(c.elements(static_cast<uint32_t>(at)))
+                         .is_token() ||
+                    !first_element(c.elements(static_cast<uint32_t>(at)))
+                         .is_identifier() ||
+                    !first_element(c.elements(static_cast<uint32_t>(at + 1)))
+                         .is(PreprocessingOpOrPunc::Ellipsis))
                     return not_supported_because(
                         c, "temp.variadic",
                         "a capture pack expansion that is not identifier...");
                 VTRY(packed,
-                     pack_capture(n, l, c[static_cast<uint32_t>(at)].token(),
-                                  reference));
+                     pack_capture(
+                         n, l,
+                         first_element(c.elements(static_cast<uint32_t>(at)))
+                             .token(),
+                         reference));
                 continue;
             }
         } else {
@@ -486,18 +495,21 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
                                               CaptureRecord &record)
 {
     uint32_t i = 0;
-    bool by_reference = n[0].is(PreprocessingOpOrPunc::Ampersand);
+    bool by_reference =
+        first_element(n.elements()).is(PreprocessingOpOrPunc::Ampersand);
     if (by_reference)
         i = 1;
     /* [expr.prim.lambda.capture]/17: an init-capture pack, ... identifier
        initializer */
-    bool pack = n.size() > i && n[i].is(PreprocessingOpOrPunc::Ellipsis);
+    bool pack =
+        n.size() > i &&
+        first_element(n.elements(i)).is(PreprocessingOpOrPunc::Ellipsis);
     if (pack)
         i++;
-    if (n.size() != i + 2 || !n[i].is_identifier())
+    if (n.size() != i + 2 || !first_element(n.elements(i)).is_identifier())
         return not_supported_because(
             n, "temp.variadic", "an init-capture pack of an unhandled form");
-    TokenIndex name = n[i].token();
+    TokenIndex name = first_element(n.elements(i)).token();
     for (size_t k = l.first_capture; k < lambda_captures.size(); k++)
         if (lambda_captures[k].variable &&
             entity_table[lambda_captures[k].variable].name ==
@@ -510,7 +522,7 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
        elements of the packs it names, one capture each */
     uint32_t count = 1;
     if (pack) {
-        SyntaxElement init = n[i + 1];
+        SyntaxElement init = first_element(n.elements(i + 1));
         if (!expansion_count(init.first_token(), init.end_token(), count))
             return ill_formed_at_token(name,
                                        "the initializer of an init-capture "
@@ -538,7 +550,8 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
             ScopedValue<bool> in_default(
                 init_capture_in_default,
                 static_cast<bool>(default_argument_function));
-            r = deduced_initializer(n[i + 1], v, type, value);
+            r = deduced_initializer(first_element(n.elements(i + 1)), v, type,
+                                    value);
         }
         enclosing_captures_before(l, own_end);
         if (r != AnalysisResult::WellFormed)
@@ -943,7 +956,7 @@ AnalysisResult SemanticAnalysis::implicit_captures(
 {
     if (l.default_capture == CaptureDefault::None)
         return AnalysisResult::WellFormed;
-    SyntaxElement body = n[n.size() - 1];
+    SyntaxElement body = last_element(n.elements());
     TokenIndex first = body.first_token(), end = body.end_token();
     OwnedArray<uint32_t> own;
     for (const ParameterMeaning &p : parameters)

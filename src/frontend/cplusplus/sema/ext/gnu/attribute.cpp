@@ -483,21 +483,27 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_attribute(SyntaxElement c,
                                                             bool &is)
 {
     is = false;
+    DeclarationTail specifier(c, 2);
+    DeclarationTail attribute(SyntaxRef(specifier.first), 0);
+    DeclarationTail scoped_token(SyntaxRef(attribute.first), 0);
     if (!c.is(SyntaxKind::AttributeSpecifier) || c.size() != 5 ||
-        !c[2].is(SyntaxKind::Attribute) || c[2].size() != 2 ||
-        !c[2][0].is(SyntaxKind::AttributeScopedToken) || c[2][0].size() != 3 ||
-        !c[2][0][0].is_token() || !c[2][0][2].is_token() ||
-        !c[2][1].is(SyntaxKind::AttributeArgumentClause) || c[2][1].size() != 3)
+        !specifier.first.is(SyntaxKind::Attribute) || attribute.count != 2 ||
+        !attribute.first.is(SyntaxKind::AttributeScopedToken) ||
+        scoped_token.count != 3 || !scoped_token.first.is_token() ||
+        !scoped_token.third.is_token() ||
+        !attribute.second.is(SyntaxKind::AttributeArgumentClause) ||
+        attribute.second.size() != 3)
         return AnalysisResult::WellFormed;
     OwnedBuffer ns, name;
-    tokens.spelling(c[2][0][0].token(), ns.get());
-    tokens.spelling(c[2][0][2].token(), name.get());
+    tokens.spelling(scoped_token.first.token(), ns.get());
+    tokens.spelling(scoped_token.third.token(), name.get());
     if (ns.size() != 5 || memcmp(ns.data(), "clang", 5) ||
         !spelling_is_ext_vector_type(name) ||
         !tokens.files.behavior.has(Extension::ClangExtVectorType))
         return AnalysisResult::WellFormed;
     is = true;
-    return clang_ext_vector_count(c, c[2][1][1], g);
+    return clang_ext_vector_count(
+        c, first_element(attribute.second.elements(1)), g);
 }
 
 /* abi_tag's argument: one ordinary string-literal of identifier
@@ -569,10 +575,16 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         /* [[gnu::NAME]] (gnu_scoped_attribute_specifier) */
         bool scoped = next.is(SyntaxKind::GnuAttributeSpecifier) &&
                       next.size() &&
-                      next[0].is(PreprocessingOpOrPunc::LeftBracket);
-        for (uint32_t i = 0; i < next.size(); i++) {
-            SyntaxElement c = next[i];
-            if (next == n && i == 0 && c.is_token())
+                      first_element(next.elements())
+                          .is(PreprocessingOpOrPunc::LeftBracket);
+        DeclarationTail opening(next, 0);
+        uint32_t i = 0;
+        SyntaxElement previous;
+        for (SyntaxElement c : next.elements()) {
+            SyntaxElement before = previous;
+            previous = c;
+            bool first_part = i++ == 0;
+            if (next == n && first_part && c.is_token())
                 continue; /* __attribute__ or [ */
             if (scoped) {
                 if (c.is(SyntaxKind::AttributeUsingPrefix))
@@ -589,9 +601,10 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                 }
                 bool gnu_token =
                     c.is_token() &&
-                    ((i && next[i - 1].is(PreprocessingOpOrPunc::ColonColon)) ||
+                    ((!first_part &&
+                      before.is(PreprocessingOpOrPunc::ColonColon)) ||
                      (next.size() > 2 &&
-                      next[2].is(SyntaxKind::AttributeUsingPrefix)));
+                      opening.third.is(SyntaxKind::AttributeUsingPrefix)));
                 if (gnu_token) {
                     attributes.append(c);
                     continue;
@@ -629,12 +642,16 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         TokenIndex name_token = a.token();
         uint32_t count = a.size();
         if (!a.is_token()) {
-            if (!count || !a[0].is_token())
+            if (!count || !first_element(a.elements()).is_token())
                 return not_supported_because(
                     a, "ext.gnu",
                     "a GNU attribute that does not start with a name");
-            name_token = a[0].token();
+            name_token = first_element(a.elements()).token();
         }
+        /* NAME ( argument ... ): the first argument */
+        SyntaxElement argument;
+        if (!a.is_token() && count > 2)
+            argument = first_element(a.elements(2));
         OwnedBuffer spelling;
         tokens.spelling(name_token, spelling.get());
         const GnuAttributeRule *rule =
@@ -649,7 +666,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             continue;
         if (!rule && g.ext_vector.allowed && count == 4 &&
             spelling_is_ext_vector_type(spelling)) {
-            VTRY(r, clang_ext_vector_count(at, a[2], g));
+            VTRY(r, clang_ext_vector_count(at, argument, g));
             continue;
         }
         if (!rule && declspec)
@@ -682,10 +699,10 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                 continue;
             SyntaxElement condition;
             if (count == 6) {
-                condition = a[2];
-            } else if (count == 4 && a[2].is(SyntaxKind::InitializerList) &&
-                       a[2].size() == 3) {
-                condition = a[2][0];
+                condition = argument;
+            } else if (count == 4 && argument.is(SyntaxKind::InitializerList) &&
+                       argument.size() == 3) {
+                condition = first_element(argument.elements());
             } else {
                 return not_supported_because(
                     at, "ext.gnu",
@@ -727,7 +744,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                is accepted */
             uint64_t assumed = 0;
             if (count == 4) {
-                VTRY(r, gnu_integer_argument(at, a[2], assumed));
+                VTRY(r, gnu_integer_argument(at, argument, assumed));
             }
             if (!assumed || (assumed & (assumed - 1)))
                 return not_supported_because(
@@ -739,7 +756,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         if (rule->flag == GnuFlag::Aligned) {
             uint64_t alignment = 16;
             if (count == 4) {
-                VTRY(r, gnu_integer_argument(at, a[2], alignment));
+                VTRY(r, gnu_integer_argument(at, argument, alignment));
                 if (!alignment || (alignment & (alignment - 1)) ||
                     alignment > (1u << 28))
                     /* clang: "requested alignment is not a power of 2" */
@@ -763,7 +780,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                and 65535 inclusive") */
             uint64_t priority = 0;
             if (count == 4) {
-                VTRY(r, gnu_integer_argument(at, a[2], priority));
+                VTRY(r, gnu_integer_argument(at, argument, priority));
                 if (priority > 65535)
                     return not_supported_because(
                         at, "ext.gnu",
@@ -795,7 +812,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                     at, "ext.gnu",
                     "an init_priority attribute with an unrecognized "
                     "argument form");
-            VTRY(r, gnu_integer_argument(at, a[2], priority));
+            VTRY(r, gnu_integer_argument(at, argument, priority));
             if (priority > 65535)
                 return ill_formed(at,
                                   "an init_priority shall be between 0 and "
@@ -819,13 +836,14 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         }
         if (rule->flag == GnuFlag::Mode) {
             /* one identifier: the mode */
-            if (count != 4 || !a[2].is_token() ||
-                tokens[a[2].token()].kind != TokenKind::Identifier || g.mode)
+            if (count != 4 || !argument.is_token() ||
+                tokens[argument.token()].kind != TokenKind::Identifier ||
+                g.mode)
                 return not_supported_because(
                     at, "ext.gnu",
                     "a mode attribute without one mode name, or a second mode "
                     "attribute");
-            g.mode = a[2].token();
+            g.mode = argument.token();
             g.flags |= GnuFlag::Mode;
             continue;
         }
@@ -836,7 +854,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                     at, "ext.gnu",
                     "a vector_size attribute without one argument, or a second "
                     "vector_size");
-            VTRY(r, gnu_integer_argument(at, a[2], bytes));
+            VTRY(r, gnu_integer_argument(at, argument, bytes));
             if (!bytes)
                 return ill_formed(at, "zero vector size", "ext.gnu");
             g.vector_bytes = bytes;
@@ -845,27 +863,27 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         }
         if (rule->flag == GnuFlag::Section) {
             /* one ordinary string-literal: "section-name" */
-            if (count != 4 || !a[2].is_token() ||
-                tokens[a[2].token()].literal != LiteralKind::StringLiteral)
+            if (count != 4 || !argument.is_token() ||
+                tokens[argument.token()].literal != LiteralKind::StringLiteral)
                 return not_supported_because(
                     at, "ext.gnu",
                     "a section attribute whose argument is not an ordinary "
                     "string literal");
             OwnedBuffer name;
-            tokens.spelling(a[2].token(), name.get());
+            tokens.spelling(argument.token(), name.get());
             if (name.size() < 2 || name.data()[0] != '"' ||
                 memchr(name.data(), '\\', name.size()))
                 return not_supported_because(at, "ext.gnu",
                                              "a section attribute name with a "
                                              "literal prefix or an escape");
-            g.section = a[2].token();
+            g.section = argument.token();
             g.flags |= GnuFlag::Section;
             continue;
         }
         if (rule->flag == GnuFlag::DefaultVisibility) {
             OwnedBuffer value;
-            if (count == 4 && a[2].is_token())
-                tokens.spelling(a[2].token(), value.get());
+            if (count == 4 && argument.is_token())
+                tokens.spelling(argument.token(), value.get());
             if (value.size() == 9 && !memcmp(value.data(), "\"default\"", 9)) {
                 /* (the last visibility attribute decides) */
                 if (strcmp(rule->name, "type_visibility")) {
@@ -890,11 +908,11 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             continue;
         }
         if (rule->flag == GnuFlag::AbiTag) {
-            if (count != 4 || !a[2].is_token())
+            if (count != 4 || !argument.is_token())
                 return not_supported_because(
                     at, "ext.gnu",
                     "an abi_tag attribute without exactly one argument");
-            VTRY(r, add_gnu_abi_tag(at, a[2].token(), g));
+            VTRY(r, add_gnu_abi_tag(at, argument.token(), g));
             continue;
         }
         if (rule->flag == GnuFlag::DiagnoseIf) {
@@ -905,8 +923,9 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         if (rule->flag == GnuFlag::Unavailable) {
             /* at most one ordinary string-literal, the message */
             if (count > 1 && count != 3 &&
-                (count != 4 || !a[2].is_token() ||
-                 tokens[a[2].token()].literal != LiteralKind::StringLiteral))
+                (count != 4 || !argument.is_token() ||
+                 tokens[argument.token()].literal !=
+                     LiteralKind::StringLiteral))
                 return not_supported_because(
                     at, "ext.gnu",
                     "an unavailable attribute whose argument is not one string "
@@ -921,11 +940,15 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                 g.flags |= GnuFlag::NonnullAll;
             } else {
                 g.flags |= GnuFlag::Nonnull;
-                for (uint32_t j = 2; j < count; j += 2) {
-                    if (a[j].is_token() && tokens[a[j].token()].literal ==
-                                               LiteralKind::IntegerLiteral) {
+                bool separator = false;
+                for (SyntaxElement part : a.elements(2)) {
+                    bool skipped = separator;
+                    separator = !separator;
+                    if (!skipped && part.is_token() &&
+                        tokens[part.token()].literal ==
+                            LiteralKind::IntegerLiteral) {
                         uint64_t val = 0;
-                        if (gnu_integer_argument(at, a[j], val) ==
+                        if (gnu_integer_argument(at, part, val) ==
                                 AnalysisResult::WellFormed &&
                             val >= 1 && val <= 64)
                             g.nonnull_mask |= uint64_t{1} << (val - 1);
@@ -984,13 +1007,16 @@ AnalysisResult SemanticAnalysis::gnu_cleanup_function(SyntaxRef at,
                                                       uint32_t count,
                                                       GnuAttributeSet &g)
 {
-    if (count != 4 || !a[2].is_token() ||
-        tokens[a[2].token()].kind != TokenKind::Identifier || g.cleanup)
+    SyntaxElement argument;
+    if (count == 4)
+        argument = first_element(a.elements(2));
+    if (count != 4 || !argument.is_token() ||
+        tokens[argument.token()].kind != TokenKind::Identifier || g.cleanup)
         return not_supported_because(at, "ext.gnu",
                                      "a cleanup attribute without one function "
                                      "name, or a second cleanup");
-    LookupResult found =
-        lookup_unqualified(tokens.identifier(a[2].token()), LookupFilter::Any);
+    LookupResult found = lookup_unqualified(tokens.identifier(argument.token()),
+                                            LookupFilter::Any);
     if (!found.entity || found.unknown || found.ambiguous ||
         entity_table[found.entity].kind != Entity::Kind::Function ||
         (entity_table[found.entity].enclosing &&
@@ -1178,28 +1204,35 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
     /* the operands converted to bool, a bit each */
     uint32_t boolean_operands = 0;
     if (!e.is_token() && e.is(SyntaxKind::PostfixExpression) && e.size() >= 3 &&
-        e[1].is(PreprocessingOpOrPunc::LeftParenthesis))
+        first_element(e.elements(1)).is(PreprocessingOpOrPunc::LeftParenthesis))
         return enable_if_call_terms(e);
+    SyntaxElement first, second, third;
+    if (!e.is_token()) {
+        DeclarationTail parts(SyntaxRef(e), 0);
+        first = parts.first;
+        second = parts.second;
+        third = parts.third;
+    }
     if (e.is(SyntaxKind::PrimaryExpression) && e.size() == 3 &&
-        e[0].is(PreprocessingOpOrPunc::LeftParenthesis))
-        return enable_if_condition_terms(e[1], boolean);
+        first.is(PreprocessingOpOrPunc::LeftParenthesis))
+        return enable_if_condition_terms(second, boolean);
     if (e.is(SyntaxKind::UnaryExpression) &&
-        (e[0].is(StandardKeyword::Sizeof) ||
-         e[0].is(StandardKeyword::Alignof))) {
+        (first.is(StandardKeyword::Sizeof) ||
+         first.is(StandardKeyword::Alignof))) {
         valued = true;
         size_or_alignment = true;
     } else if (e.is(SyntaxKind::UnaryExpression) && e.size() == 2) {
-        if (e[0].is(PreprocessingOpOrPunc::Exclamation))
+        if (first.is(PreprocessingOpOrPunc::Exclamation))
             boolean_operands = 1;
         term.kind = EnableIfTerm::Kind::PrefixOperator;
-        term.op = e[0];
-        operands[count++] = e[1];
+        term.op = first;
+        operands[count++] = second;
     } else if (e.is(SyntaxKind::ConditionalExpression) && e.size() == 5) {
         term.kind = EnableIfTerm::Kind::Conditional;
         boolean_operands = 1;
-        operands[count++] = e[0];
-        operands[count++] = e[2];
-        operands[count++] = e[4];
+        operands[count++] = first;
+        operands[count++] = third;
+        operands[count++] = last_element(e.elements());
     } else if (!e.is_token() && e.size() == 3 &&
                (e.is(SyntaxKind::AdditiveExpression,
                      SyntaxKind::MultiplicativeExpression,
@@ -1212,12 +1245,12 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
                      SyntaxKind::LogicalAndExpression,
                      SyntaxKind::LogicalOrExpression))) {
         term.kind = EnableIfTerm::Kind::BinaryOperator;
-        term.op = e[1];
+        term.op = second;
         if (e.is(SyntaxKind::LogicalAndExpression,
                  SyntaxKind::LogicalOrExpression))
             boolean_operands = 3;
-        operands[count++] = e[0];
-        operands[count++] = e[2];
+        operands[count++] = first;
+        operands[count++] = third;
     } else if (e.is_token() || e.is(SyntaxKind::QualifiedId)) {
         /* a literal or a name */
         valued = true;
@@ -1301,11 +1334,16 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
     if (term.kind != EnableIfTerm::Kind::Call)
         return AnalysisResult::WellFormed;
     enable_if_terms.append(callee);
-    if (!e[2].is(PreprocessingOpOrPunc::RightParenthesis)) {
-        SyntaxElement list = e[2];
+    SyntaxElement list = first_element(e.elements(2));
+    if (!list.is(PreprocessingOpOrPunc::RightParenthesis)) {
         if (!list.is_token() && list.is(SyntaxKind::InitializerList)) {
-            for (uint32_t i = 0; i < list.size(); i += 2) {
-                VTRY(one, enable_if_condition_terms(list[i], false));
+            bool separator = false;
+            for (SyntaxElement part : list.elements()) {
+                bool skipped = separator;
+                separator = !separator;
+                if (skipped)
+                    continue;
+                VTRY(one, enable_if_condition_terms(part, false));
             }
         } else {
             VTRY(one, enable_if_condition_terms(list, false));
@@ -1436,8 +1474,12 @@ AnalysisResult
 SemanticAnalysis::refuse_unapplied_leading_attributes(SyntaxRef declaration)
 {
     GnuAttributeSet g;
-    for (uint32_t i = 0; i < leading_gnu_attributes(declaration); i++) {
-        VTRY(r, gnu_attribute_specifier(declaration[i], g));
+    uint32_t left = leading_gnu_attributes(declaration);
+    for (SyntaxElement part : declaration.elements()) {
+        if (!left)
+            break;
+        left--;
+        VTRY(r, gnu_attribute_specifier(part, g));
     }
     GnuFlags flags = g.flags;
     if (g.aligned)

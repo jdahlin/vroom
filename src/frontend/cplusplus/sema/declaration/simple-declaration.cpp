@@ -12,6 +12,23 @@
 namespace cplusplus
 {
 
+namespace
+{
+
+/* how many of a declaration's parts precede its decl-specifier-seq */
+uint32_t specifiers_position(SyntaxRef declaration, SyntaxRef specifiers)
+{
+    uint32_t position = 0;
+    for (SyntaxElement part : declaration.elements()) {
+        if (part.is(SyntaxKind::DeclSpecifierSeq) && part.index() == specifiers)
+            break;
+        position++;
+    }
+    return position;
+}
+
+} // namespace
+
 /*
  *     empty-declaration:
  *         ';'
@@ -74,9 +91,12 @@ SemanticAnalysis::static_assert_declaration(StaticAssertDeclaration n)
         return not_supported_because(n, "dcl.pre",
                                      "a static_assert of unexpected shape");
     bool constant = false, value = false;
+    /* static_assert ( expression , message ) ; */
+    DeclarationTail written(n, 2);
+    SyntaxElement asserted = written.first;
     unsigned temporaries_before = constant_only_temporaries;
     constant_only++;
-    AnalysisResult r = bool_constant_expression(n, n[2], constant, value);
+    AnalysisResult r = bool_constant_expression(n, asserted, constant, value);
     constant_only--;
     if (r != AnalysisResult::WellFormed)
         return r;
@@ -94,8 +114,8 @@ SemanticAnalysis::static_assert_declaration(StaticAssertDeclaration n)
            text of the static_assert-message"; the expression is where
            [impl.clang] reports it */
         OwnedBuffer message;
-        if (n.size() > 5 && n[4].is_token())
-            tokens.spelling(n[4].token(), message.get());
+        if (n.size() > 5 && written.third.is_token())
+            tokens.spelling(written.third.token(), message.get());
         const char *words = message.data();
         size_t length = message.size();
         if (length > 1 && !words[length - 1])
@@ -110,7 +130,7 @@ SemanticAnalysis::static_assert_declaration(StaticAssertDeclaration n)
                      static_cast<int>(length), words);
         else
             snprintf(text.data(), sizeof text, "static assertion failed");
-        return ill_formed(n[2], text.data(), "dcl.pre");
+        return ill_formed(asserted, text.data(), "dcl.pre");
     }
     return AnalysisResult::WellFormed;
 }
@@ -135,19 +155,22 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
        ext_vector_type */
     uint32_t type_at = 3;
     GnuAttributeSet g;
-    if (n.size() == 6 && (attributes_without_effect(n[2]) ||
-                          gnu_attributes_without_effect(n[2]))) {
+    SyntaxElement attributed;
+    if (n.size() == 6)
+        attributed = first_element(n.elements(2));
+    if (n.size() == 6 && (attributes_without_effect(attributed) ||
+                          gnu_attributes_without_effect(attributed))) {
         /* (GNU's too: libc++'s _LIBCPP_DEPRECATED_IN_CXX17, a diagnostic) */
         type_at = 4;
-    } else if (n.size() == 6 && !n[2].is_token()) {
+    } else if (n.size() == 6 && !attributed.is_token()) {
         g.ext_vector.allowed =
             tokens.files.behavior.has(Extension::ClangExtVectorType);
-        if (n[2].is(SyntaxKind::AttributeSpecifierSeq)) {
-            for (SyntaxElement each : n[2].elements()) {
+        if (attributed.is(SyntaxKind::AttributeSpecifierSeq)) {
+            for (SyntaxElement each : attributed.elements()) {
                 VTRY(r, gnu_attribute_specifier(each, g));
             }
         } else {
-            VTRY(r, gnu_attribute_specifier(n[2], g));
+            VTRY(r, gnu_attribute_specifier(attributed, g));
         }
         /* (nodebug: no line rows of a function's own, nothing for a type) */
         if (g.flags.without(GnuFlag::Mode | GnuFlag::VectorSize |
@@ -158,17 +181,20 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
                 "a __declspec or attribute before a using alias");
         type_at = 4;
     }
-    if (n.size() != type_at + 2 || !n[type_at].is(SyntaxKind::DefiningTypeId))
+    SyntaxElement id;
+    if (n.size() == type_at + 2)
+        id = first_element(n.elements(type_at));
+    if (!id || !id.is(SyntaxKind::DefiningTypeId))
         return not_supported_because(
             n, "dcl.attr", "an alias-declaration of unexpected shape");
-    auto id = n[type_at];
-    if (!id.size() || id.size() > 2 || id[0].is_token())
+    SyntaxElement defining = first_element(id.elements());
+    if (!id.size() || id.size() > 2 || defining.is_token())
         return not_supported_because(
             n, "dcl.typedef", "an alias with no defining-type-id specifiers");
     /* (a simple-template-id counts as declares_class too: the
        class-specifiers are looked for; an elaborated-type-specifier names
        the class or enumeration, [dcl.type.elab]) */
-    for (SyntaxElement k : id[0].elements()) {
+    for (SyntaxElement k : defining.elements()) {
         /* [dcl.typedef]/2: "The defining-type-specifier-seq of the
            defining-type-id shall not define a class or enumeration if the
            alias-declaration is the declaration of a template-declaration";
@@ -185,15 +211,16 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
     Specified s;
     /* [dcl.spec.auto]/3 and [dcl.fct]/2: auto before a declarator with a
        trailing-return-type in an alias-declaration (using f = auto (*)() -> R) */
-    if (id.size() == 2 && id[1].is(SyntaxKind::AbstractDeclarator) &&
-        has_trailing_return_type(id[1]))
+    SyntaxElement abstract = last_element(id.elements());
+    if (id.size() == 2 && abstract.is(SyntaxKind::AbstractDeclarator) &&
+        has_trailing_return_type(abstract))
         placeholder_allowed = true;
     else
         placeholder_forbidden = "in an alias-declaration";
     /* [ext:clang_ext_vector_type] also after the type-specifier */
     s.ext_vector.allowed =
         tokens.files.behavior.has(Extension::ClangExtVectorType);
-    VTRY(r, decl_specifier_seq(id[0], s, false));
+    VTRY(r, decl_specifier_seq(defining, s, false));
     if (s.ext_vector.given())
         g.ext_vector = s.ext_vector;
     if (!s.has_type || (s.declares_enumeration && !may_define) || s.typedef_ ||
@@ -207,7 +234,7 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
         /* [ext:clang_vla] a block-scope alias's bounds may be run-time */
         ScopedValue<bool> run_time(variable_length_declarator,
                                    function_state.active);
-        r = declarator(current_declaration, id[1], type, m);
+        r = declarator(current_declaration, abstract, type, m);
         if (r == AnalysisResult::WellFormed && m.has_id)
             return not_supported_because(
                 n, "dcl.name", "an alias type-id that declares a name");
@@ -404,15 +431,17 @@ bool SemanticAnalysis::standard_attribute_token(TokenIndex t, TokenIndex first,
 AnalysisResult SemanticAnalysis::simple_declaration(SyntaxRef n)
 {
     uint32_t k = 0;
-    while (k < n.size() && !n[k].is_token()) {
-        if (gnu_or_without_effect(n[k]) ||
-            n[k].is(SyntaxKind::AlignmentSpecifier)) {
+    for (SyntaxElement part : n.elements()) {
+        if (part.is_token())
+            break;
+        if (gnu_or_without_effect(part) ||
+            part.is(SyntaxKind::AlignmentSpecifier)) {
             k++;
             continue;
         }
-        if (n[k].is(SyntaxKind::AttributeSpecifierSeq)) {
+        if (part.is(SyntaxKind::AttributeSpecifierSeq)) {
             bool ok = true;
-            for (SyntaxElement e : n[k].elements())
+            for (SyntaxElement e : part.elements())
                 if (!gnu_or_without_effect(e) &&
                     !e.is(SyntaxKind::AlignmentSpecifier))
                     ok = false;
@@ -430,9 +459,9 @@ AnalysisResult SemanticAnalysis::simple_declaration(SyntaxRef n)
            a statement; clang: "'fallthrough' attribute cannot be applied to
            a declaration" */
         TokenIndex attributes_end = n.end_token();
-        for (uint32_t i = k; i < n.size(); i++)
-            if (n[i].is(SyntaxKind::DeclSpecifierSeq)) {
-                attributes_end = n[i].first_token();
+        for (SyntaxElement part : n.elements(k))
+            if (part.is(SyntaxKind::DeclSpecifierSeq)) {
+                attributes_end = part.first_token();
                 break;
             }
         if (TokenIndex t =
@@ -453,8 +482,11 @@ AnalysisResult SemanticAnalysis::simple_declaration(SyntaxRef n)
 uint32_t SemanticAnalysis::leading_gnu_attributes(SyntaxRef n) const
 {
     uint32_t k = 0;
-    while (k < n.size() && !n[k].is_token() && gnu_or_without_effect(n[k]))
+    for (SyntaxElement part : n.elements()) {
+        if (part.is_token() || !gnu_or_without_effect(part))
+            break;
         k++;
+    }
     return k;
 }
 
@@ -759,7 +791,8 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
        be a class-name in the scope that contains the declaration" */
     sole_elaborated = 0;
     if (!definition && specifiers.size() == 1 &&
-        specifiers[0].is(SyntaxKind::ElaboratedTypeSpecifier)) {
+        first_element(specifiers.elements())
+            .is(SyntaxKind::ElaboratedTypeSpecifier)) {
         bool declarators = false;
         bool after = false;
         for (SyntaxElement c : declaration.elements()) {
@@ -771,7 +804,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 declarators = true;
         }
         if (!declarators)
-            sole_elaborated = specifiers[0];
+            sole_elaborated = first_element(specifiers.elements());
     }
     placeholder_allowed = true;
     /* (a declaration nested in an initializer has its own) */
@@ -816,19 +849,22 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     if (!function_state.active && !closure_reuse && !instantiation_depth)
         closure_reuse = EntityIndex{declaration.index().index() | 0x80000000u};
     if (!definition && specifiers.size() == 1 && declaration.size() >= 3) {
+        SyntaxElement sole = first_element(specifiers.elements());
         TemplateRef ct = 0;
-        if (specifiers[0].is_identifier()) {
+        if (sole.is_identifier()) {
             LookupResult found = lookup_unqualified(
-                tokens.identifier(specifiers[0].token()), LookupFilter::Any);
+                tokens.identifier(sole.token()), LookupFilter::Any);
             ct = class_template_for_deduction(found.unknown_entity);
-        } else if (specifiers[0].is(SyntaxKind::SimpleTypeSpecifier) &&
-                   specifiers[0].size() == 2 &&
-                   specifiers[0][0].is(SyntaxKind::NestedNameSpecifier) &&
-                   specifiers[0][1].is_identifier()) {
+        } else if (sole.is(SyntaxKind::SimpleTypeSpecifier) &&
+                   sole.size() == 2 &&
+                   first_element(sole.elements())
+                       .is(SyntaxKind::NestedNameSpecifier) &&
+                   last_element(sole.elements()).is_identifier()) {
             NominatedScope ns;
-            if (nested_name_specifier(specifiers[0][0]).into(ns) ==
-                AnalysisResult::WellFormed) {
-                uint32_t nm = tokens.identifier(specifiers[0][1].token());
+            if (nested_name_specifier(first_element(sole.elements()))
+                    .into(ns) == AnalysisResult::WellFormed) {
+                uint32_t nm =
+                    tokens.identifier(last_element(sole.elements()).token());
                 EntityIndex held = 0;
                 if (is_namespace(ns.entity))
                     held = lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
@@ -839,26 +875,22 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
             }
         }
         if (ct && !function_templates[ct].is_alias) {
-            uint32_t spec_at = 0;
-            while (spec_at < declaration.size() &&
-                   !(declaration[spec_at].is(SyntaxKind::DeclSpecifierSeq) &&
-                     declaration[spec_at].index() == specifiers))
-                spec_at++;
-            if (spec_at + 1 < declaration.size() &&
-                declaration[spec_at + 1].is(SyntaxKind::InitDeclarator) &&
-                declaration[spec_at + 1].size() == 2 &&
-                declaration[spec_at + 1][0].is_identifier() &&
-                declaration[spec_at + 1][1].is(
-                    SyntaxKind::Initializer, SyntaxKind::BracedInitList,
-                    SyntaxKind::BraceOrEqualInitializer)) {
+            uint32_t spec_at = specifiers_position(declaration, specifiers);
+            DeclarationTail following(declaration, spec_at);
+            SyntaxElement item = following.second;
+            DeclarationTail initialized(SyntaxRef(item), 0);
+            if (following.count > 1 && item.is(SyntaxKind::InitDeclarator) &&
+                item.size() == 2 && initialized.first.is_identifier() &&
+                initialized.second.is(SyntaxKind::Initializer,
+                                      SyntaxKind::BracedInitList,
+                                      SyntaxKind::BraceOrEqualInitializer)) {
                 EntityIndex deduced_c = 0;
                 /* a lambda-expression among the arguments is one closure
                    for the deduction and the initialization
                    ([expr.prim.lambda.closure]/1: one closure type per
                    lambda-expression evaluated) */
-                closure_reuse = EntityIndex{
-                    declaration[spec_at + 1].index().index() | 0x80000000u};
-                r = deduced_class(declaration[spec_at + 1][1], ct, deduced_c);
+                closure_reuse = EntityIndex{item.index().index() | 0x80000000u};
+                r = deduced_class(initialized.second, ct, deduced_c);
                 if (r == AnalysisResult::WellFormed && deduced_c) {
                     s.type = entity_table[deduced_c].type;
                     s.has_type = true;
@@ -875,10 +907,12 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     sole_elaborated = 0;
     if (r != AnalysisResult::WellFormed)
         return r;
-    uint32_t first = 0;
-    while (first < declaration.size() &&
-           !(declaration[first].is(SyntaxKind::DeclSpecifierSeq) &&
-             declaration[first].index() == specifiers)) {
+    uint32_t first = specifiers_position(declaration, specifiers);
+    uint32_t leading = first;
+    for (SyntaxElement part : declaration.elements()) {
+        if (!leading)
+            break;
+        leading--;
         /* [dcl.align]/1, [ext:gnu_attributes] before the decl-specifier-seq */
         auto apply_lead = [&](SyntaxElement elem) -> AnalysisResult {
             if (elem.is(SyntaxKind::AlignmentSpecifier)) {
@@ -892,18 +926,18 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
             }
             return gnu_attribute_specifier(elem, s);
         };
-        if (declaration[first].is(SyntaxKind::AttributeSpecifierSeq)) {
-            for (SyntaxElement e : declaration[first].elements()) {
+        if (part.is(SyntaxKind::AttributeSpecifierSeq)) {
+            for (SyntaxElement e : part.elements()) {
                 VTRY_SET(r, apply_lead(e));
             }
         } else {
-            VTRY_SET(r, apply_lead(declaration[first]));
+            VTRY_SET(r, apply_lead(part));
         }
-        first++;
     }
     OwnedArray<SyntaxElement> items;
-    for (uint32_t i = first + 1; i < declaration.size(); i++) {
-        SyntaxElement c = declaration[i];
+    uint32_t position = first;
+    for (SyntaxElement c : declaration.elements(first + 1)) {
+        uint32_t i = ++position;
         if (c.is(SyntaxKind::FunctionBody, SyntaxKind::FunctionTryBlock))
             break;
         /* [dcl.decl]/4: a function template's trailing requires-clause,
@@ -938,8 +972,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
         }
         if (c.is(SyntaxKind::InitDeclaratorList,
                  SyntaxKind::MemberDeclaratorList)) {
-            for (uint32_t k = 0; k < c.size(); k++) {
-                SyntaxElement item = c[k];
+            for (SyntaxElement item : c.elements()) {
                 if (!item.is_token() || item.is_identifier())
                     items.append(item);
             }
@@ -1005,12 +1038,15 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     for (SyntaxElement item : items) {
         s.type = written_type;
         if (deduced_template && item.is(SyntaxKind::InitDeclarator) &&
-            item.size() == 2 && item[0].is_identifier() &&
-            item[1].is(SyntaxKind::Initializer, SyntaxKind::BracedInitList,
-                       SyntaxKind::BraceOrEqualInitializer)) {
+            item.size() == 2 &&
+            first_element(item.elements()).is_identifier() &&
+            last_element(item.elements())
+                .is(SyntaxKind::Initializer, SyntaxKind::BracedInitList,
+                    SyntaxKind::BraceOrEqualInitializer)) {
             EntityIndex deduced_c = 0;
             closure_reuse = EntityIndex{item.index().index() | 0x80000000u};
-            r = deduced_class(item[1], deduced_template, deduced_c);
+            r = deduced_class(last_element(item.elements()), deduced_template,
+                              deduced_c);
             if (r == AnalysisResult::IllFormed)
                 return r;
             if (r == AnalysisResult::WellFormed && deduced_c) {
@@ -1288,12 +1324,13 @@ AnalysisResult SemanticAnalysis::init_declarator(SyntaxRef declaration,
     SyntaxElement init;
     bool initialized = false;
     if (item.is(SyntaxKind::InitDeclarator, SyntaxKind::MemberDeclarator)) {
-        if (item.size() != 2 || item[1].is(SyntaxKind::RequiresClause))
+        if (item.size() != 2 ||
+            last_element(item.elements()).is(SyntaxKind::RequiresClause))
             return not_supported_because(
                 item, "dcl.decl",
                 "an init-declarator with a requires-clause or extra parts");
-        d = item[0];
-        init = item[1];
+        d = first_element(item.elements());
+        init = last_element(item.elements());
         initialized = true;
     }
     /* [ext:gnu_attributes] a namespace-scope function's enable_if

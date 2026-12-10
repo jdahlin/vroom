@@ -279,12 +279,13 @@ AnalysisResult SemanticAnalysis::friend_type(EntityIndex c, SyntaxRef n,
     {
         ScopedValue allowed(friend_allowed, true);
         ScopedValue naming(naming_friend);
-        if (id && id[0].is_token()) {
-            naming_friend = tokens.identifier(id[0].token());
+        if (id && first_element(id.elements()).is_token()) {
+            naming_friend =
+                tokens.identifier(first_element(id.elements()).token());
             declaring_specializations++;
         }
         r = decl_specifier_seq(seq, s, false);
-        if (id && id[0].is_token())
+        if (id && first_element(id.elements()).is_token())
             declaring_specializations--;
     }
     if (r != AnalysisResult::WellFormed)
@@ -334,8 +335,12 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
            crdtp::ProtocolTypeTraits<std::unique_ptr<Object>> in Object,
            whose partial specializations ask what Object derives from) */
         uint32_t outer_naming = naming_friend;
-        if (type[2].is(SyntaxKind::SimpleTemplateId) && type[2][0].is_token())
-            naming_friend = tokens.identifier(type[2][0].token());
+        if (first_element(type.elements(2)).is(SyntaxKind::SimpleTemplateId) &&
+            first_element(first_element(type.elements(2)).elements())
+                .is_token())
+            naming_friend = tokens.identifier(
+                first_element(first_element(type.elements(2)).elements())
+                    .token());
         AnalysisResult r = elaborated_type_specifier(type, named);
         naming_friend = outer_naming;
         declaring_specializations--;
@@ -350,7 +355,8 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         befriend(c, record.entity);
         return AnalysisResult::WellFormed;
     }
-    if (type.size() == 2 && type[1].is(SyntaxKind::SimpleTemplateId)) {
+    if (type.size() == 2 &&
+        first_element(type.elements(1)).is(SyntaxKind::SimpleTemplateId)) {
         /* [temp.friend]/1: "A friend of a class or class template can be
            ... a specialization of a function template or class template":
            the specialization named */
@@ -358,9 +364,13 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         Qualifiers cv = cv_none;
         declaring_specializations++;
         uint32_t outer_naming = naming_friend;
-        if (type[1][0].is_token())
-            naming_friend = tokens.identifier(type[1][0].token());
-        AnalysisResult r = template_type(type[1], 0, false, named, cv);
+        if (first_element(first_element(type.elements(1)).elements())
+                .is_token())
+            naming_friend = tokens.identifier(
+                first_element(first_element(type.elements(1)).elements())
+                    .token());
+        AnalysisResult r =
+            template_type(first_element(type.elements(1)), 0, false, named, cv);
         naming_friend = outer_naming;
         declaring_specializations--;
         if (r != AnalysisResult::WellFormed)
@@ -377,11 +387,11 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         befriend(c, record.entity);
         return AnalysisResult::WellFormed;
     }
-    if (type.size() != 2 || !type[1].is_identifier())
+    if (type.size() != 2 || !first_element(type.elements(1)).is_identifier())
         return not_supported_because(n, "class.friend",
                                      "a friend elaborated-type-specifier whose "
                                      "name is no simple identifier");
-    uint32_t name = tokens.identifier(type[1].token());
+    uint32_t name = tokens.identifier(first_element(type.elements(1)).token());
     EntityIndex local = local_scope_of(c);
     /* the scope the prior declaration is looked for in, and the one a
        class first declared here belongs to */
@@ -576,8 +586,12 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     /* [impl.clang]: its visibility is the function's, as of any later
        declaration (hidden before friend, libc++'s _LIBCPP_HIDE_FROM_ABI) */
     GnuAttributeSet leading_written;
-    for (uint32_t i = 0; i < leading; i++) {
-        VTRY(a, gnu_attribute_specifier(n[i], leading_written));
+    uint32_t to_apply = leading;
+    for (SyntaxElement part : n.elements()) {
+        if (!to_apply)
+            break;
+        to_apply--;
+        VTRY(a, gnu_attribute_specifier(part, leading_written));
     }
     SyntaxTail tail(n, leading);
     uint32_t count = n.size() - leading;
@@ -947,8 +961,8 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
                                      "a requires-clause of a friend that is "
                                      "not the keyword and one expression");
     bool satisfied = true;
-    VTRY(r, constraint_satisfied(requires_clause[1], current_scope,
-                                 lookup_horizon, satisfied));
+    VTRY(r, constraint_satisfied(first_element(requires_clause.elements(1)),
+                                 current_scope, lookup_horizon, satisfied));
     EntityIndex space = enclosing_namespace(c);
     EntityIndex f = entity_table.make(Entity::Kind::Function,
                                       tokens.identifier(m.id), space);

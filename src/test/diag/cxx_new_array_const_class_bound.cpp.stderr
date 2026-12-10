@@ -1,2 +1,2 @@
 cxx_new_array_const_class_bound.cpp:5:1: error: the rules of [stmt.switch] are not implemented yet: a class operand of a contextual integral conversion without one integral or enumeration conversion function that analysis follows
-cxx_new_array_const_class_bound.cpp:5:1: note: refused by vcc's frontend/cplusplus/sema/statement/statement.cpp:734 (switch_class_condition)
+cxx_new_array_const_class_bound.cpp:5:1: note: refused by vcc's frontend/cplusplus/sema/statement/statement.cpp:748 (switch_class_condition)

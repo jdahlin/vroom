@@ -60,9 +60,13 @@ const char *specifier_subclause(StandardKeyword k)
 /* a class-specifier among the decl-specifiers of seq before its i-th */
 bool SemanticAnalysis::class_specifier_before(SyntaxRef seq, uint32_t i) const
 {
-    for (uint32_t k = 0; k < i; k++)
-        if (seq[k].is(SyntaxKind::ClassSpecifier))
+    for (SyntaxElement part : seq.elements()) {
+        if (!i)
+            break;
+        i--;
+        if (part.is(SyntaxKind::ClassSpecifier))
             return true;
+    }
     return false;
 }
 
@@ -115,8 +119,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     trailing_class_flags = {};
     GnuAttributeSet vector_attribute;
     bool vector_given = false;
-    for (uint32_t i = 0; i < seq.size(); i++) {
-        SyntaxElement c = seq[i];
+    uint32_t seen = 0;
+    for (SyntaxElement c : seq.elements()) {
+        uint32_t i = seen++;
         if (c.is_token() ||
             c.is(SyntaxKind::ClassSpecifier,
                  SyntaxKind::ElaboratedTypeSpecifier, SyntaxKind::EnumSpecifier,
@@ -170,9 +175,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
            hold_names holds its declarators' */
         for (auto spec : seq.elements()) {
             if (!spec.is(SyntaxKind::ClassSpecifier) || !spec.size() ||
-                !spec[0].is(SyntaxKind::ClassHead))
+                !first_element(spec.elements()).is(SyntaxKind::ClassHead))
                 continue;
-            auto head = spec[0];
+            auto head = first_element(spec.elements());
             for (SyntaxElement t : head.elements()) {
                 if (!t.is_token() ||
                     tokens[t.token()].kind != TokenKind::Identifier)
@@ -205,8 +210,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             c, syntax_kind_subclause(SyntaxRef(c.index()).kind()),
             "a specifier that names no analysed type");
     }
-    for (uint32_t i = 0; i < seq.size(); i++) {
-        SyntaxElement c = seq[i];
+    uint32_t index = 0;
+    for (SyntaxElement c : seq.elements()) {
+        uint32_t i = index++;
         if (!c.is_token()) {
             /* [dcl.type.class]... a class-specifier or an
                elaborated-type-specifier: the class is the type */
@@ -289,8 +295,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                        type-constraint_opt decltype(auto); a type-constraint
                        of a concept-name alone, C<U> ([temp.param]/4) */
                     EntityIndex named_concept = 0;
-                    uint32_t last = c.size() - 1;
-                    if (c[0].is(SyntaxKind::TypeConstraint)) {
+                    SyntaxElement final_part = last_element(c.elements());
+                    if (first_element(c.elements())
+                            .is(SyntaxKind::TypeConstraint)) {
                         /* [temp.param]/4: C<A...> or a qualified name; its
                            concept is looked up when the constraint is
                            checked (type_constraint_satisfied) */
@@ -298,8 +305,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                            the type-constraint's arguments shall be
                            expanded there (clang: "unexpanded parameter
                            pack"): refused, not analysed */
-                        for (TokenIndex t = c[0].first_token();
-                             t < c[0].end_token(); t++) {
+                        for (TokenIndex t =
+                                 first_element(c.elements()).first_token();
+                             t < first_element(c.elements()).end_token(); t++) {
                             if (tokens[t].kind != TokenKind::Identifier)
                                 continue;
                             EntityIndex named_parameter =
@@ -325,30 +333,39 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                                     entity_table[pt.entity].value);
                             if (position < template_parameter_nodes.size() &&
                                 template_parameter_is_pack(position) &&
-                                !(t + 1 < c[0].end_token() &&
+                                !(t + 1 <
+                                      first_element(c.elements()).end_token() &&
                                   tokens[t + 1].kind ==
                                       TokenKind::OperatorOrPunctuator &&
                                   tokens[t + 1].op_or_punc ==
                                       PreprocessingOpOrPunc::Ellipsis))
                                 return not_supported_because(
-                                    c[0], "temp.variadic",
+                                    first_element(c.elements()),
+                                    "temp.variadic",
                                     "a template parameter pack named in a "
                                     "type-constraint and not expanded");
                         }
                         PlaceholderConstraintEntry entry;
-                        entry.constraint = c[0];
-                        if (c[0].size() == 1 && c[0][0].is_token())
-                            entry.named = constraint_concept(current_scope,
-                                                             c[0][0].token());
+                        entry.constraint = first_element(c.elements());
+                        if (first_element(c.elements()).size() == 1 &&
+                            first_element(
+                                first_element(c.elements()).elements())
+                                .is_token())
+                            entry.named = constraint_concept(
+                                current_scope,
+                                first_element(
+                                    first_element(c.elements()).elements())
+                                    .token());
                         placeholder_constraints.append(entry);
                         named_concept = EntityIndex{static_cast<uint32_t>(
                             placeholder_constraints.size())};
                     }
                     bool decltype_auto =
-                        !c[last].is_token() ||
-                        c[last].keyword() != StandardKeyword::Auto;
+                        !final_part.is_token() ||
+                        final_part.keyword() != StandardKeyword::Auto;
                     if (!allow_placeholder && forbidden)
-                        return placeholder_not_allowed(c[last].first_token());
+                        return placeholder_not_allowed(
+                            final_part.first_token());
                     if (!allow_placeholder ||
                         !tokens.files.behavior.has(
                             LanguageFeature::ReturnTypeDeduction))
@@ -1018,16 +1035,19 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                                                      bool allow_placeholder)
 {
     cv = cv_none;
-    if (n.size() != 2 || !n[0].is(SyntaxKind::NestedNameSpecifier) ||
-        !n[1].is_identifier()) {
+    DeclarationTail written(n, 0);
+    if (n.size() != 2 || !written.first.is(SyntaxKind::NestedNameSpecifier) ||
+        !written.second.is_identifier()) {
         /* [temp.names]: nested-name-specifier template_opt
            simple-template-id */
-        if ((n.size() == 2 && n[0].is(SyntaxKind::NestedNameSpecifier) &&
-             n[1].is(SyntaxKind::SimpleTemplateId)) ||
-            (n.size() == 3 && n[0].is(SyntaxKind::NestedNameSpecifier) &&
-             n[1].is(StandardKeyword::Template) &&
-             n[2].is(SyntaxKind::SimpleTemplateId))) {
-            VTRY_VALUE(scope, nested_name_specifier(n[0]));
+        if ((n.size() == 2 &&
+             written.first.is(SyntaxKind::NestedNameSpecifier) &&
+             written.second.is(SyntaxKind::SimpleTemplateId)) ||
+            (n.size() == 3 &&
+             written.first.is(SyntaxKind::NestedNameSpecifier) &&
+             written.second.is(StandardKeyword::Template) &&
+             written.third.is(SyntaxKind::SimpleTemplateId))) {
+            VTRY_VALUE(scope, nested_name_specifier(written.first));
             /* a namespace's member template or a class's (a member
                alias template, member_template_declaration) */
             if (!is_namespace(scope.entity) &&
@@ -1035,14 +1055,15 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                 return not_supported_because(
                     n, "temp.names",
                     "a template-id qualified by neither namespace nor class");
-            return template_type(n[n.size() - 1], scope.entity, true, type, cv);
+            return template_type(last_element(n.elements()), scope.entity, true,
+                                 type, cv);
         }
         return not_supported_because(
             n, "dcl.type.simple",
             "a qualified type specifier that is no name or template-id");
     }
-    VTRY_VALUE(scope, nested_name_specifier(n[0], true));
-    TokenIndex t = n[1].token();
+    VTRY_VALUE(scope, nested_name_specifier(written.first, true));
+    TokenIndex t = written.second.token();
     if (scope.dependent) {
         /* [temp.res]/5: a qualified name in a context the parser assumes
            names a type (C++20's implicit typename), with a dependent
@@ -1230,14 +1251,16 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
         id = name.token();
         found = lookup_unqualified(tokens.identifier(id), LookupFilter::Types);
     } else {
-        if (name.size() != 2 || !name[0].is(SyntaxKind::NestedNameSpecifier) ||
-            !name[1].is_identifier())
+        DeclarationTail qualified(name, 0);
+        if (name.size() != 2 ||
+            !qualified.first.is(SyntaxKind::NestedNameSpecifier) ||
+            !qualified.second.is_identifier())
             /* a simple-template-id, a decltype-specifier */
             return not_supported_because(
                 at, "basic.lookup.qual",
                 "a base specifier that is no plain or qualified name");
-        VTRY_VALUE(scope, nested_name_specifier(name[0]));
-        id = name[1].token();
+        VTRY_VALUE(scope, nested_name_specifier(qualified.first));
+        id = qualified.second.token();
         found = lookup_qualified(scope.entity, tokens.identifier(id),
                                  LookupFilter::Types);
     }

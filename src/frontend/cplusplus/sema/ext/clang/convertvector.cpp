@@ -23,8 +23,8 @@ namespace cplusplus
 AnalysisResult SemanticAnalysis::clang_convertvector(SyntaxRef n,
                                                      ExpressionMeaning &m)
 {
-    VTRY(r, expression(n[2], m));
-    VTRY_VALUE(to, type_id(n[4]));
+    VTRY(r, expression(first_element(n.elements(2)), m));
+    VTRY_VALUE(to, type_id(first_element(n.elements(4))));
     if (depends_on_template_parameter(to) ||
         depends_on_template_parameter(m.type))
         return not_supported_because(

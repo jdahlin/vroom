@@ -1114,25 +1114,26 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
  */
 AnalysisResult SemanticAnalysis::cast(SyntaxRef n, ExpressionMeaning &m)
 {
-    if (n.size() != 4 || !n[1].is(SyntaxKind::TypeId))
+    if (n.size() != 4 || !first_element(n.elements(1)).is(SyntaxKind::TypeId))
         return not_supported_because(
             n, "expr.cast",
             "a cast expression not of the form (type-id) expression");
     placeholder_forbidden = "in a cast";
     variable_type_id = true;
-    VTRY_VALUE(to, type_id(n[1]));
+    VTRY_VALUE(to, type_id(first_element(n.elements(1))));
     /* [over.over]/1: "an explicit type conversion"; [ext:gnu_float128] the
        operand's value is only passed on */
     binary128_value_passes = true;
-    AnalysisResult r = target_expression(n[3], to, m);
+    AnalysisResult r = target_expression(first_element(n.elements(3)), to, m);
     binary128_value_passes = false;
     if (r != AnalysisResult::WellFormed)
         return r;
     /* C++03 [expr.const]/1: "Floating literals can appear only if they are
        cast to integral or enumeration types." */
     bool floating_literal_to_integral =
-        n[3].is_token() &&
-        tokens[n[3].token()].literal == LiteralKind::FloatingPointLiteral &&
+        first_element(n.elements(3)).is_token() &&
+        tokens[first_element(n.elements(3)).token()].literal ==
+            LiteralKind::FloatingPointLiteral &&
         is_integral(to);
     r = explicit_conversion(n, to, m);
     if (r == AnalysisResult::WellFormed && floating_literal_to_integral)

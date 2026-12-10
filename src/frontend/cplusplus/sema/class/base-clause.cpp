@@ -45,15 +45,17 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
         return AnalysisResult::WellFormed;
     }
     if (name.is(SyntaxKind::ClassOrDecltype) &&
-        ((name.size() == 2 && name[0].is(SyntaxKind::NestedNameSpecifier) &&
-          name[1].is(SyntaxKind::SimpleTemplateId)) ||
-         (name.size() == 3 && name[0].is(SyntaxKind::NestedNameSpecifier) &&
-          name[1].is(StandardKeyword::Template) &&
-          name[2].is(SyntaxKind::SimpleTemplateId)))) {
+        ((name.size() == 2 &&
+          first_element(name.elements()).is(SyntaxKind::NestedNameSpecifier) &&
+          first_element(name.elements(1)).is(SyntaxKind::SimpleTemplateId)) ||
+         (name.size() == 3 &&
+          first_element(name.elements()).is(SyntaxKind::NestedNameSpecifier) &&
+          first_element(name.elements(1)).is(StandardKeyword::Template) &&
+          first_element(name.elements(2)).is(SyntaxKind::SimpleTemplateId)))) {
         TypeIndex t = 0;
         Qualifiers cv = cv_none;
         VTRY(r, qualified_type_name(name, t, cv));
-        id = name[name.size() - 1].first_token();
+        id = last_element(name.elements()).first_token();
         if (type_table[t].kind != Type::Kind::ClassType)
             return not_supported_because(
                 n, "class.derived",
@@ -224,7 +226,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
     for (size_t si = 0; si < specifiers.size(); si++) {
         SyntaxElement name = specifiers[si];
         if (name.is(SyntaxKind::BaseSpecifier))
-            name = name[name.size() - 1];
+            name = last_element(name.elements());
         TokenIndex id = 0;
         EntityIndex base = 0;
         AnalysisResult named = AnalysisResult::WellFormed;
@@ -276,15 +278,19 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
         SyntaxElement name = specifier;
         if (specifier.is(SyntaxKind::BaseSpecifier)) {
             auto b = specifier;
-            name = b[b.size() - 1];
-            for (uint32_t k = 0; k + 1 < b.size(); k++) {
-                if (!b[k].is_token())
+            name = last_element(b.elements());
+            uint32_t before = b.size() - 1;
+            for (SyntaxElement word : b.elements()) {
+                if (!before)
+                    break;
+                before--;
+                if (!word.is_token())
                     /* an attribute-specifier-seq */
                     return not_supported_because(
                         specifier, "class.derived",
                         "a base-specifier with a part before the name that is "
                         "no keyword (such as an attribute)");
-                switch (b[k].keyword()) {
+                switch (word.keyword()) {
                 case StandardKeyword::Public:
                     access = Access::Public;
                     break;
