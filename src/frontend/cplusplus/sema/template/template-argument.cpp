@@ -1431,12 +1431,18 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                parameter's type are ignored ([temp.param]/6) */
             /* (a partial specialization's: matched with the use's value
                converted, [impl.clang], deduce_type) */
+            /* (a parameter's type itself a template parameter, U of
+               X<U, Value>: compared by the deduction too) */
             bool matched_elsewhere =
-                is_integral(to) &&
-                (type_table[from.unqualified()].kind ==
-                     Type::Kind::TemplateParameter ||
-                 ((parameter_specifiers || declaring_specializations) &&
-                  integral_from));
+                (type_table[to.unqualified()].kind ==
+                     Type::Kind::TemplateParameter &&
+                 type_table[from.unqualified()].kind ==
+                     Type::Kind::TemplateParameter) ||
+                (is_integral(to) &&
+                 (type_table[from.unqualified()].kind ==
+                      Type::Kind::TemplateParameter ||
+                  ((parameter_specifiers || declaring_specializations) &&
+                   integral_from)));
             if (matched_elsewhere)
                 deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
