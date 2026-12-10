@@ -38,12 +38,13 @@ inline void template_arguments_written(SyntaxElement id,
 
 /* every child between a simple-template-id's < and >, the commas and
    ellipses included (a template-argument-list is one child) */
-inline void between_angles(SyntaxElement id, OwnedArray<SyntaxElement> &out)
+inline void between_angles(SyntaxElement id, OwnedArray<SyntaxElement> &out,
+                           uint32_t from = 2)
 {
-    if (id.size() < 3)
+    if (id.size() <= from + 1)
         return;
-    uint32_t left = id.size() - 3;
-    for (SyntaxElement part : id.elements(2)) {
+    uint32_t left = id.size() - from - 1;
+    for (SyntaxElement part : id.elements(from)) {
         if (!left--)
             break;
         out.append(part);
