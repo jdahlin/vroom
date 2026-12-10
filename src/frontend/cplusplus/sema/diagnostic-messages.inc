@@ -75,6 +75,13 @@ DIAGNOSTIC(SemaNonPodVarargs, "sema_non_pod_varargs", Warning, Error, "non-pod-v
    C++11 with -Wc++11-extensions (an error under -pedantic-errors) */
 DIAGNOSTIC(SemaCxx11Extension, "sema_cxx11_extension", ExtensionWarning, Warning, "c++11-extensions",
            "%0 are a C++11 extension")
+/* [class.static.data]/4 before C++11: a const static data member of
+   floating-point type initialized in the class, clang's GNU extension */
+DIAGNOSTIC(SemaGnuStaticFloatInit, "sema_gnu_static_float_init", ExtensionWarning, Warning, "gnu-static-float-init",
+           "an in-class initializer for a static data member of floating-point type is a GNU extension")
+/* the same since C++11: clang's error by default (-Wstatic-float-init) */
+DIAGNOSTIC(SemaStaticFloatInit, "sema_static_float_init", ExtensionWarning, Error, "static-float-init",
+           "an in-class initializer for a static data member of floating-point type requires constexpr")
 /* [expr.new] before C++11: an array bound of class type converted by its
    conversion function, clang's extension shown under -pedantic */
 DIAGNOSTIC(SemaArraySizeConversion, "sema_array_size_conversion", Extension, Ignore, "c++11-extensions",

@@ -62,6 +62,8 @@ EXTENSION(ClangFloat16, "clang_float16", Clang,
 EXTENSION(GnuComplex, "gnu_complex", Gnu,
           "GCC manual 6.12, Complex Numbers: _Complex, __complex__ and __complex with float, "
           "double and long double")
+EXTENSION(GnuStaticFloatInit, "gnu_static_float_init", Gnu,
+          "GCC (C++98): a const static data member of floating-point type initialized in its class")
 EXTENSION(GnuVectorSize, "gnu_vector_size", Gnu,
           "GCC manual 6.37, Using Vector Instructions through Built-in Functions: "
           "__attribute__((vector_size(N))) on a typedef or variable, a vector of N bytes")

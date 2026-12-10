@@ -4435,7 +4435,25 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     const bool integral_or_enumeration =
         record.kind == Type::Kind::Enumeration ||
         (record.kind == Type::Kind::Fundamental && is_integral(type));
-    const bool constexpr_floating = s.constexpr_ &&
+    /* [ext:gnu_static_float_init] before C++11 a const static data member
+       of floating-point type may have a constant in-class initializer
+       (-Wgnu-static-float-init); since C++11 clang's error by default
+       "requires 'constexpr' specifier" (-Wstatic-float-init) */
+    const bool gnu_floating = !s.constexpr_ && !s.inline_ && cv.has(cv_const) &&
+                              !cv.has(cv_volatile) &&
+                              record.kind == Type::Kind::Fundamental &&
+                              is_floating(type);
+    AnalysisResult float_extension = AnalysisResult::WellFormed;
+    if (gnu_floating &&
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+        float_extension = recoverable_extension_used(
+            DiagnosticId::SemaStaticFloatInit, declarator.first_token());
+    else if (gnu_floating)
+        float_extension = recoverable_extension_used(
+            DiagnosticId::SemaGnuStaticFloatInit, declarator.first_token());
+    if (float_extension != AnalysisResult::WellFormed)
+        return float_extension;
+    const bool constexpr_floating = (s.constexpr_ || gnu_floating) &&
                                     record.kind == Type::Kind::Fundamental &&
                                     is_floating(type);
     /* (and of a literal class, array or pointer type: [dcl.constexpr]/10,
