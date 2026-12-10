@@ -2430,10 +2430,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                     value.evaluation = Constness::Constant;
                     value.node = data;
                 }
-            } else if (address_constant && !s.constexpr_ && !constinit_here) {
-                /* [basic.start.static]/2: a pointer a constexpr call
-                   initializes is constant-initialized when the call is a
-                   constant expression: its address as data, else dynamic */
+            } else if (!s.constexpr_ && !constinit_here) {
+                /* [basic.start.static]/2: a variable a constexpr call
+                   initializes (a pointer, a class object, an array) is
+                   constant-initialized when the whole is a constant
+                   expression: its value as data, else dynamic */
                 uint32_t data = 0;
                 if (evaluate_variable(type, value.node,
                                       semantics[value.node].at, data,
