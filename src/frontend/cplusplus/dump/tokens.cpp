@@ -274,7 +274,7 @@ void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
     OwnedBuffer spelling;
     for (TokenIndex i = 0;; i++) {
         const Token t = tokens[i];
-        size_t count;
+        size_t count = 0;
         const PreprocessingToken *piece = tokens.pieces(i, &count);
         /* #embed's bytes: one line, as clang's annot_embed */
         if (dump_embedded(files, piece[0])) {

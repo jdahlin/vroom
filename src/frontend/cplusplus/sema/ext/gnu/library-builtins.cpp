@@ -1685,7 +1685,7 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
         if (fundamental_of(call.type) == FundamentalType::Float)
             precision = 23;
         bool signaling = kind == FloatingBuiltin::SignalingNan;
-        unsigned __int128 bits;
+        unsigned __int128 bits = 0;
         if (!common::softfloat_nan_payload(payload.data(), precision, signaling,
                                            &bits))
             return Constness::Unknown;

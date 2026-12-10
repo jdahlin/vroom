@@ -5538,7 +5538,7 @@ bool Emitter::statement(uint32_t index)
             (n.a && node(n.a).kind == SemanticNode::Kind::ConditionDeclaration);
         if (wrapped)
             debug_event(::codegen::gen::DebugEvent::Enter, 0);
-        bool done;
+        bool done = false;
         if (!n.d) {
             done = selection(n);
         } else {

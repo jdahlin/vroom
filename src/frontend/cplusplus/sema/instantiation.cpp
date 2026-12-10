@@ -2075,7 +2075,7 @@ bool SemanticAnalysis::early_instantiation_changed() const
 void SemanticAnalysis::instantiate_pending(bool at_end)
 {
     size_t next_definition = 0;
-    bool progress;
+    bool progress = false;
     do {
         progress = emitted_functions_needed();
         progress = pass_deferred_needs() || progress;

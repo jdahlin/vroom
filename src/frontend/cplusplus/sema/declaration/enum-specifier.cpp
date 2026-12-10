@@ -441,7 +441,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             return not_supported_because(n, "dcl.enum",
                                          "an enumerator that is no identifier");
         TokenIndex at = id.token();
-        __int128 value;
+        __int128 value = 0;
         FundamentalType value_type = previous_type;
         if (has_init) {
             /* a refused initializer leaves this enumerator's value unknown

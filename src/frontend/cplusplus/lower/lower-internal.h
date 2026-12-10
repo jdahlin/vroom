@@ -913,16 +913,16 @@ class CLowering : public codegen::UnitServices
     };
     uint32_t temporary_object(uint32_t n);
     /* the class or array of classes type: its innermost element type in
-       object, and that class's destructor (0 if none or not a class) */
+       element, and that class's destructor (0 if none or not a class) */
     EntityIndex element_destructor(QualifiedType type,
-                                   QualifiedType &object) const;
-    /* the number of elements of type object in an array type (an array
+                                   QualifiedType &element) const;
+    /* the number of elements of type element in an array type (an array
        of arrays too), 0 if type is not an array */
-    uint64_t element_count(QualifiedType type, QualifiedType object) const
+    uint64_t element_count(QualifiedType type, QualifiedType element) const
     {
-        if (type == object || !analysis.size_of_type(object))
+        if (type == element || !analysis.size_of_type(element))
             return 0;
-        return analysis.size_of_type(type) / analysis.size_of_type(object);
+        return analysis.size_of_type(type) / analysis.size_of_type(element);
     }
     /* [basic.start.term]/1: the destruction of the static object e (an
        array's elements, last first, by a function of its own) registered

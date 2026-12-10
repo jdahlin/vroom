@@ -244,7 +244,7 @@ bool Lexer::append_string_literal_piece(const char *spelling, size_t length,
         size_t delimiter = open - (i + 1);
         size_t close = end - delimiter - 1; /* the ')' */
         for (size_t r = open + 1; r < close;) {
-            uint32_t code_point;
+            uint32_t code_point = 0;
             uint32_t n =
                 decode_utf8(bytes_of(spelling + r),
                             static_cast<uint32_t>(close - r), &code_point);

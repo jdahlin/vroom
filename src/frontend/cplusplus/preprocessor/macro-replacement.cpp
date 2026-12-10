@@ -86,7 +86,7 @@ namespace
 void append_utf8(common::Buffer *out, uint32_t c)
 {
     std::array<unsigned char, 4> b;
-    size_t n;
+    size_t n = 0;
     if (c < 0x80)
         b[0] = static_cast<unsigned char>(c), n = 1;
     else if (c < 0x800)
@@ -173,7 +173,7 @@ uint32_t Preprocessor::identifier(const PreprocessingToken &t)
         return identifier(s, n);
     OwnedBuffer canonical;
     for (size_t i = 0; i < n;) {
-        uint32_t c;
+        uint32_t c = 0;
         size_t length = universal_character_name(s, n, i, &c);
         if (length) {
             append_utf8(canonical.get(), c);
@@ -257,7 +257,7 @@ bool Preprocessor::is_language_defined(const MacroDefinition &m) const
         return true;
     if (!m.predefined)
         return false;
-    size_t n;
+    size_t n = 0;
     const char *s = identifier_spelling(m.name, &n);
     return (n >= 6 && !memcmp(s, "__STDC", 6)) ||
            (n == 11 && !memcmp(s, "__cplusplus", 11)) ||

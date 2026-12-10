@@ -120,7 +120,7 @@ class EmissionWorklist
     template <class Define> bool drain_waiting(Define define)
     {
         waiting_ready.restart();
-        uint32_t position;
+        uint32_t position = 0;
         while (waiting_ready.next(position)) {
             EntityIndex e = waiting[position];
             waiting_slot[e] = 0;
@@ -162,7 +162,7 @@ class EmissionWorklist
     template <class Define> bool drain_variants(Define define)
     {
         variants_ready.restart();
-        uint32_t position;
+        uint32_t position = 0;
         while (variants_ready.next(position)) {
             EntityIndex e = structors[position];
             variant_slot[e] = 0;

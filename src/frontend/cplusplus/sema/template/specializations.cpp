@@ -198,7 +198,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
        visibility("default")) */
     uint32_t lead = leading_gnu_attributes(inner);
     for (uint32_t i = 0; i < lead; i++) {
-        bool without;
+        bool without = false;
         if (inner[i].is(SyntaxKind::GnuAttributeSpecifier)) {
             without = gnu_attributes_without_effect(inner[i]);
             if (!without) {

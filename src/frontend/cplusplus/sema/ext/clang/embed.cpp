@@ -152,8 +152,8 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                                       k.location);
                     return -1;
                 }
-            uint64_t value;
-            bool negative;
+            uint64_t value = 0;
+            bool negative = false;
             if (!evaluate_expression(inside.data(), inside.size(), &value,
                                      negative))
                 return -1;
@@ -189,8 +189,8 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
 bool Preprocessor::find_embed(const char *name, size_t length, bool angled,
                               OwnedBuffer &path)
 {
-    int32_t directory;
-    bool system;
+    int32_t directory = 0;
+    bool system = false;
     if (find_header(name, length, angled, -1, path, &directory, &system))
         return true;
     for (const char *d : options.embed_directories) {
@@ -293,8 +293,8 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
         return;
     }
     OwnedBuffer path;
-    int32_t directory;
-    bool system;
+    int32_t directory = 0;
+    bool system = false;
     (void)directory, (void)system;
     if (!find_embed(header.data() + 1, header.size() - 2,
                     header.data()[0] == '<', path)) {
@@ -308,7 +308,7 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
         return;
     }
     /* the file went away after find_embed saw it: not found, as there */
-    uint64_t size;
+    uint64_t size = 0;
     if (!embedded_size(path.data(), p, &size)) {
         diagnostics.issue(DiagnosticId::ErrPpFileNotFound, first.location)
             .text(header.data() + 1, header.size() - 2);

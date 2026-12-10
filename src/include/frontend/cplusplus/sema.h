@@ -3010,10 +3010,10 @@ class SemanticAnalysis
     mutable bool number_closures = false;
 
     /* [stmt.dcl]/2, [class.temporary]/4: the destructor of the object of
-       type type, or of its elements when an array (0: none); object is the
-       element type */
+       type type, or of its elements when an array (0: none); element is
+       the innermost element type (type itself when not an array) */
     EntityIndex element_destructor(QualifiedType type,
-                                   QualifiedType &object) const;
+                                   QualifiedType &element) const;
     /* the i-th type of a dynamic exception specification that allows types */
     /* the node of a placement allocation call's argument node whose value or address is kept: a
        reference parameter's object (the deallocation function binds its own reference) */
