@@ -197,8 +197,7 @@ template <typename T, typename Index = size_t> class OwnedArray
         size_t grown = 16;
         if (capacity)
             grown = capacity * 2;
-        if (grown < n)
-            grown = n;
+        grown = std::max(grown, n);
         /* (realloc copies the whole block) */
         unpoison_room();
         T *p = static_cast<T *>(
@@ -249,8 +248,7 @@ template <typename T, typename Index = size_t> class OwnedArray
             size_t grown = 16;
             if (capacity)
                 grown = capacity * 2;
-            if (grown < n)
-                grown = n;
+            grown = std::max(grown, n);
             T *p = static_cast<T *>(heap_calloc(grown, sizeof(T)));
             if (!p)
                 common::out_of_memory();

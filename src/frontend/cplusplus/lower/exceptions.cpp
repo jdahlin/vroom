@@ -607,8 +607,8 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
         const SemanticNode &x = node(s.a);
         /* a constructor's call on the subobject, or a member's store of
            its initialization (subobject_store) */
-        if (!(x.kind == SemanticNode::Kind::Construct && x.a) &&
-            !(x.kind == SemanticNode::Kind::Assignment && x.d))
+        if ((x.kind != SemanticNode::Kind::Construct || !x.a) &&
+            (x.kind != SemanticNode::Kind::Assignment || !x.d))
             continue;
         QualifiedType object;
         EntityIndex destructor = element_destructor(x.type, object);

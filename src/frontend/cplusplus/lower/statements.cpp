@@ -248,8 +248,8 @@ void CLowering::initialized_variable(const SemanticNode &n,
         }
     } else if (!n.b ||
                (node(n.b).kind != SemanticNode::Kind::Construct &&
-                !(node(n.b).kind == SemanticNode::Kind::InitializerList &&
-                  piecewise_initializer(n.b)) &&
+                (node(n.b).kind != SemanticNode::Kind::InitializerList ||
+                 !piecewise_initializer(n.b)) &&
                 !built_in_place(x.type)) ||
                !x.automatic) {
         /* a block's object, whose destructor is called below */

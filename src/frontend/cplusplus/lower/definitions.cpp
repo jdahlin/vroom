@@ -1,4 +1,6 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
+#include <algorithm>
+
 #include "codegen/x86-stencil.h"
 #include "lower-internal.h"
 
@@ -645,8 +647,7 @@ int CLowering::thread_model(bool local) const
         model = cc::CcTlsLocalExec;
     if (o->pic == 2)
         model = cc::CcTlsGlobalDynamic;
-    if (o->tlsmodel > model)
-        model = o->tlsmodel;
+    model = std::max(o->tlsmodel, model);
     if (model == cc::CcTlsLocalExec)
         return 0;
     if (model == cc::CcTlsInitialExec)
@@ -1237,8 +1238,8 @@ bool CLowering::function_definition(EntityIndex e)
         }
         if (x.virtual_ && !thunk_definitions(e, body.at))
             return false;
-        return !(x.virtual_ && x.special == Entity::SpecialMember::Destructor &&
-                 !deleting_destructor(e, body.at, true));
+        return !x.virtual_ || x.special != Entity::SpecialMember::Destructor ||
+               deleting_destructor(e, body.at, true);
     }
     uint32_t s = symbol(e, body.at);
     if (!s || !definition_body(e, s, 0))
