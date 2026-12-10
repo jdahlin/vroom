@@ -136,9 +136,8 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
     }
     if (second) {
         return Rdx;
-    } else {
-        return Rax;
     }
+    return Rax;
 }
 
 VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,

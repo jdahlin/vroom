@@ -805,9 +805,8 @@ static int walk_bitfield_piece_size_t(int pos, int width)
     }
     if (bytes >= 2) {
         return 2;
-    } else {
-        return 1;
     }
+    return 1;
 }
 
 template <class Target>

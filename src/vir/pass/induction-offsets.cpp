@@ -208,7 +208,8 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
                     if (C->narrow && C->bounded &&
                         ind_is_widening(f, v, C->value)) {
                         continue;
-                    } else if (!C->narrow) {
+                    }
+                    if (!C->narrow) {
                         uint64_t s = ind_scale_of(f, v, C->value);
                         uint32_t slot;
 

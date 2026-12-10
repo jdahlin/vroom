@@ -481,9 +481,8 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             if (mn[0] == 'm' && mn[1] == 'w') {
                 return as::x64_raw(a, b2, 3);
-            } else {
-                return as::x64_raw(a, b3, 3);
             }
+            return as::x64_raw(a, b3, 3);
         }
         if (nops == 1 && (!strcmp(mn, "fnsave") || !strcmp(mn, "frstor") ||
                           !strcmp(mn, "fnstenv") || !strcmp(mn, "fldenv"))) {

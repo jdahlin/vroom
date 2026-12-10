@@ -146,9 +146,8 @@ VPRIV int a64_size_log2(uint64_t n)
     }
     if (n == 4) {
         return 2;
-    } else {
-        return 3;
     }
+    return 3;
 }
 
 /* the alignment the object a reference names is known to have */

@@ -13,9 +13,8 @@ static int bf_bytes(int bits)
     }
     if (bits <= 32) {
         return 4;
-    } else {
-        return 8;
     }
+    return 8;
 }
 
 /*
@@ -152,9 +151,8 @@ static int bf_piece(int pos, int width)
     }
     if (bytes >= 2) {
         return 2;
-    } else {
-        return 1;
     }
+    return 1;
 }
 
 static int bf_read_word(CodegenContext *e, const CodegenLvalue *l, int start,

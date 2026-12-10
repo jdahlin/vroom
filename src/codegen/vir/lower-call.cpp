@@ -923,7 +923,8 @@ static vir::Type virbuild_pass_class_type(uint32_t pc)
     }
     if (pc == vir::VirClassV512) {
         return vir::Type::I64x8;
-    } else if (pc == vir::VirClassF32) {
+    }
+    if (pc == vir::VirClassF32) {
         return vir::Type::F32;
     } else if (pc == vir::VirClassF64) {
         return vir::Type::F64;

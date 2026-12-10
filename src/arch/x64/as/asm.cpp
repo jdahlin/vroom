@@ -652,9 +652,8 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
         }
         if (size == 1) {
             return RX8664Pc8;
-        } else {
-            return RX8664Pc32;
         }
+        return RX8664Pc32;
     }
     if (size == 8) {
         return RX866464;
@@ -664,7 +663,8 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
     }
     if (size == 1) {
         return RX86648;
-    } else if (sgn) {
+    }
+    if (sgn) {
         return RX866432s;
     } else {
         return RX866432;
@@ -1051,7 +1051,8 @@ VPRIV int sfxsize(char c)
     }
     if (c == 'l') {
         return 4;
-    } else if (c == 'q') {
+    }
+    if (c == 'q') {
         return 8;
     } else {
         return 0;

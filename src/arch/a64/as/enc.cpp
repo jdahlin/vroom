@@ -3014,9 +3014,8 @@ static int ftype(const A64Op *o)
     }
     if (o->cls == A64H) {
         return 3;
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 /* fmov #imm: +-(16..31)/16 * 2^(-3..4) as abcdefgh */

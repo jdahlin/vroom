@@ -299,9 +299,8 @@ static inline int parse_hex_digit_value(int c)
     }
     if (c >= 'A' && c <= 'F') {
         return c - 'A' + 10;
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 static void parse_string_append(vir::ParseState *p, int c)

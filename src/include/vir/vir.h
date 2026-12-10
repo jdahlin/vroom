@@ -90,7 +90,8 @@ static inline vir::Type type_element(vir::Type ty)
     }
     if (ty == vir::Type::F64x2) {
         return vir::Type::F64;
-    } else if (ty == vir::Type::I64x2) {
+    }
+    if (ty == vir::Type::I64x2) {
         return vir::Type::I64;
     } else {
         return ty;
