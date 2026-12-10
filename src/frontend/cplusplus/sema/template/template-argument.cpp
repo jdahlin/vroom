@@ -2159,8 +2159,14 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
             given.kind == Type::Kind::PointerToMember &&
             type_table[given.operand.unqualified()].kind ==
                 Type::Kind::Function;
-        if ((substituting || function_member) && !contains_placeholder(to) &&
-            !depends_on_template_parameter(to) &&
+        /* [temp.arg.nontype]: a pointer to data member takes a
+           qualification conversion only */
+        bool data_member = given.kind == Type::Kind::PointerToMember &&
+                           type_table[given.operand.unqualified()].kind !=
+                               Type::Kind::Function &&
+                           !qualification_convertible(m.type, to);
+        if ((substituting || function_member || data_member) &&
+            !contains_placeholder(to) && !depends_on_template_parameter(to) &&
             !depends_on_template_parameter(m.type))
             return ill_formed(at,
                               "the argument's type does not convert to the "
