@@ -49,6 +49,7 @@ Checks: >
   custom-no-conditional-operator,
   cppcoreguidelines-macro-usage,
   readability-identifier-naming,
+  readability-redundant-casting,
   custom-module-namespace-type,
   custom-module-namespace-function,
   cppcoreguidelines-pro-type-reinterpret-cast,

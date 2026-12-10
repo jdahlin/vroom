@@ -223,7 +223,7 @@ void SourceFile::index_lines()
 void SourceFile::add_line_directive(SourceLocation next_line, uint32_t line,
                                     const char *presumed_name, size_t length)
 {
-    uint32_t lo = 0, hi = static_cast<uint32_t>(physical_line_starts.size());
+    uint32_t lo = 0, hi = physical_line_starts.size();
     while (hi - lo > 1) {
         uint32_t mid = (lo + hi) / 2;
         if (physical_line_starts[mid] <= next_line)
@@ -248,7 +248,7 @@ void SourceFile::add_line_directive(SourceLocation next_line, uint32_t line,
  */
 SourcePosition SourceFile::position(SourceLocation location) const
 {
-    uint32_t lo = 0, hi = static_cast<uint32_t>(physical_line_starts.size());
+    uint32_t lo = 0, hi = physical_line_starts.size();
     while (hi - lo > 1) {
         uint32_t mid = (lo + hi) / 2;
         if (physical_line_starts[mid] <= location)
@@ -309,7 +309,7 @@ void SourceFiles::place(Entry &e)
 {
     e.base = next_base;
     bases.append(next_base);
-    e.index = static_cast<uint32_t>(files.size()) - 1;
+    e.index = files.size() - 1;
     e.lex.files = this;
     /* one location past the end: the end of file has a place of its own */
     next_base += e.file.size + 1;
@@ -360,7 +360,7 @@ SourceFiles::Entry &SourceFiles::scratch_text(const char *text, size_t length)
         /* (its whole capacity a range of locations) */
         e.base = next_base;
         bases.append(next_base);
-        e.index = static_cast<uint32_t>(files.size()) - 1;
+        e.index = files.size() - 1;
         e.lex.files = this;
         next_base += capacity + 1;
         scratch_space = files.size();

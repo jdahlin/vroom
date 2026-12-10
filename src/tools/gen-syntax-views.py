@@ -210,6 +210,18 @@ NOT_LISTS = {'expression'}
 # alternative written +... is the parser's beyond the C++20 grammar (a
 # later standard's), with its reason.
 ALTERNATIVES = {
+    # [dcl.align]/1 without a pack expansion: the operand, a type-id or a
+    # constant-expression (which a bare token may be)
+    'alignment-specifier': {
+        'plain': (['alignas ( type-id ..._opt )', 'alignas ( constant-expression ..._opt )'],
+                  {'type-id': 'operand', 'constant-expression': 'operand'}),
+    },
+    # [dcl.enum]/1: the enumerator, an identifier or (with attributes) an
+    # enumerator node, and its value
+    'enumerator-definition': {
+        'valued': (['enumerator = constant-expression'],
+                   {'enumerator': 'enumerator', 'constant-expression': 'value'}),
+    },
     'logical-or-expression': {
         'binary': (['logical-or-expression || logical-and-expression'],
                    {'logical-or-expression': 'left', 'logical-and-expression': 'right', '||': 'op'}),

@@ -15,7 +15,10 @@ the real types):
     (n[0], n[i]): it reads the tree through the views of syntax-views.inc,
     which name each part and check the node's shape (a view the mangler
     lacks is an ALTERNATIVES entry of src/tools/gen-syntax-views.py, a
-    shortcut over views a helper in mangling-internal.h).
+    shortcut over views a helper in mangling-internal.h);
+  * the same in the analysis (sema/), held per file against
+    bench/cxx-syntax-audit.baseline while it moves onto the views: a file
+    may read fewer children by position, never more (--bless rewrites it).
 
 The trap of -DVCC_CHECK_SYNTAX_VIEWS (SyntaxElement::index() of a token, a
 node converted to a view of another kind), run by cxx-run.py and
@@ -28,6 +31,7 @@ the front end says why it is safe: a comment starting with the cast's name
 
   bench/cxx-syntax-audit.py [-j N] [FILE...]     exit 1 if any use is found
   bench/cxx-syntax-audit.py --casts [FILE...]    the casts' comments only (<1 s)
+  bench/cxx-syntax-audit.py --bless              rewrite sema/'s baseline
 """
 import argparse
 import concurrent.futures
@@ -42,6 +46,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONT = os.path.join(ROOT, "src", "frontend", "cplusplus")
 
 CONFIG = os.path.join(FRONT, "syntax-audit.clang-tidy")
+BASELINE = os.path.join(ROOT, "bench", "cxx-syntax-audit.baseline")
+POSITIONAL = "a child read by its position"
 
 FLAGS = ["-x", "c++", "-std=gnu++23", "-fno-exceptions", "-fno-rtti",
          "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "src", "include"),
@@ -131,6 +137,8 @@ def main():
     ap.add_argument("-j", type=int, default=os.cpu_count())
     ap.add_argument("--casts", action="store_true",
                     help="only the comments of reinterpret_cast and const_cast")
+    ap.add_argument("--bless", action="store_true",
+                    help="rewrite the baseline of sema/'s positional reads")
     ap.add_argument("files", nargs="*")
     args = ap.parse_args()
     named = [os.path.abspath(f) for f in args.files]
@@ -146,9 +154,48 @@ def main():
         return int(unexplained > 0)
     paths = named or files()
     bad = 0
+    held = {}  # sema/ file -> its positional reads, against the baseline
     with concurrent.futures.ThreadPoolExecutor(args.j) as pool:
         for found in pool.map(lambda p: audit(tidy, p), paths):
-            bad += report(found)
+            free = []
+            for f in found:
+                rel = os.path.relpath(os.path.abspath(f[0]), FRONT)
+                if rel.startswith("sema/") and POSITIONAL in f[2]:
+                    held.setdefault(rel, set()).add(f[1])
+                else:
+                    free.append(f)
+            bad += report(free)
+    counts = {f: len(lines) for f, lines in held.items()}
+    if args.bless:
+        with open(BASELINE, "w") as out:
+            out.write("# sema/ files and their lines that read a syntax "
+                      "child by position\n# (bench/cxx-syntax-audit.py "
+                      "--bless); a file may go down, never up\n")
+            for f in sorted(counts):
+                out.write("%d %s\n" % (counts[f], f))
+        print("cxx-syntax-audit: baseline: %d files, %d lines"
+              % (len(counts), sum(counts.values())))
+    else:
+        base = {}
+        with open(BASELINE) as f:
+            for line in f:
+                if line.strip() and not line.startswith("#"):
+                    n, name = line.split()
+                    base[name] = int(n)
+        checked = {os.path.relpath(p, FRONT) for p in paths}
+        for f in sorted(checked):
+            now, was = counts.get(f, 0), base.get(f, 0)
+            if now > was:
+                print("src/frontend/cplusplus/%s: %d line(s) read a child by "
+                      "position, baseline %d: read it through the node's "
+                      "view (syntax-views.inc)" % (f, now, was))
+                bad += 1
+            elif now < was:
+                print("src/frontend/cplusplus/%s: %d positional line(s), "
+                      "baseline %d: --bless" % (f, now, was))
+        print("cxx-syntax-audit: sema/ positional reads: %d lines "
+              "(baseline %d)" % (sum(counts.values()),
+                                 sum(base.get(f, 0) for f in checked)))
     print("cxx-syntax-audit: %d files, %d finding(s)" % (len(paths), bad))
     return int(bad + unexplained > 0)
 

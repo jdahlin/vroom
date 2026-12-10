@@ -1716,9 +1716,8 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
     uint32_t outer_objects = state.speculative_objects;
     uint32_t outer_elements = state.speculative_elements;
     if (which == 1) {
-        state.speculative_objects = static_cast<uint32_t>(state.objects.size());
-        state.speculative_elements =
-            static_cast<uint32_t>(state.elements.size());
+        state.speculative_objects = state.objects.size();
+        state.speculative_elements = state.elements.size();
     }
     size_t destructions = state.destructions.size();
     /* (clang folds the operand: a pointer converted to an integer is

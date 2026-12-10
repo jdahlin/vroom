@@ -611,7 +611,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
         if (!first_binding)
             first_binding = b;
     }
-    auto count = static_cast<uint32_t>(names.size());
+    auto count = names.size();
     /* anything not analysed: the names are of what analysis did not
        follow */
     auto give_up = [&](AnalysisResult r) {

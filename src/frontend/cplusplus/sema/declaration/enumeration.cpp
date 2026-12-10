@@ -12,7 +12,7 @@ namespace cplusplus::sema
 
 void Enum::publish(const EnumProperties &replacement) const
 {
-    uint32_t next = static_cast<uint32_t>(analysis->enum_records.size()) + 1;
+    uint32_t next = analysis->enum_records.size() + 1;
     analysis->enum_records.append(replacement);
     analysis->entity_table.set(analysis->entity_table[id.index()],
                                &EntityDetails::properties, next);

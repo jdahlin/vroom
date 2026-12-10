@@ -96,10 +96,10 @@ TypeIndex Types::intern(const Type &t,
         i = (i + 1) & mask;
     }
     Type added = t;
-    added.first_parameter = static_cast<uint32_t>(parameter_lists.size());
+    added.first_parameter = parameter_lists.size();
     for (auto &parameter : parameters)
         parameter_lists.append(parameter);
-    TypeIndex index = TypeIndex{static_cast<uint32_t>(records.size())};
+    TypeIndex index = TypeIndex{records.size()};
     records.append(added);
     slots[i] = index;
     /* at most half full */
@@ -204,7 +204,7 @@ TypeIndex Types::function(QualifiedType result,
     t.non_throwing = non_throwing;
     t.function_cv = function_cv;
     t.function_ref = function_ref;
-    t.parameter_count = static_cast<uint32_t>(parameters.size());
+    t.parameter_count = parameters.size();
     return intern(t, parameters);
 }
 

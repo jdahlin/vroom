@@ -329,8 +329,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         end = analysis.pointer_size();
     }
     auto padding = [&](uint64_t bytes) {
-        common::buffer_format_append(generated.get(), "__pad%u",
-                                     static_cast<uint32_t>(fields.size()));
+        common::buffer_format_append(generated.get(), "__pad%u", fields.size());
         common::buffer_append(generated.get(), "", 1);
         add(cc::ast_builder_type_array(c, byte, bytes, true), nullptr, 0, 0,
             false, -1);
@@ -387,7 +386,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
                 tail_reused[member] = 1;
             }
         }
-        c_fields[member] = static_cast<uint32_t>(fields.size());
+        c_fields[member] = fields.size();
         offsets.append(m.details().offset);
         int32_t width = -1;
         if (m.bit_field)
@@ -425,7 +424,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
        list (clang's vbases()): by offset here */
     OwnedArray<uint32_t> placed;
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        auto at_index = static_cast<uint32_t>(placed.size());
+        auto at_index = placed.size();
         uint64_t offset =
             analysis
                 .entity_table[analysis.class_virtual_bases
@@ -440,8 +439,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
                        .offset > offset)
             at_index--;
         placed.append(0);
-        for (uint32_t j = static_cast<uint32_t>(placed.size()) - 1;
-             j > at_index; j--)
+        for (uint32_t j = placed.size() - 1; j > at_index; j--)
             placed[j] = placed[j - 1];
         placed[at_index] = i;
     }
@@ -493,10 +491,10 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
     if (x.details().requested_alignment)
         cc::ast_builder_type_record_aligned(c, made,
                                             x.details().requested_alignment);
-    c_fields[e] = static_cast<uint32_t>(fields.size());
+    c_fields[e] = fields.size();
     cc::ast_builder_type_record_complete(
         c, made, fields.data(), names.data(), lengths.data(), aligned.data(),
-        packed.data(), widths.data(), static_cast<uint32_t>(fields.size()));
+        packed.data(), widths.data(), fields.size());
     /* -g: what the lowering made up (padding, virtual bases' bytes) is no
        member; then each member says what it is */
     for (uint32_t f = 0; f < fields.size(); f++)

@@ -53,8 +53,7 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
                 return not_supported_because(
                     d, "expr.new",
                     "an array new-declarator with attributes after a bound");
-            for (uint32_t k = static_cast<uint32_t>(bounds.size()) - 2; k >= 4;
-                 k -= 3) {
+            for (uint32_t k = bounds.size() - 2; k >= 4; k -= 3) {
                 VTRY_SET(r, array(d, d[k], type));
             }
             bound = d[1];

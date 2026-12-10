@@ -894,7 +894,7 @@ void Preprocessor::directive_if(const PreprocessingToken &name,
         defined_condition_operand >= 0 && condition) {
         in.guard_state = 2;
         in.guard_name = static_cast<uint32_t>(defined_condition_operand);
-        in.guard_conditional = static_cast<uint32_t>(conditionals.size());
+        in.guard_conditional = conditionals.size();
     } else if (in.guard_state == 1)
         in.guard_state = 4;
     conditionals.append({.location = name.location,

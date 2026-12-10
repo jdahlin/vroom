@@ -1,0 +1,1 @@
+cxx_bit_field_fold_cxx14.cpp:5:34: error: pack fold expression is a C++17 extension [-Wc++17-extensions]

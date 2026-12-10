@@ -1798,9 +1798,8 @@ AnalysisResult SemanticAnalysis::construct(
             deducing.append(e);
         }
         VTRY(r, constructor_template_candidates(
-                    at, c,
-                    {deducing.data(), static_cast<uint32_t>(arguments.size())},
-                    copy, candidates, first_arguments, deduced));
+                    at, c, {deducing.data(), arguments.size()}, copy,
+                    candidates, first_arguments, deduced));
     }
     /* the implicitly-declared copy constructor X(const X&)
        ([class.copy.ctor]/6: "If the class definition does not explicitly
