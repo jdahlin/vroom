@@ -295,24 +295,42 @@ def refusals():
     w(d, 'x.cpp', 'int main(){}\n')
     w(d, 'mode.rsp', '-c x.cpp -o x.o\n')
     w(d, 'loop.rsp', '@loop.rsp\n')
+    w(d, 'y.S', '#ifndef __ASSEMBLER__\n#error compiled as C++\n#endif\n.text\n')
+    w(d, 'asm.rsp', '-c y.S -o y.o\n')
     w(d, 'build.ninja', '''rule mode
   command = /nonexistent/clang++ -stdlib=libc++ @mode.rsp
 rule loop
-  command = /nonexistent/clang++ x.o -o $out @loop.rsp
+  command = /nonexistent/clang++ -stdlib=libc++ x.o -o $out @loop.rsp
+rule asm
+  command = /nonexistent/clang++ @asm.rsp
+rule gone
+  command = cd missing/.. && /nonexistent/clang++ -stdlib=libc++ -c x.cpp -o $out
+rule dep
+  command = /nonexistent/clang++ -stdlib=libc++ x.o -o $out -Wl,--dependency-file=$out.d
 rule nodep
-  command = /nonexistent/clang++ x.o -o $out -Wl,--dependency-file=missing/x.d
+  command = /nonexistent/clang++ -stdlib=libc++ x.o -o $out -Wl,--dependency-file=missing/x.d
 build x.o: mode x.cpp
 build looped: loop x.o
 build nodep: nodep x.o
+build y.o: asm y.S
+build gone.o: gone x.cpp
+build linked: dep x.o
 ''')
     mode = build('vbuild', d, 'x.o')
     loop = build('vbuild', d, 'looped')
     nodep = build('vbuild', d, 'nodep')
-    ok = mode['rc'] == 0 and loop['rc'] != 0 and nodep['rc'] != 0
-    print(f"{'ok' if ok else 'FAIL':5} refusals: mode rc={mode['rc']} loop rc={loop['rc']} depfile rc={nodep['rc']}")
+    # the link that the two failing ones differ from in one thing
+    linked = build('vbuild', d, 'linked')
+    asm = build('vbuild', d, 'y.o')
+    gone = build('vbuild', d, 'gone.o')
+    ok = (mode['rc'] == 0 and linked['rc'] == 0 and asm['rc'] == 0
+          and gone['rc'] != 0 and not os.path.exists(d + '/gone.o')
+          and loop['rc'] != 0 and 'response file' in loop['out']
+          and nodep['rc'] != 0 and 'cannot write missing/x.d' in nodep['out'])
+    print(f"{'ok' if ok else 'FAIL':5} refusals: mode rc={mode['rc']} loop rc={loop['rc']} depfile rc={nodep['rc']} control rc={linked['rc']} asm rc={asm['rc']} cd rc={gone['rc']}")
     if not ok:
         fails.append('refusals')
-        print('      ' + '\n      '.join((mode['out'] + loop['out'] + nodep['out']).splitlines()[-8:]))
+        print('      ' + '\n      '.join((mode['out'] + loop['out'] + nodep['out'] + linked['out'] + asm['out']).splitlines()[-8:]))
 
 
 refusals()

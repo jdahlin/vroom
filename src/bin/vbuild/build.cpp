@@ -299,7 +299,8 @@ EdgeKind Edge::kind() const
     return classify_words(*real[0]);
 }
 
-// path with its "name/.." and "." removed, by name alone
+// path with its "name/.." and "." removed, by name; empty where a name before
+// ".." is no directory, so that cd would fail
 static std::string logical_path(const std::string &path)
 {
     std::vector<std::string> parts;
@@ -309,9 +310,17 @@ static std::string logical_path(const std::string &path)
         from = to + 1;
         if (part.empty() || part == ".")
             continue;
-        if (part == ".." && !parts.empty() && parts.back() != "..")
+        if (part == ".." && !parts.empty() && parts.back() != "..") {
+            std::string left;
+            if (!path.empty() && path[0] == '/')
+                left = "/";
+            for (const std::string &name : parts)
+                left += name + "/";
+            struct stat st;
+            if (stat(left.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+                return std::string();
             parts.pop_back();
-        else
+        } else
             parts.push_back(part);
     }
     std::string out;
@@ -374,16 +383,26 @@ static bool driver_argv(const Edge *e, std::vector<std::string> *argv,
 }
 
 // clang++ compiles a .c file as C++; the driver ignores argv[0]
-static void language_of_driver(std::vector<std::string> *argv)
+static void language_of_driver(std::vector<std::string> *argv,
+                               const std::string &cwd)
 {
     std::string t = tool_name((*argv)[0]);
-    if (t.size() > 2 && t.compare(t.size() - 2, 2, "++") == 0) {
-        bool has_x = false;
-        for (const std::string &a : *argv)
-            has_x = has_x || a == "-x" || a.rfind("-x", 0) == 0;
-        if (!has_x)
-            argv->insert(argv->begin() + 1, {"-x", "c++"});
+    if (t.size() <= 2 || t.compare(t.size() - 2, 2, "++") != 0)
+        return;
+    std::vector<std::string> words;
+    if (!expand_response_files(*argv, &words, cwd))
+        words = *argv;
+    // -x covers every input: assembly beside it must keep its own language
+    bool has_x = false, has_assembly = false;
+    for (const std::string &a : words) {
+        has_x = has_x || a.rfind("-x", 0) == 0;
+        has_assembly =
+            has_assembly || (a.size() > 2 && a[0] != '-' &&
+                             (a.compare(a.size() - 2, 2, ".s") == 0 ||
+                              a.compare(a.size() - 2, 2, ".S") == 0));
     }
+    if (!has_x && !has_assembly)
+        argv->insert(argv->begin() + 1, {"-x", "c++"});
 }
 
 // The argv and directory of a compile edge.
@@ -392,7 +411,7 @@ static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
 {
     if (e->kind() != EdgeKind::Compile || !driver_argv(e, argv, cwd))
         return false;
-    language_of_driver(argv);
+    language_of_driver(argv, *cwd);
     return true;
 }
 
@@ -698,7 +717,7 @@ struct Runner {
             bool compiles = expand_response_files(words, &expanded, cwd) &&
                             compile_mode(expanded, 1);
             if (compiles)
-                language_of_driver(&words);
+                language_of_driver(&words, cwd);
             const char *mode = "--link";
             if (compiles)
                 mode = "--compile";
