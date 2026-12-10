@@ -1,0 +1,6 @@
+#!/bin/sh
+# lit's run-under for bench/llvm-test-suite/run.py: the program under perf stat,
+# its counters appended to EXE.perf (one block per RUN line and repetition).
+# perf stat returns the program's exit status.
+exe=$(realpath "$1")
+exec perf stat -x, -e instructions:u,cycles:u,task-clock:u --append -o "$exe.perf" -- "$@"

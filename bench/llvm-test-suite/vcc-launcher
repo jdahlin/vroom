@@ -1,0 +1,6 @@
+#!/bin/sh
+# CMAKE_<LANG>_COMPILER_LAUNCHER of bench/llvm-test-suite/run.py's vcc build:
+# CMake's compile command (clang or clang++ first) is run with vpp in its
+# place.  Links stay clang's, so only the generated code differs.
+shift
+exec "${VPP:?}" "$@"
