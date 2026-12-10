@@ -167,7 +167,7 @@ void CLowering::gather_enumerators()
 cc::AstQualifiedType CLowering::debug_enum_type(sema::Enum enumeration,
                                                 TokenIndex at)
 {
-    EntityIndex e = enumeration.as_scope();
+    EntityIndex e = enumeration.index();
     if (debug_enums[e])
         return debug_enums[e];
     const EnumProperties &known = enumeration.properties();
