@@ -1273,7 +1273,7 @@ bool SemanticAnalysis::dependent_arguments(
         if (a.kind == TemplateArgument::KindT::Pack) {
             if (a.count == UINT32_MAX)
                 return true;
-            for (auto &argument : pack_arguments.run(a.value, a.count))
+            for (const auto &argument : pack_arguments.run(a.value, a.count))
                 if (depends_on_template_parameter(argument.type) ||
                     argument.template_entity || argument.count == UINT32_MAX)
                     return true;
@@ -1486,7 +1486,7 @@ bool SemanticAnalysis::argument_deduces_parameter_from(
                     e.count == UINT32_MAX)
                     return false;
             }
-            for (auto &argument : pack_arguments.run(a.value, a.count))
+            for (const auto &argument : pack_arguments.run(a.value, a.count))
                 if (argument_deduces_parameter_from(argument, from))
                     return true;
             return false;
@@ -1773,7 +1773,7 @@ TemplateRef SemanticAnalysis::bound_template_template_of(SyntaxRef id) const
         if (id.first_token() < formal.declaration.first_token() ||
             id.first_token() >= formal.declaration.end_token())
             continue;
-        for (auto &parameter_node : template_parameter_nodes.run(
+        for (const auto &parameter_node : template_parameter_nodes.run(
                  formal.first_parameter, formal.parameter_count)) {
             TemplateParameterParts form;
             if (template_parameter_form(parameter_node, form) &&

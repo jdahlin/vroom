@@ -101,7 +101,8 @@ bool SemanticAnalysis::bound_pack_is_dependent(EntityIndex e) const
     const Entity &p = entity_table[e];
     if (p.kind != Entity::Kind::Pack)
         return false;
-    for (auto &pack_element : pack_elements.run(p.value, p.member_count)) {
+    for (const auto &pack_element :
+         pack_elements.run(p.value, p.member_count)) {
         const Entity &x = entity_table[pack_element];
         if (x.kind == Entity::Kind::TypedefName &&
             depends_on_template_parameter(x.type))

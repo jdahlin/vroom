@@ -16,7 +16,7 @@ ItaniumMangler::written_object_binding(SyntaxElement name) const
     if (!name.is_token() || !name.is_identifier())
         return nullptr;
     uint32_t id = analysis.token_identifier(name.token());
-    for (auto &binding :
+    for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
         const auto &b = binding;
         if (b.identifier == id && b.specialization &&
@@ -38,7 +38,7 @@ ItaniumMangler::written_value_binding(SyntaxElement name) const
     if (!name.is_token() || !name.is_identifier())
         return nullptr;
     uint32_t id = analysis.token_identifier(name.token());
-    for (auto &binding :
+    for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
         const auto &b = binding;
         if (b.identifier == id && b.specialization &&
@@ -71,7 +71,7 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
        call per element (collect_written_calls), each an <expr-primary> */
     if (pattern.is_node()) {
         uint32_t node = SyntaxRef(pattern).index().index();
-        for (auto &binding :
+        for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
             if (!b.identifier && b.specialization && b.cast == node &&
@@ -88,7 +88,7 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
         uint32_t id = analysis.token_identifier(t);
         if (!id)
             continue;
-        for (auto &binding :
+        for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
             if (b.identifier != id || !b.specialization)
@@ -111,7 +111,7 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
 EntityIndex ItaniumMangler::written_call(SyntaxElement call) const
 {
     SyntaxRef r = call;
-    for (auto &binding :
+    for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
         const auto &b = binding;
         if (!b.identifier && b.specialization && b.cast == r.index().index() &&
@@ -130,7 +130,7 @@ ItaniumMangler::written_binding(SyntaxElement name) const
     if (!name.is_token() || !name.is_identifier())
         return nullptr;
     uint32_t id = analysis.token_identifier(name.token());
-    for (auto &binding :
+    for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
         const auto &b = binding;
         /* (a specialization: a value, no type) */
@@ -309,7 +309,7 @@ bool ItaniumMangler::fold_of_written(SyntaxElement fold)
         return false;
     /* the elements of the packs bound (one pack, or packs of one size) */
     uint32_t count = 0;
-    for (auto &binding :
+    for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
         const auto &b = binding;
         if (b.element != UINT32_MAX && b.element + 1 > count)
@@ -351,7 +351,7 @@ bool ItaniumMangler::fold_of_written(SyntaxElement fold)
 bool ItaniumMangler::expansion_of_written(SyntaxElement a, bool &expanded)
 {
     SyntaxRef ar = a;
-    for (auto &binding :
+    for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
         const auto &w = binding;
         if (w.identifier || w.specialization || w.element == UINT32_MAX ||
@@ -414,7 +414,7 @@ bool ItaniumMangler::template_args_of_written(SyntaxElement id, bool &dependent)
             if (!type_of_written_operand(a, named_type, keyword_type)) {
                 SyntaxRef ar = a;
                 EntityIndex named_template{};
-                for (auto &binding : analysis.written_bindings.run(
+                for (const auto &binding : analysis.written_bindings.run(
                          written_first, written_count)) {
                     const auto &b = binding;
                     if (b.placeholder && b.cast == ar.index().index())
@@ -626,7 +626,7 @@ ItaniumMangler::Form ItaniumMangler::sizeof_of_written(SyntaxElement expression)
         /* (a pack an alias template's instantiation bound: [impl.clang]
            the alias's parameter's position) */
         uint32_t pack_id = analysis.token_identifier(of.pack().token());
-        for (auto &binding :
+        for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
             if (b.identifier == pack_id && b.pack_position) {
@@ -725,7 +725,7 @@ ItaniumMangler::template_id_of_written(SyntaxElement expression)
     SimpleTemplateIdTemplateId template_id = template_id_written(expression);
     if (template_id && template_id.name().is_identifier()) {
         SyntaxRef id = expression;
-        for (auto &binding :
+        for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
             if (!b.specialization || b.cast != id.index().index())
@@ -788,7 +788,7 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
         cast = CastNotation(expression).cast();
     if (cast) {
         SyntaxRef r = expression;
-        for (auto &binding :
+        for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
             if (b.cast != r.index().index())
@@ -842,7 +842,7 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
     WrittenCallParts parenthesized = parenthesized_of(expression);
     if (parenthesized.head && parenthesized.arguments) {
         SyntaxRef whole = expression;
-        for (auto &binding :
+        for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
             if (!b.placeholder || b.cast != whole.index().index())
@@ -916,7 +916,7 @@ ItaniumMangler::Form ItaniumMangler::cast_of_written(SyntaxElement expression)
     /* S<A>{x, y}: tl <type> <braced-expression>* E */
     if (braced) {
         SyntaxRef whole = expression;
-        for (auto &binding :
+        for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
             if (b.identifier || b.cast != whole.index().index())
@@ -1496,7 +1496,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
     /* a name an alias template bound to a value-dependent argument */
     if (expression.is_identifier()) {
         uint32_t id = analysis.token_identifier(expression.token());
-        for (auto &binding :
+        for (const auto &binding :
              analysis.written_bindings.run(written_first, written_count)) {
             const auto &b = binding;
             if (b.identifier == id && b.specialization &&
