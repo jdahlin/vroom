@@ -242,10 +242,12 @@ bool SemanticAnalysis::primary_arguments(
        strictly more constrained than the primary */
     if (head_constraint(n) && !head_constraint(primary)) {
         OwnedArray<SyntaxRef> spec_params, prim_params;
-        if (n.size() && n[0].is(SyntaxKind::TemplateHead) && primary.size() &&
-            primary[0].is(SyntaxKind::TemplateHead) &&
-            template_head_list(n[0], spec_params) &&
-            template_head_list(primary[0], prim_params) &&
+        SyntaxElement spec_head = first_element(n.elements());
+        SyntaxElement prim_head = first_element(primary.elements());
+        if (n.size() && spec_head.is(SyntaxKind::TemplateHead) &&
+            primary.size() && prim_head.is(SyntaxKind::TemplateHead) &&
+            template_head_list(spec_head, spec_params) &&
+            template_head_list(prim_head, prim_params) &&
             spec_params.size() == prim_params.size()) {
             bool all_match = true;
             for (size_t i = 0; i < prim_params.size(); i++) {
@@ -301,18 +303,22 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
     TokenIndex id = 0;
     bool defines = specifier.is(SyntaxKind::ClassSpecifier);
     if (defines) {
-        auto head = class_head_name(specifier[0]);
+        auto head = class_head_name(first_element(specifier.elements()));
+        DeclarationTail parts(SyntaxRef(head), 0);
         if (head.is_node() && head.qualified_class_head_name() &&
-            head.size() == 2 && head[0].is(SyntaxKind::NestedNameSpecifier) &&
-            head[1].is_token() && head[1].is_identifier()) {
-            nested = head[0];
-            id = head[1].token();
+            head.size() == 2 &&
+            parts.first.is(SyntaxKind::NestedNameSpecifier) &&
+            parts.second.is_token() && parts.second.is_identifier()) {
+            nested = parts.first;
+            id = parts.second.token();
         }
-    } else if (specifier.size() == 3 &&
-               specifier[1].is(SyntaxKind::NestedNameSpecifier) &&
-               specifier[2].is_token() && specifier[2].is_identifier()) {
-        nested = specifier[1];
-        id = specifier[2].token();
+    } else if (specifier.size() == 3) {
+        DeclarationTail parts(specifier, 1);
+        if (parts.first.is(SyntaxKind::NestedNameSpecifier) &&
+            parts.second.is_token() && parts.second.is_identifier()) {
+            nested = parts.first;
+            id = parts.second.token();
+        }
     }
     if (!nested)
         return false;
@@ -364,7 +370,7 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
         break;
     }
     FlagSet exempt(explicit_declaration_names, true);
-    result = simple_declaration(n[3]);
+    result = simple_declaration(first_element(n.elements(3)));
     return true;
 }
 
@@ -388,17 +394,18 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
     bool opaque = specifier.is(SyntaxKind::OpaqueEnumDeclaration);
     SyntaxElement head = specifier;
     if (!opaque)
-        head = specifier[0];
+        head = first_element(specifier.elements());
     if (!opaque && !head.is(SyntaxKind::EnumHead))
         return false;
     SyntaxRef nested;
     TokenIndex id = {};
     for (SyntaxElement part : head.elements())
         if (part.is(SyntaxKind::EnumHeadName) && part.size() == 2 &&
-            part[0].is(SyntaxKind::NestedNameSpecifier) &&
-            part[1].is_identifier()) {
-            nested = part[0];
-            id = part[1].token();
+            first_element(part.elements())
+                .is(SyntaxKind::NestedNameSpecifier) &&
+            last_element(part.elements()).is_identifier()) {
+            nested = first_element(part.elements());
+            id = last_element(part.elements()).token();
         }
     if (!nested)
         return false;
@@ -452,7 +459,8 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
             }
             if (part.is(SyntaxKind::EnumBase) && part.size() == 2) {
                 Specified base;
-                AnalysisResult br = decl_specifier_seq(part[1], base, true);
+                AnalysisResult br = decl_specifier_seq(
+                    last_element(part.elements()), base, true);
                 if (br != AnalysisResult::WellFormed) {
                     result = br;
                     return true;
@@ -475,7 +483,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
         return true;
     }
     FlagSet exempt(explicit_declaration_names, true);
-    result = simple_declaration(n[3]);
+    result = simple_declaration(first_element(n.elements(3)));
     if (result == AnalysisResult::WellFormed)
         explicitly_specialized_enumerations.append(member);
     return true;
@@ -523,7 +531,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     /* [temp.expl.spec]/17: a member class of a class template
        specialization, template<> struct S<int>::M ... */
     if (parameters.empty() && n.size() == 4 &&
-        n[3].is(SyntaxKind::SimpleDeclaration)) {
+        first_element(n.elements(3)).is(SyntaxKind::SimpleDeclaration)) {
         AnalysisResult mr = AnalysisResult::WellFormed;
         if (member_class_specialization(n, specifier, mr))
             return mr;
@@ -534,25 +542,28 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     bool defines = specifier.is(SyntaxKind::ClassSpecifier);
     /* the specialization's simple-template-id: a name that is a token
        (a plain identifier) is not one */
-    auto written = specifier[1];
+    auto written = first_element(specifier.elements(1));
     if (defines)
-        written = class_head_name(specifier[0]);
+        written = class_head_name(first_element(specifier.elements()));
     bool qualified_head = false;
     /* class-key nested-name-specifier simple-template-id ; */
     SyntaxRef nested_part;
+    DeclarationTail named_parts(specifier, 1);
     if (!defines && specifier.size() == 3 &&
-        specifier[1].is(SyntaxKind::NestedNameSpecifier) &&
-        specifier[2].is(SyntaxKind::SimpleTemplateId)) {
-        nested_part = specifier[1];
-        written = specifier[2];
+        named_parts.first.is(SyntaxKind::NestedNameSpecifier) &&
+        named_parts.second.is(SyntaxKind::SimpleTemplateId)) {
+        nested_part = named_parts.first;
+        written = named_parts.second;
     } else if (!written.is_node()) {
         return not_supported_because(
             n, rule, "a class specialization head that is not a name");
     } else if (written.qualified_class_head_name() && written.size() == 2 &&
-               written[0].is(SyntaxKind::NestedNameSpecifier) &&
-               written[1].is(SyntaxKind::SimpleTemplateId)) {
-        nested_part = written[0];
-        written = written[1];
+               first_element(written.elements())
+                   .is(SyntaxKind::NestedNameSpecifier) &&
+               last_element(written.elements())
+                   .is(SyntaxKind::SimpleTemplateId)) {
+        nested_part = first_element(written.elements());
+        written = last_element(written.elements());
     }
     if (nested_part) {
         NominatedScope ns;
@@ -580,12 +591,13 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     LookupResult x;
     EntityIndex named = 0;
     if (qualified_head) {
-        if (!written.size() || !written[0].is_token())
+        if (!written.size() || !first_element(written.elements()).is_token())
             return not_supported_because(n, rule,
                                          "a qualified specialization name that "
                                          "is not a plain template-id");
-        x = lookup_qualified(outer, tokens.identifier(written[0].token()),
-                             LookupFilter::Any);
+        x = lookup_qualified(
+            outer, tokens.identifier(first_element(written.elements()).token()),
+            LookupFilter::Any);
         if (x.unknown)
             named = x.unknown_entity;
         else
@@ -602,8 +614,9 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         AnalysisResult refused = not_supported(n, rule);
         SyntaxElement template_name =
             written.simple_template_id().template_name();
-        if (qualified_head && written.size() && written[0].is_token())
-            template_name = written[0];
+        if (qualified_head && written.size() &&
+            first_element(written.elements()).is_token())
+            template_name = first_element(written.elements());
         if (template_name)
             template_name_detail(template_name.token(), x, named);
         return refused;
@@ -612,8 +625,10 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         return not_supported_because(
             n, rule, "the name is a class template's injected-class-name");
     /* the specialization's name is a use of the primary template */
-    if (qualified_head && written.size() && written[0].is_token())
-        bind_used(written[0].token(), function_templates[ct].entity);
+    if (qualified_head && written.size() &&
+        first_element(written.elements()).is_token())
+        bind_used(first_element(written.elements()).token(),
+                  function_templates[ct].entity);
     else if (SyntaxElement template_name =
                  written.simple_template_id().template_name())
         bind_used(template_name.token(), function_templates[ct].entity);
@@ -909,13 +924,17 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
         id = variable_specialization_id(s.declarator);
         /* named by a qualified template-id, N::v<args> ([dcl.meaning]/1;
            it was checked where the specialization was declared) */
-        if (!id && s.declarator.size() == 3 &&
-            s.declarator[1].is(SyntaxKind::InitDeclarator) &&
-            s.declarator[1][0].qualified_id() &&
-            s.declarator[1][0].qualified_id().size() == 2)
-            id = s.declarator[1][0].qualified_id()[1];
+        if (!id && s.declarator.size() == 3) {
+            SyntaxElement init = first_element(s.declarator.elements(1));
+            SyntaxElement declared;
+            if (init.is(SyntaxKind::InitDeclarator))
+                declared = first_element(init.elements());
+            if (declared && declared.qualified_id() &&
+                declared.qualified_id().size() == 2)
+                id = last_element(declared.qualified_id().elements());
+        }
     } else {
-        SyntaxRef head = s.definition[0];
+        SyntaxRef head = first_element(s.definition.elements());
         auto written = class_head_name(head);
         id = written;
         /* a member class template's partial specialization defined outside
@@ -923,9 +942,10 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
            S<T>::X<U*>): the arguments are the last template-id's, S<T> being
            bound where the specialization was declared */
         if (written.qualified_class_head_name() && written.size() == 2 &&
-            written[0].is(SyntaxKind::NestedNameSpecifier) &&
-            written[1].is(SyntaxKind::SimpleTemplateId))
-            id = written[1];
+            first_element(written.elements())
+                .is(SyntaxKind::NestedNameSpecifier) &&
+            last_element(written.elements()).is(SyntaxKind::SimpleTemplateId))
+            id = last_element(written.elements());
     }
     EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[s.entity].enclosing);
@@ -1326,8 +1346,9 @@ bool SemanticAnalysis::value_dependent_noexcept_in(SyntaxRef n,
         return false;
     TokenIndex first = n.first_token(), end = n.end_token();
     if (definition && definition.is(SyntaxKind::ClassSpecifier) &&
-        definition.size() && definition[0].end_token() < end)
-        end = definition[0].end_token();
+        definition.size() &&
+        first_element(definition.elements()).end_token() < end)
+        end = first_element(definition.elements()).end_token();
     for (SyntaxRef d : dependent_exception_specifications)
         if (d.first_token() >= first && d.first_token() < end)
             return true;
