@@ -141,11 +141,9 @@ NodeIndex Parser::explicit_instantiation(NodeIndex (Parser::*declaration)())
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    if (at(StandardKeyword::Extern)) {
-        if (!tokens.files.behavior.has(LanguageFeature::ExternTemplates))
-            return beyond_this_step();
+    /* ([ext.gnu]: before C++11 too) */
+    if (at(StandardKeyword::Extern))
         add_token();
-    }
     add_token(); /* template */
     ScopedValue<Optional<ScopeIndex>> none(template_scope, none_value);
     ScopedValue<Optional<ScopeIndex>> single(single_declarator_scope,

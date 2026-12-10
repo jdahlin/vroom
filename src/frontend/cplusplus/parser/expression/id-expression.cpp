@@ -433,7 +433,7 @@ NodeIndex Parser::id_expression(bool member)
     }
     bool dependent_qualifier = qualifier && qualifier_dependent;
     if (at(StandardKeyword::Operator)) {
-        operator_unqualified_id();
+        operator_unqualified_id(template_keyword);
         if (failed())
             return 0;
     } else if (at(PreprocessingOpOrPunc::Tilde) && (qualifier || member)) {
@@ -627,7 +627,7 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
     NodeIndex unqualified = 0;
     size_t id_mark = begin_node();
     if (at(StandardKeyword::Operator)) {
-        unqualified = operator_unqualified_id();
+        unqualified = operator_unqualified_id(template_keyword);
         if (failed())
             return 0;
     } else if (at(PreprocessingOpOrPunc::Tilde)) {

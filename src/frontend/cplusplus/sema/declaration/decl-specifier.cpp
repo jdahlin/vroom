@@ -103,6 +103,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
              atomic_qualifier = 0, constinit_ = 0, thread_local_ = 0,
              register_ = 0;
     TokenIndex register_at = 0;
+    /* C++03's auto beside a type: a storage class */
+    bool auto_class = false;
     TypeIndex named = 0;
     bool declares_class = false, declares_enumeration = false;
     TokenIndex named_at = 0, duplicate = 0;
@@ -654,9 +656,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                declaration of a non-static data member": analysed on a
                member-declaration's decl-specifier-seq (member_declarator) */
             if (!mutable_allowed)
-                return not_supported_because(
-                    seq, specifier_subclause(kw),
-                    "mutable outside a member declaration");
+                return ill_formed_at_token(
+                    t, "'mutable' can only be applied to member variables",
+                    "dcl.stc");
             count(mutable_, t, "mutable");
             break;
         case StandardKeyword::Register:
@@ -743,8 +745,10 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 }
                 /* (C++03 [dcl.stc]/2: in a block it declares an object
                    of automatic storage duration, which it has anyway) */
-                if (other_type && at_block_scope())
+                if (other_type && at_block_scope()) {
+                    auto_class = true;
                     break;
+                }
                 if (other_type)
                     return ill_formed(seq,
                                       "auto as a storage class before C++11",
@@ -867,11 +871,14 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                        thread_local_)) ||
         (mutable_ &&
          (static_ || extern_ || c11_thread_local || thread_local_)) ||
-        (c11_thread_local && thread_local_))
+        (c11_thread_local && thread_local_) ||
+        (auto_class && (static_ || extern_ || register_ || mutable_ ||
+                        typedef_ || c11_thread_local || thread_local_)))
         return ill_formed(seq,
                           "at most one storage-class-specifier shall appear "
                           "in a given decl-specifier-seq",
                           "dcl.stc");
+    s.auto_storage = auto_class;
     /* [dcl.stc]/3: "When thread_local is applied to a variable of block
        scope the storage-class-specifier static is implied if no other
        storage-class-specifier appears in the decl-specifier-seq." */

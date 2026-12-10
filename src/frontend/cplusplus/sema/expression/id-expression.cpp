@@ -441,10 +441,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                    evaluated operand, is odr-used ([basic.def.odr]/5: no
                    constant read, no unevaluated operand) */
                 const Type::Kind kind = type_table[x.type.unqualified()].kind;
+                /* (a reference too before C++11, where reading one is no
+                   constant expression) */
+                const bool reference = kind == Type::Kind::LvalueReference ||
+                                       kind == Type::Kind::RvalueReference;
                 if (!unevaluated && !x.type.cv() &&
-                    kind != Type::Kind::LvalueReference &&
-                    kind != Type::Kind::RvalueReference &&
-                    kind != Type::Kind::Dependent)
+                    kind != Type::Kind::Dependent &&
+                    (!reference || !tokens.files.behavior.has(
+                                       LanguageFeature::RvalueReferences)))
                     return ill_formed_at_token(
                         t,
                         "if a local entity is odr-used in a declarative "

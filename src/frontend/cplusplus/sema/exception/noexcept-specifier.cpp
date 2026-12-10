@@ -661,6 +661,15 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
         if (ut.kind == Type::Kind::TemplateParameter ||
             ut.kind == Type::Kind::Dependent)
             result = -1;
+        /* [except.handle]/3: std::nullptr_t matches a pointer or pointer to
+           member handler; [conv.qual] of a pointer to member */
+        bool member = ut.kind == Type::Kind::PointerToMember;
+        if ((member || ut.kind == Type::Kind::Pointer) &&
+            fundamental_of(x) == FundamentalType::StdNullptrT)
+            return 1;
+        if (member && xt.kind == Type::Kind::PointerToMember &&
+            qualification_convertible(x, u))
+            return 1;
         EntityIndex derived = {};
         EntityIndex base = {};
         if (ut.kind == Type::Kind::ClassType &&
@@ -669,6 +678,9 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
             base = ut.entity;
         } else if (ut.kind == Type::Kind::Pointer &&
                    xt.kind == Type::Kind::Pointer) {
+            /* [conv.qual], at every level */
+            if (qualification_convertible(x, u))
+                return 1;
             QualifiedType up = ut.operand;
             QualifiedType xp = xt.operand;
             /* [conv.qual]: the handler's pointee as qualified at least */
@@ -727,8 +739,9 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
 AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
     SyntaxRef at, ExceptionSpecification target, uint32_t node)
 {
-    if (!target.written || tokens.files.behavior.has(
-                               LanguageFeature::ExceptionSpecificationInType))
+    if (!target.written || !tokens.files.behavior.exceptions ||
+        tokens.files.behavior.has(
+            LanguageFeature::ExceptionSpecificationInType))
         return AnalysisResult::WellFormed;
     EntityIndex f = {};
     while (node && !f) {

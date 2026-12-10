@@ -1,0 +1,2 @@
+cxx_mutable_outside_member.cpp:3:1: error: 'mutable' can only be applied to member variables ([dcl.stc])
+cxx_mutable_outside_member.cpp:6:5: error: 'mutable' can only be applied to member variables ([dcl.stc])

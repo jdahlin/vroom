@@ -112,6 +112,8 @@ struct ImplementationDefinedBehavior {
     bool gnu_extensions = true;
     bool microsoft_extensions = false;
     bool microsoft_compatibility = false;
+    /* not -fno-exceptions or -fno-cxx-exceptions */
+    bool exceptions = true;
     /* -pedantic-errors: an extension clang only warns about otherwise is
        an error (analysis refuses the construct, an rvalue reference
        before C++11) */
@@ -167,6 +169,9 @@ struct ImplementationDefinedBehavior {
     /* [abi:array-cookies] [impl.clang] Apple's arm64 cookie is the
        element's size and the count, at least 16 bytes */
     bool array_cookie_has_element_size = false;
+    /* [impl.clang] Darwin keeps packing a field whose class is no POD for
+       layout */
+    bool packs_non_pod_fields = false;
 
     /* the choices of clang -cc1 -triple aarch64-unknown-linux-gnu -std=... */
     static ImplementationDefinedBehavior for_edition(StandardEdition edition,

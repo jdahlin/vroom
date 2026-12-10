@@ -1149,6 +1149,16 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
     if (destructor)
         return !user_destructor &&
                !type_table[type.unqualified()].parameter_count;
+    /* the implicit ones take no volatile reference */
+    if (type_table[type.unqualified()].parameter_count) {
+        const struct Type &p =
+            type_table[type_table.parameters(type.unqualified())[0]
+                           .unqualified()];
+        if ((p.kind == Type::Kind::LvalueReference ||
+             p.kind == Type::Kind::RvalueReference) &&
+            p.operand.cv().has(cv_volatile))
+            return false;
+    }
     bool user_constructor = false, user_copy = false, user_move = false;
     for (EntityIndex o : constructors_of(x)) {
         if (entity_table[o].implicit)
@@ -1303,12 +1313,18 @@ AnalysisResult SemanticAnalysis::friend_member_function(
            C++20, which drops the rule that every member be initialized),
            its assignment operators from C++14, its destructor from C++20;
            all non-throwing (part of the type from C++17). */
-        if (!trivial_special_members(k))
+        StandardEdition edition = tokens.files.behavior.edition;
+        if (!trivial_special_members(k)) {
+            /* (before C++11 no constexpr and no exception specification
+               of the type to agree with) */
+            if (edition < StandardEdition::Cplusplus11 &&
+                !entity_table[k].instantiation)
+                return AnalysisResult::WellFormed;
             return not_supported_because(
                 n, "class.friend",
                 "a friend of an implicit special member in a class whose "
                 "special members are not all trivial");
-        StandardEdition edition = tokens.files.behavior.edition;
+        }
         bool constructor = !m.destructor && !assignment;
         bool constexpr_implicit = false;
         if (m.destructor)

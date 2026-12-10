@@ -126,7 +126,8 @@ void SemanticAnalysis::declare_implicit_allocation_function(
  */
 void SemanticAnalysis::implicit_aligned_allocation_functions()
 {
-    if (aligned_allocation_declared)
+    if (aligned_allocation_declared ||
+        !tokens.files.behavior.has(LanguageFeature::AlignedAllocation))
         return;
     EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
     if (!std_ || !is_namespace(std_) || !std_namespace(std_))

@@ -1,0 +1,1 @@
+cxx_cxx98_auto_storage_combined.cpp:7:5: error: at most one storage-class-specifier shall appear in a given decl-specifier-seq ([dcl.stc])

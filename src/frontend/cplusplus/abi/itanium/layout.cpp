@@ -580,7 +580,10 @@ const char *ClassLayout::data_member(Entity &m)
     /* (one whose class is packed itself stays packed: clang's
        non_pod_packed_packed::C, sizeof 7 with the member at 3) */
     if (m.gnu_flags.has(GnuFlag::Packed) &&
-        table[c].gnu_flags.has(GnuFlag::Packed)) {
+        table[c].gnu_flags.has(GnuFlag::Packed) &&
+        /* (an array of such a class stays packed, and so does every field
+           on Darwin, as in clang) */
+        kind == Type::Kind::ClassType && !analysis.packs_non_pod_fields()) {
         EntityIndex of = class_of_component(analysis, m);
         if (of && !pod_for_layout(analysis, of)) {
             if (!table[of].gnu_flags.has(GnuFlag::Packed))

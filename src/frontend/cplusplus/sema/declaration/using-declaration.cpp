@@ -1102,10 +1102,12 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* (a class replaces the typedef-name: an elaborated-type-specifier
            then finds it) */
         if (entity_table[prior].kind == Entity::Kind::TypedefName &&
-            entity_table[e].kind != Entity::Kind::TypedefName) {
+            entity_table[e].kind != Entity::Kind::TypedefName &&
+            /* (an aligned one keeps its name: the class has not its
+               alignment) */
+            !entity_table[prior].details().alignment)
             entity_table.bind(scope, name, e, true);
-            used(t, e);
-        }
+        used(t, e);
         return AnalysisResult::WellFormed;
     }
     /* (an enumerator conflicts as a variable does) */

@@ -208,6 +208,47 @@ SemanticAnalysis::misplaced_function_qualifiers(SyntaxRef n, QualifiedType type,
  */
 bool SemanticAnalysis::defines_function(SyntaxRef parameters) const
 {
+    /* the clause of a pointer or reference to function, `(*f(int))(A)`, is
+       not the one a body after it defines */
+    TokenIndex open = parameters.first_token();
+    while (open.index() &&
+           (tokens[open].kind != TokenKind::OperatorOrPunctuator ||
+            preprocessing_op_or_punc_primary(tokens[open].op_or_punc) !=
+                PreprocessingOpOrPunc::LeftParenthesis))
+        open--;
+    if (open.index()) {
+        int nested = 0;
+        bool declarator = false;
+        for (TokenIndex t = open;;) {
+            t--;
+            const Token &k = tokens[t];
+            if (k.kind != TokenKind::OperatorOrPunctuator) {
+                if (!nested)
+                    break;
+                continue;
+            }
+            PreprocessingOpOrPunc p =
+                preprocessing_op_or_punc_primary(k.op_or_punc);
+            if (p == PreprocessingOpOrPunc::RightParenthesis) {
+                if (nested)
+                    declarator = true;
+                nested++;
+            } else if (p == PreprocessingOpOrPunc::LeftParenthesis) {
+                nested--;
+                if (!nested)
+                    break;
+            } else if (!nested) {
+                break;
+            } else if (p == PreprocessingOpOrPunc::Star ||
+                       p == PreprocessingOpOrPunc::Ampersand) {
+                declarator = true;
+            }
+            if (!t.index())
+                break;
+        }
+        if (declarator)
+            return false;
+    }
     int depth = 0;
     for (TokenIndex t = parameters.end_token();; t++) {
         const Token &k = tokens[t];

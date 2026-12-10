@@ -792,7 +792,10 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
                 type_table[y.unqualified()].kind == Type::Kind::Function ||
                 fundamental_of(x) == FundamentalType::Void ||
                 fundamental_of(y) == FundamentalType::Void)
-                return ill_formed(n, rule, "expr.add");
+                return ill_formed(n,
+                                  "pointer subtraction needs two pointers to "
+                                  "one completely-defined object type",
+                                  "expr.add");
             return not_supported_because(
                 n, "expr.add",
                 "pointer subtraction of pointees that have no rules");

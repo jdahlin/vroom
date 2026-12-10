@@ -1927,9 +1927,13 @@ AnalysisResult SemanticAnalysis::named_specialization(
     } else if (m.qualified_namespace) {
         owner_scope = m.namespace_qualifier;
         /* [temp.explicit]/3: in an enclosing namespace of the template */
-        if (!namespace_encloses(current_scope, owner_scope))
-            return not_supported_because(
-                n, rule, "outside the template's enclosing namespaces");
+        /* ([impl.clang] before C++11 an instantiation from another
+           namespace is accepted) */
+        if (!friend_of && !namespace_encloses(current_scope, owner_scope) &&
+            (!strcmp(rule, "temp.expl.spec") ||
+             tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
+            return ill_formed_at_token(
+                m.id, "outside the template's enclosing namespaces", rule);
         ft = function_template_of(lookup_in_namespace(owner_scope,
                                                       tokens.identifier(m.id),
                                                       LookupFilter::Any)
@@ -2059,6 +2063,18 @@ AnalysisResult SemanticAnalysis::named_specialization(
         instantiations.at_index(prior - 1).probed = false;
         prior = 0;
     }
+    /* nor is a friend declaration's template-id: the explicit specialization
+       is its first declaration ([temp.expl.spec]/12: with its own inline) */
+    if (prior && specialization) {
+        const InstantiationRecord &x =
+            instantiations[InstantiationRef::from_number(prior)];
+        EntityIndex e = x.specialization;
+        if (e && !x.explicit_specialization && !x.wanted_by &&
+            !x.requested_by && !x.defined && !x.pending &&
+            entity_table[e].details().explicitly_instantiated ==
+                EntityDetails::InstantiationKind::None)
+            prior = 0;
+    }
     if (prior) {
         const InstantiationRecord &x =
             instantiations[InstantiationRef::from_number(prior)];
@@ -2080,12 +2096,13 @@ AnalysisResult SemanticAnalysis::named_specialization(
                     "first use of the specialization that would cause an "
                     "implicit instantiation",
                     "temp.expl.spec");
-            if (entity_table[e].inline_ != (s.inline_ || s.constexpr_) ||
-                entity_table[e].constexpr_ != s.constexpr_ ||
+            if (entity_table[e].constexpr_ != s.constexpr_ ||
                 !(entity_table[e].type == type))
-                return not_supported_because(
-                    n, rule,
-                    "an explicit specialization redeclared differently");
+                return ill_formed(
+                    n, "an explicit specialization redeclared differently",
+                    rule);
+            /* ([impl.clang] a later declaration may add inline) */
+            entity_table[e].inline_ |= s.inline_ || s.constexpr_;
             entity_table.add_declaration(e, declaration);
             index = prior - 1;
             return AnalysisResult::WellFormed;
@@ -2094,6 +2111,21 @@ AnalysisResult SemanticAnalysis::named_specialization(
            declaration of the explicit specialization is allowed, and has
            no effect ([impl.clang] a warning) */
         if (x.explicit_specialization) {
+            index = prior - 1;
+            return AnalysisResult::WellFormed;
+        }
+        /* [temp.friend]/1: a friend names the specialization, whatever
+           instantiated it */
+        if (friend_of) {
+            const QualifiedType returns =
+                entity_table[e].details().declared_returns;
+            if (!(entity_table[e].type == type) &&
+                !(returns.unqualified() &&
+                  function_returning(entity_table[e].type, returns) == type))
+                return ill_formed(n,
+                                  "no function template matches the friend's "
+                                  "specialization",
+                                  "temp.friend");
             index = prior - 1;
             return AnalysisResult::WellFormed;
         }
@@ -2118,6 +2150,17 @@ AnalysisResult SemanticAnalysis::named_specialization(
             return AnalysisResult::WellFormed;
         }
     }
+    /* [temp.explicit]/13: "if the explicit instantiation declaration
+       names ... an entity with internal linkage, the program is
+       ill-formed" */
+    if (!specialization && extern_ && !friend_of && !member_of &&
+        is_namespace(entity_table[f.entity].enclosing) &&
+        entity_table[f.entity].linkage_of_name == Entity::Linkage::Internal)
+        return ill_formed(
+            n,
+            "an explicit instantiation declaration of a template with "
+            "internal linkage",
+            rule);
     /* clang's "explicit instantiation of undefined function template"; a
        member template may be defined further on, which clang accepts (the
        definition waits for the end of the unit, [temp.point]/7: abseil's

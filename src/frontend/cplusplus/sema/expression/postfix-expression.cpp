@@ -3438,9 +3438,16 @@ AnalysisResult SemanticAnalysis::template_call(
                 return AnalysisResult::IllFormed;
             /* (deduction failed for each: no viable function, which
                [impl.clang] clang reports with each template's reason) */
-            return not_supported_because(
-                n, "temp.over",
-                "a call where deduction left no candidate template");
+            /* (from C++11 deduction of auto, auto * and packs is not
+               complete enough to say no) */
+            if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+                return not_supported_because(
+                    n, "temp.over",
+                    "a call where deduction left no candidate template");
+            return ill_formed(n,
+                              "no matching function: deduction failed for "
+                              "each function template",
+                              "temp.over");
         }
         Optional<const OwnedArray<SyntaxElement> &> call_written;
         /* (given by argument-dependent lookup, one for each written
@@ -3706,10 +3713,18 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         arguments.size() < count &&
         !(entity_table[called].details().unknown_defaults_through &&
           arguments.size() >=
-              entity_table[called].details().unknown_defaults_through))
+              entity_table[called].details().unknown_defaults_through)) {
+        /* [temp.inst]/5: the call instantiates them, and one that failed
+           for these arguments is an error here */
+        if (entity_table[called].defaults_ill_formed)
+            return ill_formed(n,
+                              "a call needs a default argument whose "
+                              "instantiation is ill-formed",
+                              "temp.inst");
         return not_supported_because(
             n, "dcl.fct.default",
             "a call needing default arguments that were not analysed");
+    }
     if (arguments.size() + defaults < count ||
         (arguments.size() > count && !function.variadic))
         return ill_formed(n,

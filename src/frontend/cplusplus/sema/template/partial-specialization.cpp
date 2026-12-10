@@ -61,6 +61,20 @@ bool SemanticAnalysis::same_specifiers_but_extern(SyntaxRef a, SyntaxRef b)
     return x == a.end_token() && y == b.end_token();
 }
 
+/* whether two declarators open with the same ptr-operators and cv */
+bool SemanticAnalysis::same_ptr_operators(SyntaxElement a, SyntaxElement b)
+{
+    TokenIndex x = a.first_token(), y = b.first_token();
+    while (tokens[x].kind != TokenKind::Identifier &&
+           tokens[y].kind != TokenKind::Identifier) {
+        if (!same_token_spelling(x, y))
+            return false;
+        x++;
+        y++;
+    }
+    return tokens[x].kind == tokens[y].kind;
+}
+
 /* a variable's declaration (simple-declaration or member-declaration) whose
    one declarator has a brace-or-equal-initializer */
 bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
@@ -236,9 +250,13 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
         /* (the types compared as written) */
         if (!in_class && earlier.declarator.is(SyntaxKind::SimpleDeclaration) &&
             declaration.is(SyntaxKind::SimpleDeclaration) &&
-            !same_specifiers_but_extern(
-                first_element(earlier.declarator.elements()),
-                first_element(declaration.elements())))
+            (!same_specifiers_but_extern(
+                 first_element(earlier.declarator.elements()),
+                 first_element(declaration.elements())) ||
+             /* ... and the ptr-operators before the template's name (the
+                parameters' names may differ) */
+             !same_ptr_operators(first_element(earlier.declarator.elements(1)),
+                                 first_element(declaration.elements(1)))))
             return not_supported_because(
                 n, "temp.spec.partial",
                 "a variable partial specialization declared again with "

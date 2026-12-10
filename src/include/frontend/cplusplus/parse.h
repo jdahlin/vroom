@@ -458,6 +458,15 @@ class DeclaredNames
     bool in_template() const;
     /* whether the declaring scope itself (not an enclosing one) has a
        declaration of the name */
+    /* whether name is the class's own in its region (its first declaration
+       of itself), not a member typedef-name of the class */
+    bool injected_class_name(ScopeIndex region, uint32_t name) const
+    {
+        for (const Declaration &d : scopes[region].declarations)
+            if (d.scope == region)
+                return d.name == name;
+        return false;
+    }
     bool declares_here(uint32_t name) const
     {
         bool concrete = false;
@@ -1432,7 +1441,7 @@ class Parser
     /* ---- [over.oper], [over.literal], [class.conv.fct] */
     /* operator-function-id, literal-operator-id or conversion-function-id
        at operator */
-    NodeIndex operator_unqualified_id();
+    NodeIndex operator_unqualified_id(bool template_keyword = false);
     NodeIndex conversion_type_id();
 
     /* ---- [dcl.init], [dcl.fct.def.general] */
