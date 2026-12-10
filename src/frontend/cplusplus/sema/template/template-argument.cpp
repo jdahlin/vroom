@@ -2136,6 +2136,22 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
         written_address = value_node && semantics[value_node].kind ==
                                             SemanticNode::Kind::MemberPointer;
     }
+    /* C++03 [temp.arg.nontype]/1: before C++11 the argument is "a pointer
+       to member expressed as described in 5.3.1", &C::m (a parenthesized
+       one, clang's extension, not followed) */
+    bool parenthesized =
+        !written.is_token() && written.size() &&
+        written[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+        !written.is(SyntaxKind::CastExpression);
+    if (!written_address &&
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        !parenthesized && !contains_placeholder(to) &&
+        !depends_on_template_parameter(to) &&
+        !depends_on_template_parameter(m.type))
+        return ill_formed(at,
+                          "the argument of a pointer to member parameter "
+                          "shall be a pointer to member written as &C::m",
+                          "temp.arg.nontype");
     if (!written_address)
         return not_supported_because(at, "temp.arg.nontype",
                                      "pointer to member argument is not &C::m "
