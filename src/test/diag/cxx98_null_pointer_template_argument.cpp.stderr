@@ -1,0 +1,1 @@
+cxx98_null_pointer_template_argument.cpp:6:1: error: the argument of a pointer or reference parameter shall name an object or function ([temp.arg.nontype])
