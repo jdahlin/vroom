@@ -370,6 +370,18 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
         allocation_declarations_analysed++;
         return AnalysisResult::WellFormed;
     }
+    /* [basic.stc.dynamic.deallocation]/2: "The first parameter shall be of
+       type void*" (a destroying one's, above, aside); the ill-formed
+       declaration is no candidate (from C++26 a type-aware one,
+       P2719, takes std::type_identity<T> first: not judged) */
+    if (!void_pointer &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus26) {
+        allocation_declarations_analysed++;
+        return ill_formed(n,
+                          "the first parameter of a deallocation function "
+                          "shall be of type void*",
+                          subclause);
+    }
     if (!void_pointer)
         return not_supported_because(
             n, subclause,
