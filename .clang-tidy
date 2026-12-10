@@ -77,6 +77,7 @@ Checks: >
   modernize-use-using,
   modernize-use-nullptr,
   cppcoreguidelines-use-enum-class,
+  llvm-qualified-auto,
   llvm-else-after-return,
   bugprone-multiple-statement-macro,
   cppcoreguidelines-init-variables,
