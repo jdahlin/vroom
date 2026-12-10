@@ -655,8 +655,17 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* [basic.scope.declarative]/4: a variable or function beside the
            enumerator a using-declaration introduced: not the same entity,
            not all functions */
-        if (entity_table[prior].kind == Entity::Kind::Enumerator &&
-            (kind == Entity::Kind::Variable || kind == Entity::Kind::Function))
+        /* (and beside a variable it introduced, or a variable beside its
+           function: extern int a; after using N::a;) */
+        Entity::Kind prior_kind = entity_table[prior].kind;
+        bool conflicting = ((prior_kind == Entity::Kind::Enumerator ||
+                             prior_kind == Entity::Kind::Variable) &&
+                            (kind == Entity::Kind::Variable ||
+                             kind == Entity::Kind::Function)) ||
+                           (prior_kind == Entity::Kind::Function &&
+                            kind == Entity::Kind::Variable);
+        if (conflicting && (prior_kind == Entity::Kind::Enumerator ||
+                            entity_table[prior].enclosing != scope))
             return ill_formed_at_token(id,
                                        "a declaration conflicts with the "
                                        "target of a using-declaration in its "
