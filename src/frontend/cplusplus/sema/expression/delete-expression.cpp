@@ -82,6 +82,26 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                     pointers++;
                 }
             }
+        /* /1: an incomplete class has no conversion function to find */
+        if (!entity_table[cls].defined)
+            return ill_formed(n,
+                              "the operand of a delete-expression shall not "
+                              "be of incomplete class type",
+                              "expr.delete");
+        /* /1: no conversion function to a pointer to object type, or more
+           than one, ambiguous */
+        if (followed && pointers == 0)
+            return ill_formed(n,
+                              "the operand of class type shall have a "
+                              "non-explicit conversion function to a pointer "
+                              "to object type",
+                              "expr.delete");
+        if (followed && pointers > 1)
+            return ill_formed(n,
+                              "the operand of class type shall have a single "
+                              "non-explicit conversion function to a pointer "
+                              "to object type",
+                              "expr.delete");
         bool converted = false;
         if (pointers == 1)
             VTRY_SET(r, conversion_function_call(n, operand, to, false)
