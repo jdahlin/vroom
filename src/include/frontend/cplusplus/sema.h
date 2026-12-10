@@ -2752,6 +2752,10 @@ class SemanticAnalysis
         return type_table[t.unqualified()].kind == Type::Kind::ClassType;
     }
     bool abstract_class(QualifiedType t) const;
+    /* whether the function declarator whose parameters-and-qualifiers is
+       parameters is a function-definition's: its tokens after the
+       parameters reach { or : or try before ; , = or an unbalanced ) */
+    bool defines_function(SyntaxRef parameters) const;
     /* the keyword node n begins with, none when it begins with a node or
        a token that is not a keyword */
     StandardKeyword leading_keyword(SyntaxRef n) const

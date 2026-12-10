@@ -205,6 +205,50 @@ SemanticAnalysis::misplaced_function_qualifiers(SyntaxRef n, QualifiedType type,
  * noexcept_opt function of parameter-type-list cv-qualifier-seq_opt
  * ref-qualifier_opt returning T".
  */
+bool SemanticAnalysis::defines_function(SyntaxRef parameters) const
+{
+    int depth = 0;
+    for (TokenIndex t = parameters.end_token();; t++) {
+        const Token &k = tokens[t];
+        if (k.kind == TokenKind::EndOfFile)
+            return false;
+        if (k.kind == TokenKind::Keyword) {
+            if (depth == 0 &&
+                syntax_parser.keyword_of(k) == StandardKeyword::Try)
+                return true;
+            continue;
+        }
+        if (k.kind != TokenKind::OperatorOrPunctuator)
+            continue;
+        switch (preprocessing_op_or_punc_primary(k.op_or_punc)) {
+        case PreprocessingOpOrPunc::LeftParenthesis:
+        case PreprocessingOpOrPunc::LeftBracket:
+            depth++;
+            break;
+        case PreprocessingOpOrPunc::RightParenthesis:
+        case PreprocessingOpOrPunc::RightBracket:
+            if (depth == 0)
+                return false;
+            depth--;
+            break;
+        case PreprocessingOpOrPunc::LeftBrace:
+        case PreprocessingOpOrPunc::Colon:
+            if (depth == 0)
+                return true;
+            break;
+        case PreprocessingOpOrPunc::Semicolon:
+        case PreprocessingOpOrPunc::Comma:
+        case PreprocessingOpOrPunc::Equal:
+            if (depth == 0)
+                return false;
+            break;
+        default:
+            break;
+        }
+    }
+    return false;
+}
+
 AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                           QualifiedType &type)
 {
@@ -597,6 +641,15 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                abstract class type fails */
             if (substituting)
                 return AnalysisResult::IllFormed;
+            /* [dcl.fct.def.general]/2: "The type of a parameter or the
+               return type for a function definition shall not be a (possibly
+               cv-qualified) class type that is ... abstract within the
+               function body" */
+            if (defines_function(parameters))
+                return ill_formed(declarations2[k],
+                                  "the type of a parameter of a function "
+                                  "definition shall not be an abstract class",
+                                  "dcl.fct.def.general");
             return not_supported_because(declarations2[k], "class.abstract",
                                          "a parameter of abstract class type");
         }
@@ -748,6 +801,11 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                               "deduction failure",
                               "temp.deduct");
         /* a return type of abstract class type: as a parameter's */
+        if (defines_function(parameters))
+            return ill_formed(parameters,
+                              "the return type of a function definition "
+                              "shall not be an abstract class",
+                              "dcl.fct.def.general");
         return not_supported_because(parameters, "class.abstract",
                                      "a return type that is an abstract class");
     }
