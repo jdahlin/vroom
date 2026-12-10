@@ -1,0 +1,1 @@
+cxx_member_extra_qualification.cpp:4:8: error: a member declaration shall not be qualified by its own class ([dcl.meaning])
