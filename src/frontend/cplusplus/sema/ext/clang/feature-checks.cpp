@@ -344,7 +344,6 @@ int64_t has_gnu_attribute(const ImplementationDefinedBehavior &b,
    libc++ takes the fallback (bench/cxx-libcxx-builtins.py lists them) */
 static const auto builtins_not_had = std::to_array<const char *const>({
     "__array_extent",
-    "__builtin_complex",
     "__builtin_invoke_r",
     "__builtin_clear_padding",
     "__builtin_coro_noop",

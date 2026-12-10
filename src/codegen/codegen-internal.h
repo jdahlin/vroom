@@ -877,6 +877,10 @@ enum {
     CodegenLibraryRintf,
     CodegenLibraryNearbyintf,
     CodegenLibraryFabsf,
+    CodegenLibraryMulsc3,
+    CodegenLibraryMuldc3,
+    CodegenLibraryDivsc3,
+    CodegenLibraryDivdc3,
     FnMain,                      /* (MinGW: main calls __main first) */
     CodegenLibraryStackChkGuard, /* -fstack-protector on arm64 (data, through the GOT) */
     CodegenLibraryStackChkFail

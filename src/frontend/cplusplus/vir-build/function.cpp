@@ -1134,6 +1134,10 @@ class Emitter
     bool complex(QualifiedType t) const;
     bool complex_initialize(const Address &x, QualifiedType t, uint32_t init,
                             bool &handled);
+    /* x = n's two complex operands of type t added, subtracted (part by
+       part), multiplied or divided (Annex G's __mul?c3 and __div?c3) */
+    bool complex_binary(const Address &x, QualifiedType t,
+                        const SemanticNode &n);
     /* [ext:clang_atomic] _Atomic of a scalar of 4 or 8 bytes, held as s */
     bool atomic_of(QualifiedType t, Scalar &s) const;
     /* the integer of an atomic's bits, and back */
@@ -14046,6 +14050,8 @@ bool Emitter::complex_initialize(const Address &x, QualifiedType t,
         b->store(second(), b->negate(im));
         return true;
     }
+    case SemanticNode::Kind::Binary:
+        return complex_binary(x, t, n);
     case SemanticNode::Kind::Zero:
     case SemanticNode::Kind::Call:
     case SemanticNode::Kind::Comma:
@@ -14066,6 +14072,76 @@ bool Emitter::complex_initialize(const Address &x, QualifiedType t,
     default:
         return refuse("a complex value");
     }
+}
+
+bool Emitter::complex_binary(const Address &x, QualifiedType t,
+                             const SemanticNode &n)
+{
+    QualifiedType element = record(t).operand;
+    Scalar s = Scalar::I64;
+    scalar_of(element, s);
+    auto size = static_cast<int64_t>(a.size_of_type(element));
+    /* each operand's real and imaginary part, the left first */
+    std::array<Value, 4> parts;
+    std::array<uint32_t, 2> operands = {n.a, n.b};
+    for (size_t i = 0; i < 2; i++) {
+        Address made = temporary_object(unqualified(t));
+        if (!initialize(made, unqualified(t), operands[i]))
+            return false;
+        parts[2 * i] =
+            b->load({.address = made.at, .scalar = s, .align = made.align});
+        parts[2 * i + 1] = b->load(
+            {.address = b->offset(made.at, size),
+             .scalar = s,
+             .align = align_at(made.align, static_cast<uint64_t>(size))});
+    }
+    Place real = {.address = x.at, .scalar = s, .align = x.align};
+    Place imaginary = {.address = b->offset(x.at, size),
+                       .scalar = s,
+                       .align = align_at(x.align, static_cast<uint64_t>(size))};
+    auto op = preprocessing_op_or_punc_primary(
+        static_cast<PreprocessingOpOrPunc>(n.op));
+    if (op == PreprocessingOpOrPunc::Plus ||
+        op == PreprocessingOpOrPunc::Minus) {
+        Binary k = Binary::Add;
+        if (op == PreprocessingOpOrPunc::Minus)
+            k = Binary::Sub;
+        b->store(real, b->binary(k, parts[0], parts[2], true, false));
+        b->store(imaginary, b->binary(k, parts[1], parts[3], true, false));
+        return true;
+    }
+    if (op != PreprocessingOpOrPunc::Star && op != PreprocessingOpOrPunc::Slash)
+        return refuse("a complex operator other than + - * /");
+    /* clang calls the helper for a quotient, and for a product whose plain
+       formula gives NaN in both parts; the helper's result is the same
+       either way */
+    bool single = s == Scalar::F32;
+    Runtime h = Runtime::Muldc3;
+    if (op == PreprocessingOpOrPunc::Star && single)
+        h = Runtime::Mulsc3;
+    else if (op == PreprocessingOpOrPunc::Slash && single)
+        h = Runtime::Divsc3;
+    else if (op == PreprocessingOpOrPunc::Slash)
+        h = Runtime::Divdc3;
+    std::array<::codegen::gen::Field, 2> fields = {
+        ::codegen::gen::Field{.offset = 0, .scalar = s},
+        ::codegen::gen::Field{.offset = static_cast<uint64_t>(size),
+                              .scalar = s}};
+    Passing returned;
+    if (!::codegen::gen::classify(r.target, fields.data(), 2, a.size_of_type(t),
+                                  static_cast<uint32_t>(a.alignment_of_type(t)),
+                                  true, returned) ||
+        returned.kind != Passing::Kind::Registers)
+        return refuse("a complex result the target returns in memory");
+    Signature signature;
+    signature.result(returned);
+    for (size_t i = 0; i < 4; i++)
+        signature.parameter(s);
+    Value callee = b->symbol_address(::codegen::gen::runtime_reference(h));
+    std::array<Value, 4> pieces;
+    b->call(callee, signature, parts.data(), 4, &returned, pieces.data());
+    b->store_pieces(returned, x.at, x.align, pieces.data());
+    return true;
 }
 
 Value Emitter::increment(const SemanticNode &n, Place &p)
