@@ -73,7 +73,6 @@
 50 sema/template/constraints.cpp
 74 sema/template/declared-templates.cpp
 14 sema/template/deduction-guide.cpp
-74 sema/template/definition-check.cpp
 28 sema/template/friend-template.cpp
 17 sema/template/function-template.cpp
 1 sema/template/member-template.cpp
