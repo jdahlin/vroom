@@ -122,6 +122,19 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
             address_parameter_type(ue.type))
             return address_parameter(t, found.unknown_entity, m);
     }
+    /* [temp.names]/1, [temp.variable]: a variable template's name is no
+       expression without its template arguments (clang's "use of variable
+       template ... requires template arguments") */
+    if (!e && found.unknown_entity && !found.ambiguous &&
+        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
+        names_variable_template(found.unknown_entity) &&
+        !(tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
+          preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc) ==
+              PreprocessingOpOrPunc::Less))
+        return ill_formed_at_token(t,
+                                   "a variable template is named with its "
+                                   "template arguments",
+                                   "temp.names");
     if (!e && !found.unknown)
         e = library_builtin(name);
     /* [lex.name]/3: a name spelled __builtin_ is the implementation's; a

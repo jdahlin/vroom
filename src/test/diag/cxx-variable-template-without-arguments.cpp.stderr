@@ -1,0 +1,1 @@
+cxx-variable-template-without-arguments.cpp:5:11: error: a variable template is named with its template arguments ([temp.names])
