@@ -14170,6 +14170,8 @@ bool Emitter::complex_binary(const Address &x, QualifiedType t,
     /* each operand's real and imaginary part, the left first */
     std::array<Value, 4> parts;
     std::array<uint32_t, 2> operands = {n.a, n.b};
+    /* initializing an operand can add nodes, which moves n */
+    auto written = static_cast<PreprocessingOpOrPunc>(n.op);
     for (size_t i = 0; i < 2; i++) {
         Address made = temporary_object(unqualified(t));
         if (!initialize(made, unqualified(t), operands[i]))
@@ -14185,8 +14187,7 @@ bool Emitter::complex_binary(const Address &x, QualifiedType t,
     Place imaginary = {.address = b->offset(x.at, size),
                        .scalar = s,
                        .align = align_at(x.align, static_cast<uint64_t>(size))};
-    auto op = preprocessing_op_or_punc_primary(
-        static_cast<PreprocessingOpOrPunc>(n.op));
+    auto op = preprocessing_op_or_punc_primary(written);
     if (op == PreprocessingOpOrPunc::Plus ||
         op == PreprocessingOpOrPunc::Minus) {
         Binary k = Binary::Add;
