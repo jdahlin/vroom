@@ -696,6 +696,14 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         /* an array typedef-name with a braced list: a prvalue array
            ([dcl.init.list]/3.9 gives it its bound) */
         bool array_value = braced && record.kind == Type::Kind::Array;
+        /* [expr.type.conv]/2: T() value-initializes a T, and a reference
+           is no object to value-initialize ([dcl.init]/8; clang's
+           "reference to type ... requires an initializer") */
+        if (parenthesized && !written.list &&
+            (record.kind == Type::Kind::LvalueReference ||
+             record.kind == Type::Kind::RvalueReference))
+            return ill_formed(n, "a reference cannot be value-initialized",
+                              "expr.type.conv");
         if (!as_cast && !vector_value && !zero_vector && !array_value &&
             record.kind != Type::Kind::Fundamental &&
             record.kind != Type::Kind::Pointer &&
