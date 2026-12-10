@@ -84,6 +84,8 @@ struct State {
         *table_size; /* per block: its entries; VIR_BLOCK_NONE not swept yet */
     uint32_t *rep;   /* per value: the value that replaces it */
     CallUses *call_args_only; /* per value */
+    uint8_t *
+        stored_only; /* per value: used, and only as the value a store writes */
 };
 
 thread_local State S;
@@ -105,6 +107,7 @@ void state_reserve()
     reserve(&S.table_size, sizeof(uint32_t) * VIR_MAX_BLK);
     reserve(&S.rep, sizeof(uint32_t) * VIR_MAX_INS);
     reserve(&S.call_args_only, VIR_MAX_INS);
+    reserve(&S.stored_only, VIR_MAX_INS);
 }
 
 uint32_t resolve(uint32_t v)
@@ -155,6 +158,12 @@ bool load_rewrite(vir::Function *f, uint32_t load, uint32_t x, bool *same)
         bool whole = (ty == vir::Type::I32 && width == 2) ||
                      (ty == vir::Type::I64 && width == 3);
 
+        /* (a float's bits only stored again, a complex copied out of its temporary: the
+           float itself, a store's width being its value's) */
+        if (whole && bitcast_pair(xt, ty) && S.stored_only[load]) {
+            *same = true;
+            return true;
+        }
         if (whole && bitcast_pair(xt, ty))
             return rewrite(vir::Op::Bitcast, 0);
         if (xt == vir::Type::Ptr && ty == vir::Type::I64 && width == 3) {
@@ -367,6 +376,20 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
                 S.call_args_only[*p] = vir::slot_forwarding::CallUses::Only;
         }
     }
+    for (uint32_t v = 0; slot_loads && v < f->insn_count; v++)
+        S.stored_only[v] = 2; /* (2: no use yet) */
+    for (uint32_t i = f->constant_count; slot_loads && i < f->insn_count; i++) {
+        vir::OperandIterator it;
+        uint32_t *p;
+        bool store = f->insns[i].op == vir::Op::Store;
+
+        vir::operand_iterator_init(&it, f, &f->insns[i], false);
+        while ((p = vir::operand_iterator_next(&it)))
+            S.stored_only[*p] =
+                static_cast<uint8_t>(store && it.pos == 1 && S.stored_only[*p]);
+    }
+    for (uint32_t v = 0; slot_loads && v < f->insn_count; v++)
+        S.stored_only[v] = S.stored_only[v] == 1;
     for (uint32_t b = 0; b < f->block_count; b++) {
         const vir::Block *kb = &f->blocks[b];
         vir::slot_forwarding::Table t{.entries = scratch.data()};

@@ -865,6 +865,15 @@ static uint32_t virbuild_copy_high_word(CodegenContext *e, uint32_t value)
         return virbuild_slot_address(e, base.a,
                                      static_cast<int64_t>(offset + 8));
     }
+    /* (a global's: its symbol 8 further on, g+8(%rip) in one operand) */
+    if (base.op == vir::Op::Symaddr &&
+        CODEGEN_REFERENCE_KIND(base.a) == CodegenReferenceSymbol) {
+        uint64_t offset = (static_cast<uint64_t>(base.c) << 32 | base.b) + 8;
+        if (static_cast<int64_t>(offset) == static_cast<int32_t>(offset))
+            return virbuild_constant_make(e, vir::Op::Symaddr, vir::Type::Ptr,
+                                          base.a, static_cast<uint32_t>(offset),
+                                          static_cast<uint32_t>(offset >> 32));
+    }
     return virbuild_insn_append(e, vir::Op::Ptradd, vir::Type::Ptr, 0, value,
                                 virbuild_constant_integer(e, vir::Type::I64, 8),
                                 0);
@@ -1003,15 +1012,17 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
                 e->vir_builder->insns[d].insn.op == vir::Op::Slotaddr)) {
         /* A local on either side can become two SSA fields. Read both
 		 * words before writing either, including for self-assignment. */
+        /* (each high word's address right before its access, which the lowering makes
+           one operand: g+8(%rip), not a lea held across the copy) */
         uint32_t fl = virbuild_memory_flags_make(8, 1, false);
-        uint32_t sh = virbuild_copy_high_word(e, s),
-                 dh = virbuild_copy_high_word(e, d);
         uint32_t lo =
             virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, fl, s, 0, 0);
+        uint32_t sh = virbuild_copy_high_word(e, s);
         uint32_t hi = virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, fl,
                                            sh, 0, 0);
 
         virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, fl, d, lo, 0);
+        uint32_t dh = virbuild_copy_high_word(e, d);
         virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, fl, dh, hi, 0);
     } else {
         virbuild_insn_append(e, vir::Op::Memcpy, vir::Type::Void, 0, d, s,
