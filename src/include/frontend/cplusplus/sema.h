@@ -1327,6 +1327,10 @@ struct Entity {
        were ill-formed for the class's arguments ([temp.inst]/3): a use of
        them is an error, not a construct without rules */
     bool defaults_ill_formed : 1 = false;
+    /* a class: one of its member declarations was ill-formed, so it lacks
+       that member (clang marks it invalid and judges no initialization
+       of it) */
+    bool member_ill_formed : 1 = false;
     /* a function: [over.oper]/1 an operator function, and the operator
        it implements (its name is operator_name's) */
     bool operator_function : 1 = false;

@@ -3455,8 +3455,14 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
                               "initializer clause",
                               "dcl.init.aggr");
         }
-        /* [impl.clang] (written in a program, the class may have lost a member
-           to an error clang reports alone: not claimed) */
+        /* [impl.clang] (written in a program, the class may have lost a
+           member to an error clang reports alone, and then no error here;
+           otherwise not claimed) */
+        if (record.kind == Type::Kind::ClassType &&
+            entity_table[record.entity].member_ill_formed) {
+            next++;
+            return AnalysisResult::WellFormed;
+        }
         return not_supported_because(list, "dcl.init.aggr",
                                      "a subaggregate with no elements");
     }

@@ -1065,8 +1065,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             }
             EntityIndex before_member =
                 EntityIndex{static_cast<uint32_t>(entity_table.size())};
+            size_t errors_before = diagnostics.error_count;
             AnalysisResult declared =
                 member_declaration(c, declaration, access, bodies);
+            if (diagnostics.error_count != errors_before)
+                entity_table[c].member_ill_formed = true;
             /* [temp.inst]/3: a specialization's member class is declared, not
            defined, until its definition is needed: a nested class whose
            definition is ill-formed does not make the specialization so */
@@ -1080,6 +1083,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                             declaration, "temp.inst",
                             "an invalid nested class of a "
                             "class template specialization");
+            if (declared == AnalysisResult::IllFormed)
+                entity_table[c].member_ill_formed = true;
             result = worse(result, declared);
         }
     }
