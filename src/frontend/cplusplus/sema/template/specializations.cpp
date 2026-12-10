@@ -1925,9 +1925,13 @@ AnalysisResult SemanticAnalysis::named_specialization(
     } else if (m.qualified_namespace) {
         owner_scope = m.namespace_qualifier;
         /* [temp.explicit]/3: in an enclosing namespace of the template */
-        if (!namespace_encloses(current_scope, owner_scope))
-            return not_supported_because(
-                n, rule, "outside the template's enclosing namespaces");
+        /* ([impl.clang] before C++11 an instantiation from another
+           namespace is accepted) */
+        if (!namespace_encloses(current_scope, owner_scope) &&
+            (!strcmp(rule, "temp.expl.spec") ||
+             tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
+            return ill_formed_at_token(
+                m.id, "outside the template's enclosing namespaces", rule);
         ft = function_template_of(lookup_in_namespace(owner_scope,
                                                       tokens.identifier(m.id),
                                                       LookupFilter::Any)

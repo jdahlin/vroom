@@ -945,8 +945,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                     "a non-static member function template-id without a call");
             return member_access(name, specialization, m);
         }
-        return not_supported_because(n, "over",
-                                     "a member name that lookup does not find");
+        return ill_formed(n, "no member of this name in the class", "expr.ref");
     }
     if (e && member_template_id(n).is(SyntaxKind::SimpleTemplateId,
                                       SyntaxKind::TemplateId))
