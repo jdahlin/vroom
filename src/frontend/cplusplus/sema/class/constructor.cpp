@@ -720,6 +720,19 @@ bool SemanticAnalysis::copy_or_move_constructor(EntityIndex c,
            p.operand.unqualified() == entity_table[c].type.unqualified();
 }
 
+/* whether function k's first parameter is an rvalue reference (a move
+   constructor's, of the copy_or_move_constructor ones) */
+bool SemanticAnalysis::first_parameter_rvalue_reference(EntityIndex k) const
+{
+    const struct Type &f = type_table[entity_table[k].type.unqualified()];
+    if (!f.parameter_count)
+        return false;
+    return type_table[type_table
+                          .parameters(entity_table[k].type.unqualified())[0]
+                          .unqualified()]
+               .kind == Type::Kind::RvalueReference;
+}
+
 /* whether class c has a constructor other than a copy or move constructor
    whose first parameter is the class `from`, a base of it, or a reference to
    one: with `from` as its argument it is an identity or derived-to-base
@@ -1824,7 +1837,11 @@ AnalysisResult SemanticAnalysis::construct(
        non-trivial move constructor (a user-provided X(X&&) beside
        X(const X&) = default, or the implicit ones of a class with such a
        member) has no entity: it copies the bytes */
-    bool trivial_copy_beside_move = !copies_bytes(c) && copy_copies_bytes(c);
+    /* ([ext.clang] before C++11 the implicit copy constructor is beside a
+       move constructor) */
+    bool trivial_copy_beside_move =
+        (!copies_bytes(c) && copy_copies_bytes(c)) ||
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     for (EntityIndex k = x.details().first_constructor; k && implicit_copy;
          k = entity_table[k].details().next_constructor)
         if (copy_or_move_constructor(c, k) &&
@@ -3321,14 +3338,6 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
 {
     /* (a copy: a probe below may make entities, which moves the table) */
     const Entity x = entity_table[c];
-    /* [ext.clang] before C++11 a declared move constructor or assignment
-       (&& an extension) does not delete the implicit copy members as
-       [class.copy.ctor]/6 says: not analysed */
-    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-        (declares_move_constructor(c) || declares_move_assignment(c)))
-        return not_supported_because(
-            n, "ext.clang",
-            "a move constructor or assignment declared before C++11");
     /* [class.union] before C++11: the members of a union */
     if (x.union_) {
         VTRY(union_members, cxx03_union_members(c, n));
@@ -3405,8 +3414,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
        or destructor that does not exist or is not accessible is defined
        as deleted, an error only where it is used: not analysed */
     bool declares_copy = false, copy_deleted = false;
+    /* [ext.clang] before C++11 a move constructor (&& an extension) is no
+       copy constructor: the implicit one is declared beside it, and the
+       move members delete no copy member */
+    bool cxx03 = !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     for (EntityIndex q : constructors_of(x))
-        if (copy_or_move_constructor(c, q))
+        if (copy_or_move_constructor(c, q) &&
+            !(cxx03 && first_parameter_rvalue_reference(q)))
             declares_copy = true;
     /* [class.copy.ctor]/8: "If the definition of a class X does not
        explicitly declare a move constructor, a non-explicit one will be
@@ -3422,7 +3436,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
        given: not told apart here) does not let a written move assignment
        operator delete the copy constructor or stop the move constructor */
     bool written_move_assignment =
-        !tokens.files.behavior.microsoft_compatibility &&
+        !tokens.files.behavior.microsoft_compatibility && !cxx03 &&
         declares_move_assignment(c, false);
     bool move_implicitly_declared =
         !declares_copy && !user_destructor &&
@@ -3694,6 +3708,10 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
             if (p.kind == Type::Kind::RvalueReference &&
                 entity_table[c].defaulted_copy_constructor &&
                 !entity_table[c].defaulted_move_constructor)
+                continue;
+            /* ([ext.clang] before C++11 a move constructor is beside the
+               implicit copy one) */
+            if (p.kind == Type::Kind::RvalueReference && cxx03)
                 continue;
             user_copy = true;
         }

@@ -395,7 +395,11 @@ bool SemanticAnalysis::copy_assignment_deleted(EntityIndex c)
     /* [class.copy.assign]/2: only an implicitly-declared copy assignment
        operator is defined as deleted by a declared move constructor; a
        defaulted X& operator=(const X&) is a declaration of it */
-    if (((user_declares_move_constructor(c) ||
+    /* ([ext.clang] not before C++11) */
+    bool moves_delete =
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences);
+    if ((moves_delete &&
+         (user_declares_move_constructor(c) ||
           entity_table[c].defaulted_move_constructor) &&
          !entity_table[c].defaulted_copy_assignment) ||
         entity_table[c].closure_assignment_deleted)

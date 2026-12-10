@@ -1362,6 +1362,13 @@ def main():
             c = by[std]
             print(f'| {std} | {c["runs"]} | {c["agree"]} | {c["unsupported"]} | {c["we_reject"]} | '
                   f'{c["we_accept"]} | {c["not_parsed"]} |')
+        # with --std, the runs with the most unsupported declarations
+        if a.std:
+            runs = sorted(results, key=lambda r: -r['verdict']['unsupported'])
+            print('most unsupported:')
+            for r in runs[:20]:
+                if r['verdict']['unsupported']:
+                    print(f'{r["verdict"]["unsupported"]:7d}  {relative(r["test"])} {" ".join(r["opts"])}')
     if a.why is not None:
         why_report(results, a.why)
     # every declaration we accept and clang rejects, one line each

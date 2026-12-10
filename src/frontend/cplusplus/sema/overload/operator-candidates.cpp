@@ -1599,13 +1599,30 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 if (!k.rewritten && !k.reversed &&
                     move_assignment_operator(k.function, c))
                     declares_move = true;
+            /* [ext.clang] before C++11 a move assignment operator (&& an
+               extension) deletes no implicit copy one: an lvalue of the
+               class binds only the implicit const X& (the built-in copy
+               below), an rvalue binds X&& better ([over.ics.rank]/3.2.3) */
+            bool cxx03_move_wins = false;
+            if (declares_move && operands.size() == 2 &&
+                !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+                !copy_assignment_deleted(c) &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                !operands[1].type.cv().has(cv_volatile)) {
+                if (operands[1].category == ValueCategory::Lvalue ||
+                    operands[1].type.cv().has(cv_const))
+                    return AnalysisResult::WellFormed;
+                cxx03_move_wins = true;
+            }
             /* a copy assignment operator declared defaulted has no
                candidate here, and is no implicit one */
             /* [class.copy.assign]/2, /4: the implicit operators are
                non-const, non-volatile members, no candidates for a cv
                left operand ([over.match.funcs]/4): std::ignore = x */
             bool implicit_viable =
-                !operands[0].type.cv().any(cv_const | cv_volatile);
+                !operands[0].type.cv().any(cv_const | cv_volatile) &&
+                !cxx03_move_wins;
             /* their parameters, const X& and X&&, bind no volatile X
                ([dcl.init.ref]/5) */
             if (operands.size() == 2 &&

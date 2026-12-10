@@ -2790,6 +2790,7 @@ class SemanticAnalysis
     bool passable_through_ellipsis(EntityIndex c) const;
     bool copy_or_move_available(EntityIndex c) const;
     bool move_constructor_declared_deleted(EntityIndex c) const;
+    bool first_parameter_rvalue_reference(EntityIndex k) const;
     bool trivial_abi_applies(EntityIndex c) const;
     bool passes_by_dropped_trivial_abi(EntityIndex c) const;
     /* [abi:definitions], [class.prop]/5 (std::is_empty): no non-static data

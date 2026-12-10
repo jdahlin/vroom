@@ -779,12 +779,15 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
                            !entity_table[x.details().destructor].implicit;
     bool user_copy_constructor =
         declares_copy_constructor(c) || x.defaulted_copy_constructor;
-    bool user_move_constructor =
-        x.defaulted_move_constructor || user_declares_move_constructor(c);
+    /* ([ext.clang] before C++11 the move members, && an extension, delete
+       no copy member) */
+    bool user_move_constructor = !cxx03 && (x.defaulted_move_constructor ||
+                                            user_declares_move_constructor(c));
     /* [class.copy.assign]/2, /3: beside a user-declared move assignment
        operator and no copy one, the implicit copy one is deleted and no move
        one is declared, whatever the subobjects are */
-    if (user_move && !user_copy && !defaulted_copy && !defaulted_move) {
+    if (user_move && !user_copy && !defaulted_copy && !defaulted_move &&
+        !cxx03) {
         declare_implicit_assignment(c, ImplicitMember::CopyAssignment, true,
                                     false);
         return AnalysisResult::WellFormed;
@@ -847,7 +850,7 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
         return AnalysisResult::WellFormed;
     /* /2: a declared move constructor or move assignment operator makes the
        implicit copy assignment operator deleted, unless it is defaulted */
-    if (!defaulted_copy &&
+    if (!defaulted_copy && !cxx03 &&
         (user_move_constructor || user_move || defaulted_move))
         copy_deleted = true;
     if (user_copy) {

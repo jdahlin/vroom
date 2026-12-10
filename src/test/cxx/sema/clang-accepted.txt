@@ -150,7 +150,6 @@ CXX/class/class.init/class.copy.elision/p3.cpp:442 -std=c++11
 CXX/class/class.init/class.copy.elision/p3.cpp:442 -std=c++20
 CXX/class/class.init/class.copy.elision/p3.cpp:442 -std=c++23
 CXX/class/class.init/class.copy.elision/p3.cpp:487 -std=c++23
-CXX/class/class.init/class.copy.elision/p3.cpp:497 -std=c++98 -Wno-c++11-extensions
 CXX/class/class.init/class.copy.elision/p3.cpp:506 -std=c++23
 CXX/class/class.local/p3.cpp:111 -std=gnu++17
 CXX/class/class.mem/class.mem.general/p8.cpp:42 -std=gnu++17
