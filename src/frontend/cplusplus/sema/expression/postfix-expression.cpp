@@ -263,7 +263,7 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         if (r != AnalysisResult::WellFormed)
             return r;
         operand = e.type;
-        if (outermost && e.category != ValueCategory::Prvalue &&
+        if (e.category != ValueCategory::Prvalue &&
             type_table[operand.unqualified()].kind == Type::Kind::ClassType &&
             entity_table[type_table[operand.unqualified()].entity]
                 .details()
@@ -274,12 +274,17 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                derived object": the operand is evaluated, so analysed
                again as such (one that declared entities, a lambda's
                closure, is not analysed twice) */
-            if (entity_table.size() != entities_before ||
-                !undo_substitution(before))
-                return not_supported_because(
-                    n, "expr.typeid",
-                    "typeid of a glvalue of polymorphic class type");
-            VTRY(evaluated, expression(written, e));
+            /* (inside another typeid's analysis the operand is not
+               analysed again, which would double per level: its node
+               says what noexcept asks) */
+            if (outermost) {
+                if (entity_table.size() != entities_before ||
+                    !undo_substitution(before))
+                    return not_supported_because(
+                        n, "expr.typeid",
+                        "typeid of a glvalue of polymorphic class type");
+                VTRY(evaluated, expression(written, e));
+            }
             dynamic_operand = e.node;
             if (!dynamic_operand)
                 return not_supported_because(

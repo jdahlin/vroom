@@ -60,21 +60,32 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
     return tokens.identifier(head.token()) == entity_table[c].name;
 }
 
-/* whether the expression is written as class c's name followed by '(' */
+/* whether the default argument is, all of it, class c's name and one
+   parenthesized group: X(...), not X(...).m() */
 bool SemanticAnalysis::names_class_call(SyntaxElement e, EntityIndex c)
 {
     TokenIndex t = e.first_token();
-    if (tokens[t].kind == TokenKind::OperatorOrPunctuator &&
-        preprocessing_op_or_punc_primary(tokens[t].op_or_punc) ==
-            PreprocessingOpOrPunc::Equal)
+    TokenIndex end = e.end_token();
+    auto is = [&](TokenIndex k, PreprocessingOpOrPunc op) {
+        return tokens[k].kind == TokenKind::OperatorOrPunctuator &&
+               preprocessing_op_or_punc_primary(tokens[k].op_or_punc) == op;
+    };
+    if (is(t, PreprocessingOpOrPunc::Equal))
         t++;
     if (tokens[t].kind != TokenKind::Identifier ||
         tokens.identifier(t) != entity_table[c].name)
         return false;
     t++;
-    return tokens[t].kind == TokenKind::OperatorOrPunctuator &&
-           preprocessing_op_or_punc_primary(tokens[t].op_or_punc) ==
-               PreprocessingOpOrPunc::LeftParenthesis;
+    if (!is(t, PreprocessingOpOrPunc::LeftParenthesis))
+        return false;
+    int depth = 0;
+    for (; t < end; t++) {
+        if (is(t, PreprocessingOpOrPunc::LeftParenthesis))
+            depth++;
+        else if (is(t, PreprocessingOpOrPunc::RightParenthesis) && !--depth)
+            return t + 1 == end;
+    }
+    return false;
 }
 
 /*
@@ -1161,16 +1172,18 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
                         declaration, "dcl.fct.default",
                         "a copy or move constructor with a further "
                         "parameter of its own class");
-                Type::Kind k = type_table[parameters[i].unqualified()].kind;
-                bool reference = k == Type::Kind::LvalueReference ||
-                                 k == Type::Kind::RvalueReference;
-                StandardEdition last_copying = StandardEdition::Cplusplus14;
-                if (reference)
-                    last_copying = StandardEdition::Cplusplus98;
-                if (tokens.files.behavior.edition <= last_copying)
+                /* (from C++11 a move constructor, declared here or
+                   further on, may take the prvalue: not told apart) */
+                if (tokens.files.behavior.edition ==
+                        StandardEdition::Cplusplus98 &&
+                    !declares_move_constructor(c))
                     return ill_formed_at_token(
                         m.id, "recursive evaluation of default argument",
                         "dcl.fct.default");
+                return not_supported_because(
+                    declaration, "dcl.fct.default",
+                    "a copy or move constructor with a further parameter of "
+                    "its own class");
             }
         for (uint32_t i = 0; i < f.parameter_count; i++) {
             /* [class.copy.ctor]/5: "A declaration of a constructor for a
