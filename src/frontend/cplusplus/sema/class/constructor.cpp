@@ -3309,7 +3309,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     /* [class.copy.assign]/12 before C++11: the implicit copy assignment
        operator is defined where it is used and calls each subobject's;
        one it cannot call (inaccessible, deleted, ambiguous: deleted since
-       C++11, /7) is an error at the class, as clang reports it, which is
+       C++11, /7) is an error at the class [impl.clang], which is
        not analysed.  One whose subobjects' are usable is as since C++11 */
     if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
         for (EntityIndex k : classes) {
