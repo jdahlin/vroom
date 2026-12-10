@@ -578,8 +578,9 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
             fundamental_of(x.operand) == FundamentalType::Bool) {
             if (v.count % 8 != 0 || v.count / 8 != size)
                 return false;
-            for (uint32_t i = 0; i < v.count; i++) {
-                const ConstantValue &lane = state.elements[v.first + i];
+            for (auto [i, element] :
+                 enumerate(state.elements.run(v.first, v.count))) {
+                const ConstantValue &lane = element;
                 if (lane.kind != ConstantValue::Kind::Integer)
                     return false;
                 if (lane.integer)
@@ -2217,8 +2218,8 @@ void SemanticAnalysis::assign_value(ConstantEvaluation &state, uint32_t place,
         place_value(state, place) = v;
         return;
     }
-    for (uint32_t i = 0; i < v.count; i++) {
-        const ConstantValue e = state.elements[v.first + i];
+    for (auto [i, element] : enumerate(state.elements.run(v.first, v.count))) {
+        const ConstantValue e = element;
         assign_value(state, element_place | (held.first + i), e);
     }
 }
@@ -4493,8 +4494,9 @@ bool SemanticAnalysis::find_base_subobject(ConstantEvaluation &state,
     if (o.kind != ConstantValue::Kind::ClassObject || !o.designator)
         return false;
     const Entity &k = entity_table[o.designator];
-    for (uint32_t i = 0; i < k.member_count; i++)
-        if (class_members[k.first_member + i] == base) {
+    for (auto [i, member] :
+         enumerate(class_members.run(k.first_member, k.member_count)))
+        if (member == base) {
             out = element_place | (o.first + i);
             return true;
         }
@@ -4766,8 +4768,9 @@ bool SemanticAnalysis::subobject_of_class(const ConstantEvaluation &state,
         return true;
     }
     const Entity &k = entity_table[o.designator];
-    for (uint32_t i = 0; i < k.member_count; i++) {
-        if (!entity_table[class_members[k.first_member + i]].base_subobject)
+    for (auto [i, member] :
+         enumerate(class_members.run(k.first_member, k.member_count))) {
+        if (!entity_table[member].base_subobject)
             continue;
         if (subobject_of_class(state, element_place | (o.first + i), target,
                                out))
@@ -5278,8 +5281,9 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
     static const std::array<const char *, 4> names = {
         "_M_file_name", "_M_function_name", "_M_line", "_M_column"};
     std::array<uint32_t, 4> slot = {};
-    for (uint32_t i = 0; i < k.member_count; i++) {
-        const Entity &m = entity_table[class_members[k.first_member + i]];
+    for (auto [i, member] :
+         enumerate(class_members.run(k.first_member, k.member_count))) {
+        const Entity &m = entity_table[member];
         size_t length = 0;
         const char *name = "";
         if (m.name)
@@ -10050,7 +10054,8 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
                                              bool reference) const
 {
     if (v.kind == ConstantValue::Kind::Array || is_object_value(v)) {
-        for (uint32_t i = 0; i < v.count; i++) {
+        for (auto [i, element] :
+             enumerate(state.elements.run(v.first, v.count))) {
             bool member_reference = false, extended = false;
             /* (a class with a constructor: a reference member of an
                aggregate bound to a temporary extends its lifetime to the
@@ -10071,7 +10076,7 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
             /* (the temporary it extends is part of the result: its value
                a permitted result too, [expr.const]/13) */
             if (extended) {
-                const ConstantValue &bound = state.elements[v.first + i];
+                const ConstantValue &bound = element;
                 if (bound.kind == ConstantValue::Kind::Pointer && bound.count &&
                     !(bound.first & element_place) &&
                     bound.first < state.objects.size() &&
@@ -10083,8 +10088,7 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
                 }
                 continue;
             }
-            Constness c = permitted_result(state, state.elements[v.first + i],
-                                           member_reference);
+            Constness c = permitted_result(state, element, member_reference);
             if (c != Constness::Constant)
                 return c;
         }

@@ -229,9 +229,9 @@ bool SemanticAnalysis::primary_arguments(
 {
     if (arguments.size() != count)
         return false;
-    for (uint32_t i = 0; i < count; i++)
-        if (!argument_is_parameter(arguments[i],
-                                   template_parameter_entities[first + i]))
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(first, count)))
+        if (!argument_is_parameter(arguments[i], parameter))
             return false;
     if (!template_head_constrained(n))
         return true;
@@ -988,8 +988,9 @@ bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
                 return true;
             if (a.kind != TemplateArgument::KindT::Pack)
                 continue;
-            for (uint32_t k = 0; k < a.count; k++) {
-                const TemplateArgument &e = pack_arguments[a.value + k];
+            for (auto [k, argument] :
+                 enumerate(pack_arguments.run(a.value, a.count))) {
+                const TemplateArgument &e = argument;
                 if (e.kind == TemplateArgument::KindT::Pack &&
                     e.count == UINT32_MAX && k + 1 != a.count)
                     return true;

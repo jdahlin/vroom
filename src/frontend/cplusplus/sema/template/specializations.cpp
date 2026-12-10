@@ -829,10 +829,9 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
     if (ft.friend_class)
         scope = ft.friend_class;
     record.scope = entity_table.make(Entity::Kind::BlockScope, 0, scope);
-    for (uint32_t i = 0; i < count; i++)
-        bind_template_argument(
-            record.scope, template_parameter_entities[ft.first_parameter + i],
-            arguments[i]);
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(ft.first_parameter, count)))
+        bind_template_argument(record.scope, parameter, arguments[i]);
     if (ft.declarator_first_parameter) {
         for (uint32_t i = 0; i < count; i++) {
             EntityIndex old_p =

@@ -669,15 +669,15 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                matching deduced */
             const FunctionTemplate &ps =
                 function_templates[TemplateRef::from_number(record.pattern)];
-            for (uint32_t i = 0; i < ps.parameter_count; i++)
-                bind_template_argument(
-                    c, template_parameters_of(ps)[i],
-                    template_arguments[record.first_deduced + i]);
+            for (auto [i, argument] : enumerate(template_arguments.run(
+                     record.first_deduced, ps.parameter_count)))
+                bind_template_argument(c, template_parameters_of(ps)[i],
+                                       argument);
         } else {
-            for (uint32_t i = 0; i < ft.parameter_count; i++)
-                bind_template_argument(
-                    c, template_parameters_of(ft)[i],
-                    template_arguments[record.first_argument + i]);
+            for (auto [i, argument] : enumerate(template_arguments.run(
+                     record.first_argument, ft.parameter_count)))
+                bind_template_argument(c, template_parameters_of(ft)[i],
+                                       argument);
         }
     } else if (!unnamed) {
         id = head_name;
@@ -4848,8 +4848,8 @@ void SemanticAnalysis::make_members_contiguous(EntityIndex c)
         return;
     auto first = class_members.size();
     uint32_t old_first = x.first_member, count = x.member_count;
-    for (uint32_t i = 0; i < count; i++)
-        class_members.append(class_members[old_first + i]);
+    for (auto &member : class_members.run(old_first, count))
+        class_members.append(member);
     entity_table[c].first_member = first;
 }
 

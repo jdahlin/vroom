@@ -333,7 +333,8 @@ void Preprocessor::write_definitions(common::Buffer *out)
         print(out, "#define ", Text{name, n});
         if (m.function_like) {
             common::buffer_append(out, "(", 1);
-            for (uint32_t i = 0; i < m.parameter_count; i++) {
+            for (auto [i, parameter] : enumerate(
+                     parameters.run(m.first_parameter, m.parameter_count))) {
                 if (i)
                     common::buffer_append(out, ",", 1);
                 if (m.variadic && !m.named_variadic &&
@@ -341,8 +342,7 @@ void Preprocessor::write_definitions(common::Buffer *out)
                     common::buffer_append(out, "...", 3);
                     break;
                 }
-                const char *p =
-                    identifier_spelling(parameters[m.first_parameter + i], &n);
+                const char *p = identifier_spelling(parameter, &n);
                 common::buffer_append(out, p, n);
                 if (m.named_variadic && i + 1 == m.parameter_count)
                     common::buffer_append(out, "...", 3);
@@ -350,8 +350,9 @@ void Preprocessor::write_definitions(common::Buffer *out)
             common::buffer_append(out, ")", 1);
         }
         common::buffer_append(out, " ", 1);
-        for (uint32_t i = 0; i < m.length; i++) {
-            const PreprocessingToken &t = elements[m.first_element + i].token;
+        for (auto [i, element] :
+             enumerate(elements.run(m.first_element, m.length))) {
+            const PreprocessingToken &t = element.token;
             if (i && t.after_white_space)
                 common::buffer_append(out, " ", 1);
             files.spelling(t, out);

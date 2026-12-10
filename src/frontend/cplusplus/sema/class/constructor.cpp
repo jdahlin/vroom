@@ -467,8 +467,8 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
        one is designated */
     bool variant_designated = false;
     if (entity_table[anonymous].union_)
-        for (uint32_t i = 0; i < count; i++)
-            if (member_designated(class_members[first + i], designated))
+        for (auto &member : class_members.run(first, count))
+            if (member_designated(member, designated))
                 variant_designated = true;
     for (uint32_t i = 0; i < count; i++) {
         EntityIndex m = class_members[first + i];

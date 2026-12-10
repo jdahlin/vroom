@@ -1769,10 +1769,11 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
        default argument"; /1's "all of the template arguments shall have
        values" otherwise */
     if (failed) {
-        for (uint32_t i = 0; i < ft.parameter_count; i++) {
+        for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
+                 ft.first_parameter, ft.parameter_count))) {
             if (set[i])
                 continue;
-            SyntaxRef node = template_parameter_nodes[ft.first_parameter + i];
+            SyntaxRef node = parameter_node;
             TemplateParameterParts form;
             if (!template_parameter_form(node, form) ||
                 !(form.has_default || form.pack)) {
@@ -1938,11 +1939,11 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
     /* [temp.deduct.type]/2: a non-pack parameter neither explicitly specified
        nor deduced nor defaulted fails deduction (before checking undeduced
        packs, so an overload with more parameters is eliminated cleanly). */
-    for (uint32_t i = 0; i < ft.parameter_count; i++) {
+    for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
+             ft.first_parameter, ft.parameter_count))) {
         TemplateParameterParts form;
         if (!set[i] && !template_parameter_is_pack(ft.first_parameter + i) &&
-            template_parameter_form(
-                template_parameter_nodes[ft.first_parameter + i], form) &&
+            template_parameter_form(parameter_node, form) &&
             !form.has_default) {
             failed = true;
             return AnalysisResult::WellFormed;
@@ -1956,12 +1957,12 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
     /* [temp.deduct.type]/2: a parameter neither deduced nor defaulted
        fails the deduction (reached with the return type not compared) */
     if (placeholder_return && placeholder_return.value())
-        for (uint32_t i = 0; i < ft.parameter_count; i++) {
+        for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
+                 ft.first_parameter, ft.parameter_count))) {
             TemplateParameterParts form;
             if (!set[i] &&
                 !template_parameter_is_pack(ft.first_parameter + i) &&
-                template_parameter_form(
-                    template_parameter_nodes[ft.first_parameter + i], form) &&
+                template_parameter_form(parameter_node, form) &&
                 !form.has_default) {
                 failed = true;
                 return AnalysisResult::WellFormed;

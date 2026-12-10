@@ -111,8 +111,9 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
         return r;
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (size_t i = 0; i < parameters.size(); i++) {
-            EntityIndex e = template_parameter_entities[first + i];
+        for (auto &parameter :
+             template_parameter_entities.run(first, parameters.size())) {
+            EntityIndex e = parameter;
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }
@@ -345,8 +346,9 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
                                             index, scope, first));
     /* the return type: the class template with its own parameters */
     OwnedArray<TemplateArgument> own_arguments;
-    for (uint32_t i = 0; i < c.parameter_count; i++) {
-        EntityIndex pe = template_parameter_entities[first + i];
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(first, c.parameter_count))) {
+        EntityIndex pe = parameter;
         TemplateArgument a;
         if (entity_table[pe].kind == Entity::Kind::TypedefName) {
             a.kind = TemplateArgument::KindT::Type;
@@ -370,8 +372,9 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     VTRY(typed, function(ctor.parameters(), type));
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (size_t i = 0; i < parameters.size(); i++) {
-            EntityIndex e = template_parameter_entities[first + i];
+        for (auto &parameter :
+             template_parameter_entities.run(first, parameters.size())) {
+            EntityIndex e = parameter;
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }
