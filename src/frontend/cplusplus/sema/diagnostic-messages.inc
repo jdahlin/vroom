@@ -15,6 +15,10 @@ DIAGNOSTIC(SemaUserWarning, "sema_user_warning", Warning, Warning, "user-defined
    -pedantic-errors): its extensions, mapped as its own diagnostics are */
 DIAGNOSTIC(SemaDuplicateSpecifier, "sema_duplicate_specifier", ExtensionWarning, Warning, "duplicate-decl-specifier",
            "'%0' appears more than once in the decl-specifier-seq ([dcl.spec]/2)")
+/* [impl.clang] a namespace member's declarator-id qualified by its own
+   namespace: clang's -Wextra-qualification, on by default */
+DIAGNOSTIC(SemaExtraQualification, "sema_extra_qualification", Warning, Warning, "extra-qualification",
+           "extra qualification on member '%0'")
 DIAGNOSTIC(SemaDynamicExceptionSpecification, "sema_dynamic_exception_specification", ExtensionWarning, Error, "dynamic-exception-spec",
            "ISO C++17 does not allow dynamic exception specifications ([except.spec])")
 DIAGNOSTIC(SemaConstexprFunctionTryBlock, "sema_constexpr_function_try_block", ExtensionWarning, Warning, "c++20-extensions",

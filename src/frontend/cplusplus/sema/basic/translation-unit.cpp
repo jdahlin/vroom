@@ -460,12 +460,11 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "namespace that encloses the "
                                        "declaration's namespace",
                                        "namespace.memdef");
-        /* in its own namespace: clang's extra qualification, an error or a
-           warning by the kind of member */
-        if (current_scope == scope)
-            return not_supported_because(
-                declaration, "dcl.meaning",
-                "a qualified declarator-id in the namespace it names");
+        /* [impl.clang] in its own namespace: clang's extra qualification
+           warning, the declaration taken as qualified */
+        if (current_scope == scope) {
+            VTRY(r, extra_qualification(id));
+        }
         /* [dcl.meaning]/1: "the declaration shall refer to a previously
            declared member of the class or namespace to which the qualifier
            refers (or, in the case of a namespace, of an element of the

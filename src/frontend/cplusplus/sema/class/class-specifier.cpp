@@ -587,11 +587,12 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                  y = entity_table[y].enclosing)
                 if (!y || !entity_table[y].inline_)
                     directly = false;
-            if (!directly ||
-                !namespace_encloses(current_scope, found.found_in) ||
-                current_scope == found.found_in) {
-                /* (in its own namespace: clang's extra qualification, a
-                   warning): the class may be defined here all the same */
+            /* [impl.clang] in its own namespace: clang's extra
+               qualification warning, the class defined all the same */
+            if (directly && current_scope == found.found_in) {
+                VTRY(r, extra_qualification(head_name));
+            } else if (!directly ||
+                       !namespace_encloses(current_scope, found.found_in)) {
                 entity_table[found.entity].kind = Entity::Kind::None;
                 note_held(found.entity);
                 entity_table.set(entity_table[found.entity],

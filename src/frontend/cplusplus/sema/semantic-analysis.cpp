@@ -9,6 +9,7 @@
  * `unsupported` with the subclause that defines it; nothing is concluded
  * about its declaration, and no diagnostic is issued.
  */
+#include <array>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "common/span.h"
@@ -374,6 +375,19 @@ void SemanticAnalysis::defaulted_or_deleted_extension(
         (void)recoverable_extension_used(DiagnosticId::SemaCxx11Extension,
                                          body[1].token(),
                                          "deleted function definitions");
+}
+
+/* [impl.clang] a member's declarator-id qualified by its own namespace:
+   clang's -Wextra-qualification, naming the member */
+AnalysisResult SemanticAnalysis::extra_qualification(TokenIndex id)
+{
+    size_t length = 0;
+    const char *spelled = identifier_text(tokens.identifier(id), &length);
+    std::array<char, 128> name{};
+    for (size_t i = 0; i < length && i + 1 < name.size(); i++)
+        name[i] = spelled[i];
+    return recoverable_extension_used(DiagnosticId::SemaExtraQualification, id,
+                                      name.data());
 }
 
 AnalysisResult SemanticAnalysis::recovered_error_at(TokenIndex at,
