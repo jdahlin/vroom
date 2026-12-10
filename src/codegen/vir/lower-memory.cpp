@@ -439,6 +439,35 @@ static vir::Type virbuild_store_type(CodegenContext *e, uint32_t v, int size)
     return vir::Type::I32;
 }
 
+namespace codegen
+{
+
+/* v converted to the stored type ty; the trunc of a value loaded in this block is put right after
+   the load, not after the address the walker computed since, so that address stays
+   next to its store and the lowering makes it the store's operand: movl %eax, (%rcx,%rdx,4) */
+static uint32_t virbuild_store_value_convert(CodegenContext *e, uint32_t v,
+                                             vir::Type ty)
+{
+    VirbuildContext *V = e->vir_builder;
+    uint32_t b = V->current_block;
+    VirbuildPreirBlock *k = &V->blocks[b];
+    uint32_t before = k->last_insn;
+    uint32_t n = virbuild_value_convert(e, v, ty);
+
+    if (n == v || k->last_insn != n || V->insns[n].insn.a != v ||
+        V->insns[n].insn.op != vir::Op::Trunc || V->insns[v].block != b ||
+        V->insns[v].insn.op != vir::Op::Load || before == v || !before)
+        return n;
+    /* unlink n from the end (it follows `before`), then link it after v */
+    V->insns[before].next = 0;
+    k->last_insn = before;
+    V->insns[n].next = V->insns[v].next;
+    V->insns[v].next = n;
+    return n;
+}
+
+} // namespace codegen
+
 VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
                           int size)
 {
@@ -495,6 +524,7 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
         ty = virbuild_store_type(e, v, size);
         if (ty == vir::Type::Void)
             virbuild_fail(e, VIRBUILD_FAILURE(float_store_size));
+        v = codegen::virbuild_store_value_convert(e, v, ty);
         a = virbuild_address_make(e, l, static_cast<uint64_t>(size), &slot,
                                   &rel);
         if (slot != VIRBUILD_BLOCK_NONE && V->slots[slot].size == 8 &&
@@ -502,7 +532,6 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
             V->slots[slot].float32_written =
                 fw; /* (what a load of the word into a float name reads back) */
     }
-    v = virbuild_value_convert(e, v, ty);
     {
         uint32_t s = virbuild_insn_append(
             e, vir::Op::Store, vir::Type::Void,
