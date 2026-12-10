@@ -1,1 +1,2 @@
 cxx_function_pointer_subtraction.cpp:4:9: error: one operand shall be a pointer to a completely-defined object type and the other shall have integral or unscoped enumeration type ([expr.add])
+cxx_function_pointer_subtraction.cpp:6:9: error: one operand shall be a pointer to a completely-defined object type and the other shall have integral or unscoped enumeration type ([expr.add])

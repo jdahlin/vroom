@@ -1945,7 +1945,8 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
            an argument too, also not followed here) */
         bool parenthesized =
             !written.is_token() && written.size() &&
-            written[0].is(PreprocessingOpOrPunc::LeftParenthesis);
+            written[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+            !written.is(SyntaxKind::CastExpression);
         if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             !parenthesized && !contains_placeholder(to) &&
             !depends_on_template_parameter(to) &&
