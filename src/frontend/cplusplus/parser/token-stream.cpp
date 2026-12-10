@@ -107,20 +107,17 @@ void TokenStream::make_more(TokenIndex i)
         if (files.layout_pragma != layout_pragma_before) {
             /* a layout pragma ran before this token */
             layout_pragma_before = files.layout_pragma;
-            layout_change_at.append(
-                TokenIndex{static_cast<uint32_t>(tokens.size())});
+            layout_change_at.append(TokenIndex{tokens.size()});
             layout_change_to.append(layout_pragma_before);
         }
         if (files.floating_point_pragma != floating_pragma_before) {
             floating_pragma_before = files.floating_point_pragma;
-            floating_change_at.append(
-                TokenIndex{static_cast<uint32_t>(tokens.size())});
+            floating_change_at.append(TokenIndex{tokens.size()});
             floating_change_to.append(floating_pragma_before);
         }
         if (files.target_pragma != target_pragma_before) {
             target_pragma_before = files.target_pragma;
-            target_change_at.append(
-                TokenIndex{static_cast<uint32_t>(tokens.size())});
+            target_change_at.append(TokenIndex{tokens.size()});
             target_change_to.append(target_pragma_before);
         }
         size_t begin = preprocessing_tokens.size();

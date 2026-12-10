@@ -157,8 +157,8 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     for (size_t i = 0; i < text.size(); i++)
         bytes[i] = static_cast<uint8_t>(text.data()[i]);
     bytes[text.size()] = 0;
-    cc::ast_builder_symbol_raw_data(
-        c, ns, bytes.data(), static_cast<uint32_t>(bytes.size()), nullptr, 0);
+    cc::ast_builder_symbol_raw_data(c, ns, bytes.data(), bytes.size(), nullptr,
+                                    0);
     cc::ast_builder_symbol_flags_add(c, ns, cc::AstSymbolFlagDefined);
 
     OwnedArray<TableEntry> entries;
@@ -212,13 +212,24 @@ bool CLowering::fundamental_typeinfos()
     static const char *const codes[] = {
         "Dn", "v", "b", "w", "c",  "a", "h", "s", "t", "i",  "j",  "l", "m",
         "x",  "y", "n", "o", "Dh", "f", "d", "e", "g", "Du", "Ds", "Di"};
-    static const auto forms = std::to_array<const char *const>({"", "P", "PK"});
-    static const auto library_names = std::to_array<const char *const>(
-        {"__fundamental_type_info", "__pointer_type_info",
-         "__pointer_type_info"});
-    static const auto lengths = std::to_array<const uint32_t>({2, 4, 4});
-    static const auto qualifier_bits =
-        std::to_array<const uint32_t>({0, 0, pointer_const});
+    /* each code's type_info, then its pointer and pointer-to-const ones */
+    struct Form {
+        const char *prefix, *library_name;
+        uint32_t length, qualifier_bits;
+    };
+    static const auto forms =
+        std::to_array<const Form>({{.prefix = "",
+                                    .library_name = "__fundamental_type_info",
+                                    .length = 2,
+                                    .qualifier_bits = 0},
+                                   {.prefix = "P",
+                                    .library_name = "__pointer_type_info",
+                                    .length = 4,
+                                    .qualifier_bits = 0},
+                                   {.prefix = "PK",
+                                    .library_name = "__pointer_type_info",
+                                    .length = 4,
+                                    .qualifier_bits = pointer_const}});
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType element = cc::ast_builder_type_qualified(
         c, cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstQualifierConst);
@@ -227,18 +238,18 @@ bool CLowering::fundamental_typeinfos()
     for (int pass = 0; pass < 2; pass++) {
         for (size_t at = 0; at < sizeof codes / sizeof *codes; at++) {
             const char *code = codes[at];
-            for (int form = 0; form < 3; form++) {
+            for (size_t form = 0; form < forms.size(); form++) {
                 if ((pass == 0) != (form == 0))
                     continue;
-                const char *prefix = forms[static_cast<size_t>(form)];
+                const char *prefix = forms[form].prefix;
                 OwnedBuffer text;
                 common::buffer_string_append(text.get(), prefix);
                 common::buffer_string_append(text.get(), code);
                 OwnedBuffer id;
                 common::buffer_string_append(id.get(), "_ZTI");
                 common::buffer_string_append(id.get(), text.data());
-                cc::AstQualifiedType array = cc::ast_builder_type_array(
-                    c, vp, lengths[static_cast<size_t>(form)], true);
+                cc::AstQualifiedType array =
+                    cc::ast_builder_type_array(c, vp, forms[form].length, true);
                 uint32_t s = cc::ast_builder_symbol(
                     c, cc::AstSymbolVariable, id.data(), id.size(), array,
                     cc::AstStorageNone, flags, 0);
@@ -259,22 +270,20 @@ bool CLowering::fundamental_typeinfos()
                 for (size_t i = 0; i < text.size(); i++)
                     bytes[i] = static_cast<uint8_t>(text.data()[i]);
                 bytes[text.size()] = 0;
-                cc::ast_builder_symbol_raw_data(
-                    c, ns, bytes.data(), static_cast<uint32_t>(bytes.size()),
-                    nullptr, 0);
+                cc::ast_builder_symbol_raw_data(c, ns, bytes.data(),
+                                                bytes.size(), nullptr, 0);
                 cc::ast_builder_symbol_flags_add(c, ns,
                                                  cc::AstSymbolFlagDefined);
                 OwnedArray<TableEntry> entries;
-                entries.resize(lengths[static_cast<size_t>(form)]);
+                entries.resize(forms[form].length);
                 for (TableEntry &e : entries)
                     e = {};
-                entries[0] = {.symbol = typeinfo_class_vtable(
-                                  library_names[static_cast<size_t>(form)]),
-                              .value = 16};
+                entries[0] = {
+                    .symbol = typeinfo_class_vtable(forms[form].library_name),
+                    .value = 16};
                 entries[1] = {.symbol = ns};
                 if (form != 0) {
-                    entries[2] = {
-                        .value = qualifier_bits[static_cast<size_t>(form)]};
+                    entries[2] = {.value = forms[form].qualifier_bits};
                     /* the pointee's object, the plain type's, made in the
                        first pass */
                     entries[3] = {.symbol = plain_objects[at]};

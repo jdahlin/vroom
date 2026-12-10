@@ -17,6 +17,7 @@
 
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -34,11 +35,10 @@ bool Preprocessor::gnu_dynamic_macro(const MacroDefinition &m,
 {
     switch (m.dynamic) {
     case DynamicMacro::Counter:
-        common::buffer_format_append(text.get(), "%u", counter++);
+        print(text.get(), counter++);
         return true;
     case DynamicMacro::IncludeLevel:
-        common::buffer_format_append(
-            text.get(), "%u", static_cast<unsigned>(inclusions.size() - 1));
+        print(text.get(), static_cast<unsigned>(inclusions.size() - 1));
         return true;
     case DynamicMacro::BaseFile:
         if (main_file)

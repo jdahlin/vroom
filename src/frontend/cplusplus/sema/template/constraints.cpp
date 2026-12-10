@@ -47,8 +47,8 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
     EntityIndex scope = 0;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
                                          scope, first));
-    FunctionTemplate record = new_template(
-        name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
+    FunctionTemplate record =
+        new_template(name, outer, n, index, first, parameters.size());
     entity_table[record.entity].defined = true;
     record.definition = definition;
     record.is_concept = true;
@@ -374,7 +374,7 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
                               "temp.constr.atomic");
     }
     ClassMatchingScope in_progress(concepts_in_progress, ct, arguments.begin(),
-                                   static_cast<uint32_t>(arguments.size()));
+                                   arguments.size());
     const FunctionTemplate c = function_templates[ct];
     EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[c.entity].enclosing);
@@ -389,8 +389,8 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
         return r;
     Satisfaction s;
     s.concept_template = ct;
-    s.first = static_cast<uint32_t>(satisfaction_arguments.size());
-    s.count = static_cast<uint32_t>(arguments.size());
+    s.first = satisfaction_arguments.size();
+    s.count = arguments.size();
     s.satisfied = satisfied;
     for (const TemplateArgument &a : arguments)
         satisfaction_arguments.append(a);
@@ -821,7 +821,7 @@ bool SemanticAnalysis::template_parameter_entity_is_pack(EntityIndex p) const
         template_parameter_position.append(0);
     uint32_t at = template_parameter_position[p.index()];
     if (!at || template_parameter_entities[at - 1] != p) {
-        at = static_cast<uint32_t>(template_parameter_entities.size());
+        at = template_parameter_entities.size();
         while (at && template_parameter_entities[at - 1] != p)
             at--;
         template_parameter_position[p.index()] = at;

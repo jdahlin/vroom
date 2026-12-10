@@ -275,14 +275,13 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
         once_files.append({.device = static_cast<uint64_t>(st.st_dev),
                            .inode = static_cast<uint64_t>(st.st_ino)});
     file->system_header = system;
-    inclusions.append(
-        {.file = file,
-         .directory = directory,
-         .conditional_depth = static_cast<uint32_t>(conditionals.size()),
-         .included_at = name.location,
-         .system_header = system,
-         .has_lookahead = false,
-         .lookahead = PreprocessingToken()});
+    inclusions.append({.file = file,
+                       .directory = directory,
+                       .conditional_depth = conditionals.size(),
+                       .included_at = name.location,
+                       .system_header = system,
+                       .has_lookahead = false,
+                       .lookahead = PreprocessingToken()});
     Inclusion &entered = inclusions.back();
     if (identified)
         entered.guard_state = 1;

@@ -9,6 +9,7 @@
 #include "../cplusplus-internal.h"
 #include "dump.h"
 #include "common/span.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -35,14 +36,12 @@ void dump_token(common::Buffer *out, const char *name, const char *spelling,
                 const PreprocessingToken &pp, bool raw,
                 const unsigned char *physical)
 {
-    common::buffer_format_append(out, "%s '", name);
+    print(out, name, " '");
     dump_escaped(out, spelling, n);
-    common::buffer_format_append(out, "'\tLoc=<%s:%u:%u", p.file_name, p.line,
-                                 p.column);
+    print(out, "'\tLoc=<", p.file_name, ":", p.line, ":", p.column);
     if (files && pp.expansion) {
         SourcePosition s = files->position(pp.location);
-        common::buffer_format_append(out, " <Spelling=%s:%u:%u>", s.file_name,
-                                     s.line, s.column);
+        print(out, " <Spelling=", s.file_name, ":", s.line, ":", s.column, ">");
     }
     common::buffer_string_append(out, ">");
     if (pp.at_start_of_line)
@@ -76,7 +75,7 @@ static void dump_literal_claim(common::Buffer *out, const Lexer &l,
         return;
     const char *type = fundamental_type_name(t.type);
     const LiteralValue &v = l.value_of(t);
-    common::buffer_format_append(out, "#line %u \"%s\"\n", p.line, p.file_name);
+    print(out, "#line ", p.line, " \"", p.file_name, "\"\n");
     if (t.literal == LiteralKind::FloatingPointLiteral) {
         /* the bits of the value: __builtin_bit_cast to an unsigned integer
            of the format's width */
@@ -98,11 +97,9 @@ static void dump_literal_claim(common::Buffer *out, const Lexer &l,
         return;
     }
     if (t.literal == LiteralKind::StringLiteral) {
-        common::buffer_format_append(
-            out,
-            "_Static_assert(__is_same(__decltype(%.*s), "
-            "const %s(&)[%u]), \"\");",
-            static_cast<int>(n), spelling, type, v.string_length + 1);
+        print(out, "_Static_assert(__is_same(__decltype(",
+              Text{.data = spelling, .length = n}, "), const ", type, "(&)[",
+              v.string_length + 1, "]), \"\");");
         for (uint32_t k = 0; k < v.string_length && k < 64; k++)
             common::buffer_format_append(
                 out, " _Static_assert(%.*s[%u] == (%s)0x%xu, \"\");",

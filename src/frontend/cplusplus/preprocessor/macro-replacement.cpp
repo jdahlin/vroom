@@ -62,16 +62,15 @@ uint32_t Preprocessor::identifier(const char *s, size_t n)
         uint32_t slot = identifier_slots[k];
         if (!slot) {
             IdentifierEntry e{};
-            e.spelling_offset =
-                static_cast<uint32_t>(identifier_spellings.size());
+            e.spelling_offset = identifier_spellings.size();
             e.length = static_cast<uint32_t>(n);
             e.hash = h;
             e.macro = -1;
             memcpy(identifier_spellings.extend(n + 1), s, n);
             identifier_spellings[identifier_spellings.size() - 1] = 0;
             identifiers.append(e);
-            identifier_slots[k] = static_cast<uint32_t>(identifiers.size());
-            return static_cast<uint32_t>(identifiers.size()) - 1;
+            identifier_slots[k] = identifiers.size();
+            return identifiers.size() - 1;
         }
         const IdentifierEntry &e = identifiers[slot - 1];
         if (e.hash == h && e.length == n &&
@@ -357,7 +356,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
     /* [cpp.replace]/8: "Any white-space characters preceding or following
        the replacement list of preprocessing tokens are not considered part
        of the replacement list" */
-    m.first_element = static_cast<uint32_t>(elements.size());
+    m.first_element = elements.size();
     uint32_t va_args = identifier("__VA_ARGS__", 11),
              va_opt = identifier("__VA_OPT__", 10);
     int va_opt_depth = -1; /* parentheses inside __VA_OPT__ ( ... ) */
@@ -490,8 +489,8 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
         return;
     }
     m.length = static_cast<uint32_t>(elements.size() - m.first_element);
-    m.first_parameter = static_cast<uint32_t>(parameters.size());
-    m.parameter_count = static_cast<uint32_t>(names.size());
+    m.first_parameter = parameters.size();
+    m.parameter_count = names.size();
     for (uint32_t id : names)
         parameters.append(id);
 
@@ -716,7 +715,7 @@ bool Preprocessor::collect_arguments(const PreprocessingToken &name,
                                      PreprocessingToken *right_parenthesis)
 {
     unsigned depth = 0;
-    auto begin = static_cast<uint32_t>(tokens.size());
+    auto begin = tokens.size();
     variadic_elided = false;
     collecting_arguments++;
     for (;;) {
@@ -734,7 +733,7 @@ bool Preprocessor::collect_arguments(const PreprocessingToken &name,
         else if (is_operator(t, PreprocessingOpOrPunc::RightParenthesis)) {
             if (depth-- == 0) {
                 arguments.append({.begin = begin,
-                                  .end = static_cast<uint32_t>(tokens.size()),
+                                  .end = tokens.size(),
                                   .expanded_begin = -1,
                                   .expanded_end = -1});
                 *right_parenthesis = t;
@@ -743,10 +742,10 @@ bool Preprocessor::collect_arguments(const PreprocessingToken &name,
         } else if (is_operator(t, PreprocessingOpOrPunc::Comma) && depth == 0 &&
                    !(m.variadic && arguments.size() + 1 >= m.parameter_count)) {
             arguments.append({.begin = begin,
-                              .end = static_cast<uint32_t>(tokens.size()),
+                              .end = tokens.size(),
                               .expanded_begin = -1,
                               .expanded_end = -1});
-            begin = static_cast<uint32_t>(tokens.size());
+            begin = tokens.size();
             continue;
         }
         tokens.append(t);
@@ -795,7 +794,7 @@ bool Preprocessor::collect_arguments(const PreprocessingToken &name,
                 diagnostics.issue(
                     DiagnosticId::WarnCxx17CompatMissingVarargsArg,
                     right_parenthesis->location);
-            auto at = static_cast<uint32_t>(tokens.size());
+            auto at = tokens.size();
             arguments.append({.begin = at,
                               .end = at,
                               .expanded_begin = -1,

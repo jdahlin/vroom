@@ -1,6 +1,7 @@
 /* exceptions.cpp: throw-expressions, try-blocks and handlers, the destruction of objects when an exception unwinds (lower-internal.h; doc/PLAN-vir-eh.md E8) */
 #include <array>
 #include "lower-internal.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus::lowering
 {
@@ -163,7 +164,7 @@ uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
         handlers.append(k);
     }
     return cc::ast_builder_try(c, body, exception, handlers.data(),
-                               static_cast<uint32_t>(handlers.size()));
+                               handlers.size());
 }
 
 /*
@@ -237,8 +238,7 @@ uint32_t CLowering::unexpected_filter(uint32_t block_node,
     if (!unexpected)
         return fail("a call of __cxa_call_unexpected", at);
     cc::AstBuilderCatch filter = {};
-    filter.type = cc::ast_builder_catch_filter(
-        c, types.data(), static_cast<uint32_t>(types.size()));
+    filter.type = cc::ast_builder_catch_filter(c, types.data(), types.size());
     if (!filter.type)
         return fail("a dynamic exception specification of over 64 types", at);
     uint32_t called = c_statement(c, unexpected);
@@ -310,8 +310,7 @@ uint32_t CLowering::unwind_function(EntityIndex destructor,
     OwnedBuffer name;
     common::buffer_string_append(name.get(), ".Lcxx_unwind");
     if (!unwind_functions.empty())
-        common::buffer_format_append(
-            name.get(), ".%u", static_cast<unsigned>(unwind_functions.size()));
+        print(name.get(), ".", static_cast<unsigned>(unwind_functions.size()));
     uint32_t f =
         cc::ast_builder_symbol(c, cc::AstSymbolFunction, name.data(),
                                name.size(), ft, cc::AstStorageStatic, 0, 0);
@@ -403,8 +402,7 @@ uint32_t CLowering::partial_unwind_function(EntityIndex destructor,
     OwnedBuffer name;
     common::buffer_string_append(name.get(), ".Lcxx_unwind");
     if (!unwind_functions.empty())
-        common::buffer_format_append(
-            name.get(), ".%u", static_cast<unsigned>(unwind_functions.size()));
+        print(name.get(), ".", static_cast<unsigned>(unwind_functions.size()));
     uint32_t f =
         cc::ast_builder_symbol(c, cc::AstSymbolFunction, name.data(),
                                name.size(), ft, cc::AstStorageStatic, 0, 0);
@@ -958,8 +956,7 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
     saved_frame_type = cc::ast_builder_type_record(c, "", 0, false);
     cc::ast_builder_type_record_complete(
         c, saved_frame_type, fields.data(), field_names.data(), lengths.data(),
-        aligned.data(), packed.data(), widths.data(),
-        static_cast<uint32_t>(fields.size()));
+        aligned.data(), packed.data(), widths.data(), fields.size());
     saved_frame = c_local(c, saved_frame_type);
     temporaries.append(c_declare(c, saved_frame));
     for (size_t i = 0; i < values.size(); i++)
@@ -1021,8 +1018,7 @@ uint32_t CLowering::deallocation_guard(uint32_t deallocation, bool cookie,
     OwnedBuffer name;
     common::buffer_string_append(name.get(), ".Lcxx_unwind");
     if (!unwind_functions.empty())
-        common::buffer_format_append(
-            name.get(), ".%u", static_cast<unsigned>(unwind_functions.size()));
+        print(name.get(), ".", static_cast<unsigned>(unwind_functions.size()));
     uint32_t f =
         cc::ast_builder_symbol(c, cc::AstSymbolFunction, name.data(),
                                name.size(), ft, cc::AstStorageStatic, 0, 0);

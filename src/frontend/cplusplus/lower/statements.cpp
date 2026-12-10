@@ -384,7 +384,7 @@ bool CLowering::nonnull_address(uint32_t n) const
     if (x.kind == SemanticNode::Kind::Address)
         object = x.a;
     else if (x.kind == SemanticNode::Kind::Conversion) {
-        switch (static_cast<ConversionKind>(x.op)) {
+        switch (x.conversion()) {
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
             object = x.a;
@@ -416,7 +416,7 @@ bool CLowering::null_pointer(uint32_t n) const
 {
     const SemanticNode &x = node(n);
     return x.kind == SemanticNode::Kind::Conversion &&
-           static_cast<ConversionKind>(x.op) == ConversionKind::NullPointer &&
+           x.conversion() == ConversionKind::NullPointer &&
            node(x.a).evaluation == Constness::Constant;
 }
 
@@ -449,8 +449,7 @@ bool CLowering::needs_run_time(uint32_t n) const
             return true;
         break;
     case SemanticNode::Kind::Conversion:
-        if (static_cast<ConversionKind>(x.op) ==
-                ConversionKind::LvalueToRvalue &&
+        if (x.conversion() == ConversionKind::LvalueToRvalue &&
             !constants.constant_initializer(n))
             return true;
         break;
@@ -639,7 +638,7 @@ void CLowering::label_scopes(uint32_t s, OwnedArray<uint32_t> &path)
         return;
     case SemanticNode::Kind::IdentifierLabel:
         label_paths.append(static_cast<uint32_t>(n.value));
-        label_paths.append(static_cast<uint32_t>(path.size()));
+        label_paths.append(path.size());
         for (uint32_t e : path)
             label_paths.append(e);
         label_scopes(n.a, path);

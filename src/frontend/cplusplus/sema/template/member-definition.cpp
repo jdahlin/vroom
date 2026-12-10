@@ -658,8 +658,7 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     declaring_specializations++;
     {
         ScopedValue<SyntaxRef> head(declaring_member_head, n);
-        r = matching_specialization(id, ct, arguments.data(),
-                                    static_cast<uint32_t>(arguments.size()),
+        r = matching_specialization(id, ct, arguments.data(), arguments.size(),
                                     pattern, deduced);
     }
     declaring_specializations--;
@@ -681,12 +680,12 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         after_declarator_id = name + 1;
     }
     const TemplateArgument *mine = arguments.data();
-    auto mine_count = static_cast<uint32_t>(arguments.size());
+    auto mine_count = arguments.size();
     FunctionTemplate of = function_templates[ct];
     if (pattern) {
         of = function_templates[TemplateRef::from_number(pattern)];
         mine = deduced.data();
-        mine_count = static_cast<uint32_t>(deduced.size());
+        mine_count = deduced.size();
     }
     /* each argument the parameter of the same position, with the
        class's parameter's name */
@@ -948,16 +947,16 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             /* (class U, or an unnamed class: no name) */
             std::array<uint32_t, 2> names = {0, 0};
             std::array<SyntaxRef, 2> both = {a, b};
-            for (int k = 0; k < 2; k++) {
-                TokenIndex f = both[static_cast<size_t>(k)].first_token();
-                if (both[static_cast<size_t>(k)].end_token() - f == 1)
+            for (size_t k = 0; k < 2; k++) {
+                TokenIndex f = both[k].first_token();
+                if (both[k].end_token() - f == 1)
                     continue;
                 if (tokens[f + 1].kind != TokenKind::Identifier)
                     return not_supported_because(
                         n, "temp.mem",
                         "a member class template parameter of an unhandled "
                         "form");
-                names[static_cast<size_t>(k)] = tokens.identifier(f + 1);
+                names[k] = tokens.identifier(f + 1);
             }
             uint32_t a_name = names[0], b_name = names[1];
             if (a_name == b_name)
@@ -1528,7 +1527,7 @@ bool SemanticAnalysis::parameter_names_after_declarator(SyntaxRef definition,
 AnalysisResult
 SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
 {
-    auto member = static_cast<uint32_t>(template_member_definitions.size());
+    auto member = template_member_definitions.size();
     template_member_definitions.append(m);
     AnalysisResult result = AnalysisResult::WellFormed;
     /* (by the index of instantiations by template, brought up to date at
@@ -1879,7 +1878,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
        template-parameters and function type ([temp.over.link]/7) */
     OwnedArray<TemplateRef> group;
     function_template_overloads(held, group);
-    auto count = static_cast<uint32_t>(parameters.size());
+    auto count = parameters.size();
     /* [temp.over.link]: the declaration the template-head and type match;
        or, where a non-type parameter's type is spelled otherwise (libc++'s
        priority_queue names container_type in the class and _Container

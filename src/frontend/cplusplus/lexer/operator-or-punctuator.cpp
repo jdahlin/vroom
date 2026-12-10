@@ -138,19 +138,19 @@ uint32_t Lexer::scan_preprocessing_op_or_punc(uint32_t at,
 
     /* the characters a candidate could need, and where each ends; after <:
        the exception of [lex.pptoken]/3.2 looks at two more */
-    int needed = candidates.length[0];
+    size_t needed = candidates.length[0];
     if (t.character == '<')
         needed = op_or_punc_lookahead;
     std::array<unsigned char, op_or_punc_lookahead> c = {};
     std::array<uint32_t, op_or_punc_lookahead> end = {};
     uint32_t q = at;
-    for (int i = 0; i < needed; i++) {
+    for (size_t i = 0; i < needed; i++) {
         if (i > 0)
             t = peek(q);
         if (t.extent)
-            c[static_cast<size_t>(i)] = t.character;
+            c[i] = t.character;
         q += t.extent;
-        end[static_cast<size_t>(i)] = q;
+        end[i] = q;
     }
 
     int best = -1;

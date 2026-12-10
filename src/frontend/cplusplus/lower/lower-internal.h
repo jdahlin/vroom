@@ -1129,7 +1129,7 @@ class CLowering : public codegen::UnitServices
     }
     uint32_t block(const OwnedArray<uint32_t> &items)
     {
-        return block(items.data(), static_cast<uint32_t>(items.size()));
+        return block(items.data(), items.size());
     }
     cc::AstQualifiedType type_of(uint32_t n);
     /* C23's <stdbit.h> functions and __builtin_bitreverseg at run time */

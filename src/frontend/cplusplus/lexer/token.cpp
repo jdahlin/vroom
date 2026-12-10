@@ -24,7 +24,7 @@ namespace cplusplus
 LiteralValue &Lexer::add_value(Token &out)
 {
     LiteralValue &v = values.append(LiteralValue());
-    out.value_index = static_cast<uint32_t>(values.size());
+    out.value_index = values.size();
     return v;
 }
 

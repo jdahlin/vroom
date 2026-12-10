@@ -53,8 +53,7 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
                 return not_supported_because(
                     d, "expr.new",
                     "an array new-declarator with attributes after a bound");
-            for (uint32_t k = static_cast<uint32_t>(bounds.size()) - 2; k >= 4;
-                 k -= 3) {
+            for (uint32_t k = bounds.size() - 2; k >= 4; k -= 3) {
                 VTRY_SET(r, array(d, d[k], type));
             }
             bound = d[1];
@@ -997,8 +996,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                  v.kind != SemanticNode::Kind::Call &&
                  v.kind != SemanticNode::Kind::Conditional &&
                  !(v.kind == SemanticNode::Kind::Conversion &&
-                   v.op ==
-                       static_cast<uint8_t>(ConversionKind::LvalueToRvalue)))
+                   v.conversion() == ConversionKind::LvalueToRvalue))
             /* a prvalue of the class (a call), stored in the object it
                initializes ([dcl.init]/17.6.1); an lvalue-to-rvalue copy of
                a trivially copyable object ([dcl.init]/17.6.2, [conv.lval])

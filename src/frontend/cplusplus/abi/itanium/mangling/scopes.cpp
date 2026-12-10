@@ -2,6 +2,7 @@
  * mangling/scopes.cpp: [abi:mangling-scope] <local-name> and <discriminator>; [abi:closure-types].
  */
 #include "mangling-internal.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -266,8 +267,7 @@ bool ItaniumMangler::translation_unit_number(EntityIndex c)
     if (!seen)
         analysis.unnumbered_closures.append(c);
     OwnedBuffer written;
-    common::buffer_format_append(written.get(), "$_%llu",
-                                 static_cast<unsigned long long>(n));
+    print(written.get(), "$_", static_cast<unsigned long long>(n));
     enc.source_name(written.data(), written.size());
     return true;
 }

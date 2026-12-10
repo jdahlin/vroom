@@ -353,7 +353,7 @@ Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
 
     OwnedBuffer spelling_buffer, suffix;
     size_t suffix_piece = count;
-    auto offset = static_cast<uint32_t>(code_units.size());
+    auto offset = code_units.size();
     for (size_t k = 0; k < count; k++) {
         const PreprocessingToken &piece = pieces[k];
         spelling_buffer.clear();

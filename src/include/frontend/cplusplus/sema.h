@@ -229,7 +229,7 @@ class Types
     TypeIndex array_of(QualifiedType element, uint64_t bound);
     TypeIndex array_of_unknown_bound_of(QualifiedType element);
     TypeIndex array_of_parameter_bound(QualifiedType element,
-                                       uint32_t parameter,
+                                       EntityIndex parameter,
                                        uint64_t expression = 0);
     /* [ext:clang_vla] element[node], node a run-time bound */
     TypeIndex array_of_variable_bound(QualifiedType element, uint32_t node);
@@ -249,20 +249,20 @@ class Types
     TypeIndex atomic_of(QualifiedType value);
     TypeIndex complex_of(QualifiedType value);
     TypeIndex block_pointer_to(QualifiedType function);
-    TypeIndex bit_int(uint64_t width, uint32_t parameter, bool is_unsigned);
+    TypeIndex bit_int(uint64_t width, EntityIndex parameter, bool is_unsigned);
     TypeIndex vector_of(QualifiedType element, uint64_t count);
     /* a vector of the kind of vector, with element and count */
     TypeIndex vector_like(Type::Kind vector, QualifiedType element,
                           uint64_t count)
     {
         if (vector == Type::Kind::ExtVector)
-            return ext_vector_of(element, count, 0);
+            return ext_vector_of(element, count, {});
         return vector_of(element, count);
     }
     TypeIndex vector_mask_of(const Type &vector, uint64_t element,
                              bool long_is_64);
     TypeIndex ext_vector_of(QualifiedType element, uint64_t count,
-                            uint32_t parameter);
+                            EntityIndex parameter);
 
     const Type &operator[](TypeIndex t) const
     {
@@ -274,7 +274,7 @@ class Types
         return {parameter_lists.data() + r.first_parameter, r.parameter_count};
     }
     /* the number of types, the unused type 0 included */
-    size_t size() const
+    uint32_t size() const
     {
         return records.size();
     }
@@ -684,7 +684,7 @@ struct EntityDetails {
     /* a member function with a trailing requires-clause ([dcl.decl]/4):
        the clause, whose constraint orders it against another member of
        its signature ([over.match.best]/2.7); 0 if none or not known */
-    SyntaxRef trailing_constraint{};
+    SyntaxRef trailing_constraint;
     /* a function with clang's enable_if (gnu_enable_if): its conditions
        (semantic_analysis::enable_if_chains, plus one), 0 if none */
     uint32_t enable_if = 0;
@@ -836,7 +836,7 @@ struct EntityDetails {
     TokenIndex class_key = 0;
     /* a class with an explicitly defaulted default constructor (S() = default;):
        the first token of its declaration, for source_location builtins */
-    TokenIndex defaulted_default_ctor_at{};
+    TokenIndex defaulted_default_ctor_at;
     TokenIndex section = 0;
     /* ... gnu_constructor's or gnu_destructor's priority (0: the default)
        and gnu_cleanup's function */
@@ -1417,7 +1417,7 @@ template <Entity::Kind K> class EntityIndexOf
     explicit EntityIndexOf(EntityIndex checked) : value(checked)
     {
     }
-    EntityIndex value{};
+    EntityIndex value;
 };
 
 /* its copies share their details (entity_details_pointer); its bytes move */
@@ -1533,7 +1533,7 @@ class Entities
     {
         return declarations[d];
     }
-    size_t size() const
+    uint32_t size() const
     {
         return records.size();
     }
@@ -2211,6 +2211,23 @@ struct SemanticNode {
     uint32_t first = 0, count = 0;
     uint64_t value = 0;
 
+    /* op by kind: a Conversion's conversion, an Increment's direction, an
+       operator's token; the ASan build checks the kind where it is one */
+    ConversionKind conversion() const
+    {
+        check_payload(kind == Kind::Conversion);
+        return static_cast<ConversionKind>(op);
+    }
+    IncrementKind increment() const
+    {
+        check_payload(kind == Kind::Increment);
+        return static_cast<IncrementKind>(op);
+    }
+    PreprocessingOpOrPunc operator_token() const
+    {
+        return static_cast<PreprocessingOpOrPunc>(op);
+    }
+
     /* a and b hold a node, an entity or neither, by kind: an entity is
        read and written only through these, which the ASan build checks
        against the kind */
@@ -2275,7 +2292,7 @@ class SemanticTree
     {
         if (!items.empty())
             nodes[n].first = list(items);
-        nodes[n].count = static_cast<uint32_t>(items.size());
+        nodes[n].count = items.size();
     }
 
     const SemanticNode &operator[](uint32_t n) const
@@ -2291,13 +2308,15 @@ class SemanticTree
     {
         return {lists.data() + first, list_rest[first]};
     }
-    size_t size() const
+    uint32_t size() const
     {
         return nodes.size();
     }
 
   private:
-    OwnedArray<SemanticNode> nodes;
+    /* stable: lowering holds references to nodes while constant
+       evaluation adds more (an OwnedArray moved under them) */
+    StableArray<SemanticNode> nodes;
     StableArray<uint32_t> lists;
     /* per element of lists: the elements from it to its list's end */
     OwnedArray<uint32_t> list_rest;
@@ -2467,7 +2486,7 @@ class SemanticAnalysis
     void note_prefix_end(size_t token_count, bool lazy)
     {
         prefix_lazy = lazy;
-        prefix_entities = static_cast<uint32_t>(entity_table.size());
+        prefix_entities = entity_table.size();
         prefix_tokens = static_cast<uint32_t>(token_count);
     }
     /* all: the project's templates too, not only the system headers'
@@ -2545,7 +2564,7 @@ class SemanticAnalysis
        instantiation, which for these is the end of the translation unit
        (end_translation_unit checks the associated namespaces again) */
     struct LateUndeclaredCall {
-        TokenIndex at = {};
+        TokenIndex at;
         uint32_t name = 0;
         uint32_t first_space = 0, space_count = 0;
     };
@@ -2588,8 +2607,7 @@ class SemanticAnalysis
             for (size_t i = was; i < grown; i++)
                 latest_expression_of_node[i] = UINT32_MAX;
         }
-        latest_expression_of_node[node] =
-            static_cast<uint32_t>(expressions.size());
+        latest_expression_of_node[node] = expressions.size();
     }
     /* the index of the last expression whose meaning's node is node, or
        expressions.size() if there is none */
@@ -3102,7 +3120,7 @@ class SemanticAnalysis
         uint32_t unknown_line{};
         /* with it: the declaration whose unknown value stopped the
            evaluation (entity::holder) */
-        NodeIndex unknown_holder{};
+        NodeIndex unknown_holder;
         /* the line of the last "not a constant expression" answer, and
            whether a rule of [expr.const]/5 gave it */
         uint32_t not_constant_line{};
@@ -3254,7 +3272,7 @@ class SemanticAnalysis
     /* the member function an explicit specialization being defined names
        ([temp.expl.spec]/1.3: most_constrained_of_type's), which the
        out-of-class definition then defines; 0 otherwise */
-    EntityIndex specialized_member{};
+    EntityIndex specialized_member;
     /* [temp.expl.spec]/16: the explicit specialization being analysed is
        the inner one of template<> template<> ... */
     bool nested_explicit_specialization = false;
@@ -3367,7 +3385,7 @@ class SemanticAnalysis
        alias-declaration (alias_type, [dcl.typedef]/2) or a using typename
        in a class ([namespace.udecl]/10) */
     struct TypedefMeaning {
-        TokenIndex name{};
+        TokenIndex name;
         QualifiedType type;
         /* 0: the type's own */
         uint32_t alignment = 0;
@@ -3475,7 +3493,7 @@ class SemanticAnalysis
         bool conversion_function = false;
         /* the declarator-id is a simple-template-id (declarator_template_id
            allows it): an explicit specialization's or instantiation's */
-        SyntaxRef template_id{};
+        SyntaxRef template_id;
         /* [except.spec]/1: the exception specification of the function
            the declarator declares (the last function declarator analysed,
            the one of the declarator-id) */
@@ -3607,7 +3625,7 @@ class SemanticAnalysis
            it (its naming class), 0 for a namespace or block scope; last,
            in the padding after the flags, so that the struct stays 32
            bytes (it is on the stack in each nested instantiation) */
-        EntityIndex naming_class{};
+        EntityIndex naming_class;
     };
     /* the subclause an unsupported use of the name found as r (not
        known, kind none) waits for: [temp.names] for a template's name,
@@ -3797,7 +3815,7 @@ class SemanticAnalysis
             for (size_t i = was; i < grown; i++)
                 latest_use_of_token[i] = UINT32_MAX;
         }
-        latest_use_of_token[t] = static_cast<uint32_t>(name_uses.size());
+        latest_use_of_token[t] = name_uses.size();
     }
     /* [basic.link]/7: a function declared in a block, or a variable
        declared there with extern: the member of the innermost enclosing
@@ -4153,11 +4171,11 @@ class SemanticAnalysis
         /* a refactoring's reading of the dependent type X<A>: the class
            template X's specialization with X's own parameters (its members
            are X's declarations); only when keep_instantiation_uses */
-        EntityIndex pattern = {};
+        EntityIndex pattern;
         /* [expr.prim.id.qual]/1, [basic.lookup.qual]/6: the type of a last
            template-id naming a non-class type (an alias template's), only
            with scalar_qualifier_allowed (a pseudo-destructor's) */
-        TypeIndex scalar = {};
+        TypeIndex scalar;
     };
     bool scalar_qualifier_allowed = false;
     EntityIndex pattern_class(SyntaxRef template_id, EntityIndex scope,
@@ -4243,20 +4261,20 @@ class SemanticAnalysis
        is a number, tag_literal + literal_kind, kept in a uint32_t field */
     enum StructureTag : uint32_t {
         TagNone = 1,
-        TagToken,
-        TagParameter,
-        TagEntity,
-        TagIdentifier,
-        TagFloating,
-        TagNode,
-        TagChildren,
+        TagToken = 2,
+        TagParameter = 3,
+        TagEntity = 4,
+        TagIdentifier = 5,
+        TagFloating = 6,
+        TagNode = 7,
+        TagChildren = 8,
         /* sizeof ( T ) and alignof ( T ), T a type template-parameter:
            word its position */
-        TagSizeofParameter,
-        TagAlignofParameter,
+        TagSizeofParameter = 9,
+        TagAlignofParameter = 10,
         /* a type template-parameter's name (T in T::v): word its position
            ([temp.over.link]/6: the names do not matter) */
-        TagTypeParameter,
+        TagTypeParameter = 11,
         TagLiteral = 16,
     };
     /* the parts of structure s: its tag, word, a and b */
@@ -4529,7 +4547,7 @@ class SemanticAnalysis
     EntityIndex default_argument_function = 0;
     /* the entities made before the default argument was analysed are
        below this */
-    EntityIndex default_argument_entities_from{};
+    EntityIndex default_argument_entities_from;
     /* an init-capture's initializer in a default argument is analysed */
     bool init_capture_in_default = false;
     AnalysisResult member_default_arguments(EntityIndex c);
@@ -4538,9 +4556,9 @@ class SemanticAnalysis
        block_defaults_scope has its set emptied for that block (what the
        declarations of the block add is the set), and the set it had is
        put back where the block ends (block_defaults_restore) */
-    EntityIndex block_defaults_scope{};
+    EntityIndex block_defaults_scope;
     struct BlockDefaultSave {
-        EntityIndex scope{}, function{};
+        EntityIndex scope, function;
         uint32_t first = 0, count = 0;
         bool unknown = false;
     };
@@ -4549,8 +4567,8 @@ class SemanticAnalysis
        constructor's default arguments were analysed (a member of a class
        still being defined): each copies the defaults once they are */
     struct InheritedDefaults {
-        EntityIndex inherited{};
-        EntityIndex base{};
+        EntityIndex inherited;
+        EntityIndex base;
     };
     OwnedArray<InheritedDefaults> inherited_defaults;
     void block_defaults_open(EntityIndex f);
@@ -4770,11 +4788,11 @@ class SemanticAnalysis
     /* the variable whose initializer deduces its type now (saved and
        restored around the deduction) */
     EntityIndex deducing_variable = 0;
-    EntityIndex initializing_variable{};
+    EntityIndex initializing_variable;
     /* the non-static data member whose default member initializer is
        analysed (in a constructor), 0 elsewhere */
     EntityIndex initialized_member = 0;
-    EntityIndex dmi_enclosing_function{};
+    EntityIndex dmi_enclosing_function;
     /* [dcl.spec.auto]/11: a use of e, whose type may have an undeduced
        placeholder */
     AnalysisResult undeduced_use(TokenIndex t, EntityIndex e);
@@ -4898,6 +4916,15 @@ class SemanticAnalysis
     uint32_t expression_node(SemanticNode::Kind kind,
                              const ExpressionMeaning &m, TokenIndex at,
                              uint32_t a = 0, uint32_t b = 0, uint8_t op = 0);
+    /* the same with op an enumerator (a ConversionKind, an operator, ...) */
+    template <typename Op>
+        requires __is_enum
+    (Op) uint32_t
+        expression_node(SemanticNode::Kind kind, const ExpressionMeaning &m,
+                        TokenIndex at, uint32_t a, uint32_t b, Op op)
+    {
+        return expression_node(kind, m, at, a, b, static_cast<uint8_t>(op));
+    }
     /* m's node, converted to what m now is */
     void converted(ExpressionMeaning &m, ConversionKind kind);
     uint32_t statement_node(SemanticNode::Kind kind, TokenIndex at,
@@ -4942,8 +4969,8 @@ class SemanticAnalysis
        operator= are all implicit and trivial (no entity): the derived
        class and the base the using-declaration names */
     struct UsingAssignment {
-        EntityIndex Derived{};
-        EntityIndex Base{};
+        EntityIndex Derived;
+        EntityIndex Base;
     };
     OwnedArray<UsingAssignment> using_assignments;
     EntityIndex using_naming_class(TokenIndex t) const;
@@ -5126,7 +5153,7 @@ class SemanticAnalysis
         /* [basic.def.odr]/9: named in function `function` (a local
            class's member), where the variable is not odr-usable: an
            odr-use is ill-formed (resolve_not_odr_usable_uses) */
-        EntityIndex not_odr_usable_in{};
+        EntityIndex not_odr_usable_in;
     };
     OwnedArray<PendingUse> pending_uses;
     AnalysisResult resolve_not_odr_usable_uses(EntityIndex function);
@@ -5977,11 +6004,11 @@ class SemanticAnalysis
         OwnedArray<Construction> constructing;
         /* [dcl.fct.default]/5: the call whose default argument is
            evaluated, for the source_location builtins in it */
-        TokenIndex call_site_at{};
+        TokenIndex call_site_at;
         /* a placement new's initialization of storage that held an object:
            its subobjects keep their places ([basic.life]/8) */
         bool reusing_storage = false;
-        EntityIndex call_site_function{};
+        EntityIndex call_site_function;
         /* [ext:clang_vla] clang's folding of a bound that is no constant
            expression: a null pointer converted to an integer is 0
            (fold_constant) */
@@ -7852,7 +7879,7 @@ class SemanticAnalysis
        variable or function hides in a scope, which a lookup that ignores
        non-type names finds (declared_in) */
     struct UsingHiddenType {
-        EntityIndex scope{}, hidden{};
+        EntityIndex scope, hidden;
         uint32_t name = 0;
     };
     OwnedArray<UsingHiddenType> using_hidden_types;
@@ -8122,8 +8149,8 @@ class SemanticAnalysis
        after it.  Holds only while lookup_horizon is the one it was set for,
        not under a template's or an unbounded one */
     struct SourceOrder {
-        TokenIndex horizon{};
-        TokenIndex end{}; /* of the declaration, a class with its friends */
+        TokenIndex horizon;
+        TokenIndex end; /* of the declaration, a class with its friends */
     };
     SourceOrder source_order;
     SourceOrder source_order_here() const
@@ -8163,7 +8190,7 @@ class SemanticAnalysis
        the alias's parameters (function_templates' first_parameter,
        parameter_count) */
     struct KeptAliasArguments {
-        SyntaxRef template_id{};
+        SyntaxRef template_id;
         uint32_t first_parameter = 0, parameter_count = 0;
     };
     KeptAliasArguments alias_arguments_kept;
@@ -8660,8 +8687,8 @@ class SemanticAnalysis
        type is fixed) and its enumerator-list where its scope is named
        (define_member_enumeration), as the class instantiation saw it */
     struct DeferredMemberEnum {
-        EntityIndex enumeration{}, scope{}, defining_class{};
-        SyntaxRef specifier{}, declaration{};
+        EntityIndex enumeration, scope, defining_class;
+        SyntaxRef specifier, declaration;
         uint32_t class_instantiating = 0;
         Access access = Access::Public;
         /* analysed: its verdict, which each use takes ([temp.inst]/1: an
@@ -10463,7 +10490,7 @@ class SemanticAnalysis
     bool definition_refused_seen = false;
     /* the token of the expression analysed or evaluated now: whether a
        floating-point pragma is in effect there (floating_pragma_here) */
-    TokenIndex floating_at{};
+    TokenIndex floating_at;
     SourceFiles::FloatingRoundingMode floating_pragma_here();
     /* implicit_member_access is converting `this` for a member: a qualified
        name such as D1::f converts it to D1 first ([expr.prim.id.qual]/2),

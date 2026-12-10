@@ -230,7 +230,10 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
     const Record *load = &x->records[k];
     uint8_t r = load->registers[0];
 
-    if (load->shift != X64LoadDiesAtReader || r >= Xmm0 || r == R11 ||
+    /* (an xmm load: its reader an addsd, subsd, mulsd or divsd of the slot's width, as
+       clang's mulsd -96(%rbp), %xmm0: mandel-text) */
+    bool xmm = r >= Xmm0 && r <= Xmm15;
+    if (load->shift != X64LoadDiesAtReader || (r >= Xmm0 && !xmm) || r == R11 ||
         load->reference ||
         (load->registers[1] != Rbp && load->registers[1] != X64RegisterFrame) ||
         (load->size != 4 && load->size != 8))
@@ -257,6 +260,32 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
             continue;
         }
         uint8_t other;
+        if (xmm) {
+            if (reader->opcode < X64OpFadd || reader->opcode > X64OpFdiv ||
+                reader->size != load->size ||
+                reader->registers[1] == reader->registers[2])
+                return false;
+            if (reader->registers[2] == r) {
+                other = reader->registers[1];
+            } else if (reader->opcode == X64OpFadd ||
+                       reader->opcode == X64OpFmul) {
+                other = reader->registers[2];
+            } else {
+                return false;
+            }
+            if (reader->registers[0] != r &&
+                !load_operand_dead_after(e, j, bit, false, true))
+                return false;
+            uint8_t op = reader->opcode, result = reader->registers[0];
+            *reader = *load;
+            reader->opcode = X64OpAlum;
+            reader->condition = op;
+            reader->registers[0] = result;
+            reader->registers[2] = other;
+            reader->registers[3] = X64RegisterNone;
+            reader->shift = 0;
+            return true;
+        }
         /* a compare of the slot's width: cmpl -8(%rbp), %eax (X64OpCmpm: condition 1, the
            register first, when the slot was the right operand) */
         if (reader->opcode == X64OpCmp && reader->size == load->size &&

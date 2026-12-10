@@ -9,6 +9,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "common/span.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -102,8 +103,8 @@ NodeIndex SyntaxTree::make(SyntaxKind kind,
                            TokenIndex first_token, TokenIndex end_token)
 {
     SyntaxNode n = {.kind = kind,
-                    .first_child = static_cast<uint32_t>(child_lists.size()),
-                    .child_count = static_cast<uint32_t>(children.size()),
+                    .first_child = child_lists.size(),
+                    .child_count = children.size(),
                     .first_token = first_token,
                     .end_token = end_token};
     for (const SyntaxChild &child : children)
@@ -184,7 +185,7 @@ void SyntaxTree::dump(NodeIndex n, TokenStream &tokens,
         common::buffer_string_append(out, syntax_kind_name(s.kind));
         if (s.first_token < s.end_token) {
             SourcePosition p = tokens.position(s.first_token);
-            common::buffer_format_append(out, " %u:%u", p.line, p.column);
+            print(out, " ", p.line, ":", p.column);
         }
         if (s.kind == SyntaxKind::Unparsed || s.kind == SyntaxKind::Erroneous)
             for (TokenIndex t = s.first_token; t < s.end_token; t++) {

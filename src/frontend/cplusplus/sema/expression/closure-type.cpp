@@ -331,8 +331,7 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
                                          "template arguments are not deduced");
     VTRY(dr, default_template_arguments(at, ft, values, set));
     EntityIndex call = 0;
-    VTRY(ir, instantiate(at, call_tpl, values.data(),
-                         static_cast<uint32_t>(values.size()), call));
+    VTRY(ir, instantiate(at, call_tpl, values.data(), values.size(), call));
     if (!call)
         return not_supported_because(
             at, "expr.prim.lambda.closure",
@@ -381,8 +380,7 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
        ([conv.lval]) is the object expression */
     if (obj.node &&
         semantics[obj.node].kind == SemanticNode::Kind::Conversion &&
-        semantics[obj.node].op ==
-            static_cast<uint8_t>(ConversionKind::LvalueToRvalue))
+        semantics[obj.node].conversion() == ConversionKind::LvalueToRvalue)
         obj.node = semantics[obj.node].a;
     QualifiedType this_ptr =
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(

@@ -27,6 +27,21 @@
 #   cppcoreguidelines-slicing            only SyntaxElement -> SyntaxRef, which is meant
 Checks: >
   -*,
+  modernize-use-starts-ends-with,
+  readability-container-contains,
+  readability-avoid-return-with-void-value,
+  readability-use-anyofallof,
+  readability-enum-initial-value,
+  readability-redundant-declaration,
+  readability-inconsistent-declaration-parameter-name,
+  readability-qualified-auto,
+  readability-redundant-control-flow,
+  readability-simplify-boolean-expr,
+  readability-else-after-return,
+  readability-use-std-min-max,
+  readability-redundant-member-init,
+  readability-container-size-empty,
+  bugprone-too-small-loop-variable,
   modernize-avoid-c-arrays,
   modernize-use-designated-initializers,
   modernize-avoid-c-style-cast,
@@ -51,8 +66,10 @@ Checks: >
   modernize-use-bool-literals,
   modernize-redundant-void-arg,
   custom-no-conditional-operator,
+  custom-print-not-format,
   cppcoreguidelines-macro-usage,
   readability-identifier-naming,
+  readability-redundant-casting,
   custom-module-namespace-type,
   custom-module-namespace-function,
   cppcoreguidelines-pro-type-reinterpret-cast,
@@ -70,6 +87,7 @@ Checks: >
   readability-use-std-min-max,
   readability-simplify-boolean-expr,
 CheckOptions:
+  readability-simplify-boolean-expr.SimplifyDeMorgan: false
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
   readability-identifier-naming.UnionCase: CamelCase
@@ -104,4 +122,11 @@ CustomChecks:
     Diagnostic:
       - BindName: x
         Message: a type at global scope; it belongs in its module's namespace (PLAN-cxx-style C5)
+        Level: Warning
+  - Name: print-not-format
+    Query: |
+      match callExpr(callee(functionDecl(hasName("buffer_format_append"))), isExpansionInFileMatching("frontend/cplusplus/")).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: print(buffer, pieces...) (frontend/cplusplus/print.h) instead of a format string; a width, padding or base keeps the format
         Level: Warning
