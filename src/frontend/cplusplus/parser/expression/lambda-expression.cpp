@@ -70,8 +70,6 @@ NodeIndex Parser::lambda_expression()
        is an operator */
     FlagSet greater(greater_is_operator, true);
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    if (!b.has(LanguageFeature::LambdaExpressions))
-        return beyond_this_step();
     size_t mark = begin_node();
     TokenIndex first = position;
     DeclarativeRegion captures(names, ScopeKind::Block);

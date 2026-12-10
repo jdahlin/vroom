@@ -1,0 +1,1 @@
+cxx_volatile_result_copy.cpp:9:6: error: the copy of a volatile result has no viable constructor ([class.copy.ctor])

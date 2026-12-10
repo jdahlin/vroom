@@ -274,12 +274,15 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
             VTRY_SET(r, reference(op, false, type, m));
         } else if (c.is(Punct::AmpersandAmpersand)) {
             /* [ext.clang] before C++11 an rvalue reference is an
-               extension clang accepts with a warning, an error with
-               -pedantic-errors: the same reference as in C++11 */
+               extension clang accepts with -Wc++11-extensions (an error
+               with -pedantic-errors, after which it goes on): the same
+               reference as in C++11 */
             if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-                tokens.files.behavior.pedantic_errors)
-                return ill_formed(op, "an rvalue reference before C++11",
-                                  "ext.clang");
+                !instantiation_depth) {
+                VTRY(r, recoverable_extension_used(
+                            DiagnosticId::SemaCxx11Extension,
+                            SyntaxElement(c).token(), "rvalue references"));
+            }
             VTRY(r, misplaced_function_qualifiers(op, type, false));
             VTRY_SET(r, reference(op, true, type, m));
         } else if (c.cv_qualifier_seq()) {

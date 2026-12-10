@@ -51,6 +51,20 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     ScopedValue in_scope(current_scope, scope);
+    /* [class.access]/6: the types of a friend function template's
+       declaration outside the class have the friend's access */
+    ClassHeadContext head;
+    if (!member_of && !defining_class && !function_state.active) {
+        SyntaxElement id = DeclaratorParts::of_declaration(definition).id;
+        EntityIndex around = scope;
+        while (!is_namespace(around))
+            around = entity_table[around].enclosing;
+        if (id && id.is_identifier()) {
+            head.scope = around;
+            head.name = tokens.identifier(id.token());
+        }
+    }
+    ScopedValue<ClassHeadContext> function_context(friend_function_head, head);
     /* [dcl.spec.auto]/3: a declared return type with a placeholder,
        deduced per specialization (instantiate) */
     placeholder_allowed = true;
@@ -229,6 +243,22 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     QualifiedType type;
     ScopedValue<bool> unchecked(enable_if_template_allowed, true);
     ScopedValue<uint32_t> unanalysed(enable_ifs_unanalysed, 0);
+    /* [temp.decls]/1: a function template has no partial specialization
+       (template<class T> void f<T*>()): [impl.clang] the declaration is
+       dropped, f stays what it was */
+    {
+        DeclaratorParts parts = DeclaratorParts::of_declaration(definition);
+        if (parts.id && parts.id.is(SyntaxKind::SimpleTemplateId) &&
+            parts.noptr && parts.noptr.size() >= 2 &&
+            first_element(parts.noptr.elements(1))
+                .parameters_and_qualifiers() &&
+            !defining_class && !instantiation_depth)
+            return recovered_error_at(parts.id.first_token(),
+                                      "a template-id shall not be the name "
+                                      "of a primary function template's "
+                                      "declaration",
+                                      "temp.decls");
+    }
     VTRY(r,
          function_template_declarator(definition, lead, 0, scope, s, m, type));
     /* an operator function template (libc++'s byte& operator<<=(byte&,
@@ -426,6 +456,18 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                     equivalent_template(f, n, first, parameters.size(), type);
         /* [namespace.udecl]/13: one a using-declaration introduced joins
            the overload set with this one unless they are equivalent */
+        /* [namespace.udecl]/14: in a namespace, a declaration of the
+           same name and parameter-type-list as a function introduced by
+           a using-declaration that does not declare the same one is
+           ill-formed (clang's "declaration conflicts with target of using
+           declaration" for a template too) */
+        if (same && entity_table[f.entity].enclosing != outer &&
+            is_namespace(outer) && entity_table.bound_by_using(outer, name))
+            return ill_formed(n,
+                              "a function template declaration conflicts "
+                              "with the target of a using-declaration in its "
+                              "scope",
+                              "namespace.udecl");
         if (same && entity_table[f.entity].enclosing != outer)
             return not_supported_because(n, "namespace.udecl",
                                          "a function template equivalent to "

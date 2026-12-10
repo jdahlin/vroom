@@ -1,0 +1,2 @@
+cxx_using_typename_no_member.cpp:5:19: error: the name of a using-declarator shall be a member of the scope its nested-name-specifier nominates ([namespace.udecl])
+cxx_using_typename_no_member.cpp:7:54: error: the name of a using-declarator shall be a member of the scope its nested-name-specifier nominates ([namespace.udecl])

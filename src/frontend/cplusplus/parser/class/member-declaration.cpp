@@ -555,11 +555,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         /* brace-or-equal-initializer: a default member initializer
            ([class.mem]/9), N2756 (C++11); before it, [class.static.data]/4
            an in-class initializer of a static data member, and of a
-           non-static one [ext.clang] clang's extension, P9's */
-        if (!specifiers.static_ &&
-            !tokens.files.behavior.has(
-                LanguageFeature::DefaultMemberInitializers))
-            return beyond_this_step();
+           non-static one [ext:clang_later_edition_features] */
         /* [dcl.array]/7: "An array bound may also be omitted when an
            object (but not a non-static data member) of array type is
            initialized": declarator-id [ ] */

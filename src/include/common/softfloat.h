@@ -617,6 +617,19 @@ F128_UNUSED static void softfloat_big_multiply_small(common::Qbig *b,
         b->w[b->n++] = static_cast<uint32_t>(carry);
 }
 
+/* b *= 5^k, thirteen factors a pass (5^13 is the largest power in a limb);
+   the 2^k of 10^k goes into the exponent instead */
+F128_UNUSED static void softfloat_big_multiply_power_of_5(common::Qbig *b,
+                                                          long k)
+{
+    for (; k >= 13; k -= 13)
+        common::softfloat_big_multiply_small(b, 1220703125, 0);
+    uint32_t rest = 1;
+    for (; k > 0; k--)
+        rest *= 5;
+    common::softfloat_big_multiply_small(b, rest, 0);
+}
+
 F128_UNUSED static int softfloat_big_bit_count(const common::Qbig *b)
 {
     int n = b->n;
@@ -838,6 +851,8 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
         if (!b.w)
             common::out_of_memory();
         b.n = 0;
+        /* nine digits a pass */
+        uint32_t chunk = 0, scale = 1;
         for (size_t j = st; j < en; j++) {
             if (s[j] == '.') {
                 frac = true;
@@ -845,9 +860,14 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
             }
             if (frac)
                 e10--;
-            common::softfloat_big_multiply_small(
-                &b, 10, static_cast<uint32_t>(s[j] - '0'));
+            chunk = chunk * 10 + static_cast<uint32_t>(s[j] - '0');
+            scale *= 10;
+            if (scale == 1000000000) {
+                common::softfloat_big_multiply_small(&b, scale, chunk);
+                chunk = 0, scale = 1;
+            }
         }
+        common::softfloat_big_multiply_small(&b, scale, chunk);
         if (eneg) {
             e10 += -ex;
         } else {
@@ -875,8 +895,7 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
             if (!b.w)
                 common::out_of_memory();
             b.cap += static_cast<int>(e10 / 9 + 4);
-            for (long j = 0; j < e10; j++)
-                common::softfloat_big_multiply_small(&b, 10, 0);
+            common::softfloat_big_multiply_power_of_5(&b, e10);
             bits = common::softfloat_big_bit_count(&b);
             if (bits > 128) {
                 k = bits - 128;
@@ -887,20 +906,19 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
             free(b.w);
             if (sticky) /* 128 bits leave 12 below the rounding point: room for a sticky one */
                 m |= 1;
-            return common::softfloat_round_with_precision(s0, 16383 + 115 + k,
-                                                          m, p);
+            return common::softfloat_round_with_precision(
+                s0, 16383 + 115 + k + static_cast<int>(e10), m, p);
         }
-        /* D / 10^-E: shift D so that the quotient has 120 bits */
+        /* D / 5^-E, times 2^E: shift D so that the quotient has 120 bits */
         d.cap = static_cast<int>(-e10 / 9 + 8);
         d.w = static_cast<uint32_t *>(calloc(static_cast<size_t>(d.cap), 4));
         if (!d.w)
             common::out_of_memory();
         d.w[0] = 1, d.n = 1;
-        for (long j = 0; j < -e10; j++)
-            common::softfloat_big_multiply_small(&d, 10, 0);
+        common::softfloat_big_multiply_power_of_5(&d, -e10);
         k = common::softfloat_big_bit_count(&d) -
             common::softfloat_big_bit_count(&b) + 120;
-        if (k < 0) { /* D is the longer one: shift 10^-E up instead */
+        if (k < 0) { /* D is the longer one: shift 5^-E up instead */
             d.w = static_cast<uint32_t *>(
                 realloc(d.w, static_cast<size_t>(d.n + -k / 32 + 4) * 4));
             if (!d.w)
@@ -924,8 +942,8 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
             if (common::softfloat_big_subtract_shifted(&b, &d, j))
                 m |= static_cast<F128U>(1) << j;
         res = common::softfloat_round_with_precision(
-            s0, 16383 + 115 - k, m | (common::softfloat_big_bit_count(&b) != 0),
-            p);
+            s0, 16383 + 115 - k + static_cast<int>(e10),
+            m | (common::softfloat_big_bit_count(&b) != 0), p);
         free(b.w);
         free(d.w);
         return res;

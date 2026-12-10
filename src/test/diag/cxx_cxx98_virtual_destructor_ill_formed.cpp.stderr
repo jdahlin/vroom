@@ -1,0 +1,2 @@
+cxx_cxx98_virtual_destructor_ill_formed.cpp:9:1: error: the implicit destructor's definition is ill-formed: a subobject's destructor is inaccessible ([class.dtor])
+cxx_cxx98_virtual_destructor_ill_formed.cpp:9:1: error: the implicit default constructor's definition is ill-formed: a subobject has no default constructor or a reference or const member is not initialized ([class.ctor])

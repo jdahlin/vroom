@@ -398,14 +398,58 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
  * of the type typename Q::name has (a dependent one when Q is dependent,
  * [temp.dep.type]/9).
  */
-AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n)
+AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
+                                                bool if_exists)
 {
     TypeIndex type = 0;
     Qualifiers cv = cv_none;
-    if (!defining_class)
+    if (defining_class && function_state.active)
         return not_supported_because(
             n, "namespace.udecl",
-            "a using typename outside a class definition");
+            "a using typename in a function of a class definition");
+    /* [namespace.udecl]/1: the name is a member of the namespace or
+       class the nested-name-specifier nominates; one that has none of the
+       name (a namespace, or a complete class not dependent) is clang's "no
+       member named" */
+    EntityIndex imported = {};
+    bool class_member = false;
+    {
+        VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
+        uint32_t name = tokens.identifier(first_element(n.elements(2)).token());
+        LookupResult found;
+        bool definite = false;
+        if (q.entity && is_namespace(q.entity)) {
+            found = lookup_in_namespace(q.entity, name, LookupFilter::Any);
+            definite = true;
+        } else if (q.entity &&
+                   entity_table[q.entity].kind == Entity::Kind::ClassType &&
+                   entity_table[q.entity].details().size &&
+                   !depends_on_template_parameter(
+                       entity_table[q.entity].type)) {
+            found = lookup_qualified(q.entity, name, LookupFilter::Any);
+            definite = true;
+        }
+        /* ([ext:clang_using_declarator_attributes] using_if_exists lets it name
+           nothing) */
+        /* (in an instantiation the pack's attributes after the ellipsis
+           are not seen: not judged) */
+        if (definite && !if_exists && !instantiation_depth && !found.entity &&
+            !found.unknown_entity && !found.unknown && !found.ambiguous)
+            return ill_formed_at_token(first_element(n.elements(2)).token(),
+                                       "the name of a using-declarator shall "
+                                       "be a member of the scope its "
+                                       "nested-name-specifier nominates",
+                                       "namespace.udecl");
+        if (definite && if_exists && !found.entity && !found.unknown_entity &&
+            !found.unknown && !found.ambiguous)
+            return AnalysisResult::WellFormed;
+        class_member = q.entity && !is_namespace(q.entity) &&
+                       entity_table[q.entity].kind == Entity::Kind::ClassType;
+        if (found.entity && q.entity && is_namespace(q.entity) &&
+            (entity_table[found.entity].kind == Entity::Kind::ClassType ||
+             entity_table[found.entity].kind == Entity::Kind::Enumeration))
+            imported = found.entity;
+    }
     VTRY(r, typename_type(n, type, cv));
     if (!type)
         return not_supported_because(n, "namespace.udecl",
@@ -413,7 +457,36 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n)
     TypedefMeaning t;
     t.name = first_element(n.elements(2)).token();
     t.type = QualifiedType::make(type, cv);
-    return member_typedef(defining_class, n, t, declaration_access);
+    if (defining_class)
+        return member_typedef(defining_class, n, t, declaration_access);
+    /* [namespace.udecl]/7 */
+    if (class_member)
+        return ill_formed_at_token(t.name,
+                                   "a using-declaration that names a class "
+                                   "member other than an enumerator shall "
+                                   "be a member-declaration",
+                                   "namespace.udecl");
+    /* a namespace's class or enumeration stays one (struct T names it);
+       one that conflicts is judged as the typedef-name below */
+    if (imported) {
+        uint32_t name = tokens.identifier(t.name);
+        EntityIndex prior = entity_table.find(current_scope, name);
+        if (!prior || prior == imported) {
+            if (!prior)
+                entity_table.bind(current_scope, name, imported, true);
+            used(t.name, imported);
+            return AnalysisResult::WellFormed;
+        }
+    }
+    /* at namespace or block scope: the synonym declared there as a
+       typedef-name would be ([dcl.typedef]/1) */
+    Specified s;
+    s.typedef_ = true;
+    s.type = t.type;
+    s.has_type = true;
+    EntityIndex declared = {};
+    return declare(n, t.name, Entity::Kind::TypedefName, t.type, s,
+                   ExceptionSpecification{}, false, false, declared);
 }
 
 AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
@@ -423,7 +496,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         first_element(n.elements()).is(StandardKeyword::Typename) &&
         first_element(n.elements(1)).is(SyntaxKind::NestedNameSpecifier) &&
         first_element(n.elements(2)).is_identifier())
-        return using_typename(n);
+        return using_typename(n, if_exists);
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(
             n, "namespace.udecl",
@@ -1013,7 +1086,13 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         (prior_kind == Entity::Kind::Variable ||
          prior_kind == Entity::Kind::Function ||
          prior_kind == Entity::Kind::Enumerator);
-    if (!plain || entity_table[e].details().hidden_type ||
+    /* (two classes or enumerations: neither hides the other) */
+    bool types = (kind == Entity::Kind::ClassType ||
+                  kind == Entity::Kind::Enumeration) &&
+                 (prior_kind == Entity::Kind::ClassType ||
+                  prior_kind == Entity::Kind::Enumeration) &&
+                 prior != e;
+    if ((!plain && !types) || entity_table[e].details().hidden_type ||
         entity_table[prior].details().hidden_type)
         return not_supported_because(
             n, "namespace.udecl",

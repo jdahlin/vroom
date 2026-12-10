@@ -1,0 +1,2 @@
+cxx_friend_dependent_member_recovered.cpp:9:15: error: the nested-name-specifier of a friend member of a dependent type ends with a simple-template-id ([temp.friend])
+cxx_friend_dependent_member_recovered.cpp:12:9: error: use of an undeclared identifier ([basic.lookup.unqual])

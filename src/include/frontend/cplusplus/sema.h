@@ -1396,35 +1396,6 @@ struct Entity {
     bool placeholder_return : 1 = false;
 };
 
-/*
- * An entity_index known to be an entity of kind K: the index of an
- * enumeration is an EnumIndex, which a function that needs an enumeration
- * takes.  Only semantic_analysis::as_enumeration (a check of the entity's
- * kind) makes one, so a function taking an EnumIndex checks nothing.
- */
-template <Entity::Kind K> class EntityIndexOf
-{
-  public:
-    EntityIndexOf() = default;
-    EntityIndex index() const
-    {
-        return value;
-    }
-    explicit operator bool() const
-    {
-        return static_cast<bool>(value);
-    }
-    friend bool operator==(EntityIndexOf, EntityIndexOf) = default;
-
-  private:
-    friend class SemanticAnalysis;
-    friend class sema::Enum;
-    explicit EntityIndexOf(EntityIndex checked) : value(checked)
-    {
-    }
-    EntityIndex value;
-};
-
 /* its copies share their details (entity_details_pointer); its bytes move */
 template <> inline constexpr bool relocatable_record<Entity> = true;
 
@@ -2911,6 +2882,7 @@ class SemanticAnalysis
     bool passable_through_ellipsis(EntityIndex c) const;
     bool copy_or_move_available(EntityIndex c) const;
     bool move_constructor_declared_deleted(EntityIndex c) const;
+    bool first_parameter_rvalue_reference(EntityIndex k) const;
     bool trivial_abi_applies(EntityIndex c) const;
     bool passes_by_dropped_trivial_abi(EntityIndex c) const;
     /* [abi:definitions], [class.prop]/5 (std::is_empty): no non-static data
@@ -2953,6 +2925,9 @@ class SemanticAnalysis
        (class/triviality.cpp) */
     bool bases_construct_nothing(EntityIndex c) const;
     bool trivial_defaulted_default_constructor(EntityIndex c) const;
+    /* C++03 ([class.ctor]/5 there): the implicit default constructor
+       would be trivial, whatever makes its definition ill-formed */
+    bool cxx03_trivial_default(EntityIndex c) const;
     bool defaulted_default_constructor_is_the_one(EntityIndex c) const;
     bool trivial_default_constructor(EntityIndex c, bool &known) const;
     bool trivial_copy_constructor(EntityIndex c) const;
@@ -3263,7 +3238,17 @@ class SemanticAnalysis
     /* the next function_definition is a declaration of the translation
        unit's own (declaration_by_kind) */
     bool function_definition_postponable = false;
-    AnalysisResult recoverable_extension_used(DiagnosticId id, TokenIndex at);
+    AnalysisResult recoverable_extension_used(DiagnosticId id, TokenIndex at,
+                                              const char *argument = "");
+    void defaulted_or_deleted_extension(FunctionDefinition definition);
+    AnalysisResult extra_qualification(TokenIndex id);
+    AnalysisResult member_declared_twice(SyntaxRef declaration, TokenIndex id);
+    /* member declarations dropped as declared twice ([class.mem]/5,
+       member_declared_twice) */
+    OwnedArray<SyntaxRef> dropped_members;
+    /* functions first declared by a friend definition with default
+       arguments: no other declaration may follow ([dcl.fct.default]/4) */
+    OwnedArray<EntityIndex> friend_default_functions;
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
        recorded on the declaration being analysed (declaration() judges it
        ill-formed, its entities declared): the analysis goes on, well-formed */
@@ -3344,6 +3329,7 @@ class SemanticAnalysis
     void nontype_parameter_value_uses(SyntaxRef body,
                                       const OwnedArray<uint32_t> &names);
     AnalysisResult explicit_specialization(ExplicitSpecialization n);
+    AnalysisResult specialization_namespace(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
     AnalysisResult explicit_instantiation(ExplicitInstantiation n);
     void explicitly_instantiated_data_members(SyntaxRef n, EntityIndex c);
@@ -4031,12 +4017,12 @@ class SemanticAnalysis
                                      const Specified &s,
                                      const DeclaratorMeaning &m, bool defines,
                                      OwnedArray<SyntaxRef> &bodies);
-    AnalysisResult constrained_friend_function(EntityIndex c, SyntaxRef n,
-                                               const DeclaratorMeaning &m,
-                                               QualifiedType type,
-                                               const Specified &s,
-                                               SyntaxElement requires_clause,
-                                               OwnedArray<SyntaxRef> &bodies);
+    struct ParameterMeaning;
+    AnalysisResult constrained_friend_function(
+        EntityIndex c, SyntaxRef n, const DeclaratorMeaning &m,
+        QualifiedType type, const Specified &s, SyntaxElement requires_clause,
+        OwnedArray<SyntaxRef> &bodies,
+        const OwnedArray<ParameterMeaning> &defaulted);
     AnalysisResult local_friend_function(EntityIndex c, SyntaxRef n,
                                          const DeclaratorMeaning &m,
                                          QualifiedType type);
@@ -4233,7 +4219,7 @@ class SemanticAnalysis
     AnalysisResult using_enum_declaration(UsingEnumDeclaration n,
                                           EntityIndex scope);
     AnalysisResult using_declarator(UsingDeclarator n, bool if_exists = false);
-    AnalysisResult using_typename(UsingDeclarator n);
+    AnalysisResult using_typename(UsingDeclarator n, bool if_exists = false);
     AnalysisResult using_conversion(UsingDeclarator n, SyntaxRef id);
     /* [temp.variadic]/5: in a using-declaration the pattern is a
        using-declarator: one followed by an ellipsis, once for each element
@@ -4542,6 +4528,9 @@ class SemanticAnalysis
     AnalysisResult array_element_alignment(SyntaxRef at, QualifiedType declared,
                                            uint32_t through);
     uint32_t leading_gnu_attributes(SyntaxRef n) const;
+    /* a variable's declaration whose one declarator has a
+       brace-or-equal-initializer */
+    static bool declares_initializer(SyntaxRef declaration);
     bool same_abi_tag(TokenIndex a, TokenIndex b) const;
     bool class_specifier_before(SyntaxRef seq, uint32_t i) const;
     bool gnu_or_without_effect(SyntaxRef n) const;
@@ -4636,11 +4625,16 @@ class SemanticAnalysis
         EntityIndex function = 0;
         SyntaxRef declaration = 0;
         uint32_t first = 0, count = 0;
+        /* (defer_default_arguments: a friend's) */
+        EntityIndex complete_class;
+        /* a drain is analysing or has analysed it */
+        bool claimed = false;
     };
     OwnedArray<PendingDefaultArguments> pending_defaults;
     OwnedArray<ParameterMeaning> member_default_parameters;
     /* ... analysed now, of the complete class c */
     bool analysing_member_defaults = false;
+    unsigned default_drains = 0;
     /* the function whose default argument is analysed: a lambda in it
        belongs to the function ([abi:closure-types]) */
     EntityIndex default_argument_function = 0;
@@ -4673,8 +4667,11 @@ class SemanticAnalysis
     void block_defaults_open(EntityIndex f);
     void block_defaults_restore(EntityIndex scope);
     /* ... of the member function f declared by declaration: kept for then */
+    /* complete_class: the class whose } the arguments wait for, where it
+       is not f's own (a friend function) */
     void defer_default_arguments(EntityIndex f, SyntaxRef declaration,
-                                 const OwnedArray<ParameterMeaning> &list);
+                                 const OwnedArray<ParameterMeaning> &list,
+                                 EntityIndex complete_class = EntityIndex());
     /* the default arguments' initializations: a function's are
        [entity::first_default .. + its parameter count), 0 for a parameter
        without one */
@@ -5543,6 +5540,7 @@ class SemanticAnalysis
     bool unary_trait(int which, QualifiedType t, int64_t &value);
     /* ext/clang/class-traits.cpp: the traits that ask about a class */
     bool class_property_trait(int which, QualifiedType t, bool &answer);
+    bool pod_before_cxx11(EntityIndex c, bool &answer);
     AnalysisResult clang_synthesizes_from_spaceship(SyntaxRef n,
                                                     PreprocessingOpOrPunc op,
                                                     ExpressionMeaning &m);
@@ -7466,6 +7464,7 @@ class SemanticAnalysis
     AnalysisResult special_member_definition(SyntaxRef n, uint32_t at);
     AnalysisResult added_special_defaults(SyntaxRef n, EntityIndex c,
                                           EntityIndex k);
+    AnalysisResult cxx03_union_members(EntityIndex c, SyntaxRef n);
     AnalysisResult anonymous_union_member(EntityIndex c, SyntaxRef n,
                                           const Specified &s, Access access);
     AnalysisResult bind_anonymous_members(EntityIndex c, SyntaxRef n,
@@ -8154,6 +8153,41 @@ class SemanticAnalysis
     /* [temp.inst]/4, [temp.point]: the use at declaration d instantiated a
        definition whose argument-dependent error makes it ill-formed */
     void use_ill_formed(SyntaxRef d);
+    /* C++03: a class whose implicit default constructor's definition would
+       be ill-formed ([class.ctor]/7 there), with its class-specifier: the
+       error is the class's, where the constructor is used */
+    struct Cxx03IllFormedDefault {
+        EntityIndex entity;
+        SyntaxRef specifier;
+        bool reported = false;
+        /* (a subobject has no usable default constructor, rather than a
+           const or reference member left uninitialized) */
+        bool by_subobject = false;
+    };
+    OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_defaults;
+    /* the same of the implicit copy constructor ([class.copy]/7 there: a
+       subobject's copy constructor inaccessible or deleted) */
+    OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_copies;
+    /* explicit instantiation definitions of a function template not
+       defined yet where they are: ill-formed when it is not by the end of
+       the unit ([temp.explicit]/(C++20 12), clang's "explicit
+       instantiation of undefined function template") */
+    struct UndefinedExplicitInstantiation {
+        TemplateRef pattern;
+        SyntaxRef node;
+    };
+    OwnedArray<UndefinedExplicitInstantiation>
+        undefined_explicit_instantiations;
+    /* the class specializations an explicit instantiation found undefined */
+    OwnedArray<EntityIndex> undefined_class_instantiations;
+    /* C++03: the classes whose virtual implicit destructor's definition was
+       reported ill-formed at the class: its uses are not reported again */
+    OwnedArray<EntityIndex> cxx03_ill_formed_destructors;
+    bool cxx03_copy_used(EntityIndex c);
+    const Cxx03IllFormedDefault *cxx03_ill_formed_default(EntityIndex c) const;
+    /* the class's implicit default constructor used before C++11: its
+       class-specifier ill-formed; false when c is none of those */
+    bool cxx03_default_used(EntityIndex c);
 
   public:
     /* [ext.clang] clang's C++ library builtins (Builtins.td's std::move,
@@ -8418,11 +8452,16 @@ class SemanticAnalysis
     bool alias_template_defaulted(SyntaxRef at, EntityIndex named,
                                   TypeIndex &type, AnalysisResult &result);
     SyntaxRef variable_specialization_id(SyntaxRef d) const;
+    /* an explicit specialization's or instantiation's declarator-id whose
+       template-name only a declaration not analysed declares: refused with
+       that declaration as the cause; WellFormed otherwise */
+    AnalysisResult held_specialization_name(SyntaxRef n, SyntaxRef declarator,
+                                            const char *rule);
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
                                                    EntityIndex &qualifier);
     /* a partial specialization equivalent to another: the template not
        used */
-    void equivalent_partial_specializations(uint32_t added);
+    uint32_t equivalent_partial_specializations(uint32_t added);
     AnalysisResult variable_partial_specialization(SyntaxRef n,
                                                    SyntaxRef declaration,
                                                    SyntaxRef id,
@@ -8454,9 +8493,11 @@ class SemanticAnalysis
        specialization, as an id-expression */
     AnalysisResult variable_template_id(SyntaxRef n, ExpressionMeaning &m);
     /* [temp.explicit]/1: template T name<args>; for a variable template */
+    bool member_variable_template_defined(TemplateRef vt) const;
     AnalysisResult variable_explicit_instantiation(SyntaxRef n, SyntaxRef d,
                                                    uint32_t lead, SyntaxRef id,
-                                                   bool extern_);
+                                                   bool extern_,
+                                                   EntityIndex qualifier = {});
     AnalysisResult variable_template_id_of(SyntaxRef n, TemplateRef vt,
                                            ExpressionMeaning &m);
     AnalysisResult function_template_id_value(SyntaxRef n, TemplateRef ft,
@@ -9111,6 +9152,8 @@ class SemanticAnalysis
     int deduce_from_base(QualifiedType p, QualifiedType a,
                          OwnedArray<TemplateArgument> &deduced,
                          OwnedArray<bool> &set);
+    bool integral_value_converts(uint64_t v, QualifiedType from,
+                                 QualifiedType to, uint64_t &out) const;
     bool deduce_bound(EntityIndex parameter, uint64_t bound,
                       OwnedArray<TemplateArgument> &deduced,
                       OwnedArray<bool> &set);
@@ -10593,6 +10636,15 @@ class SemanticAnalysis
     /* a declaration of the translation unit was not parsed: the names it
        declares are unknown, so no name is known to be undeclared */
     bool declaration_not_parsed_seen = false;
+    /* ... their tokens [first, end): what one of them may declare */
+    struct UnparsedRange {
+        TokenIndex first, end;
+    };
+    OwnedArray<UnparsedRange> unparsed_declarations;
+    /* whether a declaration not parsed may declare the name: it spells the
+       identifier, or it may bring in names it does not spell (a using-directive
+       or using-declaration, a namespace) */
+    bool unparsed_may_declare(uint32_t name) const;
     /* a function definition or template-declaration was refused: an
        out-of-line definition among them may be any function's, so none is
        known to be undefined ([expr.const]/5.3) */
@@ -10786,7 +10838,7 @@ class SemanticAnalysis
     AnalysisResult new_expression(NewExpression n, ExpressionMeaning &m);
     /* [dcl.fct.def.delete]/2: n value- or default-initializes, by new, an
        object of a class whose default constructor is deleted */
-    AnalysisResult deleted_default_construction(SyntaxRef n);
+    AnalysisResult deleted_default_construction(SyntaxRef n, EntityIndex c);
     AnalysisResult delete_expression(DeleteExpression n, ExpressionMeaning &m);
     AnalysisResult throw_expression(ThrowExpression n, ExpressionMeaning &m);
     /* what selects the usual deallocation function ([expr.delete]/9-11):

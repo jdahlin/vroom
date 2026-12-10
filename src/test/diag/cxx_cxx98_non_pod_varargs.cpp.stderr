@@ -1,0 +1,1 @@
+cxx_cxx98_non_pod_varargs.cpp:16:5: error: an object of non-POD class type passed through a variadic function has undefined behaviour before C++11 ([expr.call]) [-Wnon-pod-varargs]

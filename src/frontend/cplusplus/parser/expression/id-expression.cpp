@@ -593,8 +593,6 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
     /* [dcl.decl]/4: declarator-id: ..._opt id-expression, a function
        parameter pack ([temp.variadic]/3) */
     if (at(PreprocessingOpOrPunc::Ellipsis)) {
-        if (!tokens.files.behavior.has(LanguageFeature::VariadicTemplates))
-            return beyond_this_step();
         add_token();
         facts.pack = true;
     }

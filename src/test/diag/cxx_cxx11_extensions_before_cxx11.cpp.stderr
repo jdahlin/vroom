@@ -1,0 +1,3 @@
+cxx_cxx11_extensions_before_cxx11.cpp:5:19: error: variadic templates are a C++11 extension [-Wc++11-extensions]
+cxx_cxx11_extensions_before_cxx11.cpp:10:11: error: lambdas are a C++11 extension [-Wc++11-extensions]
+cxx_cxx11_extensions_before_cxx11.cpp:12:11: error: default member initializers are a C++11 extension [-Wc++11-extensions]

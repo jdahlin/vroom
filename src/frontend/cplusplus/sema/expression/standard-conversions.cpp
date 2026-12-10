@@ -310,7 +310,7 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(EntityIndex e) const
     /* const_cast: an Enum is a handle that reads the analysis; only its
        declare, define and abandon write, called from analysis code that is
        not const */
-    return sema::Enum(const_cast<SemanticAnalysis &>(*this), EnumIndex(e));
+    return sema::Enum(const_cast<SemanticAnalysis &>(*this), e);
 }
 
 Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
@@ -1057,7 +1057,13 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
     /* [conv.ptr]/1: "A null pointer constant is an integer literal with
        value zero or a prvalue of type std::nullptr_t.  A null pointer
        constant can be converted to a pointer type" */
-    if (m.zero_literal || from == FundamentalType::StdNullptrT) {
+    /* (C++03 [conv.ptr]/1: "an integral constant expression rvalue of
+       integer type that evaluates to zero", void *p = int();) */
+    bool cxx03_zero =
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        is_integral(m.type) && m.category == ValueCategory::Prvalue &&
+        m.evaluation == Constness::Constant && m.value == 0;
+    if (m.zero_literal || from == FundamentalType::StdNullptrT || cxx03_zero) {
         null_pointer_constant_to(m, to, ConversionKind::NullPointer);
         return AnalysisResult::WellFormed;
     }

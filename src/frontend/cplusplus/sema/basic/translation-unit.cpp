@@ -460,12 +460,11 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "namespace that encloses the "
                                        "declaration's namespace",
                                        "namespace.memdef");
-        /* in its own namespace: clang's extra qualification, an error or a
-           warning by the kind of member */
-        if (current_scope == scope)
-            return not_supported_because(
-                declaration, "dcl.meaning",
-                "a qualified declarator-id in the namespace it names");
+        /* [impl.clang] in its own namespace: clang's extra qualification
+           warning, the declaration taken as qualified */
+        if (current_scope == scope) {
+            VTRY(r, extra_qualification(id));
+        }
         /* [dcl.meaning]/1: "the declaration shall refer to a previously
            declared member of the class or namespace to which the qualifier
            refers (or, in the case of a namespace, of an element of the
@@ -656,8 +655,17 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* [basic.scope.declarative]/4: a variable or function beside the
            enumerator a using-declaration introduced: not the same entity,
            not all functions */
-        if (entity_table[prior].kind == Entity::Kind::Enumerator &&
-            (kind == Entity::Kind::Variable || kind == Entity::Kind::Function))
+        /* (and beside a variable it introduced, or a variable beside its
+           function: extern int a; after using N::a;) */
+        Entity::Kind prior_kind = entity_table[prior].kind;
+        bool conflicting = ((prior_kind == Entity::Kind::Enumerator ||
+                             prior_kind == Entity::Kind::Variable) &&
+                            (kind == Entity::Kind::Variable ||
+                             kind == Entity::Kind::Function)) ||
+                           (prior_kind == Entity::Kind::Function &&
+                            kind == Entity::Kind::Variable);
+        if (conflicting && (prior_kind == Entity::Kind::Enumerator ||
+                            entity_table[prior].enclosing != scope))
             return ill_formed_at_token(id,
                                        "a declaration conflicts with the "
                                        "target of a using-declaration in its "
@@ -819,11 +827,15 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "type of that object shall not be an "
                                        "incomplete type",
                                        "basic.def");
-        /* an extern object of type cv void: clang's error, a rule not found
-           yet */
-        if (is_void)
+        /* an extern object of type cv void, no definition: [impl.clang]
+           "variable has incomplete type 'void'" ([basic.types]/5 forbids
+           only defining one) */
+        if (is_void && initialized)
             return not_supported_because(declaration, "basic.types",
-                                         "an extern object of type void");
+                                         "an initialized object of type void");
+        if (is_void)
+            return ill_formed_at_token(
+                id, "a variable shall not have type void", "basic.types");
         /* [basic.def]/5: "In the definition of an object, the type of that
            object shall not be ... an abstract class type, or a (possibly
            multi-dimensional) array thereof" (a declaration that is no
@@ -1243,6 +1255,15 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         if (kind == Entity::Kind::Function &&
             e.kind == Entity::Kind::Function) {
             VTRY(r, constexpr_redeclaration(id, prior, s.constexpr_));
+            /* [dcl.fct.default]/4: a friend declaration that specifies a
+               default argument is the function's only declaration */
+            for (EntityIndex f : friend_default_functions)
+                if (f == prior)
+                    static_cast<void>(recovered_error_at(
+                        id,
+                        "a friend declaration specifying a default argument "
+                        "shall be the only declaration of the function",
+                        "dcl.fct.default"));
         }
         /* [dcl.stc]/6: "The linkages implied by successive declarations for
            a given entity shall agree." */

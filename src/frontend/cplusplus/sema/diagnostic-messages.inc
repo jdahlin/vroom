@@ -15,6 +15,10 @@ DIAGNOSTIC(SemaUserWarning, "sema_user_warning", Warning, Warning, "user-defined
    -pedantic-errors): its extensions, mapped as its own diagnostics are */
 DIAGNOSTIC(SemaDuplicateSpecifier, "sema_duplicate_specifier", ExtensionWarning, Warning, "duplicate-decl-specifier",
            "'%0' appears more than once in the decl-specifier-seq ([dcl.spec]/2)")
+/* [impl.clang] a namespace member's declarator-id qualified by its own
+   namespace: clang's -Wextra-qualification, on by default */
+DIAGNOSTIC(SemaExtraQualification, "sema_extra_qualification", Warning, Warning, "extra-qualification",
+           "extra qualification on member '%0'")
 DIAGNOSTIC(SemaDynamicExceptionSpecification, "sema_dynamic_exception_specification", ExtensionWarning, Error, "dynamic-exception-spec",
            "ISO C++17 does not allow dynamic exception specifications ([except.spec])")
 DIAGNOSTIC(SemaConstexprFunctionTryBlock, "sema_constexpr_function_try_block", ExtensionWarning, Warning, "c++20-extensions",
@@ -63,6 +67,30 @@ DIAGNOSTIC(SemaWritableString, "sema_writable_string", ExtensionWarning, Warning
    -Winvalid-constexpr, an error by default (until C++23) */
 DIAGNOSTIC(SemaConstexprNeverConstant, "sema_constexpr_never_constant", ExtensionWarning, Error, "invalid-constexpr",
            "no invocation of this constexpr function is a constant expression, whatever its arguments ([dcl.constexpr]/6)")
+/* [expr.call] of C++03: a non-POD class through the ellipsis, undefined
+   behaviour; clang's -Wnon-pod-varargs, an error by default */
+DIAGNOSTIC(SemaNonPodVarargs, "sema_non_pod_varargs", Warning, Error, "non-pod-varargs",
+           "an object of non-POD class type passed through a variadic function has undefined behaviour before C++11 ([expr.call])")
+/* [ext:clang_later_edition_features] a C++11 construct clang accepts before
+   C++11 with -Wc++11-extensions (an error under -pedantic-errors) */
+DIAGNOSTIC(SemaCxx11Extension, "sema_cxx11_extension", ExtensionWarning, Warning, "c++11-extensions",
+           "%0 are a C++11 extension")
+/* [class.static.data]/4 before C++11: a const static data member of
+   floating-point type initialized in the class, clang's GNU extension */
+DIAGNOSTIC(SemaGnuStaticFloatInit, "sema_gnu_static_float_init", ExtensionWarning, Warning, "gnu-static-float-init",
+           "an in-class initializer for a static data member of floating-point type is a GNU extension")
+/* the same since C++11: clang's error by default (-Wstatic-float-init) */
+DIAGNOSTIC(SemaStaticFloatInit, "sema_static_float_init", ExtensionWarning, Error, "static-float-init",
+           "an in-class initializer for a static data member of floating-point type requires constexpr")
+/* [expr.new] before C++11: an array bound of class type converted by its
+   conversion function, clang's extension shown under -pedantic */
+DIAGNOSTIC(SemaArraySizeConversion, "sema_array_size_conversion", Extension, Ignore, "c++11-extensions",
+           "the implicit conversion of an array size expression of class type to an integral type is a C++11 extension")
+/* [expr.delete]/1 before C++26: void is no object type, so delete of a
+   void * is undefined; clang's -Wdelete-incomplete warning (P3144R2 makes
+   it ill-formed) */
+DIAGNOSTIC(SemaDeleteVoidPointer, "sema_delete_void_pointer", ExtensionWarning, Warning, "delete-incomplete",
+           "the operand of delete is a pointer to void, which is no object type ([expr.delete]/1)")
 /* [stmt.return]/2: clang's -Wreturn-mismatch, an error by default */
 DIAGNOSTIC(SemaReturnWithoutValue, "sema_return_without_value", ExtensionWarning, Error, "return-mismatch",
            "a return statement with no operand shall be used only in a function whose return type is cv void ([stmt.return]/2)")

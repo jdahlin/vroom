@@ -727,10 +727,11 @@ void SemanticAnalysis::declare_implicit_assignment(EntityIndex c,
 AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
 {
     const Entity x = entity_table[c];
-    /* C++03 has no deleted functions or move assignment */
-    if (x.union_ || x.kind != Entity::Kind::ClassType ||
-        !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+    if (x.union_ || x.kind != Entity::Kind::ClassType)
         return AnalysisResult::WellFormed;
+    /* C++03 has no deleted functions or move assignment: the copy one
+       alone, the same where it can be defined */
+    bool cxx03 = !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     bool restricted = named ||
                       x.details().defaulted_copy_access != Access::Public ||
                       x.details().defaulted_move_access != Access::Public;
@@ -778,12 +779,15 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
                            !entity_table[x.details().destructor].implicit;
     bool user_copy_constructor =
         declares_copy_constructor(c) || x.defaulted_copy_constructor;
-    bool user_move_constructor =
-        x.defaulted_move_constructor || user_declares_move_constructor(c);
+    /* ([ext.clang] before C++11 the move members, && an extension, delete
+       no copy member) */
+    bool user_move_constructor = !cxx03 && (x.defaulted_move_constructor ||
+                                            user_declares_move_constructor(c));
     /* [class.copy.assign]/2, /3: beside a user-declared move assignment
        operator and no copy one, the implicit copy one is deleted and no move
        one is declared, whatever the subobjects are */
-    if (user_move && !user_copy && !defaulted_copy && !defaulted_move) {
+    if (user_move && !user_copy && !defaulted_copy && !defaulted_move &&
+        !cxx03) {
         declare_implicit_assignment(c, ImplicitMember::CopyAssignment, true,
                                     false);
         return AnalysisResult::WellFormed;
@@ -815,8 +819,10 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
             return AnalysisResult::WellFormed;
         AssignmentUse copying =
             subobject_assignment(k, c, false, copy_non_throwing, nonconst_form);
-        AssignmentUse moving =
-            subobject_assignment(k, c, true, move_non_throwing, nonconst_form);
+        AssignmentUse moving = copying;
+        if (!cxx03)
+            moving = subobject_assignment(k, c, true, move_non_throwing,
+                                          nonconst_form);
         if (copying == AssignmentUse::Unknown &&
             moving != AssignmentUse::Unknown && !user_copy) {
             /* (a template may copy it, unique_ptr's: the move one is
@@ -844,7 +850,7 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
         return AnalysisResult::WellFormed;
     /* /2: a declared move constructor or move assignment operator makes the
        implicit copy assignment operator deleted, unless it is defaulted */
-    if (!defaulted_copy &&
+    if (!defaulted_copy && !cxx03 &&
         (user_move_constructor || user_move || defaulted_move))
         copy_deleted = true;
     if (user_copy) {
@@ -853,6 +859,16 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
         if (!user_move && !move_deleted)
             declare_implicit_assignment(c, ImplicitMember::MoveAssignment,
                                         false, move_non_throwing);
+        return AnalysisResult::WellFormed;
+    }
+    /* (before C++11 one that cannot be defined is an error where it is
+       used, reported at the class, which is not analysed: nothing is
+       declared) */
+    if (cxx03) {
+        if (!copy_unknown && !copy_deleted)
+            declare_implicit_assignment(c, ImplicitMember::CopyAssignment,
+                                        false, copy_non_throwing,
+                                        nonconst_form);
         return AnalysisResult::WellFormed;
     }
     if (!copy_unknown || copy_deleted)

@@ -203,6 +203,17 @@ INSTANTIATION_NOTE = re.compile(r'^(?:in instantiation of .* (?:requested|requir
 TYPES_FILE = 'cxx-type-claims'
 
 
+STD_ALIASES = {'c++0x': 'c++11', 'c++1y': 'c++14', 'c++1z': 'c++17', 'c++2a': 'c++20',
+               'c++2b': 'c++23', 'c++2c': 'c++26', 'c++03': 'c++98', 'c++2d': 'c++29'}
+
+
+def std_mode(opts):
+    """the run's -std, gnu++ as c++, old names as the edition's ('default' without one)"""
+    std = next((o[5:] for o in reversed(opts) if o.startswith('-std=')), 'default')
+    std = std.replace('gnu++', 'c++')
+    return STD_ALIASES.get(std, std)
+
+
 def check_type_claims(test, opts, clang, claims, cache=True):
     """claims: (line, column, expression, claim, value), the place just
     after the expression's declaration; value is None or the constant the
@@ -1184,16 +1195,19 @@ def root_causes(test, opts, vpp, counted):
 
 def why_report(results, n):
     total, examples = collections.Counter(), collections.defaultdict(list)
+    every = collections.defaultdict(list)
     for r in results:
         for key, (count, example) in r.get('why', {}).items():
             total[key] += count
+            if example:
+                every[key].append(example)
             test = (example or '').split(':')[0]
             if example and len(examples[key]) < 3 and all(not e.startswith(test + ':') for e in examples[key]):
                 examples[key].append(example)
     path = os.path.join(R, 'work', 'cxx-sema-why.json')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w') as f:
-        json.dump([{'key': k, 'declarations': c, 'examples': examples[k]}
+        json.dump([{'key': k, 'declarations': c, 'examples': examples[k], 'runs': every[k]}
                    for k, c in total.most_common()], f, indent=1)
     print(f'root causes ({len(total)} keys, {sum(total.values())} declarations; {relative(path)}):')
     for k, c in total.most_common(n):
@@ -1220,11 +1234,19 @@ def main():
                     help='clang test directories to run (default CXX,SemaCXX,'
                          'SemaTemplate; "all": also CodeGenCXX, Parser, Sema; '
                          '--check and --bless are of the default only)')
+    ap.add_argument('--by-std', action='store_true',
+                    help='also the verdicts per -std (a test run in several modes counts in each)')
+    ap.add_argument('--std', metavar='MODE',
+                    help='only the runs in this -std (c++98, c++11, ...; gnu++ and old names count as c++)')
     ap.add_argument('--why', type=int, nargs='?', const=40, metavar='N',
                     help='also the root causes of the unsupported declarations, top N '
                          '(work/cxx-sema-why.json; doc/PLAN-cxx-unsupported.md)')
     ap.add_argument('patterns', nargs='*')
     a = ap.parse_args()
+    if a.std:
+        a.std = std_mode(['-std=' + a.std])
+    if a.std and (a.check or a.bless):
+        sys.exit('cxx-sema: --check and --bless are of every -std')
     if a.suites:
         if a.check or a.bless:
             sys.exit('cxx-sema: --check and --bless are of the default suites')
@@ -1254,7 +1276,11 @@ def main():
         if re.search(r'^\s*#\s*include\s*<', text, re.M):
             extra = ['-isystem', resource_include]
         for opts in sets:
+            if a.std and std_mode(opts + extra) != a.std:
+                continue
             jobs.append((t, opts + extra))
+    if a.std and not jobs:
+        sys.exit('cxx-sema: no run has --std %s' % a.std)
     # processes, not threads: the claims' checks are Python, which threads
     # do not run in parallel
     with concurrent.futures.ProcessPoolExecutor(a.j) as ex:
@@ -1326,12 +1352,33 @@ def main():
     if unsupported and a.unsupported:
         top = ', '.join(f'[{label}] {n}' for label, n in unsupported.most_common(a.unsupported))
         print(f'unsupported by subclause ({len(unsupported)}): {top}')
+    if a.by_std:
+        # per language mode: a test run in several modes counts in each
+        by = collections.defaultdict(collections.Counter)
+        for r in results:
+            std = std_mode(r['opts'])
+            by[std]['runs'] += 1
+            for k in ('agree', 'unsupported', 'we_reject', 'we_accept', 'not_parsed'):
+                by[std][k] += r['verdict'][k]
+        print('| -std | runs | agree | unsupported | we reject | we accept | not parsed |')
+        print('|---|--:|--:|--:|--:|--:|--:|')
+        for std in sorted(by):
+            c = by[std]
+            print(f'| {std} | {c["runs"]} | {c["agree"]} | {c["unsupported"]} | {c["we_reject"]} | '
+                  f'{c["we_accept"]} | {c["not_parsed"]} |')
+        # with --std, the runs with the most unsupported declarations
+        if a.std:
+            runs = sorted(results, key=lambda r: -r['verdict']['unsupported'])
+            print('most unsupported:')
+            for r in runs[:20]:
+                if r['verdict']['unsupported']:
+                    print(f'{r["verdict"]["unsupported"]:7d}  {relative(r["test"])} {" ".join(r["opts"])}')
     if a.why is not None:
         why_report(results, a.why)
     # every declaration we accept and clang rejects, one line each
     accepted = sorted(f'{relative(r["test"])}:{first} {" ".join(r["opts"])}'
                       for r in results for first in r.get('accepted', []))
-    if not a.patterns:
+    if not a.patterns and not a.std:
         # a step's new ones are the diff against the previous run's file
         path = os.path.join(R, 'work', 'cxx-sema-accepted.txt')
         os.makedirs(os.path.dirname(path), exist_ok=True)

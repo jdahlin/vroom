@@ -1,0 +1,2 @@
+cxx_using_conflicts_with_class.cpp:8:10: error: declarations of the same name in a declarative region shall all refer to the same entity, or all to functions ([basic.scope.declarative])
+cxx_using_conflicts_with_class.cpp:9:10: error: declarations of the same name in a declarative region shall all refer to the same entity, or all to functions ([basic.scope.declarative])

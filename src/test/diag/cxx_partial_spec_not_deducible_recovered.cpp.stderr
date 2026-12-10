@@ -1,0 +1,2 @@
+cxx_partial_spec_not_deducible_recovered.cpp:6:1: error: a partial specialization's template parameter is used only in non-deduced expressions of its arguments, and cannot be deduced ([temp.class.spec])
+cxx_partial_spec_not_deducible_recovered.cpp:9:9: error: use of an undeclared identifier ([basic.lookup.unqual])

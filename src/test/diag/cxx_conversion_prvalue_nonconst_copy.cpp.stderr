@@ -1,0 +1,1 @@
+cxx_conversion_prvalue_nonconst_copy.cpp:10:5: error: the copy of the conversion's prvalue has no viable constructor ([class.copy.ctor])

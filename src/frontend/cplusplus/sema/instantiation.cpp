@@ -1817,8 +1817,11 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
             return true;
         scope = found.entity;
     }
-    /* (a virtual function is needed by the vtable, [temp.inst]/11; an
-       explicit instantiation of the class defines its members, /10) */
+    /* (a virtual function is needed by the vtable, [temp.inst]/11, unless
+       pure: [basic.def.odr]/7, only a call by qualified name odr-uses one;
+       a pure virtual destructor every derived destructor calls,
+       [class.dtor]/12; an explicit instantiation of the class defines its
+       members, /10) */
     if (entity_table[scope].details().explicitly_instantiated ==
         EntityDetails::InstantiationKind::Definition)
         return true;
@@ -1861,7 +1864,8 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
                     .parameter_count != static_cast<uint32_t>(written))
             continue;
         if (entity_table[overload].member_definition_needed ||
-            (entity_table[overload].virtual_ && !vtable_elsewhere) ||
+            (entity_table[overload].virtual_ && !entity_table[overload].pure &&
+             !vtable_elsewhere) ||
             explicitly_instantiated(overload) ==
                 EntityDetails::InstantiationKind::Definition)
             return true;

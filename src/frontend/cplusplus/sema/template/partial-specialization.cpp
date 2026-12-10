@@ -22,6 +22,27 @@ namespace cplusplus
  * (matching_specialization) and whose declaration it analyses with the
  * deduced arguments.
  */
+/* a variable's declaration (simple-declaration or member-declaration) whose
+   one declarator has a brace-or-equal-initializer */
+bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
+{
+    for (auto child : declaration.elements()) {
+        if (!child.is(SyntaxKind::InitDeclarator, SyntaxKind::MemberDeclarator,
+                      SyntaxKind::MemberDeclaratorList))
+            continue;
+        SyntaxRef item = child;
+        if (child.is(SyntaxKind::MemberDeclaratorList)) {
+            if (child.size() != 1)
+                return false;
+            item = first_element(child.elements());
+        }
+        for (auto part : item.elements())
+            if (part.is(SyntaxKind::BraceOrEqualInitializer))
+                return true;
+    }
+    return false;
+}
+
 AnalysisResult SemanticAnalysis::variable_partial_specialization(
     SyntaxRef n, SyntaxRef declaration, SyntaxRef id, EntityIndex qualifier)
 {
@@ -143,8 +164,45 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
     for (const TemplateArgument &a : arguments)
         template_arguments.append(a);
     function_templates.append(record);
+    /* [basic.def.odr]/1: an equivalent partial specialization defined
+       before (its initializer given in the class, then again outside it)
+       is a redefinition; one declared there without an initializer is
+       defined here */
+    bool primary_unusable = function_templates[vt].unusable;
+    uint32_t prior = 0;
     if (!parameters.empty())
-        equivalent_partial_specializations(function_templates.size());
+        prior = equivalent_partial_specializations(function_templates.size());
+    if (prior) {
+        FunctionTemplate &earlier =
+            function_templates[TemplateRef::from_number(prior)];
+        /* an out-of-class declaration is a definition, with an
+           initializer or without; a class's gives a value only with one
+           ([class.static.data]/4) */
+        bool in_class = declaration.is(SyntaxKind::MemberDeclaration);
+        bool defined_outside =
+            earlier.definition ||
+            !earlier.declarator.is(SyntaxKind::MemberDeclaration);
+        if ((!in_class && defined_outside) ||
+            (declares_initializer(declaration) &&
+             declares_initializer(earlier.declarator)))
+            return ill_formed(n,
+                              "redefinition of a variable partial "
+                              "specialization",
+                              "basic.def.odr");
+        /* the definition of one declared only: that partial
+           specialization, not a second one, and no redefinition that
+           makes the template unusable */
+        function_templates[vt].unusable = primary_unusable;
+        if (!in_class) {
+            /* (without an initializer the class's declaration stays the
+               one instantiated) */
+            if (declares_initializer(declaration))
+                earlier = function_templates[TemplateRef::from_number(
+                    function_templates.size())];
+            earlier.definition = declaration;
+            function_templates.truncate(function_templates.size() - 1);
+        }
+    }
     return AnalysisResult::WellFormed;
 }
 
@@ -155,10 +213,12 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
  * parameters, void_t<typename T::a> and void_t<typename T::b> both void)
  * redeclares it, which [impl.clang] clang reports as a redefinition and then
  * uses neither; the template is not used ([temp.over.link]/7: functionally
- * equivalent but not equivalent, no diagnostic required)
+ * equivalent but not equivalent, no diagnostic required).  The number of the
+ * equivalent one, 0 for none.
  */
-void SemanticAnalysis::equivalent_partial_specializations(uint32_t added)
+uint32_t SemanticAnalysis::equivalent_partial_specializations(uint32_t added)
 {
+    uint32_t equivalent = 0;
     const FunctionTemplate a =
         function_templates[TemplateRef::from_number(added)];
     for (uint32_t k = 0; k < function_templates.size(); k++) {
@@ -178,9 +238,12 @@ void SemanticAnalysis::equivalent_partial_specializations(uint32_t added)
         /* [ext:clang_trailing_pack_ordering] an ignored expansion on one
            side only orders the two */
         if (forward && backward && !unknown &&
-            one.ignored_expansion == other.ignored_expansion)
+            one.ignored_expansion == other.ignored_expansion) {
             function_templates[a.primary].unusable = true;
+            equivalent = k + 1;
+        }
     }
+    return equivalent;
 }
 
 /*
@@ -683,12 +746,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
             else if (a.template_entity || depends_on_template_parameter(a.type))
                 deduces = true;
         }
+        /* ([impl.clang] the partial specialization "will never be used":
+           it is not recorded, and the template stays usable) */
         if (expressions2 && !deduces)
-            return ill_formed(n,
-                              "a partial specialization's template parameter "
-                              "is used only in non-deduced expressions of "
-                              "its arguments, and cannot be deduced",
-                              "temp.class.spec");
+            return recovered_error_at(n.first_token(),
+                                      "a partial specialization's template "
+                                      "parameter is used only in non-deduced "
+                                      "expressions of its arguments, and "
+                                      "cannot be deduced",
+                                      "temp.class.spec");
     }
     bool dependent = dependent_arguments(arguments);
     bool identity = primary_arguments(n, primary.declaration, arguments, first,
@@ -709,11 +775,18 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                 entity_table[template_parameter_entities[first + i]];
             const Entity &theirs = entity_table
                 [template_parameter_entities[primary.first_parameter + i]];
+            /* (and an integral one of another integral type, int N
+               against long: deducing the primary's from it fails,
+               [temp.deduct.type]/17, the other way converts) */
+            bool other_integral =
+                is_integral(mine.type) && is_integral(theirs.type) &&
+                !(mine.type.unqualified() == theirs.type.unqualified());
             if (mine.kind == Entity::Kind::None &&
                 theirs.kind == Entity::Kind::None &&
-                contains_placeholder(mine.type) &&
-                contains_placeholder(theirs.type) &&
-                !(mine.type == theirs.type)) {
+                ((contains_placeholder(mine.type) &&
+                  contains_placeholder(theirs.type) &&
+                  !(mine.type == theirs.type)) ||
+                 other_integral)) {
                 identity = false;
                 specialized_by_type = true;
             }
@@ -1048,9 +1121,22 @@ bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
         return false;
     if (!placeholder_type_deduces(x.type, y.type))
         return false;
+    /* [impl.clang]: a parameter of another integral type than the
+       primary's (template<unsigned char C> struct S<C>) takes the value
+       converted as a converted constant expression would ([expr.const]/10):
+       one it does not fit (S<256>) does not match */
+    TemplateArgument value = y;
+    if (x.kind == TemplateArgument::KindT::Value &&
+        y.kind == TemplateArgument::KindT::Value && !y.template_entity &&
+        is_integral(x.type) && is_integral(y.type) &&
+        !(x.type.unqualified() == y.type.unqualified())) {
+        if (!integral_value_converts(y.value, y.type, x.type, value.value))
+            return false;
+        value.type = QualifiedType::make(x.type.unqualified(), cv_none);
+    }
     if (set[x.value])
-        return d[x.value] == y;
-    d[x.value] = y;
+        return d[x.value] == value;
+    d[x.value] = value;
     set[x.value] = true;
     return true;
 }

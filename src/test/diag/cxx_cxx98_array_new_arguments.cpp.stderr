@@ -1,0 +1,2 @@
+cxx_cxx98_array_new_arguments.cpp:6:20: error: an array new's new-initializer shall be () or a braced-init-list ([expr.new])
+cxx_cxx98_array_new_arguments.cpp:8:14: error: an array new's new-initializer shall be () or a braced-init-list ([expr.new])
