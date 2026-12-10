@@ -229,7 +229,7 @@ class Types
     TypeIndex array_of(QualifiedType element, uint64_t bound);
     TypeIndex array_of_unknown_bound_of(QualifiedType element);
     TypeIndex array_of_parameter_bound(QualifiedType element,
-                                       uint32_t parameter,
+                                       EntityIndex parameter,
                                        uint64_t expression = 0);
     /* [ext:clang_vla] element[node], node a run-time bound */
     TypeIndex array_of_variable_bound(QualifiedType element, uint32_t node);
@@ -249,20 +249,20 @@ class Types
     TypeIndex atomic_of(QualifiedType value);
     TypeIndex complex_of(QualifiedType value);
     TypeIndex block_pointer_to(QualifiedType function);
-    TypeIndex bit_int(uint64_t width, uint32_t parameter, bool is_unsigned);
+    TypeIndex bit_int(uint64_t width, EntityIndex parameter, bool is_unsigned);
     TypeIndex vector_of(QualifiedType element, uint64_t count);
     /* a vector of the kind of vector, with element and count */
     TypeIndex vector_like(Type::Kind vector, QualifiedType element,
                           uint64_t count)
     {
         if (vector == Type::Kind::ExtVector)
-            return ext_vector_of(element, count, 0);
+            return ext_vector_of(element, count, {});
         return vector_of(element, count);
     }
     TypeIndex vector_mask_of(const Type &vector, uint64_t element,
                              bool long_is_64);
     TypeIndex ext_vector_of(QualifiedType element, uint64_t count,
-                            uint32_t parameter);
+                            EntityIndex parameter);
 
     const Type &operator[](TypeIndex t) const
     {

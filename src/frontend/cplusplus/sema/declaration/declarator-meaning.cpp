@@ -596,7 +596,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
                 at, "temp.dep.constexpr",
                 "an array bound parameter that is not integral");
         type = QualifiedType::make(
-            type_table.array_of_parameter_bound(type, named.index()), cv_none);
+            type_table.array_of_parameter_bound(type, named), cv_none);
         return AnalysisResult::WellFormed;
     }
     /* ... and an expression of one (T (&)[N + 1]) is value-dependent too
@@ -611,7 +611,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
         depended = dependent_entity_in(bound);
     if (depended) {
         type = QualifiedType::make(
-            type_table.array_of_parameter_bound(type, depended.index(),
+            type_table.array_of_parameter_bound(type, depended,
                                                 expression_structure(bound)),
             cv_none);
         return AnalysisResult::WellFormed;

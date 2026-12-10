@@ -45,10 +45,9 @@ QualifiedType SemanticAnalysis::remove_cv(QualifiedType t, Qualifiers cv)
             type_table.array_of_variable_bound(element, record.variable_bound),
             t.cv().without(cv));
     if (record.entity)
-        return QualifiedType::make(
-            type_table.array_of_parameter_bound(element, record.entity.index(),
-                                                record.bound),
-            t.cv().without(cv));
+        return QualifiedType::make(type_table.array_of_parameter_bound(
+                                       element, record.entity, record.bound),
+                                   t.cv().without(cv));
     if (record.bound_known)
         return QualifiedType::make(type_table.array_of(element, record.bound),
                                    t.cv().without(cv));
