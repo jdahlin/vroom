@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <type_traits>
 
 #include "common/asan.h"
 #include "port/image-zone.h"
@@ -150,9 +151,118 @@ template <typename T> class CheckedSpan
 template <typename T>
 inline constexpr bool relocatable_record = __is_trivially_copyable(T);
 
+/* a run of a table: elements [first, first + n), checked against the
+   table when made and each subscript against n; every access reads the
+   table's storage again (OwnedArray::run) */
+template <typename Table, typename T> class TableRun
+{
+  public:
+    TableRun(Table &t, size_t first_, size_t n_)
+        : table(&t), first(first_), n(static_cast<uint32_t>(n_))
+    {
+        check_element(first_ + n_ <= t.size());
+    }
+    uint32_t size() const
+    {
+        return n;
+    }
+    bool empty() const
+    {
+        return n == 0;
+    }
+    T &operator[](size_t i) const
+    {
+        check_element(i < n);
+        return table->data()[first + i];
+    }
+    struct Iterator {
+        Table *table;
+        size_t at;
+        T &operator*() const
+        {
+            return table->data()[at];
+        }
+        Iterator &operator++()
+        {
+            ++at;
+            return *this;
+        }
+        bool operator!=(const Iterator &o) const
+        {
+            return at != o.at;
+        }
+    };
+    Iterator begin() const
+    {
+        return {table, first};
+    }
+    Iterator end() const
+    {
+        return {table, first + n};
+    }
+
+  private:
+    Table *table;
+    size_t first;
+    uint32_t n;
+};
+
+/* for (auto [i, x] : enumerate(run)): each element of a run with its
+   position, for a loop that needs both (no subscript) */
+template <typename T> struct Enumerated {
+    uint32_t index;
+    T &element;
+};
+template <typename Range> class Enumerate
+{
+    using Inner = decltype(static_cast<const Range *>(nullptr)->begin());
+
+  public:
+    explicit Enumerate(Range r) : range(r)
+    {
+    }
+    struct Iterator {
+        Inner at;
+        uint32_t index;
+        auto operator*() const
+        {
+            return Enumerated<std::remove_reference_t<decltype(*at)>>{index,
+                                                                      *at};
+        }
+        Iterator &operator++()
+        {
+            ++at;
+            ++index;
+            return *this;
+        }
+        bool operator!=(const Iterator &o) const
+        {
+            return at != o.at;
+        }
+    };
+    Iterator begin() const
+    {
+        return {range.begin(), 0};
+    }
+    Iterator end() const
+    {
+        return {range.end(), range.size()};
+    }
+
+  private:
+    Range range;
+};
+template <typename Range> Enumerate<Range> enumerate(Range range)
+{
+    return Enumerate<Range>(range);
+}
+
 /* Index: the type operator[] takes.  In an ASan build every subscript is
    checked, and the room past the last element is poisoned, so a pointer
    from data() that runs past the end is reported too. */
+/* the ASan build's exact growth (OwnedArray::reserve) */
+inline constexpr size_t asan_exact_growth_below = 1024;
+
 template <typename T, typename Index = size_t> class OwnedArray
 {
     /* the elements are moved with realloc and never destroyed */
@@ -198,8 +308,16 @@ template <typename T, typename Index = size_t> class OwnedArray
         size_t grown = 16;
         if (capacity)
             grown = capacity * 2;
-        if (grown < n)
-            grown = n;
+        grown = std::max(grown, n);
+        /* in the ASan build a small array grows by what it needs, so every
+           append moves it (ASan's realloc never grows in place) and a
+           reference kept across one reads freed memory, which ASan reports;
+           a large one doubles, so that a test does not copy quadratically.
+           (Not under -fpch-image: the image allocator keeps a block in place
+           while it fits its size class.) */
+        if constexpr (VCC_ASAN)
+            if (n < asan_exact_growth_below)
+                grown = n;
         /* (realloc copies the whole block) */
         unpoison_room();
         T *p = static_cast<T *>(
@@ -212,7 +330,7 @@ template <typename T, typename Index = size_t> class OwnedArray
     }
     /* value may be one of this array's own elements, which reserve moves:
        copied before (std::vector's push_back allows the same) */
-    T &append(const T &value)
+    T &append(const T &value) [[clang::lifetimebound]]
     {
         T copy = value;
         reserve(count + 1);
@@ -250,8 +368,7 @@ template <typename T, typename Index = size_t> class OwnedArray
             size_t grown = 16;
             if (capacity)
                 grown = capacity * 2;
-            if (grown < n)
-                grown = n;
+            grown = std::max(grown, n);
             T *p = static_cast<T *>(heap_calloc(grown, sizeof(T)));
             if (!p)
                 common::out_of_memory();
@@ -279,22 +396,34 @@ template <typename T, typename Index = size_t> class OwnedArray
         poison_room();
     }
 
-    T &operator[](Index i)
+    T &operator[](Index i) [[clang::lifetimebound]]
     {
         check_element(table_slot(i) < count);
         return elements[table_slot(i)];
     }
-    const T &operator[](Index i) const
+    const T &operator[](Index i) const [[clang::lifetimebound]]
     {
         check_element(table_slot(i) < count);
         return elements[table_slot(i)];
     }
-    T &back()
+    /* count elements from first, checked: a record's run of this table */
+    /* count elements from first, checked once against the table: a
+       record's run, read through the table on every access, so that a
+       loop over it may append to the table (which moves it) */
+    TableRun<const OwnedArray, const T> run(size_t first, size_t n) const
+    {
+        return {*this, first, n};
+    }
+    TableRun<OwnedArray, T> run(size_t first, size_t n)
+    {
+        return {*this, first, n};
+    }
+    T &back() [[clang::lifetimebound]]
     {
         check_element(count);
         return elements[count - 1];
     }
-    const T &back() const
+    const T &back() const [[clang::lifetimebound]]
     {
         check_element(count);
         return elements[count - 1];
@@ -485,11 +614,11 @@ template <typename T, typename Index = size_t> class OwnedObjects
         pointers.append(object);
         return *object;
     }
-    T &operator[](Index i)
+    T &operator[](Index i) [[clang::lifetimebound]]
     {
         return *pointers[table_slot(i)];
     }
-    const T &operator[](Index i) const
+    const T &operator[](Index i) const [[clang::lifetimebound]]
     {
         return *pointers[table_slot(i)];
     }

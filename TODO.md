@@ -241,6 +241,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 
 ## Tier 2: vccd as a safe long-lived service
 
+- [ ] **A job that fails inside `pp_open` keeps its region set** (CodeRabbit on
+  jdahlin/vroom#1234).  Any `job_fail` there (a region or arena that cannot be
+  had, an allocation in `header_cache_signatures_get`) longjmps past
+  `pp_close`, so the set never returns to its pool (and the signature buffer
+  leaks).  Needs cleanup of a partly opened preprocessor, not `pp_close`.
+  *Validate:* vccd with failing allocations: the pool's size stays flat.
 - [ ] **Input-driven `abort()` / stack overflow kill the whole server** [P].  (recursion
   done: `include/port/stack-guard.h` checks the stack pointer in cast_expr, the #if evaluator
   and argument pre-expansion; 128 KB left ends the TU (clang itself crashes

@@ -9,6 +9,7 @@
  */
 #include "../cplusplus-internal.h"
 #include "common/span.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -184,7 +185,7 @@ void SyntaxTree::dump(NodeIndex n, TokenStream &tokens,
         common::buffer_string_append(out, syntax_kind_name(s.kind));
         if (s.first_token < s.end_token) {
             SourcePosition p = tokens.position(s.first_token);
-            common::buffer_format_append(out, " %u:%u", p.line, p.column);
+            print(out, " ", p.line, ":", p.column);
         }
         if (s.kind == SyntaxKind::Unparsed || s.kind == SyntaxKind::Erroneous)
             for (TokenIndex t = s.first_token; t < s.end_token; t++) {

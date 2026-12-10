@@ -9,6 +9,39 @@
 namespace cplusplus
 {
 
+namespace
+{
+
+/* the lexer's keyword table, in its order (keyword.cpp's
+   keyword_descriptions: the same rows), for finding a spelling's entry at
+   compile time */
+constexpr auto lexer_keywords = std::to_array<const char *>({
+#define KEYWORD(spelling, clang_name, flags) spelling,
+#include "../lexer/keyword.inc"
+#undef KEYWORD
+});
+
+/* the entry of the lexer's table spelled so, -1 if none */
+consteval int keyword_entry(const char *spelling)
+{
+    for (size_t i = 0; i < lexer_keywords.size(); i++)
+        if (__builtin_strcmp(lexer_keywords[i], spelling) == 0)
+            return static_cast<int>(i);
+    return -1;
+}
+
+/* the entries of rows' spellings, in the rows' order */
+template <typename Row, size_t N>
+consteval std::array<int, N> keyword_entries(const std::array<Row, N> &rows)
+{
+    std::array<int, N> entries = {};
+    for (size_t k = 0; k < N; k++)
+        entries[k] = keyword_entry(rows[k].spelling);
+    return entries;
+}
+
+} // namespace
+
 Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
                DiagnosticConsumer &diagnostics)
     : tokens(tokens), tree(tree), names(names), diagnostics(diagnostics)
@@ -45,42 +78,48 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     {spelling, ExtensionKeyword::name, Extension::extension_},
 #include "ext/extension-keywords.inc"
     });
+    /* the standard's rows whatever the extensions, found at compile time;
+       a later row of the same spelling wins, as the rows' order says */
+    static constexpr auto standard_kinds = [] {
+        std::array<StandardKeyword, lexer_keywords.size()> kinds = {};
+        for (StandardKeyword &k : kinds)
+            k = StandardKeyword::Extension;
+        for (const Named &n : standard)
+            if (int i = keyword_entry(n.spelling); i >= 0)
+                kinds[static_cast<size_t>(i)] = n.keyword;
+        return kinds;
+    }();
+    static constexpr auto alternate_entries = keyword_entries(alternates);
+    static constexpr auto own_entries = keyword_entries(owns);
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
-    int size = keyword_table_size();
-    keyword_kinds.resize(static_cast<size_t>(size));
-    extension_kinds.resize(static_cast<size_t>(size));
-    for (int i = 0; i < size; i++) {
-        keyword_kinds[static_cast<size_t>(i)] = StandardKeyword::Extension;
-        extension_kinds[static_cast<size_t>(i)] = ExtensionKeyword::None;
+    size_t size = standard_kinds.size();
+    /* (keyword.cpp's table is made from the same rows) */
+    if (static_cast<size_t>(keyword_table_size()) != size)
+        VBUG("the parser's and the lexer's keyword tables differ");
+    keyword_kinds.resize(size);
+    extension_kinds.resize(size);
+    for (size_t i = 0; i < size; i++) {
+        keyword_kinds[i] = standard_kinds[i];
+        extension_kinds[i] = ExtensionKeyword::None;
     }
-    /* (each row found in the lexer's table by its spelling, in the rows'
-       order: a later row of the same spelling wins, as before) */
-    for (const Named &n : standard) {
-        int i = keyword_of_spelling(n.spelling);
-        if (i >= 0)
-            keyword_kinds[static_cast<size_t>(i)] = n.keyword;
-    }
-    for (const Alternate &a : alternates) {
-        int i = keyword_of_spelling(a.spelling);
-        if (i >= 0 && behavior.has(a.from))
-            keyword_kinds[static_cast<size_t>(i)] = a.keyword;
-    }
-    fp16_keyword = keyword_of_spelling("__fp16");
-    for (const Own &o : owns) {
-        int i = keyword_of_spelling(o.spelling);
-        if (i >= 0 && behavior.has(o.from))
-            extension_kinds[static_cast<size_t>(i)] = o.keyword;
-    }
+    /* ... and the rows of the extensions that are on */
+    for (size_t k = 0; k < alternates.size(); k++)
+        if (alternate_entries[k] >= 0 && behavior.has(alternates[k].from))
+            keyword_kinds[static_cast<size_t>(alternate_entries[k])] =
+                alternates[k].keyword;
+    fp16_keyword = keyword_entry("__fp16");
+    for (size_t k = 0; k < owns.size(); k++)
+        if (own_entries[k] >= 0 && behavior.has(owns[k].from))
+            extension_kinds[static_cast<size_t>(own_entries[k])] =
+                owns[k].keyword;
     /* [ext:clang_type_trait_names]: the token stream makes a trait's
        keyword an identifier when no '(' follows */
     if (behavior.has(Extension::ClangTypeTraitNames)) {
-        tokens.revertible_keywords.resize(static_cast<size_t>(size));
-        for (int i = 0; i < size; i++)
-            tokens.revertible_keywords[static_cast<size_t>(i)] =
-                extension_kinds[static_cast<size_t>(i)] ==
-                    ExtensionKeyword::TypeTrait ||
-                extension_kinds[static_cast<size_t>(i)] ==
-                    ExtensionKeyword::TypeTransformation;
+        tokens.revertible_keywords.resize(size);
+        for (size_t i = 0; i < size; i++)
+            tokens.revertible_keywords[i] =
+                extension_kinds[i] == ExtensionKeyword::TypeTrait ||
+                extension_kinds[i] == ExtensionKeyword::TypeTransformation;
     }
     /* [impl.clang] a typedef-name every translation unit starts with, as
        clang's predeclared builtin type: <stdarg.h> declares va_list with

@@ -18,6 +18,7 @@
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -74,8 +75,7 @@ void Preprocessor::write_predefined_macros(common::Buffer *out) const
              !strcmp(m.name, "__STRICT_ANSI__") ||
              !strcmp(m.name, "__private_extern__")))
             continue;
-        common::buffer_format_append(out, "#define %s %s\n", m.name,
-                                     m.replacement);
+        print(out, "#define ", m.name, " ", m.replacement, "\n");
     }
 }
 
@@ -188,7 +188,7 @@ bool Preprocessor::feature_operand(const PreprocessingToken &name,
        written */
     bool expand = name_is_has_cpp_attribute(name);
     for (;;) {
-        bool more;
+        bool more = false;
         if (expand)
             more = read_expanded(t);
         else
@@ -240,7 +240,7 @@ bool Preprocessor::replace_dynamic(PreprocessingToken &name,
            read from the source file */
         SourcePosition p =
             files.position(files.first_character(last_file_token));
-        common::buffer_format_append(text.get(), "%u", p.line);
+        print(text.get(), p.line);
         break;
     }
     case DynamicMacro::File: {
@@ -291,8 +291,7 @@ bool Preprocessor::replace_dynamic(PreprocessingToken &name,
                                 operand.data(), operand.size());
         /* [impl.clang] a date-like version as a long literal, as Table 18
            writes them; 1 (an attribute with no version) as it is */
-        common::buffer_format_append(text.get(), "%lld",
-                                     static_cast<long long>(value));
+        print(text.get(), static_cast<long long>(value));
         if (value > 1)
             common::buffer_append(text.get(), "L", 1);
         break;
@@ -329,13 +328,13 @@ void Preprocessor::write_definitions(common::Buffer *out)
         if (identifiers[m.name].macro != index ||
             m.dynamic != DynamicMacro::None)
             continue;
-        size_t n;
+        size_t n = 0;
         const char *name = identifier_spelling(m.name, &n);
-        common::buffer_format_append(out, "#define %.*s", static_cast<int>(n),
-                                     name);
+        print(out, "#define ", Text{.data = name, .length = n});
         if (m.function_like) {
             common::buffer_append(out, "(", 1);
-            for (uint32_t i = 0; i < m.parameter_count; i++) {
+            for (auto [i, parameter] : enumerate(
+                     parameters.run(m.first_parameter, m.parameter_count))) {
                 if (i)
                     common::buffer_append(out, ",", 1);
                 if (m.variadic && !m.named_variadic &&
@@ -343,8 +342,7 @@ void Preprocessor::write_definitions(common::Buffer *out)
                     common::buffer_append(out, "...", 3);
                     break;
                 }
-                const char *p =
-                    identifier_spelling(parameters[m.first_parameter + i], &n);
+                const char *p = identifier_spelling(parameter, &n);
                 common::buffer_append(out, p, n);
                 if (m.named_variadic && i + 1 == m.parameter_count)
                     common::buffer_append(out, "...", 3);
@@ -352,8 +350,9 @@ void Preprocessor::write_definitions(common::Buffer *out)
             common::buffer_append(out, ")", 1);
         }
         common::buffer_append(out, " ", 1);
-        for (uint32_t i = 0; i < m.length; i++) {
-            const PreprocessingToken &t = elements[m.first_element + i].token;
+        for (auto [i, element] :
+             enumerate(elements.run(m.first_element, m.length))) {
+            const PreprocessingToken &t = element.token;
             if (i && t.after_white_space)
                 common::buffer_append(out, " ", 1);
             files.spelling(t, out);

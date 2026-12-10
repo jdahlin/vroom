@@ -563,9 +563,10 @@ void SemanticAnalysis::class_template_definition_checks(
     type_parameter_names(n[0], type_parameters);
     value_parameter_names(first, count, value_parameters);
     bool packs = false;
-    for (uint32_t i = 0; i < count; i++) {
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(first, count))) {
         packs = packs || template_parameter_is_pack(first + i);
-        EntityIndex p = template_parameter_entities[first + i];
+        EntityIndex p = parameter;
         if (p)
             parameters.append(entity_table[p].name);
     }
@@ -849,10 +850,11 @@ void SemanticAnalysis::value_parameter_names(
     uint32_t first_parameter, uint32_t count,
     OwnedArray<uint32_t> &value_parameters) const
 {
-    for (uint32_t i = 0; i < count; i++) {
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(first_parameter, count))) {
         if (template_parameter_is_pack(first_parameter + i))
             continue;
-        EntityIndex p = template_parameter_entities[first_parameter + i];
+        EntityIndex p = parameter;
         if (!p || entity_table[p].kind != Entity::Kind::None)
             continue;
         switch (type_table[entity_table[p].type.unqualified()].kind) {

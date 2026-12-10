@@ -2156,7 +2156,7 @@ EntityIndex SemanticAnalysis::returned_variable(uint32_t operand) const
     const SemanticNode &n = semantics[operand];
     uint32_t argument = 0;
     if (n.kind == SemanticNode::Kind::Conversion &&
-        static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue)
+        n.conversion() == ConversionKind::LvalueToRvalue)
         /* a class trivially copyable but non-trivial for the purposes of
            calls (a non-trivial destructor): its copy is the bytes, still
            elided as clang does */

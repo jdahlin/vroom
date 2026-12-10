@@ -780,7 +780,7 @@ void SemanticAnalysis::own_arguments(const FunctionTemplate &ft,
                                      OwnedArray<TemplateArgument> &arguments)
 {
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        EntityIndex p = template_parameter_entities[ft.first_parameter + i];
+        EntityIndex p = template_parameters_of(ft)[i];
         const Entity &x = entity_table[p];
         TemplateArgument a;
         if (x.kind == Entity::Kind::TemplateEntity) {
@@ -867,8 +867,9 @@ void SemanticAnalysis::analyse_unused_templates()
             ScopedValue<uint32_t> complete(require_complete_class, 1);
             /* (a copy: instantiating appends to template_arguments) */
             OwnedArray<TemplateArgument> pattern;
-            for (uint32_t i = 0; i < ft.pattern_count; i++)
-                pattern.append(template_arguments[ft.first_pattern + i]);
+            for (const auto &argument :
+                 template_arguments.run(ft.first_pattern, ft.pattern_count))
+                pattern.append(argument);
             (void)instantiate_class(ft.declaration, ft.primary, pattern.data(),
                                     ft.pattern_count, sc);
             continue;

@@ -112,7 +112,7 @@ SemanticAnalysis::statement_attribute_at(TokenIndex t) const
     OwnedBuffer spelling;
     tokens.spelling(t, spelling.get());
     const char *name;
-    size_t length;
+    size_t length = 0;
     attribute_name(spelling, &name, &length);
     for (const Row &r : rows)
         if (name_is(name, length, r.name))
@@ -194,7 +194,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
             OwnedBuffer spelling;
             tokens.spelling(c.token(), spelling.get());
             const char *name;
-            size_t length;
+            size_t length = 0;
             attribute_name(spelling, &name, &length);
             if (name_is(name, length, "noreturn")) {
                 flags |= GnuFlag::Noreturn;
@@ -220,7 +220,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
             OwnedBuffer ns_spelling;
             tokens.spelling(prefix[1].token(), ns_spelling.get());
             const char *ns;
-            size_t ns_length;
+            size_t ns_length = 0;
             attribute_name(ns_spelling, &ns, &ns_length);
             OwnedArray<SyntaxElement> names;
             for (auto child : c.elements(3))
@@ -248,7 +248,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 OwnedBuffer spelling;
                 tokens.spelling(a.token(), spelling.get());
                 const char *name;
-                size_t length;
+                size_t length = 0;
                 attribute_name(spelling, &name, &length);
                 GnuFlags kept = preserve_flag(ns, ns_length, name, length);
                 if (name_is(ns, ns_length, "gnu") &&
@@ -283,7 +283,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
         tokens.spelling(c[0].token(), ns_spelling.get());
         tokens.spelling(c[2].token(), spelling.get());
         const char *ns, *name;
-        size_t ns_length, length;
+        size_t ns_length = 0, length = 0;
         attribute_name(ns_spelling, &ns, &ns_length);
         attribute_name(spelling, &name, &length);
         if (name_is(ns, ns_length, "gnu") &&
@@ -334,7 +334,7 @@ bool SemanticAnalysis::gnu_attributes_without_effect(SyntaxElement n) const
             OwnedBuffer spelling, value;
             tokens.spelling(name_token.token(), spelling.get());
             const char *name;
-            size_t length;
+            size_t length = 0;
             attribute_name(spelling, &name, &length);
             if (name_is(name, length, "visibility")) {
                 if (c.size() != 4 || !c[2].is_token())
@@ -354,7 +354,7 @@ bool SemanticAnalysis::gnu_attributes_without_effect(SyntaxElement n) const
         OwnedBuffer spelling;
         tokens.spelling(name_token.token(), spelling.get());
         const char *name;
-        size_t length;
+        size_t length = 0;
         attribute_name(spelling, &name, &length);
         /* clang's attributes have a GNU spelling too */
         if (!attribute_without_effect("gnu", 3, name, length) &&
@@ -503,7 +503,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
         OwnedBuffer spelling;
         tokens.spelling(name_token.token(), spelling.get());
         const char *name;
-        size_t length;
+        size_t length = 0;
         attribute_name(spelling, &name, &length);
         /* GCC's __attribute__ and [[gnu::NAME]], clang's [[clang::NAME]] */
         bool standard_syntax = !p.gnu && !e.is(SyntaxKind::GnuAttribute);
@@ -525,7 +525,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
                 (attribute_without_effect("gnu", 3, name, length) ||
                  attribute_without_effect("clang", 5, name, length))) {
                 use.rule.known = true;
-                use.rule.subjects = AttributeSubjects::any();
+                use.rule.subjects = AttributeSubjects::all();
             }
         }
         out.append(use);

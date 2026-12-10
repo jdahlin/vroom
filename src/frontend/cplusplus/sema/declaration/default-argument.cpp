@@ -479,8 +479,9 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
         pending_defaults[entry].claimed = true;
         owner = declared_in;
         function_parameters.clear();
-        for (uint32_t i = 0; i < p.count; i++)
-            function_parameters.append(member_default_parameters[p.first + i]);
+        for (const auto &default_parameter :
+             member_default_parameters.run(p.first, p.count))
+            function_parameters.append(default_parameter);
         ScopedValue in_owner(current_scope, owner);
         analysing_member_defaults = true;
         AnalysisResult r;

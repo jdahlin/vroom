@@ -1301,11 +1301,9 @@ bool SemanticAnalysis::dependent_arguments(
         if (a.kind == TemplateArgument::KindT::Pack) {
             if (a.count == UINT32_MAX)
                 return true;
-            for (uint32_t k = 0; k < a.count; k++)
-                if (depends_on_template_parameter(
-                        pack_arguments[a.value + k].type) ||
-                    pack_arguments[a.value + k].template_entity ||
-                    pack_arguments[a.value + k].count == UINT32_MAX)
+            for (const auto &argument : pack_arguments.run(a.value, a.count))
+                if (depends_on_template_parameter(argument.type) ||
+                    argument.template_entity || argument.count == UINT32_MAX)
                     return true;
         }
     }
@@ -1516,9 +1514,8 @@ bool SemanticAnalysis::argument_deduces_parameter_from(
                     e.count == UINT32_MAX)
                     return false;
             }
-            for (uint32_t k = 0; k < a.count; k++)
-                if (argument_deduces_parameter_from(pack_arguments[a.value + k],
-                                                    from))
+            for (const auto &argument : pack_arguments.run(a.value, a.count))
+                if (argument_deduces_parameter_from(argument, from))
                     return true;
             return false;
         }
@@ -1804,11 +1801,10 @@ TemplateRef SemanticAnalysis::bound_template_template_of(SyntaxRef id) const
         if (id.first_token() < formal.declaration.first_token() ||
             id.first_token() >= formal.declaration.end_token())
             continue;
-        for (uint32_t k = 0; k < formal.parameter_count; k++) {
+        for (const auto &parameter_node : template_parameter_nodes.run(
+                 formal.first_parameter, formal.parameter_count)) {
             TemplateParameterParts form;
-            if (template_parameter_form(
-                    template_parameter_nodes[formal.first_parameter + k],
-                    form) &&
+            if (template_parameter_form(parameter_node, form) &&
                 form.has_default)
                 found = record;
         }
@@ -2157,8 +2153,9 @@ uint32_t SemanticAnalysis::parameter_position_named(TokenIndex at,
             return count;
     }
     uint32_t name = tokens.identifier(at);
-    for (uint32_t i = 0; i < count; i++)
-        if (entity_table[template_parameter_entities[first + i]].name == name)
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(first, count)))
+        if (entity_table[parameter].name == name)
             return i;
     return count;
 }
@@ -2338,12 +2335,11 @@ SemanticAnalysis::trailing_arguments_are_defaults(EntityIndex c, uint32_t given)
         return DefaultsMatch::Unknown;
     OwnedArray<TemplateArgument> arguments;
     OwnedArray<bool> set;
-    for (uint32_t i = 0; i < count; i++) {
+    for (auto [i, parameter_node] :
+         enumerate(template_parameter_nodes.run(t.first_parameter, count))) {
         TemplateParameterParts form;
-        if (i >= given &&
-            (!template_parameter_form(
-                 template_parameter_nodes[t.first_parameter + i], form) ||
-             !form.has_default))
+        if (i >= given && (!template_parameter_form(parameter_node, form) ||
+                           !form.has_default))
             return DefaultsMatch::No;
         arguments.append(specialization_template_argument(c, i));
         set.append(i < given);
@@ -2433,8 +2429,8 @@ SemanticAnalysis::new_template(uint32_t name, EntityIndex outer, SyntaxRef n,
        with it the parameters, go at the end */
     if (index != function_templates.size()) {
         index = function_templates.size();
-        for (uint32_t i = 0; i < count; i++) {
-            EntityIndex e = template_parameter_entities[first + i];
+        for (auto &parameter : template_parameter_entities.run(first, count)) {
+            EntityIndex e = parameter;
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }

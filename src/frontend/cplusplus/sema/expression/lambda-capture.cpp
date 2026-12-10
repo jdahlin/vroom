@@ -443,8 +443,8 @@ AnalysisResult SemanticAnalysis::pack_capture(SyntaxRef n, LambdaContext &l,
             "a capture pack expansion of a name that is not a pack");
     auto first = static_cast<uint32_t>(entity_table[pack].value);
     uint32_t count = entity_table[pack].member_count;
-    for (uint32_t i = 0; i < count; i++) {
-        EntityIndex e = pack_elements[first + i];
+    for (auto &pack_element : pack_elements.run(first, count)) {
+        EntityIndex e = pack_element;
         VTRY(r, variable_capture(n, l, e, name, by_reference));
     }
     return AnalysisResult::WellFormed;

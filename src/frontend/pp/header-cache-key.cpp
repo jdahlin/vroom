@@ -44,6 +44,10 @@ static uint32_t header_cache_signature_intern(char *b, size_t n)
             __size = 1;
         }
         char *c = static_cast<char *>(malloc(__size));
+        if (!c) {
+            pthread_mutex_unlock(&pp::signature_mutex);
+            common::out_of_memory();
+        }
 
         memcpy(c, b, n);
         pp::signature_strings[pp::signature_count] = c;
@@ -59,6 +63,8 @@ VPRIV bool header_cache_signatures_get(const pp::Opts *o, uint32_t *sig,
                                        uint32_t *psig)
 {
     char *b = static_cast<char *>(malloc(1 << 17));
+    if (!b)
+        common::out_of_memory();
     size_t n = 0;
     bool ok = true;
 
