@@ -1624,10 +1624,18 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             r->shift = L->memory_shift;
             r->condition = !!(i->flags & vir::VirInsnFlagMs);
             r->offset = static_cast<int32_t>(at.offset);
-        } else
+        } else {
             x64_record_emit_memory(e, load ? X64OpLd : X64OpSt, width,
                                    load ? d : c, &at,
                                    i->flags & vir::VirInsnFlagMs);
+            /* (the register dies at its one reader: codegen::x64_load_operand_fold_at) */
+            Record *r =
+                &e->x64_context->records[e->x64_context->record_count - 1];
+            if (i->op == vir::Op::Load && r->opcode == X64OpLd &&
+                !(i->flags & vir::VirInsnFlagVol) &&
+                x64::vir_value_dies_at_reader(L, b, v))
+                r->shift = codegen::X64LoadDiesAtReader;
+        }
         return;
     }
     case vir::Op::Neg:
@@ -1842,6 +1850,9 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
     }
     case vir::Op::Fcmp: {
         int cc = i->flags & 15;
+        /* (une x, x is uno x, x: only a NaN is unequal to itself, so jp, not jne and jp) */
+        if (cc == 1 && i->a == i->b)
+            cc = 6;
         bool swap = cc == 2 || cc == 3;
         x64_record_emit_three_registers(
             e, X64OpFcmp, x64_vir_type_size(L->function->insns[i->a].type),
