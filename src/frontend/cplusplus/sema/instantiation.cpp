@@ -826,10 +826,22 @@ AnalysisResult SemanticAnalysis::instantiate_class(
             /* the definition failed earlier, perhaps where the failure was
                dropped (a substitution, a default argument): the use reports
                what went wrong there, not a refusal of its own */
-            if (x.has_failure) {
+            if (x.has_failure &&
+                !(x.class_ill_formed && x.failed_in == current_declaration &&
+                  !substituting)) {
                 unsupported.append(x.failure);
                 return AnalysisResult::Unsupported;
             }
+            /* ([temp.inst]/1: its definition was ill-formed with every
+               construct analysed, reported where it was first needed) */
+            /* (in a later declaration clang judges nothing: the class is
+               invalid, which this analysis does not follow) */
+            if (x.class_ill_formed && x.failed_in == current_declaration &&
+                !substituting)
+                return ill_formed(at,
+                                  "the implicit instantiation of this "
+                                  "specialization is ill-formed",
+                                  "temp.inst");
             return not_supported_because(
                 at, "temp.inst",
                 "a class specialization that was recorded without a class");
@@ -1421,6 +1433,7 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
     if (r == AnalysisResult::IllFormed &&
         !instantiations.at_index(index).has_failure) {
         instantiations.at_index(index).class_ill_formed = true;
+        instantiations.at_index(index).failed_in = current_declaration;
         return ill_formed(
             at,
             "the implicit instantiation of this specialization is ill-formed",

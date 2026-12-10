@@ -7710,6 +7710,8 @@ class SemanticAnalysis
         /* ... and one that failed with every construct analysed: the class
            is ill-formed */
         bool class_ill_formed = false;
+        /* ... the declaration whose analysis instantiated it then */
+        SyntaxRef failed_in;
         /* a class named only as a member function's return type
            ([temp.inst]/2: no completely-defined type is needed there):
            declared, defined by complete_instantiation when a use needs it */
