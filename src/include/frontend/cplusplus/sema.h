@@ -10707,7 +10707,14 @@ class SemanticAnalysis
        assigned bitwise: an rvalue is assigned by the bytes too */
     bool moved_bitwise(EntityIndex c);
     bool assigned_bitwise(EntityIndex c);
+    bool assigned_bitwise_unmemoized(EntityIndex c);
+    /* assigned_bitwise's answers for defined classes, by entity index: 0 not
+       asked, 1 no, 2 yes */
+    OwnedArray<uint8_t> assigned_bitwise_memo;
     bool copy_assignment_needs_non_const(EntityIndex c);
+    /* what its subobjects answer for a defined class, by entity index: 0 not
+       asked, 1 no, 2 yes (a chain of N bases cost N^3: stack-exhaustion.cpp) */
+    OwnedArray<uint8_t> copy_assignment_subobjects_memo;
     bool rvalue_assignment_binds(EntityIndex c);
     bool non_const_source_calls_function(EntityIndex c);
     bool assignment_source_binds(EntityIndex c, const ExpressionMeaning &right);
