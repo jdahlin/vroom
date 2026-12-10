@@ -1,0 +1,2 @@
+cxx_conversion_result_deleted_copy.cpp:7:19: error: the rules of [over.match.copy] are not implemented yet: a conversion function in this copy-initialization
+cxx_conversion_result_deleted_copy.cpp:7:19: note: refused by vcc's frontend/cplusplus/sema/declaration/initializer.cpp:1180 (class_initialization)

@@ -561,6 +561,17 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* `flat_declarators_labels.c`, stress `pointer-10k` and
   `case-labels-*`; GCC `limits-pointer.c` and `limits-caselabels.c`;
   excessive pointer storage and genuine expression nesting fail cleanly.
+- **C++: a constrained friend's symbol.**  A friend with a trailing
+  requires-clause in `A<int>` is `_ZN1AIiEF1fES0_iQLb1E` for clang
+  ([abi:mangling-member-like-friend]), `_Z1f1AIiEi` for vcc.  Validate:
+  `cxx/run/class.friend-default-argument-constrained.cpp` without its
+  `cxx-run-symbols-differ`.
+- **C++: friend access by a template's name alone.**  The types of a
+  namespace-scope function template declaration get a friend's access by
+  namespace and name (`class-specifier.cpp`, `friend_function_head`), so
+  `template<class T> void f(T, C::I);` beside a friend `f(T)` is accepted
+  (clang: private).  Match the friend template's signature.  Validate: a
+  `test/diag` case.
 - **C++: an overrider's exception specification is not checked.**
   [except.spec] (C++14 /5): `struct B { virtual void f() throw(int); };
   struct D : B { void f() throw(double); };` is accepted, deferred or not

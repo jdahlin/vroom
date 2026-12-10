@@ -12,6 +12,23 @@
 namespace cplusplus
 {
 
+/* whether the elaborated-type-specifier of a declaration without a
+   declarator names a class a template<> may specialize: class-key
+   simple-template-id, or one behind a nested-name-specifier */
+static bool declared_class_name(SyntaxRef specifier)
+{
+    ElaboratedParts parts(specifier);
+    if (parts.others)
+        return false;
+    if (parts.count == 1) {
+        if (parts.template_id)
+            return true;
+        return false;
+    }
+    return parts.count == 2 && parts.qualifier &&
+           (parts.template_id || parts.identifier);
+}
+
 /*
  * [temp.expl.spec]/16: each template<> specializes an enclosing template or
  * the member template itself, so a member class's declaration
@@ -21,25 +38,29 @@ namespace cplusplus
 bool SemanticAnalysis::extraneous_template_headers(SyntaxElement n) const
 {
     unsigned headers = 1;
-    while (n.size() == 4 && n[3].is(SyntaxKind::ExplicitSpecialization)) {
+    SyntaxElement declared = last_element(n.elements());
+    while (n.size() == 4 && declared.is(SyntaxKind::ExplicitSpecialization)) {
         headers++;
-        n = n[3];
+        n = declared;
+        declared = last_element(n.elements());
     }
     if (headers < 2 || n.size() != 4 ||
-        !n[3].is(SyntaxKind::SimpleDeclaration) || !n[3].size())
+        !declared.is(SyntaxKind::SimpleDeclaration) || !declared.size())
         return false;
-    SyntaxElement specifier = n[3][0];
+    SyntaxElement specifier = first_element(declared.elements());
     if (specifier.is(SyntaxKind::DeclSpecifierSeq))
-        specifier = specifier[0];
+        specifier = first_element(specifier.elements());
     if (!specifier.is(SyntaxKind::ElaboratedTypeSpecifier) ||
-        specifier.size() != 3 ||
-        !specifier[1].is(SyntaxKind::NestedNameSpecifier))
+        specifier.size() != 3)
+        return false;
+    ElaboratedParts parts(specifier);
+    if (!parts.qualifier)
         return false;
     unsigned ids = 0;
-    if (specifier[2].is(SyntaxKind::SimpleTemplateId))
+    if (parts.template_id)
         ids++;
-    for (uint32_t i = 0; i < specifier[1].size(); i++)
-        if (specifier[1][i].is(SyntaxKind::SimpleTemplateId))
+    for (SyntaxElement part : parts.qualifier.elements())
+        if (part.is(SyntaxKind::SimpleTemplateId))
             ids++;
     return headers > ids;
 }
@@ -66,12 +87,14 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
             for (SyntaxElement c :
                  only.class_specifier().class_head().elements())
                 if (c.is_node() && c.size() &&
-                    c[0].is(SyntaxKind::NestedNameSpecifier))
-                    qualifier = c[0];
+                    first_element(c.elements())
+                        .is(SyntaxKind::NestedNameSpecifier))
+                    qualifier = first_element(c.elements());
         } else if (only && only.is(SyntaxKind::ElaboratedTypeSpecifier) &&
                    only.size() == 3 &&
-                   only[1].is(SyntaxKind::NestedNameSpecifier))
-            qualifier = only[1];
+                   first_element(only.elements(1))
+                       .is(SyntaxKind::NestedNameSpecifier))
+            qualifier = first_element(only.elements(1));
     }
     if (!qualifier &&
         d.is(SyntaxKind::SimpleDeclaration, SyntaxKind::FunctionDefinition))
@@ -129,8 +152,11 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     }
     /* template < > declaration: a class's definition, its class-head
        a simple-template-id */
-    if (n.size() == 4 && n[3].is(SyntaxKind::SimpleDeclaration)) {
-        SyntaxRef only = sole_decl_specifier(n[3]);
+    SyntaxElement inner;
+    if (n.size() == 4)
+        inner = last_element(n.elements());
+    if (inner && inner.is(SyntaxKind::SimpleDeclaration)) {
+        SyntaxRef only = sole_decl_specifier(inner);
         if (only && only.is(SyntaxKind::ClassSpecifier)) {
             OwnedArray<SyntaxRef> none;
             return class_specialization_definition(n, only, none);
@@ -143,16 +169,12 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 return er;
         }
         /* template<> class-key simple-template-id ; declared only */
-        auto d = n[3];
+        SyntaxRef d = inner;
         if (only && only.is(SyntaxKind::ElaboratedTypeSpecifier) &&
-            d.size() == 2 && only[0].is_token() &&
-            ((only.size() == 2 && only[1].is(SyntaxKind::SimpleTemplateId)) ||
-             (only.size() == 3 && only[1].is(SyntaxKind::NestedNameSpecifier) &&
-              (only[2].is(SyntaxKind::SimpleTemplateId) ||
-               only[2].is_identifier()))) &&
-            d[1].is(PreprocessingOpOrPunc::Semicolon) &&
-            !leading_gnu_attributes(d)) {
-            StandardKeyword key = only[0].keyword();
+            d.size() == 2 &&
+            DeclarationTail(d, 0).second.is(PreprocessingOpOrPunc::Semicolon) &&
+            declared_class_name(only) && !leading_gnu_attributes(d)) {
+            StandardKeyword key = leading_keyword(only);
             if (key == StandardKeyword::Struct ||
                 key == StandardKeyword::Class) {
                 OwnedArray<SyntaxRef> none;
@@ -162,17 +184,16 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     }
     /* [temp.expl.spec]/1.7: a member enumeration declared, template<> enum
        class A<int>::E; */
-    if (n.size() == 4 && n[3].is(SyntaxKind::OpaqueEnumDeclaration)) {
+    if (inner && inner.is(SyntaxKind::OpaqueEnumDeclaration)) {
         AnalysisResult er = AnalysisResult::WellFormed;
-        if (member_enumeration_specialization(n, n[3], er))
+        if (member_enumeration_specialization(n, inner, er))
             return er;
     }
     /* ... or a function template's specialization, declared or defined */
-    if (n.size() != 4 || n[3].is_token())
+    if (!inner || inner.is_token())
         return not_supported_because(
             n, "temp.expl.spec",
             "an explicit specialization with no declaration of a handled form");
-    auto inner = n[3];
     /* [temp.expl.spec]/16: template <> template <> ... (explicit
        specialization of a member function template of an explicitly or
        implicitly specialized class template) */
@@ -181,10 +202,12 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         return explicit_specialization(inner.explicit_specialization());
     }
     /* [temp.expl.spec]/16: template <> template <class T> R H<char>::h(T) */
-    if (inner.is(SyntaxKind::TemplateDeclaration) && inner.size() == 2 &&
-        inner[1].is(SyntaxKind::FunctionDefinition,
-                    SyntaxKind::SimpleDeclaration)) {
-        SyntaxRef def = inner[1];
+    SyntaxElement templated;
+    if (inner.is(SyntaxKind::TemplateDeclaration) && inner.size() == 2)
+        templated = last_element(inner.elements());
+    if (templated && templated.is(SyntaxKind::FunctionDefinition,
+                                  SyntaxKind::SimpleDeclaration)) {
+        SyntaxRef def = templated;
         /* [temp.expl.spec]/16: template<> template<class X> class
            A<int>::B { ... }; a member class template of an implicit
            instantiation, defined for it alone */
@@ -195,7 +218,11 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             if (only && only.is(SyntaxKind::ClassSpecifier))
                 id = out_of_class_class_member(only, class_name, true);
             if (id) {
-                SyntaxRef head = only.class_specifier().class_head()[1][0];
+                SyntaxRef head = only.class_specifier()
+                                     .class_head()
+                                     .class_head_name()
+                                     .qualified_class_head_name()
+                                     .nested_name_specifier();
                 VTRY_VALUE(ns, nested_name_specifier(head));
                 if (is_class_entity(ns.entity) &&
                     entity_table[ns.entity].instantiation &&
@@ -233,9 +260,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     return variable_partial_specialization(inner, def, id,
                                                            member_owner);
         uint32_t lead_attr = leading_gnu_attributes(def);
-        SyntaxTail tail(def, lead_attr);
-        if (tail.size() >= 2 && !tail[1].is_token()) {
-            DeclaratorParts d(tail[1]);
+        DeclarationTail tail(def, lead_attr);
+        if (tail.count >= 2 && !tail.second.is_token()) {
+            DeclaratorParts d(tail.second);
             if (d.noptr && d.qualifier()) {
                 VTRY_VALUE(ns, nested_name_specifier(d.qualifier()));
                 /* [temp.expl.spec]/5: "Members of an explicitly
@@ -264,7 +291,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         /* (a specialization declared without an initializer: clang gives
            an internal template's none of its own, and a nested template<>
            is an error: not yet) [impl.clang] */
-        if (inner[1].is(SyntaxKind::SimpleTemplateId)) {
+        if (DeclarationTail(inner, 0).second.is(SyntaxKind::SimpleTemplateId)) {
             LookupResult x;
             EntityIndex named = 0;
             template_id_name(id, x, named);
@@ -272,8 +299,10 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 function_templates[variable_template_of(named)];
             bool internal = false;
             if (primary.declarator &&
-                primary.declarator[0].is(SyntaxKind::DeclSpecifierSeq))
-                for (auto sp : primary.declarator[0].elements())
+                first_element(primary.declarator.elements())
+                    .is(SyntaxKind::DeclSpecifierSeq))
+                for (auto sp :
+                     first_element(primary.declarator.elements()).elements())
                     if (sp.is(StandardKeyword::Static))
                         internal = true;
             if (nested_explicit_specialization || internal)
@@ -293,30 +322,36 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     /* [ext:gnu_attributes] before the declaration (e.g. SK_API /
        visibility("default")) */
     uint32_t lead = leading_gnu_attributes(inner);
-    for (uint32_t i = 0; i < lead; i++) {
+    uint32_t unread = lead;
+    for (SyntaxElement attribute : inner.elements()) {
+        if (!unread--)
+            break;
         bool without;
-        if (inner[i].is(SyntaxKind::GnuAttributeSpecifier)) {
-            without = gnu_attributes_without_effect(inner[i]);
+        if (attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
+            without = gnu_attributes_without_effect(attribute);
             if (!without) {
                 /* [ext:gnu_attributes] inlining hints (partition_alloc's
                    PA_ALWAYS_INLINE): a member's below, otherwise unused */
                 GnuAttributeSet hints;
-                VTRY(a, gnu_attribute_specifier(inner[i], hints));
+                VTRY(a, gnu_attribute_specifier(attribute, hints));
                 without = hints.flags &&
                           !(hints.flags.without(GnuFlag::Noinline |
                                                 GnuFlag::AlwaysInline));
             }
         } else
-            without = attributes_without_effect(inner[i]);
+            without = attributes_without_effect(attribute);
         if (!without)
             return not_supported_because(n, "temp.expl.spec",
                                          "an explicit specialization with an "
                                          "attribute that has an effect");
     }
     GnuAttributeSet lead_written;
-    for (uint32_t i = 0; i < lead; i++) {
-        if (inner[i].is(SyntaxKind::GnuAttributeSpecifier)) {
-            VTRY(a, gnu_attribute_specifier(inner[i], lead_written));
+    unread = lead;
+    for (SyntaxElement attribute : inner.elements()) {
+        if (!unread--)
+            break;
+        if (attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
+            VTRY(a, gnu_attribute_specifier(attribute, lead_written));
         }
     }
     bool defines = inner.is(SyntaxKind::FunctionDefinition);
@@ -540,12 +575,12 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         if (SyntaxRef sid =
                 out_of_class_variable_member(inner, member_name, true)) {
             NominatedScope ns;
-            SyntaxRef item = inner[1];
+            SyntaxRef item = DeclarationTail(inner, 0).second;
             /* [temp.expl.spec]/14: without an initializer it is a
                declaration, not a definition */
             bool declares_only = !item.is(SyntaxKind::InitDeclarator);
             if (!declares_only)
-                item = item[0];
+                item = first_element(item.elements());
             /* (the qualified-id behind ptr-operators and before an array's
                bound: T *C<A>::m, T C<A>::m[N], as out_of_class_variable_member
                reads it) */
@@ -554,11 +589,13 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 q.is(SyntaxKind::PtrDeclarator, SyntaxKind::NoptrDeclarator) &&
                 q.size()) {
                 if (q.is(SyntaxKind::PtrDeclarator))
-                    q = q[q.size() - 1];
+                    q = last_element(q.elements());
                 else
-                    q = q[0];
+                    q = first_element(q.elements());
             }
-            VTRY(nr, nested_name_specifier(q[0]).into(ns));
+            VTRY(nr,
+                 nested_name_specifier(q.qualified_id().nested_name_specifier())
+                     .into(ns));
             EntityIndex v = 0;
             if (is_class_entity(ns.entity)) {
                 define_waiting_members(ns.entity, member_name, false);
@@ -687,7 +724,8 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
     FlagSet instantiating2(explicit_instantiating, true);
     /* [extern] template declaration */
     bool extern_ = n.size() == 3;
-    if ((n.size() != 2 && n.size() != 3) || n[n.size() - 1].is_token())
+    SyntaxElement d = last_element(n.elements());
+    if ((n.size() != 2 && n.size() != 3) || d.is_token())
         return not_supported_because(
             n, "temp.explicit",
             "an explicit instantiation of an unhandled form");
@@ -697,7 +735,6 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
         return not_supported_because(
             n, "temp.explicit",
             "an explicit instantiation outside plain namespace scope");
-    auto d = n[n.size() - 1];
     if (!d.is(SyntaxKind::SimpleDeclaration))
         return ill_formed(
             n, "an explicit instantiation that is not a simple-declaration",
@@ -706,66 +743,73 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
        extern template _LIBCPP_EXPORTED_FROM_ABI void f<T>(T): only those
        that change nothing vcc generates (visibility("default")) */
     uint32_t lead = leading_gnu_attributes(d);
-    for (uint32_t i = 0; i < lead; i++)
-        if (!d[i].is(SyntaxKind::GnuAttributeSpecifier) ||
-            !gnu_attributes_without_effect(d[i]))
+    uint32_t unread = lead;
+    for (SyntaxElement attribute : d.elements()) {
+        if (!unread--)
+            break;
+        if (!attribute.is(SyntaxKind::GnuAttributeSpecifier) ||
+            !gnu_attributes_without_effect(attribute))
             return not_supported_because(n, "temp.explicit",
                                          "an explicit instantiation with an "
                                          "attribute that has an effect");
-    SyntaxTail tail(d, lead);
-    if (tail.size() == 2 && tail[0].is(SyntaxKind::DeclSpecifierSeq) &&
-        tail[0].size() == 1 &&
-        tail[0][0].is(SyntaxKind::ElaboratedTypeSpecifier)) {
+    }
+    DeclarationTail tail(d, lead);
+    SyntaxElement sole;
+    if (tail.count == 2 && tail.first.is(SyntaxKind::DeclSpecifierSeq) &&
+        tail.first.size() == 1)
+        sole = first_element(tail.first.elements());
+    if (sole && sole.is(SyntaxKind::ElaboratedTypeSpecifier)) {
         /* [temp.explicit]/3: "If the explicit instantiation is for a
            class or member class, the elaborated-type-specifier in the
            declaration shall include a simple-template-id": class-key
            simple-template-id, with the attributes clang allows after the
            class-key (template class __attribute__((...)) C<int>) */
-        auto e = tail[0][0];
-        auto ec = e;
-        uint32_t id = 1;
+        SyntaxElement e = sole;
+        SyntaxElement attribute;
         /* two or more of them make an attribute-specifier-seq (libc++
            writes deprecated and visibility) */
-        if (e.size() >= 3 &&
-            ec[1].is(SyntaxKind::GnuAttributeSpecifier,
-                     SyntaxKind::AttributeSpecifierSeq) &&
-            gnu_attributes_without_effect(ec[1]))
-            id = 2;
+        if (e.size() >= 3) {
+            SyntaxElement second = first_element(e.elements(1));
+            if (second.is(SyntaxKind::GnuAttributeSpecifier,
+                          SyntaxKind::AttributeSpecifierSeq) &&
+                gnu_attributes_without_effect(second))
+                attribute = second;
+        }
         /* [ext:gnu_attributes] [impl.clang]: a visibility attribute after
            the class-key (libc++'s extern template class
            _LIBCPP_EXTERN_TEMPLATE_TYPE_VIS C<char>) is the specialization's:
            its members, virtual table and type_info take it */
         GnuFlags class_visibility;
-        if (id == 2) {
+        if (attribute) {
             GnuAttributeSet written;
-            if (ec[1].is(SyntaxKind::GnuAttributeSpecifier)) {
-                VTRY(g, gnu_attribute_specifier(ec[1], written));
+            if (attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
+                VTRY(g, gnu_attribute_specifier(attribute, written));
             } else {
-                for (auto each : ec[1].elements()) {
+                for (auto each : attribute.elements()) {
                     VTRY(g, gnu_attribute_specifier(each, written));
                 }
             }
             class_visibility = written.flags & gnu_visibility_flags;
         }
-        if (e.size() == id + 2 && ec[0].is_token() &&
-            ec[id].is(SyntaxKind::NestedNameSpecifier) &&
-            ec[id + 1].is_token()) {
+        ElaboratedParts parts(e, attribute);
+        bool pair = !parts.others && parts.count == 2 && parts.qualifier;
+        if (pair && parts.identifier) {
             /* class-key nested-name-specifier identifier: a member class
                ([temp.explicit]/3), the class ordinary lookup of the
                elaborated-type-specifier finds ([basic.lookup.elab]/3) */
             TypeIndex type = 0;
-            VTRY(q, elaborated_type_specifier(e, type));
+            VTRY(q, elaborated_type_specifier(
+                        ElaboratedTypeSpecifier(SyntaxRef(e)), type));
             return explicitly_instantiate_class(n, type_table[type].entity,
                                                 extern_, 0);
         }
         EntityIndex qualifier = 0;
-        if (e.size() == id + 2 && ec[0].is_token() &&
-            ec[id].is(SyntaxKind::NestedNameSpecifier) &&
-            ec[id + 1].is(SyntaxKind::SimpleTemplateId)) {
+        uint32_t expected = 1;
+        if (pair && parts.template_id) {
             /* [temp.explicit]/3: class-key nested-name-specifier
                simple-template-id; the template is looked up in the
                scope the qualifier nominates ([basic.lookup.qual]) */
-            VTRY_VALUE(scope, nested_name_specifier(ec[id]));
+            VTRY_VALUE(scope, nested_name_specifier(parts.qualifier));
             if (!scope.entity ||
                 (!is_namespace(scope.entity) &&
                  entity_table[scope.entity].kind != Entity::Kind::ClassType))
@@ -773,14 +817,14 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
                                              "an instantiation qualified by no "
                                              "known namespace or class");
             qualifier = scope.entity;
-            id++;
+            expected = 2;
         }
-        if (e.size() != id + 1 || !ec[0].is_token())
+        if (parts.count != expected)
             return not_supported_because(
                 n, "temp.explicit",
                 "an elaborated-type-specifier of another shape");
-        if (!ec[id].is(SyntaxKind::SimpleTemplateId)) {
-            if (ec[id].is(SyntaxKind::NestedNameSpecifier))
+        if (!parts.template_id) {
+            if (parts.qualifier)
                 return not_supported_because(
                     n, "temp.explicit",
                     "a class explicitly instantiated by a qualified name");
@@ -789,14 +833,15 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
                 "an explicit instantiation of a class that is not a "
                 "simple-template-id");
         }
-        return class_explicit_instantiation(n, ec[id], extern_, qualifier,
-                                            class_visibility);
+        return class_explicit_instantiation(n, parts.template_id, extern_,
+                                            qualifier, class_visibility);
     }
     /* a constructor or destructor: no decl-specifier-seq,
        extern template S<A>::S(); S<A>::~S(); */
-    if (tail.size() == 2 && tail[0].is(SyntaxKind::NoptrDeclarator) &&
-        tail[0].size() && tail[0][0].is(SyntaxKind::QualifiedId) &&
-        tail[1].is(PreprocessingOpOrPunc::Semicolon)) {
+    if (tail.count == 2 && tail.first.is(SyntaxKind::NoptrDeclarator) &&
+        tail.first.size() &&
+        first_element(tail.first.elements()).is(SyntaxKind::QualifiedId) &&
+        tail.second.is(PreprocessingOpOrPunc::Semicolon)) {
         bool of_template = false;
         AnalysisResult r =
             member_explicit_instantiation(n, d, lead, extern_, of_template);
@@ -804,26 +849,28 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
             return function_explicit_instantiation(n, d, lead, extern_);
         return r;
     }
-    if (tail.size() != 3 || !tail[0].is(SyntaxKind::DeclSpecifierSeq) ||
-        tail[1].is_token() || !tail[2].is(PreprocessingOpOrPunc::Semicolon))
+    if (tail.count != 3 || !tail.first.is(SyntaxKind::DeclSpecifierSeq) ||
+        tail.second.is_token() ||
+        !tail.third.is(PreprocessingOpOrPunc::Semicolon))
         return ill_formed(n, "an ill-formed explicit instantiation declaration",
                           "temp.explicit");
     /* a member function of a class template's specialization:
        S<A>::f(...) */
     /* (a pointer or reference return type puts the name under ptr-declarator:
        B<char>& B<char>::assign(...)) */
-    SyntaxElement named_declarator = tail[1];
+    SyntaxElement named_declarator = tail.second;
     while (named_declarator.is(SyntaxKind::PtrDeclarator) &&
            named_declarator.size() &&
-           !named_declarator[named_declarator.size() - 1].is_token())
-        named_declarator = named_declarator[named_declarator.size() - 1];
+           !last_element(named_declarator.elements()).is_token())
+        named_declarator = last_element(named_declarator.elements());
     SyntaxElement qid;
     if (named_declarator.is(SyntaxKind::QualifiedId))
         qid = named_declarator;
     else if (named_declarator.is(SyntaxKind::NoptrDeclarator) &&
              named_declarator.size() &&
-             named_declarator[0].is(SyntaxKind::QualifiedId))
-        qid = named_declarator[0];
+             first_element(named_declarator.elements())
+                 .is(SyntaxKind::QualifiedId))
+        qid = first_element(named_declarator.elements());
     /* [temp.explicit]/3: a variable template's specialization named
        through its class or namespace (template int C::v<int>;) */
     EntityIndex variable_qualifier = {};
@@ -831,7 +878,9 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
             qualified_variable_specialization_id(d, variable_qualifier))
         return variable_explicit_instantiation(n, d, lead, id, extern_,
                                                variable_qualifier);
-    if (qid && !(qid.size() == 2 && qid[1].is(SyntaxKind::SimpleTemplateId))) {
+    if (qid &&
+        !(qid.size() == 2 &&
+          last_element(qid.elements()).is(SyntaxKind::SimpleTemplateId))) {
         bool of_template = false;
         AnalysisResult r =
             member_explicit_instantiation(n, d, lead, extern_, of_template);
@@ -854,6 +903,10 @@ AnalysisResult SemanticAnalysis::function_explicit_instantiation(SyntaxRef n,
     Specified s;
     uint32_t index = 0;
     VTRY(r, named_specialization(n, d, lead, false, extern_, s, index));
+    /* [temp.spec]/5: after an explicit specialization it has no effect: the
+       specialization's linkage and emission stay */
+    if (instantiations.at_index(index).explicit_specialization)
+        return AnalysisResult::WellFormed;
     EntityIndex e = instantiations.at_index(index).specialization;
     mark_explicit_instantiation(e, extern_);
     /* [ext:gnu_attributes] [impl.clang]: a visibility attribute on the
@@ -861,8 +914,11 @@ AnalysisResult SemanticAnalysis::function_explicit_instantiation(SyntaxRef n,
        template of a hidden function template) decides the specialization's
        symbol, over the template's own */
     GnuAttributeSet written;
-    for (uint32_t i = 0; i < lead; i++) {
-        VTRY(a, gnu_attribute_specifier(d[i], written));
+    uint32_t unread = lead;
+    for (SyntaxElement attribute : d.elements()) {
+        if (!unread--)
+            break;
+        VTRY(a, gnu_attribute_specifier(attribute, written));
     }
     GnuFlags visibility = (s.gnu_flags | written.flags) & gnu_visibility_flags;
     if (visibility) {
@@ -982,14 +1038,14 @@ SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d) const
         d.size() != 3)
         return 0;
     /* ... or without one (a declaration, [temp.expl.spec]/13) */
-    SyntaxRef id = d[1];
-    if (d[1].is(SyntaxKind::MemberDeclaratorList) && d[1].size() == 1)
-        id = d[1][0];
+    SyntaxRef id = DeclarationTail(d, 0).second;
+    if (id.is(SyntaxKind::MemberDeclaratorList) && id.size() == 1)
+        id = first_element(id.elements());
     if (id.is(SyntaxKind::InitDeclarator, SyntaxKind::MemberDeclarator)) {
         auto item = id;
         if (item.size() != 2)
             return 0;
-        id = item[0];
+        id = first_element(item.elements());
     }
     if (!id.is(SyntaxKind::SimpleTemplateId))
         return 0;
@@ -1012,18 +1068,20 @@ SemanticAnalysis::qualified_variable_specialization_id(SyntaxRef d,
     if (!d.is(SyntaxKind::SimpleDeclaration) || d.size() != 3)
         return 0;
     /* ... with an initializer or without one (a declaration) */
-    SyntaxRef id = d[1];
-    if (d[1].is(SyntaxKind::InitDeclarator)) {
-        auto item = d[1];
+    SyntaxRef id = DeclarationTail(d, 0).second;
+    if (id.is(SyntaxKind::InitDeclarator)) {
+        auto item = id;
         if (item.size() != 2)
             return 0;
-        id = item[0];
+        id = first_element(item.elements());
     }
     if (!id.qualified_id())
         return 0;
     auto q = id.qualified_id();
+    SyntaxElement named_id = last_element(q.elements());
     if (q.size() != 2 || !q.nested_name_specifier() ||
-        !q[1].is(SyntaxKind::SimpleTemplateId) || !q[1][0].is_identifier())
+        !named_id.is(SyntaxKind::SimpleTemplateId) ||
+        !first_element(named_id.elements()).is_identifier())
         return 0;
     DeclaratorMeaning m;
     if (declarator_qualifier(q.nested_name_specifier(), m) !=
@@ -1038,7 +1096,7 @@ SemanticAnalysis::qualified_variable_specialization_id(SyntaxRef d,
         home = m.namespace_qualifier;
         qualifier = home;
         LookupResult x = lookup_in_namespace(
-            home, tokens.identifier(q[1][0].token()), LookupFilter::Any);
+            home, tokens.identifier(named_id.first_token()), LookupFilter::Any);
         named = x.entity;
         if (!named)
             named = x.unknown_entity;
@@ -1048,8 +1106,8 @@ SemanticAnalysis::qualified_variable_specialization_id(SyntaxRef d,
                entity_table[m.qualifier].kind == Entity::Kind::ClassType) {
         qualifier = m.qualifier;
         home = entity_table[qualifier].enclosing;
-        named =
-            entity_table.find(qualifier, tokens.identifier(q[1][0].token()));
+        named = entity_table.find(qualifier,
+                                  tokens.identifier(named_id.first_token()));
     }
     if (!named || !variable_template_of(named))
         return 0;
@@ -1060,7 +1118,7 @@ SemanticAnalysis::qualified_variable_specialization_id(SyntaxRef d,
         scope = entity_table[scope].enclosing;
     if (scope != current_scope)
         return 0;
-    return q[1];
+    return named_id;
 }
 
 /* the template-name of a declarator-id written as a simple-template-id,
@@ -1074,7 +1132,7 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
 {
     SyntaxRef id = declarator;
     if (id.is(SyntaxKind::InitDeclarator) && id.size() == 2)
-        id = id[0];
+        id = first_element(id.elements());
     EntityIndex scope = {};
     if (auto q = id.qualified_id()) {
         if (q.size() != 2 || !q.nested_name_specifier())
@@ -1089,11 +1147,12 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
             scope = m.qualifier;
         if (!scope)
             return AnalysisResult::WellFormed;
-        id = q[1];
+        id = first_element(q.elements(1));
     }
-    if (!id.is(SyntaxKind::SimpleTemplateId) || !id[0].is_identifier())
+    if (!id.is(SyntaxKind::SimpleTemplateId) ||
+        !first_element(id.elements()).is_identifier())
         return AnalysisResult::WellFormed;
-    uint32_t name = tokens.identifier(id[0].token());
+    uint32_t name = tokens.identifier(first_element(id.elements()).token());
     LookupResult x;
     if (scope)
         x = lookup_qualified(scope, name, LookupFilter::Any);
@@ -1102,7 +1161,7 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
     if (x.entity || !x.unknown_entity)
         return AnalysisResult::WellFormed;
     AnalysisResult refused = not_supported(n, rule);
-    name_lookup_detail(id[0].token(), x);
+    name_lookup_detail(first_element(id.elements()).token(), x);
     return refused;
 }
 
@@ -1123,11 +1182,12 @@ AnalysisResult SemanticAnalysis::variable_specialization(SyntaxRef n,
     EntityIndex named = 0;
     if (qualifier) {
         if (is_namespace(qualifier))
-            x = lookup_in_namespace(qualifier, tokens.identifier(id[0].token()),
+            x = lookup_in_namespace(qualifier,
+                                    tokens.identifier(id.first_token()),
                                     LookupFilter::Any);
         else
-            x.entity =
-                entity_table.find(qualifier, tokens.identifier(id[0].token()));
+            x.entity = entity_table.find(qualifier,
+                                         tokens.identifier(id.first_token()));
         named = x.entity;
         if (!named)
             named = x.unknown_entity;
@@ -1159,7 +1219,8 @@ AnalysisResult SemanticAnalysis::variable_specialization(SyntaxRef n,
         if (count == ft.parameter_count &&
             instantiations[InstantiationRef::from_number(prior)]
                 .explicit_specialization &&
-            !(inner.size() == 3 && inner[1].is(SyntaxKind::InitDeclarator)))
+            !(inner.size() == 3 &&
+              DeclarationTail(inner, 0).second.is(SyntaxKind::InitDeclarator)))
             return not_supported_because(
                 n, "temp.expl.spec",
                 "a redeclaration of an explicit variable specialization");
@@ -1200,7 +1261,8 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
     SyntaxRef n, SyntaxRef d, uint32_t lead, SyntaxRef id, bool extern_,
     EntityIndex qualifier)
 {
-    if (lead || !d[0].is(SyntaxKind::DeclSpecifierSeq))
+    SyntaxElement specifiers = first_element(d.elements());
+    if (lead || !specifiers.is(SyntaxKind::DeclSpecifierSeq))
         return not_supported_because(
             n, "temp.explicit",
             "an attributed variable instantiation or one without specifiers");
@@ -1224,7 +1286,7 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
                                          "a variable template instantiation "
                                          "with a pack or template argument");
     Specified s;
-    VTRY_SET(r, decl_specifier_seq(d[0], s, false));
+    VTRY_SET(r, decl_specifier_seq(specifiers, s, false));
     if (s.static_ || s.extern_ || s.typedef_ || s.constexpr_ || s.inline_)
         return not_supported_because(
             n, "temp.explicit",
@@ -1253,13 +1315,17 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
         home = entity_table[home].enclosing;
     bool internal = false;
     if (!member && primary.declarator &&
-        primary.declarator[0].is(SyntaxKind::DeclSpecifierSeq))
-        for (auto sp : primary.declarator[0].elements())
+        first_element(primary.declarator.elements())
+            .is(SyntaxKind::DeclSpecifierSeq))
+        for (auto sp : first_element(primary.declarator.elements()).elements())
             if (sp.is(StandardKeyword::Static))
                 internal = true;
     if (!(entity_table[e].type == s.type) || internal ||
-        entity_table[e].details().explicitly_instantiated !=
-            EntityDetails::InstantiationKind::None ||
+        /* (a definition may follow a declaration, [temp.explicit]/12) */
+        (entity_table[e].details().explicitly_instantiated !=
+             EntityDetails::InstantiationKind::None &&
+         entity_table[e].details().explicitly_instantiated !=
+             EntityDetails::InstantiationKind::Declaration) ||
         !namespace_encloses(current_scope, home))
         return ill_formed(n,
                           "a variable instantiation of mismatched "
@@ -1273,7 +1339,12 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
        Undefined when the primary and every partial specialization were
        declared in the class only, none inline or constexpr
        ([dcl.constexpr]/1: such a static data member is inline) */
-    if (member && !extern_ && !member_variable_template_defined(vt))
+    TemplateRef selected = vt;
+    if (uint32_t used = find_instantiation(function_templates[vt].entity,
+                                           arguments.data(), arguments.size()))
+        if (uint32_t pattern = instantiations.at_index(used - 1).pattern)
+            selected = TemplateRef::from_number(pattern);
+    if (member && !extern_ && !member_variable_template_defined(selected))
         return ill_formed(n,
                           "explicit instantiation of an undefined variable "
                           "template",
@@ -1282,8 +1353,8 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
     return AnalysisResult::WellFormed;
 }
 
-/* whether the member variable template vt, or one of its partial
-   specializations, has a definition: declared outside the class, or inline
+/* whether the member variable template vt, or the partial specialization
+   vt, has a definition: declared outside the class, or inline
    or constexpr in it, or a member of a class template's specialization */
 bool SemanticAnalysis::member_variable_template_defined(TemplateRef vt) const
 {
@@ -1291,24 +1362,20 @@ bool SemanticAnalysis::member_variable_template_defined(TemplateRef vt) const
        defined by its in-class initializer as instantiated */
     EntityIndex c = entity_table[function_templates[vt].entity].enclosing;
     bool instantiated = c && entity_table[c].instantiation;
-    for (uint32_t k = 0; k < function_templates.size(); k++) {
-        TemplateRef t = TemplateRef::from_number(k + 1);
-        const FunctionTemplate &f = function_templates[t];
-        if (t != vt && f.primary != vt)
-            continue;
-        SyntaxRef d = f.declarator;
-        if (!d || !d.is(SyntaxKind::MemberDeclaration) ||
-            (f.definition && !f.definition.is(SyntaxKind::MemberDeclaration)))
-            return true;
-        if (instantiated && declares_initializer(d))
-            return true;
-        uint32_t at = leading_gnu_attributes(d);
-        if (at < d.size() && d[at].is(SyntaxKind::DeclSpecifierSeq))
-            for (auto sp : d[at].elements())
-                if (sp.is(StandardKeyword::Constexpr) ||
-                    sp.is(StandardKeyword::Inline))
-                    return true;
-    }
+    const FunctionTemplate &f = function_templates[vt];
+    SyntaxRef d = f.declarator;
+    if (!d || !d.is(SyntaxKind::MemberDeclaration) ||
+        (f.definition && !f.definition.is(SyntaxKind::MemberDeclaration)))
+        return true;
+    if (instantiated && declares_initializer(d))
+        return true;
+    SyntaxElement specifiers =
+        first_element(d.elements(leading_gnu_attributes(d)));
+    if (specifiers && specifiers.is(SyntaxKind::DeclSpecifierSeq))
+        for (auto sp : specifiers.elements())
+            if (sp.is(StandardKeyword::Constexpr) ||
+                sp.is(StandardKeyword::Inline))
+                return true;
     return false;
 }
 
@@ -2381,8 +2448,11 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
        explicit instantiation of a member (libc++'s extern template
        _LIBCPP_EXPORTED_FROM_ABI) is the member's, over its class's */
     GnuAttributeSet written_lead;
-    for (uint32_t i = 0; i < lead; i++) {
-        VTRY(a, gnu_attribute_specifier(declaration[i], written_lead));
+    uint32_t unread = lead;
+    for (SyntaxElement attribute : declaration.elements()) {
+        if (!unread--)
+            break;
+        VTRY(a, gnu_attribute_specifier(attribute, written_lead));
     }
     GnuFlags member_visibility =
         (s.gnu_flags | m.gnu_flags | written_lead.flags) & gnu_visibility_flags;

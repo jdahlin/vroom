@@ -1,0 +1,1 @@
+cxx_member_partial_specialization_undefined.cpp:9:1: error: explicit instantiation of an undefined variable template ([temp.explicit])

@@ -354,9 +354,13 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
     /* [temp.mem]/1: a static data member template of a class that is no
        template's, defined outside it without an initializer
        (template<class U> int D::c;) */
-    if (s.size() == 3 && s.is(s[0], SyntaxKind::DeclSpecifierSeq) &&
-        s[1].is(SyntaxKind::QualifiedId) && s[1].size() == 2 &&
-        s[1][1].is_identifier() && !out_of_class_variable_member(s))
+    if (s.size() == 3 &&
+        s.is(first_element(s.elements()), SyntaxKind::DeclSpecifierSeq) &&
+        first_element(s.elements(1)).is(SyntaxKind::QualifiedId) &&
+        first_element(s.elements(1)).size() == 2 &&
+        first_element(first_element(s.elements(1)).elements(1))
+            .is_identifier() &&
+        !out_of_class_variable_member(s))
         return variable_template_definition(t, s);
     uint32_t gnu = leading_gnu_attributes(s);
     /* a declarator with a trailing-return-type is a function's

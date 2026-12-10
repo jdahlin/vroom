@@ -765,7 +765,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         return local_friend_function(c, n, m, type);
     if (requires_clause)
         return constrained_friend_function(c, n, m, type, s, requires_clause,
-                                           bodies);
+                                           bodies, defaulted_parameters);
     EntityIndex space = enclosing_namespace(c);
     /* [namespace.udecl]/14 conflicts a function declaration only with a
        using-declaration's non-template function of the same parameter-type-
@@ -922,7 +922,8 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
 AnalysisResult SemanticAnalysis::constrained_friend_function(
     EntityIndex c, SyntaxRef n, const DeclaratorMeaning &m, QualifiedType type,
     const Specified &s, SyntaxElement requires_clause,
-    OwnedArray<SyntaxRef> &bodies)
+    OwnedArray<SyntaxRef> &bodies,
+    const OwnedArray<ParameterMeaning> &defaulted)
 {
     bool templated = false;
     for (EntityIndex k = c; !is_namespace(k); k = entity_table[k].enclosing)
@@ -958,7 +959,12 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
         befriend(c, f);
         return AnalysisResult::WellFormed;
     }
-    return befriend_function(c, n, f, s, m, true, bodies);
+    VTRY(befriended, befriend_function(c, n, f, s, m, true, bodies));
+    if (!defaulted.empty()) {
+        defer_default_arguments(f, n, defaulted, c);
+        friend_default_functions.append(f);
+    }
+    return befriended;
 }
 
 /*

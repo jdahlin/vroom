@@ -1104,6 +1104,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                    object ([dcl.init.ref]/5): CWG 59's convert_to<const
                    volatile A>, clang's "no viable constructor copying" */
                 if (yielded.cv().has(cv_volatile) &&
+                    !has_user_constructor_template(target.entity) &&
                     !declares_copy_constructor(target.entity) &&
                     !user_declares_move_constructor(target.entity))
                     return ill_formed(at,
@@ -1113,6 +1114,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                 /* a const result binds to no T&&, and a user's move
                    constructor deletes the implicit copy one */
                 if (yielded.cv().has(cv_const) &&
+                    !has_user_constructor_template(target.entity) &&
                     !declares_copy_constructor(target.entity) &&
                     user_declares_move_constructor(target.entity))
                     return ill_formed(at,
@@ -1125,8 +1127,12 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     return not_supported_because(
                         at, "over.match.copy",
                         "a conversion function in this copy-initialization");
+                /* (a deleted implicit copy constructor copies no bytes,
+                   unless the implicit move one does) */
                 temporary_copy_usable =
-                    copies_bytes(target.entity) ||
+                    (copies_bytes(target.entity) &&
+                     (!entity_table[target.entity].implicit_copy_deleted ||
+                      trivial_implicit_move_declared(target.entity))) ||
                     value_parameter_constructible(
                         target.entity,
                         /* a const result binds to no T&& */

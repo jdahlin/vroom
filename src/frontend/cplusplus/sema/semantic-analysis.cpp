@@ -368,13 +368,15 @@ void SemanticAnalysis::defaulted_or_deleted_extension(
         return;
     FunctionBody body = definition.function_body();
     if (body.defaulted())
-        (void)recoverable_extension_used(DiagnosticId::SemaCxx11Extension,
-                                         body[1].token(),
-                                         "defaulted function definitions");
+        (void)recoverable_extension_used(
+            DiagnosticId::SemaCxx11Extension,
+            first_element(body.elements(1)).token(),
+            "defaulted function definitions");
     else if (body.deleted())
-        (void)recoverable_extension_used(DiagnosticId::SemaCxx11Extension,
-                                         body[1].token(),
-                                         "deleted function definitions");
+        (void)recoverable_extension_used(
+            DiagnosticId::SemaCxx11Extension,
+            first_element(body.elements(1)).token(),
+            "deleted function definitions");
 }
 
 /* [impl.clang] a member's declarator-id qualified by its own namespace:

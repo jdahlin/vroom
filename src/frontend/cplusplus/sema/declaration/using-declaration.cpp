@@ -415,7 +415,7 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
     bool class_member = false;
     {
         VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
-        uint32_t name = tokens.identifier(n[2].token());
+        uint32_t name = tokens.identifier(first_element(n.elements(2)).token());
         LookupResult found;
         bool definite = false;
         if (q.entity && is_namespace(q.entity)) {
@@ -435,11 +435,14 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
            are not seen: not judged) */
         if (definite && !if_exists && !instantiation_depth && !found.entity &&
             !found.unknown_entity && !found.unknown && !found.ambiguous)
-            return ill_formed_at_token(n[2].token(),
+            return ill_formed_at_token(first_element(n.elements(2)).token(),
                                        "the name of a using-declarator shall "
                                        "be a member of the scope its "
                                        "nested-name-specifier nominates",
                                        "namespace.udecl");
+        if (definite && if_exists && !found.entity && !found.unknown_entity &&
+            !found.unknown && !found.ambiguous)
+            return AnalysisResult::WellFormed;
         class_member = q.entity && !is_namespace(q.entity) &&
                        entity_table[q.entity].kind == Entity::Kind::ClassType;
         if (found.entity && q.entity && is_namespace(q.entity) &&

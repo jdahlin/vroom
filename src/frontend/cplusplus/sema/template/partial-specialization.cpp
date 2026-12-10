@@ -34,7 +34,7 @@ bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
         if (child.is(SyntaxKind::MemberDeclaratorList)) {
             if (child.size() != 1)
                 return false;
-            item = child[0];
+            item = first_element(child.elements());
         }
         for (auto part : item.elements())
             if (part.is(SyntaxKind::BraceOrEqualInitializer))

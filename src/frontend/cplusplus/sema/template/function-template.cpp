@@ -237,8 +237,9 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         DeclaratorParts parts = DeclaratorParts::of_declaration(definition);
         if (parts.id && parts.id.is(SyntaxKind::SimpleTemplateId) &&
             parts.noptr && parts.noptr.size() >= 2 &&
-            parts.noptr[1].parameters_and_qualifiers() && !defining_class &&
-            !instantiation_depth)
+            first_element(parts.noptr.elements(1))
+                .parameters_and_qualifiers() &&
+            !defining_class && !instantiation_depth)
             return recovered_error_at(parts.id.first_token(),
                                       "a template-id shall not be the name "
                                       "of a primary function template's "

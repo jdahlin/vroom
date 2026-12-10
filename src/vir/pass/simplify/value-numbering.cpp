@@ -429,6 +429,34 @@ Step insn_number(State *S, uint32_t q)
                 f->insns[q].a = x;
             }
         }
+        /* ptradd (ptradd p, k1), k2 with the inner read once: ptradd p, k1 + k2 (a row, then
+           an element: b[1][1], matmul_f64_4x4's 40(%rax) for leaq 32 then 8); the inner one
+           left for dead_remove */
+        if (int64_t k1, k2;
+            f->insns[q].op == vir::Op::Ptradd &&
+            value_integer_constant(S, S->resolve(f->insns[q].b), &k2)) {
+            uint32_t inner = S->resolve(f->insns[q].a);
+            int64_t total = 0;
+
+            /* (the sum modulo 2^64, as ptradd: no signed overflow on the host) */
+            if (inner < S->value_count &&
+                f->insns[inner].op == vir::Op::Ptradd &&
+                S->use_counts[inner] == 1 &&
+                value_integer_constant(S, S->resolve(f->insns[inner].b), &k1) &&
+                (total = static_cast<int64_t>(static_cast<uint64_t>(k1) +
+                                              static_cast<uint64_t>(k2)),
+                 total == static_cast<int32_t>(total))) {
+                uint32_t sum = constant_integer(
+                    S, f->insns[S->resolve(f->insns[q].b)].type, total);
+                uint32_t base = S->resolve(f->insns[inner].a);
+
+                use_count_decrement(S, inner);
+                use_count_increment(S, base);
+                f->insns[q].a = base;
+                f->insns[q].b = sum;
+                return Step::Again;
+            }
+        }
         /* x + 0, 0 + x, x - 0, x | 0, 0 | x: x (the walker's sum after a product folded to 0) */
         if ((f->insns[q].op == vir::Op::Add || f->insns[q].op == vir::Op::Sub ||
              f->insns[q].op == vir::Op::Or) &&

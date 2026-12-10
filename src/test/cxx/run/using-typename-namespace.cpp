@@ -5,6 +5,7 @@ namespace D {
 using typename A::a;
 using typename A::number;
 number twice(a x) { return x.v * 2; }
+using typename A::absent __attribute__((__using_if_exists__));
 /* the class stays a class: an elaborated-type-specifier names it */
 int read(struct a *p) { return p->v; }
 }

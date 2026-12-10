@@ -1279,6 +1279,8 @@ def main():
             if a.std and std_mode(opts + extra) != a.std:
                 continue
             jobs.append((t, opts + extra))
+    if a.std and not jobs:
+        sys.exit('cxx-sema: no run has --std %s' % a.std)
     # processes, not threads: the claims' checks are Python, which threads
     # do not run in parallel
     with concurrent.futures.ProcessPoolExecutor(a.j) as ex:

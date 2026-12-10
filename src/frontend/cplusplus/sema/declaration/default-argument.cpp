@@ -314,8 +314,9 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             }
             if (!member)
                 continue;
+            /* (the class: a friend's is not its enclosing scope) */
             LookupResult found = lookup_qualified(
-                x.enclosing, tokens.identifier(t), LookupFilter::Any);
+                current_scope, tokens.identifier(t), LookupFilter::Any);
             if (found.unknown || found.ambiguous)
                 return not_supported_because(
                     p.declaration, "dcl.fct.default",
@@ -441,7 +442,6 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
     /* [temp.spec]/6: a default argument is checked */
     FlagSet checked(explicit_declaration_names, false);
     AnalysisResult result = AnalysisResult::WellFormed;
-    OwnedArray<PendingDefaultArguments> kept;
     /* [class.mem]/6: "A complete-class context of a nested class is also a
        complete-class context of any enclosing class": the default
        arguments of a class nested in a class being defined wait for the
@@ -450,7 +450,22 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
         entity_table[defining_class].kind == Entity::Kind::ClassType &&
         entity_table[c].enclosing == defining_class)
         return AnalysisResult::WellFormed;
-    for (const PendingDefaultArguments &p : pending_defaults) {
+    /* (an argument's analysis may complete a specialization, which defers
+       its own and drains them here again: the entries are copied, claimed
+       ones skipped, and the outermost drain removes them) */
+    OwnedArray<ParameterMeaning> entry_parameters;
+    for (const ParameterMeaning &parameter : function_parameters)
+        entry_parameters.append(parameter);
+    ScopedValue<unsigned> draining(default_drains, default_drains + 1);
+    ScopedValue<bool> of_members(analysing_member_defaults,
+                                 analysing_member_defaults);
+    /* (by position: the list grows while it is drained) */
+    size_t next = 0;
+    while (next < pending_defaults.size()) {
+        const size_t entry = next++;
+        const PendingDefaultArguments p = pending_defaults[entry];
+        if (p.claimed)
+            continue;
         EntityIndex declared_in = entity_table[p.function].enclosing;
         if (p.complete_class)
             declared_in = p.complete_class;
@@ -459,10 +474,9 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
                entity_table[owner].kind == Entity::Kind::ClassType &&
                entity_table[owner].enclosing)
             owner = entity_table[owner].enclosing;
-        if (owner != c) {
-            kept.append(p);
+        if (owner != c)
             continue;
-        }
+        pending_defaults[entry].claimed = true;
         owner = declared_in;
         function_parameters.clear();
         for (uint32_t i = 0; i < p.count; i++)
@@ -534,12 +548,21 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
         analysing_member_defaults = false;
         result = worse(result, r);
     }
+    function_parameters.clear();
+    if (default_drains > 1) {
+        for (const ParameterMeaning &parameter : entry_parameters)
+            function_parameters.append(parameter);
+        return result;
+    }
+    OwnedArray<PendingDefaultArguments> kept;
+    for (const PendingDefaultArguments &p : pending_defaults)
+        if (!p.claimed)
+            kept.append(p);
     pending_defaults.clear();
     for (const PendingDefaultArguments &p : kept)
         pending_defaults.append(p);
     if (pending_defaults.empty())
         member_default_parameters.clear();
-    function_parameters.clear();
     return result;
 }
 
