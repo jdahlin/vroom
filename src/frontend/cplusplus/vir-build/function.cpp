@@ -8392,8 +8392,21 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         /* [dcl.init]/6: zero-initialization (a null pointer to data
            member is not all zero bytes; an empty class has no bytes of
            its own) */
-        if (a.holds_data_member_pointer(t))
-            return refuse("a zero-initialized pointer to data member");
+        if (a.holds_data_member_pointer(t)) {
+            /* a pointer to data member, or an array of them: each -1;
+               a class holding one is not lowered */
+            QualifiedType element = t;
+            while (record(element).kind == Type::Kind::Array)
+                element = record(element).operand;
+            if (!data_member_pointer(element))
+                return refuse("a zero-initialized pointer to data member");
+            for (uint64_t at = 0; at < a.size_of_type(t); at += 8)
+                b->store({.address = b->offset(x.at, word(at)),
+                          .scalar = Scalar::I64,
+                          .align = 8},
+                         word(~uint64_t{0}));
+            return true;
+        }
         b->fill(x.at, x.align, 0, copy_size(t));
         return true;
     }

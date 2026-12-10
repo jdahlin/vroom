@@ -1256,6 +1256,7 @@ class CLowering : public codegen::UnitServices
     uint32_t spaceship(const SemanticNode &n);
     uint32_t compound_literal_of(uint32_t value, cc::AstQualifiedType t);
     bool static_zero_initialization(const Entity &x, uint32_t s, TokenIndex at);
+    uint32_t zero_with_null_members(QualifiedType t, TokenIndex at);
     void address_taken(uint32_t lvalue);
 
     /* statements */
