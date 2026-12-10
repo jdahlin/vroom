@@ -2,11 +2,9 @@
 # (bench/cxx-syntax-audit.py --bless); a file may go down, never up
 10 sema/class/base-clause.cpp
 7 sema/class/bit-field.cpp
-41 sema/class/constructor.cpp
 14 sema/class/conversion-function.cpp
 13 sema/class/friend.cpp
 19 sema/declaration/attribute-specifier.cpp
-31 sema/declaration/decl-specifier.cpp
 2 sema/declaration/deleted-definition.cpp
 2 sema/declaration/enumeration.cpp
 12 sema/declaration/initializer.cpp
@@ -44,7 +42,6 @@
 6 sema/ext/clang/diagnose-if.cpp
 5 sema/ext/clang/pack-indexing.cpp
 27 sema/ext/clang/predefined-names.cpp
-31 sema/ext/clang/type-traits.cpp
 8 sema/ext/gnu/asm-statement.cpp
 4 sema/ext/gnu/compound-literal.cpp
 4 sema/ext/gnu/conditional-omitted.cpp
@@ -73,4 +70,3 @@
 19 sema/template/partial-ordering.cpp
 8 sema/template/typename-specifier.cpp
 7 sema/template/variable-template.cpp
-37 sema/template/variadic-template.cpp
