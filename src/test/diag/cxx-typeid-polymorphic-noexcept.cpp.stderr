@@ -1,0 +1,1 @@
+cxx-typeid-polymorphic-noexcept.cpp:7:15: error: static assertion failed: throws ([dcl.pre])

@@ -1078,6 +1078,12 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
             if (s.op ==
                 static_cast<uint8_t>(ConversionKind::DynamicCastReference))
                 throwing = true;
+            /* [expr.typeid]/3: std::bad_typeid from the indirection of a
+               null pointer */
+            if (s.op ==
+                    static_cast<uint8_t>(ConversionKind::TypeIdentification) &&
+                semantics[s.a].kind == SemanticNode::Kind::Indirection)
+                throwing = true;
             if (s.a)
                 work.append(s.a);
             break;

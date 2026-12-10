@@ -2137,8 +2137,12 @@ enum class ConversionKind : uint8_t {
     DynamicCast,          /* [expr.dynamic.cast]: run-time __dynamic_cast */
     DynamicCastReference, /* the same for a reference's address:
                                std::bad_cast where it finds no object */
-    PointerToIntegral,    /* [expr.reinterpret.cast]/4 */
-    IntegralToPointer,    /* [expr.reinterpret.cast]/5 */
+    /* [expr.typeid]/3: the std::type_info lvalue of the most derived
+       object of the polymorphic glvalue a; std::bad_typeid from a null
+       pointer's indirection.  No lowering yet */
+    TypeIdentification,
+    PointerToIntegral, /* [expr.reinterpret.cast]/4 */
+    IntegralToPointer, /* [expr.reinterpret.cast]/5 */
     /* [conv.ptr]/3: a pointer to a derived class to a pointer to its base
        class subobject: b: the base subobject (entity::base_subobject); a
        null pointer stays one */

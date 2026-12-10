@@ -730,6 +730,8 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         return cast(expression(n.a), t, cc::AstCastIntegerToPointer);
     case ConversionKind::ToVoid:
         return cast(discard_written(n.a), void_type, cc::AstCastVoid);
+    case ConversionKind::TypeIdentification:
+        break;
     }
     return fail("a conversion", n.at);
 }
