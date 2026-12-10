@@ -824,6 +824,13 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
              named_declarator.size() &&
              named_declarator[0].is(SyntaxKind::QualifiedId))
         qid = named_declarator[0];
+    /* [temp.explicit]/3: a variable template's specialization named
+       through its class or namespace (template int C::v<int>;) */
+    EntityIndex variable_qualifier = {};
+    if (SyntaxRef id =
+            qualified_variable_specialization_id(d, variable_qualifier))
+        return variable_explicit_instantiation(n, d, lead, id, extern_,
+                                               variable_qualifier);
     if (qid && !(qid.size() == 2 && qid[1].is(SyntaxKind::SimpleTemplateId))) {
         bool of_template = false;
         AnalysisResult r =
@@ -1190,7 +1197,8 @@ AnalysisResult SemanticAnalysis::variable_specialization(SyntaxRef n,
  * type the declaration shall repeat.
  */
 AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
-    SyntaxRef n, SyntaxRef d, uint32_t lead, SyntaxRef id, bool extern_)
+    SyntaxRef n, SyntaxRef d, uint32_t lead, SyntaxRef id, bool extern_,
+    EntityIndex qualifier)
 {
     if (lead || !d[0].is(SyntaxKind::DeclSpecifierSeq))
         return not_supported_because(
@@ -1198,8 +1206,12 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
             "an attributed variable instantiation or one without specifiers");
     LookupResult x;
     EntityIndex named = 0;
-    template_id_name(id, x, named);
+    template_id_name(id, x, named, qualifier);
     TemplateRef vt = variable_template_of(named);
+    if (!vt)
+        return not_supported_because(
+            n, "temp.explicit",
+            "a variable instantiation naming no variable template");
     OwnedArray<TemplateArgument> arguments;
     VTRY(r, template_id_arguments(id, vt, arguments));
     if (dependent_arguments(arguments))
@@ -1217,6 +1229,16 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
         return not_supported_because(
             n, "temp.explicit",
             "a variable template instantiation with an extra specifier");
+    /* [temp.explicit]/5 (CWG 1584 wording in [temp.expl.spec]): an
+       explicit instantiation of an explicitly specialized member has no
+       effect ([impl.clang] a warning) */
+    if (uint32_t prior =
+            find_instantiation(function_templates[vt].entity, arguments.data(),
+                               static_cast<uint32_t>(arguments.size())))
+        if (instantiations.at_index(prior - 1).explicit_specialization &&
+            !is_namespace(
+                entity_table[function_templates[vt].entity].enclosing))
+            return AnalysisResult::WellFormed;
     EntityIndex e = 0;
     VTRY_SET(r,
              instantiate_variable(n, vt, arguments.data(),
@@ -1225,8 +1247,14 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
        with internal linkage or one outside the enclosing namespaces, which
        clang reports: not yet) [impl.clang] */
     const FunctionTemplate &primary = function_templates[vt];
+    /* (a static data member's static is no internal linkage,
+       [basic.link]/4; its namespace is its class's) */
+    EntityIndex home = entity_table[primary.entity].enclosing;
+    bool member = !is_namespace(home);
+    while (home && !is_namespace(home))
+        home = entity_table[home].enclosing;
     bool internal = false;
-    if (primary.declarator &&
+    if (!member && primary.declarator &&
         primary.declarator[0].is(SyntaxKind::DeclSpecifierSeq))
         for (auto sp : primary.declarator[0].elements())
             if (sp.is(StandardKeyword::Static))
@@ -1234,14 +1262,56 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
     if (!(entity_table[e].type == s.type) || internal ||
         entity_table[e].details().explicitly_instantiated !=
             EntityDetails::InstantiationKind::None ||
-        !namespace_encloses(current_scope,
-                            entity_table[primary.entity].enclosing))
+        !namespace_encloses(current_scope, home))
         return ill_formed(n,
                           "a variable instantiation of mismatched "
                           "type, linkage or namespace",
                           "temp.explicit");
+    /* [temp.explicit]/5: the definition of a member variable template
+       shall be in scope at an explicit instantiation definition (clang's
+       "explicit instantiation of undefined variable template"); an
+       in-class initializer of one that is not inline defines nothing
+       ([class.static.data]/4) and an out-of-class declaration does.
+       Undefined when the primary and every partial specialization were
+       declared in the class only, none inline or constexpr
+       ([dcl.constexpr]/1: such a static data member is inline) */
+    if (member && !extern_ && !member_variable_template_defined(vt))
+        return ill_formed(n,
+                          "explicit instantiation of an undefined variable "
+                          "template",
+                          "temp.explicit");
     mark_explicit_instantiation(e, extern_);
     return AnalysisResult::WellFormed;
+}
+
+/* whether the member variable template vt, or one of its partial
+   specializations, has a definition: declared outside the class, or inline
+   or constexpr in it, or a member of a class template's specialization */
+bool SemanticAnalysis::member_variable_template_defined(TemplateRef vt) const
+{
+    /* [impl.clang]: a member of a class template's specialization is
+       defined by its in-class initializer as instantiated */
+    EntityIndex c = entity_table[function_templates[vt].entity].enclosing;
+    bool instantiated = c && entity_table[c].instantiation;
+    for (uint32_t k = 0; k < function_templates.size(); k++) {
+        TemplateRef t = TemplateRef::from_number(k + 1);
+        const FunctionTemplate &f = function_templates[t];
+        if (t != vt && f.primary != vt)
+            continue;
+        SyntaxRef d = f.declarator;
+        if (!d || !d.is(SyntaxKind::MemberDeclaration) ||
+            (f.definition && !f.definition.is(SyntaxKind::MemberDeclaration)))
+            return true;
+        if (instantiated && declares_initializer(d))
+            return true;
+        uint32_t at = leading_gnu_attributes(d);
+        if (at < d.size() && d[at].is(SyntaxKind::DeclSpecifierSeq))
+            for (auto sp : d[at].elements())
+                if (sp.is(StandardKeyword::Constexpr) ||
+                    sp.is(StandardKeyword::Inline))
+                    return true;
+    }
+    return false;
 }
 
 /* [temp.arg]/1: the arguments written from a trailing template parameter

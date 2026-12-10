@@ -8371,9 +8371,11 @@ class SemanticAnalysis
        specialization, as an id-expression */
     AnalysisResult variable_template_id(SyntaxRef n, ExpressionMeaning &m);
     /* [temp.explicit]/1: template T name<args>; for a variable template */
+    bool member_variable_template_defined(TemplateRef vt) const;
     AnalysisResult variable_explicit_instantiation(SyntaxRef n, SyntaxRef d,
                                                    uint32_t lead, SyntaxRef id,
-                                                   bool extern_);
+                                                   bool extern_,
+                                                   EntityIndex qualifier = {});
     AnalysisResult variable_template_id_of(SyntaxRef n, TemplateRef vt,
                                            ExpressionMeaning &m);
     AnalysisResult function_template_id_value(SyntaxRef n, TemplateRef ft,

@@ -186,9 +186,14 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
            specialization, not a second one, and no redefinition that
            makes the template unusable */
         function_templates[vt].unusable = primary_unusable;
-        if (declares_initializer(declaration)) {
+        if (declares_initializer(declaration))
             earlier = function_templates[TemplateRef::from_number(
                 static_cast<uint32_t>(function_templates.size()))];
+        /* (a definition without an initializer of one given in the class,
+           [class.static.data]/4: the class's keeps the value) */
+        if (declares_initializer(declaration) ||
+            declares_initializer(earlier.declarator)) {
+            earlier.definition = declaration;
             function_templates.truncate(function_templates.size() - 1);
         }
     }
