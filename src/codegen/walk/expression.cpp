@@ -11,6 +11,8 @@
  * the walker has allocated and must free (walk_value_free); getting this ownership wrong leaks a register.  Folding agrees with the hardware through codegen_integer_truncate and
  * the opt/ recipes, and is gated by -O1 (cc_options.opt) where clang does it only with optimisation.
  */
+#include <bit>
+
 #include "common/literal.h"
 #include "walk.h"
 #include "templates.h"
@@ -2369,6 +2371,14 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
 
         if (es <= 1)
             return d;
+        /* (d is a multiple of es, C11 6.5.6p9: a power of two is an arithmetic shift, as
+           clang's exact division) */
+        if (std::has_single_bit(static_cast<uint64_t>(es)))
+            return walk_arithmetic_emit_t<Target>(
+                e, lex::LexTokenGreaterGreater, e->compile_context->t_ptrdiff,
+                d,
+                codegen_value_constant(
+                    std::countr_zero(static_cast<uint64_t>(es))));
         return walk_arithmetic_emit_t<Target>(e, lex::LexTokenSlash,
                                               e->compile_context->t_ptrdiff, d,
                                               codegen_value_constant(es));
@@ -3699,6 +3709,12 @@ walk_call_emit_t(CodegenContext *e, uint32_t n)
             ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s);
         }
     }
+    /* an indirect callee first, then the arguments, as clang ([expr.call]: the order is
+       unspecified; f(x)->g(x) then keeps no argument across the inner call: methcall) */
+    if (!ref) {
+        fn = walk_value_emit_t<Target>(e, x->a);
+        walk_value_to_register_t<Target>(e, &fn);
+    }
     for (uint32_t i = 0; i < na; i++) {
         uint32_t an = c->lists[x->b + i];
         cc::AstQualifiedType at = N(an)->ty;
@@ -3716,10 +3732,6 @@ walk_call_emit_t(CodegenContext *e, uint32_t n)
         r.slot = walk_slot_temporary_t<Target>(
             e, (r.size + 7) & ~static_cast<uint64_t>(7) ?: 8, r.align);
         r.destination = into;
-    }
-    if (!ref) {
-        fn = walk_value_emit_t<Target>(e, x->a);
-        walk_value_to_register_t<Target>(e, &fn);
     }
     e->has_calls = true;
     em_abi(e, ft);
