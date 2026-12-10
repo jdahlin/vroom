@@ -75,6 +75,7 @@ layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-o
 layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
 layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
+layout SemaTemplate/instantiate-exception-spec-cxx11.cpp -std=c++11: 138: layout of `PR12763::X`: vptr 0, clang base 0 PR12763::T<&PR12763::b>
 lookup CXX/dcl.dcl/dcl.attr/dcl.attr.noreturn/p1.cpp -std=c++11: 50:3: `test_type` finds the function declared at 38:17, clang the one at 37:27
 lookup CXX/drs/cwg11xx.cpp -std=c++11 -pedantic-errors: 69:14: `T` finds the typedef declared at 68:15, clang the one at 65:3
 lookup CXX/drs/cwg11xx.cpp -std=c++14 -pedantic-errors: 69:14: `T` finds the typedef declared at 68:15, clang the one at 65:3

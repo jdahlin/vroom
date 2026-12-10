@@ -4240,6 +4240,7 @@ SemaTemplate/instantiate-declref.cpp:42 -std=gnu++17
 SemaTemplate/instantiate-default-assignment-operator.cpp:3 -std=gnu++17
 SemaTemplate/instantiate-exception-spec-cxx11.cpp:122 -std=c++11
 SemaTemplate/instantiate-exception-spec-cxx11.cpp:134 -std=c++11
+SemaTemplate/instantiate-exception-spec-cxx11.cpp:141 -std=c++11
 SemaTemplate/instantiate-exception-spec-cxx11.cpp:162 -std=c++11
 SemaTemplate/instantiate-exception-spec-cxx11.cpp:28 -std=c++11
 SemaTemplate/instantiate-exception-spec-cxx11.cpp:35 -std=c++11

@@ -228,6 +228,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
         TokenIndex id = 0;
         EntityIndex base = 0;
         AnalysisResult named = AnalysisResult::WellFormed;
+        size_t unsupported_before = unsupported.size();
         if (deduplicated[si].bits) {
             base = type_table[deduplicated[si].unqualified()].entity;
             id = name.first_token();
@@ -235,6 +236,16 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
             ExpansionScope scope(*this, elements[si] != UINT32_MAX,
                                  elements[si]);
             named = base_class_name(name, n, base, id);
+        }
+        /* [impl.clang] a base whose error is reported (an ill-formed
+           specialization's instantiation) is left out and the class is
+           defined without it */
+        if (named == AnalysisResult::IllFormed && !instantiation_depth &&
+            unsupported.size() == unsupported_before) {
+            record_recovered_error();
+            named_bases.append(EntityIndex{});
+            named_ids.append(id);
+            continue;
         }
         if (named != AnalysisResult::WellFormed)
             return named;
@@ -296,6 +307,9 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
         }
         TokenIndex id = named_ids[si];
         EntityIndex base = named_bases[si];
+        /* (one left out above) */
+        if (!base)
+            continue;
         const Entity &bx = entity_table[base];
         /* (a class whose definition the analysis could not follow: not
            known to be incomplete) */
