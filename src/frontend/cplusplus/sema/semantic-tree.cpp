@@ -220,6 +220,16 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                  entity_table[entity_index_in(a)].kind ==
                      Entity::Kind::Variable)
             function = entity_index_in(a);
+        /* [basic.def.odr]/7: a pure virtual function is odr-used only by a
+           call through an explicitly qualified name, which the call marks
+           (postfix_expression's call); a virtual call or a pointer to
+           member is no use of it (a destructor is: [class.dtor]/12) */
+        if (function && entity_table[function].pure &&
+            entity_table[function].virtual_ &&
+            entity_table[entity_table[function].enclosing]
+                    .details()
+                    .destructor != function)
+            function = {};
         if (function) {
             if (!instantiation_depth &&
                 !entity_table[function].details().member_needed_by)

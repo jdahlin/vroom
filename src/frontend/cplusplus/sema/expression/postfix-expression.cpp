@@ -3794,7 +3794,16 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        chose is the one called, and needed; the name's node was made for
        the first of the set and names the chosen one only since (a static
        member function's overload declared after the first) */
-    if (called && !unevaluated &&
+    /* [basic.def.odr]/7: a pure virtual function is odr-used by a call only
+       through an explicitly qualified name; a virtual call needs no
+       definition of it */
+    bool pure_dispatched =
+        called && member && entity_table[called].pure &&
+        entity_table[called].virtual_ &&
+        entity_table[entity_table[called].enclosing].details().destructor !=
+            called &&
+        (operator_expression || !callee_is_qualified(n));
+    if (called && !unevaluated && !pure_dispatched &&
         entity_table[called].kind == Entity::Kind::Function) {
         /* ([temp.inst]/1: a postponed body ill-formed for these arguments
            is this declaration's error, instantiate_pending, as for a
