@@ -8,7 +8,6 @@
 19 sema/declaration/attribute-specifier.cpp
 31 sema/declaration/decl-specifier.cpp
 46 sema/declaration/declarator-meaning.cpp
-80 sema/declaration/decltype-specifier.cpp
 2 sema/declaration/deleted-definition.cpp
 2 sema/declaration/enumeration.cpp
 12 sema/declaration/initializer.cpp
