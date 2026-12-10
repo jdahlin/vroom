@@ -525,7 +525,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
                 (attribute_without_effect("gnu", 3, name, length) ||
                  attribute_without_effect("clang", 5, name, length))) {
                 use.rule.known = true;
-                use.rule.subjects = AttributeSubjects::any();
+                use.rule.subjects = AttributeSubjects::all();
             }
         }
         out.append(use);

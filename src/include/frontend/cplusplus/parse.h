@@ -859,39 +859,9 @@ enum class AttributeSubject : uint16_t {
     Statement = 32,
     Other = 64,
 };
+template <> inline constexpr bool is_flag_enum<AttributeSubject> = true;
 /* a set of them */
-class AttributeSubjects
-{
-  public:
-    constexpr AttributeSubjects() = default;
-    constexpr AttributeSubjects(AttributeSubject s)
-        : bits(static_cast<uint16_t>(s))
-    {
-    }
-    static constexpr AttributeSubjects any()
-    {
-        AttributeSubjects all;
-        all.bits = 0xffff;
-        return all;
-    }
-    constexpr AttributeSubjects operator|(AttributeSubjects o) const
-    {
-        AttributeSubjects u;
-        u.bits = static_cast<uint16_t>(bits | o.bits);
-        return u;
-    }
-    constexpr bool has(AttributeSubject s) const
-    {
-        return (bits & static_cast<uint16_t>(s)) != 0;
-    }
-
-  private:
-    uint16_t bits = 0;
-};
-constexpr AttributeSubjects operator|(AttributeSubject a, AttributeSubject b)
-{
-    return AttributeSubjects(a) | AttributeSubjects(b);
-}
+using AttributeSubjects = Flags<AttributeSubject>;
 
 /* the GNU attributes analysis has rules for (its flags are in sema.h) */
 enum class GnuFlag : uint64_t;
