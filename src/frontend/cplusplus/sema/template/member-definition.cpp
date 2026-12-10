@@ -1383,6 +1383,38 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         entity_table[defined].inline_ = true;
         return r;
     }
+    /* [temp.inst]/1: a definition ill-formed for this specialization, with
+       every construct analysed and the error reported: the template's
+       definition is the declaration clang reports it at [impl.clang] */
+    /* (a static data member of a class neither explicitly instantiated by
+       a declaration nor excluded from one, not an array: those cases
+       instantiate a definition clang does not [impl.clang], and stay
+       refused until that is fixed) */
+    bool judged =
+        r == AnalysisResult::IllFormed && variable &&
+        unsupported.size() == refusals_before &&
+        entity_table[x.specialization].details().explicitly_instantiated !=
+            EntityDetails::InstantiationKind::Declaration;
+    if (judged) {
+        TokenIndex name = {};
+        out_of_class_variable_member(o.definition, name);
+        EntityIndex v = {};
+        if (name)
+            v = entity_table.find(x.specialization, tokens.identifier(name));
+        judged = v && entity_table[v].kind == Entity::Kind::Variable &&
+                 !entity_table[v].gnu_flags.has(
+                     GnuFlag::ExcludeFromExplicitInstantiation) &&
+                 type_table[entity_table[v].type.unqualified()].kind !=
+                     Type::Kind::Array;
+    }
+    if (judged) {
+        if (recorded)
+            for (AnalysedDeclaration &d : declarations)
+                if (d.node == o.declaration &&
+                    d.result == AnalysisResult::WellFormed)
+                    d.result = AnalysisResult::IllFormed;
+        return r;
+    }
     return member_definition_unsupported(o.declaration, recorded,
                                          refusals_before);
 }
