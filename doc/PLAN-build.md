@@ -219,8 +219,9 @@ thread-per-compile vbuild with that alone: 7.51 s).
 **No other compiler is run** (2026-12-10).  A compile edge, and the prefix
 probes, run `vbuild --compile` (vcc) whatever compiler the command names; a
 driver's link edge runs `vbuild --link`: the Linux x86-64 line clang gives
-ld, linked by vlink.  What vcc or the link line has no rule for fails the
-edge.  Not covered: a recipe the shell runs (pipes, redirections, scripts)
+ld, linked by vlink.  A link option the link line has no rule for fails the
+edge; compile options are what vcc's driver makes of them (`-flto` is
+ignored).  Not covered: a recipe the shell runs (pipes, redirections, scripts)
 that itself calls a compiler.  vcc's own `vpp` at -O0, 59 TUs and the link
 with clang's commands, -j8, 16 cores under load: vbuild 3.3 s, ninja + clang
 5.5-7.8 s.
@@ -290,8 +291,9 @@ options fork from one process (`vbuild --prefix-server`, the compiler as a
 library, forking at `Environment::cxx_boundary`) that has analysed
 the project headers at least 10 of their sources reach by `#include` lines
 (first taken from the last build's dependency log)
-(`bin/vbuild/prefix.cpp`; a first build has no log and no prefix;
-`--no-prefix`).  A compile the batch cannot do runs its own command.  Skia
+(`bin/vbuild/prefix.cpp`; a first build has no log and no prefix).  Off
+unless asked for with `--shared-prefix` (2026-12-10; the measurements below
+call the other way `--no-prefix`).  A compile the batch cannot do runs its own command.  Skia
 libskia, -j16, 16 logical cores, shared machine:
 
 | | wall | CPU | peak PSS |

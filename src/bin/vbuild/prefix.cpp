@@ -65,8 +65,14 @@ std::string absolute(const std::string &path)
 // and ERR; the process, or -1
 pid_t spawn(const std::vector<std::string> &argv, int out, int err)
 {
+    // the prefix server is vbuild itself; anything else is a compiler command
     std::vector<std::string> words = {"vbuild", "--compile"};
-    words.insert(words.end(), argv.begin(), argv.end());
+    size_t from = 0;
+    if (argv.size() > 1 && argv[1] == "--prefix-server") {
+        words.pop_back();
+        from = 1;
+    }
+    words.insert(words.end(), argv.begin() + from, argv.end());
     std::vector<char *> a;
     for (const std::string &s : words)
         a.push_back(const_cast<char *>(s.c_str()));

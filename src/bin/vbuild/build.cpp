@@ -233,7 +233,8 @@ static EdgeKind classify_words(const std::vector<std::string> &w)
     std::string t = tool_name(w[first]);
     if (is_driver(t)) {
         for (size_t i = first + 1; i < w.size(); i++) {
-            if (w[i] == "-c" || w[i] == "-S" || w[i] == "-E")
+            if (w[i] == "-c" || w[i] == "-S" || w[i] == "-E" ||
+                w[i] == "-fsyntax-only" || w[i] == "-M" || w[i] == "-MM")
                 return EdgeKind::Compile;
         }
         return EdgeKind::Link;
@@ -309,7 +310,11 @@ static bool driver_argv(const Edge *e, std::vector<std::string> *argv,
         if (c.size() == 2 && c[0] == "cd") {
             if (real)
                 return false;
-            *cwd = c[1];
+            // `cd a && cd b` is a/b
+            if (cwd->empty() || c[1].rfind('/', 0) == 0)
+                *cwd = c[1];
+            else
+                *cwd += "/" + c[1];
             continue;
         }
         if (real)
@@ -1055,7 +1060,8 @@ struct Builder {
                 waiting.push_back(e);
                 std::push_heap(waiting.begin(), waiting.end(), by_priority);
             }
-            if (!opts.dry_run && !stop && runner.running == 0)
+            if (opts.shared_prefix && !opts.dry_run && !stop &&
+                runner.running == 0)
                 start_prefix_groups(waiting, runner, jobs, by_priority);
             // start what the job limit and the pools allow
             std::vector<Edge *> held;

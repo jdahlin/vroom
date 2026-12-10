@@ -151,6 +151,7 @@ struct Options {
     bool dry_run = false;
     bool verbose = false;
     bool explain = false;
+    bool shared_prefix = false;  // --shared-prefix
     bool silent_no_work = false; // the manifest's own update
     std::string report;          // -d report: per-edge time and memory, as TSV
 };
@@ -196,6 +197,9 @@ std::vector<std::vector<std::string>> split_commands(const std::string &cmd,
 // ARGS` (link.cpp): a compile and a link, whatever compiler the command names.
 int compile_driver(int argc, char **argv);
 int link_driver(int argc, char **argv);
+// @FILE arguments replaced by FILE's words; false when one cannot be read
+bool expand_response_files(const std::vector<std::string> &in,
+                           std::vector<std::string> *out);
 
 // `vbuild --prefix-server` (server.cpp).
 int prefix_server(int argc, char **argv);

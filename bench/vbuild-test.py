@@ -74,14 +74,15 @@ def touch(d,f,text=None):
 def sub(d,f,a,b):
     s=open(os.path.join(d,f)).read(); assert a in s; touch(d,f,s.replace(a,b))
 fails=[]
-def scenario(name,steps,**genkw):
+def scenario(name,steps,prefix=False,**genkw):
     dirs={t:tempfile.mkdtemp(prefix=f'qa-{t}-',dir=S) for t in TOOLS}
     for t,d in dirs.items(): gen(d,**genkw)
     for label,act,args in steps:
         res={}
         for t,d in dirs.items():
             if act: act(d)
-            res[t]=build(t,d,*args)
+            own=['--shared-prefix'] if prefix and t=='vbuild' else []
+            res[t]=build(t,d,*own,*args)
         a,b=res['ninja'],res['vbuild']
         same=all((a[k]!=0)==(b[k]!=0) if k=='rc' else a[k]==b[k] for k in ('rc','changed','app'))
         prefix=' [prefix]' if os.path.exists(dirs['vbuild']) and any(x.startswith('.vbuild-prefix') for x in os.listdir(dirs['vbuild'])) else ''
@@ -107,7 +108,7 @@ scenario('basic',[('clean',None,[]),('no-op',None,[]),
   ('template header',lambda d:sub(d,'inc/common.h','v*2','v*3'),[]),
   ('all objects removed',clean_objs,[]),
   ('generated input',lambda d:touch(d,'gen.in','#define GEN 6\n'),[]),
-  ('flags changed',lambda d:sub(d,'build.ninja','-Iinc','-DX=1 -Iinc'),[])])
+  ('flags changed',lambda d:sub(d,'build.ninja','-Iinc','-DX=1 -Iinc'),[])],prefix=True)
 scenario('errors',[('clean',None,[]),
   ('syntax error',lambda d:touch(d,'src/f2.cpp','int f2( { return 0; }\n'),[]),
   ('keep going',lambda d:(touch(d,'src/f5.cpp','int f5(){ return nope; }\n'),sub(d,'inc/other.h','return 7','return 8')),['-k','0']),
@@ -118,7 +119,7 @@ scenario('header-changes',[('clean',None,[]),
   ('header broken',lambda d:sub(d,'inc/other.h','table[0];','table[0]'),[]),
   ('header fixed',lambda d:sub(d,'inc/other.h','table[0]','table[0];'),[]),
   ('header deleted',lambda d:(os.remove(d+'/inc/other.h'),[sub(d,f'src/f{i}.cpp','#include "other.h"\n','inline int other(){return 1;}\n') for i in range(N)]),[]),
-  ('objects removed after',clean_objs,[])])
+  ('objects removed after',clean_objs,[])],prefix=True)
 scenario('missing-include',[('clean',None,[]),
   ('drop include',lambda d:(sub(d,'src/f7.cpp','#include "other.h"\n',''),clean_objs(d)),['-k','0'])])
 scenario('debug-flags',[('clean',None,[]),('rebuild',clean_objs,[])],flags='-g')
@@ -139,11 +140,11 @@ def one_header(d):
 
 scenario('macro', [('clean', None, []),
                    ('defined before an include',
-                    lambda d: (macro_before_include(d), clean_objs(d)), [])])
+                    lambda d: (macro_before_include(d), clean_objs(d)), [])], prefix=True)
 scenario('narrow', [('clean', None, []), ('add an include', one_header, []),
                     ('prime', clean_objs, []),
                     ('edit it', lambda d: touch(d, 'inc/mine.h'), []),
-                    ('no-op', None, [])])
+                    ('no-op', None, [])], prefix=True)
 def missing(kind):
     def change(d):
         text = {
@@ -164,7 +165,7 @@ def missing(kind):
 for kind in ('class', 'macro', 'function', 'alias'):
     scenario(f'missing-{kind}', [('clean', None, []),
                                  ('prime', clean_objs, []),
-                                 ('drop include', missing(kind), ['-k', '0'])])
+                                 ('drop include', missing(kind), ['-k', '0'])], prefix=True)
 
 
 def forward(d):
@@ -176,7 +177,7 @@ def forward(d):
 
 
 scenario('forward-declared', [('clean', None, []), ('prime', clean_objs, []),
-                              ('drop include', forward, ['-k', '0'])])
+                              ('drop include', forward, ['-k', '0'])], prefix=True)
 def macro_reaching(define, header_text):
     def change(d):
         sub(d, 'inc/other.h', 'inline int other()', header_text + '\ninline int other()')
@@ -195,7 +196,7 @@ for name, define, text in (
         for i in range(N):
             sub(d, f'src/f{i}.cpp', 'return twice', 'return more<>() + twice')
     scenario('macro-' + name, [('clean', None, []), ('prime', clean_objs, []),
-                               ('define first', call, [])])
+                               ('define first', call, [])], prefix=True)
 def header_macro(shared_text, use):
     """A header only f7 includes leaves SCALE defined before other.h."""
     def change(d):
@@ -213,7 +214,7 @@ for name, text, use in (
         ('expanded', 'inline int SCALE(int x){return x;}\ninline int scaled(){return SCALE(1);}', 'scaled()'),
         ('in-a-body', '#define LATER(x) SCALE(x)', '0')):
     scenario('header-macro-' + name, [('clean', None, []), ('prime', clean_objs, []),
-                                      ('defined by a header', header_macro(text, use), ['-k', '0'])])
+                                      ('defined by a header', header_macro(text, use), ['-k', '0'])], prefix=True)
 def system_macro(d):
     # a macro of a header's own that a system header reacts to
     w(d, 'inc/mine.h', '#pragma once\n#define NDEBUG 1\n')
@@ -223,7 +224,7 @@ def system_macro(d):
 
 
 scenario('header-macro-system', [('clean', None, []), ('prime', clean_objs, []),
-                                 ('defined by a header', system_macro, ['-k', '0'])])
+                                 ('defined by a header', system_macro, ['-k', '0'])], prefix=True)
 
 def own_compiler():
     # vbuild never runs another compiler: with a driver that does not exist in
@@ -234,7 +235,8 @@ def own_compiler():
     s = s.replace(VPP, '/nonexistent/clang++').replace(CXX, '/nonexistent/clang++')
     w(d, 'build.ninja', s)
     r = build('vbuild', d)
-    ok = r['rc'] == 0 and r['app'] and not build('vbuild', d)['changed']
+    again = build('vbuild', d)
+    ok = r['rc'] == 0 and r['app'] and again['rc'] == 0 and not again['changed']
     print(f"{'ok' if ok else 'FAIL':5} own-compiler: rc={r['rc']} app={r['app']}")
     if not ok:
         fails.append('own-compiler')
@@ -242,6 +244,48 @@ def own_compiler():
 
 
 own_compiler()
+
+
+def command_forms():
+    # response files, two `cd`s, -fsyntax-only, and a user library that
+    # shadows none but must be found before the system's and be a dependency
+    d = tempfile.mkdtemp(prefix='qa-forms-', dir=S)
+    w(d, 'a/b/x.cpp', '#ifndef VALUE\n#define VALUE 1\n#endif\nint value(){return VALUE;}\n')
+    w(d, 'a/b/flags.rsp', '-DVALUE=7 "-DUNUSED=a$b"\n')
+    w(d, 'main.cpp', '#include <cstdio>\nint value(); int lib(); int main(){std::printf("%d %d\\n",value(),lib());}\n')
+    w(d, 'lib.cpp', 'int lib(){return 3;}\n')
+    w(d, 'build.ninja', f'''rule x
+  command = cd a && cd b && {CXX} -stdlib=libc++ @flags.rsp -c x.cpp -o ../../x.o
+rule check
+  command = {CXX} -stdlib=libc++ -fsyntax-only $in && touch $out
+rule cxx
+  command = {CXX} -stdlib=libc++ -c $in -o $out
+rule ar
+  command = ar rcs $out $in
+rule link
+  command = {CXX} -stdlib=libc++ main.o x.o -o $out -Llib -lm -Wl,--dependency-file=$out.d
+  depfile = $out.d
+  deps = gcc
+build x.o: x a/b/x.cpp
+build main.o: cxx main.cpp
+build checked: check main.cpp
+build lib.o: cxx lib.cpp
+build lib/libm.a: ar lib.o
+build app: link main.o x.o || lib/libm.a
+default app checked
+''')
+    os.makedirs(d + '/lib')
+    first = build('vbuild', d)
+    touch(d, 'lib.cpp', 'int lib(){return 4;}\n')
+    second = build('vbuild', d)
+    ok = first['rc'] == 0 and first['app'] == '7 3' and second['rc'] == 0 and second['app'] == '7 4'
+    print(f"{'ok' if ok else 'FAIL':5} command-forms: {first['app']} then {second['app']}")
+    if not ok:
+        fails.append('command-forms')
+        print('      ' + '\n      '.join((first['out'] + second['out']).splitlines()[-8:]))
+
+
+command_forms()
 shutil.rmtree(S, ignore_errors=True)
 print(f'vbuild-test: {len(fails)} failed')
 sys.exit(1 if fails else 0)

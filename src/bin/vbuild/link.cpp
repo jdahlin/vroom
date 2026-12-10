@@ -32,7 +32,8 @@ bool starts_with(const std::string &s, const char *prefix)
 bool compile_only_option(const std::string &a)
 {
     if (starts_with(a, "-flto") || starts_with(a, "-fsanitize") ||
-        starts_with(a, "-fprofile") || a == "-m32")
+        starts_with(a, "-fprofile") || starts_with(a, "-fopenmp") ||
+        a == "-m32")
         return false;
     for (const char *p :
          {"-O", "-g", "-f", "-m", "-W", "-std=", "-D", "-I", "-U"}) {
@@ -40,26 +41,6 @@ bool compile_only_option(const std::string &a)
             return true;
     }
     return a == "-w" || a == "-pipe";
-}
-
-// @FILE arguments replaced by FILE's words
-bool expand(const std::vector<std::string> &in, std::vector<std::string> *out)
-{
-    for (const std::string &a : in) {
-        if (a.size() < 2 || a[0] != '@') {
-            out->push_back(a);
-            continue;
-        }
-        std::ifstream f(a.substr(1));
-        if (!f)
-            return false;
-        std::string text{std::istreambuf_iterator<char>(f), {}};
-        std::replace(text.begin(), text.end(), '\n', ' ');
-        bool simple = false;
-        for (const auto &words : split_commands(text, &simple))
-            out->insert(out->end(), words.begin(), words.end());
-    }
-    return true;
 }
 
 // the newest GCC installation's directory (crtbegin.o, libgcc), or empty
@@ -84,7 +65,76 @@ int refuse(const std::string &what)
     return 1;
 }
 
+// the file a -lNAME in one of the command's own -L directories names, for the
+// depfile; empty for a system library
+std::string user_library(const std::string &name,
+                         const std::vector<std::string> &directories)
+{
+    std::vector<std::string> files = {"lib" + name + ".so",
+                                      "lib" + name + ".a"};
+    if (name[0] == ':')
+        files = {name.substr(1)};
+    for (const std::string &d : directories) {
+        for (const std::string &f : files) {
+            std::string path = d + "/" + f;
+            if (!access(path.c_str(), R_OK))
+                return path;
+        }
+    }
+    return std::string();
+}
+
 } // namespace
+
+// A response file's words, as the drivers read it: split at white space, with
+// quotes and backslashes; every other character is itself
+bool expand_response_files(const std::vector<std::string> &in,
+                           std::vector<std::string> *out)
+{
+    for (const std::string &a : in) {
+        if (a.size() < 2 || a[0] != '@') {
+            out->push_back(a);
+            continue;
+        }
+        std::ifstream f(a.substr(1));
+        if (!f)
+            return false;
+        std::string text{std::istreambuf_iterator<char>(f), {}};
+        std::vector<std::string> words;
+        std::string word;
+        bool have = false;
+        char quote = 0;
+        for (size_t i = 0; i < text.size(); i++) {
+            char c = text[i];
+            if (c == '\\' && i + 1 < text.size()) {
+                word += text[++i];
+                have = true;
+            } else if (quote) {
+                if (c == quote)
+                    quote = 0;
+                else
+                    word += c;
+            } else if (c == '\'' || c == '"') {
+                quote = c;
+                have = true;
+            } else if (std::isspace(static_cast<unsigned char>(c))) {
+                if (have)
+                    words.push_back(word);
+                word.clear();
+                have = false;
+            } else {
+                word += c;
+                have = true;
+            }
+        }
+        if (have)
+            words.push_back(word);
+        // a response file may name others
+        if (!expand_response_files(words, out))
+            return false;
+    }
+    return true;
+}
 
 // argv: vbuild --link COMPILER ARGS
 int link_driver(int argc, char **argv)
@@ -95,18 +145,34 @@ int link_driver(int argc, char **argv)
     std::string driver = argv[2];
     bool cxx = driver.find("++") != std::string::npos;
     std::vector<std::string> args;
-    if (!expand(std::vector<std::string>(argv + 3, argv + argc), &args))
+    if (!expand_response_files(std::vector<std::string>(argv + 3, argv + argc),
+                               &args))
         return refuse("a response file is missing");
 
     std::string out = "a.out", depfile, library = "-lstdc++";
     std::vector<std::string> inputs, linker, objects;
+    // the command's own -L, searched before the system's, and what -l names
+    std::vector<std::string> directories, libraries;
     bool pie = true, threads = false;
     // one argument meant for the linker (-Wl, and -Xlinker)
     auto pass = [&](const std::string &a) {
-        if (starts_with(a, "--dependency-file="))
+        if (starts_with(a, "--dependency-file=")) {
             depfile = a.substr(std::strlen("--dependency-file="));
-        else
-            inputs.push_back(a);
+            return;
+        }
+        inputs.push_back(a);
+        // the files the linker reads that these name
+        for (const char *p :
+             {"--version-script=", "--dynamic-list=", "--script="}) {
+            if (starts_with(a, p))
+                objects.push_back(a.substr(std::strlen(p)));
+        }
+        if (starts_with(a, "-L"))
+            directories.push_back(a.substr(2));
+        else if (starts_with(a, "-l"))
+            libraries.push_back(a.substr(2));
+        else if (!a.empty() && a[0] != '-')
+            objects.push_back(a);
     };
     for (size_t i = 0; i < args.size(); i++) {
         const std::string &a = args[i];
@@ -131,9 +197,15 @@ int link_driver(int argc, char **argv)
         } else if (starts_with(a, "-stdlib=")) {
             if (a == "-stdlib=libc++")
                 library = "-lc++";
-        } else if ((a == "-L" || a == "-l") && more) {
-            inputs.push_back(a + args[++i]);
-        } else if (starts_with(a, "-L") || starts_with(a, "-l")) {
+        } else if (a == "-L" && more) {
+            directories.push_back(args[++i]);
+        } else if (starts_with(a, "-L")) {
+            directories.push_back(a.substr(2));
+        } else if (a == "-l" && more) {
+            libraries.push_back(args[++i]);
+            inputs.push_back("-l" + libraries.back());
+        } else if (starts_with(a, "-l")) {
+            libraries.push_back(a.substr(2));
             inputs.push_back(a);
         } else if (a.empty() || a[0] != '-') {
             size_t dot = a.rfind('.');
@@ -174,6 +246,8 @@ int link_driver(int argc, char **argv)
     linker.push_back(lib + start);
     linker.push_back(lib + "/crti.o");
     linker.push_back(gcc + begin);
+    for (const std::string &d : directories)
+        linker.push_back("-L" + d);
     linker.push_back("-L" + gcc);
     linker.push_back("-L" + lib);
     linker.push_back("-L/usr/lib64");
@@ -204,6 +278,11 @@ int link_driver(int argc, char **argv)
         d << out << ':';
         for (const std::string &o : objects)
             d << ' ' << o;
+        for (const std::string &name : libraries) {
+            std::string file = user_library(name, directories);
+            if (!file.empty())
+                d << ' ' << file;
+        }
         d << '\n';
     }
     return status;

@@ -29,6 +29,8 @@ static void usage()
         "  -n             dry run (don't run commands but act like they "
         "succeeded)\n"
         "  -v             show all command lines while building\n"
+        "  --shared-prefix\n"
+        "                 fork compiles that share headers from one process\n"
         "  -d MODE        explain, or report=FILE (each edge's kind, time, "
         "peak memory)\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
@@ -248,6 +250,8 @@ int main(int argc, char **argv)
             opts.dry_run = true;
         } else if (a == "-v" || a == "--verbose") {
             opts.verbose = true;
+        } else if (a == "--shared-prefix") {
+            opts.shared_prefix = true;
         } else if (a == "--quiet") {
         } else if (a.rfind("-d", 0) == 0) {
             std::string mode = value("-d");
