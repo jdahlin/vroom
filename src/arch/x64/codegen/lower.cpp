@@ -360,10 +360,10 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s)
             X64OpCount, e->debug_row_count ? x64_compact_remap : nullptr, &d);
     d.cursor = 0;
     x64_preserved_registers_save(e, s);
-    if (e->unit->options->opt >= 1)
-        e->x64_context->record_count = record_fallthrough_drop(
-            e->x64_context->records, e->x64_context->record_count, &layout,
-            e->debug_row_count ? x64_compact_remap : nullptr, &d);
+    /* (every level: clang's -O0 instruction selection emits no jump to the next block either) */
+    e->x64_context->record_count = record_fallthrough_drop(
+        e->x64_context->records, e->x64_context->record_count, &layout,
+        e->debug_row_count ? x64_compact_remap : nullptr, &d);
     if (e->unit->options->opt >= 1 && !e->unit->cleanups_disabled)
         x64_dead(e);
     x64_two_address_convert(e);

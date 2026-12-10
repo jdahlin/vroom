@@ -163,7 +163,10 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
 
         /* (-O1 runs the required rows alone, whatever -fvir-passes asks: verify or time at -O1
            checks -O1's pipeline) */
-        if (e->unit->options->opt < 2 && !(p->flags & VirbuildPassFlagRequired))
+        if (e->unit->options->opt < 2 &&
+            !(p->flags & (VirbuildPassFlagRequired | VirbuildPassFlagBelowO2)))
+            continue;
+        if (e->unit->options->opt >= 2 && (p->flags & VirbuildPassFlagBelowO2))
             continue;
         if ((p->flags & VirbuildPassFlagIfPreviousChanged) && !last)
             continue;

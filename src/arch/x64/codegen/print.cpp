@@ -656,11 +656,13 @@ static void x64_epilogue_leave_append(CodegenContext *e, common::Tbuf *b,
                                         static_cast<long long>(frame));
         if (cfi && frame)
             common::vtext_string_append(b, "\t.cfi_def_cfa_offset 8\n");
-    } else if (!X->frame_free)
+    } else if (!X->frame_free) {
+        if (!X->red_zone) /* (rsp is where the push of rbp left it) */
+            common::vtext_string_append(b, "\tmovq\t%rbp, %rsp\n");
         common::vtext_string_append(
-            b, cfi ? "\tmovq\t%rbp, %rsp\n\tpopq\t%rbp\n\t.cfi_def_cfa "
-                     "%rsp, 8\n"
-                   : "\tmovq\t%rbp, %rsp\n\tpopq\t%rbp\n");
+            b,
+            cfi ? "\tpopq\t%rbp\n\t.cfi_def_cfa %rsp, 8\n" : "\tpopq\t%rbp\n");
+    }
 }
 
 /* musttail (X64_OP_TAILCALL): the epilogue in the body, then the jump; with unwind tables the
@@ -733,6 +735,9 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     bool objcode = false;
     if (X->stack_pointer_frame && (frame || e->has_calls))
         frame += 8;
+    X->red_zone = codegen::x64_frame_in_red_zone(e, frame);
+    if (X->red_zone)
+        frame = 0; /* (rbp-relative slots: below rsp, which stays put) */
     X->frame_size = frame;
     X->stack_pointer_delta = 0;
     uint64_t wsaves = 0; /* the Windows frame's saved registers */

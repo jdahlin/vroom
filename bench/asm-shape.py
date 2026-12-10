@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""src/test/asm-shape: C in, assembly checked.  Each file's header comment says why the code
+"""src/test/asm-shape: C or C++ (.cpp) in, assembly checked.  Each file's header comment says why the code
 should have that shape, then: TARGET: triple; WITH: function: regex (an instruction
 mnemonic that must appear); WITHOUT: function: regex (must not); NO-OPERAND: function:
 regex (no instruction's operands may contain it); TEXT / NO-TEXT: function: regex (the function's
@@ -45,7 +45,8 @@ def main():
     ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN') or os.path.join(ROOT, 'build', 'linux', 'src'))
     vpp = os.path.join(ap.parse_args().bin_dir, 'vpp')
     checks, bad = 0, 0
-    for path in sorted(glob.glob(os.path.join(ROOT, 'src', 'test', 'asm-shape', '*.c'))):
+    shapes = os.path.join(ROOT, 'src', 'test', 'asm-shape')
+    for path in sorted(glob.glob(os.path.join(shapes, '*.c')) + glob.glob(os.path.join(shapes, '*.cpp'))):
         text = open(path).read()
         target = re.search(r'^ \* TARGET: (\S+)$', text, re.M)[1]
         extra = re.search(r'^ \* FLAGS: (.+)$', text, re.M)

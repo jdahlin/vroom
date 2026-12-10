@@ -1,5 +1,6 @@
 /* The simplifier's value numbering: pure instructions and loads of the dominators (ported from
  * the pre-IR's, removed with its simplifier; VIR's constants are one value each already). */
+#include <array>
 #include <bit>
 #include "simplify-internal.h"
 
@@ -349,6 +350,38 @@ bool entry_holds(const State *S, const ValueEntry *t)
 }
 
 /* one instruction, rewritten and numbered */
+/* in is pure and every value it reads is a constant: what clang's IR builder folds as it
+   builds, at every level */
+static bool operands_all_constant(const State *S, const vir::Insn &in)
+{
+    const vir::OpcodeInfo &info = vir::opcode_info(in.op);
+    const std::array<uint32_t, 3> operands = {in.a, in.b, in.c};
+    bool any = false;
+
+    if (!(info.effects & vir::VirEffectP) ||
+        (info.effects &
+         ~(vir::VirEffectP | vir::VirEffectF | vir::VirEffectUf)))
+        return false;
+    if (in.type ==
+        vir::Type::
+            Ptr) /* (addresses: left to the linker, as the walker leaves them) */
+        return false;
+    for (size_t i = 0; i < operands.size(); i++) {
+        uint8_t kind = info.operand_kinds[i];
+        bool value = (kind >= vir::VirOperandKindT &&
+                      kind <= vir::VirOperandKindMulti) ||
+                     kind == vir::VirOperandKindBitc ||
+                     kind == vir::VirOperandKindConstv;
+        if (!value)
+            continue;
+        if (!S->is_constant(operands[i]) ||
+            S->f->insns[operands[i]].type == vir::Type::Ptr)
+            return false;
+        any = true;
+    }
+    return any;
+}
+
 Step insn_number(State *S, uint32_t q)
 {
     vir::Function *f = S->f;
@@ -356,6 +389,17 @@ Step insn_number(State *S, uint32_t q)
     ValueEntry key, *t;
 
     operands_resolve(S, q);
+    if (S->constants_only) {
+        if (!operands_all_constant(S, f->insns[q])) {
+            constant_second(S, q);
+            return Step::Next;
+        }
+        for (int it = 0; insn_simplify(S, q, &r) && it < 8; it++)
+            ;
+        if (r != q)
+            value_forward(S, q, S->resolve(r));
+        return Step::Next;
+    }
     for (int it = 0; insn_simplify(S, q, &r) && it < 8; it++)
         ; /* (rewritten in place: again) */
     if (r != q) {
