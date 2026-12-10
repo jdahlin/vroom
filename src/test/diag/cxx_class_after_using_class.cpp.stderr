@@ -1,0 +1,2 @@
+cxx_class_after_using_class.cpp:8:7: error: a class definition conflicts with the target of a using-declaration in its scope ([basic.scope.declarative])
+cxx_class_after_using_class.cpp:9:1: error: a class declaration conflicts with the target of a using-declaration in its scope ([basic.scope.declarative])

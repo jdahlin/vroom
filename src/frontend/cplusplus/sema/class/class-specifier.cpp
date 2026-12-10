@@ -697,6 +697,19 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                 note_held(c);
                 entity_table.set(entity_table[c], &EntityDetails::size, 0);
             }
+            /* [namespace.udecl]/12, [basic.scope.declarative]/4: a second
+               class or enumeration of the name, in standard C++ (clang's
+               "declaration conflicts with target of using declaration") */
+            Entity::Kind bound = entity_table[c].kind;
+            if (!tokens.files.behavior.microsoft_extensions &&
+                entity_table[c].enclosing != scope &&
+                (bound == Entity::Kind::ClassType ||
+                 bound == Entity::Kind::Enumeration))
+                return ill_formed_at_token(id,
+                                           "a class definition conflicts "
+                                           "with the target of a "
+                                           "using-declaration in its scope",
+                                           "basic.scope.declarative");
             return not_supported_because(
                 n, "namespace.udecl",
                 "a class definition of a name bound by a using-declaration");
@@ -1666,6 +1679,19 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
            declaration is searched: a class of an enclosing scope is not
            the one declared */
         EntityIndex e3 = entity_table.find(target, name);
+        /* [namespace.udecl]/12, [basic.scope.declarative]/4: struct s;
+           where a using-declaration named another class or enumeration
+           (clang's "declaration conflicts with target of using
+           declaration") */
+        if (e3 && !tokens.files.behavior.microsoft_extensions &&
+            entity_table.bound_by_using(target, name) &&
+            entity_table[e3].enclosing != target &&
+            (entity_table[e3].kind == Entity::Kind::ClassType ||
+             entity_table[e3].kind == Entity::Kind::Enumeration))
+            return ill_formed(n,
+                              "a class declaration conflicts with the "
+                              "target of a using-declaration in its scope",
+                              "basic.scope.declarative");
         if (e3 && (entity_table[e3].kind == Entity::Kind::None ||
                    entity_table.bound_by_using(target, name)))
             return not_supported_because(
