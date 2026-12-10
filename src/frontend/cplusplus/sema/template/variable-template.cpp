@@ -259,11 +259,24 @@ bool SemanticAnalysis::declared_type_text_matches(SyntaxRef a, SyntaxRef b,
     };
     TokenIndex x = a[skip].first_token(), y = b[skip].first_token();
     TokenIndex xe = a.end_token(), ye = b.end_token();
+    auto ends = [&](TokenIndex t) {
+        if (tokens[t].kind != TokenKind::OperatorOrPunctuator)
+            return false;
+        PreprocessingOpOrPunc p =
+            preprocessing_op_or_punc_primary(tokens[t].op_or_punc);
+        return p == PreprocessingOpOrPunc::Semicolon ||
+               p == PreprocessingOpOrPunc::Equal ||
+               p == PreprocessingOpOrPunc::LeftBrace;
+    };
+    /* (past the declarator-id, its array suffixes are the type's too) */
+    bool past_id = false;
     for (;;) {
         x = next(x, xe);
         y = next(y, ye);
         if (x >= xe || y >= ye)
             return false;
+        if (past_id && ends(x) && ends(y))
+            return true;
         bool xi = tokens[x].kind == TokenKind::Identifier;
         bool yi = tokens[y].kind == TokenKind::Identifier;
         if (!same_token_spelling(x, y))
@@ -280,6 +293,11 @@ bool SemanticAnalysis::declared_type_text_matches(SyntaxRef a, SyntaxRef b,
              preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
                  PreprocessingOpOrPunc::LeftParenthesis))
             return true;
+        if (xi && yi && x + 1 < xe &&
+            tokens[x + 1].kind == TokenKind::OperatorOrPunctuator &&
+            preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
+                PreprocessingOpOrPunc::LeftBracket)
+            past_id = true;
         x++;
         y++;
     }

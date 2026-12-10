@@ -351,6 +351,23 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
     if (s.size() == 3 + lead && !lead &&
         s.is(s[0], SyntaxKind::DeclSpecifierSeq) && s[1].is_identifier())
         return variable_template_definition(t, s);
+    /* ... of array type (template<class T> extern T v[];): an identifier
+       with array suffixes only, no function's */
+    if (s.size() == 3 && s.is(s[0], SyntaxKind::DeclSpecifierSeq) &&
+        s[1].is(SyntaxKind::NoptrDeclarator)) {
+        DeclaratorParts parts(s[1]);
+        bool array_only = parts.direct && parts.id &&
+                          parts.id.is_identifier() && parts.noptr &&
+                          parts.noptr.size() >= 2;
+        for (uint32_t k = 1;
+             array_only && parts.noptr && k < parts.noptr.size(); k++)
+            if (!parts.noptr[k].is(PreprocessingOpOrPunc::LeftBracket) &&
+                !parts.noptr[k].is(PreprocessingOpOrPunc::RightBracket) &&
+                parts.noptr[k].parameters_and_qualifiers())
+                array_only = false;
+        if (array_only)
+            return variable_template_definition(t, s);
+    }
     /* [temp.mem]/1: a static data member template of a class that is no
        template's, defined outside it without an initializer
        (template<class U> int D::c;) */
