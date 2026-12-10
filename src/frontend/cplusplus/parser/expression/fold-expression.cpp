@@ -119,16 +119,25 @@ bool Parser::fold_expression_follows()
     }
 }
 
+/* clang's ext_fold_expression, at the fold's ... */
+void Parser::fold_extension(TokenIndex ellipsis)
+{
+    if (later_edition_extension(LanguageFeature::FoldExpressions, ellipsis))
+        diagnostics.issue(DiagnosticId::ExtFoldExpression,
+                          tokens.location(ellipsis));
+}
+
 NodeIndex Parser::fold_expression()
 {
-    if (!tokens.files.behavior.has(LanguageFeature::FoldExpressions))
-        return beyond_this_step();
+    /* [expr.prim.fold]; before C++17 clang's extension, which libc++'s
+       C++14 headers use ([ext:clang_later_edition_features]) */
     size_t mark = begin_node();
     TokenIndex first = position;
     FlagSet greater(greater_is_operator, true);
     add_token(); /* ( */
     if (at(PreprocessingOpOrPunc::Ellipsis)) {
         /* ( ... fold-operator cast-expression ) */
+        fold_extension(position);
         add_token();
         if (!is_fold_operator(peek()))
             return expected("a fold-operator after '...'", "expr.prim.fold");
@@ -147,6 +156,7 @@ NodeIndex Parser::fold_expression()
                             "expr.prim.fold");
         TokenIndex op1 = position;
         add_token();
+        fold_extension(position);
         add_token(); /* ... */
         if (is_fold_operator(peek())) {
             /* [expr.prim.fold]/3: "op1 and op2 shall be the same

@@ -772,6 +772,9 @@ VPRIV bool vir_value_dies_at_reader(X64VirContext *L, uint32_t b, uint32_t v)
         if (!reader)
             return false;
         vir::Op op = f->insns[reader].op;
+        /* (a switch lowered as a chain compares its selector once per case) */
+        if (op == vir::Op::Switch)
+            return false;
         if (op != vir::Op::Trunc && op != vir::Op::Bitcast &&
             op != vir::Op::P2i && op != vir::Op::I2p)
             return true;
