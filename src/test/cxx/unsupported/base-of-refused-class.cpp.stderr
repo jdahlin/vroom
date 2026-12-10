@@ -1,2 +1,2 @@
-[ext.gnu] gnu-compound-literal base-of-refused-class.cpp:8:18	a compound literal of a type that is not a vector: ( _Complex double ) { }	frontend/cplusplus/sema/ext/gnu/compound-literal.cpp:N
+[ext.gnu] gnu-compound-literal base-of-refused-class.cpp:8:18	a compound literal of a type that is not a vector, scalar or aggregate without a destructor: ( _Complex double ) { }	frontend/cplusplus/sema/ext/gnu/compound-literal.cpp:N
 [ext.gnu] clang-type-trait-expression base-of-refused-class.cpp:10:10	a base-of trait on a class type whose entity is not a class: __is_base_of ( B , A )	frontend/cplusplus/sema/ext/clang/class-traits.cpp:N	held=base-of-refused-class.cpp:7:1
