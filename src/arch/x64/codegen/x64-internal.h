@@ -161,6 +161,8 @@ enum {
     X64OpTailcall, /* musttail: the epilogue, then jmp ref (cond 1: jmp *%rax) */
     X64OpRmw, /* [r1 + (r3 << sh) + off] = [...] op r2 (X64_REGISTER_NONE: the immediate ref); op by
                  cond: X64OpAdd, X64OpSub, X64OpAnd, X64OpOr or X64OpXor; r3 optional; a read-modify-write of memory */
+    X64OpSti, /* [r1 + off (+ ref)] = imm32 (sz 1, 2, 4, or 8 sign-extended): the immediate
+                 in r2, r3, cond and shift (x64_store_immediate) */
     X64OpCount
 };
 
@@ -457,5 +459,25 @@ VPRIV void x64_named(
         ref); /* a label with a symbol name here (ref: CODEGEN_REFERENCE_LABEL, an address taken) */
 VPRIV void x64_begin(CodegenContext *e, uint32_t s);
 VPRIV void x64_finish(CodegenContext *e, uint32_t s);
+
+namespace codegen
+{
+/* X64OpSti's 32-bit immediate, kept in the bytes a store's memory operand leaves free */
+inline void x64_store_immediate_set(Record *r, int32_t v)
+{
+    auto u = static_cast<uint32_t>(v);
+    r->registers[2] = static_cast<uint8_t>(u);
+    r->registers[3] = static_cast<uint8_t>(u >> 8);
+    r->condition = static_cast<uint8_t>(u >> 16);
+    r->shift = static_cast<uint8_t>(u >> 24);
+}
+inline int32_t x64_store_immediate(const Record *r)
+{
+    uint32_t u = r->registers[2] | static_cast<uint32_t>(r->registers[3]) << 8 |
+                 static_cast<uint32_t>(r->condition) << 16 |
+                 static_cast<uint32_t>(r->shift) << 24;
+    return static_cast<int32_t>(u);
+}
+} // namespace codegen
 
 #endif

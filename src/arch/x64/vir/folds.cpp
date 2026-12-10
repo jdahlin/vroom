@@ -692,6 +692,41 @@ VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v)
 
 /* Fold a frame operand into the memory record. Keeping it as a frame
  * reference lets frame layout select the base even for realigned locals. */
+namespace x64
+{
+VPRIV bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,
+                               int64_t *value)
+{
+    int64_t k;
+
+    if (i->op != vir::Op::Store || !x64_vir_value_immediate(f, i->b, &k))
+        return false;
+    unsigned width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(i->flags);
+    if (width == 1)
+        k = static_cast<int8_t>(k);
+    else if (width == 2)
+        k = static_cast<int16_t>(k);
+    if (value)
+        *value = k;
+    return true;
+}
+
+VPRIV bool vir_is_direct_operand(const X64VirContext *L, const vir::Function *f,
+                                 uint32_t value)
+{
+    const vir::Insn *addr = &f->insns[value];
+
+    if (x64_vir_is_frame_operand(f, value))
+        return true;
+    if (!L || addr->op != vir::Op::Symaddr ||
+        CODEGEN_REFERENCE_KIND(addr->a) >= CodegenReferenceTlsLe ||
+        codegen_symbol_needs_got(L->context->compile_context, addr->a))
+        return false;
+    int64_t offset = x64_vir_constant_bits(addr);
+    return offset >= INT32_MIN / 2 && offset <= INT32_MAX / 2;
+}
+} // namespace x64
+
 VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
                                            int reg)
 {
@@ -700,6 +735,12 @@ VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
         return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueFrame,
                            .offset =
                                L->slot[addr->a] + x64_vir_constant_bits(addr));
+    if (x64::vir_is_direct_operand(L, L->function, value)) {
+        codegen_reference_note(L->context, addr->a);
+        return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueSymbol,
+                           .reference = addr->a,
+                           .offset = x64_vir_constant_bits(addr));
+    }
     return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
                        .register_number = (uint8_t)(reg));
 }

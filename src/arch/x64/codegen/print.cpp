@@ -1084,6 +1084,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 x64_register_name_append(b, i->registers[0], selected_7);
                 break;
             }
+        case X64OpSti:
+            x64_mnemonic_append(b, "mov", sz);
+            x64_immediate_append(b, codegen::x64_store_immediate(i));
+            common::vtext_string_append(b, ", ");
+            x64_memory_operand_append(e, b, i);
+            break;
         case X64OpStx:
         case X64OpSt:
             if (X64_REGISTER_IS_XMM(i->registers[2]))

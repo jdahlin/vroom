@@ -111,6 +111,18 @@ static inline bool x64_vir_is_frame_operand(const vir::Function *f,
     return addr->op == vir::Op::Slotaddr && !addr->c &&
            addr->b < f->slot[addr->a].size;
 }
+namespace x64
+{
+/* value is a stack slot's address (x64_vir_is_frame_operand) or a symbol's that is
+   reached rip-relative (not through the GOT, not thread-local, an addend that fits
+   disp32): a load or store takes it as its memory operand, with no register */
+VPRIV bool vir_is_direct_operand(const X64VirContext *L, const vir::Function *f,
+                                 uint32_t value);
+/* store i stores a constant that is its instruction's immediate (X64OpSti), *value (when
+   not null) truncated to the store's width */
+VPRIV bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,
+                               int64_t *value);
+} // namespace x64
 VPRIV CodegenLvalue x64_vir_memory_operand(X64VirContext *L, uint32_t value,
                                            int reg);
 VPRIV bool x64_vir_memory_block_is_small(const vir::Function *f,
