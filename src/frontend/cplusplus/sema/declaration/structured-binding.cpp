@@ -531,19 +531,21 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
 {
     uint32_t i = first;
     bool reference = false, rvalue = false;
-    if (declaration[i].is(PreprocessingOpOrPunc::Ampersand)) {
+    if (first_element(declaration.elements(i))
+            .is(PreprocessingOpOrPunc::Ampersand)) {
         reference = true;
         i++;
-    } else if (declaration[i].is(PreprocessingOpOrPunc::AmpersandAmpersand)) {
+    } else if (first_element(declaration.elements(i))
+                   .is(PreprocessingOpOrPunc::AmpersandAmpersand)) {
         reference = rvalue = true;
         i++;
     }
     if (i + 3 > declaration.size())
         return not_supported_because(declaration, "dcl.struct.bind",
                                      "a structured binding with too few parts");
-    TokenIndex at = declaration[i].token();
+    TokenIndex at = first_element(declaration.elements(i)).token();
     OwnedArray<TokenIndex> names;
-    SyntaxElement list = declaration[i + 1];
+    SyntaxElement list = first_element(declaration.elements(i + 1));
     if (list.is_token()) {
         names.append(list.token());
     } else {
@@ -558,7 +560,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
             return not_supported_because(
                 declaration, "dcl.struct.bind",
                 "a structured binding with no initializer");
-        init = declaration[i + 3];
+        init = first_element(declaration.elements(i + 3));
     }
     /* [dcl.pre]/8: "If the decl-specifier-seq contains any decl-specifier
        other than static, thread_local, auto ([dcl.spec.auto]), or

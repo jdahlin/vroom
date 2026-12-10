@@ -976,7 +976,18 @@ namespace vir
 
 bool slot_promotion_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using namespace vir::slot_promotion;
+    using vir::slot_promotion::arguments_make;
+    using vir::slot_promotion::block_rebuild;
+    using vir::slot_promotion::debug_variables_find;
+    using vir::slot_promotion::field_promoted;
+    using vir::slot_promotion::fields_find;
+    using vir::slot_promotion::frontiers_build;
+    using vir::slot_promotion::pads_reach;
+    using vir::slot_promotion::parameters_place;
+    using vir::slot_promotion::PROMOTE_MEMSET;
+    using vir::slot_promotion::PROMOTE_POOL;
+    using vir::slot_promotion::S;
+    using vir::slot_promotion::state_reserve;
 
     if (!f->slot_count)
         return false;

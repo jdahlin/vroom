@@ -223,9 +223,8 @@ static inline uint32_t coff_section_alignment(uint32_t characteristics)
     uint32_t shift = (characteristics >> 20) & 0xf;
     if (shift) {
         return 1u << (shift - 1);
-    } else {
-        return 16;
     }
+    return 16;
 }
 
 #endif

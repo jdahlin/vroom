@@ -1038,9 +1038,11 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
    specialization needing an initializer ([dcl.init.ref]/3) */
 static SyntaxRef declarator_id_under_pointers(SyntaxRef d)
 {
-    while (d.is(SyntaxKind::PtrDeclarator) && d.size() == 2 && d[0].size() &&
-           d[0][0].is(PreprocessingOpOrPunc::Star))
-        d = d[1];
+    while (d.is(SyntaxKind::PtrDeclarator) && d.size() == 2 &&
+           first_element(d.elements()).size() &&
+           first_element(first_element(d.elements()).elements())
+               .is(PreprocessingOpOrPunc::Star))
+        d = first_element(d.elements(1));
     return d;
 }
 

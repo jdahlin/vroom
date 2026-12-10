@@ -52,10 +52,8 @@ static cc::AstQualifiedType type_unqualified_array(cc::Context *c,
 
         if (ue == e) {
             return t;
-        } else {
-            return cc::type_array(c, ue, fl ? 0 : cc::type_array_length(c, t),
-                                  fl);
         }
+        return cc::type_array(c, ue, fl ? 0 : cc::type_array_length(c, t), fl);
     }
 }
 
@@ -342,9 +340,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
                 "'__builtin_choose_expr' requires a constant expression");
         if (v) {
             return x;
-        } else {
-            return y;
         }
+        return y;
     }
     case cc::CcBuiltinTypesCompatible: {
         cc::AstQualifiedType a, t;

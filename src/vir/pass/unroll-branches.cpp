@@ -618,7 +618,8 @@ namespace vir
 
 bool unroll_branches_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using namespace vir::branch_unrolling;
+    using vir::branch_unrolling::BranchLoop;
+    using vir::branch_unrolling::UNROLL_BRANCHES_LOOPS;
     bool any = false;
 
     for (uint32_t round = 0; round < UNROLL_BRANCHES_LOOPS; round++) {

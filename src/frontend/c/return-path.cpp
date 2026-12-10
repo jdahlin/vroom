@@ -106,9 +106,8 @@ static int condition_value(cc::Context *c, uint32_t n)
     if (cc::eval(c, n, &v)) {
         if (v.kind == cc::CcValueInteger) {
             return static_cast<int>(v.i != 0);
-        } else {
-            return -1;
         }
+        return -1;
     }
     /* clang's CFG (tryEvaluateBool): one decided side of || / &&, and a const variable
 	   with a constant initializer ("static const bool f = false;") */
@@ -125,9 +124,8 @@ static int condition_value(cc::Context *c, uint32_t n)
             return d;
         if (a == !d && b == !d) {
             return static_cast<int>(!d);
-        } else {
-            return -1;
         }
+        return -1;
     }
     case cc::AstNodeUnary: {
         int a;
@@ -139,9 +137,8 @@ static int condition_value(cc::Context *c, uint32_t n)
 
         if (a < 0) {
             return -1;
-        } else {
-            return static_cast<int>(!a);
         }
+        return static_cast<int>(!a);
     }
     case cc::AstNodeVariable: {
         const cc::Sym *y = &c->syms[x->a];
@@ -680,9 +677,8 @@ static int return_path_step_compare(const void *a, const void *b)
 
     if (x < y) {
         return -1;
-    } else {
-        return static_cast<int>(x > y);
     }
+    return static_cast<int>(x > y);
 }
 
 /* the steps as labels "(1) 'x > 0' is false", ..., the last at the closing brace */

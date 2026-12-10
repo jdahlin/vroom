@@ -114,9 +114,8 @@ VPRIV const lex::File *path_try(const pp::Opts *o, const char *path, size_t len)
         f = lex::file_without_digraphs(f);
     if (f && pp::digit_separators(o)) {
         return lex::file_digit_separators_remove(f);
-    } else {
-        return f;
     }
+    return f;
 }
 
 static const lex::File *
@@ -602,9 +601,8 @@ VPRIV uint8_t include_system_kind(pp::Context *p, int32_t sdir)
         return 0;
     if (d > s) {
         return d;
-    } else {
-        return s;
     }
+    return s;
 }
 
 VPRIV void dependency_add(pp::Context *p, const char *path, uint8_t sys)

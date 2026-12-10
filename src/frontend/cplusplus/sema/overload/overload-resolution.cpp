@@ -37,12 +37,13 @@ static bool uses_decltype(SyntaxRef n)
 {
     if (n.is(SyntaxKind::DecltypeSpecifier))
         return true;
-    for (size_t i = 0; i < n.size(); i++) {
-        SyntaxElement e = n[static_cast<uint32_t>(i)];
-        if (!e.is_token() && uses_decltype(e))
-            return true;
+    bool found = false;
+    for (SyntaxElement e : n.elements()) {
+        found = !e.is_token() && uses_decltype(e);
+        if (found)
+            break;
     }
-    return false;
+    return found;
 }
 
 bool SemanticAnalysis::list_initializer_list(QualifiedType t) const
@@ -189,11 +190,14 @@ bool SemanticAnalysis::list_elements_convert(SyntaxRef list,
    ([dcl.init.list]/1) */
 static bool designated_list(SyntaxElement list)
 {
-    for (uint32_t i = 0; i < list.size(); i++)
-        if (list[i].is(SyntaxKind::DesignatedInitializerList) ||
-            list[i].is(SyntaxKind::DesignatedInitializerClause))
-            return true;
-    return false;
+    bool designated = false;
+    for (SyntaxElement item : list.elements()) {
+        designated = item.is(SyntaxKind::DesignatedInitializerList) ||
+                     item.is(SyntaxKind::DesignatedInitializerClause);
+        if (designated)
+            break;
+    }
+    return designated;
 }
 
 /*

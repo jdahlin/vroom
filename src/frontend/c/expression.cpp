@@ -76,9 +76,8 @@ static bool vector_scalar_is_ok(cc::Context *c, uint32_t s,
     if (k && v.kind == cc::CcValueInteger) {
         if (cc::type_size(c, et) == 4) {
             return static_cast<I128>(static_cast<float>(v.i)) == v.i;
-        } else {
-            return static_cast<I128>(static_cast<double>(v.i)) == v.i;
         }
+        return static_cast<I128>(static_cast<double>(v.i)) == v.i;
     }
     if (k && v.kind == cc::CcValueFloat && !v.ld)
         return cc::type_size(c, et) != 4 ||
@@ -113,9 +112,8 @@ static int swizzle_index(char ch, int set)
 
     if (ch && q) {
         return static_cast<int>(q - sets[static_cast<size_t>(set)]);
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 static void swizzle_range_error(cc::Context *c, uint32_t loc,
@@ -1357,9 +1355,8 @@ static int overload_rank(cc::Context *c, uint32_t n, cc::AstQualifiedType p)
                  AST_QUALIFIED_TYPE_QUALIFIERS(ea)) ==
                 AST_QUALIFIED_TYPE_QUALIFIERS(ea)) {
                 return 1;
-            } else {
-                return 4;
             }
+            return 4;
         }
         if ((cc::type_is_void(c, ea) || cc::type_is_void(c, ep)) &&
             (AST_QUALIFIED_TYPE_QUALIFIERS(ep) &

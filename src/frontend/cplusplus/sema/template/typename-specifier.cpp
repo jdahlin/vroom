@@ -42,12 +42,13 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
     if (n.is(SyntaxKind::TypeRequirement))
         count--;
     if (n.is(SyntaxKind::TypeRequirement) && count == 2 &&
-        n[1].is(SyntaxKind::SimpleTemplateId))
-        return template_type(n[1], 0, false, type, cv);
-    if (count < 3 || count > 4 || !n[1].is(SyntaxKind::NestedNameSpecifier))
+        first_element(n.elements(1)).is(SyntaxKind::SimpleTemplateId))
+        return template_type(first_element(n.elements(1)), 0, false, type, cv);
+    if (count < 3 || count > 4 ||
+        !first_element(n.elements(1)).is(SyntaxKind::NestedNameSpecifier))
         return not_supported_because(
             n, "temp.res", "a typename-specifier of an unhandled form");
-    SyntaxElement last = n[count - 1];
+    SyntaxElement last = first_element(n.elements(count - 1));
     if (last.is(SyntaxKind::SimpleTemplateId)) {
         /* typename nested-name-specifier template_opt simple-template-id:
            [temp.names]/1's template of the class or namespace named (a
@@ -56,7 +57,8 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
            typename T::template X<U>), a dependent type known by how it
            is written; an instantiation looks the template up in the
            substituted class */
-        VTRY_VALUE(scope, nested_name_specifier(n[1], true));
+        VTRY_VALUE(scope,
+                   nested_name_specifier(first_element(n.elements(1)), true));
         if (scope.dependent) {
             if (n.is(SyntaxKind::TypeRequirement)) {
                 const struct Type &qr = type_table[scope.dependent];
@@ -81,13 +83,14 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
         return not_supported_because(
             n, "temp.res",
             "a typename-specifier with extra tokens before its last name");
-    if (!n[2].is_identifier())
+    if (!first_element(n.elements(2)).is_identifier())
         return not_supported_because(
             n, "temp.res",
             "a typename-specifier whose last name is not an identifier");
-    TokenIndex t = n[2].token();
+    TokenIndex t = first_element(n.elements(2)).token();
     uint32_t name = tokens.identifier(t);
-    VTRY_VALUE(scope, nested_name_specifier(n[1], true));
+    VTRY_VALUE(scope,
+               nested_name_specifier(first_element(n.elements(1)), true));
     if (scope.dependent) {
         if (scope.pattern) {
             LookupResult declared =

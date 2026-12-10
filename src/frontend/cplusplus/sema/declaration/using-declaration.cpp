@@ -455,7 +455,7 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
         return not_supported_because(n, "namespace.udecl",
                                      "a using typename that names no type");
     TypedefMeaning t;
-    t.name = n[2].token();
+    t.name = first_element(n.elements(2)).token();
     t.type = QualifiedType::make(type, cv);
     if (defining_class)
         return member_typedef(defining_class, n, t, declaration_access);
@@ -495,8 +495,10 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
 AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                                   bool if_exists)
 {
-    if (n.size() == 3 && n[0].is(StandardKeyword::Typename) &&
-        n[1].is(SyntaxKind::NestedNameSpecifier) && n[2].is_identifier())
+    if (n.size() == 3 &&
+        first_element(n.elements()).is(StandardKeyword::Typename) &&
+        first_element(n.elements(1)).is(SyntaxKind::NestedNameSpecifier) &&
+        first_element(n.elements(2)).is_identifier())
         return using_typename(n, if_exists);
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(
@@ -505,17 +507,20 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     TokenIndex t = 0;
     if (n.identifier()) {
         t = n.identifier().token();
-    } else if (auto function = n[1].operator_function_id()) {
+    } else if (auto function =
+                   first_element(n.elements(1)).operator_function_id()) {
         /* [over.oper]/1: operator() names the operator function: the
            keyword's token takes the operator's name */
         DeclaratorMeaning function_name;
         VTRY(r, operator_function_id(function, function_name));
         t = function_name.id;
-    } else if (auto literal = n[1].literal_operator_id()) {
+    } else if (auto literal =
+                   first_element(n.elements(1)).literal_operator_id()) {
         DeclaratorMeaning function_name;
         VTRY(r, literal_operator_id(literal, function_name));
         t = function_name.id;
-    } else if (auto conversion = n[1].conversion_function_id()) {
+    } else if (auto conversion =
+                   first_element(n.elements(1)).conversion_function_id()) {
         return using_conversion(n, conversion);
     } else {
         return not_supported_because(n, "namespace.udecl",
@@ -540,7 +545,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             if (part.name.is_identifier()) {
                 last_name = tokens.identifier(part.name.token());
             } else if (part.name.is(SyntaxKind::SimpleTemplateId)) {
-                SyntaxElement first = part.name[0];
+                SyntaxElement first = first_element(part.name.elements());
                 if (first.is_identifier())
                     last_name = tokens.identifier(first.token());
                 else

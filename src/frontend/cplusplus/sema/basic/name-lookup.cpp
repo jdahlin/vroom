@@ -1212,7 +1212,8 @@ bool SemanticAnalysis::argument_dependent_lookup(
         for (uint32_t i = friends_by_granting.first(k); i;
              i = friends_by_granting.after(i))
             granted.append(i);
-    std::sort(granted.begin(), granted.begin() + granted.size());
+    std::sort(granted.begin(), granted.begin() + granted.size(),
+              [](uint32_t a, uint32_t b) { return a < b; });
     for (size_t g = 0; g < granted.size(); g++) {
         if (g && granted[g] == granted[g - 1])
             continue;

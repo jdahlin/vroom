@@ -63,7 +63,7 @@ VPRIV bool glob_match(const char *p, const char *s)
 
 VPRIV bool pattern_match(const ld::Pattern *p, const char *name)
 {
-    for (auto glob : common::vspan(p->globs, p->glob_count))
+    for (const auto *glob : common::vspan(p->globs, p->glob_count))
         if (ld::glob_match(glob, name))
             return true;
     return false;

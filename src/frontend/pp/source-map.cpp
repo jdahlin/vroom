@@ -30,9 +30,8 @@ VPRIV const pp::FileEntry *location_file_entry(const pp::Context *p,
         lo--;
     if (p->file_count) {
         return &p->files[lo];
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc)

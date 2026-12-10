@@ -179,9 +179,8 @@ int directory_exists(const char *path, size_t len)
     if (pp::directory_state_probe(pp::directory_cache_node_get(path, dl - 1)) ==
         pp::PpDirectoryMissing) {
         return 0;
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 } // namespace pp

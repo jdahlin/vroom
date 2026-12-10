@@ -53,9 +53,8 @@ static inline int vhex_digit_value(int c)
     c |= 0x20;
     if (c >= 'a' && c <= 'f') {
         return c - 'a' + 10;
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 } // namespace common

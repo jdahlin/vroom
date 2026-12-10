@@ -85,9 +85,8 @@ static char *diagnostics_strdup(const char *s)
         return strcpy(static_cast<char *>(
                           vccd::diagnostics_realloc(nullptr, strlen(s) + 1)),
                       s);
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 static uint32_t diagnostics_string_hash(const char *s)
@@ -379,9 +378,8 @@ static int diagnostics_key_compare(const void *a, const void *b)
 
     if (tx != ty) {
         return (tx < ty) - (tx > ty);
-    } else {
-        return strcmp(x->key, y->key);
     }
+    return strcmp(x->key, y->key);
 }
 
 static int diagnostics_unit_compare(const void *a, const void *b)
@@ -462,13 +460,13 @@ int diagnostics_query(const char *what, int fd, int errfd)
     if (n)
         qsort(all, n, sizeof(*all), vccd::diagnostics_unit_compare);
     if (json) {
-        for (auto entry : common::vspan(all, n))
+        for (auto *entry : common::vspan(all, n))
             vccd::diagnostics_write(fd, entry->json, entry->json_length);
     } else {
         vccd::DiagnosticsKeyCount *fl = nullptr, *fi = nullptr;
         unsigned nfl = 0, cfl = 0, nfi = 0, cfi = 0, w = 0, e = 0;
 
-        for (auto entry : common::vspan(all, n))
+        for (auto *entry : common::vspan(all, n))
             for (unsigned k = 0; k < entry->record_count; k++) {
                 const struct vccd::DiagnosticsRecord *r = &entry->records[k];
                 int err = r->level >= pp::DiagLevelError;

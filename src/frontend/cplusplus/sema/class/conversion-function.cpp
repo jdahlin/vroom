@@ -32,6 +32,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
 {
@@ -53,18 +54,18 @@ uint32_t SemanticAnalysis::conversion_function_name() const
  * The type of the conversion-type-id of the conversion-function-id id: its
  * type-specifier-seq, then each ptr-operator of the conversion-declarator,
  * first to last.
- */
+ ([class.conv.fct]/1) */
 AnalysisResult SemanticAnalysis::conversion_type(SyntaxRef id,
                                                  QualifiedType &type)
 {
-    if (id.size() != 2 || id[1].is_token())
+    if (id.size() != 2 || first_element(id.elements(1)).is_token())
         return not_supported_because(id, "class.conv.fct",
                                      "a conversion-function-id without a type "
                                      "node of the expected form");
-    auto t = id[1];
+    auto t = first_element(id.elements(1));
     SyntaxRef seq = t;
     if (t.is(SyntaxKind::ConversionTypeId))
-        seq = t[0];
+        seq = first_element(t.elements());
     Specified s;
     VTRY(r, decl_specifier_seq(seq, s, false));
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
@@ -80,16 +81,25 @@ AnalysisResult SemanticAnalysis::conversion_type(SyntaxRef id,
     /* the ptr-operators, in source order (a conversion-declarator nests
        the rest after its first) */
     OwnedArray<SyntaxRef> work;
-    for (uint32_t i = t.size(); i-- > 1;)
-        if (!t[i].is_token())
-            work.append(t[i]);
+    OwnedArray<SyntaxElement> after;
+    for (SyntaxElement x : t.elements(1))
+        after.append(x);
+    while (!after.empty()) {
+        if (!after.back().is_token())
+            work.append(after.back());
+        after.resize(after.size() - 1);
+    }
     while (!work.empty()) {
         SyntaxRef k = work.back();
         work.resize(work.size() - 1);
         if (k.is(SyntaxKind::ConversionDeclarator)) {
-            for (uint32_t i = k.size(); i-- > 0;)
-                if (!k[i].is_token())
-                    work.append(k[i]);
+            after.resize(0);
+            listed_elements(k, after);
+            while (!after.empty()) {
+                if (!after.back().is_token())
+                    work.append(after.back());
+                after.resize(after.size() - 1);
+            }
             continue;
         }
         if (!k.is(SyntaxKind::PtrOperator))
@@ -126,11 +136,12 @@ SemanticAnalysis::conversion_function_member(EntityIndex c, SyntaxRef n,
     /* [ext:gnu_attributes] attributes before the declaration */
     uint32_t lead = leading_gnu_attributes(n);
     while (first < lead) {
-        VTRY(r, gnu_attribute_specifier(n[first], s));
+        VTRY(r, gnu_attribute_specifier(first_element(n.elements(first)), s));
         first++;
     }
-    if (first < n.size() && n[first].is(SyntaxKind::DeclSpecifierSeq)) {
-        auto seq = n[first];
+    if (first < n.size() &&
+        first_element(n.elements(first)).is(SyntaxKind::DeclSpecifierSeq)) {
+        auto seq = first_element(n.elements(first));
         first++;
         bool outer_virtual = virtual_allowed, outer_explicit = explicit_allowed;
         virtual_allowed = explicit_allowed = true;
@@ -161,9 +172,9 @@ SemanticAnalysis::conversion_function_member(EntityIndex c, SyntaxRef n,
        (not of a lambda in the body) */
     {
         OwnedArray<SyntaxRef> work;
-        for (uint32_t i = first; i < n.size(); i++)
-            if (!n[i].is_token())
-                work.append(n[i]);
+        for (SyntaxElement x : n.elements(first))
+            if (!x.is_token())
+                work.append(x);
         while (!work.empty()) {
             SyntaxRef k = work.back();
             work.resize(work.size() - 1);
@@ -174,9 +185,9 @@ SemanticAnalysis::conversion_function_member(EntityIndex c, SyntaxRef n,
                                   "a conversion function shall not have a "
                                   "trailing-return-type",
                                   "class.conv.fct");
-            for (uint32_t i = 0; i < k.size(); i++)
-                if (!k[i].is_token())
-                    work.append(k[i]);
+            for (SyntaxElement x : k.elements())
+                if (!x.is_token())
+                    work.append(x);
         }
     }
     QualifiedType type;

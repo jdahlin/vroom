@@ -51,8 +51,8 @@ bool SemanticAnalysis::template_parameter_form(
         out.pack = invented_pack(p);
         for (auto child : p.elements())
             if (child.is(SyntaxKind::PlaceholderTypeSpecifier) &&
-                child[0].is(SyntaxKind::TypeConstraint))
-                out.constraint = child[0];
+                first_element(child.elements()).is(SyntaxKind::TypeConstraint))
+                out.constraint = first_element(child.elements());
         return true;
     }
     /* OPTIMIZATION: each parameter's form once */
@@ -95,53 +95,60 @@ bool SemanticAnalysis::template_parameter_form_of(
 {
     out = TemplateParameterParts();
     uint32_t k = 1;
+    /* the parameter's parts, read by a cursor: which are there varies */
+    OwnedArray<SyntaxElement> part;
+    for (SyntaxElement each : p.elements())
+        part.append(each);
     out.type = p.is(SyntaxKind::TypeParameter);
     if (out.type) {
-        if (p[0].is(SyntaxKind::TypeConstraint)) {
-            out.constraint = p[0];
-        } else if (!p[0].is_token()) {
-            if (!p[0].is(SyntaxKind::TemplateHead) || p.size() < 2 ||
-                !p[1].is_token())
+        SyntaxElement lead = part[0];
+        if (lead.is(SyntaxKind::TypeConstraint)) {
+            out.constraint = lead;
+        } else if (!lead.is_token()) {
+            if (!lead.is(SyntaxKind::TemplateHead) || p.size() < 2 ||
+                !first_element(p.elements(1)).is_token())
                 return false;
             out.template_template = true;
-            out.head = p[0];
+            out.head = lead;
             k = 2;
         }
-    } else if (!p[0].is(SyntaxKind::DeclSpecifierSeq)) {
+    } else if (!part[0].is(SyntaxKind::DeclSpecifierSeq)) {
         return false;
     }
-    if (k < p.size() && p[k].is(PreprocessingOpOrPunc::Ellipsis)) {
+    if (k < p.size() && part[k].is(PreprocessingOpOrPunc::Ellipsis)) {
         out.pack = true;
         k++;
     }
-    if (k < p.size() && p[k].is_token() && p[k].is_identifier()) {
+    if (k < p.size() && part[k].is_token() && part[k].is_identifier()) {
         out.named = true;
-        out.id = p[k].token();
+        out.id = part[k].token();
         k++;
     } else if (!out.type && !out.pack && k < p.size() &&
-               p[k].is(SyntaxKind::NoptrDeclarator) && p[k].size() == 2 &&
-               p[k][0].is(PreprocessingOpOrPunc::Ellipsis) &&
-               p[k][1].is_token() && p[k][1].is_identifier()) {
+               part[k].is(SyntaxKind::NoptrDeclarator) && part[k].size() == 2 &&
+               first_element(part[k].elements())
+                   .is(PreprocessingOpOrPunc::Ellipsis) &&
+               last_element(part[k].elements()).is_token() &&
+               last_element(part[k].elements()).is_identifier()) {
         /* [temp.param]/17: a non-type template parameter pack, int... N
            (the parser's declarator: the ellipsis, then the name) */
         out.pack = true;
         out.named = true;
-        out.id = p[k][1].token();
+        out.id = last_element(part[k].elements()).token();
         k++;
-    } else if (!out.type && k < p.size() && !p[k].is_token()) {
+    } else if (!out.type && k < p.size() && !part[k].is_token()) {
         out.has_declarator = true;
-        out.declarator = p[k];
+        out.declarator = part[k];
         /* [temp.param]/17, [dcl.fct]/21: the pack is the "..." before the
            declarator-id, or where it would be, within any ptr-operators
            and parentheses (int&... R, int (*...F)(int)) */
-        out.pack = out.pack || DeclaratorParts(p[k]).ellipsis;
-        out.id = declarator_id(p[k]);
+        out.pack = out.pack || DeclaratorParts(part[k]).ellipsis;
+        out.id = declarator_id(part[k]);
         out.named = out.id != 0;
         k++;
     }
-    if (k + 2 == p.size() && p[k].is(PreprocessingOpOrPunc::Equal)) {
+    if (k + 2 == p.size() && part[k].is(PreprocessingOpOrPunc::Equal)) {
         out.has_default = true;
-        out.default_argument = p[k + 1];
+        out.default_argument = part[k + 1];
         k += 2;
     }
     return k == p.size();
@@ -501,8 +508,9 @@ AnalysisResult SemanticAnalysis::parameter_pack_expansion(SyntaxRef d,
        declarator's; one in the decl-specifier-seq is a template
        argument's (tuple<Ts...>&) */
     TokenIndex from = first;
-    if (d.size() && d[0].is(SyntaxKind::DeclSpecifierSeq))
-        from = d[0].end_token();
+    if (d.size() &&
+        first_element(d.elements()).is(SyntaxKind::DeclSpecifierSeq))
+        from = first_element(d.elements()).end_token();
     /* an ellipsis in a function type's parameter list (R f(Args...)) is
        that type's, not the declarator's */
     OwnedArray<TokenIndex> nested;
@@ -638,37 +646,42 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
     SyntaxElement pattern = {}, init = {};
     bool right = false, has_init = false;
     TokenIndex at = 0;
+    /* ( e op ... ), ( ... op e ), ( e op ... op i ): the parts by their
+       place in these forms */
+    OwnedArray<SyntaxElement> part;
+    for (SyntaxElement each : n.elements())
+        part.append(each);
     auto ellipsis = [&](uint32_t i) {
-        return n[i].is(PreprocessingOpOrPunc::Ellipsis);
+        return part[i].is(PreprocessingOpOrPunc::Ellipsis);
     };
     uint32_t count = 0;
     if (n.size() == 5 && ellipsis(3)) {
-        pattern = n[1];
-        at = n[2].token();
+        pattern = part[1];
+        at = part[2].token();
         right = true;
     } else if (n.size() == 5 && ellipsis(1)) {
-        pattern = n[3];
-        at = n[2].token();
+        pattern = part[3];
+        at = part[2].token();
     } else if (n.size() == 7 && ellipsis(3)) {
         TokenIndex first = 0, end = 0;
         uint32_t left_count = 0, right_count = 0;
-        child_tokens(tree, n[1], first, end);
+        child_tokens(tree, part[1], first, end);
         bool in_left = expansion_count(first, end, left_count);
-        child_tokens(tree, n[5], first, end);
+        child_tokens(tree, part[5], first, end);
         bool in_right = expansion_count(first, end, right_count);
         if (in_left == in_right)
             return not_supported_because(
                 n, "expr.prim.fold",
                 "a binary fold with packs in both operands or in neither");
         has_init = true;
-        at = n[2].token();
+        at = part[2].token();
         if (in_left) {
-            pattern = n[1];
-            init = n[5];
+            pattern = part[1];
+            init = part[5];
             right = true;
         } else {
-            pattern = n[5];
-            init = n[1];
+            pattern = part[5];
+            init = part[1];
         }
     } else {
         return not_supported_because(n, "expr.prim.fold",
@@ -676,7 +689,8 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
     }
     TokenIndex first = 0, end = 0;
     child_tokens(tree, pattern, first, end);
-    if (!n[2].is_token() || !expansion_count(first, end, count))
+    if (!first_element(n.elements(2)).is_token() ||
+        !expansion_count(first, end, count))
         return not_supported_because(
             n, "expr.prim.fold",
             "a fold-expression with no operator or no pack to expand");

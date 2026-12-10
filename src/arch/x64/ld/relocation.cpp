@@ -46,9 +46,8 @@ static int x64_ld_got_relaxation_kind(ld::Context *ctx, const ld::Object *o,
             return 0; /* (the immediate form rewrites the REX byte too) */
         if (ctx->relocations.pic) {
             return 0;
-        } else {
-            return 2;
         }
+        return 2;
     }
 }
 

@@ -31,9 +31,8 @@ int walk_type_size_t(cc::Context *c, cc::AstQualifiedType t)
 
     if (n > 8) {
         return 16;
-    } else {
-        return static_cast<int>(n);
     }
+    return static_cast<int>(n);
 }
 
 template <class Target>
@@ -49,9 +48,8 @@ static int walk_operation_width_t(cc::Context *c, cc::AstQualifiedType t)
 {
     if (walk_type_size_t<Target>(c, t) > 4) {
         return 8;
-    } else {
-        return 4;
     }
+    return 4;
 }
 
 static __attribute__((noinline, cold, noreturn)) void
@@ -193,9 +191,8 @@ static int walk_register_temporary_new_t(CodegenContext *e,
 {
     if (walk_type_is_in_float_register_t<Target>(e, t)) {
         return Target::op_ftreg(e);
-    } else {
-        return Target::op_treg(e);
     }
+    return Target::op_treg(e);
 }
 
 template <class Target>
@@ -759,9 +756,8 @@ static int64_t walk_integer_floor_divide_t(int64_t a, int64_t b)
 {
     if (a >= 0) {
         return a / b;
-    } else {
-        return -((-a + b - 1) / b);
     }
+    return -((-a + b - 1) / b);
 }
 
 /* the unit a bit-field is accessed in: its type's size, aligned, or wider
@@ -803,13 +799,14 @@ static int walk_bitfield_piece_size_t(int pos, int width)
 
     if (bytes >= 8) {
         return 8;
-    } else if (bytes >= 4) {
-        return 4;
-    } else if (bytes >= 2) {
-        return 2;
-    } else {
-        return 1;
     }
+    if (bytes >= 4) {
+        return 4;
+    }
+    if (bytes >= 2) {
+        return 2;
+    }
+    return 1;
 }
 
 template <class Target>
@@ -2070,9 +2067,8 @@ static bool walk_temporaries_are_short_t(CodegenContext *e,
 {
     if (walk_type_is_in_float_register_t<Target>(e, t)) {
         return Target::op_nffree(e) < 3;
-    } else {
-        return Target::op_nfree(e) < 3;
     }
+    return Target::op_nfree(e) < 3;
 }
 
 /* the right operand next: if temporaries are short, the left waits in a slot */
@@ -2690,18 +2686,16 @@ static cc::AstQualifiedType walk_operation_type_t(cc::Context *c, int op,
         }
         if (rb > lb || (rb == lb && !walk_type_is_signed_t<Target>(c, rt))) {
             return rt;
-        } else {
-            return lt;
         }
+        return lt;
     }
 
     if (codegen_type_is_float(c, lt) || codegen_type_is_float(c, rt)) {
         if (!codegen_type_is_float(c, lt) ||
             (codegen_type_is_float(c, rt) && KIND(c, rt) > KIND(c, lt))) {
             return rt;
-        } else {
-            return lt;
         }
+        return lt;
     }
     if (op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater)
         return pl;
@@ -5511,9 +5505,8 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
             if (x->aux == cc::CcBuiltinIsnan) {
                 return Target::op_bin(e, lex::LexTokenPipe, 4, false, result,
                                       unsupported);
-            } else {
-                return result;
             }
+            return result;
         }
         v = Target::op_fbits(e, v, sz);
         I128 selected_5;

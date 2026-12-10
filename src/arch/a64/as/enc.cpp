@@ -41,9 +41,8 @@ static int lc_cmp(const char *a, size_t n, const char *b)
     }
     if (b[n]) {
         return -1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 static int cinum(const char *s, size_t n, int max)
@@ -58,9 +57,8 @@ static int cinum(const char *s, size_t n, int max)
     }
     if (v <= max) {
         return v;
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 /* case-insensitive FNV-1a, for the lookup tables built once below */
@@ -295,9 +293,8 @@ static int arr_bits(unsigned arr)
 {
     if (arr_q(arr)) {
         return 128;
-    } else {
-        return 64;
     }
+    return 64;
 }
 
 /* ---------------------------------------------------------------- classes */
@@ -2149,9 +2146,8 @@ static int k_ldst(Ctx *c, const Mn *m)
         BADOPS;
     if (r < 0) {
         return -1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 static int k_ldstu(Ctx *c, const Mn *m)
@@ -2190,9 +2186,8 @@ static int k_ldstu(Ctx *c, const Mn *m)
         BADOPS;
     if (r < 0) {
         return -1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 static int k_ldstt(Ctx *c, const Mn *m)
@@ -2363,9 +2358,8 @@ static int k_prfm(Ctx *c, const Mn *m)
         BADOPS;
     if (r < 0) {
         return -1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* ld1/st1 (multiple structures) */
@@ -3014,13 +3008,14 @@ static int ftype(const A64Op *o)
         return -1;
     if (o->cls == A64S) {
         return 0;
-    } else if (o->cls == A64D) {
-        return 1;
-    } else if (o->cls == A64H) {
-        return 3;
-    } else {
-        return -1;
     }
+    if (o->cls == A64D) {
+        return 1;
+    }
+    if (o->cls == A64H) {
+        return 3;
+    }
+    return -1;
 }
 
 /* fmov #imm: +-(16..31)/16 * 2^(-3..4) as abcdefgh */

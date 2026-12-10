@@ -69,7 +69,9 @@ struct SyntaxContext {
 inline constinit thread_local const SyntaxContext *syntax_ambient = nullptr;
 
 /* makes ctx the thread's context for as long as it lives */
-struct SyntaxScope {
+class SyntaxScope
+{
+  public:
     explicit SyntaxScope(const SyntaxContext &ctx) : saved(syntax_ambient)
     {
         syntax_ambient = &ctx;
@@ -651,6 +653,7 @@ template <class T> class SyntaxRange
 /* one callable from several lambdas, for visit:
    d.visit(Overloaded{[&](FunctionDefinition f) {...},
                       [&](Declaration other) {...}}) */
+// NOLINTNEXTLINE(misc-multiple-inheritance): the overload set of lambdas
 template <class... F> struct Overloaded : F... {
     using F::operator()...;
 };
@@ -695,7 +698,9 @@ auto bind_member(T *self, R (T::*member)(A))
    the node is of another kind (with -DVCC_CHECK_SYNTAX_VIEWS, a bug at the
    caller's line: a view is asked for where a node of its kind is known, and
    x.kind_name() tests) */
-struct SyntaxExtraBase : SyntaxRef {
+class SyntaxExtraBase : public SyntaxRef
+{
+  public:
     using SyntaxRef::SyntaxRef;
     SyntaxExtraBase() = default;
     SyntaxExtraBase(const SyntaxRef &r) : SyntaxRef(r)
@@ -1351,7 +1356,9 @@ struct InitializerParts {
  * but the kinds of the condition and the expression overlap, so the
  * parts are named here by their position in each form.
  */
-template <> struct SyntaxExtra<IterationStatement> : SyntaxExtraBase {
+template <> class SyntaxExtra<IterationStatement> : public SyntaxExtraBase
+{
+  public:
     using SyntaxExtraBase::SyntaxExtraBase;
     /* the keyword the statement begins with: while, do or for */
     StandardKeyword keyword() const

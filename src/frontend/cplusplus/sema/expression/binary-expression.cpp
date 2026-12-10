@@ -64,6 +64,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 #include <math.h>
 
@@ -590,35 +591,37 @@ AnalysisResult SemanticAnalysis::binary_built(AnalysisResult r, TokenIndex at,
  */
 AnalysisResult SemanticAnalysis::binary(SyntaxRef n, ExpressionMeaning &m)
 {
-    if (n.size() != 3 || !n[1].is_token())
+    if (n.size() != 3 || !first_element(n.elements(1)).is_token())
         return not_supported_because(
             n, "expr.compound",
             "a binary expression not made of two operands and an operator");
-    const Token &t = tokens[n[1].token()];
+    const Token &t = tokens[first_element(n.elements(1)).token()];
     if (t.kind != TokenKind::OperatorOrPunctuator)
         return not_supported_because(
             n, "expr.compound",
             "a binary expression whose operator is not punctuation");
     PreprocessingOpOrPunc op = preprocessing_op_or_punc_primary(t.op_or_punc);
-    TokenIndex at = n[1].token();
+    TokenIndex at = first_element(n.elements(1)).token();
     ExpressionMeaning left, right;
-    VTRY(r, expression(n[0], left));
+    VTRY(r, expression(first_element(n.elements()), left));
     if (type_table[left.type.unqualified()].kind == Type::Kind::ClassType &&
-        overload_set_operand(n[2], right)) {
+        overload_set_operand(first_element(n.elements(2)), right)) {
         /* [over.over]/1: the name of an overload set as the right operand
            of an operator function (a manipulator: os << endl) is resolved
            for the parameter of the function chosen */
         bool handled = false;
-        VTRY_SET(r, binary_operator_function(n, at, op, n[0], left, n[2], right,
-                                             handled, m));
+        VTRY_SET(r, binary_operator_function(
+                        n, at, op, first_element(n.elements()), left,
+                        first_element(n.elements(2)), right, handled, m));
         if (!handled)
             return not_supported_because(
                 n, "over.over",
                 "an overload set operand that no operator function accepts");
         return r;
     }
-    VTRY_SET(r, expression(n[2], right));
-    return binary_of(n, at, op, n[0], left, n[2], right, m);
+    VTRY_SET(r, expression(first_element(n.elements(2)), right));
+    return binary_of(n, at, op, first_element(n.elements()), left,
+                     first_element(n.elements(2)), right, m);
 }
 
 AnalysisResult
@@ -862,10 +865,10 @@ AnalysisResult SemanticAnalysis::conditional(SyntaxRef n, ExpressionMeaning &m)
         return not_supported_because(
             n, "expr.cond", "a conditional expression of an unhandled form");
     ExpressionMeaning c, e2, e3;
-    AnalysisResult r = expression(n[0], c);
+    AnalysisResult r = expression(first_element(n.elements()), c);
     VTRY_SET(r, contextual_bool(n, c));
-    VTRY_SET(r, expression(n[2], e2));
-    VTRY_SET(r, expression(n[4], e3));
+    VTRY_SET(r, expression(first_element(n.elements(2)), e2));
+    VTRY_SET(r, expression(first_element(n.elements(4)), e3));
     auto operands = std::to_array<const ExpressionMeaning *>({&c, &e2, &e3});
     for (const ExpressionMeaning *x : operands)
         if (is_vector_kind(type_table[x->type.unqualified()].kind) &&
@@ -1426,22 +1429,25 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
 {
     Constness so_far = Constness::Constant;
     bool any = false;
+    OwnedArray<SyntaxElement> operand;
+    listed_elements(n, operand);
     for (uint32_t i = 0; i < n.size(); i++) {
-        if (n[i].is(PreprocessingOpOrPunc::Comma))
+        if (operand[i].is(PreprocessingOpOrPunc::Comma))
             continue;
         ExpressionMeaning e;
-        VTRY(r, expression(n[i], e));
+        VTRY(r, expression(operand[i], e));
         if (any) {
             /* [over.match.oper]/2: an operand of class or enumeration type;
                the left operand is the comma expression before ((a, b), c) */
             SyntaxElement left = {};
             if (i == 2)
-                left = n[0];
+                left = first_element(n.elements());
             bool handled = false;
             ExpressionMeaning result;
-            VTRY_SET(r, binary_operator_function(
-                            n, n[i - 1].token(), PreprocessingOpOrPunc::Comma,
-                            left, m, n[i], e, handled, result));
+            VTRY_SET(r, binary_operator_function(n, operand[i - 1].token(),
+                                                 PreprocessingOpOrPunc::Comma,
+                                                 left, m, operand[i], e,
+                                                 handled, result));
             if (handled) {
                 so_far = combined_constness(so_far, m.evaluation);
                 m = result;
@@ -1465,7 +1471,7 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
         /* the left operand is evaluated first ([expr.comma]/1) */
         if (any)
             m.node = expression_node(SemanticNode::Kind::Comma, e,
-                                     first_token(n[i]), previous, e.node);
+                                     first_token(operand[i]), previous, e.node);
         any = true;
     }
     if (!any)

@@ -1058,9 +1058,8 @@ static inline uint64_t value_align_up(uint64_t v, uint64_t a)
 {
     if (a <= 1) {
         return v;
-    } else {
-        return (v + a - 1) & ~(a - 1);
     }
+    return (v + a - 1) & ~(a - 1);
 }
 /* smallest x >= v with x % a == skew % a (llvm::alignTo with skew) */
 static inline uint64_t value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
@@ -1085,9 +1084,8 @@ static inline uint32_t visibility_load(std::atomic<uint8_t> *p)
         ~std::atomic_load_explicit(p, std::memory_order_relaxed));
     if (r > 3) {
         return 3;
-    } else {
-        return r;
     }
+    return r;
 }
 
 static inline const char *global_name(ld::Context *ctx, uint32_t g)

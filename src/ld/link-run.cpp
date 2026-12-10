@@ -128,7 +128,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::symbol_assignments_process(ctx);
     ld::output_sections_adjust(ctx);
     if (ctx->output.got_section != LD_NONE)
-        for (auto object : ctx->inputs.objects)
+        for (auto *object : ctx->inputs.objects)
             if (object->file_bytes && object->first_global_index)
                 object->local_needs_got = static_cast<std::atomic<uint8_t> *>(
                     calloc(object->first_global_index, 1));
@@ -394,9 +394,9 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
                 static_cast<unsigned long long>(ctx->layout.file_size >> 20),
                 ld::thread_count);
     ld::region_unmap(ctx->output.image, ctx->layout.file_size);
-    for (auto object : ctx->inputs.objects)
+    for (auto *object : ctx->inputs.objects)
         ld::object_unmap(object);
-    for (auto dso : ctx->dso.dsos)
+    for (auto *dso : ctx->dso.dsos)
         for (const auto &input : ctx->options.inputs)
             if (input.buf == dso->buf)
                 ld::region_unmap(dso->buf, dso->size);
@@ -404,9 +404,8 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     common::string_index_free(&ctx->dyn.xstr_index);
     if (rc || std::atomic_load(&ctx->diagnostics.error_count)) {
         return 1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 } // namespace ld

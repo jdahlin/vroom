@@ -205,7 +205,8 @@ int main(int argc, char **argv)
                 "Usage: vasm [OPTIONS] INPUT\n       vasm --bench N FILE...",
                 vasm_options);
             return 0;
-        } else if (option == OptOutput)
+        }
+        if (option == OptOutput)
             out = argv[++i];
         else if (option == OptDebug)
             as::debug_directory_set(

@@ -36,9 +36,10 @@ namespace
 /* the operand of redundant parentheses */
 SyntaxElement without_parentheses(SyntaxElement e)
 {
-    while (e.is(SyntaxKind::PrimaryExpression) && e.size() == 3 &&
-           e[0].is(PreprocessingOpOrPunc::LeftParenthesis))
-        e = e[1];
+    while (
+        e.is(SyntaxKind::PrimaryExpression) && e.size() == 3 &&
+        first_element(e.elements()).is(PreprocessingOpOrPunc::LeftParenthesis))
+        e = first_element(e.elements(1));
     return e;
 }
 
@@ -49,8 +50,8 @@ EntityIndex SemanticAnalysis::named_overload_set(SyntaxElement e,
 {
     auto name = without_parentheses(e);
     if (name.is(SyntaxKind::UnaryExpression) && name.size() == 2 &&
-        name[0].is(PreprocessingOpOrPunc::Ampersand))
-        name = without_parentheses(name[1]);
+        first_element(name.elements()).is(PreprocessingOpOrPunc::Ampersand))
+        name = without_parentheses(last_element(name.elements()));
     if (!name.is_identifier())
         return 0;
     at = name.token();
@@ -166,22 +167,24 @@ bool SemanticAnalysis::named_function_set(SyntaxElement e,
 {
     auto name = without_parentheses(e);
     if (name.is(SyntaxKind::UnaryExpression) && name.size() == 2 &&
-        name[0].is(PreprocessingOpOrPunc::Ampersand))
-        name = without_parentheses(name[1]);
+        first_element(name.elements()).is(PreprocessingOpOrPunc::Ampersand))
+        name = without_parentheses(last_element(name.elements()));
     if (name.is_identifier())
         return function_set_at(name.token(), out);
     if (name.is(SyntaxKind::QualifiedId) && name.size() == 2 &&
-        name[0].is(SyntaxKind::NestedNameSpecifier) && name[0].size() == 1)
-        return global_function_set(name[1], out);
+        first_element(name.elements()).is(SyntaxKind::NestedNameSpecifier) &&
+        first_element(name.elements()).size() == 1)
+        return global_function_set(last_element(name.elements()), out);
     if (name.is(SyntaxKind::QualifiedId) && name.size() == 2 &&
-        name[0].is(SyntaxKind::NestedNameSpecifier) &&
-        name[1].is_identifier()) {
+        first_element(name.elements()).is(SyntaxKind::NestedNameSpecifier) &&
+        last_element(name.elements()).is_identifier()) {
         /* C::f or N::f: simple nested-name-specifier naming a class or
            namespace */
-        SyntaxElement qual = name[0];
-        if (qual.size() == 2 && qual[0].is_identifier())
-            return qualified_function_set(qual[0].token(), name[1].token(),
-                                          out);
+        SyntaxElement qual = first_element(name.elements());
+        if (qual.size() == 2 && first_element(qual.elements()).is_identifier())
+            return qualified_function_set(
+                first_element(qual.elements()).token(),
+                last_element(name.elements()).token(), out);
         /* A::B::f: each name looked up in the scope the ones before it
            nominate ([basic.lookup.qual]/1), plain names only */
         std::array<TokenIndex, 8> names;
@@ -192,8 +195,8 @@ bool SemanticAnalysis::named_function_set(SyntaxElement e,
                 return false;
             names[count++] = part.name.token();
         }
-        return qualifier_chain_function_set(names.data(), count,
-                                            name[1].token(), out);
+        return qualifier_chain_function_set(
+            names.data(), count, last_element(name.elements()).token(), out);
     }
     return false;
 }
@@ -537,12 +540,12 @@ AnalysisResult SemanticAnalysis::template_id_for_target(SyntaxElement e,
     handled = false;
     auto name = without_parentheses(e);
     if (name.is(SyntaxKind::UnaryExpression) && name.size() == 2 &&
-        name[0].is(PreprocessingOpOrPunc::Ampersand))
-        name = without_parentheses(name[1]);
+        first_element(name.elements()).is(PreprocessingOpOrPunc::Ampersand))
+        name = without_parentheses(last_element(name.elements()));
     SyntaxElement id = name;
     if (name.is(SyntaxKind::QualifiedId) && name.size() == 2 &&
-        name[0].is(SyntaxKind::NestedNameSpecifier))
-        id = name[1];
+        first_element(name.elements()).is(SyntaxKind::NestedNameSpecifier))
+        id = last_element(name.elements());
     if (!id.is(SyntaxKind::SimpleTemplateId) ||
         !id.simple_template_id().template_name())
         return AnalysisResult::WellFormed;

@@ -1249,9 +1249,8 @@ VPRIV int codegen_u32_compare(const void *a, const void *b)
 
     if (x < y) {
         return -1;
-    } else {
-        return static_cast<int>(x > y);
     }
+    return static_cast<int>(x > y);
 }
 
 /* Inlining preserves a never-written pointer parameter's incoming object

@@ -414,10 +414,8 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
 
 bool SemanticAnalysis::class_defined_with_errors(EntityIndex c) const
 {
-    for (EntityIndex x : classes_defined_with_errors)
-        if (x == c)
-            return true;
-    return false;
+    return std::ranges::find(classes_defined_with_errors, c) !=
+           classes_defined_with_errors.end();
 }
 
 AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,

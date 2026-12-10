@@ -766,7 +766,7 @@ static bool pe_resolve_run()
         "__guard_longjmp_table", "__guard_eh_cont_count",
         "__guard_eh_cont_table",
     };
-    for (auto guard : guards)
+    for (const auto *guard : guards)
         pe_add_absolute(guard, strlen(guard), 0, nullptr, nullptr);
     if (cfg.pseudo_relocs) {
         pe_add_absolute("__RUNTIME_PSEUDO_RELOC_LIST__", 29, 0, nullptr,
@@ -848,7 +848,7 @@ static bool pe_resolve_run()
         static const char *const personalities[] = {"__gxx_personality_v0",
                                                     "__gcc_personality_v0",
                                                     "rust_eh_personality"};
-        for (auto personalitie : personalities) {
+        for (const auto *personalitie : personalities) {
             ld::PeSymbol *d = pe_sym_find(personalitie);
             if (d && pe_sym_is_defined(d))
                 pe_gc_root_add(d);

@@ -166,9 +166,8 @@ VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
     if (d) {
         if (V->sealing) {
             return virbuild_value_resolve(V, *d);
-        } else {
-            return *d;
         }
+        return *d;
     }
     if (!V->sealing) { /* during the walk every block is open: a placeholder */
         v = virbuild_parameter_new(e, b, var,

@@ -131,9 +131,9 @@ int capabilities_cc_option_arity(const char *a, const char *next, const char **w
 		{
 if (next) {
 return 2;
-} else {
+} 
 return 0;
-}
+
 }
 	if (vccd::capabilities_list_contains(a, vccd::capabilities_cc_exact))
 		return 1;

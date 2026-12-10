@@ -810,9 +810,8 @@ const char *ast_builder_builtin_signature(const char *name, size_t length)
     const cc::Builtin *b = ast_builder_builtin(name, length);
     if (b) {
         return b->sig;
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 bool ast_builder_library_builtin(const char *name, size_t length,

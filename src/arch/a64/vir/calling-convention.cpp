@@ -288,9 +288,8 @@ VPRIV bool a64_vir_insn_is_big_memory(const vir::Function *f,
 
     if (in->op == vir::Op::Memcpy) {
         return n > 128;
-    } else {
-        return n > 256;
     }
+    return n > 256;
 }
 
 static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,

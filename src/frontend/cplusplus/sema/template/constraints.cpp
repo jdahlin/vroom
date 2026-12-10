@@ -35,10 +35,11 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
     EntityIndex outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true));
-    if (definition.size() != 5 || !definition[1].is_token())
+    SyntaxElement concept_name = first_element(definition.elements(1));
+    if (definition.size() != 5 || !concept_name.is_token())
         return not_supported_because(
             n, "temp.concept", "a concept definition of an unhandled form");
-    uint32_t name = tokens.identifier(definition[1].token());
+    uint32_t name = tokens.identifier(concept_name.token());
     if (entity_table.find(outer, name))
         return not_supported_because(
             n, "temp.concept",
@@ -109,7 +110,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
             }
         }
         bool satisfied = false;
-        r = constraint_satisfied(c.definition[3], scope,
+        r = constraint_satisfied(first_element(c.definition.elements(3)), scope,
                                  c.declaration.first_token(), satisfied);
         invalid_parameters.resize(mark);
         if (r != AnalysisResult::WellFormed)
@@ -139,20 +140,25 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     satisfied = false;
     uint32_t parts = q.size();
     uint32_t name_at = 0;
-    if (!q.is_token() && parts >= 2 && q[0].is(SyntaxKind::NestedNameSpecifier))
+    DeclarationTail written(SyntaxRef(q), 0);
+    SyntaxElement concept_name = written.first;
+    if (!q.is_token() && parts >= 2 &&
+        written.first.is(SyntaxKind::NestedNameSpecifier)) {
         name_at = 1;
+        concept_name = written.second;
+    }
     uint32_t rest = parts - name_at;
-    if (q.is_token() || (rest != 1 && rest < 3) || !q[name_at].is_token())
+    if (q.is_token() || (rest != 1 && rest < 3) || !concept_name.is_token())
         return not_supported_because(q, "temp.param",
                                      "a type-constraint of an unhandled form");
     EntityIndex named = 0;
     if (name_at) {
-        VTRY_VALUE(ns, nested_name_specifier(q[0]));
+        VTRY_VALUE(ns, nested_name_specifier(written.first));
         if (!ns.entity)
             return not_supported_because(
                 q, "temp.param", "a type-constraint with an unknown qualifier");
         LookupResult found =
-            lookup_qualified(ns.entity, tokens.identifier(q[name_at].token()),
+            lookup_qualified(ns.entity, tokens.identifier(concept_name.token()),
                              LookupFilter::Any);
         if (!found.ambiguous) {
             if (found.entity)
@@ -161,7 +167,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
                 named = found.unknown_entity;
         }
     } else {
-        named = constraint_concept(current_scope, q[0].token());
+        named = constraint_concept(current_scope, concept_name.token());
     }
     TemplateRef ct = 0;
     if (named)
@@ -222,7 +228,7 @@ AnalysisResult SemanticAnalysis::requirement_satisfied(SyntaxElement r,
         /* [expr.prim.req.simple]/1: "A simple-requirement asserts the
            validity of an expression", an unevaluated operand */
         ExpressionMeaning v;
-        result = expression(r[0], v);
+        result = expression(first_element(r.elements()), v);
         if (result == AnalysisResult::WellFormed &&
             depends_on_template_parameter(v.type))
             return not_supported_because(
@@ -230,26 +236,26 @@ AnalysisResult SemanticAnalysis::requirement_satisfied(SyntaxElement r,
     } else if (r.is(SyntaxKind::NestedRequirement)) {
         /* [expr.prim.req.nested]/1: "A nested-requirement can be used to
            specify additional constraints in terms of local parameters" */
-        return constraint_satisfied(r[1], current_scope, lookup_horizon,
-                                    satisfied);
+        return constraint_satisfied(first_element(r.elements(1)), current_scope,
+                                    lookup_horizon, satisfied);
     } else if (r.is(SyntaxKind::CompoundRequirement)) {
         /* [expr.prim.req.compound]/1: the expression's validity, then
            (1.2) noexcept, (1.3) the return-type-requirement's
            type-constraint for decltype((E)) */
         ExpressionMeaning v;
-        result = expression(r[1], v);
+        result = expression(first_element(r.elements(1)), v);
         if (result == AnalysisResult::WellFormed) {
             if (depends_on_template_parameter(v.type))
                 return not_supported_because(r, "expr.prim.req.compound",
                                              "a compound requirement whose "
                                              "expression has a dependent type");
-            for (uint32_t i = 3; i < r.size(); i++) {
-                if (r[i].is(StandardKeyword::Noexcept)) {
+            for (SyntaxElement part : r.elements(3)) {
+                if (part.is(StandardKeyword::Noexcept)) {
                     bool throwing = false;
                     VTRY(t, potentially_throwing(r, v.node, throwing, true));
                     if (throwing)
                         satisfied = false;
-                } else if (r[i].is(SyntaxKind::ReturnTypeRequirement) &&
+                } else if (part.is(SyntaxKind::ReturnTypeRequirement) &&
                            satisfied) {
                     QualifiedType u;
                     if (!decltype_of(v, false, u))
@@ -257,7 +263,8 @@ AnalysisResult SemanticAnalysis::requirement_satisfied(SyntaxElement r,
                             r, "expr.prim.req.compound",
                             "a return-type-requirement with no decltype of the "
                             "expression");
-                    VTRY(t, type_constraint_satisfied(r[i][1], u, satisfied));
+                    VTRY(t, type_constraint_satisfied(
+                                first_element(part.elements(1)), u, satisfied));
                 }
             }
         }
@@ -294,7 +301,7 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
                                      "or naming dependent entities");
     SyntaxElement list;
     if (n.size() == 3) {
-        list = n[1];
+        list = first_element(n.elements(1));
         if (!list.is(SyntaxKind::RequirementParameterList))
             return not_supported_because(
                 n, "expr.prim.req",
@@ -302,11 +309,12 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
     }
     /* { requirement-seq }: the requirements between the braces, or the
        requirement-seq's */
-    auto requirements = n[n.size() - 1];
+    auto requirements = last_element(n.elements());
     uint32_t first = 1;
     uint32_t count = requirements.size() - 2;
-    if (count == 1 && requirements[1].is(SyntaxKind::RequirementSeq)) {
-        requirements = requirements[1];
+    SyntaxElement sequence = first_element(requirements.elements(1));
+    if (count == 1 && sequence.is(SyntaxKind::RequirementSeq)) {
+        requirements = sequence;
         first = 0;
         count = requirements.size();
     }
@@ -331,10 +339,13 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
         }
     }
     unevaluated++;
-    for (uint32_t i = first;
-         result == AnalysisResult::WellFormed && satisfied && i < first + count;
-         i++)
-        result = requirement_satisfied(requirements[i], satisfied);
+    uint32_t left = count;
+    for (SyntaxElement requirement : requirements.elements(first)) {
+        if (!left || result != AnalysisResult::WellFormed || !satisfied)
+            break;
+        left--;
+        result = requirement_satisfied(requirement, satisfied);
+    }
     unevaluated--;
     substituting--;
     if (result != AnalysisResult::WellFormed)
@@ -381,8 +392,9 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
     for (uint32_t i = 0; i < c.parameter_count; i++)
         bind_template_argument(scope, template_parameters_of(c)[i],
                                arguments[i]);
-    AnalysisResult r = constraint_satisfied(
-        c.definition[3], scope, c.declaration.first_token(), satisfied);
+    AnalysisResult r =
+        constraint_satisfied(first_element(c.definition.elements(3)), scope,
+                             c.declaration.first_token(), satisfied);
     /* (what is not decided is not kept: asked again it names its reason) */
     if (r != AnalysisResult::WellFormed)
         return r;
@@ -464,18 +476,21 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
                                 SyntaxKind::ConstraintLogicalAndExpression);
         bool disjunction = e.is(SyntaxKind::LogicalOrExpression,
                                 SyntaxKind::ConstraintLogicalOrExpression);
+        DeclarationTail operands(SyntaxRef(e), 0);
         if ((conjunction || disjunction) && e.size() == 3) {
             AnalysisResult r =
-                constraint_satisfied(e[0], scope, horizon, satisfied);
+                constraint_satisfied(operands.first, scope, horizon, satisfied);
             if (r != AnalysisResult::WellFormed || satisfied != conjunction)
                 return r;
-            return constraint_satisfied(e[2], scope, horizon, satisfied);
+            return constraint_satisfied(operands.third, scope, horizon,
+                                        satisfied);
         }
         /* [temp.constr.normal]/1.1: "The normal form of an expression (E)
            is the normal form of E." */
         if (e.is(SyntaxKind::PrimaryExpression) && e.size() == 3 &&
-            e[0].is(PreprocessingOpOrPunc::LeftParenthesis))
-            return constraint_satisfied(e[1], scope, horizon, satisfied);
+            operands.first.is(PreprocessingOpOrPunc::LeftParenthesis))
+            return constraint_satisfied(operands.second, scope, horizon,
+                                        satisfied);
     }
     /* [temp.constr.atomic]/3: "To determine if an atomic constraint is
        satisfied, the parameter mapping and template arguments are first
@@ -549,8 +564,9 @@ bool SemanticAnalysis::same_constraints(SyntaxRef a, SyntaxRef b)
     /* a template-head's parameters, and then those an abbreviated
        declaration invents ([dcl.fct]/18, /22) */
     auto all_parameters = [&](SyntaxRef n, OwnedArray<SyntaxRef> &p) {
-        if (n.size() && n[0].is(SyntaxKind::TemplateHead) &&
-            !template_head_list(n[0], p))
+        if (n.size() &&
+            first_element(n.elements()).is(SyntaxKind::TemplateHead) &&
+            !template_head_list(first_element(n.elements()), p))
             return false;
         abbreviated_parameters(n, p);
         return true;
@@ -625,8 +641,8 @@ bool SemanticAnalysis::template_head_constrained(SyntaxRef n)
     OwnedArray<SyntaxRef> parameters;
     if (head_constraint(n))
         return true;
-    if (n.size() && n[0].is(SyntaxKind::TemplateHead) &&
-        !template_head_list(n[0], parameters))
+    if (n.size() && first_element(n.elements()).is(SyntaxKind::TemplateHead) &&
+        !template_head_list(first_element(n.elements()), parameters))
         return false;
     abbreviated_parameters(n, parameters);
     for (SyntaxRef p : parameters) {
@@ -743,10 +759,12 @@ SemanticAnalysis::constraint_alias_parameter(EntityIndex t, TokenIndex i,
         return 0;
     SyntaxRef declaration =
         entity_table.declaration(entity_table[e].first_declaration).node;
-    for (uint32_t k = 0; k + 1 < declaration.size(); k++) {
-        if (!declaration[k].is(PreprocessingOpOrPunc::Equal))
+    bool equals = false;
+    for (SyntaxElement aliased : declaration.elements()) {
+        bool follows = equals;
+        equals = aliased.is(PreprocessingOpOrPunc::Equal);
+        if (!follows)
             continue;
-        SyntaxElement aliased = declaration[k + 1];
         if (aliased.end_token() != aliased.first_token() + 1)
             return 0;
         return constraint_parameter(t, aliased.first_token());
@@ -803,9 +821,12 @@ SemanticAnalysis::constraint_member_alias_type_id(EntityIndex members,
         return {};
     SyntaxRef declaration =
         entity_table.declaration(entity_table[e].first_declaration).node;
-    for (uint32_t k = 0; k + 1 < declaration.size(); k++)
-        if (declaration[k].is(PreprocessingOpOrPunc::Equal))
-            return declaration[k + 1];
+    bool equals = false;
+    for (SyntaxElement part : declaration.elements()) {
+        if (equals)
+            return part;
+        equals = part.is(PreprocessingOpOrPunc::Equal);
+    }
     return {};
 }
 
@@ -905,9 +926,12 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
             SyntaxRef declaration =
                 entity_table.declaration(x.first_declaration).node;
             SyntaxElement aliased;
-            for (uint32_t i = 0; i + 1 < declaration.size(); i++)
-                if (declaration[i].is(PreprocessingOpOrPunc::Equal))
-                    aliased = declaration[i + 1];
+            bool equals = false;
+            for (SyntaxElement part : declaration.elements()) {
+                if (equals)
+                    aliased = part;
+                equals = part.is(PreprocessingOpOrPunc::Equal);
+            }
             if (!aliased)
                 continue;
             size_t before = rebound.size();
@@ -919,8 +943,8 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
                 !aliased.is(SyntaxKind::DefiningTypeId) || aliased.size() != 1)
                 continue;
             Specified spelled;
-            if (decl_specifier_seq(aliased[0], spelled, false) !=
-                    AnalysisResult::WellFormed ||
+            if (decl_specifier_seq(first_element(aliased.elements()), spelled,
+                                   false) != AnalysisResult::WellFormed ||
                 !spelled.has_type)
                 continue;
             type = spelled.type;
@@ -971,7 +995,8 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
                    written.size() == 1) {
             /* (a member alias-declaration's type-id, using B = ...;) */
             Specified spelled;
-            r = decl_specifier_seq(written[0], spelled, false);
+            r = decl_specifier_seq(first_element(written.elements()), spelled,
+                                   false);
             if (r == AnalysisResult::WellFormed && !spelled.has_type)
                 r = AnalysisResult::Unsupported;
             if (r == AnalysisResult::WellFormed)
@@ -1040,9 +1065,12 @@ bool SemanticAnalysis::constraint_partial_member_alias(
     SyntaxRef declaration =
         entity_table.declaration(entity_table[alias].first_declaration).node;
     SyntaxElement aliased;
-    for (uint32_t k = 0; k + 1 < declaration.size(); k++)
-        if (declaration[k].is(PreprocessingOpOrPunc::Equal))
-            aliased = declaration[k + 1];
+    bool equals = false;
+    for (SyntaxElement part : declaration.elements()) {
+        if (equals)
+            aliased = part;
+        equals = part.is(PreprocessingOpOrPunc::Equal);
+    }
     if (!aliased || !aliased.is(SyntaxKind::DefiningTypeId) ||
         aliased.size() != 1)
         return false;
@@ -1057,7 +1085,8 @@ bool SemanticAnalysis::constraint_partial_member_alias(
         entity_table[template_parameter_entities[partial.first_parameter]]
             .enclosing);
     Specified spelled;
-    AnalysisResult r = self.decl_specifier_seq(aliased[0], spelled, false);
+    AnalysisResult r = self.decl_specifier_seq(
+        first_element(aliased.elements()), spelled, false);
     self.expressions.resize(expressions_before);
     self.name_uses.resize(uses_before);
     self.unsupported.resize(unsupported_before);
@@ -1161,15 +1190,16 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
     OwnedArray<SyntaxElement> work;
     if (lambda && lambda.is(SyntaxKind::LambdaExpression)) {
         /* a generic lambda's are its lambda-declarator's */
-        for (uint32_t k = 1; k + 1 < lambda.size(); k++)
-            if (lambda[k].is(SyntaxKind::LambdaDeclarator))
-                work.append(lambda[k]);
+        for (SyntaxElement part : lambda.elements(1))
+            if (part.is(SyntaxKind::LambdaDeclarator))
+                work.append(part);
     } else {
-        work.append(d[leading_gnu_attributes(d) + 1]);
+        work.append(first_element(d.elements(leading_gnu_attributes(d) + 1)));
     }
     uint32_t position = 0;
     bool inside = false;
     /* (depth first, children in order: the parameters in theirs) */
+    OwnedArray<SyntaxElement> children;
     while (work.size()) {
         SyntaxElement c = work[work.size() - 1];
         work.resize(work.size() - 1);
@@ -1188,8 +1218,13 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
         if (clause && inside)
             continue;
         inside |= clause;
-        for (uint32_t j = c.size(); j > 0; j--)
-            work.append(c[j - 1]);
+        children.resize(0);
+        for (SyntaxElement child : c.elements())
+            children.append(child);
+        while (!children.empty()) {
+            work.append(children[children.size() - 1]);
+            children.resize(children.size() - 1);
+        }
     }
     return 0;
 }
@@ -1339,9 +1374,9 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
     SyntaxElement lambda_declarator;
     if (constraint && ft.declaration.is(SyntaxKind::LambdaExpression)) {
         lambda_constraint(ft.declaration, is_trailing);
-        for (uint32_t i = 1; i + 1 < ft.declaration.size(); i++)
-            if (ft.declaration[i].is(SyntaxKind::LambdaDeclarator))
-                lambda_declarator = ft.declaration[i];
+        for (SyntaxElement part : ft.declaration.elements(1))
+            if (part.is(SyntaxKind::LambdaDeclarator))
+                lambda_declarator = part;
         if (!lambda_declarator)
             is_trailing = false;
     }
@@ -1376,10 +1411,12 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         uint32_t name_at = 0;
         EntityIndex lookup_scope = template_lexical_outer(ft);
         bool qualified = false;
-        if (parts >= 2 && q[0].is(SyntaxKind::NestedNameSpecifier)) {
+        DeclarationTail written(SyntaxRef(q), 0);
+        SyntaxElement concept_name = written.first;
+        if (parts >= 2 && written.first.is(SyntaxKind::NestedNameSpecifier)) {
             NominatedScope ns;
             AnalysisResult nr = with_value(current_scope, lookup_scope, [&] {
-                return nested_name_specifier(q[0]).into(ns);
+                return nested_name_specifier(written.first).into(ns);
             });
             if (nr != AnalysisResult::WellFormed)
                 return nr;
@@ -1390,10 +1427,11 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                     "non-namespace");
             lookup_scope = ns.entity;
             name_at = 1;
+            concept_name = written.second;
             qualified = true;
         }
         uint32_t rest = parts - name_at;
-        if ((rest != 1 && rest < 3) || !q[name_at].is_token())
+        if ((rest != 1 && rest < 3) || !concept_name.is_token())
             return not_supported_because(
                 x.constraint, "temp.param",
                 "a constrained parameter's type-constraint of an unhandled "
@@ -1401,14 +1439,14 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         EntityIndex named = 0;
         if (qualified) {
             LookupResult found = lookup_qualified(
-                lookup_scope, tokens.identifier(q[name_at].token()),
+                lookup_scope, tokens.identifier(concept_name.token()),
                 LookupFilter::Any);
             if (found.entity)
                 named = found.entity;
             else if (found.unknown_entity)
                 named = found.unknown_entity;
         } else {
-            named = constraint_concept(lookup_scope, q[name_at].token());
+            named = constraint_concept(lookup_scope, concept_name.token());
         }
         TemplateRef ct = 0;
         if (named)

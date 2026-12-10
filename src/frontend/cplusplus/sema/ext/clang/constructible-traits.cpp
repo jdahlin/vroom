@@ -17,6 +17,7 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -648,10 +649,12 @@ AnalysisResult SemanticAnalysis::clang_constructible_trait(SyntaxRef n,
 {
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
+    OwnedArray<SyntaxElement> part;
+    listed_elements(n, part);
     for (uint32_t i = 2; i + 1 < n.size(); i++) {
-        if (n[i].is(PreprocessingOpOrPunc::Comma))
+        if (part[i].is(PreprocessingOpOrPunc::Comma))
             continue;
-        if (n[i].is(PreprocessingOpOrPunc::Ellipsis)) {
+        if (part[i].is(PreprocessingOpOrPunc::Ellipsis)) {
             if (written.empty() || expansion.back())
                 return not_supported_because(
                     n, "temp.variadic",
@@ -659,11 +662,11 @@ AnalysisResult SemanticAnalysis::clang_constructible_trait(SyntaxRef n,
             expansion.back() = true;
             continue;
         }
-        if (!n[i].is(SyntaxKind::TypeId))
+        if (!part[i].is(SyntaxKind::TypeId))
             return not_supported_because(
                 n, "ext.clang",
                 "a constructibility trait argument that is not a type");
-        written.append(n[i]);
+        written.append(part[i]);
         expansion.append(false);
     }
     if (written.empty() || expansion[0])

@@ -890,7 +890,6 @@ namespace vir
 
 bool unroll_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using namespace vir::unrolling;
     vir::unrolling::Loop L;
     bool changed = false;
 

@@ -106,9 +106,8 @@ static bool conditional_is_true(pp::Context *p, const pp::PpContext *c,
         if ((d->kind == pp::PpDirectiveIfdef ||
              d->kind == pp::PpDirectiveElifdef)) {
             return def;
-        } else {
-            return !def;
         }
+        return !def;
     }
     default:
         return pp::if_evaluate(p, c, b, d->end_token);

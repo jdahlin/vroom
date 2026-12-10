@@ -333,9 +333,8 @@ static int sec_map(obj::ElfObj *o, Mo *m, uint32_t s)
         return obj::MBss;
     if ((se->flags & obj::ShfWrite)) {
         return obj::MData;
-    } else {
-        return obj::MConst;
     }
+    return obj::MConst;
 }
 
 static inline int defined(const obj::ElfSym *y)
@@ -573,9 +572,8 @@ static int name_cmp(const void *pa, const void *pb)
     int r = memcmp(a->name, b->name, n);
     if (r) {
         return r;
-    } else {
-        return static_cast<int>(a->len) - static_cast<int>(b->len);
     }
+    return static_cast<int>(a->len) - static_cast<int>(b->len);
 }
 
 static uint64_t al(uint64_t v, uint64_t a)

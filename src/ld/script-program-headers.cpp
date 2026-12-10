@@ -38,7 +38,7 @@ VPRIV void script_program_headers_create(ld::Context *ctx)
         if (!ncur)
             ld::error_report(
                 ctx, "section %s is not assigned to a PHDRS segment", os->name);
-        for (auto entry : common::vspan(cur, ncur)) {
+        for (const auto *entry : common::vspan(cur, ncur)) {
             uint32_t p = 0;
             while (p < ctx->script.segments.n &&
                    strcmp(ctx->script.segments.v[p].name, entry))

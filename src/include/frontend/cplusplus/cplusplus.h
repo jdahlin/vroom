@@ -193,7 +193,9 @@ struct SourcePosition {
     uint32_t line, column;
 };
 
-struct SourceFile {
+class SourceFile
+{
+  public:
     const char *name = nullptr;
     /* [lex.phases]/1.1: the physical source file characters, followed by 16
        zero bytes so that a reader may look ahead without checking the end */
@@ -1024,8 +1026,7 @@ enum class DirectiveKind : uint8_t {
     Embed, /* C23, an extension in C++ */
 };
 
-class Preprocessor
-{
+struct Preprocessor {
   public:
     Preprocessor(SourceFiles &files, const PreprocessorOptions &options);
     Preprocessor(const Preprocessor &) = delete;

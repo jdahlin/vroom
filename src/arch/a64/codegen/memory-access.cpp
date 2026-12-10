@@ -140,13 +140,14 @@ VPRIV int a64_size_log2(uint64_t n)
 {
     if (n == 1) {
         return 0;
-    } else if (n == 2) {
-        return 1;
-    } else if (n == 4) {
-        return 2;
-    } else {
-        return 3;
     }
+    if (n == 2) {
+        return 1;
+    }
+    if (n == 4) {
+        return 2;
+    }
+    return 3;
 }
 
 /* the alignment the object a reference names is known to have */
@@ -173,9 +174,8 @@ static uint32_t a64_reference_alignment(CodegenContext *e,
     }
     if (a < l->align) {
         return a;
-    } else {
-        return l->align;
     }
+    return l->align;
 }
 
 /* load a scalar of size n (1,2,4,8) into rd; ext: 0 zero, 1 sign to x */

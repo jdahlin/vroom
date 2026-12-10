@@ -1963,12 +1963,12 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
    nothing for, with one argument */
 bool SemanticAnalysis::builtin_addressof_call(SyntaxRef n)
 {
-    if (n.size() != 4 || !n[0].is_identifier() ||
-        n[2].is(SyntaxKind::InitializerList) ||
+    if (n.size() != 4 || !first_element(n.elements()).is_identifier() ||
+        first_element(n.elements(2)).is(SyntaxKind::InitializerList) ||
         !tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return false;
     static const char spelled[] = "__builtin_addressof";
-    uint32_t name = tokens.identifier(n[0].token());
+    uint32_t name = tokens.identifier(first_element(n.elements()).token());
     if (name != tokens.pp.identifier(spelled, sizeof spelled - 1) + 1)
         return false;
     LookupResult x = lookup_unqualified(name, LookupFilter::Any);
@@ -1980,7 +1980,7 @@ bool SemanticAnalysis::builtin_addressof_call(SyntaxRef n)
 AnalysisResult SemanticAnalysis::builtin_addressof(SyntaxRef n,
                                                    ExpressionMeaning &m)
 {
-    SyntaxElement operand = n[2];
+    SyntaxElement operand = first_element(n.elements(2));
     atomic_object_operand = true;
     VTRY(r, expression(operand, m));
     if (m.category != ValueCategory::Lvalue)
@@ -1994,8 +1994,9 @@ AnalysisResult SemanticAnalysis::builtin_addressof(SyntaxRef n,
        overloaded function could not be resolved") */
     SyntaxElement named = operand;
     while (named.is(SyntaxKind::PrimaryExpression) && named.size() == 3 &&
-           named[0].is(PreprocessingOpOrPunc::LeftParenthesis))
-        named = named[1];
+           first_element(named.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis))
+        named = first_element(named.elements(1));
     /* (not in a specialization's definition: clang's instantiation of the
        call finds the one function the arguments name, [impl.clang]; nor
        with a dependent type) */
@@ -2178,14 +2179,15 @@ SemanticAnalysis::nontemporal_access(SyntaxRef n,
    of that name with nothing declared by it (the C front end's builtin) */
 bool SemanticAnalysis::builtin_shufflevector_call(SyntaxRef n)
 {
-    if (n.size() != 4 || !n[0].is_identifier() ||
+    if (n.size() != 4 || !first_element(n.elements()).is_identifier() ||
         !tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return false;
-    uint32_t name = tokens.identifier(n[0].token());
+    uint32_t name = tokens.identifier(first_element(n.elements()).token());
     int kind = vector_builtin_kind(name);
     if (kind == 0)
         return false;
-    if (kind < 7 && !n[2].is(SyntaxKind::InitializerList))
+    if (kind < 7 &&
+        !first_element(n.elements(2)).is(SyntaxKind::InitializerList))
         return false;
     LookupResult x = lookup_unqualified(name, LookupFilter::Any);
     return !x.entity && !x.unknown && !x.ambiguous;
@@ -2200,17 +2202,19 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
 {
     OwnedArray<SyntaxElement> clauses;
     AnalysisResult r = AnalysisResult::WellFormed;
-    int kind = vector_builtin_kind(tokens.identifier(n[0].token()));
+    int kind = vector_builtin_kind(
+        tokens.identifier(first_element(n.elements()).token()));
     /* [temp.variadic]/7: __builtin_shufflevector's indices may be a pack
        expansion (a, b, I...) */
     OwnedArray<uint32_t> index_packs;
     Optional<OwnedArray<uint32_t> &> index_expansions;
     if (kind == 1)
         index_expansions = index_packs;
-    if (n[2].is(SyntaxKind::InitializerList)) {
-        VTRY_SET(r, list_clauses(n[2], clauses, index_expansions));
+    if (first_element(n.elements(2)).is(SyntaxKind::InitializerList)) {
+        VTRY_SET(r, list_clauses(first_element(n.elements(2)), clauses,
+                                 index_expansions));
     } else {
-        clauses.append(n[2]);
+        clauses.append(first_element(n.elements(2)));
     }
     if (kind == 26) {
         /* any value of the operand's type: its own */
@@ -2397,10 +2401,10 @@ static int complex_builtin_kind(const char *s, size_t len)
 
 bool SemanticAnalysis::builtin_complex_call(SyntaxRef n)
 {
-    if (n.size() != 4 || !n[0].is_identifier() ||
+    if (n.size() != 4 || !first_element(n.elements()).is_identifier() ||
         !tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return false;
-    uint32_t name = tokens.identifier(n[0].token());
+    uint32_t name = tokens.identifier(first_element(n.elements()).token());
     size_t len = 0;
     const char *s = tokens.pp.identifier_spelling(name - 1, &len);
     if (!complex_builtin_kind(s, len))
@@ -2412,15 +2416,15 @@ bool SemanticAnalysis::builtin_complex_call(SyntaxRef n)
 AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
                                                  ExpressionMeaning &m)
 {
-    uint32_t name = tokens.identifier(n[0].token());
+    uint32_t name = tokens.identifier(first_element(n.elements()).token());
     size_t len = 0;
     const char *s = tokens.pp.identifier_spelling(name - 1, &len);
     int kind = complex_builtin_kind(s, len);
     OwnedArray<SyntaxElement> clauses;
-    if (n[2].is(SyntaxKind::InitializerList)) {
-        VTRY(r, list_clauses(n[2], clauses));
+    if (first_element(n.elements(2)).is(SyntaxKind::InitializerList)) {
+        VTRY(r, list_clauses(first_element(n.elements(2)), clauses));
     } else {
-        clauses.append(n[2]);
+        clauses.append(first_element(n.elements(2)));
     }
     if (kind == 1) {
         if (clauses.size() != 2)

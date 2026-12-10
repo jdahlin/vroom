@@ -94,8 +94,9 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
                 bool handled = false;
                 VTRY(dereferenced,
                      overloaded_operator(
-                         n, n[1].token(), PreprocessingOpOrPunc::Star, false,
-                         operand_syntax, operands, handled, pointee));
+                         n, first_element(n.elements(1)).token(),
+                         PreprocessingOpOrPunc::Star, false, operand_syntax,
+                         operands, handled, pointee));
                 if (!handled)
                     return not_supported_builtin(
                         n, "ext.clang", called,
@@ -125,9 +126,10 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
         for (const ExpressionMeaning &e : ops)
             operands.append(e);
         bool handled = false;
-        VTRY(r, overloaded_operator(
-                    n, n[1].token(), PreprocessingOpOrPunc::LeftParenthesis,
-                    false, operand_syntax, operands, handled, m));
+        VTRY(r,
+             overloaded_operator(n, first_element(n.elements(1)).token(),
+                                 PreprocessingOpOrPunc::LeftParenthesis, false,
+                                 operand_syntax, operands, handled, m));
         if (handled)
             return AnalysisResult::WellFormed;
         return ill_formed(n,

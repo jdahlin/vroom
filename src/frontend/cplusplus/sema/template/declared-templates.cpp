@@ -24,6 +24,7 @@
 
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 #include "../../parser/template/declared-templates.h"
 
 namespace cplusplus
@@ -34,10 +35,12 @@ namespace cplusplus
 static void qualifier_form(SyntaxRef nested, char (&out)[16])
 {
     size_t n = 0;
-    for (size_t k = 0; k < nested.size() && n < 12; k++) {
-        if (nested[static_cast<uint32_t>(k)].is(SyntaxKind::SimpleTemplateId))
+    for (SyntaxElement part : nested.elements()) {
+        if (n >= 12)
+            break;
+        if (part.is(SyntaxKind::SimpleTemplateId))
             out[n++] = 't';
-        else if (nested[static_cast<uint32_t>(k)].is_identifier())
+        else if (part.is_identifier())
             out[n++] = 'i';
     }
     out[n] = 0;
@@ -155,21 +158,24 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                 if (only && only.is(SyntaxKind::ClassSpecifier)) {
                     kind = "a class definition";
                     auto head = only.class_specifier().class_head();
+                    DeclarationTail heading(head, 0);
+                    DeclarationTail name_parts(SyntaxRef(heading.second), 0);
                     if (head && head.size() == 2 &&
-                        head[1].is(SyntaxKind::ClassHeadName) &&
-                        head[1].size() == 2 &&
-                        head[1][0].is(SyntaxKind::NestedNameSpecifier))
-                        qualifier_form(head[1][0], form);
+                        heading.second.is(SyntaxKind::ClassHeadName) &&
+                        name_parts.count == 2 &&
+                        name_parts.first.is(SyntaxKind::NestedNameSpecifier))
+                        qualifier_form(name_parts.first, form);
                     else
                         kind = "a class definition without a qualifier";
                 } else if (d.size() == 3) {
-                    SyntaxElement q = d[1];
+                    SyntaxElement q = first_element(d.elements(1));
                     if (q.is(SyntaxKind::InitDeclarator) && q.size())
-                        q = q[0];
+                        q = first_element(q.elements());
                     if (q.is(SyntaxKind::QualifiedId) && q.size() == 2 &&
-                        q[0].is(SyntaxKind::NestedNameSpecifier)) {
+                        first_element(q.elements())
+                            .is(SyntaxKind::NestedNameSpecifier)) {
                         kind = "a variable";
-                        qualifier_form(q[0], form);
+                        qualifier_form(first_element(q.elements()), form);
                     }
                 }
                 std::array<char, 160> why;
@@ -197,8 +203,9 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
            member of a template that remains unspecialized */
         [&](ExplicitSpecialization e) {
             SyntaxRef at = e;
-            if (e.size() == 4 && !e[3].is_token())
-                at = e[3];
+            SyntaxElement declared = last_element(e.elements());
+            if (e.size() == 4 && !declared.is_token())
+                at = declared;
             return ill_formed(at,
                               "explicit specialization of a member of a "
                               "template whose enclosing template is not "
@@ -223,34 +230,40 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
     if (!only || !only.is(SyntaxKind::ClassSpecifier))
         return 0;
     auto head = only.class_specifier().class_head();
-    if (!head || head.size() < 2 || !head[1].is(SyntaxKind::ClassHeadName) ||
-        head[1].size() != 2 ||
-        !head[1][0].is(SyntaxKind::NestedNameSpecifier) ||
-        !head[1][0][0].is(SyntaxKind::SimpleTemplateId))
+    DeclarationTail heading(head, 0);
+    DeclarationTail name_parts(SyntaxRef(heading.second), 0);
+    if (!head || head.size() < 2 ||
+        !heading.second.is(SyntaxKind::ClassHeadName) ||
+        name_parts.count != 2 ||
+        !name_parts.first.is(SyntaxKind::NestedNameSpecifier) ||
+        !first_element(name_parts.first.elements())
+             .is(SyntaxKind::SimpleTemplateId))
         return 0;
     /* [temp.class.spec]/6: a member class template of a member class,
        O<T>::C::X<U*>, of its partial specializations only */
-    SyntaxElement nested = head[1][0];
+    SyntaxElement nested = name_parts.first;
+    SyntaxElement class_name = name_parts.second;
     bool member_class = partial && nested.size() == 4 &&
-                        nested[2].is_identifier() &&
-                        head[1][1].is(SyntaxKind::SimpleTemplateId);
+                        first_element(nested.elements(2)).is_identifier() &&
+                        class_name.is(SyntaxKind::SimpleTemplateId);
     /* (or a member class of a member class, O<T>::C::D) */
-    bool deeper = nested.size() == 4 && nested[2].is_identifier() &&
-                  head[1][1].is_identifier();
+    bool deeper = nested.size() == 4 &&
+                  first_element(nested.elements(2)).is_identifier() &&
+                  class_name.is_identifier();
     if (nested.size() != 2 && !member_class && !deeper)
         return {};
     /* ... or a partial specialization's simple-template-id, O<T>::X<U*>
        ([temp.class.spec]/5) */
-    if (partial && head[1][1].is(SyntaxKind::SimpleTemplateId)) {
+    if (partial && class_name.is(SyntaxKind::SimpleTemplateId)) {
         if (name)
-            name.value() = head[1][1].first_token();
-        return head[1][0][0];
+            name.value() = class_name.first_token();
+        return first_element(nested.elements());
     }
-    if (!head[1][1].is_identifier())
+    if (!class_name.is_identifier())
         return 0;
     if (name)
-        name.value() = head[1][1].token();
-    return head[1][0][0];
+        name.value() = class_name.token();
+    return first_element(nested.elements());
 }
 
 /* [dcl.enum]'s enum-head-name with a nested-name-specifier, the last of
@@ -260,20 +273,22 @@ VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only,
 {
     if (!only || !only.is(SyntaxKind::EnumSpecifier) || !only.size())
         return 0;
-    SyntaxElement head = only[0];
+    SyntaxElement head = first_element(only.elements());
     if (!head.is(SyntaxKind::EnumHead))
         head = only;
     for (SyntaxElement part : head.elements()) {
         if (!part.is(SyntaxKind::EnumHeadName) || part.size() != 2 ||
-            !part[0].is(SyntaxKind::NestedNameSpecifier) ||
-            !part[1].is_identifier())
+            !first_element(part.elements())
+                 .is(SyntaxKind::NestedNameSpecifier) ||
+            !last_element(part.elements()).is_identifier())
             continue;
-        SyntaxElement nested = part[0];
+        SyntaxElement nested = first_element(part.elements());
         if (nested.size() < 2 ||
-            !nested[nested.size() - 2].is(SyntaxKind::SimpleTemplateId))
+            !first_element(nested.elements(nested.size() - 2))
+                 .is(SyntaxKind::SimpleTemplateId))
             return 0;
         if (name)
-            name.value() = part[1].token();
+            name.value() = last_element(part.elements()).token();
         return nested;
     }
     return 0;
@@ -310,12 +325,15 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        is_pod_v) */
     uint32_t lead = attributes_without_effect_before(s);
     uint32_t gnu_before = leading_gnu_attributes(s);
-    if (s.size() == 3 + lead && s.is(s[lead], SyntaxKind::DeclSpecifierSeq) &&
-        s.is(s[lead + 1], SyntaxKind::InitDeclarator)) {
+    DeclarationTail leading(s, lead);
+    if (s.size() == 3 + lead &&
+        leading.first.is(SyntaxKind::DeclSpecifierSeq) &&
+        leading.second.is(SyntaxKind::InitDeclarator)) {
         /* (a specialization's template-id after attributes: no rules
            yet) */
-        auto item = s[lead + 1];
-        if (lead && item.is(item[0], SyntaxKind::SimpleTemplateId))
+        SyntaxElement item = leading.second;
+        if (lead &&
+            first_element(item.elements()).is(SyntaxKind::SimpleTemplateId))
             return not_supported_because(
                 t, "temp.pre",
                 "an attributed declaration of a variable specialization");
@@ -335,7 +353,9 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
     /* [temp.class.spec]/1: a partial specialization of a variable
        template declared without an initializer (template<class T> int
        v<T*>;), named plainly or through its namespace */
-    if (s.size() == 3 && !lead && s.is(s[0], SyntaxKind::DeclSpecifierSeq)) {
+    DeclarationTail plain(s, 0);
+    if (s.size() == 3 && !lead &&
+        plain.first.is(SyntaxKind::DeclSpecifierSeq)) {
         if (SyntaxRef id = variable_specialization_id(s))
             return variable_partial_specialization(t, s, id, 0);
         EntityIndex qualifier = 0;
@@ -352,21 +372,25 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        (template<class T> int v;), its one declarator not an
        init-declarator; [basic.def]/2: a definition */
     if (s.size() == 3 + lead && !lead &&
-        s.is(s[0], SyntaxKind::DeclSpecifierSeq) && s[1].is_identifier())
+        plain.first.is(SyntaxKind::DeclSpecifierSeq) &&
+        plain.second.is_identifier())
         return variable_template_definition(t, s);
     /* ... of array type (template<class T> extern T v[];): an identifier
        with array suffixes only, no function's */
-    if (s.size() == 3 && s.is(s[0], SyntaxKind::DeclSpecifierSeq) &&
-        s[1].is(SyntaxKind::NoptrDeclarator)) {
-        DeclaratorParts parts(s[1]);
+    if (s.size() == 3 && plain.first.is(SyntaxKind::DeclSpecifierSeq) &&
+        plain.second.is(SyntaxKind::NoptrDeclarator)) {
+        DeclaratorParts parts(plain.second);
         bool array_only = parts.direct && parts.id &&
                           parts.id.is_identifier() && parts.noptr &&
                           parts.noptr.size() >= 2;
         for (uint32_t k = 1;
              array_only && parts.noptr && k < parts.noptr.size(); k++)
-            if (!parts.noptr[k].is(PreprocessingOpOrPunc::LeftBracket) &&
-                !parts.noptr[k].is(PreprocessingOpOrPunc::RightBracket) &&
-                parts.noptr[k].parameters_and_qualifiers())
+            if (!first_element(parts.noptr.elements(k))
+                     .is(PreprocessingOpOrPunc::LeftBracket) &&
+                !first_element(parts.noptr.elements(k))
+                     .is(PreprocessingOpOrPunc::RightBracket) &&
+                first_element(parts.noptr.elements(k))
+                    .parameters_and_qualifiers())
                 array_only = false;
         if (array_only)
             return variable_template_definition(t, s);
@@ -387,19 +411,20 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        ([dcl.fct]/1; template<class T> auto f() -> T;) */
     /* (and [dcl.decl]/4's trailing requires-clause) */
     uint32_t trailing = static_cast<bool>(trailing_constraint(t));
+    DeclarationTail after_gnu(s, 1 + gnu);
     if (s.size() == 3 + gnu + trailing &&
-        (s.is(s[1 + gnu], SyntaxKind::NoptrDeclarator) ||
-         s.is(s[1 + gnu], SyntaxKind::PtrDeclarator) ||
-         s.is(s[1 + gnu], SyntaxKind::Declarator)))
+        (after_gnu.first.is(SyntaxKind::NoptrDeclarator) ||
+         after_gnu.first.is(SyntaxKind::PtrDeclarator) ||
+         after_gnu.first.is(SyntaxKind::Declarator)))
         return function_template_definition(t, s);
     std::array<char, 160> shape;
     /* (that part may be missing, or a token, which has no kind) */
     const char *part = "none";
     if (1 + gnu < s.size()) {
-        if (s[1 + gnu].is_token())
+        if (after_gnu.first.is_token())
             part = "a token";
         else
-            part = syntax_kind_name(s[1 + gnu].kind());
+            part = syntax_kind_name(after_gnu.first.kind());
     }
     snprintf(shape.data(), sizeof shape, "%u parts, part 1 is %s", s.size(),
              part);
@@ -418,12 +443,12 @@ SyntaxElement SemanticAnalysis::head_constraint(SyntaxRef n) const
 {
     if (n.is(SyntaxKind::LambdaExpression))
         return lambda_constraint(n);
-    if (!n.size() || !n[0].is(SyntaxKind::TemplateHead))
+    SyntaxElement head = first_element(n.elements());
+    if (!n.size() || !head.is(SyntaxKind::TemplateHead))
         return {};
-    auto head = n[0];
     for (SyntaxElement c : head.elements()) {
         if (c.is(SyntaxKind::RequiresClause) && c.size() == 2)
-            return c[1];
+            return last_element(c.elements());
     }
     return {};
 }
@@ -433,15 +458,15 @@ SyntaxElement SemanticAnalysis::head_constraint(SyntaxRef n) const
    function-definition ([dcl.fct.def.general]/1), or none */
 SyntaxElement SemanticAnalysis::trailing_constraint(SyntaxRef n) const
 {
-    if (n.size() != 2 || n[1].is_token())
+    SyntaxElement d = last_element(n.elements());
+    if (n.size() != 2 || d.is_token())
         return {};
-    auto d = n[1];
     if (!d.is(SyntaxKind::FunctionDefinition, SyntaxKind::SimpleDeclaration,
               SyntaxKind::MemberDeclaration))
         return {};
     for (SyntaxElement c : d.elements()) {
         if (c.is(SyntaxKind::RequiresClause) && c.size() == 2)
-            return c[1];
+            return last_element(c.elements());
     }
     return {};
 }
@@ -461,7 +486,8 @@ AnalysisResult SemanticAnalysis::template_head_parameters(
                 "parameters");
         return AnalysisResult::WellFormed;
     }
-    if (n.size() != 2 || !n[0].is(SyntaxKind::TemplateHead))
+    DeclarationTail templated(n, 0);
+    if (n.size() != 2 || !templated.first.is(SyntaxKind::TemplateHead))
         return not_supported_because(n, "temp.pre",
                                      "a template-declaration that is not a "
                                      "template-head and a declaration");
@@ -472,15 +498,15 @@ AnalysisResult SemanticAnalysis::template_head_parameters(
         top = entity_table[top].enclosing;
     bool member_alias =
         entity_table[current_scope].kind == Entity::Kind::ClassType &&
-        is_namespace(top) && n[1].is(SyntaxKind::AliasDeclaration);
+        is_namespace(top) && templated.second.is(SyntaxKind::AliasDeclaration);
     /* ... and a member class template (member_template_declaration) */
     bool member_class =
         entity_table[current_scope].kind == Entity::Kind::ClassType &&
-        n[1].is(SyntaxKind::MemberDeclaration);
+        templated.second.is(SyntaxKind::MemberDeclaration);
     /* ... and a member deduction guide ([temp.deduct.guide]) */
     bool member_guide =
         entity_table[current_scope].kind == Entity::Kind::ClassType &&
-        is_namespace(top) && n[1].is(SyntaxKind::DeductionGuide);
+        is_namespace(top) && templated.second.is(SyntaxKind::DeductionGuide);
     /* ... and the template-head of a member variable template's definition
        outside its class (define_template_member), in the scope that binds
        the class's parameters */
@@ -492,7 +518,7 @@ AnalysisResult SemanticAnalysis::template_head_parameters(
             n, "temp.mem", "a member template of this kind or in this scope");
     /* template-head: template < template-parameter-list >; a
        requires-clause is [temp.constr] */
-    auto head = n[0];
+    SyntaxElement head = templated.first;
     if (!template_head_list(head, parameters))
         return not_supported_because(
             n, "temp.pre",
@@ -515,7 +541,7 @@ bool SemanticAnalysis::names_identifier(SyntaxRef p) const
 {
     SyntaxRef specifiers = p;
     if (!p.is(SyntaxKind::DeclSpecifierSeq))
-        specifiers = p[0];
+        specifiers = first_element(p.elements());
     for (TokenIndex t = specifiers.first_token(); t < specifiers.end_token();
          t++)
         if (tokens[t].kind == TokenKind::Identifier)
@@ -787,8 +813,10 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
             current_scope = scope;
             uint32_t pack_count = 0;
             bool expanded_pack =
-                form.pack && expansion_count(node[0].first_token(),
-                                             node[0].end_token(), pack_count);
+                form.pack &&
+                expansion_count(first_element(node.elements()).first_token(),
+                                first_element(node.elements()).end_token(),
+                                pack_count);
             if (expanded_pack) {
                 /* [temp.variadic]/5: a non-type template parameter pack whose
                    type expands an enclosing specialization's pack: validate
@@ -798,7 +826,8 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                     ExpansionScope exp(*this, true, k);
                     Specified sp;
                     placeholder_allowed = true;
-                    AnalysisResult r = decl_specifier_seq(node[0], sp, false);
+                    AnalysisResult r = decl_specifier_seq(
+                        first_element(node.elements()), sp, false);
                     QualifiedType type = sp.type;
                     if (r == AnalysisResult::WellFormed &&
                         form.has_declarator) {
@@ -851,7 +880,8 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
             } else {
                 Specified sp;
                 placeholder_allowed = true;
-                AnalysisResult r = decl_specifier_seq(node[0], sp, false);
+                AnalysisResult r = decl_specifier_seq(
+                    first_element(node.elements()), sp, false);
                 QualifiedType type = sp.type;
                 if (r == AnalysisResult::WellFormed && form.has_declarator) {
                     DeclaratorMeaning dm;
@@ -873,8 +903,9 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                 /* [dcl.type]/3: a template-parameter's type-specifiers shall
                    not define a class or enumeration */
                 if (sp.declares_class || sp.declares_enumeration)
-                    for (TokenIndex t = node[0].first_token();
-                         t < SyntaxElement(node[0]).end_token(); t++)
+                    for (TokenIndex t =
+                             first_element(node.elements()).first_token();
+                         t < first_element(node.elements()).end_token(); t++)
                         if (is_operator(tokens[t],
                                         PreprocessingOpOrPunc::LeftBrace))
                             return ill_formed(node,
@@ -1429,13 +1460,13 @@ bool SemanticAnalysis::expansion_list(SyntaxRef list,
    else 0 */
 SyntaxRef SemanticAnalysis::sole_decl_specifier(SyntaxRef declaration) const
 {
-    if (declaration.size() != 2 ||
-        !declaration[0].is(SyntaxKind::DeclSpecifierSeq))
+    SyntaxElement seq = first_element(declaration.elements());
+    if (declaration.size() != 2 || !seq.is(SyntaxKind::DeclSpecifierSeq))
         return 0;
-    auto seq = declaration[0];
-    if (seq.size() != 1 || seq[0].is_token())
+    SyntaxElement sole = first_element(seq.elements());
+    if (seq.size() != 1 || sole.is_token())
         return 0;
-    return seq[0];
+    return sole;
 }
 
 bool SemanticAnalysis::depends_on_parameter_from(QualifiedType t,
@@ -1811,9 +1842,9 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
    ([temp.param]/17); else 0 */
 TemplateRef SemanticAnalysis::bound_template_template_of(SyntaxRef id) const
 {
-    SyntaxElement first = id[0];
+    SyntaxElement first = first_element(id.elements());
     while (!first.is_token() && first.size() == 1)
-        first = first[0];
+        first = first_element(first.elements());
     if (!first.is_token() ||
         tokens[first.token()].kind != TokenKind::Identifier)
         return 0;
@@ -1925,10 +1956,13 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     uint32_t arg_start = 2;
-    if (id.size() > 2 && id[0].is(SyntaxKind::NestedNameSpecifier))
+    if (id.size() > 2 &&
+        first_element(id.elements()).is(SyntaxKind::NestedNameSpecifier))
         arg_start = 3;
-    for (uint32_t i = arg_start; i + 1 < id.size(); i++) {
-        if (id[i].is(PreprocessingOpOrPunc::Ellipsis)) {
+    OwnedArray<SyntaxElement> angled;
+    between_angles(id, angled, arg_start);
+    for (SyntaxElement part : angled) {
+        if (part.is(PreprocessingOpOrPunc::Ellipsis)) {
             if (written.empty() || expansion.back())
                 return not_supported_because(
                     id, "temp.variadic",
@@ -1936,13 +1970,13 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
             expansion.back() = true;
             continue;
         }
-        if (id[i].is(SyntaxKind::TemplateArgumentList)) {
-            if (!expansion_list(id[i], written, expansion))
+        if (part.is(SyntaxKind::TemplateArgumentList)) {
+            if (!expansion_list(part, written, expansion))
                 return not_supported_because(id, "temp.variadic",
                                              "a template argument list whose "
                                              "expansions cannot be listed");
         } else {
-            written.append(id[i]);
+            written.append(part);
             expansion.append(false);
         }
     }
@@ -1950,7 +1984,8 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
        it */
     for (size_t w = 0; w < written.size(); w++)
         if (written[w].is(SyntaxKind::TypeId) && written[w].size() == 2 &&
-            written[w][1].is(PreprocessingOpOrPunc::Ellipsis)) {
+            last_element(written[w].elements())
+                .is(PreprocessingOpOrPunc::Ellipsis)) {
             if (expansion[w])
                 return not_supported_because(
                     id, "temp.variadic",
@@ -2259,8 +2294,9 @@ bool SemanticAnalysis::equivalent_template(const FunctionTemplate &f,
         return false;
     /* two definitions: [impl.clang] clang reports a redefinition; analysis
        does not claim it for a non-type parameter (a refusal holds the name) */
-    bool both_defined = f.definition && n.size() &&
-                        n[n.size() - 1].is(SyntaxKind::FunctionDefinition);
+    bool both_defined =
+        f.definition && n.size() &&
+        last_element(n.elements()).is(SyntaxKind::FunctionDefinition);
     /* [temp.over.link]: two function template definitions with dependent
        return types (e.g. enable_if<cond1, R>::type vs enable_if<cond2, R>::type)
        are distinct SFINAE overloads, not redefinitions */
@@ -2516,9 +2552,11 @@ uint32_t
 SemanticAnalysis::attributes_without_effect_before(SyntaxRef declaration) const
 {
     uint32_t k = 0;
-    while (k < declaration.size() &&
-           class_head_attributes_without_effect(declaration[k]))
+    for (SyntaxElement part : declaration.elements()) {
+        if (!class_head_attributes_without_effect(part))
+            break;
         k++;
+    }
     return k;
 }
 

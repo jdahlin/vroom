@@ -19,7 +19,7 @@ static void usage_error_report(ld::Context *ctx, const char *a)
  * dynamic linking yet, so as lld under -Bstatic); -l:FILE takes FILE as is */
 VPRIV const char *library_find(ld::Context *ctx, const char *name)
 {
-    for (auto library_directory : ctx->options.library_directories) {
+    for (const auto *library_directory : ctx->options.library_directories) {
         const char *d = library_directory;
         size_t n = strlen(d) + strlen(name) + 8;
         char *p = static_cast<char *>(ld::region_alloc(n));

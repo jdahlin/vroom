@@ -521,11 +521,11 @@ uint32_t *operand_iterator_next(vir::OperandIterator *it)
             it->pos = k;
             if (k == 0) {
                 return &it->insn->a;
-            } else if (k == 1) {
-                return &it->insn->b;
-            } else {
-                return &it->insn->c;
             }
+            if (k == 1) {
+                return &it->insn->b;
+            }
+            return &it->insn->c;
         }
     }
     if (it->index < it->count) {
@@ -1174,7 +1174,7 @@ void unit_free(vir::Unit *u)
         free(function.locations);
         free(function.debug_values);
     }
-    for (auto entry : common::vspan(u->heap, u->heap_size))
+    for (auto *entry : common::vspan(u->heap, u->heap_size))
         free(entry);
     free(u->heap);
     free(u->symbols);

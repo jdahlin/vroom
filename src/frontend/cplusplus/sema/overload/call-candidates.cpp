@@ -58,9 +58,11 @@ TokenIndex SemanticAnalysis::callee_name(SyntaxElement c) const
        (e.g. (assm->movaps)(...)) still designates the callee. */
     bool parenthesized = false;
     while (c.is(SyntaxKind::PrimaryExpression) && c.size() == 3 &&
-           c[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
-           c[2].is(PreprocessingOpOrPunc::RightParenthesis)) {
-        c = c[1];
+           first_element(c.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis) &&
+           first_element(c.elements(2))
+               .is(PreprocessingOpOrPunc::RightParenthesis)) {
+        c = first_element(c.elements(1));
         parenthesized = true;
     }
     /* [basic.lookup.argdep]/1: (f)(x) has no argument-dependent lookup, so
@@ -84,29 +86,41 @@ TokenIndex SemanticAnalysis::callee_name(SyntaxElement c) const
             return rhs.first_token();
     }
     if (c.is(SyntaxKind::PostfixExpression) && c.size() == 3 &&
-        (c[1].is(PreprocessingOpOrPunc::Dot, PreprocessingOpOrPunc::Arrow))) {
-        if (c[2].is_identifier())
-            return c[2].token();
-        if (c[2].is(SyntaxKind::QualifiedId))
-            return callee_name(c[2]);
+        (first_element(c.elements(1))
+             .is(PreprocessingOpOrPunc::Dot, PreprocessingOpOrPunc::Arrow))) {
+        if (first_element(c.elements(2)).is_identifier())
+            return first_element(c.elements(2)).token();
+        if (first_element(c.elements(2)).is(SyntaxKind::QualifiedId))
+            return callee_name(first_element(c.elements(2)));
     }
     /* x.f<T> and x.template f<T> */
     if (c.is(SyntaxKind::PostfixExpression) && c.size() >= 3 &&
-        (c[1].is(PreprocessingOpOrPunc::Dot, PreprocessingOpOrPunc::Arrow))) {
-        SyntaxElement id = c[c.size() - 1];
+        (first_element(c.elements(1))
+             .is(PreprocessingOpOrPunc::Dot, PreprocessingOpOrPunc::Arrow))) {
+        SyntaxElement id = last_element(c.elements());
         if ((c.size() == 3 ||
-             (c.size() == 4 && c[2].is(StandardKeyword::Template))) &&
+             (c.size() == 4 &&
+              first_element(c.elements(2)).is(StandardKeyword::Template))) &&
             id.simple_template_id().template_name())
             return id.simple_template_id().template_name().token();
         if ((c.size() == 3 ||
-             (c.size() == 4 && c[2].is(StandardKeyword::Template))) &&
-            id.is(SyntaxKind::TemplateId) && id[0].operator_function_id())
-            return id[0].operator_function_id().operator_keyword().token();
+             (c.size() == 4 &&
+              first_element(c.elements(2)).is(StandardKeyword::Template))) &&
+            id.is(SyntaxKind::TemplateId) &&
+            first_element(id.elements()).operator_function_id())
+            return first_element(id.elements())
+                .operator_function_id()
+                .operator_keyword()
+                .token();
     }
     if (c.is(SyntaxKind::PostfixExpression) && c.size() == 3 &&
-        (c[1].is(PreprocessingOpOrPunc::Dot, PreprocessingOpOrPunc::Arrow)) &&
-        c[2].operator_function_id())
-        return c[2].operator_function_id().operator_keyword().token();
+        (first_element(c.elements(1))
+             .is(PreprocessingOpOrPunc::Dot, PreprocessingOpOrPunc::Arrow)) &&
+        first_element(c.elements(2)).operator_function_id())
+        return first_element(c.elements(2))
+            .operator_function_id()
+            .operator_keyword()
+            .token();
     return 0;
 }
 

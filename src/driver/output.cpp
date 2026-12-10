@@ -119,9 +119,8 @@ VPRIV int output_write(const char *cwd, const char *out, int outfd,
         return driver::output_file_write(cwd, out, s, n, errfd);
     if (driver::output_write_all(outfd, s, n)) {
         return 1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* phase times over all -c jobs (ns): front end + codegen, assembler, finish + write */

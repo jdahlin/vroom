@@ -72,7 +72,7 @@ static inline void x86_features_finish(X86Features *f, X86Features disabled)
                                        {X86_FEATURE_SSE42, X86_FEATURE_CRC32},
                                        {X86_FEATURE_SSE, X86_FEATURE_MMX},
                                        {X86_FEATURE_AVX, X86_FEATURE_XSAVE}};
-    for (auto i : weak)
+    for (const auto *i : weak)
         if (x86_feature_has(*f, i[0]) && !x86_feature_has(disabled, i[1]))
             f->bits[i[1] / 64] |= UINT64_C(1) << (i[1] % 64);
 }

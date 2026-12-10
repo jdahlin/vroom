@@ -22,9 +22,8 @@ static int macro_name_compare(const void *a, const void *b)
 
     if (c) {
         return c;
-    } else {
-        return (x->len > y->len) - (x->len < y->len);
     }
+    return (x->len > y->len) - (x->len < y->len);
 }
 
 static void macro_dump_append(char **b, size_t *n, size_t *cap, const char *s,

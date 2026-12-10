@@ -105,9 +105,8 @@ const char *token_name(int kind)
 {
     if (kind >= 0 && kind < lex::LexTokenKindCount) {
         return lex::token_kind_names[kind];
-    } else {
-        return "?";
     }
+    return "?";
 }
 
 /* ---- pass 1: SIMD classification into bitmasks ---------------------- */
@@ -742,7 +741,7 @@ static bool character_is_c11_identifier(uint32_t c, bool first)
         return false;
     if (c >= 0x10000)
         return c <= 0xeffff && (c & 0xffff) <= 0xfffd;
-    for (auto i : r)
+    for (const auto *i : r)
         if (c >= i[0] && c <= i[1])
             return true;
     return false;
@@ -755,9 +754,8 @@ static inline int hex_digit_value(uint8_t c)
     c |= 0x20;
     if (c >= 'a' && c <= 'f') {
         return c - 'a' + 10;
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 /*
@@ -806,9 +804,8 @@ static size_t identifier_extended_length(const char *s, size_t p, bool first)
     }
     if (lex::character_is_c11_identifier(c, first)) {
         return n;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 static inline bool character_is_exponent(char c)
@@ -1139,9 +1136,8 @@ static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
     }
     if (to == nblk) {
         return static_cast<size_t>(-1) >> 1;
-    } else {
-        return to;
     }
+    return to;
 }
 
 /* a token with a splice before its first character starts at the splice */
@@ -2264,9 +2260,8 @@ static size_t literal_or_comment_skip(const char *s, size_t n, size_t i)
 
         if (e) {
             return static_cast<size_t>(e - s) + 2;
-        } else {
-            return n;
         }
+        return n;
     }
     if (s[i] == '"' || s[i] == '\'') {
         char q = s[i++];
@@ -2280,9 +2275,8 @@ static size_t literal_or_comment_skip(const char *s, size_t n, size_t i)
         }
         if (i < n) {
             return i + 1;
-        } else {
-            return n;
         }
+        return n;
     }
     return i + 1;
 }
@@ -2443,9 +2437,8 @@ const lex::File *file_get(const char *path, size_t len)
         lex::cache_entry_publish(e, ok);
         if (ok) {
             return &e->f;
-        } else {
-            return nullptr;
         }
+        return nullptr;
     }
     for (int spin = 0;; spin++) {
         int st =
@@ -2460,9 +2453,8 @@ const lex::File *file_get(const char *path, size_t len)
                     &e->racy, std::memory_order_relaxed))) [[likely]] {
                 if (st == lex::LexCacheOk) {
                     return &e->f;
-                } else {
-                    return nullptr;
                 }
+                return nullptr;
             }
             if (entry_fresh(
                     e, st)) { /* (no lock: threads that race each stat once) */
@@ -2476,9 +2468,8 @@ const lex::File *file_get(const char *path, size_t len)
                                            std::memory_order_relaxed);
                 if (st == lex::LexCacheOk) {
                     return &e->f;
-                } else {
-                    return nullptr;
                 }
+                return nullptr;
             }
             std::atomic_store_explicit(&e->dead, 1, std::memory_order_relaxed);
             return lex::file_get(path, len); /* a fresh entry, read now */
@@ -2492,9 +2483,8 @@ const lex::File *file_get(const char *path, size_t len)
             lex::cache_entry_publish(e, ok);
             if (ok) {
                 return &e->f;
-            } else {
-                return nullptr;
             }
+            return nullptr;
         }
         if (st == lex::LexCacheRead &&
             lex::cache_entry_claim(e, lex::LexCacheRead,

@@ -7,6 +7,6 @@ namespace virtest
 
 int gen_selftest();
 
-}
+} // namespace virtest
 
 #endif

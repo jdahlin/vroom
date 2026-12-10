@@ -482,15 +482,17 @@ static inline int tls_model_parse(const char *m)
 {
     if (!strcmp(m, "global-dynamic")) {
         return cc::CcTlsGlobalDynamic;
-    } else if (!strcmp(m, "local-dynamic")) {
-        return cc::CcTlsLocalDynamic;
-    } else if (!strcmp(m, "initial-exec")) {
-        return cc::CcTlsInitialExec;
-    } else if (!strcmp(m, "local-exec")) {
-        return cc::CcTlsLocalExec;
-    } else {
-        return 0;
     }
+    if (!strcmp(m, "local-dynamic")) {
+        return cc::CcTlsLocalDynamic;
+    }
+    if (!strcmp(m, "initial-exec")) {
+        return cc::CcTlsInitialExec;
+    }
+    if (!strcmp(m, "local-exec")) {
+        return cc::CcTlsLocalExec;
+    }
+    return 0;
 }
 
 enum { CcDisabledBuiltinWords = 6 }; /* generated libbuiltins.inc indices */
@@ -582,21 +584,21 @@ struct VirAids {
 namespace obj
 {
 struct ElfObj;
-}
+} // namespace obj
 namespace cc
 {
 } // namespace cc
 namespace as
 {
 struct Context;
-}
+} // namespace as
 namespace cc
 {
 } // namespace cc
 namespace common
 {
 struct Buffer;
-}
+} // namespace common
 namespace cc
 {
 struct

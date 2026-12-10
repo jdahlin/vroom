@@ -192,9 +192,8 @@ static int attribute_lookup(uint32_t id)
 
     if (pg) {
         return static_cast<int>(pg[id & (CC_DIRECTORY_PAGE - 1)]);
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c)
@@ -270,23 +269,20 @@ CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
     if (!strcmp(b.data(), "QI")) {
         if (sgn) {
             return cc::AstTypeSignedChar;
-        } else {
-            return cc::AstTypeUnsignedChar;
         }
+        return cc::AstTypeUnsignedChar;
     }
     if (!strcmp(b.data(), "HI")) {
         if (sgn) {
             return cc::AstTypeShort;
-        } else {
-            return cc::AstTypeUnsignedShort;
         }
+        return cc::AstTypeUnsignedShort;
     }
     if (!strcmp(b.data(), "SI")) {
         if (sgn) {
             return cc::AstTypeInt;
-        } else {
-            return cc::AstTypeUnsignedInt;
         }
+        return cc::AstTypeUnsignedInt;
     }
     if (!strcmp(b.data(), "DI"))
         return CC_I64(c, !sgn);
@@ -295,9 +291,8 @@ CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
     if (!strcmp(b.data(), "TI")) {
         if (sgn) {
             return cc::AstTypeInt128;
-        } else {
-            return cc::AstTypeUint128;
         }
+        return cc::AstTypeUint128;
     }
     return 0;
 }
@@ -452,7 +447,7 @@ static const char *attribute_name_correction(cc::Context *c, int scope,
 
     cc::attribute_name_normalize(&s, &n);
     max = static_cast<unsigned>(n + 2) / 3, best = max + 1;
-    for (auto cc_attribute_spelling : cc_attribute_spellings) {
+    for (const auto *cc_attribute_spelling : cc_attribute_spellings) {
         size_t cn = strlen(cc_attribute_spelling),
                ld = cn > n ? cn - n : n - cn;
         unsigned d;

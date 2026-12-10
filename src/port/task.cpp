@@ -224,9 +224,8 @@ int task_jobs_from_environment(int fallback)
     n = strtol(s, &end, 10);
     if (*end || n <= 0 || n > 4096) {
         return fallback;
-    } else {
-        return static_cast<int>(n);
     }
+    return static_cast<int>(n);
 }
 
 void task_stack_size_set(size_t bytes)
@@ -253,9 +252,8 @@ static size_t main_stack_size()
     }
     if (s < (static_cast<size_t>(1) << 20)) {
         return static_cast<size_t>(1) << 20;
-    } else {
-        return s;
     }
+    return s;
 }
 
 /* ---------------- threads ---------------- */
@@ -584,9 +582,8 @@ int task_worker_index()
 {
     if (self) {
         return self->index;
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 port::TaskStats task_stats_get()

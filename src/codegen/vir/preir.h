@@ -356,9 +356,8 @@ static inline bool virbuild_operand_kind_is_value(uint8_t k)
 {
     if (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) {
         return true;
-    } else {
-        return k == vir::VirOperandKindConstv;
     }
+    return k == vir::VirOperandKindConstv;
 }
 
 static inline vir::Type virbuild_value_type(CodegenContext *e, uint32_t v)
@@ -537,7 +536,7 @@ VPRIV uint32_t virbuild_slot_address(CodegenContext *e, uint32_t s,
 namespace codegen
 {
 VPRIV bool virbuild_function_has_builtin_setjmp(CodegenContext *e);
-}
+} // namespace codegen
 VPRIV vir::Type virbuild_vector_type(CodegenContext *e, cc::AstQualifiedType vt,
                                      int *lane);
 VPRIV void virbuild_vector_scalar(CodegenContext *e, vir::Op op, uint32_t code,

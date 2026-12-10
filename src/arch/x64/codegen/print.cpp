@@ -160,13 +160,14 @@ static char x64_size_suffix(int sz)
 {
     if (sz == 8) {
         return 'q';
-    } else if (sz == 4) {
-        return 'l';
-    } else if (sz == 2) {
-        return 'w';
-    } else {
-        return 'b';
     }
+    if (sz == 4) {
+        return 'l';
+    }
+    if (sz == 2) {
+        return 'w';
+    }
+    return 'b';
 }
 
 VPRIV void x64_label_name_append(common::Tbuf *b, uint32_t s, uint32_t l)

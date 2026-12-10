@@ -72,9 +72,8 @@ static inline uint64_t valign_up(uint64_t v, uint64_t a)
 {
     if (a <= 1) {
         return v;
-    } else {
-        return (v + a - 1) / a * a;
     }
+    return (v + a - 1) / a * a;
 }
 
 static inline uint64_t valign_skew(uint64_t v, uint64_t a, uint64_t skew)

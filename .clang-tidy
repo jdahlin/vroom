@@ -77,6 +77,13 @@ Checks: >
   modernize-use-using,
   modernize-use-nullptr,
   cppcoreguidelines-use-enum-class,
+  custom-struct-all-public,
+  custom-class-has-private,
+  google-build-using-namespace,
+  misc-multiple-inheritance,
+  llvm-namespace-comment,
+  llvm-qualified-auto,
+  llvm-else-after-return,
   bugprone-multiple-statement-macro,
   cppcoreguidelines-init-variables,
   cppcoreguidelines-pro-type-member-init,
@@ -102,6 +109,20 @@ CheckOptions:
 # The rules clang-tidy has no check for, as clang-query matchers
 # (clang-tidy --experimental-custom-checks, which bench/cxx-lint.py passes).
 CustomChecks:
+  - Name: struct-all-public
+    Query: |
+      match cxxRecordDecl(isStruct(), isDefinition(), unless(isImplicit()), has(decl(anyOf(fieldDecl(anyOf(isPrivate(), isProtected())), cxxMethodDecl(anyOf(isPrivate(), isProtected()), unless(isImplicit())))))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: a struct with private or protected members is a class (STYLE.md "Language")
+        Level: Warning
+  - Name: class-has-private
+    Query: |
+      match cxxRecordDecl(isClass(), isDefinition(), unless(isImplicit()), unless(isLambda()), unless(has(decl(anyOf(fieldDecl(anyOf(isPrivate(), isProtected())), cxxMethodDecl(anyOf(isPrivate(), isProtected()))))))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: a class with every member public is a struct (STYLE.md "Language")
+        Level: Warning
   - Name: no-conditional-operator
     Query: |
       match conditionalOperator().bind("x")

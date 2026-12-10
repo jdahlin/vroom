@@ -274,9 +274,8 @@ static cc::AstQualifiedType declaration_specifiers_typeof_parse(cc::Context *c,
     cc::token_expect_match(c, lex::LexTokenRightParen, open);
     if (unqual) {
         return AST_QUALIFIED_TYPE_UNQUALIFIED(t);
-    } else {
-        return t;
     }
+    return t;
 }
 
 /* a token that may follow the name in a declarator (clang's
@@ -627,9 +626,8 @@ declaration_specifiers_implicit_int_name(cc::Context *c,
     ds->invalid = !s;
     if (s) {
         return c->syms[s].ty;
-    } else {
-        return cc::type_basic(cc::AstTypeInt);
     }
+    return cc::type_basic(cc::AstTypeInt);
 }
 
 /* no type specifier: clang reports it at the declarator's name ("static *p", "volatile (v)") */

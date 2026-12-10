@@ -439,8 +439,7 @@ bool SemanticAnalysis::parsed_completely(SyntaxRef n) const
         work.resize(work.size() - 1);
         if (next.is(SyntaxKind::Erroneous, SyntaxKind::Unparsed))
             return false;
-        for (uint32_t i = 0; i < next.size(); i++) {
-            SyntaxElement c = next[i];
+        for (SyntaxElement c : next.elements()) {
             if (!c.is_token())
                 work.append(c);
         }
@@ -636,7 +635,7 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
         [&](GnuExtensionDeclaration e) {
             /* [ext:gnu_extension_keyword]: __extension__ changes no
                    meaning */
-            return declaration_by_kind(e[1]);
+            return declaration_by_kind(first_element(e.elements(1)));
         },
         [&](Declaration d) {
             /* [dcl.pre]/4: "An attribute-declaration has no effect" unless

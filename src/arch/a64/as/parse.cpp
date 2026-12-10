@@ -61,9 +61,8 @@ static int parse_regnum(const char *s, size_t n, int max)
         return -1;
     if (v <= max) {
         return v;
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 static int arrangement(const char *s, size_t n)

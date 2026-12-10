@@ -177,7 +177,8 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
                     Type::Kind::ClassType) {
                 elements.append(entity_index_in(x.value));
                 continue;
-            } else if (x.kind == TemplateArgument::KindT::Value) {
+            }
+            if (x.kind == TemplateArgument::KindT::Value) {
                 e = entity_table.make(value_argument_entity_kind(x.type), name,
                                       scope);
                 entity_table[e].value = x.value;
@@ -1936,10 +1937,10 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         /* (a parenthesized one is clang's extension before C++11, its
            entity not followed here; from C++11 a null pointer value is
            an argument too, also not followed here) */
-        bool parenthesized =
-            !written.is_token() && written.size() &&
-            written[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
-            !written.is(SyntaxKind::CastExpression);
+        bool parenthesized = !written.is_token() && written.size() &&
+                             first_element(written.elements())
+                                 .is(PreprocessingOpOrPunc::LeftParenthesis) &&
+                             !written.is(SyntaxKind::CastExpression);
         if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             !parenthesized && !contains_placeholder(to) &&
             !depends_on_template_parameter(to) &&
@@ -2132,10 +2133,10 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
     /* C++03 [temp.arg.nontype]/1: before C++11 the argument is "a pointer
        to member expressed as described in 5.3.1", &C::m (a parenthesized
        one, clang's extension, not followed) */
-    bool parenthesized =
-        !written.is_token() && written.size() &&
-        written[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
-        !written.is(SyntaxKind::CastExpression);
+    bool parenthesized = !written.is_token() && written.size() &&
+                         first_element(written.elements())
+                             .is(PreprocessingOpOrPunc::LeftParenthesis) &&
+                         !written.is(SyntaxKind::CastExpression);
     if (!written_address &&
         !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
         !parenthesized && !contains_placeholder(to) &&
