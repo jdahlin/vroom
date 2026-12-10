@@ -301,6 +301,16 @@ references at once, and costs nothing: `bench/cxx-fe-bench.py` -0.19 %
 (appends no longer copy).  ASan cxx-run -O0 and -O2 and cxx-sema over
 clang's tests report nothing else.
 
+R1, runs of a table (2026-12-10): a record's run read as
+`table[r.first + i]` was checked against the table, not the run, so an
+off-by-one read the neighbouring record's element.  `OwnedArray::run` and
+`StableArray::run` return the run as a `CheckedSpan`, checked once against
+the table, and `template_parameters_of(r)` a template's parameters; about
+40 loops iterate the run and 19 subscript it.  `bench/cxx-fe-bench.py`
++0.002 %: the range-for loops drop their per-element check.  About 480
+`x[first + i]` subscripts are left, most indexing two tables with one
+counter.
+
 R2 done in part (2026-12-06): `VBUG` and the new `VCHECK(condition)` print
 "vcc: internal error: FILE:LINE: message (compiling TU; this is a bug in vcc)"
 to the job's diagnostics (vccd: the client's and the server's log), then leave
