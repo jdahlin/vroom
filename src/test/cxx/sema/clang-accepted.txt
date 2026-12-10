@@ -3151,9 +3151,6 @@ SemaCXX/lambda-expressions.cpp:422 -std=c++17 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:425 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:425 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:425 -std=c++17 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:440 -std=c++11 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:440 -std=c++14 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:440 -std=c++17 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:445 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:445 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:445 -std=c++14 -Wno-unused-value

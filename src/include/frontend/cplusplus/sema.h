@@ -10460,6 +10460,15 @@ class SemanticAnalysis
     /* a declaration of the translation unit was not parsed: the names it
        declares are unknown, so no name is known to be undeclared */
     bool declaration_not_parsed_seen = false;
+    /* ... their tokens [first, end): what one of them may declare */
+    struct UnparsedRange {
+        TokenIndex first, end;
+    };
+    OwnedArray<UnparsedRange> unparsed_declarations;
+    /* whether a declaration not parsed may declare the name: it spells the
+       identifier, or it may bring in names it does not spell (a using-directive
+       or using-declaration, a namespace) */
+    bool unparsed_may_declare(uint32_t name) const;
     /* a function definition or template-declaration was refused: an
        out-of-line definition among them may be any function's, so none is
        known to be undefined ([expr.const]/5.3) */

@@ -108,6 +108,23 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
                                    "scope has it");
 }
 
+bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
+{
+    for (const UnparsedRange &u : unparsed_declarations)
+        for (TokenIndex t = u.first; t < u.end; t++) {
+            if (tokens[t].kind == TokenKind::Identifier &&
+                tokens.identifier(t) == name)
+                return true;
+            if (tokens[t].kind == TokenKind::Keyword &&
+                (syntax_parser.keyword_of(tokens[t]) ==
+                     StandardKeyword::Using ||
+                 syntax_parser.keyword_of(tokens[t]) ==
+                     StandardKeyword::Namespace))
+                return true;
+        }
+    return false;
+}
+
 /* the last refusal's name was held by a declaration that was not
    analysed for another reason than a missing rule */
 void SemanticAnalysis::name_held_detail(TokenIndex t,
@@ -437,6 +454,8 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         /* what it declares is not known (a name it declares is no name
            "no scope has") */
         declaration_not_parsed_seen = true;
+        unparsed_declarations.append(
+            {.first = n.first_token(), .end = n.end_token()});
     } else
         d.result = declaration_by_kind(n);
     analysing = outer_analysing;
