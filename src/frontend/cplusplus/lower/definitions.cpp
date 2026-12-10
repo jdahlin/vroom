@@ -1238,8 +1238,8 @@ bool CLowering::function_definition(EntityIndex e)
         }
         if (x.virtual_ && !thunk_definitions(e, body.at))
             return false;
-        return !x.virtual_ || x.special != Entity::SpecialMember::Destructor ||
-               deleting_destructor(e, body.at, true);
+        return !(x.virtual_ && x.special == Entity::SpecialMember::Destructor &&
+                 !deleting_destructor(e, body.at, true));
     }
     uint32_t s = symbol(e, body.at);
     if (!s || !definition_body(e, s, 0))

@@ -1578,25 +1578,7 @@
   "src/ld/ld-internal.h": 1
  },
  "readability-simplify-boolean-expr": {
-  "src/arch/a64/as/enc.cpp": 2,
-  "src/arch/a64/as/sve.inc": 8,
-  "src/bin/virtest/virtest.cpp": 32,
-  "src/bin/vpp/rename-symbol.cpp": 3,
-  "src/include/frontend/c/ccint.h": 2,
-  "src/ld/address-values.cpp": 1,
-  "src/ld/dso.cpp": 1,
-  "src/ld/file-layout.cpp": 1,
-  "src/ld/objcopy.cpp": 5,
-  "src/ld/relocatable-link.cpp": 1,
-  "src/ld/script-expression-parser.cpp": 1,
-  "src/ld/section-assignment.cpp": 1,
-  "src/platform/win/pe-input.cpp": 2,
-  "src/platform/win/pe-write.cpp": 1,
-  "src/utils/ar.cpp": 1,
-  "src/utils/shell.cpp": 1,
-  "src/vir/register-allocation-check.cpp": 1,
-  "src/vir/register-allocation-print.cpp": 1,
-  "src/vir/register-allocation.cpp": 2
+  "src/ld/address-values.cpp": 1
  },
  "readability-use-anyofallof": {
   "src/common/archive-reader.cpp": 1,

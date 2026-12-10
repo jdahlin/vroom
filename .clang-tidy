@@ -73,6 +73,7 @@ Checks: >
   modernize-use-nullptr,
   cppcoreguidelines-use-enum-class,
 CheckOptions:
+  readability-simplify-boolean-expr.SimplifyDeMorgan: false
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
   readability-identifier-naming.UnionCase: CamelCase

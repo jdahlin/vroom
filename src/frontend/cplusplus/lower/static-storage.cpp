@@ -973,8 +973,8 @@ bool CLowering::dynamic_initialization()
        replaced by _ */
     for (const char *p = base; *p; p++) {
         char k = *p;
-        if ((k < 'a' || k > 'z') && (k < 'A' || k > 'Z') &&
-            (k < '0' || k > '9') && k != '_' && k != '.')
+        if (!((k >= 'a' && k <= 'z') || (k >= 'A' && k <= 'Z') ||
+              (k >= '0' && k <= '9') || k == '_' || k == '.'))
             k = '_';
         common::buffer_append(name.get(), &k, 1);
     }
