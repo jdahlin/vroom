@@ -29,6 +29,8 @@ static void usage()
         "  -n             dry run (don't run commands but act like they "
         "succeeded)\n"
         "  -v             show all command lines while building\n"
+        "  --shared-prefix\n"
+        "                 fork compiles that share headers from one process\n"
         "  -d MODE        explain, or report=FILE (each edge's kind, time, "
         "peak memory)\n"
         "  -t TOOL        commands, compdb, targets, classify, recompact, "
@@ -196,6 +198,11 @@ int main(int argc, char **argv)
 {
     if (argc > 1 && std::strcmp(argv[1], "--prefix-server") == 0)
         return prefix_server(argc, argv);
+    // vbuild again, as the compiler and linker of one edge (build.cpp)
+    if (argc > 2 && std::strcmp(argv[1], "--compile") == 0)
+        return compile_driver(argc, argv);
+    if (argc > 2 && std::strcmp(argv[1], "--link") == 0)
+        return link_driver(argc, argv);
     Options opts;
     std::string file = "build.ninja";
     std::string tool_name;
@@ -243,6 +250,8 @@ int main(int argc, char **argv)
             opts.dry_run = true;
         } else if (a == "-v" || a == "--verbose") {
             opts.verbose = true;
+        } else if (a == "--shared-prefix") {
+            opts.shared_prefix = true;
         } else if (a == "--quiet") {
         } else if (a.rfind("-d", 0) == 0) {
             std::string mode = value("-d");

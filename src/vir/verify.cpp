@@ -1608,6 +1608,7 @@ uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
 
             x->ctab[slot].gen = x->gen;
             x->ctab[slot].val = i;
+            x->ncon++; /* what makes the table grow */
         }
     }
     vir::constant_table_rebuild(f);

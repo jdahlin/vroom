@@ -178,8 +178,11 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
         if (named.kind == Type::Kind::Array && !named.bound_known)
             x.placeable = false;
     }
-    note_expression_of(x.meaning.node);
-    expressions.append(x);
+    /* 88 bytes an expression, read by the analysis dumps alone */
+    if (record_claims) {
+        note_expression_of(x.meaning.node);
+        expressions.append(x);
+    }
     /* [ext:clang_atomic] an atomic object (the expression's type, as
        clang's) is read where it is not the operand of &, sizeof or an
        assignment's left operand (C23 6.3.2.1/2: an lvalue of atomic type

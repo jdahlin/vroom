@@ -112,6 +112,8 @@ struct ImplementationDefinedBehavior {
     bool gnu_extensions = true;
     bool microsoft_extensions = false;
     bool microsoft_compatibility = false;
+    /* not -fno-exceptions or -fno-cxx-exceptions */
+    bool exceptions = true;
     /* -pedantic-errors: an extension clang only warns about otherwise is
        an error (analysis refuses the construct, an rvalue reference
        before C++11) */

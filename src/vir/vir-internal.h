@@ -56,7 +56,11 @@ struct Context {
     uint32_t *debug_anchor, *debug_restart;
     /* join-blocks: per instruction, where the records before a br it removes go */
     uint32_t *debug_joined;
-    vir::Cent *ctab;
+    /* the constant table: cmask + 1 of its entries are in use, doubled into
+       ctab_spare when half full, so a function with few constants probes a
+       few pages and not all of the reservation */
+    vir::Cent *ctab, *ctab_spare;
+    uint32_t cmask;
     uint32_t gen, ncon; /* the current generation; constants in the table */
     bool fail;
     uint32_t cfg_mark,
@@ -64,7 +68,8 @@ struct Context {
     uint32_t *bs[12]; /* per block scratch (dominators, canon) */
     uint32_t *sc;     /* successor lists (CSR) built by vir_cfg_build's users */
 };
-inline constexpr auto VIR_CONSTANT_TABLE_BITS = 24;
+inline constexpr auto VIR_CONSTANT_TABLE_BITS = 24; /* the most entries */
+inline constexpr uint32_t VIR_CONSTANT_TABLE_FIRST = 1U << 10;
 
 VPRIV uint32_t block_terminator(
     const vir::Function *f,

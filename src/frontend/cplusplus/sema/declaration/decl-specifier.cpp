@@ -878,6 +878,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                           "at most one storage-class-specifier shall appear "
                           "in a given decl-specifier-seq",
                           "dcl.stc");
+    s.auto_storage = auto_class;
     /* [dcl.stc]/3: "When thread_local is applied to a variable of block
        scope the storage-class-specifier static is implied if no other
        storage-class-specifier appears in the decl-specifier-seq." */

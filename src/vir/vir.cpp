@@ -79,6 +79,10 @@ vir::Context *context_get()
     c->ctab = static_cast<vir::Cent *>(port::vreserve(
         (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab),
         MAP_NORESERVE, "vir: constants"));
+    c->ctab_spare = static_cast<vir::Cent *>(
+        port::vreserve((static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) *
+                           sizeof(*c->ctab_spare),
+                       MAP_NORESERVE, "vir: constants"));
     for (auto &b : c->bs)
         b = static_cast<uint32_t *>(
             port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, MAP_NORESERVE,
@@ -96,14 +100,23 @@ bool is_failed()
 }
 
 /* a new generation: every table entry written before is empty (22.3) */
+/* both tables, when the generations wrap */
+static void constant_table_clear(vir::Context *c)
+{
+    size_t bytes =
+        (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab);
+    memset(c->ctab, 0, bytes);
+    memset(c->ctab_spare, 0, bytes);
+    c->gen = 1;
+}
+
 VPRIV void constant_table_reset(vir::Context *c)
 {
-    if (++c->gen == 0) {
-        memset(c->ctab, 0,
-               (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) *
-                   sizeof(*c->ctab));
-        c->gen = 1;
+    /* a table takes a generation each time it grows, at most the bits */
+    if (++c->gen >= UINT32_MAX - VIR_CONSTANT_TABLE_BITS) {
+        vir::constant_table_clear(c);
     }
+    c->cmask = VIR_CONSTANT_TABLE_FIRST - 1;
     c->ncon = 0;
 }
 
@@ -116,8 +129,7 @@ static inline uint32_t constant_hash(vir::Op op, vir::Type ty, uint32_t a,
     h = (h ^ a) * 0xff51afd7ed558ccdull;
     h = (h ^ b) * 0xc4ceb9fe1a85ec53ull;
     h = (h ^ c) * 0x9e3779b97f4a7c15ull;
-    return static_cast<uint32_t>(h >> 40) &
-           ((static_cast<uint32_t>(1) << VIR_CONSTANT_TABLE_BITS) - 1);
+    return static_cast<uint32_t>(h >> 40); /* the caller masks it */
 }
 
 static inline bool constant_matches(const vir::Insn *x, vir::Op op,
@@ -127,13 +139,36 @@ static inline bool constant_matches(const vir::Insn *x, vir::Op op,
     return x->op == op && x->type == ty && x->a == a && x->b == b && x->c == c;
 }
 
+/* twice the entries, in the spare table: what the current generation holds
+   there is rehashed, the rest is older and so empty */
+static void constant_table_grow(vir::Context *x, const vir::Function *f)
+{
+    uint32_t old_mask = x->cmask, old = x->gen;
+    if (++x->gen == 0)
+        common::job_fail("too many constant tables in one thread");
+    x->cmask = old_mask * 2 + 1;
+    for (uint32_t i = 0; i <= old_mask; i++) {
+        if (x->ctab[i].gen != old)
+            continue;
+        const vir::Insn &in = f->insns[x->ctab[i].val];
+        uint32_t h =
+            vir::constant_hash(in.op, in.type, in.a, in.b, in.c) & x->cmask;
+        while (x->ctab_spare[h].gen == x->gen)
+            h = (h + 1) & x->cmask;
+        x->ctab_spare[h] = {.gen = x->gen, .val = x->ctab[i].val};
+    }
+    std::swap(x->ctab, x->ctab_spare);
+}
+
 /* the entry for a key: its value, or 0 and *slot at the empty entry where it goes */
 VPRIV uint32_t constant_find(vir::Context *x, const vir::Function *f,
                              vir::Op op, vir::Type ty, uint32_t a, uint32_t b,
                              uint32_t c, uint32_t *slot)
 {
-    uint32_t m = (static_cast<uint32_t>(1) << VIR_CONSTANT_TABLE_BITS) - 1,
-             h = vir::constant_hash(op, ty, a, b, c);
+    if (x->ncon * 2 > x->cmask &&
+        x->cmask < (static_cast<uint32_t>(1) << VIR_CONSTANT_TABLE_BITS) - 1)
+        vir::constant_table_grow(x, f);
+    uint32_t m = x->cmask, h = vir::constant_hash(op, ty, a, b, c) & m;
 
     while (x->ctab[h].gen == x->gen) {
         uint32_t v = x->ctab[h].val;

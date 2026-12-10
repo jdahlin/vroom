@@ -58,6 +58,7 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
     /* [basic.fundamental]/7, /8, /12: the target's char, wchar_t and long
        double, as clang's target info has them */
     b.plain_char_is_signed = !co->unsigned_char;
+    b.exceptions = !co->no_exceptions;
     if (co->target == pp::PpDarwin) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 52;
@@ -446,6 +447,7 @@ static int analyse_translation_unit(
     SemanticAnalysis &analysis = *analysis_object;
     analysis.keep_instantiation_uses = request.has(DumpOutput::Bindings);
     analysis.analyse_all_templates = analysis.keep_instantiation_uses;
+    analysis.record_claims = request.phase() == DumpPhase::Analysis;
     const char *path = o->path;
     uint32_t answered = UINT32_MAX;
     if (!prefix)

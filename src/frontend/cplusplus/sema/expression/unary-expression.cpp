@@ -1108,9 +1108,15 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
             /* [expr.typeid]/3: std::bad_typeid from the indirection of a
                null pointer */
             if (s.op ==
-                    static_cast<uint8_t>(ConversionKind::TypeIdentification) &&
-                semantics[s.a].kind == SemanticNode::Kind::Indirection)
-                throwing = true;
+                static_cast<uint8_t>(ConversionKind::TypeIdentification)) {
+                uint32_t operand = s.a;
+                while (semantics[operand].kind == SemanticNode::Kind::Comma)
+                    operand = semantics[operand].b;
+                if (semantics[operand].kind ==
+                        SemanticNode::Kind::Indirection ||
+                    semantics[operand].kind == SemanticNode::Kind::Subscript)
+                    throwing = true;
+            }
             if (s.a)
                 work.append(s.a);
             break;

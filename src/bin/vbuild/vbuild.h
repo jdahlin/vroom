@@ -151,6 +151,7 @@ struct Options {
     bool dry_run = false;
     bool verbose = false;
     bool explain = false;
+    bool shared_prefix = false;  // --shared-prefix
     bool silent_no_work = false; // the manifest's own update
     std::string report;          // -d report: per-edge time and memory, as TSV
 };
@@ -186,6 +187,22 @@ void run_prefix_group(PrefixGroup &group, int jobs, Verified &verified,
 
 // The prerequisites of a depfile (build.cpp).
 bool read_depfile(const std::string &path, std::vector<std::string> *deps);
+
+// The words of each command of a shell line (build.cpp); *simple: it is only
+// commands joined by &&.
+std::vector<std::vector<std::string>> split_commands(const std::string &cmd,
+                                                     bool *simple);
+
+// `vbuild --compile COMPILER ARGS` (server.cpp) and `vbuild --link COMPILER
+// ARGS` (link.cpp): a compile and a link, whatever compiler the command names.
+int compile_driver(int argc, char **argv);
+int link_driver(int argc, char **argv);
+// @FILE arguments replaced by FILE's words, FILE relative to dir (empty: here);
+// false when one cannot be read or they nest too deeply (a cycle)
+bool expand_response_files(const std::vector<std::string> &in,
+                           std::vector<std::string> *out,
+                           const std::string &dir = std::string(),
+                           int depth = 0);
 
 // `vbuild --prefix-server` (server.cpp).
 int prefix_server(int argc, char **argv);

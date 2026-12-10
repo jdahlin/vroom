@@ -107,8 +107,8 @@ static void make_parent_dirs(const std::string &path)
 // The commands of a list joined by && (sh's word splitting: quotes and
 // backslashes, no expansions); *simple is false for anything else (pipes,
 // redirections, expansions, other operators).
-static std::vector<std::vector<std::string>>
-split_commands(const std::string &cmd, bool *simple)
+std::vector<std::vector<std::string>> split_commands(const std::string &cmd,
+                                                     bool *simple)
 {
     std::vector<std::vector<std::string>> out(1);
     std::string cur;
@@ -215,6 +215,17 @@ static bool is_driver(const std::string &t)
     return false;
 }
 
+// whether a driver's arguments ask for something other than a link
+static bool compile_mode(const std::vector<std::string> &w, size_t from)
+{
+    for (size_t i = from; i < w.size(); i++) {
+        if (w[i] == "-c" || w[i] == "-S" || w[i] == "-E" ||
+            w[i] == "-fsyntax-only" || w[i] == "-M" || w[i] == "-MM")
+            return true;
+    }
+    return false;
+}
+
 static EdgeKind classify_words(const std::vector<std::string> &w)
 {
     size_t first = 0;
@@ -232,10 +243,8 @@ static EdgeKind classify_words(const std::vector<std::string> &w)
         return EdgeKind::Shell;
     std::string t = tool_name(w[first]);
     if (is_driver(t)) {
-        for (size_t i = first + 1; i < w.size(); i++) {
-            if (w[i] == "-c" || w[i] == "-S" || w[i] == "-E")
-                return EdgeKind::Compile;
-        }
+        if (compile_mode(w, first + 1))
+            return EdgeKind::Compile;
         return EdgeKind::Link;
     }
     if (t == "ld" || t == "ld.lld" || t == "lld" || t == "vlink" ||
@@ -290,10 +299,48 @@ EdgeKind Edge::kind() const
     return classify_words(*real[0]);
 }
 
-// The argv and directory of a compile edge: its one real
-// command, after CMake's `cd DIR &&` and `:`.  False when it is not one.
-static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
-                         std::string *cwd)
+// path with its "name/.." and "." removed, by name; empty where a name before
+// ".." is no directory, so that cd would fail
+static std::string logical_path(const std::string &path)
+{
+    std::vector<std::string> parts;
+    for (size_t from = 0; from <= path.size();) {
+        size_t to = std::min(path.find('/', from), path.size());
+        std::string part = path.substr(from, to - from);
+        from = to + 1;
+        if (part.empty() || part == ".")
+            continue;
+        if (part == ".." && !parts.empty() && parts.back() != "..") {
+            std::string left;
+            if (!path.empty() && path[0] == '/')
+                left = "/";
+            for (const std::string &name : parts)
+                left += name + "/";
+            struct stat st;
+            if (stat(left.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+                return std::string();
+            parts.pop_back();
+        } else
+            parts.push_back(part);
+    }
+    std::string out;
+    if (!path.empty() && path[0] == '/')
+        out = "/";
+    for (size_t i = 0; i < parts.size(); i++) {
+        if (i)
+            out += '/';
+        out += parts[i];
+    }
+    if (out.empty())
+        out = ".";
+    return out;
+}
+
+// The argv and directory of a compile or link edge that runs a compiler
+// driver: its one real command, after CMake's `cd DIR &&` and `:`.  False when
+// it is not one.
+static bool driver_argv(const Edge *e, std::vector<std::string> *argv,
+                        std::string *cwd)
 {
     bool simple = false;
     std::vector<std::vector<std::string>> cmds =
@@ -308,7 +355,15 @@ static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
         if (c.size() == 2 && c[0] == "cd") {
             if (real)
                 return false;
-            *cwd = c[1];
+            // composed as the shell's logical cd does; where one would
+            // fail, the command is left to the shell, which stops there
+            if (cwd->empty() || c[1].rfind('/', 0) == 0)
+                *cwd = logical_path(c[1]);
+            else
+                *cwd = logical_path(*cwd + "/" + c[1]);
+            struct stat st;
+            if (stat(cwd->c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+                return false;
             continue;
         }
         if (real)
@@ -324,15 +379,39 @@ static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
     if (first >= real->size() || !is_driver(tool_name((*real)[first])))
         return false;
     argv->assign(real->begin() + first, real->end());
-    // clang++ compiles a .c file as C++; the driver ignores argv[0]
+    return true;
+}
+
+// clang++ compiles a .c file as C++; the driver ignores argv[0]
+static void language_of_driver(std::vector<std::string> *argv,
+                               const std::string &cwd)
+{
     std::string t = tool_name((*argv)[0]);
-    if (t.size() > 2 && t.compare(t.size() - 2, 2, "++") == 0) {
-        bool has_x = false;
-        for (const std::string &a : *argv)
-            has_x = has_x || a == "-x" || a.rfind("-x", 0) == 0;
-        if (!has_x)
-            argv->insert(argv->begin() + 1, {"-x", "c++"});
+    if (t.size() <= 2 || t.compare(t.size() - 2, 2, "++") != 0)
+        return;
+    std::vector<std::string> words;
+    if (!expand_response_files(*argv, &words, cwd))
+        words = *argv;
+    // -x covers every input: assembly beside it must keep its own language
+    bool has_x = false, has_assembly = false;
+    for (const std::string &a : words) {
+        has_x = has_x || a.rfind("-x", 0) == 0;
+        has_assembly =
+            has_assembly || (a.size() > 2 && a[0] != '-' &&
+                             (a.compare(a.size() - 2, 2, ".s") == 0 ||
+                              a.compare(a.size() - 2, 2, ".S") == 0));
     }
+    if (!has_x && !has_assembly)
+        argv->insert(argv->begin() + 1, {"-x", "c++"});
+}
+
+// The argv and directory of a compile edge.
+static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
+                         std::string *cwd)
+{
+    if (e->kind() != EdgeKind::Compile || !driver_argv(e, argv, cwd))
+        return false;
+    language_of_driver(argv, *cwd);
     return true;
 }
 
@@ -624,10 +703,38 @@ struct Runner {
             posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
             posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
         }
-        const char *argv[] = {"/bin/sh", "-c", cmd.c_str(), nullptr};
+        // a compiler's command is vbuild's own compiler or linker: no other
+        // compiler is ever run
+        std::vector<std::string> words;
+        std::string cwd, program = "/bin/sh";
+        if (compile_argv(edge, &words, &cwd)) {
+            words.insert(words.begin(), {"vbuild", "--compile"});
+            program = "/proc/self/exe";
+        } else if (edge->kind() == EdgeKind::Link &&
+                   driver_argv(edge, &words, &cwd)) {
+            // the mode may be in a response file, written by now
+            std::vector<std::string> expanded;
+            bool compiles = expand_response_files(words, &expanded, cwd) &&
+                            compile_mode(expanded, 1);
+            if (compiles)
+                language_of_driver(&words, cwd);
+            const char *mode = "--link";
+            if (compiles)
+                mode = "--compile";
+            words.insert(words.begin(), {"vbuild", mode});
+            program = "/proc/self/exe";
+        } else {
+            words = {"/bin/sh", "-c", cmd};
+        }
+        if (program != "/bin/sh" && !cwd.empty())
+            posix_spawn_file_actions_addchdir_np(&fa, cwd.c_str());
+        std::vector<char *> argv;
+        for (std::string &w : words)
+            argv.push_back(w.data());
+        argv.push_back(nullptr);
         pid_t pid = 0;
-        int e = posix_spawn(&pid, "/bin/sh", &fa, nullptr,
-                            const_cast<char **>(argv), environ);
+        int e = posix_spawn(&pid, program.c_str(), &fa, nullptr, argv.data(),
+                            environ);
         posix_spawn_file_actions_destroy(&fa);
         if (!console)
             close(fds[1]);
@@ -1026,7 +1133,8 @@ struct Builder {
                 waiting.push_back(e);
                 std::push_heap(waiting.begin(), waiting.end(), by_priority);
             }
-            if (!opts.dry_run && !stop && runner.running == 0)
+            if (opts.shared_prefix && !opts.dry_run && !stop &&
+                runner.running == 0)
                 start_prefix_groups(waiting, runner, jobs, by_priority);
             // start what the job limit and the pools allow
             std::vector<Edge *> held;
