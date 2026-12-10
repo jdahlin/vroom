@@ -296,11 +296,14 @@ uint32_t SemanticAnalysis::placement_argument_saved(uint32_t node) const
     return node;
 }
 
-AnalysisResult SemanticAnalysis::deleted_default_construction(SyntaxRef n)
+AnalysisResult SemanticAnalysis::deleted_default_construction(SyntaxRef n,
+                                                              EntityIndex c)
 {
     /* C++03 has no deleted functions: the implicit default constructor's
        definition is ill-formed there, reported at the class */
-    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+    /* ([impl.clang] C++03: no constructor matches, an error here) */
+    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        !cxx03_ill_formed_default(c))
         return not_supported_because(
             n, "class.default.ctor",
             "a deleted default constructor before C++11");
@@ -849,7 +852,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            T, T shall be a const-default-constructible class type" */
         if (c && entity_table[c].kind == Entity::Kind::ClassType &&
             default_constructor_deleted(c))
-            return deleted_default_construction(n);
+            return deleted_default_construction(n, c);
         if (c && entity_table[c].details().first_constructor) {
             r = construct(n, type, none, object.node, value);
         } else {
@@ -933,7 +936,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             } else if (c && entity_table[c].kind == Entity::Kind::ClassType &&
                        default_constructor_deleted(c)) {
                 /* /8.2: "the object is default-initialized" */
-                return deleted_default_construction(n);
+                return deleted_default_construction(n, c);
             } else {
                 ExpressionMeaning zero;
                 zero.type = QualifiedType::make(type.unqualified(), cv_none);

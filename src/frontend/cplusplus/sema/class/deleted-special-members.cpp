@@ -22,8 +22,14 @@ namespace cplusplus
 bool SemanticAnalysis::default_constructed(EntityIndex c, EntityIndex k) const
 {
     const Entity &x = entity_table[c];
+    /* [special]/7: "For an abstract class, the virtual base classes are
+       not potentially constructed subobjects" (CWG1658) */
+    const DynamicClass *dynamic = dynamic_of(c);
+    bool abstract = dynamic && dynamic->abstract;
     for (EntityIndex base_index : bases_of(x))
-        if (type_table[entity_table[base_index].type.unqualified()].entity == k)
+        if (type_table[entity_table[base_index].type.unqualified()].entity ==
+                k &&
+            !(abstract && entity_table[base_index].virtual_base))
             return true;
     for (EntityIndex member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];

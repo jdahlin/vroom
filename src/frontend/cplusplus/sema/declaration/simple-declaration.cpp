@@ -1137,6 +1137,10 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
         /* C++03 has no deleted functions: the implicit default
            constructor's definition is ill-formed ([class.ctor]/7 there),
            reported at the class */
+        /* (C++03: [impl.clang] the error is the class's, the
+           declaration that uses it is well-formed) */
+        if (cxx03_default_used(record))
+            return AnalysisResult::WellFormed;
         if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
             return not_supported_because(
                 declaration, "class.default.ctor",

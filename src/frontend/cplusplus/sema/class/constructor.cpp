@@ -2885,13 +2885,18 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             !(user_provided &&
               entity_table[record.entity].details().anonymous_object ==
                   subobjects[i]) &&
-            default_constructor_deleted(record.entity))
-            /* its implicit default constructor is deleted
-               ([class.default.ctor]/2) */
-            return not_supported_because(
-                current_declaration, "class.default.ctor",
-                "an implicit initialization of a subobject whose default "
-                "constructor is deleted");
+            default_constructor_deleted(record.entity)) {
+            /* its default constructor is deleted ([class.default.ctor]/2),
+               the deleted function called ([dcl.fct.def.delete]/2); C++03
+               has none: [impl.clang] the subobject's class is ill-formed
+               instead */
+            if (cxx03_default_used(record.entity))
+                continue;
+            return ill_formed(current_declaration,
+                              "a subobject's default constructor, which is "
+                              "deleted, is called by the constructor",
+                              "dcl.fct.def.delete");
+        }
         VTRY(ra,
              default_array_initialization(at, subobjects[i], initialized[i]));
         if (initialized[i])
@@ -3587,13 +3592,12 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
             /* C++03 has no deleted functions: the implicit default
                constructor's definition is ill-formed, reported at the
                class */
-            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                return not_supported_because(
-                    n, "class.default.ctor",
-                    "a deleted implicit default constructor before C++11");
             /* [class.default.ctor]/2: the implicit default constructor is
                deleted, an error only where it is used */
             entity_table[c].implicit_default_deleted = true;
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+                cxx03_ill_formed_defaults.append(
+                    {.entity = c, .specifier = n, .by_subobject = true});
         }
         /* [class.copy.ctor]/10.1: the implicit copy constructor is
            deleted when a subobject's copy constructor is deleted or not
@@ -3861,6 +3865,14 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                 !type_table[entity_table[k].type.unqualified()].parameter_count)
                 entity_table[k].deleted = true;
     }
+    /* C++03 has no deleted functions: the implicit default constructor's
+       definition is ill-formed where it is used ([class.ctor]/7 there) */
+    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        !user_constructors &&
+        (entity_table[c].implicit_default_deleted ||
+         default_constructor_deleted(c)) &&
+        !cxx03_ill_formed_default(c))
+        cxx03_ill_formed_defaults.append({.entity = c, .specifier = n});
     if (destruction && !entity_table[c].details().destructor)
         declare_implicit(c, ImplicitMember::Destructor);
     VTRY(assignments, implicit_assignments(c));
@@ -5319,11 +5331,31 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                one defined as deleted], the object is
                default-initialized": the deleted function called.
                C++03 reports it at the class */
-            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                return not_supported_because(
-                    n, "dcl.init",
-                    "a value-initialization with a deleted default constructor "
-                    "before C++11");
+            /* C++03 (CWG543): value-initialization calls the implicit
+               default constructor only when it is not trivial; [impl.clang]
+               its definition's error is the class's */
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+                bool reference = false;
+                for (EntityIndex member_index : members_of(entity_table[c])) {
+                    Type::Kind k = type_table[entity_table[member_index]
+                                                  .type.unqualified()]
+                                       .kind;
+                    if (entity_table[member_index].nonstatic_member &&
+                        (k == Type::Kind::LvalueReference ||
+                         k == Type::Kind::RvalueReference))
+                        reference = true;
+                }
+                /* [impl.clang] a subobject without a default constructor:
+                   none matches, an error here */
+                const Cxx03IllFormedDefault *d = cxx03_ill_formed_default(c);
+                bool trivial = !reference && cxx03_trivial_default(c);
+                if (!trivial && d && !d->by_subobject && cxx03_default_used(c))
+                    return AnalysisResult::WellFormed;
+                if (trivial) {
+                    OwnedArray<SyntaxElement> none;
+                    return list_initialization_of(n, none, type, true, value);
+                }
+            }
             return ill_formed(n,
                               "value-initialization calls the default "
                               "constructor, which is defined as deleted",
@@ -5425,6 +5457,35 @@ AnalysisResult SemanticAnalysis::parenthesized_values(
             return class_list_initialization(n, written, type, true, result);
     }
     return parenthesized_aggregate_initialization(n, type, arguments, result);
+}
+
+const SemanticAnalysis::Cxx03IllFormedDefault *
+SemanticAnalysis::cxx03_ill_formed_default(EntityIndex c) const
+{
+    for (const Cxx03IllFormedDefault &d : cxx03_ill_formed_defaults)
+        if (d.entity == c)
+            return &d;
+    return {};
+}
+
+bool SemanticAnalysis::cxx03_default_used(EntityIndex c)
+{
+    for (Cxx03IllFormedDefault &d : cxx03_ill_formed_defaults)
+        if (d.entity == c) {
+            /* [impl.clang] reported once, at the class */
+            if (!d.reported)
+                static_cast<void>(
+                    ill_formed(d.specifier,
+                               "the implicit default constructor's definition "
+                               "is ill-formed: a subobject has no default "
+                               "constructor or a reference or const member is "
+                               "not initialized",
+                               "class.ctor"));
+            d.reported = true;
+            use_ill_formed(d.specifier);
+            return true;
+        }
+    return false;
 }
 
 } // namespace cplusplus

@@ -292,6 +292,7 @@ types SemaCXX/pass-object-size.cpp -std=c++11: 68:34: `Foo < void * >` is no `::
 types SemaCXX/pass-object-size.cpp -std=c++11: 74:19: `Foo < void * >` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>>`
 types SemaCXX/pass-object-size.cpp -std=c++11: 98:19: `ObjSize` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>>`
 types SemaCXX/pass-object-size.cpp -std=c++11: 99:20: `ObjSize` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>>`
+verdict CXX/basic/basic.lookup/basic.lookup.qual/class.qual/p2.cpp -std=c++98: ill-formed for us, accepted by clang: line 134 (1 declarations)
 verdict CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp -std=c++17: ill-formed for us, accepted by clang: line 44 (1 declarations)
 verdict CXX/basic/basic.lookup/basic.lookup.unqual/p3.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 44 (1 declarations)
 verdict CXX/class.access/class.friend/p1.cpp -std=c++11: ill-formed for us, accepted by clang: line 295 (2 declarations)

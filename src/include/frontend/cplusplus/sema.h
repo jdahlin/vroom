@@ -2832,6 +2832,9 @@ class SemanticAnalysis
        (class/triviality.cpp) */
     bool bases_construct_nothing(EntityIndex c) const;
     bool trivial_defaulted_default_constructor(EntityIndex c) const;
+    /* C++03 ([class.ctor]/5 there): the implicit default constructor
+       would be trivial, whatever makes its definition ill-formed */
+    bool cxx03_trivial_default(EntityIndex c) const;
     bool defaulted_default_constructor_is_the_one(EntityIndex c) const;
     bool trivial_default_constructor(EntityIndex c, bool &known) const;
     bool trivial_copy_constructor(EntityIndex c) const;
@@ -8016,6 +8019,22 @@ class SemanticAnalysis
     /* [temp.inst]/4, [temp.point]: the use at declaration d instantiated a
        definition whose argument-dependent error makes it ill-formed */
     void use_ill_formed(SyntaxRef d);
+    /* C++03: a class whose implicit default constructor's definition would
+       be ill-formed ([class.ctor]/7 there), with its class-specifier: the
+       error is the class's, where the constructor is used */
+    struct Cxx03IllFormedDefault {
+        EntityIndex entity{};
+        SyntaxRef specifier{};
+        bool reported = false;
+        /* (a subobject has no usable default constructor, rather than a
+           const or reference member left uninitialized) */
+        bool by_subobject = false;
+    };
+    OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_defaults;
+    const Cxx03IllFormedDefault *cxx03_ill_formed_default(EntityIndex c) const;
+    /* the class's implicit default constructor used before C++11: its
+       class-specifier ill-formed; false when c is none of those */
+    bool cxx03_default_used(EntityIndex c);
 
   public:
     /* [ext.clang] clang's C++ library builtins (Builtins.td's std::move,
@@ -10664,7 +10683,7 @@ class SemanticAnalysis
     AnalysisResult new_expression(NewExpression n, ExpressionMeaning &m);
     /* [dcl.fct.def.delete]/2: n value- or default-initializes, by new, an
        object of a class whose default constructor is deleted */
-    AnalysisResult deleted_default_construction(SyntaxRef n);
+    AnalysisResult deleted_default_construction(SyntaxRef n, EntityIndex c);
     AnalysisResult delete_expression(DeleteExpression n, ExpressionMeaning &m);
     AnalysisResult throw_expression(ThrowExpression n, ExpressionMeaning &m);
     /* what selects the usual deallocation function ([expr.delete]/9-11):
