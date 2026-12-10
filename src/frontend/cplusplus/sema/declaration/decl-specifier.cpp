@@ -1260,6 +1260,24 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
     EntityIndex named = e;
     if (entity_table[e].kind == Entity::Kind::TypedefName) {
         const struct Type &t = type_table[entity_table[e].type.unqualified()];
+        /* [class.derived]/2: "A class-or-decltype shall denote a
+           (possibly cv-qualified) class type" */
+        switch (t.kind) {
+        case Type::Kind::Fundamental:
+        case Type::Kind::Array:
+        case Type::Kind::Function:
+        case Type::Kind::Pointer:
+        case Type::Kind::LvalueReference:
+        case Type::Kind::RvalueReference:
+        case Type::Kind::Enumeration:
+        case Type::Kind::PointerToMember:
+            return ill_formed_at_token(id,
+                                       "a class-or-decltype shall denote a "
+                                       "class type",
+                                       "class.derived");
+        default:
+            break;
+        }
         if (t.kind != Type::Kind::ClassType)
             return not_supported_because(
                 at, "basic.lookup.qual",
