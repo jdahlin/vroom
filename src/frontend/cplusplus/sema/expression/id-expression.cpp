@@ -189,7 +189,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "before the template definition",
                                    "temp.res");
     if (!e && !found.unknown && !found.ambiguous && !implementation_name &&
-        !adl_applies && !unparsed_may_declare(name) &&
+        (!adl_applies || !instantiation_depth) && !unparsed_may_declare(name) &&
         !non_call_in_instantiation && !may_name_unbound_declaration(t, name))
         return ill_formed_at_token(t, "use of an undeclared identifier",
                                    "basic.lookup.unqual");
