@@ -687,19 +687,14 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             return;
         }
     }
-    /* base + index, then + k, as an integer and cast (p + i + 1 at -O0, print_element's
-       *(out+pos+1)): one operand k(base,index) */
+    /* base + index, then + k, then the cast and the access, each folded into the next
+       (x64::vir_folds_into_next): one operand k(base,index), p + i + 1 at -O0 */
     if (int64_t k;
-        i->op == vir::Op::Add && i->type == vir::Type::I64 && L->uses[v] == 1 &&
-        L->allocation->slot[v] == VIR_BLOCK_NONE && !L->scaled_skip &&
-        v + 3 <
-            L->function->blocks[b].first + L->function->blocks[b].insn_count &&
+        i->op == vir::Op::Add && i->type == vir::Type::I64 && !L->scaled_skip &&
+        x64::vir_folds_into_next(L, b, v) &&
         L->function->insns[v + 1].op == vir::Op::Add &&
-        L->function->insns[v + 1].a == v &&
         x64_vir_value_immediate(L->function, L->function->insns[v + 1].b, &k) &&
-        k == static_cast<int32_t>(k) &&
-        x64_vir_fold_edits_check(L, b, v + 1, X64RegisterNone) &&
-        x64_vir_memory_cast_fold(L, b, v + 1) &&
+        k == static_cast<int32_t>(k) && x64_vir_memory_cast_fold(L, b, v + 1) &&
         x64::vir_offset_sum_fits(L, i->b, k)) {
         int64_t low = 0;
         bool indexed = !x64_vir_value_immediate(L->function, i->b, &low);

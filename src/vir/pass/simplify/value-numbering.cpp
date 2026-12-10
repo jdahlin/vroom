@@ -396,9 +396,12 @@ Step insn_number(State *S, uint32_t q)
             f->insns[q].type == vir::Type::I32) {
             uint32_t x = S->resolve(f->insns[q].a);
 
-            while (x < S->value_count && f->insns[x].op == vir::Op::Ext &&
-                   f->insns[x].type == vir::Type::I64 &&
-                   VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2)
+            /* (at most 8 steps: a longer chain stays, the walk is not repeated per use) */
+            for (int step = 0; step < 8 && x < S->value_count &&
+                               f->insns[x].op == vir::Op::Ext &&
+                               f->insns[x].type == vir::Type::I64 &&
+                               VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2;
+                 step++)
                 x = S->resolve(f->insns[x].a);
             if (x != S->resolve(f->insns[q].a) &&
                 f->insns[x].type == vir::Type::I32) {
@@ -513,7 +516,7 @@ Step insn_number(State *S, uint32_t q)
             uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags);
             uint32_t v = S->resolve(f->insns[q].b), x = v;
 
-            for (;;) {
+            for (int step = 0; step < 8; step++) { /* (bounded, as above) */
                 const vir::Insn &in = f->insns[x];
                 uint32_t next;
 

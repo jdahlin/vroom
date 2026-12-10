@@ -2782,7 +2782,14 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
         CodegenValue s = walk_value_emit_t<Target>(e, x->b);
 
         l = walk_lvalue_emit_t<Target>(e, x->a);
-        return walk_lvalue_store_memory_t<Target>(e, &l, lt, s);
+        /* a volatile right side (a complex volatile taken whole into a temporary): its
+           bytes are read as volatile accesses, as clang's two loads */
+        int source_vol = (AST_QUALIFIED_TYPE_QUALIFIERS(N(x->b)->ty) &
+                          cc::AstQualifierVolatile) != 0;
+        e->volatile_untag_depth += source_vol;
+        CodegenValue result = walk_lvalue_store_memory_t<Target>(e, &l, lt, s);
+        e->volatile_untag_depth -= source_vol;
+        return result;
     }
     if (x->aux && (T(c, lt)->flags & cc::AstTypeFlagAtomic)) [[unlikely]]
         return walk_atomic_read_modify_write_t<Target>(e, n);

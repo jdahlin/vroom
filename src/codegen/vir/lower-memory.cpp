@@ -439,44 +439,6 @@ static vir::Type virbuild_store_type(CodegenContext *e, uint32_t v, int size)
     return vir::Type::I32;
 }
 
-namespace codegen
-{
-
-/* v converted to the stored type ty; the trunc of a value loaded in this block is put right after
-   the load, not after the address the walker computed since, so that address stays
-   next to its store and the lowering makes it the store's operand: movl %eax, (%rcx,%rdx,4) */
-static uint32_t virbuild_store_value_convert(CodegenContext *e, uint32_t v,
-                                             vir::Type ty)
-{
-    VirbuildContext *V = e->vir_builder;
-    uint32_t b = V->current_block;
-    VirbuildPreirBlock *k = &V->blocks[b];
-    uint32_t before = k->last_insn;
-    uint32_t n = virbuild_value_convert(e, v, ty);
-
-    if (n == v || k->last_insn != n || V->insns[n].insn.a != v ||
-        V->insns[n].insn.op != vir::Op::Trunc || V->insns[v].block != b ||
-        V->insns[v].insn.op != vir::Op::Load || before == v || !before)
-        return n;
-    /* (not past a debug note made since the load: to-vir emits a note before the first
-       instruction numbered above its `after`, and n, numbered last, would come first and take
-       a note whose value is not yet made, y = x + 1 in a[(y = x + 1, i)] = *p) */
-    for (uint32_t q = V->debug_value_count; q-- > 0;) {
-        if (V->debug_values[q].after <= v)
-            break;
-        if (V->debug_values[q].block == b)
-            return n;
-    }
-    /* unlink n from the end (it follows `before`), then link it after v */
-    V->insns[before].next = 0;
-    k->last_insn = before;
-    V->insns[n].next = V->insns[v].next;
-    V->insns[v].next = n;
-    return n;
-}
-
-} // namespace codegen
-
 VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
                           int size)
 {
@@ -533,7 +495,6 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
         ty = virbuild_store_type(e, v, size);
         if (ty == vir::Type::Void)
             virbuild_fail(e, VIRBUILD_FAILURE(float_store_size));
-        v = codegen::virbuild_store_value_convert(e, v, ty);
         a = virbuild_address_make(e, l, static_cast<uint64_t>(size), &slot,
                                   &rel);
         if (slot != VIRBUILD_BLOCK_NONE && V->slots[slot].size == 8 &&
@@ -541,6 +502,7 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
             V->slots[slot].float32_written =
                 fw; /* (what a load of the word into a float name reads back) */
     }
+    v = virbuild_value_convert(e, v, ty);
     {
         uint32_t s = virbuild_insn_append(
             e, vir::Op::Store, vir::Type::Void,
@@ -865,6 +827,15 @@ static uint32_t virbuild_copy_high_word(CodegenContext *e, uint32_t value)
         return virbuild_slot_address(e, base.a,
                                      static_cast<int64_t>(offset + 8));
     }
+    /* (a global's: its symbol 8 further on, g+8(%rip) in one operand) */
+    if (base.op == vir::Op::Symaddr &&
+        CODEGEN_REFERENCE_KIND(base.a) == CodegenReferenceSymbol) {
+        uint64_t offset = (static_cast<uint64_t>(base.c) << 32 | base.b) + 8;
+        if (static_cast<int64_t>(offset) == static_cast<int32_t>(offset))
+            return virbuild_constant_make(e, vir::Op::Symaddr, vir::Type::Ptr,
+                                          base.a, static_cast<uint32_t>(offset),
+                                          static_cast<uint32_t>(offset >> 32));
+    }
     return virbuild_insn_append(e, vir::Op::Ptradd, vir::Type::Ptr, 0, value,
                                 virbuild_constant_integer(e, vir::Type::I64, 8),
                                 0);
@@ -998,20 +969,25 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
         virbuild_insn_append(
             e, vir::Op::Store, vir::Type::Void, fl, d,
             virbuild_insn_append(e, vir::Op::Load, selected, fl, s, 0, 0), 0);
-    } else if (n == 16 && !e->volatile_untag_depth &&
+    } else if (n == 16 &&
                (e->vir_builder->insns[s].insn.op == vir::Op::Slotaddr ||
                 e->vir_builder->insns[d].insn.op == vir::Op::Slotaddr)) {
         /* A local on either side can become two SSA fields. Read both
 		 * words before writing either, including for self-assignment. */
+        /* (each high word's address right before its access, which the lowering makes
+           one operand: g+8(%rip), not a lea held across the copy; a volatile copy's words
+           are volatile accesses, both read) */
         uint32_t fl = virbuild_memory_flags_make(8, 1, false);
-        uint32_t sh = virbuild_copy_high_word(e, s),
-                 dh = virbuild_copy_high_word(e, d);
+        if (e->volatile_untag_depth)
+            fl |= vir::VirInsnFlagVol;
         uint32_t lo =
             virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, fl, s, 0, 0);
+        uint32_t sh = virbuild_copy_high_word(e, s);
         uint32_t hi = virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, fl,
                                            sh, 0, 0);
 
         virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, fl, d, lo, 0);
+        uint32_t dh = virbuild_copy_high_word(e, d);
         virbuild_insn_append(e, vir::Op::Store, vir::Type::Void, fl, dh, hi, 0);
     } else {
         virbuild_insn_append(e, vir::Op::Memcpy, vir::Type::Void, 0, d, s,

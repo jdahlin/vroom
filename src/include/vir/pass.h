@@ -123,6 +123,7 @@ bool known_bits_compute(vir::Function *f, vir::PassContext *ctx, uint32_t *out);
 
 /* the passes (pass/NAME.cpp), in the registry (pass-list.cpp) */
 bool address_clone_run(vir::Function *f, vir::PassContext *ctx);
+bool address_sink_run(vir::Function *f, vir::PassContext *ctx);
 bool carry_placement_run(vir::Function *f, vir::PassContext *ctx);
 bool dead_params_run(vir::Function *f, vir::PassContext *ctx);
 bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx);

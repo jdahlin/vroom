@@ -411,7 +411,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             !x64_vir_call_rest_on_stack(f, &f->insns[i])) {
             *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);
             return false;
-        } else if (f->insns[i].op == vir::Op::Call &&
+        } else if ((f->insns[i].op == vir::Op::Call ||
+                    f->insns[i].op == vir::Op::Invoke) &&
                    virbuild_call_returns_twice(e, &f->insns[f->insns[i].a])) {
             L.has_returns_twice = true;
         }
