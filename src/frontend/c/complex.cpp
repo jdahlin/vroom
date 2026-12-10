@@ -107,6 +107,24 @@ static void complex_parts(cc::Context *c, uint32_t n, uint32_t *re,
     *im = cc::complex_part(c, n, 1);
 }
 
+/* complex_parts, or when once (each part read a single time) and n is a variable, its parts
+   read from it directly; a volatile one only in place (l op= r, both parts used): elsewhere a
+   consumer may take one part (__real__ (v + w)), and clang still reads both */
+static void complex_parts_for(cc::Context *c, uint32_t n, uint32_t *re,
+                              uint32_t *im, uint32_t *pre, bool once,
+                              bool in_place)
+{
+    if (once && AST_NODE(n)->op == cc::AstNodeVariable &&
+        (in_place || !(AST_QUALIFIED_TYPE_QUALIFIERS(AST_NODE(n)->ty) &
+                       cc::AstQualifierVolatile))) {
+        *pre = 0;
+        *re = cc::complex_part(c, n, 0);
+        *im = cc::complex_part(c, n, 1);
+        return;
+    }
+    cc::complex_parts(c, n, re, im, pre);
+}
+
 /* an arithmetic or complex rvalue as complex type t */
 CC_PRIVATE uint32_t complex_convert(cc::Context *c, uint32_t n,
                                     cc::AstQualifiedType t)
@@ -499,7 +517,7 @@ static uint32_t complex_multiply(cc::Context *c, cc::AstQualifiedType ct,
 
 /* l op r with a complex operand: + - * / == != on the parts */
 CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
-                                   uint32_t r, uint32_t loc)
+                                   uint32_t r, uint32_t loc, bool in_place)
 {
     cc::AstQualifiedType lt = AST_NODE(l)->ty, rt = AST_NODE(r)->ty;
     bool lc = cc::type_is_complex(c, lt), rc = cc::type_is_complex(c, rt);
@@ -520,12 +538,17 @@ CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
         c, cc::type_promote(c, AST_QUALIFIED_TYPE_UNQUALIFIED(le)),
         cc::type_promote(c, AST_QUALIFIED_TYPE_UNQUALIFIED(re_)));
     ct = cc::type_complex(c, et);
+    /* + and - read each part once: a variable's parts straight from it, as clang (a volatile
+       one is then one access a part, not a copy of the pair read back: mandel's accum += z) */
+    bool once = op == lex::LexTokenPlus || op == lex::LexTokenMinus;
     if (lc)
-        cc::complex_parts(c, cc::complex_convert(c, l, ct), &a, &b, &p1);
+        cc::complex_parts_for(c, cc::complex_convert(c, l, ct), &a, &b, &p1,
+                              once, in_place);
     else
         a = cc::lowering_once(c, cc::conversion_apply(c, l, et), &p1);
     if (rc)
-        cc::complex_parts(c, cc::complex_convert(c, r, ct), &cr, &d, &p2);
+        cc::complex_parts_for(c, cc::complex_convert(c, r, ct), &cr, &d, &p2,
+                              once, in_place);
     else
         cr = cc::lowering_once(c, cc::conversion_apply(c, r, et), &p2);
 #define CC_COMPLEX_BINARY(o, u, v) cc::node_binary_new(c, o, et, u, v, loc)

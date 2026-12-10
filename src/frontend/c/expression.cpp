@@ -404,7 +404,8 @@ CC_PRIVATE uint32_t assignment_build(cc::Context *c, int op, uint32_t l,
         return cc::assignment_build(
             c, 0, l,
             cc::complex_binary(c, op, cc::node_rvalue(c, l),
-                               cc::node_rvalue(c, r), loc),
+                               cc::node_rvalue(c, r), loc,
+                               cc::type_is_complex(c, lt)),
             loc);
     if (!op) {
         const cc::Field *bf = cc::node_bitfield(c, l);
