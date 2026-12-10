@@ -674,9 +674,11 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                function": analysed on a member-declaration
                (member_declarator) */
             if (!virtual_allowed)
-                return not_supported_because(
-                    seq, specifier_subclause(kw),
-                    "virtual outside a member function declaration");
+                return ill_formed(seq,
+                                  "the virtual specifier shall be used only "
+                                  "in the initial declaration of a "
+                                  "non-static member function",
+                                  specifier_subclause(kw));
             count(virtual_, t, "virtual");
             break;
         case StandardKeyword::Auto: {
