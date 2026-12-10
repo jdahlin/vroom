@@ -5838,6 +5838,7 @@ class SemanticAnalysis
     bool is_integral(QualifiedType t) const;
     bool is_floating(QualifiedType t) const;
     bool is_arithmetic(QualifiedType t) const;
+    bool single_inheritance(QualifiedType t) const;
     bool is_pointer(QualifiedType t) const;
     /* [conv.qual]/3: the cv-combined type of pointers to pointers */
     bool composite_multilevel(QualifiedType x, QualifiedType y,
