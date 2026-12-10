@@ -512,8 +512,7 @@ bool SemanticAnalysis::reads_a_value(uint32_t n) const
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
     case SemanticNode::Kind::Conversion:
-        if (static_cast<ConversionKind>(x.op) ==
-                ConversionKind::LvalueToRvalue &&
+        if (x.conversion() == ConversionKind::LvalueToRvalue &&
             !semantics[x.a].type.cv().has(cv_const))
             return true;
         return reads_a_value(x.a);
@@ -554,10 +553,8 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
     /* (the pointer as written, before the conversion to const void *) */
     uint32_t node = items[0];
     while (semantics[node].kind == SemanticNode::Kind::Conversion &&
-           (static_cast<ConversionKind>(semantics[node].op) ==
-                ConversionKind::Pointer ||
-            static_cast<ConversionKind>(semantics[node].op) ==
-                ConversionKind::QualificationCast))
+           (semantics[node].conversion() == ConversionKind::Pointer ||
+            semantics[node].conversion() == ConversionKind::QualificationCast))
         node = semantics[node].a;
     /* [impl.clang] the operand is not evaluated for its effects: clang
        finds the object while ignoring them (here: the right operand of a

@@ -239,8 +239,8 @@ uint32_t Lexer::scan_identifier(uint32_t at, bool *spelling_differs)
             /* [lex.name]/1 has no '$': clang allows it as an extension */
             diagnostics.issue(DiagnosticId::ExtDollarInIdentifier, at);
         } else if (t.character == '\\') {
-            uint32_t code_point,
-                n = scan_universal_character_name(at, &code_point, false);
+            uint32_t code_point = 0,
+                     n = scan_universal_character_name(at, &code_point, false);
             /* [lex.name]/1: "Each universal-character-name in an identifier
                shall designate a character whose encoding in ISO/IEC 10646
                falls into one of the ranges specified in Table 2", which
@@ -257,8 +257,9 @@ uint32_t Lexer::scan_identifier(uint32_t at, bool *spelling_differs)
             first = false;
             continue;
         } else if (t.character >= 0x80) {
-            uint32_t code_point, n = decode_utf8(p + at + t.extent - 1,
-                                                 file.size - at, &code_point);
+            uint32_t code_point = 0,
+                     n = decode_utf8(p + at + t.extent - 1, file.size - at,
+                                     &code_point);
             if (!n || !accept_extended_identifier_character(code_point, first,
                                                             at, true))
                 return at;

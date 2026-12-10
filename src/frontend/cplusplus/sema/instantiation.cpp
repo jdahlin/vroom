@@ -974,8 +974,9 @@ AnalysisResult SemanticAnalysis::rematch_class_pattern(SyntaxRef at,
         entity_table[x.template_entity].template_record;
     /* (a copy: matching can grow template_arguments) */
     OwnedArray<TemplateArgument> arguments;
-    for (uint32_t i = 0; i < x.argument_count; i++)
-        arguments.append(template_arguments[x.first_argument + i]);
+    for (const auto &argument :
+         template_arguments.run(x.first_argument, x.argument_count))
+        arguments.append(argument);
     const uint32_t count = x.argument_count;
     uint32_t pattern = 0;
     OwnedArray<TemplateArgument> deduced;
@@ -1053,8 +1054,9 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
         if (argument_being_defined(c))
             return;
         OwnedArray<TemplateArgument> again;
-        for (uint32_t i = 0; i < record.argument_count; i++)
-            again.append(template_arguments[record.first_argument + i]);
+        for (const auto &argument : template_arguments.run(
+                 record.first_argument, record.argument_count))
+            again.append(argument);
         EntityIndex done = 0;
         /* the outcome is kept on the instantiation record */
         (void)instantiate_class(current_declaration, class_template,
@@ -1082,9 +1084,8 @@ bool SemanticAnalysis::argument_being_defined(EntityIndex specialization) const
         return false;
     const InstantiationRecord &record = instantiations.at_index(
         entity_table[specialization].instantiation.index());
-    for (uint32_t i = 0; i < record.argument_count; i++) {
-        const TemplateArgument &a =
-            template_arguments[record.first_argument + i];
+    for (const TemplateArgument &a :
+         template_arguments.run(record.first_argument, record.argument_count)) {
         if (a.kind != TemplateArgument::KindT::Type)
             continue;
         const struct Type &t = type_table[a.type.unqualified()];
@@ -1338,8 +1339,9 @@ AnalysisResult SemanticAnalysis::choose_pattern(SyntaxRef at, uint32_t index)
     const InstantiationRecord x = instantiations.at_index(index);
     TemplateRef class_template = class_template_of(x.template_entity);
     OwnedArray<TemplateArgument> arguments;
-    for (uint32_t i = 0; i < x.argument_count; i++)
-        arguments.append(template_arguments[x.first_argument + i]);
+    for (const auto &argument :
+         template_arguments.run(x.first_argument, x.argument_count))
+        arguments.append(argument);
     uint32_t pattern = 0;
     OwnedArray<TemplateArgument> deduced;
     VTRY(matched, matching_specialization(at, class_template, arguments.data(),
@@ -2088,7 +2090,7 @@ bool SemanticAnalysis::early_instantiation_changed() const
 void SemanticAnalysis::instantiate_pending(bool at_end)
 {
     size_t next_definition = 0;
-    bool progress;
+    bool progress = false;
     do {
         progress = emitted_functions_needed();
         progress = pass_deferred_needs() || progress;
@@ -2337,10 +2339,8 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
         entity_table.set(entity_table[e], &EntityDetails::enable_if,
                          ft.enable_if);
     entity_table[e].abi_tag = ft.abi_tag;
-    for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        uint32_t name =
-            entity_table[template_parameter_entities[ft.first_parameter + i]]
-                .name;
+    for (EntityIndex parameter : template_parameters_of(ft)) {
+        uint32_t name = entity_table[parameter].name;
         entity_table.bind(e, name, entity_table.find(current_scope, name));
     }
     record.specialization = e;

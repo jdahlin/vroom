@@ -793,7 +793,9 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         ExpressionMeaning a, i;
         AnalysisResult r = expression(sub.operand(), a);
         bool listed = sub.index().is(SyntaxKind::BracedInitList);
-        if (r == AnalysisResult::WellFormed && !listed)
+        if (r != AnalysisResult::WellFormed)
+            return r;
+        if (!listed)
             VTRY_SET(r, expression(sub.index(), i));
         /* [over.sub]/1: "the operator function is selected by overload
            resolution ([over.match.oper])" */
@@ -868,8 +870,9 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         bool array_xvalue =
             is_array(*base) && base->category == ValueCategory::Xvalue;
         r = operand_value(n, *base);
-        if (r == AnalysisResult::WellFormed)
-            VTRY_SET(r, operand_value(n, *index));
+        if (r != AnalysisResult::WellFormed)
+            return r;
+        VTRY_SET(r, operand_value(n, *index));
         /* [expr.sub]/1: "The other shall be a prvalue of unscoped
            enumeration or integral type" */
         promote_enumeration(*index);
@@ -1086,9 +1089,8 @@ bool SemanticAnalysis::aggregate_deduction(
         if (tokens[t].kind != TokenKind::Identifier)
             return found;
         for (uint32_t i = 0; i < record.parameter_count; i++)
-            if (entity_table
-                    [template_parameter_entities[record.first_parameter + i]]
-                        .name == tokens.identifier(t))
+            if (entity_table[template_parameters_of(record)[i]].name ==
+                tokens.identifier(t))
                 found = i;
         return found;
     };
@@ -1494,9 +1496,8 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         EntityIndex param_scope =
             entity_table.make(Entity::Kind::BlockScope, 0, outer_scope);
-        for (uint32_t i = 0; i < ct_rec.parameter_count; i++) {
-            EntityIndex pe =
-                template_parameter_entities[ct_rec.first_parameter + i];
+        for (EntityIndex parameter : template_parameters_of(ct_rec)) {
+            EntityIndex pe = parameter;
             if (entity_table[pe].name)
                 entity_table.bind(param_scope, entity_table[pe].name, pe);
         }
@@ -3483,11 +3484,10 @@ AnalysisResult SemanticAnalysis::template_call(
            and [temp.arg.template]/4, deduce more than the analysis does) */
         const struct FunctionTemplate &single =
             function_templates[function_template];
-        for (uint32_t i = 0; i < single.parameter_count; i++) {
+        for (const auto &parameter_node : template_parameter_nodes.run(
+                 single.first_parameter, single.parameter_count)) {
             TemplateParameterParts form;
-            if (template_parameter_form(
-                    template_parameter_nodes[single.first_parameter + i],
-                    form) &&
+            if (template_parameter_form(parameter_node, form) &&
                 form.template_template)
                 function_argument = true;
         }
@@ -3745,8 +3745,9 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
             e = early[i];
         else
             r = passed_expression(a, e);
-        if (r == AnalysisResult::WellFormed)
-            VTRY_SET(r, operand_value(node_of(a), e));
+        if (r != AnalysisResult::WellFormed)
+            return r;
+        VTRY_SET(r, operand_value(node_of(a), e));
         /* [ext:gnu_library_builtins] a type-generic builtin of the C
            front end (__builtin_isfinite, ...) takes its argument as it
            is, as clang's custom type checking does: no promotion */

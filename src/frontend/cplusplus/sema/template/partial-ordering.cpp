@@ -195,8 +195,8 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
                 pack_arguments[x.value].template_entity;
             if (pack_argument && !pure_expansion)
                 pack_argument.value() = true;
-            for (uint32_t k = 0; k < x.count; k++) {
-                const TemplateArgument &y = pack_arguments[x.value + k];
+            for (const TemplateArgument &y :
+                 pack_arguments.run(x.value, x.count)) {
                 bool expansion = y.kind == TemplateArgument::KindT::Pack &&
                                  y.template_entity;
                 if (!expansion && !comparable(y))
@@ -645,7 +645,8 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
                 dependent_types = true;
         if (whole_type && depends_on_template_parameter(d.operand))
             dependent_types = true;
-        for (uint32_t i = 0; i < t.parameter_count; i++) {
+        for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
+                 t.first_parameter, t.parameter_count))) {
             /* (a type-parameter, or an invented one, [dcl.fct]/22; a
                non-type parameter takes no part: [temp.deduct.partial]/12,
                "a template parameter may remain without a value provided
@@ -654,12 +655,10 @@ int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
                refuses) */
             TemplateParameterParts form;
             bool template_used = false;
-            if (!template_parameter_form(
-                    template_parameter_nodes[t.first_parameter + i], form))
+            if (!template_parameter_form(parameter_node, form))
                 unknown = true;
             else if (dependent_types && form.template_template) {
-                EntityIndex pe =
-                    template_parameter_entities[t.first_parameter + i];
+                EntityIndex pe = template_parameters_of(t)[i];
                 /* [temp.deduct.type]/8: TT<A> is compared with the other's
                    parameter where that is a template parameter alone or
                    itself a specialization */
@@ -924,7 +923,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
     EntityIndex scope = entity_table[ft.entity].enclosing;
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        EntityIndex p = template_parameter_entities[ft.first_parameter + i];
+        EntityIndex p = template_parameters_of(ft)[i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
@@ -1154,14 +1153,14 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
     EntityIndex scope = entity_table[ft.entity].enclosing;
     OwnedArray<ConstraintBinding> env;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
-        EntityIndex p = template_parameter_entities[ft.first_parameter + i];
+        EntityIndex p = template_parameters_of(ft)[i];
         env.append(
             ConstraintBinding{.name = entity_table[p].name, .value = i + 1});
     }
-    for (uint32_t i = 0; i < ft.parameter_count; i++) {
+    for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
+             ft.first_parameter, ft.parameter_count))) {
         TemplateParameterParts parts;
-        if (!template_parameter_form(
-                template_parameter_nodes[ft.first_parameter + i], parts) ||
+        if (!template_parameter_form(parameter_node, parts) ||
             !parts.constraint)
             continue;
         SyntaxElement q = parts.constraint;
@@ -1251,8 +1250,9 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                     unknown = true;
                     continue;
                 }
-                for (uint32_t j = 0; j < a.count; j++) {
-                    const TemplateArgument e = pack_arguments[a.value + j];
+                for (auto [j, argument] :
+                     enumerate(pack_arguments.run(a.value, a.count))) {
+                    const TemplateArgument e = argument;
                     /* an expansion of a pack's own name, last */
                     if (is_expansion_element(e) && j + 1 == a.count &&
                         e.value != UINT32_MAX)

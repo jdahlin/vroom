@@ -1006,8 +1006,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                  v.kind != SemanticNode::Kind::Call &&
                  v.kind != SemanticNode::Kind::Conditional &&
                  !(v.kind == SemanticNode::Kind::Conversion &&
-                   v.op ==
-                       static_cast<uint8_t>(ConversionKind::LvalueToRvalue)))
+                   v.conversion() == ConversionKind::LvalueToRvalue))
             /* a prvalue of the class (a call), stored in the object it
                initializes ([dcl.init]/17.6.1); an lvalue-to-rvalue copy of
                a trivially copyable object ([dcl.init]/17.6.2, [conv.lval])

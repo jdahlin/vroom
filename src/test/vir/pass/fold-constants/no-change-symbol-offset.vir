@@ -1,0 +1,26 @@
+; PASSES: canon,fold-constants
+; CHANGES: no
+; a symbol's address plus a constant stays a ptradd (an address the linker places, as the walker
+; leaves it); only a slot's becomes a constant
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+data @d align 8 = { i64 1, i64 2 }
+func @f %s {
+b0:
+  v0:ptr = ptradd @d, 8
+  v1:i64 = load.8u v0 align 8
+  ret v1
+}
+; ---
+vir 1
+target x86_64-linux
+data @d align 8 = { i64 1, i64 2 }
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:ptr = ptradd @d, 8
+  v1:i64 = load.8u v0 align 8
+  ret v1
+}

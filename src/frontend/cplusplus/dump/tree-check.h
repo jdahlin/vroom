@@ -21,6 +21,9 @@
  *
  * which bench/cxx-sema.py counts as a failure of the run.
  */
+
+#include "frontend/cplusplus/print.h"
+
 #ifndef VCC_CPLUSPLUS_DUMP_TREE_CHECK_H
 #define VCC_CPLUSPLUS_DUMP_TREE_CHECK_H
 
@@ -39,9 +42,8 @@ struct TreeChecker {
     {
         const SemanticNode &node = analysis.semantics[n];
         SourcePosition at = tokens.position(node.at);
-        common::buffer_format_append(out, "tree %s:%u:%u: %s: %s\n",
-                                     at.file_name, at.line, at.column,
-                                     semantic_kind_name(node.kind), what);
+        print(out, "tree ", at.file_name, ":", at.line, ":", at.column, ": ",
+              semantic_kind_name(node.kind), ": ", what, "\n");
         problems++;
     }
 
@@ -188,21 +190,17 @@ struct TreeChecker {
         case SemanticNode::Kind::Conversion: {
             /* (a discarded int{} is its zero) */
             TreeSort operand = TreeSort::Expression;
-            if (node.op == static_cast<uint8_t>(ConversionKind::ToVoid))
+            if (node.conversion() == ConversionKind::ToVoid)
                 operand = TreeSort::Initializer;
             child(n, node.a, operand, false, "operand");
             if (node.category != ValueCategory::Prvalue)
                 problem(n, "a conversion's value is not a prvalue");
-            if (node.op ==
-                    static_cast<uint8_t>(ConversionKind::LvalueToRvalue) &&
-                node.a &&
+            if (node.conversion() == ConversionKind::LvalueToRvalue && node.a &&
                 analysis.semantics[node.a].category == ValueCategory::Prvalue)
                 problem(n, "the operand of an lvalue-to-rvalue conversion is "
                            "a prvalue");
-            if ((node.op ==
-                     static_cast<uint8_t>(ConversionKind::DerivedToBase) ||
-                 node.op ==
-                     static_cast<uint8_t>(ConversionKind::BaseToDerived)) &&
+            if ((node.conversion() == ConversionKind::DerivedToBase ||
+                 node.conversion() == ConversionKind::BaseToDerived) &&
                 (!node.b ||
                  !analysis.entity_table[node.entity_b()].base_subobject))
                 problem(n, "no base subobject");
@@ -210,19 +208,16 @@ struct TreeChecker {
                value ([expr.static.cast]/6); [ext:clang_bit_cast] an array
                operand is its object */
             bool array_bit_cast =
-                node.op == static_cast<uint8_t>(ConversionKind::BitCast) &&
-                node.a && node.a < analysis.semantics.size() &&
+                node.conversion() == ConversionKind::BitCast && node.a &&
+                node.a < analysis.semantics.size() &&
                 analysis.type_table[analysis.semantics[node.a]
                                         .type.unqualified()]
                         .kind == Type::Kind::Array;
             if (!array_bit_cast &&
-                node.op !=
-                    static_cast<uint8_t>(ConversionKind::LvalueToRvalue) &&
-                node.op !=
-                    static_cast<uint8_t>(ConversionKind::ArrayToPointer) &&
-                node.op !=
-                    static_cast<uint8_t>(ConversionKind::FunctionToPointer) &&
-                node.op != static_cast<uint8_t>(ConversionKind::ToVoid))
+                node.conversion() != ConversionKind::LvalueToRvalue &&
+                node.conversion() != ConversionKind::ArrayToPointer &&
+                node.conversion() != ConversionKind::FunctionToPointer &&
+                node.conversion() != ConversionKind::ToVoid)
                 prvalue(n, node.a, "operand");
             break;
         }
@@ -550,10 +545,8 @@ size_t check_tree(const SemanticAnalysis &analysis, const SyntaxTree &tree,
             if (!x.at.is_token())
                 at = tree[x.at.index()].first_token;
             SourcePosition p = tokens.position(at);
-            common::buffer_format_append(out,
-                                         "tree %s:%u:%u: an expression without "
-                                         "a node\n",
-                                         p.file_name, p.line, p.column);
+            print(out, "tree ", p.file_name, ":", p.line, ":", p.column,
+                  ": an expression without a node\n");
             checker.problems++;
             continue;
         }
@@ -575,10 +568,8 @@ size_t check_tree(const SemanticAnalysis &analysis, const SyntaxTree &tree,
         uint32_t root = analysis.entity_table[d.entity].definition;
         if (!root) {
             SourcePosition p = tokens.position(tree[d.declaration].first_token);
-            common::buffer_format_append(out,
-                                         "tree %s:%u:%u: a definition without "
-                                         "a tree\n",
-                                         p.file_name, p.line, p.column);
+            print(out, "tree ", p.file_name, ":", p.line, ":", p.column,
+                  ": a definition without a tree\n");
             checker.problems++;
             continue;
         }
@@ -601,10 +592,10 @@ void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
     for (unsigned i = 0; i < depth; i++)
         common::buffer_string_append(out, "  ");
     SourcePosition at = tokens.position(node.at);
-    common::buffer_format_append(out, "%s", semantic_kind_name(node.kind));
+    print(out, semantic_kind_name(node.kind));
     if (node.op)
-        common::buffer_format_append(out, "/%u", node.op);
-    common::buffer_format_append(out, " %u:%u", at.line, at.column);
+        print(out, "/", node.op);
+    print(out, " ", at.line, ":", at.column);
     bool expression = TreeChecker::is_initializer(node.kind);
     if (expression) {
         common::buffer_string_append(out, " ");
@@ -614,13 +605,12 @@ void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
     }
     if (node.kind == SemanticNode::Kind::Constant ||
         node.kind == SemanticNode::Kind::CaseLabel)
-        common::buffer_format_append(
-            out, " =%llu", static_cast<unsigned long long>(node.value));
+        print(out, " =", static_cast<unsigned long long>(node.value));
     bool a_is_entity = node.kind == SemanticNode::Kind::Entity ||
                        node.kind == SemanticNode::Kind::MemberPointer ||
                        node.kind == SemanticNode::Kind::DeclarationStatement;
     if (a_is_entity)
-        common::buffer_format_append(out, " entity #%u", node.a);
+        print(out, " entity #", node.a);
     common::buffer_string_append(out, "\n");
     uint32_t children[4] = {node.a, node.b, node.c, node.d};
     /* a member's and a constructor call's b is an entity */
@@ -638,8 +628,7 @@ void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
             common::buffer_string_append(out, "  ");
         common::buffer_string_append(out, "parameters");
         for (uint32_t i = 0; i < node.count; i++)
-            common::buffer_format_append(
-                out, " #%u", analysis.semantics.items(node.first)[i]);
+            print(out, " #", analysis.semantics.items(node.first)[i]);
         common::buffer_string_append(out, "\n");
         return;
     }
@@ -653,8 +642,7 @@ void dump_tree(const SemanticAnalysis &analysis, TokenStream &tokens,
 {
     for (const SemanticAnalysis::DefinitionRecord &d : analysis.definitions) {
         uint32_t root = analysis.entity_table[d.entity].definition;
-        common::buffer_format_append(out, "definition of entity #%u\n",
-                                     d.entity.index());
+        print(out, "definition of entity #", d.entity.index(), "\n");
         if (root)
             dump_node(analysis, tokens, root, 1, out);
     }

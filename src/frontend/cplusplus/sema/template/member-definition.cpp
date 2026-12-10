@@ -1000,16 +1000,16 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
             /* (class U, or an unnamed class: no name) */
             std::array<uint32_t, 2> names = {0, 0};
             std::array<SyntaxRef, 2> both = {a, b};
-            for (int k = 0; k < 2; k++) {
-                TokenIndex f = both[static_cast<size_t>(k)].first_token();
-                if (both[static_cast<size_t>(k)].end_token() - f == 1)
+            for (size_t k = 0; k < 2; k++) {
+                TokenIndex f = both[k].first_token();
+                if (both[k].end_token() - f == 1)
                     continue;
                 if (tokens[f + 1].kind != TokenKind::Identifier)
                     return not_supported_because(
                         n, "temp.mem",
                         "a member class template parameter of an unhandled "
                         "form");
-                names[static_cast<size_t>(k)] = tokens.identifier(f + 1);
+                names[k] = tokens.identifier(f + 1);
             }
             uint32_t a_name = names[0], b_name = names[1];
             if (a_name == b_name)
@@ -1145,10 +1145,11 @@ void SemanticAnalysis::record_renamed_parameters(
             return;
     EntityIndex scope = entity_table.make(
         Entity::Kind::BlockScope, 0, entity_table[x.template_entity].enclosing);
+    auto parameters =
+        template_parameter_entities.run(o.first_parameter, of.parameter_count);
+    auto arguments = template_arguments.run(first, of.parameter_count);
     for (uint32_t i = 0; i < of.parameter_count; i++)
-        bind_template_argument(
-            scope, template_parameter_entities[o.first_parameter + i],
-            template_arguments[first + i]);
+        bind_template_argument(scope, parameters[i], arguments[i]);
     renamed_member_definitions.append({.definition = o.definition,
                                        .member_of = x.specialization,
                                        .names = scope,
@@ -1251,9 +1252,11 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
     /* [temp.local]/1, [basic.scope.temp]/1: the definition's own parameter
        names ([impl.clang] clang does not find the class's, if they differ) */
     uint32_t names = o.first_parameter;
+    auto parameters =
+        template_parameter_entities.run(names, of.parameter_count);
+    auto arguments = template_arguments.run(first, of.parameter_count);
     for (uint32_t i = 0; i < of.parameter_count; i++)
-        bind_template_argument(scope, template_parameter_entities[names + i],
-                               template_arguments[first + i]);
+        bind_template_argument(scope, parameters[i], arguments[i]);
     /* a parameter the class's declaration left unnamed: the class's
        members see the class template's names, so the definition's name of it
        is bound there ([temp.local], [basic.scope.temp]) */
@@ -1506,9 +1509,9 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
         !same_template_parameters(first, d.first_parameter, d.parameter_count))
         return member_definition_unsupported(o.declaration, recorded,
                                              refusals_before);
-    for (uint32_t i = 0; i < parameters.size(); i++)
-        if (!argument_is_parameter(arguments[i],
-                                   template_parameter_entities[first + i]))
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(first, parameters.size())))
+        if (!argument_is_parameter(arguments[i], parameter))
             return member_definition_unsupported(o.declaration, recorded,
                                                  refusals_before);
     TokenIndex declarator_name = 0;
@@ -1794,11 +1797,10 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
         !same_constraints(d.declaration, inner))
         return member_definition_unsupported(declaration, recorded,
                                              refusals_before);
-    for (uint32_t i = 0; i < d.parameter_count; i++)
-        if (entity_table[template_parameter_entities[first + i]].kind !=
-            Entity::Kind::TemplateEntity)
-            entity_table[template_parameter_entities[first + i]]
-                .template_record = declared;
+    for (auto &parameter :
+         template_parameter_entities.run(first, d.parameter_count))
+        if (entity_table[parameter].kind != Entity::Kind::TemplateEntity)
+            entity_table[parameter].template_record = declared;
     FunctionTemplate &record = function_templates[declared];
     record.declaration = inner;
     record.definition = only;
@@ -1979,7 +1981,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         bool renamed = false;
         for (uint32_t i = 0; i < f.parameter_count; i++) {
             EntityIndex pe = template_parameter_entities[first + i];
-            EntityIndex de = template_parameter_entities[f.first_parameter + i];
+            EntityIndex de = template_parameters_of(f)[i];
             if (entity_table[pe].name != entity_table[de].name)
                 renamed = true;
         }

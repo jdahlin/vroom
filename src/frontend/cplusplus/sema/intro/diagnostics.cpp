@@ -18,6 +18,7 @@
 
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -374,8 +375,7 @@ void append_alternative(const char *body, size_t length, int64_t n,
 void append_argument(const DiagnosticArgument &a, common::Buffer *out)
 {
     if (a.is_integer)
-        common::buffer_format_append(out, "%lld",
-                                     static_cast<long long>(a.integer));
+        print(out, static_cast<long long>(a.integer));
     else
         common::buffer_append(out, a.text, a.length);
 }
@@ -468,12 +468,12 @@ void DiagnosticConsumer::render(const DiagnosticMessage &message,
         p = files->position(message.location);
     else
         p = file->position(message.location);
-    common::buffer_format_append(out, "%s:%u:%u: %s: ", p.file_name, p.line,
-                                 p.column, severities[message.severity]);
+    print(out, p.file_name, ":", p.line, ":", p.column, ": ",
+          severities[message.severity], ": ");
     diagnostic_text(message, out);
     const char *group = diagnostic_group(message.id);
     if (*group)
-        common::buffer_format_append(out, " [-W%s]", group);
+        print(out, " [-W", group, "]");
     common::buffer_append(out, "\n", 1);
 }
 

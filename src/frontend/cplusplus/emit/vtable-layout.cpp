@@ -98,10 +98,11 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
             out.append(location - at);
         }
     };
-    for (uint32_t i = 0; i < sd->vbase_entry_count; i++) {
+    for (auto [i, entry] : enumerate(analysis.vbase_entries.run(
+             sd->first_vbase_entry, sd->vbase_entry_count))) {
         if (primary_virtual && i == shared)
             primary_vcalls();
-        EntityIndex v = analysis.vbase_entries[sd->first_vbase_entry + i];
+        EntityIndex v = entry;
         out.append(static_cast<int64_t>(virtual_base_offset(t.layout, v)) -
                    static_cast<int64_t>(t.base_offset) - at);
     }
@@ -295,7 +296,8 @@ void VtableLayout::table_shape(const TableSpec &t, TableShape &out) const
     out.points.clear();
     out.offsets.clear();
     out.first_offset.clear();
-    for (uint32_t g = 0; g < d->group_count; g++) {
+    for (auto [g, group] : enumerate(
+             analysis.vtable_groups.run(d->first_group, d->group_count))) {
         out.first_offset.append(out.offsets.size());
         if (!group_included(t, g)) {
             out.points.append(UINT32_MAX);
@@ -305,7 +307,7 @@ void VtableLayout::table_shape(const TableSpec &t, TableShape &out) const
         group_offsets(t, g, out.offsets, out.vcall_unknown);
         out.length += static_cast<uint32_t>(out.offsets.size() - before) + 2;
         out.points.append(out.length);
-        out.length += analysis.vtable_groups[d->first_group + g].slot_count;
+        out.length += group.slot_count;
     }
     out.first_offset.append(out.offsets.size());
 }

@@ -268,9 +268,8 @@ bool SemanticAnalysis::names_template_parameter_pack(QualifiedType t) const
         entity_table[r.entity].instantiation) {
         const InstantiationRecord &x =
             instantiations[entity_table[r.entity].instantiation];
-        for (uint32_t i = 0; i < x.argument_count; i++) {
-            const TemplateArgument &a =
-                template_arguments[x.first_argument + i];
+        for (const TemplateArgument &a :
+             template_arguments.run(x.first_argument, x.argument_count)) {
             if (a.kind == TemplateArgument::KindT::Type && !a.template_entity &&
                 names_template_parameter_pack(a.type))
                 return true;

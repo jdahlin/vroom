@@ -102,8 +102,9 @@ bool SemanticAnalysis::bound_pack_is_dependent(EntityIndex e) const
     const Entity &p = entity_table[e];
     if (p.kind != Entity::Kind::Pack)
         return false;
-    for (uint32_t i = 0; i < p.member_count; i++) {
-        const Entity &x = entity_table[pack_elements[p.value + i]];
+    for (const auto &pack_element :
+         pack_elements.run(p.value, p.member_count)) {
+        const Entity &x = entity_table[pack_element];
         if (x.kind == Entity::Kind::TypedefName &&
             depends_on_template_parameter(x.type))
             return true;
@@ -678,9 +679,10 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
                     x.member_count != arguments.size())
                     continue;
                 bool same = true;
-                for (uint32_t i = 0; i < x.member_count; i++)
-                    if (!(dependent_value_arguments[x.first_member + i] ==
-                          arguments[i]))
+                for (auto [i, argument] :
+                     enumerate(dependent_value_arguments.run(x.first_member,
+                                                             x.member_count)))
+                    if (!(argument == arguments[i]))
                         same = false;
                 if (same)
                     return d;
@@ -1671,8 +1673,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                  at, m, QualifiedType::make(to.unqualified(), cv_none), false)
                  .result());
     }
-    if (r == AnalysisResult::WellFormed)
-        VTRY_SET(r, operand_value(at, m));
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    VTRY_SET(r, operand_value(at, m));
     if (to_kind == Type::Kind::Enumeration) {
         /* [expr.const]/10's converted constant expression of an
            enumeration type: one of that type (no conversion) */
@@ -1779,7 +1782,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     }
     bool constant = false;
     r = integral_constant_expression(at, m, constant);
-    if (r == AnalysisResult::WellFormed && constant)
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    if (constant)
         VTRY_SET(r, converted_constant_expression(at, m, fundamental_of(to),
                                                   constant));
     if (!constant)
@@ -2227,10 +2232,9 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                 at, "temp.arg.template",
                 "a template template argument with an unhandled qualified-id");
         qualifier = head;
-        if (name.size() == 2) {
-            name = last_element(c.elements());
-        } else if (name.size() == 3 &&
-                   first_element(c.elements(1)).is(StandardKeyword::Template)) {
+        if (name.size() == 2 ||
+            (name.size() == 3 &&
+             first_element(c.elements(1)).is(StandardKeyword::Template))) {
             name = last_element(c.elements());
         } else {
             return not_supported_because(
@@ -2334,10 +2338,14 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
     OwnedArray<TemplateArgument> &arguments, const OwnedArray<bool> &set)
 {
     const FunctionTemplate ft = function_templates[template_index];
+    auto parameter_nodes =
+        template_parameter_nodes.run(ft.first_parameter, ft.parameter_count);
+    auto default_names = template_parameter_default_names.run(
+        ft.first_parameter, ft.parameter_count);
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         if (set[i])
             continue;
-        SyntaxRef node = template_parameter_nodes[ft.first_parameter + i];
+        SyntaxRef node = parameter_nodes[i];
         TemplateParameterParts form;
         if (!template_parameter_form(node, form))
             return not_supported_because(
@@ -2351,11 +2359,12 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
                 entity_table[template_parameter_entities[ft.first_parameter +
                                                          i]]
                     .name;
-            for (uint32_t j = 0; j < ft.parameter_count; j++) {
+            for (auto [j, parameter_node] :
+                 enumerate(template_parameter_nodes.run(ft.first_parameter,
+                                                        ft.parameter_count))) {
                 TemplateParameterParts other;
                 bool names_it = false;
-                SyntaxRef declared =
-                    template_parameter_nodes[ft.first_parameter + j];
+                SyntaxRef declared = parameter_node;
                 /* (the node may start after the type: T ...A) */
                 TokenIndex from = declared.first_token();
                 while (
@@ -2373,9 +2382,7 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
                 if (!names_it)
                     continue;
                 if (j != i && set[j] &&
-                    template_parameter_form(
-                        template_parameter_nodes[ft.first_parameter + j],
-                        other) &&
+                    template_parameter_form(parameter_node, other) &&
                     other.pack && !other.type && !other.template_template &&
                     arguments[j].kind == TemplateArgument::KindT::Pack &&
                     arguments[j].count)
@@ -2433,16 +2440,14 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
         /* the names of the declaration that gave the default
            ([temp.param]/12, merged: they may differ from the
            definition's) */
-        uint32_t names =
-            template_parameter_default_names[ft.first_parameter + i];
+        uint32_t names = default_names[i];
         EntityIndex scope = argument_scope(names, i, arguments.data(),
                                            template_lexical_outer(ft));
         ScopedValue in_scope(current_scope, scope);
         ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
         /* ([temp.param]/10: a later redeclaration may have given it,
            after names the first declaration did not see) */
-        TokenIndex given =
-            template_parameter_nodes[ft.first_parameter + i].first_token();
+        TokenIndex given = parameter_nodes[i].first_token();
         if (given > lookup_horizon)
             lookup_horizon = given;
         TemplateArgument a;

@@ -44,13 +44,13 @@ class ReadyPositions
     }
     bool empty() const
     {
-        return current.size() == 0 && later.size() == 0;
+        return current.empty() && later.empty();
     }
     /* the next position to define, false when none is left */
     bool next(uint32_t &position)
     {
-        if (current.size() == 0) {
-            if (later.size() == 0)
+        if (current.empty()) {
+            if (later.empty())
                 return false;
             std::swap(current, later);
             cursor = 0;
@@ -120,7 +120,7 @@ class EmissionWorklist
     template <class Define> bool drain_waiting(Define define)
     {
         waiting_ready.restart();
-        uint32_t position;
+        uint32_t position = 0;
         while (waiting_ready.next(position)) {
             EntityIndex e = waiting[position];
             waiting_slot[e] = 0;
@@ -162,7 +162,7 @@ class EmissionWorklist
     template <class Define> bool drain_variants(Define define)
     {
         variants_ready.restart();
-        uint32_t position;
+        uint32_t position = 0;
         while (variants_ready.next(position)) {
             EntityIndex e = structors[position];
             variant_slot[e] = 0;

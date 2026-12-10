@@ -1750,9 +1750,9 @@ AnalysisResult SemanticAnalysis::scalar_list_initialization(
         converted.category = ValueCategory::Prvalue;
         converted.evaluation = u.evaluation;
         converted.value = u.value;
-        result.node = expression_node(
-            SemanticNode::Kind::Conversion, converted, list.first_token(),
-            u.node, 0, static_cast<uint8_t>(ConversionKind::Integral));
+        result.node = expression_node(SemanticNode::Kind::Conversion, converted,
+                                      list.first_token(), u.node, 0,
+                                      ConversionKind::Integral);
         return AnalysisResult::WellFormed;
     }
     /* (3.9) */

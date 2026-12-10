@@ -95,7 +95,7 @@ AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
     if (op == PreprocessingOpOrPunc::Equal)
         r = target_expression(first_element(n.elements(2)), left.type, right);
     else
-        VTRY_SET(r, expression(first_element(n.elements(2)), right));
+        r = expression(first_element(n.elements(2)), right);
     if (r != AnalysisResult::WellFormed)
         return r;
     return assignment_of(n, first_element(n.elements(1)).token(), op,
@@ -263,8 +263,9 @@ AnalysisResult SemanticAnalysis::assignment_of(
             } else if (r == AnalysisResult::WellFormed)
                 r = arithmetic(n, arithmetic_op, value, right, result);
             computation = result.type;
-            if (r == AnalysisResult::WellFormed)
-                VTRY_SET(r, implicit_conversion(n, result, target, false));
+            if (r != AnalysisResult::WellFormed)
+                return r;
+            VTRY_SET(r, implicit_conversion(n, result, target, false));
         }
     }
     uint32_t assigned = left.node;

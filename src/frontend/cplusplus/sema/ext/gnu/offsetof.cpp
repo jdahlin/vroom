@@ -81,7 +81,9 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
             if (r == AnalysisResult::WellFormed)
                 r = operand_value(n, e);
             bool constant = false;
-            if (r == AnalysisResult::WellFormed && is_integral(e.type))
+            if (r != AnalysisResult::WellFormed)
+                return r;
+            if (is_integral(e.type))
                 VTRY_SET(r, integral_constant_expression(n, e, constant));
             if (!constant)
                 return not_supported_because(

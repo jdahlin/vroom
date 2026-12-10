@@ -298,10 +298,8 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
         EntityIndex bound = entity_table.make(
             Entity::Kind::BlockScope, 0, entity_table[ft.entity].enclosing);
         for (uint32_t i = 0; i < definition.parameter_count; i++)
-            bind_template_argument(
-                bound,
-                template_parameter_entities[definition.first_parameter + i],
-                deduced[i]);
+            bind_template_argument(bound, template_parameters_of(definition)[i],
+                                   deduced[i]);
         instantiations.at_index(index).scope = bound;
         instantiations.at_index(index).pattern = pattern;
     }

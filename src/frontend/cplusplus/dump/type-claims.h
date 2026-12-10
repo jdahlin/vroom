@@ -28,6 +28,9 @@
  * The encoding is checked by -fcxx-dump=selftest.  Included by
  * analysis.cpp inside namespace cplusplus.
  */
+
+#include "frontend/cplusplus/print.h"
+
 #ifndef VCC_CPLUSPLUS_DUMP_TYPE_CLAIMS_H
 #define VCC_CPLUSPLUS_DUMP_TYPE_CLAIMS_H
 
@@ -94,8 +97,7 @@ static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
     if (!write_type_claim(table, record.operand, out))
         return false;
     if (record.kind == Type::Kind::Array && record.bound_known)
-        common::buffer_format_append(
-            out, ", (%llu)", static_cast<unsigned long long>(record.bound));
+        print(out, ", (", static_cast<unsigned long long>(record.bound), ")");
     if (record.kind == Type::Kind::Function) {
         common::buffer_string_append(out, "(");
         for (uint32_t i = 0; i < record.parameter_count; i++) {

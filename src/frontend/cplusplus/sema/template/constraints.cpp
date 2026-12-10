@@ -96,7 +96,7 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
                                               entity_table[c.entity].enclosing);
         size_t mark = invalid_parameters.size();
         for (uint32_t i = 0; i < c.parameter_count; i++) {
-            EntityIndex p = template_parameter_entities[c.first_parameter + i];
+            EntityIndex p = template_parameters_of(c)[i];
             bind_template_argument(scope, p, arguments[i]);
             if (i < failed.size() && failed[i]) {
                 EntityIndex bound =
@@ -390,9 +390,8 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
     EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[c.entity].enclosing);
     for (uint32_t i = 0; i < c.parameter_count; i++)
-        bind_template_argument(
-            scope, template_parameter_entities[c.first_parameter + i],
-            arguments[i]);
+        bind_template_argument(scope, template_parameters_of(c)[i],
+                               arguments[i]);
     AnalysisResult r =
         constraint_satisfied(first_element(c.definition.elements(3)), scope,
                              c.declaration.first_token(), satisfied);
@@ -707,8 +706,8 @@ bool SemanticAnalysis::constraint_parameter_is_own(EntityIndex t,
     if (!ft)
         return false;
     const struct FunctionTemplate &f = function_templates[ft];
-    for (uint32_t k = 0; k < f.parameter_count; k++)
-        if (template_parameter_entities[f.first_parameter + k] == p)
+    for (EntityIndex parameter : template_parameters_of(f))
+        if (parameter == p)
             return true;
     return false;
 }
@@ -782,8 +781,8 @@ SemanticAnalysis::constraint_own_type_parameter(EntityIndex t,
     if (!ft)
         return 0;
     const struct FunctionTemplate &f = function_templates[ft];
-    for (uint32_t k = 0; k < f.parameter_count; k++) {
-        EntityIndex pe = template_parameter_entities[f.first_parameter + k];
+    for (EntityIndex parameter : template_parameters_of(f)) {
+        EntityIndex pe = parameter;
         if (type_table[entity_table[pe].type.unqualified()].kind ==
                 Type::Kind::TemplateParameter &&
             entity_table[pe].value == position)
@@ -801,8 +800,8 @@ SemanticAnalysis::constraint_own_value_parameter(EntityIndex t,
     if (!ft)
         return {};
     const struct FunctionTemplate &f = function_templates[ft];
-    for (uint32_t k = 0; k < f.parameter_count; k++) {
-        EntityIndex pe = template_parameter_entities[f.first_parameter + k];
+    for (EntityIndex parameter : template_parameters_of(f)) {
+        EntityIndex pe = parameter;
         if (entity_table[pe].kind == Entity::Kind::None &&
             entity_table[pe].value == position)
             return pe;
@@ -1149,9 +1148,8 @@ EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
     for (EntityIndex s = t;;) {
         if (ft) {
             const struct FunctionTemplate &f = function_templates[ft];
-            for (uint32_t k = 0; k < f.parameter_count; k++) {
-                EntityIndex pe =
-                    template_parameter_entities[f.first_parameter + k];
+            for (EntityIndex parameter : template_parameters_of(f)) {
+                EntityIndex pe = parameter;
                 if (entity_table[pe].name == name)
                     return pe;
             }
@@ -1223,7 +1221,7 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
         children.resize(0);
         for (SyntaxElement child : c.elements())
             children.append(child);
-        while (children.size()) {
+        while (!children.empty()) {
             work.append(children[children.size() - 1]);
             children.resize(children.size() - 1);
         }
@@ -1488,9 +1486,10 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
             if (rest != 1)
                 r = template_id_arguments_in(x.constraint, ct, scope,
                                              arguments);
-            if (r == AnalysisResult::WellFormed)
-                VTRY_SET(r, concept_satisfied(x.constraint, ct, arguments,
-                                              satisfied));
+            if (r != AnalysisResult::WellFormed)
+                return r;
+            VTRY_SET(r,
+                     concept_satisfied(x.constraint, ct, arguments, satisfied));
         }
     }
     if (!constraint || !satisfied)
@@ -1598,9 +1597,7 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
     EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[ft.entity].enclosing);
     for (uint32_t i = 0; i < ft.parameter_count; i++)
-        bind_template_argument(
-            scope, template_parameter_entities[ft.first_parameter + i],
-            values[i]);
+        bind_template_argument(scope, template_parameters_of(ft)[i], values[i]);
     const struct Type function =
         type_table[entity_table[ft.entity].type.unqualified()];
     if (function.kind != Type::Kind::Function)

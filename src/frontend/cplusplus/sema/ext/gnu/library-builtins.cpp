@@ -644,11 +644,10 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
         /* (the object the lvalue-to-rvalue conversion of the argument
            reads: its cv-qualification is the argument's) */
         uint32_t object = nodes[i];
-        while (semantics[object].kind == SemanticNode::Kind::Conversion &&
-               (static_cast<ConversionKind>(semantics[object].op) ==
-                    ConversionKind::LvalueToRvalue ||
-                static_cast<ConversionKind>(semantics[object].op) ==
-                    ConversionKind::ArrayToPointer))
+        while (
+            semantics[object].kind == SemanticNode::Kind::Conversion &&
+            (semantics[object].conversion() == ConversionKind::LvalueToRvalue ||
+             semantics[object].conversion() == ConversionKind::ArrayToPointer))
             object = semantics[object].a;
         QualifiedType t = semantics[object].type;
         /* (a template's own va_list is dependent: analysed when it is
@@ -1673,8 +1672,7 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
         const SemanticNode &argument =
             semantics[semantics.items(call.first)[0]];
         if (argument.kind != SemanticNode::Kind::Conversion ||
-            static_cast<ConversionKind>(argument.op) !=
-                ConversionKind::ArrayToPointer)
+            argument.conversion() != ConversionKind::ArrayToPointer)
             return Constness::Unknown;
         const SemanticNode &literal = semantics[argument.a];
         if (literal.kind != SemanticNode::Kind::StringLiteral)
@@ -1685,7 +1683,7 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
         if (fundamental_of(call.type) == FundamentalType::Float)
             precision = 23;
         bool signaling = kind == FloatingBuiltin::SignalingNan;
-        unsigned __int128 bits;
+        unsigned __int128 bits = 0;
         if (!common::softfloat_nan_payload(payload.data(), precision, signaling,
                                            &bits))
             return Constness::Unknown;

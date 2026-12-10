@@ -87,6 +87,23 @@ AnalysisResult SemanticAnalysis::arithmetic(SyntaxRef n,
                          op != PreprocessingOpOrPunc::Slash &&
                          op != PreprocessingOpOrPunc::Plus &&
                          op != PreprocessingOpOrPunc::Minus;
+    /* [ext:gnu_complex] two operands of one complex type (libc++'s
+       complex<T>::operator* and / on __builtin()): the result is of that
+       type, computed when the program runs; the usual arithmetic
+       conversions to a complex type are not analysed */
+    auto complex = [&](const ExpressionMeaning &x) {
+        return type_table[x.type.unqualified()].kind == Type::Kind::Complex;
+    };
+    if (!integral_only && complex(left) && complex(right) &&
+        left.type.unqualified() == right.type.unqualified()) {
+        m = ExpressionMeaning();
+        m.type = QualifiedType::make(left.type.unqualified(), cv_none);
+        m.category = ValueCategory::Prvalue;
+        m.evaluation = combined_constness(left.evaluation, right.evaluation);
+        if (m.evaluation == Constness::Constant)
+            m.evaluation = Constness::Unknown;
+        return AnalysisResult::WellFormed;
+    }
     bool allowed = is_arithmetic(left.type) && is_arithmetic(right.type);
     if (integral_only)
         allowed = is_integral(left.type) && is_integral(right.type);
@@ -675,8 +692,9 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
         return AnalysisResult::WellFormed;
     }
     r = operand_value(n, left);
-    if (r == AnalysisResult::WellFormed)
-        VTRY_SET(r, operand_value(n, right));
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    VTRY_SET(r, operand_value(n, right));
     /* [ext:gnu_vector_size] an operand that is a vector: lane by lane */
     if (r == AnalysisResult::WellFormed &&
         (is_vector_kind(type_table[left.type.unqualified()].kind) ||
@@ -1303,8 +1321,9 @@ AnalysisResult SemanticAnalysis::conditional_operands(
                             e3.category != ValueCategory::Prvalue &&
                             is_pointer(e2.type) && is_pointer(e3.type);
     r = operand_value(n, e2);
-    if (r == AnalysisResult::WellFormed)
-        VTRY_SET(r, operand_value(n, e3));
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    VTRY_SET(r, operand_value(n, e3));
     bool zero2 = e2.zero_literal, zero3 = e3.zero_literal;
     /* [expr.cond]/7.3: "The second and third operands have arithmetic or
        enumeration type; the usual arithmetic conversions are performed" */
