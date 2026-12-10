@@ -102,9 +102,8 @@ static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
         }
         if (b == cc::AstTypeInt) {
             return cc::CcFormatTypeEnumInt;
-        } else {
-            return -1;
         }
+        return -1;
     }
     case cc::AstTypePointer: {
         cc::AstQualifiedType p = AST_TYPE(c, t)->base;
@@ -124,9 +123,8 @@ static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
             }
             if (pk == cc::AstTypeVoid) {
                 return cc::CcFormatTypePointerConstVoid;
-            } else {
-                return -1;
             }
+            return -1;
         }
         if (q)
             return -1;

@@ -57,9 +57,8 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
         }
         if (fp) {
             return VIR_REGISTER_MAKE(1, word);
-        } else {
-            return static_cast<uint8_t>(x64w_argreg(static_cast<int>(word)));
         }
+        return static_cast<uint8_t>(x64w_argreg(static_cast<int>(word)));
     }
     for (uint32_t k = 0; k < VIR_SIGNATURE_GROUP_COUNT(f->extra[sig]); k++) {
         uint32_t w0 = f->extra[sig + 3 + 2 * k], w1 = f->extra[sig + 4 + 2 * k];
@@ -134,7 +133,8 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
     }
     if (fp) {
         return VIR_REGISTER_MAKE(1, second);
-    } else if (second) {
+    }
+    if (second) {
         return Rdx;
     } else {
         return Rax;

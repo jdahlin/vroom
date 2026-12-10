@@ -10,7 +10,8 @@ static int bf_bytes(int bits)
     }
     if (bits <= 16) {
         return 2;
-    } else if (bits <= 32) {
+    }
+    if (bits <= 32) {
         return 4;
     } else {
         return 8;
@@ -148,7 +149,8 @@ static int bf_piece(int pos, int width)
     }
     if (bytes >= 4) {
         return 4;
-    } else if (bytes >= 2) {
+    }
+    if (bytes >= 2) {
         return 2;
     } else {
         return 1;

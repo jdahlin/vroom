@@ -143,7 +143,8 @@ VPRIV int a64_size_log2(uint64_t n)
     }
     if (n == 2) {
         return 1;
-    } else if (n == 4) {
+    }
+    if (n == 4) {
         return 2;
     } else {
         return 3;

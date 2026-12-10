@@ -50,9 +50,8 @@ static int script_operator_precedence(const char *op)
         }
         if (!c1 || c1 == '=') {
             return 8;
-        } else {
-            return -1;
         }
+        return -1;
     }
     case '=':
     case '!': {
@@ -67,9 +66,8 @@ static int script_operator_precedence(const char *op)
         }
         if (c1 == '&') {
             return 3;
-        } else {
-            return -1;
         }
+        return -1;
     }
     case '^': {
         if (c1) {
@@ -83,9 +81,8 @@ static int script_operator_precedence(const char *op)
         }
         if (c1 == '|') {
             return 2;
-        } else {
-            return -1;
         }
+        return -1;
     }
     case '?': {
         if (c1) {

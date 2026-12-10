@@ -19,8 +19,8 @@ static int eh_frame_header_pair_cmp(const void *a, const void *b)
             return -1;
         }
         return 1;
-
-    } else if (x[1] < y[1]) {
+    }
+    if (x[1] < y[1]) {
         return -1;
     } else {
         return static_cast<int>(x[1] > y[1]);

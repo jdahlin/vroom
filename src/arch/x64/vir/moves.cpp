@@ -21,9 +21,8 @@ VPRIV int x64_vir_type_size(vir::Type t)
     }
     if (t == vir::Type::I32 || t == vir::Type::F32) {
         return 4;
-    } else {
-        return 8;
     }
+    return 8;
 }
 
 VPRIV int64_t x64_vir_constant_bits(const vir::Insn *i)

@@ -599,10 +599,8 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
                 return RX8664RexGotpcrelx;
             }
             return RX8664Gotpcrelx;
-
-        } else {
-            return RX8664Gotpcrel;
         }
+        return RX8664Gotpcrel;
     }
     case as::XmTpoff: {
         if (size == 8) {
@@ -642,9 +640,8 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
         }
         if (size == 2) {
             return RX866416;
-        } else {
-            return RX86648;
         }
+        return RX86648;
     }
     if (pcrel) {
         if (size == 8) {
@@ -652,7 +649,8 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
         }
         if (size == 2) {
             return RX8664Pc16;
-        } else if (size == 1) {
+        }
+        if (size == 1) {
             return RX8664Pc8;
         } else {
             return RX8664Pc32;
@@ -663,7 +661,8 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
     }
     if (size == 2) {
         return RX866416;
-    } else if (size == 1) {
+    }
+    if (size == 1) {
         return RX86648;
     } else if (sgn) {
         return RX866432s;
@@ -1049,7 +1048,8 @@ VPRIV int sfxsize(char c)
     }
     if (c == 'w') {
         return 2;
-    } else if (c == 'l') {
+    }
+    if (c == 'l') {
         return 4;
     } else if (c == 'q') {
         return 8;

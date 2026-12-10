@@ -83,9 +83,8 @@ static int pe_partial_cmp(const char *name, uint32_t chars,
     }
     if (chars > p->chars) {
         return 1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* lld createPartialSection: find or insert, keeping the list sorted */

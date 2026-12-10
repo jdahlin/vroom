@@ -524,9 +524,8 @@ uint32_t *operand_iterator_next(vir::OperandIterator *it)
             }
             if (k == 1) {
                 return &it->insn->b;
-            } else {
-                return &it->insn->c;
             }
+            return &it->insn->c;
         }
     }
     if (it->index < it->count) {

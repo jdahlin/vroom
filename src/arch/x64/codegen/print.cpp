@@ -163,7 +163,8 @@ static char x64_size_suffix(int sz)
     }
     if (sz == 4) {
         return 'l';
-    } else if (sz == 2) {
+    }
+    if (sz == 2) {
         return 'w';
     } else {
         return 'b';

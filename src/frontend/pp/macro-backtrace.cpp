@@ -189,8 +189,8 @@ static int macro_definition_compare(const void *a, const void *b)
             return -1;
         }
         return 1;
-
-    } else if (x->loc < y->loc) {
+    }
+    if (x->loc < y->loc) {
         return -1;
     } else {
         return static_cast<int>(x->loc > y->loc);

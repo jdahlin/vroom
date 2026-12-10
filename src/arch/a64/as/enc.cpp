@@ -3011,7 +3011,8 @@ static int ftype(const A64Op *o)
     }
     if (o->cls == A64D) {
         return 1;
-    } else if (o->cls == A64H) {
+    }
+    if (o->cls == A64H) {
         return 3;
     } else {
         return -1;

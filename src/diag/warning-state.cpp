@@ -139,9 +139,8 @@ static int diag_pragma_level(const pp::Context *p, int st, const char *flag,
             }
             if (p->diagnostic_nodes[s].act == pp::DiagPragmaError) {
                 return 2;
-            } else {
-                return 1;
             }
+            return 1;
         }
     }
     return st;

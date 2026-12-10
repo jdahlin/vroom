@@ -296,7 +296,8 @@ static inline int parse_hex_digit_value(int c)
     }
     if (c >= 'a' && c <= 'f') {
         return c - 'a' + 10;
-    } else if (c >= 'A' && c <= 'F') {
+    }
+    if (c >= 'A' && c <= 'F') {
         return c - 'A' + 10;
     } else {
         return -1;

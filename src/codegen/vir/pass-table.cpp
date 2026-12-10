@@ -598,9 +598,8 @@ static const char *virbuild_fact_name(uint32_t f)
     }
     if (f & VirbuildFactPreds) {
         return "the predecessor lists";
-    } else {
-        return "the dominators";
     }
+    return "the dominators";
 }
 
 /* what two reads of the counters cost, taken off every pass's count */

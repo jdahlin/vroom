@@ -671,9 +671,9 @@ static inline int a64_hex_digit_value(char ch)
     }
     if (ch >= 'a' && ch <= 'f') {
         return ch - 'a' + 10;
-    } else {
-        return -1;
-    } /* vtext_hex_digits_append: lower case */
+    }
+    return -1;
+    /* vtext_hex_digits_append: lower case */
 }
 
 /* per label of a function with inline asm (valid if ser == rctx.ser) */

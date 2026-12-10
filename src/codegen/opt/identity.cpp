@@ -40,9 +40,8 @@ VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
         }
         if (rhs == 1) {
             return EmIdLeft;
-        } else {
-            return EmIdNone;
         }
+        return EmIdNone;
     }
     case lex::LexTokenSlash: {
         if (rhs == 1) {
@@ -62,9 +61,8 @@ VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
         }
         if (rhs == codegen_integer_truncate(c, -1, ty)) {
             return EmIdLeft;
-        } else {
-            return EmIdNone;
         }
+        return EmIdNone;
     }
     case lex::LexTokenPipe: {
         if (rhs == 0) {
@@ -72,9 +70,8 @@ VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
         }
         if (rhs == codegen_integer_truncate(c, -1, ty)) {
             return EmIdOnes;
-        } else {
-            return EmIdNone;
         }
+        return EmIdNone;
     }
     default:
         return EmIdNone;

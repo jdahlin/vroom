@@ -195,9 +195,8 @@ int diag_art_style(const pp::Context *p)
     }
     if (p->options->diag_unicode) {
         return 2;
-    } else {
-        return 1;
     }
+    return 1;
 }
 
 void diag_record_art_set(pp::Context *p, pp::DiagRecord *d, const char *s,

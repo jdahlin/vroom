@@ -24,7 +24,8 @@ static int a64_asm_vector_register_letter(cc::Context *c,
     }
     if (codegen_type_is_sve(c, t)) {
         return 'z';
-    } else if (codegen_type_size(c, t) == 16) {
+    }
+    if (codegen_type_size(c, t) == 16) {
         return 'q';
     } else {
         return 'd';

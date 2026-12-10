@@ -36,9 +36,8 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         }
         if (a == 0 && b == 0) {
             return 0;
-        } else {
-            return -1;
         }
+        return -1;
     }
     case cc::AstNodeLogicalAnd: {
         int a = cc::reach_condition_constant(f, AST_NODE(n)->a), b;
@@ -51,9 +50,8 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         }
         if (a == 1 && b == 1) {
             return 1;
-        } else {
-            return -1;
         }
+        return -1;
     }
     case cc::AstNodeUnary:
         if (AST_NODE(n)->aux == lex::LexTokenExclamation) {

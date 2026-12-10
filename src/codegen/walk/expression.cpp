@@ -802,7 +802,8 @@ static int walk_bitfield_piece_size_t(int pos, int width)
     }
     if (bytes >= 4) {
         return 4;
-    } else if (bytes >= 2) {
+    }
+    if (bytes >= 2) {
         return 2;
     } else {
         return 1;

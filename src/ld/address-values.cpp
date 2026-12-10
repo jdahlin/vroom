@@ -162,10 +162,9 @@ VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
         if (s->expression_value.kind == ld::LdValueKindOutputSection) {
             return ld::output_section_address(ctx, s->expression_value.index) +
                    s->expression_value.value;
-        } else {
-            return ld::input_section_address(ctx, s->expression_value.index,
-                                             s->expression_value.value);
         }
+        return ld::input_section_address(ctx, s->expression_value.index,
+                                         s->expression_value.value);
     }
     if (s->state == ld::LdSymbolStateObject && !s->demoted) {
         if (s->input_section == LD_NONE) {

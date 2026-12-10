@@ -143,9 +143,8 @@ static U128 constant_float128_get(const cc::Value *v, bool sgn)
     }
     if (v->ld) {
         return v->q;
-    } else {
-        return common::softfloat_of_double(v->f);
     }
+    return common::softfloat_of_double(v->f);
 }
 /* nonzero, as a condition */
 static bool value_is_nonzero(cc::Context *c, const cc::Value *v)
@@ -155,9 +154,8 @@ static bool value_is_nonzero(cc::Context *c, const cc::Value *v)
     }
     if (v->ld) {
         return common::softfloat_is_nonzero(v->q);
-    } else {
-        return v->f != 0;
     }
+    return v->f != 0;
 }
 static common::FloatFormat constant_float_format(cc::Context *c,
                                                  cc::AstQualifiedType t)

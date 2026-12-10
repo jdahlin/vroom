@@ -478,7 +478,8 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
             }
             if (mn[1] == 'n') {
                 return as::x64_raw(a, b1, 2);
-            } else if (mn[0] == 'm' && mn[1] == 'w') {
+            }
+            if (mn[0] == 'm' && mn[1] == 'w') {
                 return as::x64_raw(a, b2, 3);
             } else {
                 return as::x64_raw(a, b3, 3);

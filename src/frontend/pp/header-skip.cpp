@@ -13,9 +13,8 @@ const pp::Topev *top_events(const pp::Context *p, uint32_t *n)
     }
     if (p->top_events) {
         return p->top_events;
-    } else {
-        return reinterpret_cast<const pp::Topev *>("");
     }
+    return reinterpret_cast<const pp::Topev *>("");
 }
 
 uint64_t token_count(const pp::Context *p)

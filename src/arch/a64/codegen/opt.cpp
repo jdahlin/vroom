@@ -838,9 +838,8 @@ static inline unsigned xz(const Xf *f, int r)
     }
     if (r < 31) {
         return f->z[static_cast<size_t>(r)];
-    } else {
-        return static_cast<unsigned int>(XU);
     }
+    return static_cast<unsigned int>(XU);
 }
 static inline unsigned xs(const Xf *f, int r)
 {
@@ -849,9 +848,8 @@ static inline unsigned xs(const Xf *f, int r)
     }
     if (r < 31) {
         return XS(f)[r];
-    } else {
-        return static_cast<unsigned int>(XU);
     }
+    return static_cast<unsigned int>(XU);
 }
 static inline unsigned umin(unsigned a, unsigned b)
 {
