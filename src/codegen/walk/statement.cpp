@@ -2094,6 +2094,40 @@ static bool walk_passes_wide_vector_t(cc::Context *c, cc::AstQualifiedType t)
     return false;
 }
 
+namespace codegen
+{
+/* a scalar walk_value_convert_t takes from one type to another */
+static bool walk_type_is_convertible_scalar(cc::Context *c,
+                                            cc::AstQualifiedType t)
+{
+    return (codegen_type_is_integer(c, t) &&
+            !codegen_type_is_bitint_big(c, t)) ||
+           codegen_type_is_float(c, t);
+}
+
+/* a call without a prototype (a K&R definition) passes its arguments only
+   promoted (char as int, float as double): a copy binds each converted to its
+   parameter's type, so the call must pass one argument per parameter, each
+   arithmetic for an arithmetic parameter or a pointer for a pointer, as clang
+   inlines them */
+static bool walk_unprototyped_call_fits(cc::Context *c, const cc::Sym *y,
+                                        uint32_t call)
+{
+    if (!call || N(call)->c != N(y->body)->aux)
+        return false;
+    for (uint32_t i = 0; i < N(call)->c; i++) {
+        cc::AstQualifiedType at = N(c->lists[N(call)->b + i])->ty,
+                             pt = c->syms[c->lists[N(y->body)->a + i]].ty;
+        bool pointers =
+            codegen_type_is_pointer(c, at) && codegen_type_is_pointer(c, pt);
+        if (!pointers && !(walk_type_is_convertible_scalar(c, at) &&
+                           walk_type_is_convertible_scalar(c, pt)))
+            return false;
+    }
+    return true;
+}
+} // namespace codegen
+
 /* a tiny static function clang would inline: no opaque inline asm, no locals aligned above 16
    (either could need registers the caller's frame holds) */
 template <class Target>
@@ -2104,8 +2138,10 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
     const cc::Ctype *ft = T(c, y->ty);
 
     if (!(y->flags & cc::AstSymbolFlagDefined) || !y->body ||
-        (ft->flags & (cc::AstTypeFlagVariadic | cc::AstTypeFlagNoPrototype)) ||
-        N(y->body)->aux > 64)
+        (ft->flags & cc::AstTypeFlagVariadic) || N(y->body)->aux > 64)
+        return false;
+    if ((ft->flags & cc::AstTypeFlagNoPrototype) &&
+        !codegen::walk_unprototyped_call_fits(c, y, call))
         return false;
     if (CODEGEN_IS_X64(c)) {
         uint32_t caller;
@@ -2315,6 +2351,11 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
                              codegen_type_is_float(c, pt))
                     ? walk_value_emit_t<Target>(e, c->lists[x->b + i])
                     : codegen_value_constant(0);
+            /* (unprototyped: the argument promoted, the parameter as declared) */
+            if (i < x->c &&
+                (T(c, c->syms[s].ty)->flags & cc::AstTypeFlagNoPrototype))
+                v = walk_value_convert_t<Target>(e, v,
+                                                 N(c->lists[x->b + i])->ty, pt);
 
             as[i] = 0;
             /* (an address constant, &key, stays one too: an asm "i" operand in the copy) */
