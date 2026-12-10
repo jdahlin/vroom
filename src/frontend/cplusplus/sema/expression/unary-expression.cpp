@@ -976,25 +976,11 @@ AnalysisResult SemanticAnalysis::noexcept_operator(SyntaxRef n,
                                      "a noexcept operator of an unhandled "
                                      "form");
     ExpressionMeaning e;
-    size_t classes_before = semantics.size();
     unevaluated++;
     AnalysisResult r = expression(n[2], e);
     unevaluated--;
     if (r != AnalysisResult::WellFormed)
         return r;
-    /* before C++17 only calls are judged: a class's implicit and defaulted
-       members keep no specification then */
-    if (!tokens.files.behavior.has(
-            LanguageFeature::ExceptionSpecificationInType))
-        for (size_t k = classes_before; k < semantics.size(); k++) {
-            const SemanticNode &made = semantics[static_cast<uint32_t>(k)];
-            if (made.type.unqualified() &&
-                type_table[made.type.unqualified()].kind ==
-                    Type::Kind::ClassType)
-                return not_supported_because(
-                    n, "expr.unary.noexcept",
-                    "noexcept of an operand with a class object, before C++N");
-        }
     bool throwing = false;
     VTRY_SET(r, potentially_throwing(n, e.node, throwing, true));
     m = integer_constant(FundamentalType::Bool, !throwing, n.first_token());
@@ -1015,6 +1001,27 @@ bool SemanticAnalysis::temporary_destructor_throws(uint32_t x)
     bool throws = false;
     class_destructible(type_table[object.unqualified()].entity, throws);
     return throws;
+}
+
+/* [except.spec]/6.2 with [dcl.init]/8: whether a special member of class
+   type t or of one of its subobjects' classes was defaulted with a
+   specification that allows exceptions written (CWG1778), which the member
+   declared as the implicit one does not keep: a trivial one that
+   value-initialization, a copy or an assignment still invokes */
+bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
+{
+    const struct Type &k = type_table[t.unqualified()];
+    if (k.kind != Type::Kind::ClassType ||
+        entity_table[k.entity].kind != Entity::Kind::ClassType)
+        return false;
+    if (entity_table[k.entity].defaulted_member_throws)
+        return true;
+    OwnedArray<EntityIndex> classes;
+    subobject_classes(k.entity, classes);
+    for (EntityIndex c : classes)
+        if (defaulted_member_throws(entity_table[c].type))
+            return true;
+    return false;
 }
 
 /* [except.spec]/6 of the semantic node x (0: none) */
@@ -1048,6 +1055,15 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
             throwing = true;
             break;
         }
+        /* a value of a class whose special member was defaulted with a
+           throwing specification written: made, copied or assigned by a
+           member that does not keep it */
+        if (s.kind != SemanticNode::Kind::Entity &&
+            defaulted_member_throws(s.type))
+            return not_supported_because(
+                n, "expr.unary.noexcept",
+                "noexcept of a class object whose special member is "
+                "defaulted with its specification written");
         switch (s.kind) {
         case SemanticNode::Kind::Constant:
         case SemanticNode::Kind::StringLiteral:
@@ -1138,6 +1154,15 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call whose specification is not known");
+            if (callee.kind == SemanticNode::Kind::Entity && callee.a &&
+                entity_table[callee.entity_a()].implicit &&
+                entity_table[callee.entity_a()].nonstatic_member &&
+                entity_table[entity_table[callee.entity_a()].enclosing]
+                    .defaulted_member_throws)
+                return not_supported_because(
+                    n, "expr.unary.noexcept",
+                    "noexcept of a call to a member defaulted with its "
+                    "specification written");
             if (!tokens.files.behavior.has(
                     LanguageFeature::ExceptionSpecificationInType)) {
                 /* before C++17 the specification is the function's, and
@@ -1207,6 +1232,18 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
                             n, "except.spec",
                             "noexcept of an implicit constructor with unknown "
                             "exception specification");
+                } else if (!tokens.files.behavior.has(
+                               LanguageFeature::ExceptionSpecificationInType) &&
+                           c.exceptions.allows ==
+                               ExceptionSpecification::Allowance::Implicit &&
+                           !c.exceptions.written) {
+                    /* before C++17 a constructor defaulted on its first
+                       declaration keeps no specification: its subobjects'
+                       ([except.spec]/8) are not judged here */
+                    return not_supported_because(
+                        n, "expr.unary.noexcept",
+                        "noexcept of a constructor with no specification "
+                        "written, before C++N");
                 } else if (!declared_non_throwing(s.entity_b())) {
                     throwing = true;
                     break;
