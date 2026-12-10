@@ -402,10 +402,10 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n)
 {
     TypeIndex type = 0;
     Qualifiers cv = cv_none;
-    if (!defining_class)
+    if (defining_class && function_state.active)
         return not_supported_because(
             n, "namespace.udecl",
-            "a using typename outside a class definition");
+            "a using typename in a function of a class definition");
     VTRY(r, typename_type(n, type, cv));
     if (!type)
         return not_supported_because(n, "namespace.udecl",
@@ -413,7 +413,17 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n)
     TypedefMeaning t;
     t.name = n[2].token();
     t.type = QualifiedType::make(type, cv);
-    return member_typedef(defining_class, n, t, declaration_access);
+    if (defining_class)
+        return member_typedef(defining_class, n, t, declaration_access);
+    /* at namespace or block scope: the synonym declared there as a
+       typedef-name would be ([dcl.typedef]/1) */
+    Specified s;
+    s.typedef_ = true;
+    s.type = t.type;
+    s.has_type = true;
+    EntityIndex declared = {};
+    return declare(n, t.name, Entity::Kind::TypedefName, t.type, s,
+                   ExceptionSpecification{}, false, false, declared);
 }
 
 AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
