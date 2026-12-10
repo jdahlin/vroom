@@ -1073,7 +1073,7 @@ CC_PRIVATE const char *type_integer_name(int k);
 namespace common
 {
 struct Buffer;
-}
+} // namespace common
 namespace cc
 {
 CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,

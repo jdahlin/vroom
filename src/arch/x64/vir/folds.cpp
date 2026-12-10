@@ -505,7 +505,7 @@ namespace x64
 {
 static bool vir_fits_unsigned(const vir::Function *f, uint32_t v,
                               uint32_t origin, unsigned width, unsigned depth);
-}
+} // namespace x64
 
 VPRIV bool x64_vir_value_fits_unsigned(const vir::Function *f, uint32_t v,
                                        unsigned width)

@@ -474,7 +474,7 @@ VPRIV void x64_debugtrap(
     CodegenContext *e,
     uint32_t
         immediate); /* __builtin_debugtrap, __builtin_arm_trap: execution may resume */
-}
+} // namespace codegen
 VPRIV void x64_dbgrow(CodegenContext *e,
                       uint32_t loc); /* -g: line row at the next instruction */
 VPRIV void x64_label(CodegenContext *e, uint32_t l);

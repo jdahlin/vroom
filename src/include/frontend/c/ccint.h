@@ -9,7 +9,7 @@
 namespace codegen::gen
 {
 class PrebuiltFunctions;
-}
+} // namespace codegen::gen
 #include "frontend/ast.h"
 #include "common/asan.h"
 #include "common/intern.h"
@@ -78,7 +78,7 @@ struct PsabiSite {
 namespace driver
 {
 struct DeclarationCacheState;
-}
+} // namespace driver
 namespace cc
 {
 struct DeclaratorOperation;

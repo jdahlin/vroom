@@ -536,7 +536,7 @@ VPRIV uint32_t virbuild_slot_address(CodegenContext *e, uint32_t s,
 namespace codegen
 {
 VPRIV bool virbuild_function_has_builtin_setjmp(CodegenContext *e);
-}
+} // namespace codegen
 VPRIV vir::Type virbuild_vector_type(CodegenContext *e, cc::AstQualifiedType vt,
                                      int *lane);
 VPRIV void virbuild_vector_scalar(CodegenContext *e, vir::Op op, uint32_t code,

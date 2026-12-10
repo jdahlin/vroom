@@ -561,7 +561,7 @@ VPRIV int diag_location_presumed(const pp::Context *p, uint32_t loc,
 namespace common
 {
 struct Buffer;
-}
+} // namespace common
 namespace pp
 {
 VPRIV void diag_clang_record_render(pp::Context *p, common::Buffer *b,

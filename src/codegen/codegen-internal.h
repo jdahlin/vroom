@@ -1446,7 +1446,7 @@ VPRIV void a64_canary_check_emit(CodegenContext *e);
 namespace vir
 {
 struct Function;
-}
+} // namespace vir
 VPRIV uint32_t codegen_eh_vir_action(
     CodegenContext *e, CodegenEhLsda *l, const struct vir::Function *f,
     uint32_t landingpad_block); /* the action of a VIR landing pad's clauses */
@@ -1702,7 +1702,7 @@ VPRIV void codegen_debug_function_begin(CodegenContext *e);
 namespace codegen
 {
 VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
-}
+} // namespace codegen
 VPRIV void codegen_debug_scope_open(CodegenContext *e);
 VPRIV void codegen_debug_position_add(CodegenContext *e, uint32_t location);
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
@@ -1834,7 +1834,7 @@ VPRIV void virbuild_statistics_print(
 namespace codegen
 {
 VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
-}
+} // namespace codegen
 VPRIV bool virbuild_function_try(
     CodegenContext *e,
     uint32_t

@@ -584,21 +584,21 @@ struct VirAids {
 namespace obj
 {
 struct ElfObj;
-}
+} // namespace obj
 namespace cc
 {
 } // namespace cc
 namespace as
 {
 struct Context;
-}
+} // namespace as
 namespace cc
 {
 } // namespace cc
 namespace common
 {
 struct Buffer;
-}
+} // namespace common
 namespace cc
 {
 struct
