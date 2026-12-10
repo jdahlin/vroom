@@ -1916,8 +1916,13 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
         } else {
             CodegenLvalue s = {
                 .kind = CodegenLvalueFrame, .align = 8, .offset = a[k].slot};
+            /* an integer narrower than 8 bytes is stored at its own width, as clang's -O0:
+               every read of the slot is that wide, and the value needs no extension first */
+            int size = 8;
+            if (pc == vir::VirClassInt && virbuild_walk_type_size(c, ty) < 8)
+                size = virbuild_walk_type_size(c, ty);
 
-            virbuild_store(e, q, &s, 8);
+            virbuild_store(e, q, &s, size);
         }
         virbuild_tfree(e, q);
     }
