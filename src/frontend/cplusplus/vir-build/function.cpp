@@ -10974,7 +10974,14 @@ Value Emitter::pointer_arithmetic(const SemanticNode &n, Scalar left,
         Scalar result = Scalar::I64;
         if (!scalar_of(n.type, result))
             return refused("a difference's type");
-        if (size != 1)
+        /* (the bytes are a multiple of the size, [expr.add]/5: a power of two is an
+           arithmetic shift, as clang's exact division, std::vector's size()) */
+        if (size != 1 && std::has_single_bit(size))
+            bytes =
+                b->binary(Binary::Shr, bytes,
+                          b->integer(vir::Type::I64, std::countr_zero(size)),
+                          true, false);
+        else if (size != 1)
             bytes = b->binary(
                 Binary::Div, bytes,
                 b->integer(vir::Type::I64, static_cast<int64_t>(size)), true,
