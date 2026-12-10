@@ -175,6 +175,19 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             (has_init || has_definition))
             return ill_formed(n, "a variable template is defined again",
                               "basic.def.odr");
+        /* [basic.scope.declarative]/4: a
+           variable template beside a variable, function, type or
+           namespace of its name declared in the scope itself
+           (clang's "redefinition as different kind of symbol") */
+        Entity::Kind k = entity_table[prior].kind;
+        if (!vt && k != Entity::Kind::None &&
+            entity_table[prior].enclosing == outer &&
+            !entity_table.bound_by_using(outer, name))
+            return ill_formed(n,
+                              "a variable template's name is already "
+                              "declared in the scope as another kind of "
+                              "entity",
+                              "basic.scope.declarative");
         return not_supported_because(
             n, "temp.pre",
             "a variable template whose name is already declared in the scope");

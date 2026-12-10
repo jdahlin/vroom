@@ -1115,6 +1115,17 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         Entity &e = entity_table[prior];
         /* declared by a declaration not analysed (hold_names): the
            detail names the reason, which --why follows to that declaration */
+        /* [basic.scope.declarative]/4: a variable template's name (held)
+           is no variable's or function's of the scope: clang's
+           "redefinition as different kind of symbol" */
+        if (e.kind == Entity::Kind::None && variable_template_of(prior) &&
+            e.enclosing == scope && !entity_table.bound_by_using(scope, name))
+            return ill_formed_at_token(id,
+                                       "declarations of the same name in a "
+                                       "declarative region shall refer to "
+                                       "the same entity: a variable "
+                                       "template's name",
+                                       "basic.scope.declarative");
         if (e.kind == Entity::Kind::None) {
             AnalysisResult refused =
                 not_supported(declaration, "basic.scope.declarative");

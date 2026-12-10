@@ -1,0 +1,3 @@
+cxx_variable_template_other_kind.cpp:5:22: error: a variable template's name is already declared in the scope as another kind of entity ([basic.scope.declarative])
+cxx_variable_template_other_kind.cpp:6:45: error: declarations of the same name in a declarative region shall refer to the same entity: a variable template's name ([basic.scope.declarative])
+cxx_variable_template_other_kind.cpp:7:60: error: declarations of the same name in a declarative region shall refer to the same entity: a variable template's name ([basic.scope.declarative])
