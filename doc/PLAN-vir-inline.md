@@ -177,6 +177,20 @@ table and not as a row of it, so `-fvir-passes` neither names nor skips it;
 `-fvir-verify` checks after all rounds, not after each splice.  A callee of
 the caller's recursion group is not rejected (`TODO.md`).
 
+One canon per function (2026-12-10): a round renames the operands
+(`Editor::rename`) and leaves the function uncanonical, the next round scans
+the blocks (not the index range) and `inline_calls` runs `canon` once after
+the last round; with debug values each round still canonicalises.  Before, a
+chain of one-line callees (`vir-direct-worklist-deep-chain`, 8 rounds a
+function) paid `canon` and the dominators at every level.  Measured at -O2,
+user instructions of `vpp -x c++ -c`: that test 476.9 M -> 448.5 M (-6.0%),
+every 12th test of `src/test/cxx/run` 1869.8 M -> 1867.7 M (-0.1%).  Output
+is byte-identical on the C suites (35670 outputs, `vcc-same.py`) and on 2425
+of 2426 C++ run tests at -O2 and -O3; the one other
+(`deferred-specialization-required-complete`) has the same VIR with two blocks
+in another order, because `canon` keeps the array order when it can and the
+array now carries the rounds' appended blocks differently.
+
 Stop after I2 if the splice's compile cost is not clearly below the walker's
 second walk of the same callee.
 

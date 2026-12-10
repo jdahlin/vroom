@@ -1079,19 +1079,6 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
 - `__builtin_ia32_reduce_fadd_ph128/fmul_ph256` (C++, `vcc-x86intrinsics.py
   --stride 8`) are refused.
 
-## VIR inliner: each inlined body is canonicalised again (PLAN-vir-inline.md)
-`vir::inline_calls` (`src/vir/inline.cpp`) runs `canon` after every round, so a
-function that inlines many small callees pays for re-canonicalising the
-whole growing caller each time; the old path inlined in the walker for free.
-Measured 2026-12-09 on 3000 one-line `inline` functions in a chain
-(`vir-direct-worklist-deep-chain`, linear in N: 750/1500/3000 functions cost
-118/235/476 M instructions at -O2): about +40 k instructions per tiny function
-over `origin/main` (+118.6 M; `canon_dominated` is 15% of the profile).  It is
-what keeps the whole -O2 C++ compile at +0.94% over main (+0.24% without that
-test; +0.09% without the three stress programs), against a budget of +0.5%.
-Fix: canonicalise once after the last round, or only the blocks a round
-touched.  A recursive callee is already copied once (61a27e516).
-
 ## C++ direct builder: -g without the C body (U2d, slice 1)
 
 - Done 2026-12-09: the direct builder notes scopes, variables and statement

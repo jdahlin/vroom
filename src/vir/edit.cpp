@@ -204,6 +204,40 @@ bool Editor::finish()
     return true;
 }
 
+/* the operands of the blocks renamed through the map and nothing more: f stays as the edit left
+   it (dead ranges, constants made inside blocks), for a later Editor over it or vir::canon.
+   The function has no debug values (finish moves them) and no block the edit cut off (its
+   branches would not match the parameters of the blocks it renamed) */
+bool Editor::rename()
+{
+    failed = failed || vir::is_failed();
+    for (uint32_t i = 0; !failed && i < f->insn_count; i++)
+        if (f->insns[i].op == vir::Op::Switch && f->insns[i].a < f->insn_count)
+            f->insns[i].a = resolve(f->insns[i].a);
+    vir::analyses_invalidate(f);
+    if (failed) {
+        vir::context_get()->fail = true;
+        return false;
+    }
+    for (uint32_t v = f->insn_count; v-- > 0;)
+        map[v] = resolve(map[v]);
+    for (const vir::Block &block : f->blocks_range())
+        for (uint32_t q = block.first; q < block.first + block.insn_count;
+             q++) {
+            vir::Insn &y = f->insns[q];
+            vir::OperandIterator it;
+            uint32_t *p;
+
+            if (y.op == vir::Op::Nop || vir::opcode_is_constant(y.op))
+                continue;
+            vir::operand_iterator_init(&it, f, &y, false);
+            while ((p = vir::operand_iterator_next(&it)))
+                if (*p < f->insn_count)
+                    *p = map[*p];
+        }
+    return true;
+}
+
 /* D5a: a debug value in a restarted block goes before the copy of its instruction in that block.
    One whose instruction was dropped, or copied to another block (hoisted, cloned), goes right
    after the copy of the last instruction before it in the old range that was copied there, else
