@@ -651,6 +651,7 @@ template <class T> class SyntaxRange
 /* one callable from several lambdas, for visit:
    d.visit(Overloaded{[&](FunctionDefinition f) {...},
                       [&](Declaration other) {...}}) */
+// NOLINTNEXTLINE(misc-multiple-inheritance): the overload set of lambdas
 template <class... F> struct Overloaded : F... {
     using F::operator()...;
 };

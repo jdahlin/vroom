@@ -315,7 +315,7 @@ namespace vir
 
 bool vector_elements_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using namespace vir::vector_elements;
+    using vir::vector_elements::vector_of;
     uint32_t replaced = blocks_build(
         f, vir::vector_elements::Target{
                .build = vector_of, .min_bytes = 1, .max_bytes = 16});

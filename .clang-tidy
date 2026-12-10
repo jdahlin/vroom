@@ -77,6 +77,8 @@ Checks: >
   modernize-use-using,
   modernize-use-nullptr,
   cppcoreguidelines-use-enum-class,
+  google-build-using-namespace,
+  misc-multiple-inheritance,
   llvm-namespace-comment,
   llvm-qualified-auto,
   llvm-else-after-return,

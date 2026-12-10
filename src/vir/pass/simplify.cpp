@@ -658,7 +658,17 @@ namespace vir
 static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
                           bool constants_only)
 {
-    using namespace vir::simplify;
+    using vir::simplify::address_offsets_fold;
+    using vir::simplify::arrays_init;
+    using vir::simplify::changes_count;
+    using vir::simplify::commit;
+    using vir::simplify::constant_branches_fold;
+    using vir::simplify::dead_remove;
+    using vir::simplify::dominator_tree_walk;
+    using vir::simplify::library_calls_fold;
+    using vir::simplify::State;
+    using vir::simplify::state_init;
+    using vir::simplify::uses_count;
     State S;
 
     *folded = false;
