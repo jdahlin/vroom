@@ -219,8 +219,7 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
     ValueEntry key = {
         .opcode = vir::Op::Load,
         .type = load_key_type(in->type),
-        .flags = static_cast<uint32_t>((in->flags & (3 | vir::VirInsnFlagMs)) |
-                                       slot),
+        .flags = (in->flags & (3 | vir::VirInsnFlagMs)) | slot,
         .a = A->base,
         .b = static_cast<uint32_t>(static_cast<uint64_t>(A->off)),
         .c = static_cast<uint32_t>(static_cast<uint64_t>(A->off) >> 32),

@@ -408,6 +408,65 @@ Step insn_number(State *S, uint32_t q)
                 value_forward(S, q, x);
                 return Step::Next;
             }
+            /* trunc to i32 of a 4-byte load whose one use it is: an i32 load (an int slot
+               read for a compare, ackermann's M == 0, which x86 then does on the slot) */
+            if (x < S->value_count && f->insns[x].op == vir::Op::Load &&
+                f->insns[x].type == vir::Type::I64 &&
+                VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
+                !(f->insns[x].flags & vir::VirInsnFlagVol) &&
+                S->use_counts[x] == 1) {
+                f->insns[x].type = vir::Type::I32;
+                f->insns[x].flags &= ~vir::VirInsnFlagMs;
+                value_forward(S, q, x);
+                return Step::Next;
+            }
+            /* ... of an i64: the trunc of that i64, whose low half is the same (a call's int
+               result, ext.4s by the walker, then truncated for the return) */
+            if (uint32_t a = S->resolve(f->insns[q].a);
+                x != a && f->insns[x].type == vir::Type::I64) {
+                use_count_decrement(S, a);
+                use_count_increment(S, x);
+                f->insns[q].a = x;
+            }
+        }
+        /* x + 0, 0 + x, x - 0, x | 0, 0 | x: x (the walker's sum after a product folded to 0) */
+        if ((f->insns[q].op == vir::Op::Add || f->insns[q].op == vir::Op::Sub ||
+             f->insns[q].op == vir::Op::Or) &&
+            (f->insns[q].type == vir::Type::I32 ||
+             f->insns[q].type == vir::Type::I64)) {
+            int64_t k = 0;
+
+            if (value_integer_constant(S, S->resolve(f->insns[q].b), &k) &&
+                k == 0) {
+                value_forward(S, q, S->resolve(f->insns[q].a));
+                return Step::Next;
+            }
+            if (f->insns[q].op != vir::Op::Sub &&
+                value_integer_constant(S, S->resolve(f->insns[q].a), &k) &&
+                k == 0) {
+                value_forward(S, q, S->resolve(f->insns[q].b));
+                return Step::Next;
+            }
+        }
+        /* a 32-bit extension of an i32 load whose one use it is: the extending load (the
+           load narrowed above for a trunc, then extended again for an index: movslq of the
+           slot, not mov then movslq) */
+        if (f->insns[q].op == vir::Op::Ext &&
+            f->insns[q].type == vir::Type::I64 &&
+            VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags) == 2) {
+            uint32_t x = S->resolve(f->insns[q].a);
+
+            if (x < S->value_count && f->insns[x].op == vir::Op::Load &&
+                f->insns[x].type == vir::Type::I32 &&
+                VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
+                !(f->insns[x].flags & vir::VirInsnFlagVol) &&
+                S->use_counts[x] == 1) {
+                f->insns[x].type = vir::Type::I64;
+                f->insns[x].flags = (f->insns[x].flags & ~vir::VirInsnFlagMs) |
+                                    (f->insns[q].flags & vir::VirInsnFlagMs);
+                value_forward(S, q, x);
+                return Step::Next;
+            }
         }
         /* an extension with sign from N bytes of a value already so from N or fewer: that
            value (a char loaded as load.1s, then ext.1s by the walker) */
@@ -452,7 +511,9 @@ Step insn_number(State *S, uint32_t q)
                     break;
                 x = next;
             }
-            if (x != v && f->insns[x].type == vir::Type::I32) {
+            /* (an i64 too: a call's char result, ext.1s by the walker before its byte store) */
+            if (x != v && (f->insns[x].type == vir::Type::I32 ||
+                           f->insns[x].type == vir::Type::I64)) {
                 use_count_decrement(S, v);
                 use_count_increment(S, x);
                 f->insns[q].b = x;
