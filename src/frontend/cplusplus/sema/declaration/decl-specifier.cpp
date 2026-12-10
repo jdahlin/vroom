@@ -722,6 +722,10 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                         is_simple_type_keyword(syntax_parser.keyword_of(o)))
                         other_type = true;
                 }
+                /* (C++03 [dcl.stc]/2: in a block it declares an object
+                   of automatic storage duration, which it has anyway) */
+                if (other_type && at_block_scope())
+                    break;
                 if (other_type)
                     return ill_formed(seq,
                                       "auto as a storage class before C++11",

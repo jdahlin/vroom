@@ -638,8 +638,14 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     EntityIndex e = instantiations.at_index(index).specialization;
     if (!defines)
         return AnalysisResult::WellFormed;
-    if (entity_table[e].defined)
+    /* (one of a deduced return type is not followed here) */
+    if (entity_table[e].defined && !contains_placeholder(entity_table[e].type))
         /* [basic.def.odr]/1: a second definition */
+        return ill_formed(n,
+                          "an explicit specialization shall not be defined "
+                          "twice",
+                          "basic.def.odr");
+    if (entity_table[e].defined)
         return not_supported_because(
             n, "basic.def.odr",
             "a second definition of an explicit specialization");
@@ -1738,9 +1744,18 @@ AnalysisResult SemanticAnalysis::named_specialization(
        template ... shall not use the inline, constexpr, or consteval
        specifiers"; a friend declaration naming a specialization
        ([temp.friend]/1) is no explicit instantiation and may */
-    if (!specialization && !friend_of && (s.inline_ || s.constexpr_))
-        return not_supported_because(
-            n, rule, "an explicit instantiation with inline or constexpr");
+    if (!specialization && !friend_of && (s.inline_ || s.constexpr_)) {
+        /* (before C++11 [impl.clang] accepts and ignores inline: CWG 551
+           is applied from C++11) */
+        if (s.inline_ && !s.constexpr_ &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+            s.inline_ = false;
+        else
+            return ill_formed(n,
+                              "an explicit instantiation shall not use the "
+                              "inline, constexpr, or consteval specifiers",
+                              "temp.explicit");
+    }
     /* the template and the arguments given */
     TokenIndex name = 0;
     TemplateRef ft = 0;
@@ -1885,6 +1900,13 @@ AnalysisResult SemanticAnalysis::named_specialization(
        enclosing scope (friend void f2<>(int); in a namespace's class names
        ::f2) */
     if (friend_of && m.template_id && !m.qualifier && !m.qualified_namespace)
+        owner_scope = template_home;
+    /* C++03 14.7.2/5: an explicit instantiation in another namespace than
+       the template's is a warning before C++11 [impl.clang] (an error
+       after, [temp.explicit]/4) */
+    if (!specialization && !friend_of && !f.primary &&
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        is_namespace(owner_scope) && is_namespace(template_home))
         owner_scope = template_home;
     if (template_home != owner_scope || f.primary)
         return ill_formed(

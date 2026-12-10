@@ -1,0 +1,2 @@
+cxx_explicit_spec_redefinition.cpp:7:1: error: an explicit specialization shall not be defined twice ([basic.def.odr])
+cxx_explicit_spec_redefinition.cpp:9:1: error: an explicit instantiation shall not use the inline, constexpr, or consteval specifiers ([temp.explicit])
