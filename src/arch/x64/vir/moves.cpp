@@ -226,7 +226,18 @@ VPRIV void x64_vir_constant_materialize(X64VirContext *L, uint8_t dst,
 {
     const vir::Insn *i = &L->function->insns[v];
     int d = x64_vir_register_number(dst);
-    if (i->op == vir::Op::Fconst) {
+    X64LoweringContext *X = L->context->x64_context;
+    if (i->op == vir::Op::Fconst && d >= Xmm0 &&
+        !x64_vir_constant_bits(i)) { /* (+0.0: xorps, as clang) */
+        x64_record_emit_three_registers(L->context, X64OpFxor, 16, d, d, d);
+    } else if (i->op == vir::Op::Fconst && d >= Xmm0 && !X->winframe &&
+               codegen::x64_float_pool_index(X, x64_vir_constant_bits(i)) <
+                   X->float_pool.size()) {
+        Record *r = x64_record_emit_three_registers(
+            L->context, X64OpFld, x64_vir_type_size(i->type), d,
+            X64RegisterNone, X64RegisterNone);
+        r->label = codegen::x64_float_pool_index(X, x64_vir_constant_bits(i));
+    } else if (i->op == vir::Op::Fconst) {
         x64_record_emit_move_immediate(L->context, L->general_temporary,
                                        x64_vir_constant_bits(i));
         x64_record_emit_three_registers(L->context, X64OpMov,
