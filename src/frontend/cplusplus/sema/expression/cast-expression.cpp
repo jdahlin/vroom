@@ -951,6 +951,18 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         m.category = ValueCategory::Lvalue;
         return AnalysisResult::WellFormed;
     }
+    /* [expr.static.cast]/3 (CWG 1295): a bit-field glvalue cast to an
+       rvalue reference to its own type (static_cast<unsigned &&>(x.b)) is
+       an xvalue that refers to the bit-field */
+    if (m.bit_field_width && !lvalue_reference && kinds == CastKind::Static &&
+        referenced.unqualified() == m.type.unqualified() &&
+        !m.type.cv().without(referenced.cv()) &&
+        (m.category == ValueCategory::Lvalue ||
+         m.category == ValueCategory::Xvalue)) {
+        m.type = referenced;
+        m.category = category;
+        return AnalysisResult::WellFormed;
+    }
     if (type_table[referenced.unqualified()].kind == Type::Kind::Function ||
         m.bit_field_width)
         return not_supported_because(
