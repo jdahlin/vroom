@@ -1103,6 +1103,27 @@ void SemanticAnalysis::record_renamed_parameters(
                                        .parameter_count = of.parameter_count});
 }
 
+/* the class of a specialization that holds the member class a definition
+   outside the template defines: the specialization, or its member class Y
+   for X<T>::Y::Z, defined here if it was only declared */
+EntityIndex SemanticAnalysis::member_class_holder(SyntaxRef only,
+                                                  EntityIndex specialization)
+{
+    SyntaxRef nested = only.class_specifier()
+                           .class_head()
+                           .class_head_name()
+                           .qualified_class_head_name()
+                           .nested_name_specifier();
+    if (nested.size() != 4)
+        return specialization;
+    EntityIndex holder =
+        entity_table.find(specialization, tokens.identifier(nested[2].token()));
+    if (!holder || entity_table[holder].kind != Entity::Kind::ClassType)
+        return {};
+    define_deferred_member_class(holder);
+    return holder;
+}
+
 /* [class.mfct]/1: the class whose member the definition o defines, for the
    specialization of the class template: the specialization itself, or for
    a member of a member class, X<T>::Y::f, Y of the specialization (0 when
@@ -1307,8 +1328,9 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                 return r;
             r = AnalysisResult::Unsupported;
         } else if (out_of_class_class_member(only, class_name)) {
-            EntityIndex mc = entity_table.find(x.specialization,
-                                               tokens.identifier(class_name));
+            EntityIndex mc =
+                entity_table.find(member_class_holder(only, x.specialization),
+                                  tokens.identifier(class_name));
             if (mc && entity_table[mc].kind == Entity::Kind::ClassType &&
                 entity_table[mc].defined)
                 return r;

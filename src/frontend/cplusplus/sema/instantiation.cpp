@@ -1234,6 +1234,11 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
     if (define_deferred_member_class(c, true))
         return;
     EntityIndex outer = entity_table[c].enclosing;
+    if (!outer || entity_table[outer].kind != Entity::Kind::ClassType)
+        return;
+    /* (X<T>::Y::Z: Y a member class of the specialization) */
+    if (!entity_table[outer].instantiation)
+        outer = entity_table[outer].enclosing;
     if (!outer || entity_table[outer].kind != Entity::Kind::ClassType ||
         !entity_table[outer].instantiation)
         return;
@@ -1250,7 +1255,9 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
         TokenIndex name = 0;
         if (!out_of_class_class_member(sole_decl_specifier(o.definition),
                                        name) ||
-            tokens.identifier(name) != entity_table[c].name)
+            tokens.identifier(name) != entity_table[c].name ||
+            member_class_holder(sole_decl_specifier(o.definition), outer) !=
+                entity_table[c].enclosing)
             continue;
         /* (a failure is the use's to report: the class stays incomplete) */
         /* the outcome is kept on the member and its refusals */
@@ -1479,9 +1486,10 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
                                   class_name)) {
         /* (one already needed complete within the class's instantiation:
            complete_member_class) */
-        EntityIndex mc =
-            entity_table.find(instantiations.at_index(index).specialization,
-                              tokens.identifier(class_name));
+        EntityIndex mc = entity_table.find(
+            member_class_holder(sole_decl_specifier(o.definition),
+                                instantiations.at_index(index).specialization),
+            tokens.identifier(class_name));
         if (mc && entity_table[mc].kind == Entity::Kind::ClassType &&
             entity_table[mc].defined)
             return AnalysisResult::WellFormed;

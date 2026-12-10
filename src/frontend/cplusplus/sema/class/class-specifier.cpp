@@ -632,11 +632,13 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                            "its class shall be declared in "
                                            "that class",
                                            "class.nest");
-            /* (X itself may be a nested class: X::Y::Z) */
+            /* (X itself may be a nested class: X::Y::Z, a
+               specialization's where a template's member is being defined
+               for it) */
             EntityIndex around = entity_table[q.entity].enclosing;
             while (!is_namespace(around) &&
                    entity_table[around].kind == Entity::Kind::ClassType &&
-                   !entity_table[around].instantiation)
+                   (!entity_table[around].instantiation || instantiation_depth))
                 around = entity_table[around].enclosing;
             if (!declared ||
                 entity_table[q.entity].kind != Entity::Kind::ClassType ||
@@ -1794,7 +1796,10 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
     bool declarable = is_namespace(target) ||
                       (entity_table[target].kind == Entity::Kind::BlockScope &&
                        !entity_table[target].parameter_scope);
-    if (!declarable && sole)
+    /* (in a class-specifier the class declares it, wherever current_scope
+       is: a member class defined on demand is analysed in its
+       specialization's) */
+    if (!declarable && sole && !defining_class)
         return not_supported_because(n, "basic.scope.pdecl",
                                      "an elaborated class declaration in a "
                                      "scope that cannot declare it");

@@ -9040,6 +9040,7 @@ class SemanticAnalysis
                                           uint32_t theirs,
                                           uint32_t count) const;
     AnalysisResult record_template_member(const TemplateMemberDefinition &m);
+    EntityIndex member_class_holder(SyntaxRef only, EntityIndex specialization);
     AnalysisResult define_member_of_member_class(uint32_t member,
                                                  uint32_t index, bool recorded);
     /* the simple-template-id before the declarator-id's :: of a
