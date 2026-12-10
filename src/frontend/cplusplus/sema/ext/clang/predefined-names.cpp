@@ -38,6 +38,7 @@
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
 {
@@ -526,8 +527,10 @@ static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
     bool is_const = false, is_volatile = false;
     OwnedBuffer text;
     EntityIndex injected = enclosing_specialization(a, f);
-    for (uint32_t i = 0; i < seq.size(); i++) {
-        SyntaxElement c = seq[i];
+    OwnedArray<SyntaxElement> specifiers;
+    listed_elements(seq, specifiers);
+    for (uint32_t i = 0; i < specifiers.size(); i++) {
+        SyntaxElement c = specifiers[i];
         TokenIndex first = 0;
         if (c.is_token())
             first = c.token();
@@ -558,8 +561,8 @@ static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
             /* C alone in a member of C<T>: C<T> */
             if (injected && c.is_identifier() &&
                 a.token_identifier(first) == a.entity_table[injected].name &&
-                (i + 1 >= seq.size() || !seq[i + 1].is_token() ||
-                 !spelled_token(a, seq[i + 1].token(), "<"))) {
+                (i + 1 >= specifiers.size() || !specifiers[i + 1].is_token() ||
+                 !spelled_token(a, specifiers[i + 1].token(), "<"))) {
                 EntityIndex t = a.specialized_template(injected);
                 uint32_t count = a.specialization_argument_count(injected);
                 common::buffer_string_append(text.get(), "<");
@@ -631,18 +634,21 @@ static bool written_declarator(SemanticAnalysis &a, SyntaxElement d,
     /* (a group, (&a)[3]: the brackets after it are the type's, not the
        parameter's array) */
     bool grouped = false;
-    for (uint32_t k = 0; k < d.size(); k++)
-        if (d[k].is_token() && spelled_token(a, d[k].token(), "("))
+    for (SyntaxElement part : d.elements())
+        if (part.is_token() && spelled_token(a, part.token(), "("))
             grouped = true;
-    for (uint32_t i = 0; i < d.size(); i++) {
-        SyntaxElement c = d[i];
+    OwnedArray<SyntaxElement> parts;
+    listed_elements(d, parts);
+    for (uint32_t i = 0; i < parts.size(); i++) {
+        SyntaxElement c = parts[i];
         if (c.is_token() && spelled_token(a, c.token(), "[")) {
             brackets = true;
             if (top && d.is(SyntaxKind::NoptrDeclarator) && !grouped) {
                 array = true;
                 /* the bound is dropped with the adjustment */
-                while (i < d.size() && !(d[i].is_token() &&
-                                         spelled_token(a, d[i].token(), "]")))
+                while (i < parts.size() &&
+                       !(parts[i].is_token() &&
+                         spelled_token(a, parts[i].token(), "]")))
                     i++;
                 continue;
             }
@@ -686,8 +692,7 @@ static bool written_parameter(SemanticAnalysis &a, SyntaxElement p,
         return false;
     SyntaxElement seq;
     SyntaxElement declarator;
-    for (uint32_t i = 0; i < p.size(); i++) {
-        SyntaxElement c = p[i];
+    for (SyntaxElement c : p.elements()) {
         if (c.is(SyntaxKind::DeclSpecifierSeq)) {
             seq = c;
             continue;
@@ -727,8 +732,7 @@ static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
     /* (a ... right after a parameter-declaration expands it, R...; one
        after a comma, or alone, is the ellipsis) */
     bool after_parameter = false;
-    for (uint32_t i = 0; i < list.size(); i++) {
-        SyntaxElement c = list[i];
+    for (SyntaxElement c : list.elements()) {
         if (c.is_token()) {
             if (spelled_token(a, c.token(), "...")) {
                 /* (R... with no comma, of a function that is not
@@ -795,11 +799,10 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
         a.entity_table[closure].details().lambda &&
         a.entity_table[closure].details().call_operator == f) {
         SyntaxRef l = a.entity_table[closure].details().lambda;
-        for (uint32_t i = 0; i < l.size(); i++)
-            if (SyntaxElement(l[i]).is(SyntaxKind::LambdaDeclarator)) {
-                SyntaxElement d = l[i];
-                for (uint32_t k = 0; k < d.size(); k++)
-                    if (d[k].is(SyntaxKind::TrailingReturnType))
+        for (SyntaxElement d : l.elements())
+            if (d.is(SyntaxKind::LambdaDeclarator)) {
+                for (SyntaxElement part : d.elements())
+                    if (part.is(SyntaxKind::TrailingReturnType))
                         trailing = true;
                 parameters = d;
             }
@@ -809,15 +812,16 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
         return false;
     SyntaxElement n = a.entity_table.declaration(x.first_declaration).node;
     if (n.is(SyntaxKind::TemplateDeclaration)) {
-        for (uint32_t i = 0; i < n.size(); i++)
-            if (n[i].is(SyntaxKind::FunctionDefinition) ||
-                n[i].is(SyntaxKind::MemberDeclaration) ||
-                n[i].is(SyntaxKind::SimpleDeclaration))
-                n = n[i];
+        SyntaxRef declared = n;
+        for (SyntaxElement part : n.elements())
+            if (part.is(SyntaxKind::FunctionDefinition) ||
+                part.is(SyntaxKind::MemberDeclaration) ||
+                part.is(SyntaxKind::SimpleDeclaration))
+                declared = part;
+        n = declared;
     }
     SyntaxElement declarator;
-    for (uint32_t i = 0; i < n.size(); i++) {
-        SyntaxElement c = n[i];
+    for (SyntaxElement c : n.elements()) {
         if (c.is(SyntaxKind::DeclSpecifierSeq))
             seq = c;
         else if (c.is(SyntaxKind::PtrDeclarator) ||
@@ -836,7 +840,7 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
                     d.is(SyntaxKind::InitDeclaratorList) ||
                     d.is(SyntaxKind::InitDeclarator)) &&
                    d.size())
-                d = d[0];
+                d = first_element(d.elements());
             declarator = d;
         }
     }
@@ -845,12 +849,12 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
     /* noptr-declarator parameters-and-qualifiers trailing-return-type */
     if (declarator.is(SyntaxKind::Declarator)) {
         SyntaxElement inner;
-        for (uint32_t i = 0; i < declarator.size(); i++) {
-            if (declarator[i].is(SyntaxKind::TrailingReturnType))
+        for (SyntaxElement part : declarator.elements()) {
+            if (part.is(SyntaxKind::TrailingReturnType))
                 trailing = true;
-            else if (declarator[i].is(SyntaxKind::PtrDeclarator) ||
-                     declarator[i].is(SyntaxKind::NoptrDeclarator))
-                inner = declarator[i];
+            else if (part.is(SyntaxKind::PtrDeclarator) ||
+                     part.is(SyntaxKind::NoptrDeclarator))
+                inner = part;
         }
         if (!inner)
             return false;
@@ -858,25 +862,27 @@ static bool written_signature(SemanticAnalysis &a, EntityIndex f,
     }
     while (declarator.is(SyntaxKind::PtrDeclarator)) {
         uint32_t last = declarator.size() - 1;
-        for (uint32_t i = 0; i < last; i++) {
-            if (!declarator[i].is(SyntaxKind::PtrOperator))
+        for (SyntaxElement part : declarator.elements()) {
+            if (!last)
+                break;
+            last--;
+            if (!part.is(SyntaxKind::PtrOperator))
                 return false;
-            join_element(a, declarator[i], operators);
+            join_element(a, part, operators);
         }
-        declarator = declarator[last];
+        declarator = last_element(declarator.elements());
     }
     if (!declarator.is(SyntaxKind::NoptrDeclarator))
         return false;
-    for (uint32_t i = 0; i < declarator.size(); i++) {
-        SyntaxElement c = declarator[i];
+    for (SyntaxElement c : declarator.elements()) {
         if (c.is(SyntaxKind::TrailingReturnType))
             trailing = true;
         /* a function returning a pointer to function, (*f(int))(char) */
         if (c.is_token() && spelled_token(a, c.token(), "("))
             return false;
         if (c.is(SyntaxKind::ParametersAndQualifiers)) {
-            for (uint32_t k = 0; k < c.size(); k++)
-                if (c[k].is(SyntaxKind::TrailingReturnType))
+            for (SyntaxElement part : c.elements())
+                if (part.is(SyntaxKind::TrailingReturnType))
                     trailing = true;
             parameters = c;
         }

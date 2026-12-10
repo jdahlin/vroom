@@ -106,7 +106,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
         placeholder_allowed = true;
         /* (a constructor template's: no type, the decl-specifier-seq
            optional, [class.ctor]/1) */
-        bool specifiers = d_syntax[d_skip].is(SyntaxKind::DeclSpecifierSeq);
+        bool specifiers = first_element(d_syntax.elements(d_skip))
+                              .is(SyntaxKind::DeclSpecifierSeq);
         bool constructor = t.special == Entity::SpecialMember::Constructor;
         SyntaxRef conversion;
         if (!is_namespace(t.enclosing))
@@ -143,12 +144,14 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             r = lambda_specialization(ft.declarator, false, lambda_type, 0);
         } else if (constructor && specifiers) {
             stage = ConstructorStage;
-            r = constructor_specifiers(d_syntax[d_skip], s);
+            r = constructor_specifiers(first_element(d_syntax.elements(d_skip)),
+                                       s);
         } else if (specifiers) {
             ScopedValue friend_ok(friend_allowed, ft.friend_class != 0);
             ScopedValue explicit_ok(explicit_allowed,
                                     explicit_allowed || conversion);
-            r = decl_specifier_seq(d_syntax[d_skip], s, false);
+            r = decl_specifier_seq(first_element(d_syntax.elements(d_skip)), s,
+                                   false);
         }
         QualifiedType type = s.type;
         if (r == AnalysisResult::WellFormed && conversion) {
@@ -172,10 +175,14 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                                              true);
             if (constructor)
                 r = constructor_template_declarator(
-                    ft.declarator, d_syntax[d_skip + specifiers], type, m);
+                    ft.declarator,
+                    first_element(d_syntax.elements(d_skip + specifiers)), type,
+                    m);
             else
-                r = declarator(ft.declarator, d_syntax[d_skip + specifiers],
-                               type, m);
+                r = declarator(
+                    ft.declarator,
+                    first_element(d_syntax.elements(d_skip + specifiers)), type,
+                    m);
             member_template_declarator(0);
         }
         EntityIndex e = 0;
@@ -552,14 +559,16 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
            (the parameters), then its function-body */
         auto d_syntax = ft.definition;
         uint32_t d_skip = leading_gnu_attributes(ft.definition);
-        bool specifiers = d_syntax[d_skip].is(SyntaxKind::DeclSpecifierSeq);
+        bool specifiers = first_element(d_syntax.elements(d_skip))
+                              .is(SyntaxKind::DeclSpecifierSeq);
         QualifiedType type;
         DeclaratorMeaning m;
         function_cv = cv_none;
         function_ref = RefQualifier::None;
         function_parameters.clear();
         r = constructor_template_declarator(
-            ft.definition, d_syntax[d_skip + specifiers], type, m);
+            ft.definition,
+            first_element(d_syntax.elements(d_skip + specifiers)), type, m);
         last_declared = instantiations.at_index(index).specialization;
         if (r == AnalysisResult::WellFormed)
             /* (the definition's own body: its declarator may have a
@@ -571,12 +580,15 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
                    .conversion_function) {
         auto d_syntax = ft.definition;
         uint32_t d_skip = leading_gnu_attributes(ft.definition);
-        bool specifiers = d_syntax[d_skip].is(SyntaxKind::DeclSpecifierSeq);
+        bool specifiers = first_element(d_syntax.elements(d_skip))
+                              .is(SyntaxKind::DeclSpecifierSeq);
         function_parameters.clear();
         last_declared = instantiations.at_index(index).specialization;
         auto body =
-            d_syntax[d_skip + specifiers + 1 +
-                     (static_cast<bool>(trailing_constraint(ft.declaration)))]
+            first_element(
+                d_syntax.elements(
+                    d_skip + specifiers + 1 +
+                    (static_cast<bool>(trailing_constraint(ft.declaration)))))
                 .function_body();
         r = analyse_any_function_body(ft.definition, body);
     } else if (ft.definition.is(SyntaxKind::LambdaExpression)) {
@@ -1212,8 +1224,11 @@ bool SemanticAnalysis::define_deferred_member_class(EntityIndex c,
                 o.definition.is(SyntaxKind::SimpleDeclaration))
                 continue;
             SyntaxRef nested = out_of_class_nested(o.definition);
-            if (nested && nested.size() == 4 && nested[2].is_identifier() &&
-                tokens.identifier(nested[2].token()) == entity_table[c].name)
+            SyntaxElement member;
+            if (nested && nested.size() == 4)
+                member = first_element(nested.elements(2));
+            if (member && member.is_identifier() &&
+                tokens.identifier(member.token()) == entity_table[c].name)
                 (void)define_member_template(m, outer_index, false);
         }
     }
@@ -1741,8 +1756,7 @@ SemanticAnalysis::member_definition_lookup_id(const TemplateMemberDefinition &o,
 static int clause_parameters(SyntaxElement c)
 {
     int count = 0;
-    for (uint32_t i = 0; i < c.size(); i++) {
-        SyntaxElement k = c[i];
+    for (SyntaxElement k : c.elements()) {
         if (k.is_token()) {
             if (k.is(PreprocessingOpOrPunc::Ellipsis))
                 return -1;
@@ -1775,8 +1789,7 @@ int SemanticAnalysis::definition_parameter_count(SyntaxRef definition) const
     if (!d.noptr || !d.direct)
         return -1;
     SyntaxRef n = d.noptr;
-    for (uint32_t i = 0; i < n.size(); i++) {
-        SyntaxElement c = n[i];
+    for (SyntaxElement c : n.elements()) {
         if (!c.is(SyntaxKind::ParametersAndQualifiers))
             continue;
         /* a parameter pack declares as many parameters as the
@@ -1788,12 +1801,12 @@ int SemanticAnalysis::definition_parameter_count(SyntaxRef definition) const
         int count = clause_parameters(c);
         /* (void): no parameter, [dcl.fct]/4 */
         if (count == 1)
-            for (uint32_t k = 0; k < c.size(); k++)
-                if (!c[k].is_token() &&
-                    c[k].first_token() + 1 == c[k].end_token() &&
-                    tokens[c[k].first_token()].kind == TokenKind::Keyword &&
+            for (SyntaxElement part : c.elements())
+                if (!part.is_token() &&
+                    part.first_token() + 1 == part.end_token() &&
+                    tokens[part.first_token()].kind == TokenKind::Keyword &&
                     this->syntax_parser.keyword_of(
-                        tokens[c[k].first_token()]) == StandardKeyword::Void)
+                        tokens[part.first_token()]) == StandardKeyword::Void)
                     return -1;
         return count;
     }
@@ -1815,10 +1828,11 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
        C looked up in the specialization (not S's own member of that name) */
     if (SyntaxRef nested = out_of_class_nested(o.definition, none_value);
         nested && nested.size() == 4) {
-        if (!nested[2].is_identifier())
+        SyntaxElement member = first_element(nested.elements(2));
+        if (!member.is_identifier())
             return true;
         LookupResult found = lookup_qualified(
-            scope, tokens.identifier(nested[2].token()), LookupFilter::Any);
+            scope, tokens.identifier(member.token()), LookupFilter::Any);
         if (found.ambiguous || !found.entity ||
             entity_table[found.entity].kind != Entity::Kind::ClassType)
             return true;
@@ -2721,7 +2735,8 @@ void SemanticAnalysis::instantiations_specializing(
     for (uint32_t i = late_specializations_by_entity.first(f); i;
          i = late_specializations_by_entity.after(i))
         out.append(late_specializations[i - 1].index);
-    std::sort(out.begin(), out.begin() + out.size());
+    std::sort(out.begin(), out.begin() + out.size(),
+              [](uint32_t a, uint32_t b) { return a < b; });
     size_t kept = 0;
     for (size_t i = 0; i < out.size(); i++)
         if ((!kept || out[kept - 1] != out[i]) &&

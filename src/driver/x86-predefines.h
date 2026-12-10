@@ -40,7 +40,7 @@ static inline void x86_feature_predefines_append(driver::Buffer *pre,
             driver::x86_macro_line_append(pre, x86_feature_macro.name,
                                           x86_feature_macro.value);
     }
-    for (auto x86_cpu_macro_name : x86_cpu_macro_names)
+    for (const auto *x86_cpu_macro_name : x86_cpu_macro_names)
         driver::x86_macro_line_append(pre, x86_cpu_macro_name, nullptr);
     for (const auto &x86_cpu_macro : x86_cpu_macros)
         if (!strcmp(cpu, x86_cpu_macro.cpu))

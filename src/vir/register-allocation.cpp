@@ -14,6 +14,7 @@
  * per-value arrays are written before they are read, except nu/lend/end/hint
  * which sweep 5 clears for the values of the function (22.3).
  */
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -328,9 +329,8 @@ static inline uint32_t alloc_web_is_valid(const vir::Allocator *a, uint32_t v)
 
     if (r != VIR_ALLOC_NO_WEB && !ax.wbad[r] && !ax.wout[v]) {
         return r;
-    } else {
-        return VIR_ALLOC_NO_WEB;
     }
+    return VIR_ALLOC_NO_WEB;
 }
 
 static void alloc_web_single_set(
@@ -617,9 +617,8 @@ static uint8_t xcall(const vir::Allocator *a, uint32_t v, uint32_t lastcall,
         return static_cast<uint8_t>(
             vir::VirAllocFlagCrossesCall |
             (callloop ? vir::VirAllocFlagCrossesLoop : 0));
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* a use of v in block b, counted in the byte of b's loop depth (eff, at most 3), and in the
@@ -1245,9 +1244,8 @@ static int alloc_mask_lowest_bit(uint64_t m)
 {
     if (m) {
         return std::countr_zero(m);
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 /* hint r is caller-saved, v lives across a call in a loop, and a callee-saved register is free */
@@ -1519,9 +1517,8 @@ static inline uint32_t alloc_location_index(uint32_t l)
 {
     if (l & VIR_LOCATION_SLOT) {
         return 256 + (l & ~VIR_LOCATION_SLOT);
-    } else {
-        return l;
     }
+    return l;
 }
 
 static void alloc_move_add(vir::Allocator *a, uint32_t kind, uint32_t dst,

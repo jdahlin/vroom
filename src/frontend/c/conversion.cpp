@@ -127,9 +127,8 @@ CC_PRIVATE cc::AstQualifiedType node_promoted_type(cc::Context *c, uint32_t n)
         if (f->width == 32 && cc::type_rank(c, t) <= 4) {
             if (cc::type_is_signed(c, t)) {
                 return cc::type_basic(cc::AstTypeInt);
-            } else {
-                return cc::type_basic(cc::AstTypeUnsignedInt);
             }
+            return cc::type_basic(cc::AstTypeUnsignedInt);
         }
         return AST_QUALIFIED_TYPE(AST_TYPE(c, t)->canon, 0);
     }
@@ -148,17 +147,15 @@ CC_PRIVATE int conversion_cast_kind(cc::Context *c, cc::AstQualifiedType from,
     if (tk == cc::AstTypeBool) {
         if (fk == cc::AstTypeBool) {
             return cc::AstCastNop;
-        } else {
-            return cc::AstCastBool;
         }
+        return cc::AstCastBool;
     }
     if (cc::type_kind_is_integer(tk) || tk == cc::AstTypeEnum) {
         if (cc::type_kind_is_integer(fk) || fk == cc::AstTypeEnum) {
             if (cc::type_size(c, from) == cc::type_size(c, to)) {
                 return cc::AstCastNop;
-            } else {
-                return cc::AstCastInteger;
             }
+            return cc::AstCastInteger;
         }
         if (cc::type_kind_is_float(fk))
             return cc::AstCastFloatToInteger;
@@ -179,9 +176,8 @@ CC_PRIVATE int conversion_cast_kind(cc::Context *c, cc::AstQualifiedType from,
         if (cc::type_kind_is_integer(fk) || fk == cc::AstTypeEnum) {
             if (n && cc::expression_is_null_pointer_constant(c, n)) {
                 return cc::AstCastNullPointer;
-            } else {
-                return cc::AstCastIntegerToPointer;
             }
+            return cc::AstCastIntegerToPointer;
         }
         return -1;
     }

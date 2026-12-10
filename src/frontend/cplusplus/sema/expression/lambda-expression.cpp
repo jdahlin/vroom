@@ -61,6 +61,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
 {
@@ -139,8 +140,10 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
        template's (lambda_constraint) */
     SyntaxElement declarator, template_list;
     bool has_placeholder = false;
+    OwnedArray<SyntaxElement> introduced;
+    listed_elements(n, introduced);
     for (uint32_t i = 1; i + 1 < n.size(); i++) {
-        SyntaxElement x = n[i];
+        SyntaxElement x = introduced[i];
         if (x.is(SyntaxKind::LambdaDeclarator) && !declarator)
             declarator = x;
         else if (x.is(SyntaxKind::TemplateParameterList,
@@ -161,7 +164,8 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                 n, "expr.prim.lambda",
                 "an unhandled part in a lambda-expression");
     }
-    if (declarator && !declarator[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+    if (declarator && !first_element(declarator.elements())
+                           .is(PreprocessingOpOrPunc::LeftParenthesis))
         /* P1102R2: its specifiers and trailing-return-type are read after
            the ')' of the parameters */
         return not_supported_because(n, "expr.prim.lambda",
@@ -201,7 +205,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         /* a requires-clause after the parameters: a generic lambda's,
            (lambda_constraint) */
         if (!template_list && !has_placeholder &&
-            declarator[declarator.size() - 1].is(SyntaxKind::RequiresClause))
+            last_element(declarator.elements()).is(SyntaxKind::RequiresClause))
             return not_supported_because(
                 n, "temp.constr",
                 "a trailing requires-clause on a non-generic lambda");
@@ -548,9 +552,11 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
     type = returns;
     if (d) {
         bool closed = false;
+        OwnedArray<SyntaxElement> declared;
+        listed_elements(d, declared);
         for (uint32_t i = 0; i < d.size() && r == AnalysisResult::WellFormed;
              i++) {
-            SyntaxElement part = d[i];
+            SyntaxElement part = declared[i];
             if (part.is(PreprocessingOpOrPunc::RightParenthesis)) {
                 closed = true;
                 continue;
@@ -622,7 +628,8 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                 }
             }
             if (part.is(SyntaxKind::TrailingReturnType)) {
-                if (part.size() != 2 || !part[1].is(SyntaxKind::TypeId)) {
+                if (part.size() != 2 ||
+                    !first_element(part.elements(1)).is(SyntaxKind::TypeId)) {
                     r = not_supported_because(
                         n, "dcl.fct",
                         "a lambda trailing return type that is not -> type-id");
@@ -658,7 +665,7 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                        name decltype(auto) sees: not analysed) */
                     placeholder_allowed = tokens.files.behavior.edition <
                                           StandardEdition::Cplusplus23;
-                    r = type_id(part[1]).into(returns);
+                    r = type_id(first_element(part.elements(1))).into(returns);
                 }
                 current_scope = outer;
                 /* (a claim of what a name's type is there is clang's from
@@ -822,8 +829,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     if (!list)
         ;
     else if (list.is(SyntaxKind::TemplateParameterList))
-        for (uint32_t i = 0; i < list.size(); i++)
-            list_items.append(list[i]);
+        listed_elements(list, list_items);
     else
         list_items.append(list);
     OwnedArray<SyntaxRef> parameters;
@@ -842,10 +848,10 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
             "a generic lambda whose template parameters could not be invented");
     VTRY(valid, validate_template_parameters(n, parameters, true, true, true));
     uint32_t clauses = 0;
-    for (uint32_t i = 1; i + 1 < n.size(); i++)
-        clauses += n[i].is(SyntaxKind::RequiresClause);
+    for (SyntaxElement x : n.elements(1))
+        clauses += x.is(SyntaxKind::RequiresClause);
     if (clauses && declarator &&
-        declarator[declarator.size() - 1].is(SyntaxKind::RequiresClause))
+        last_element(declarator.elements()).is(SyntaxKind::RequiresClause))
         return not_supported_because(
             n, "temp.constr",
             "requires-clauses both after the template head and the declarator");
@@ -950,16 +956,16 @@ SyntaxElement
 SemanticAnalysis::lambda_constraint(SyntaxRef n,
                                     Optional<bool &> trailing) const
 {
-    for (uint32_t i = 1; i + 1 < n.size(); i++) {
-        SyntaxElement c = n[i];
+    for (SyntaxElement child : n.elements(1)) {
+        SyntaxElement c = child;
         bool in_declarator = c.is(SyntaxKind::LambdaDeclarator);
         if (in_declarator)
-            c = c[c.size() - 1];
+            c = last_element(c.elements());
         if (!c.is(SyntaxKind::RequiresClause) || c.size() != 2)
             continue;
         if (trailing)
             trailing.value() = in_declarator;
-        return c[1];
+        return first_element(c.elements(1));
     }
     return {};
 }
@@ -969,9 +975,9 @@ SemanticAnalysis::lambda_constraint(SyntaxRef n,
 uint32_t SemanticAnalysis::invented_parameter_count(SyntaxRef n) const
 {
     OwnedArray<SyntaxRef> placeholders;
-    for (uint32_t i = 1; i + 1 < n.size(); i++)
-        if (n[i].is(SyntaxKind::LambdaDeclarator))
-            abbreviated_clause(n[i], placeholders);
+    for (SyntaxElement x : n.elements(1))
+        if (x.is(SyntaxKind::LambdaDeclarator))
+            abbreviated_clause(x, placeholders);
     return placeholders.size();
 }
 
@@ -985,9 +991,9 @@ AnalysisResult SemanticAnalysis::lambda_specialization(
     SyntaxRef n, bool body, QualifiedType &type, EntityIndex specialization)
 {
     SyntaxRef declarator = 0;
-    for (uint32_t i = 1; i + 1 < n.size(); i++)
-        if (n[i].is(SyntaxKind::LambdaDeclarator))
-            declarator = n[i];
+    for (SyntaxElement x : n.elements(1))
+        if (x.is(SyntaxKind::LambdaDeclarator))
+            declarator = x;
     LambdaContext l;
     l.at = n;
     l.closure = entity_table[current_scope].enclosing;
@@ -1028,7 +1034,7 @@ AnalysisResult SemanticAnalysis::lambda_specialization(
         return r;
     }
     OwnedArray<CaptureRecord> captures;
-    r = lambda_body(n, n[n.size() - 1], l, parameters, captures);
+    r = lambda_body(n, last_element(n.elements()), l, parameters, captures);
     /* (lambda_body took the captures off lambda_captures) */
     if (r == AnalysisResult::WellFormed && captures.size() != made)
         return not_supported_because(

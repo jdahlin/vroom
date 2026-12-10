@@ -39,7 +39,12 @@ namespace
 
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
 
-using namespace vir::snapshot;
+using vir::snapshot::block_body;
+using vir::snapshot::blocks;
+using vir::snapshot::blocks_save;
+using vir::snapshot::br_argument;
+using vir::snapshot::predecessor;
+using vir::snapshot::terminator;
 
 /* per value: its uses */
 _Thread_local uint32_t *use_counts;
@@ -516,7 +521,15 @@ namespace vir
 
 bool condition_merge_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using namespace vir::condition_merge;
+    using vir::condition_merge::block_body;
+    using vir::condition_merge::blocks;
+    using vir::condition_merge::blocks_save;
+    using vir::condition_merge::br_argument;
+    using vir::condition_merge::Pass;
+    using vir::condition_merge::predecessor;
+    using vir::condition_merge::terminator;
+    using vir::condition_merge::use_counts;
+    using vir::condition_merge::use_counts_reserve;
     bool any = false;
 
     if (!vir::cfg_build(f))

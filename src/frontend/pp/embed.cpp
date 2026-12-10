@@ -455,9 +455,8 @@ VPRIV int embed_has_query(pp::Context *p, const pp::PpContext *fc, uint32_t loc)
     port::file_unmap(&raw_);
     if (on) {
         return 1;
-    } else {
-        return 2;
     }
+    return 2;
 }
 
 } // namespace pp

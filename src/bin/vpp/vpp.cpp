@@ -476,7 +476,7 @@ int main(int argc, char **argv)
         char *av[argc + 3];
         int n = 0;
 
-        for (auto entry : common::vspan(argv, argc))
+        for (auto *entry : common::vspan(argv, argc))
             av[n++] = entry;
         av[n++] = "-o";
         av[n++] = "/dev/null";

@@ -126,9 +126,8 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
 		   would quiet or canonicalize a signaling NaN payload. */
         if (((q ^ sign) >> 127)) {
             return cc::neg(c, args->v[0]);
-        } else {
-            return args->v[0];
         }
+        return args->v[0];
     }
     if (extended)
         return 0;

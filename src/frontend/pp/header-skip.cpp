@@ -10,11 +10,11 @@ const pp::Topev *top_events(const pp::Context *p, uint32_t *n)
     *n = p->top_event_count;
     if (p->top_events_full) {
         return nullptr;
-    } else if (p->top_events) {
-        return p->top_events;
-    } else {
-        return reinterpret_cast<const pp::Topev *>("");
     }
+    if (p->top_events) {
+        return p->top_events;
+    }
+    return reinterpret_cast<const pp::Topev *>("");
 }
 
 uint64_t token_count(const pp::Context *p)
@@ -152,9 +152,8 @@ int hit_skip(pp::Context *p, int dry)
             return 0;
         if (dry) {
             return 1;
-        } else {
-            return pp::top_region_skip(p);
         }
+        return pp::top_region_skip(p);
     }
     if (dry)
         return 1;

@@ -24,7 +24,7 @@ namespace cplusplus
 namespace
 {
 enum class Triviality { Trivial, NotTrivial, Unknown };
-}
+} // namespace
 
 /* [meta.unary.prop] is_trivially_assignable: whether the analysed
    expression calls no function (a conversion function, an operator
@@ -116,8 +116,8 @@ bool SemanticAnalysis::mutable_member_assigns_by_template(EntityIndex c)
 AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
                                                         ExpressionMeaning &m)
 {
-    VTRY_VALUE(t, type_id(n[2]));
-    VTRY_VALUE(u, type_id(n[4]));
+    VTRY_VALUE(t, type_id(first_element(n.elements(2))));
+    VTRY_VALUE(u, type_id(first_element(n.elements(4))));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(
             n, "temp.dep.constexpr",
@@ -217,8 +217,8 @@ AnalysisResult
 SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                                                   ExpressionMeaning &m)
 {
-    VTRY_VALUE(t, type_id(n[2]));
-    VTRY_VALUE(u, type_id(n[4]));
+    VTRY_VALUE(t, type_id(first_element(n.elements(2))));
+    VTRY_VALUE(u, type_id(first_element(n.elements(4))));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(
             n, "temp.dep.constexpr",

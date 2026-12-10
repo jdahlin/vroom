@@ -49,9 +49,8 @@ VPRIV uint32_t *virbuild_block_successor_pointer(VirbuildContext *V, uint32_t b,
     case vir::Op::Brif: {
         if (k) {
             return &in->c;
-        } else {
-            return &in->b;
         }
+        return &in->b;
     }
     case vir::Op::
         Invoke: /* the normal block, the unwind block: after the values */
@@ -61,9 +60,8 @@ VPRIV uint32_t *virbuild_block_successor_pointer(VirbuildContext *V, uint32_t b,
 
         if (k) {
             return &V->extra[in->c + 1 + (k - 1) * st + st - 1];
-        } else {
-            return &in->b;
         }
+        return &in->b;
     }
     }
 }

@@ -503,9 +503,8 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
         static std::array<uint8_t, 1 << 16> sink;
         if (n <= sizeof sink) {
             return sink.data();
-        } else {
-            return static_cast<uint8_t *>(obj::rpush(&o->arena, n, 8));
         }
+        return static_cast<uint8_t *>(obj::rpush(&o->arena, n, 8));
     }
     size_t cap;
     if (f->tail) {

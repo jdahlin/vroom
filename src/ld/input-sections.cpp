@@ -145,7 +145,7 @@ VPRIV void gnu_property_drop(ld::Context *ctx)
     }
     if (property_mask)
         return;
-    for (auto object : ctx->inputs.objects) {
+    for (auto *object : ctx->inputs.objects) {
         ld::Object *o = object;
 
         for (uint32_t s = 0; o->file_bytes && s < o->section_header_count; s++)

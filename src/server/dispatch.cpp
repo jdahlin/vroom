@@ -68,9 +68,8 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
             vccd::recipe_count++;
         if (st == SHELL_DECLINE) {
             return VCCD_STATUS_DECLINE;
-        } else {
-            return st;
         }
+        return st;
     }
     if (!strcmp(r->tool, "vcc")) {
         const char *dg = vccd::request_environment_get(r, "VCC_DELEGATE");
@@ -109,9 +108,8 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
                     r->fds[1], vccd::capabilities_ld_version_text,
                     strlen(vccd::capabilities_ld_version_text))) {
                 return 0;
-            } else {
-                return 1;
             }
+            return 1;
         }
         for (int i = 1; i < r->argc; i++)
             if (vccd::capabilities_ld_option_is_rejected(
@@ -139,9 +137,8 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         if (vccd::fd_write_full(r->fds[1], vccd::capabilities_cc_version_text,
                                 strlen(vccd::capabilities_cc_version_text))) {
             return 0;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (r->argc == 3 && !strcmp(r->argv[2], "-dumpmachine") &&
         !strncmp(r->argv[1], "--target=", 9) && !strchr(r->argv[1], ' ')) {
@@ -162,9 +159,8 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
             vccd::fd_write_full(r->fds[1], line.data(),
                                 static_cast<size_t>(n))) {
             return 0;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (r->argc == 2 && !strncmp(r->argv[1], "-print-file-name=", 17)) {
         const char *name = r->argv[1] + 17;
@@ -184,9 +180,8 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
             vccd::fd_write_full(r->fds[1], line.data(),
                                 static_cast<size_t>(n))) {
             return 0;
-        } else {
-            return 1;
         }
+        return 1;
     }
     for (int i = 1; i < r->argc; i++)
         if (!strcmp(r->argv[i], "--explain") ||

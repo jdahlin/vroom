@@ -59,9 +59,8 @@ explain_run(int argc, char **argv, const driver::Environment *env)
                     outfd, driver::explain_pages[i].text,
                     strlen(driver::explain_pages[i].text))) {
                 return 1;
-            } else {
-                return 0;
             }
+            return 0;
         }
     }
     if (id)
@@ -74,9 +73,8 @@ explain_run(int argc, char **argv, const driver::Environment *env)
             dprintf(outfd, "%s\n", driver_explain_page.id);
     if (id) {
         return 1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 } // namespace driver

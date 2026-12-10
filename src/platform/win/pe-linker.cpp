@@ -204,9 +204,8 @@ static const char *pe_basename(const char *p)
     const char *s = strrchr(p, '/');
     if (s) {
         return s + 1;
-    } else {
-        return p;
     }
+    return p;
 }
 
 /* lld's toString(InputFile): "archive.a(member.o)" or the path */
@@ -223,9 +222,8 @@ static inline uint64_t pe_align_up(uint64_t v, uint64_t a)
 {
     if (a) {
         return (v + a - 1) / a * a;
-    } else {
-        return v;
     }
+    return v;
 }
 
 } // namespace ld
@@ -299,9 +297,9 @@ static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
     if (!pe_options_parse(argc, argv)) {
         if (pe_error_count) {
             return 1;
-        } else {
-            return 0;
         }
+        return 0;
+
     } /* (--version, --help) */
     if (pe_error_count)
         return 1;

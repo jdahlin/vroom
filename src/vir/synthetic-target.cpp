@@ -102,15 +102,13 @@ static uint8_t synth_return_register(const vir::Function *f, uint32_t sig,
     if (VIR_GROUP_CLASS(w0, p) == vir::VirClassInt) {
         if (ni < 2) {
             return VIR_REGISTER_MAKE(0, ni);
-        } else {
-            return vir::VirRegisterNone;
         }
+        return vir::VirRegisterNone;
     }
     if (nf < 2) {
         return VIR_REGISTER_MAKE(1, nf);
-    } else {
-        return vir::VirRegisterNone;
     }
+    return vir::VirRegisterNone;
 }
 
 static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,

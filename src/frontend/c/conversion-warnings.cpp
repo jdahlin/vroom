@@ -884,10 +884,9 @@ CC_PRIVATE const char *conversion_char_signedness(cc::Context *c,
     if (c->o->target == pp::PpDarwin) {
         return " (plain 'char' is signed on Apple and "
                "x86, unsigned on Arm and RISC-V Linux)";
-    } else {
-        return " (plain 'char' is unsigned on Arm and "
-               "RISC-V Linux, signed on Apple and x86)";
     }
+    return " (plain 'char' is unsigned on Arm and "
+           "RISC-V Linux, signed on Apple and x86)";
 }
 
 } // namespace cc

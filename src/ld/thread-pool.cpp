@@ -25,9 +25,8 @@ VPRIV int parallel_default_width()
 
     if (n > 64) {
         return 64;
-    } else {
-        return n;
     }
+    return n;
 }
 
 } // namespace ld

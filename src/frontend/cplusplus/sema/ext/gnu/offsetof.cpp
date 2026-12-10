@@ -18,6 +18,7 @@
  */
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
 {
@@ -55,15 +56,17 @@ bool SemanticAnalysis::offsetof_member(EntityIndex c, uint32_t name,
    dependent, analysed when it is instantiated */
 AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
 {
-    VTRY_VALUE(t, type_id(n[2]));
+    VTRY_VALUE(t, type_id(first_element(n.elements(2))));
     if (depends_on_template_parameter(t))
         return not_supported_because(n, "temp.dep.constexpr",
                                      "offsetof in a dependent type");
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     uint64_t offset = 0;
     /* node[4 .. child_count - 1): the member-designator */
+    OwnedArray<SyntaxElement> part;
+    listed_elements(n, part);
     for (uint32_t i = 4; i + 1 < n.size(); i++) {
-        SyntaxElement c = n[i];
+        SyntaxElement c = part[i];
         if (c.is(PreprocessingOpOrPunc::Dot))
             continue;
         const struct Type record = type_table[t.unqualified()];
@@ -74,7 +77,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                                   "shall designate an array element",
                                   "ext.gnu");
             ExpressionMeaning e;
-            AnalysisResult r = expression(n[++i], e);
+            AnalysisResult r = expression(part[++i], e);
             if (r == AnalysisResult::WellFormed)
                 r = operand_value(n, e);
             bool constant = false;

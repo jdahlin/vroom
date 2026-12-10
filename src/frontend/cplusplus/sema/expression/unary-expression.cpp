@@ -249,10 +249,11 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
     QualifiedType operand;
     uint32_t typedef_alignment = 0;
     bool packed_member = false;
-    if (n.size() == 4 && n[2].is(SyntaxKind::TypeId)) {
+    if (n.size() == 4 && first_element(n.elements(2)).is(SyntaxKind::TypeId)) {
         placeholder_forbidden = "as the operand of sizeof or alignof";
         variable_type_id = true;
-        VTRY(r, type_id(n[2], typedef_alignment).into(operand));
+        VTRY(r, type_id(first_element(n.elements(2)), typedef_alignment)
+                    .into(operand));
     } else if (n.size() == 2) {
         /* [expr.sizeof]/3: "The lvalue-to-rvalue, array-to-pointer, and
            function-to-pointer standard conversions are not applied to the
@@ -264,7 +265,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         unevaluated++;
         atomic_object_operand = true;
         unevaluated_operator++;
-        AnalysisResult r = expression(n[1], e);
+        AnalysisResult r = expression(first_element(n.elements(1)), e);
         unevaluated_operator--;
         unevaluated--;
         if (r != AnalysisResult::WellFormed)
@@ -310,8 +311,10 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
                 typedef_alignment = entity_table[v].details().alignment;
         }
     } else if (!alignment && n.size() == 5 &&
-               n[1].is(PreprocessingOpOrPunc::Ellipsis) && n[3].is_token() &&
-               n[3].is_identifier()) {
+               first_element(n.elements(1))
+                   .is(PreprocessingOpOrPunc::Ellipsis) &&
+               first_element(n.elements(3)).is_token() &&
+               first_element(n.elements(3)).is_identifier()) {
         return pack_size(n, m);
     } else {
         VBUG("sizeof or alignof node of an unknown shape");
@@ -381,7 +384,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
  */
 AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
 {
-    uint32_t name = tokens.identifier(n[3].token());
+    uint32_t name = tokens.identifier(first_element(n.elements(3)).token());
     EntityIndex pack = find_pack(name);
     if (!pack) {
         /* a name that is certainly no pack is the error; one that may be a
@@ -626,11 +629,11 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
  */
 AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
 {
-    if (n.size() < 2 || !n[0].is_token())
+    if (n.size() < 2 || !first_element(n.elements()).is_token())
         return not_supported_because(
             n, "expr.unary",
             "a unary expression without a leading operator or keyword");
-    const Token &op = tokens[n[0].token()];
+    const Token &op = tokens[first_element(n.elements()).token()];
     if (op.kind == TokenKind::Keyword) {
         StandardKeyword kw = syntax_parser.keyword_of(op);
         if (kw == StandardKeyword::Sizeof)
@@ -643,7 +646,7 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
         ExtensionKeyword ek = syntax_parser.extension_keyword_of(op);
         if (ek == ExtensionKeyword::Real || ek == ExtensionKeyword::Imag) {
             ExpressionMeaning operand;
-            VTRY(r, expression(n[1], operand));
+            VTRY(r, expression(first_element(n.elements(1)), operand));
             const struct Type ot = type_table[operand.type.unqualified()];
             if (ot.kind != Type::Kind::Complex)
                 return not_supported_because(
@@ -672,8 +675,8 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
     PreprocessingOpOrPunc o = preprocessing_op_or_punc_primary(op.op_or_punc);
     if (o == PreprocessingOpOrPunc::PlusPlus ||
         o == PreprocessingOpOrPunc::MinusMinus)
-        return increment(n, n[1], o == PreprocessingOpOrPunc::MinusMinus, false,
-                         m);
+        return increment(n, first_element(n.elements(1)),
+                         o == PreprocessingOpOrPunc::MinusMinus, false, m);
     /* [expr.unary.op]/4: "A pointer to member is only formed when an
        explicit & is used and its operand is a qualified-id not enclosed in
        parentheses." */
@@ -681,24 +684,25 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
     {
         ScopedValue operand(member_pointer_operand, {});
         if (o == PreprocessingOpOrPunc::Ampersand &&
-            n[1].is(SyntaxKind::QualifiedId))
-            member_pointer_operand = n[1];
+            first_element(n.elements(1)).is(SyntaxKind::QualifiedId))
+            member_pointer_operand = first_element(n.elements(1));
         /* [ext:clang_atomic] &a of an atomic object a: its address */
         atomic_object_operand = o == PreprocessingOpOrPunc::Ampersand;
-        r = expression(n[1], m);
+        r = expression(first_element(n.elements(1)), m);
     }
     if (r != AnalysisResult::WellFormed)
         return r;
     if (m.node && semantics[m.node].kind == SemanticNode::Kind::MemberPointer)
         return AnalysisResult::WellFormed;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
-    TokenIndex at = n[0].token();
+    TokenIndex at = first_element(n.elements()).token();
     if (o == PreprocessingOpOrPunc::Star)
-        return indirection_of(n, at, n[1], m);
+        return indirection_of(n, at, first_element(n.elements(1)), m);
     /* [over.unary]: an operand of class or enumeration type
        ([over.match.oper]/2) */
     bool handled = false;
-    r = unary_operator_function(n, at, o, false, n[1], m, handled);
+    r = unary_operator_function(n, at, o, false, first_element(n.elements(1)),
+                                m, handled);
     if (r != AnalysisResult::WellFormed || handled)
         return r;
     switch (o) {
@@ -978,7 +982,7 @@ AnalysisResult SemanticAnalysis::noexcept_operator(SyntaxRef n,
                                      "form");
     ExpressionMeaning e;
     unevaluated++;
-    AnalysisResult r = expression(n[2], e);
+    AnalysisResult r = expression(first_element(n.elements(2)), e);
     unevaluated--;
     if (r != AnalysisResult::WellFormed)
         return r;

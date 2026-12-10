@@ -98,15 +98,13 @@ VPRIV uint32_t relocation_symbol_input_section(ld::Context *ctx,
 
         if (g->state == ld::LdSymbolStateObject) {
             return g->input_section;
-        } else {
-            return LD_NONE;
         }
+        return LD_NONE;
     }
     if (o->symbols[y].st_shndx && o->symbols[y].st_shndx < 0xff00) {
         return o->first_input_section + o->symbols[y].st_shndx;
-    } else {
-        return LD_NONE;
     }
+    return LD_NONE;
 }
 
 static bool eh_frame_piece_is_live(ld::Context *ctx, uint32_t s)

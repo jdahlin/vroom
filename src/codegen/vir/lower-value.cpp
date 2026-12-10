@@ -129,9 +129,8 @@ VPRIV vir::Type virbuild_integer_type(int size)
 {
     if (size == 8) {
         return vir::Type::I64;
-    } else {
-        return vir::Type::I32;
     }
+    return vir::Type::I32;
 }
 
 /* a walker value as a VIR value of type ty */
@@ -530,30 +529,26 @@ VPRIV uint32_t virbuild_integer_condition_code(int op, bool sgn)
     case lex::LexTokenLess: {
         if (sgn) {
             return 2;
-        } else {
-            return 6;
         }
+        return 6;
     }
     case lex::LexTokenLessEqual: {
         if (sgn) {
             return 3;
-        } else {
-            return 7;
         }
+        return 7;
     }
     case lex::LexTokenGreater: {
         if (sgn) {
             return 4;
-        } else {
-            return 8;
         }
+        return 8;
     }
     default: {
         if (sgn) {
             return 5;
-        } else {
-            return 9;
         }
+        return 9;
     }
     }
 }
@@ -681,9 +676,8 @@ static int virbuild_switch_case_compare(const void *a, const void *b)
 
     if (x[0] < y[0]) {
         return -1;
-    } else {
-        return static_cast<int>(x[0] > y[0]);
     }
+    return static_cast<int>(x[0] > y[0]);
 }
 
 VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,

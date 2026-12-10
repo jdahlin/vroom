@@ -27,14 +27,15 @@ AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
         return not_supported_because(
             n, "stmt.expr", "an expression statement of unexpected shape");
     ExpressionMeaning m;
-    AnalysisResult r = expression(n[0], m);
+    AnalysisResult r = expression(first_element(n.elements()), m);
     /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function, then
        that result can be used only as the operand for the function call
        operator ()" */
-    SyntaxElement operand = n[0];
+    SyntaxElement operand = first_element(n.elements());
     while (operand.is(SyntaxKind::PrimaryExpression) && operand.size() == 3 &&
-           operand[0].is(PreprocessingOpOrPunc::LeftParenthesis))
-        operand = operand[1];
+           first_element(operand.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis))
+        operand = first_element(operand.elements(1));
     if (r == AnalysisResult::WellFormed &&
         operand.is(SyntaxKind::PmExpression) &&
         type_table[m.type.unqualified()].kind == Type::Kind::Function)

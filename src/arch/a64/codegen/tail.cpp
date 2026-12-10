@@ -13,7 +13,6 @@ VPRIV uint32_t a64_tail_ref(const CodegenContext *e)
     if (k && e->records[k - 1].opcode == A64OpTail &&
         !e->records[k - 1].condition) {
         return e->records[k - 1].reference;
-    } else {
-        return 0;
     }
+    return 0;
 }

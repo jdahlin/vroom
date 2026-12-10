@@ -11,9 +11,8 @@ VPRIV uint32_t x64_tail_ref(const CodegenContext *e)
         if (X->records[k].opcode != X64OpLabel) {
             if (X->records[k].opcode == X64OpTail) {
                 return X->records[k].reference;
-            } else {
-                return 0;
             }
+            return 0;
         }
     return 0;
 }

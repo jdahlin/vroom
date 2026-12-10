@@ -301,9 +301,8 @@ VPRIV ld::GlobalSymbol *dyn_imported(ld::Context *ctx, const ld::Object *o,
 
     if (s->dso1) {
         return s;
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 VPRIV void reloc_where(ld::Context *ctx, const ld::Object *o,
@@ -443,9 +442,8 @@ VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s)
         return ld::input_section_address(
             ctx, ctx->dyn.plt_isec,
             16 * (static_cast<uint64_t>(s->pltidx) + 1));
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* ---- after the scan: PLT, copies, .dynsym, versions, sizes ---- */

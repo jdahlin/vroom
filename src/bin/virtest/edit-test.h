@@ -9,6 +9,6 @@ namespace virtest
 
 int edit_selftest();
 
-}
+} // namespace virtest
 
 #endif

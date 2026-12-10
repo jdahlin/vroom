@@ -320,9 +320,8 @@ static const char *macho_sdk_root_find()
     const char *s = getenv("SDKROOT");
     if (s && *s) {
         return s;
-    } else {
-        return "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk";
     }
+    return "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk";
 }
 
 static char *macho_libsystem_text; /* libSystem.B.tbd, NUL-terminated */
@@ -606,9 +605,8 @@ static const char *macho_object_symbol_name(const MachoObject *o, uint32_t i)
     uint32_t x = o->symbols[i].string_index;
     if (x < o->string_table_size) {
         return o->string_table + x;
-    } else {
-        return "";
     }
+    return "";
 }
 
 /* ---------------- the link ---------------- */
@@ -1089,7 +1087,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     /* read inputs */
     ctx->objects = static_cast<MachoObject *>(
         macho_alloc(ctx, ninputs * sizeof(MachoObject)));
-    for (auto input : common::vspan(inputs, ninputs)) {
+    for (const auto *input : common::vspan(inputs, ninputs)) {
         MachoObject *o = &ctx->objects[ctx->object_count++];
         o->path = input;
         int fd = openat(dirfd, input, O_RDONLY | O_CLOEXEC);

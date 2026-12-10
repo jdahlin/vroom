@@ -94,9 +94,9 @@ static inline unsigned a64_encode_register_field(int r)
 {
     if (r == Sp) {
         return 31u;
-    } else {
-        return static_cast<unsigned>(r) & 31;
     }
+    return static_cast<unsigned>(r) & 31;
+
 } /* SP and ZR are both 31 */
 
 /* add/sub (register), the extended form when sp is involved (as.c addsub_reg) */
@@ -602,9 +602,8 @@ VPRIV uint32_t a64_record_word_count(const A64Record *i)
 
     if (i->opcode == A64OpRaw) {
         return 1u << 20;
-    } else {
-        return a64_encode_record(i, w.data(), &f, nullptr, 0);
     }
+    return a64_encode_record(i, w.data(), &f, nullptr, 0);
 }
 
 /* the fixups after an instruction's first: off is where the instruction starts */
@@ -669,11 +668,12 @@ static inline int a64_hex_digit_value(char ch)
 {
     if (ch >= '0' && ch <= '9') {
         return ch - '0';
-    } else if (ch >= 'a' && ch <= 'f') {
+    }
+    if (ch >= 'a' && ch <= 'f') {
         return ch - 'a' + 10;
-    } else {
-        return -1;
-    } /* vtext_hex_digits_append: lower case */
+    }
+    return -1;
+    /* vtext_hex_digits_append: lower case */
 }
 
 /* per label of a function with inline asm (valid if ser == rctx.ser) */

@@ -22,7 +22,11 @@ namespace
 
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
 
-using namespace vir::snapshot;
+using vir::snapshot::blocks;
+using vir::snapshot::blocks_save;
+using vir::snapshot::br_argument;
+using vir::snapshot::predecessor;
+using vir::snapshot::terminator;
 
 /* the value every argument to parameter p (of block b, index i) is, other than p itself: 0
    none, NONE two or more */
@@ -105,7 +109,16 @@ namespace vir
 
 bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx)
 {
-    using namespace vir::trivial_parameters;
+    using vir::trivial_parameters::arguments;
+    using vir::trivial_parameters::blocks;
+    using vir::trivial_parameters::blocks_save;
+    using vir::trivial_parameters::br_argument;
+    using vir::trivial_parameters::brif_collapses;
+    using vir::trivial_parameters::edge_target;
+    using vir::trivial_parameters::NONE;
+    using vir::trivial_parameters::predecessor;
+    using vir::trivial_parameters::terminator;
+    using vir::trivial_parameters::trivial_value;
 
     if (!vir::cfg_build(f))
         return false;

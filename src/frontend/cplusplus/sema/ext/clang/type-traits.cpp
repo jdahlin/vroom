@@ -35,6 +35,7 @@
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 #include "frontend/cplusplus/sema/enum.h"
 
 namespace cplusplus
@@ -109,7 +110,7 @@ AnalysisResult
 SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
                                             QualifiedType &type)
 {
-    TokenIndex keyword = n[0].token();
+    TokenIndex keyword = first_element(n.elements()).token();
     OwnedBuffer written;
     tokens.spelling(keyword, written.get());
     Transformation which = transformation_named(written.data(), written.size());
@@ -117,7 +118,7 @@ SemanticAnalysis::clang_type_transformation(ClangTypeTransformation n,
         return not_supported_because(
             n, "ext.clang",
             "a type transformation builtin with an unknown name");
-    VTRY_VALUE(t, type_id(n[2]));
+    VTRY_VALUE(t, type_id(first_element(n.elements(2))));
     if (depends_on_template_parameter(t)) {
         /* (the keyword's name as an identifier: a keyword token has
            none of its own) */
@@ -839,8 +840,8 @@ bool SemanticAnalysis::incomplete_class_answer(int which, QualifiedType t,
 AnalysisResult SemanticAnalysis::clang_synthesizes_from_spaceship(
     SyntaxRef n, PreprocessingOpOrPunc op, ExpressionMeaning &m)
 {
-    VTRY_VALUE(t, type_id(n[2]));
-    VTRY_VALUE(u, type_id(n[4]));
+    VTRY_VALUE(t, type_id(first_element(n.elements(2))));
+    VTRY_VALUE(u, type_id(first_element(n.elements(4))));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(
             n, "temp.dep.constexpr",
@@ -891,7 +892,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                                                   ExpressionMeaning &m)
 {
     OwnedBuffer written;
-    tokens.spelling(n[0].token(), written.get());
+    tokens.spelling(first_element(n.elements()).token(), written.get());
     const char *name = written.data();
     bool same = spelled(name, written.size(), "__is_same") ||
                 spelled(name, written.size(), "__is_same_as");
@@ -919,8 +920,9 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
     for (const SpaceshipTrait &trait : spaceship_traits) {
         if (!spelled(name, written.size(), trait.name))
             continue;
-        if (n.size() == 6 && n[2].is(SyntaxKind::TypeId) &&
-            n[4].is(SyntaxKind::TypeId))
+        if (n.size() == 6 &&
+            first_element(n.elements(2)).is(SyntaxKind::TypeId) &&
+            first_element(n.elements(4)).is(SyntaxKind::TypeId))
             return clang_synthesizes_from_spaceship(n, trait.op, m);
         return ill_formed(n, "the trait takes two types", "ext.clang");
     }
@@ -930,8 +932,8 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
         return clang_constructible_trait(n, true, false, m);
     if (spelled(name, written.size(), "__is_trivially_constructible"))
         return clang_constructible_trait(n, false, true, m);
-    if (n.size() == 6 && n[2].is(SyntaxKind::TypeId) &&
-        n[4].is(SyntaxKind::TypeId)) {
+    if (n.size() == 6 && first_element(n.elements(2)).is(SyntaxKind::TypeId) &&
+        first_element(n.elements(4)).is(SyntaxKind::TypeId)) {
         if (spelled(name, written.size(), "__is_base_of"))
             return clang_base_of_trait(n, false, m);
         if (spelled(name, written.size(),
@@ -959,15 +961,17 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
        elements of the Nth dimension of the array type T (0: none, a
        dimension of unknown bound or no array) as a size_t */
     if (n.size() == 6 && spelled(name, written.size(), "__array_extent") &&
-        n[2].is(SyntaxKind::TypeId) && !n[4].is(SyntaxKind::TypeId)) {
-        VTRY_VALUE(t, type_id(n[2]));
+        first_element(n.elements(2)).is(SyntaxKind::TypeId) &&
+        !first_element(n.elements(4)).is(SyntaxKind::TypeId)) {
+        VTRY_VALUE(t, type_id(first_element(n.elements(2))));
         if (depends_on_template_parameter(t) ||
-            names_dependent_entity(n[4].first_token(), n[4].end_token()))
+            names_dependent_entity(first_element(n.elements(4)).first_token(),
+                                   first_element(n.elements(4)).end_token()))
             return not_supported_because(
                 n, "temp.dep.constexpr",
                 "__array_extent with a dependent type or dimension");
         ExpressionMeaning index;
-        VTRY(r, expression(n[4], index));
+        VTRY(r, expression(first_element(n.elements(4)), index));
         VTRY_SET(r, operand_value(n, index));
         bool constant = false;
         if (is_integral(index.type))
@@ -1004,14 +1008,15 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
        neither */
     bool lvalue_trait = spelled(name, written.size(), "__is_lvalue_expr");
     if ((lvalue_trait || spelled(name, written.size(), "__is_rvalue_expr")) &&
-        n.size() == 4 && !n[2].is(SyntaxKind::TypeId)) {
-        if (names_dependent_entity(n[2].first_token(), n[2].end_token()))
+        n.size() == 4 && !first_element(n.elements(2)).is(SyntaxKind::TypeId)) {
+        if (names_dependent_entity(first_element(n.elements(2)).first_token(),
+                                   first_element(n.elements(2)).end_token()))
             return not_supported_because(n, "temp.dep.constexpr",
                                          "__is_lvalue_expr or __is_rvalue_expr "
                                          "of a dependent expression");
         ExpressionMeaning operand;
         unevaluated++;
-        AnalysisResult r = expression(n[2], operand);
+        AnalysisResult r = expression(first_element(n.elements(2)), operand);
         unevaluated--;
         if (r != AnalysisResult::WellFormed)
             return r;
@@ -1026,9 +1031,10 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
        not non-trivial for the purposes of calls); anything else is
        ill-formed */
     if (spelled(name, written.size(), "__can_pass_in_regs")) {
-        if (n.size() != 4 || !n[2].is(SyntaxKind::TypeId))
+        if (n.size() != 4 ||
+            !first_element(n.elements(2)).is(SyntaxKind::TypeId))
             return ill_formed(n, "the trait takes one type", "ext.clang");
-        VTRY_VALUE(t, type_id(n[2]));
+        VTRY_VALUE(t, type_id(first_element(n.elements(2))));
         if (depends_on_template_parameter(t))
             return not_supported_because(
                 n, "temp.dep.constexpr",
@@ -1049,13 +1055,14 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     /* ( type-id ): a trait of the type's category */
-    if (!same && !convertible && n.size() == 4 && n[2].is(SyntaxKind::TypeId)) {
+    if (!same && !convertible && n.size() == 4 &&
+        first_element(n.elements(2)).is(SyntaxKind::TypeId)) {
         int which = unary_trait_named(name, written.size());
         if (which < 0)
             return not_supported_because(
                 n, "ext.clang",
                 "a type trait of one type with an unknown name");
-        VTRY_VALUE(t, trait_type_id(n[2]));
+        VTRY_VALUE(t, trait_type_id(first_element(n.elements(2))));
         if (depends_on_template_parameter(t))
             return not_supported_because(
                 n, "temp.dep.constexpr",
@@ -1099,12 +1106,13 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
     }
     /* ( type-id , type-id ) */
     if ((!same && !convertible) || n.size() != 6 ||
-        !n[2].is(SyntaxKind::TypeId) || !n[4].is(SyntaxKind::TypeId))
+        !first_element(n.elements(2)).is(SyntaxKind::TypeId) ||
+        !first_element(n.elements(4)).is(SyntaxKind::TypeId))
         return not_supported_because(
             n, "ext.clang",
             "a type trait builtin with an unrecognized name or argument form");
-    VTRY_VALUE(t, trait_type_id(n[2]));
-    VTRY_VALUE(u, trait_type_id(n[4]));
+    VTRY_VALUE(t, trait_type_id(first_element(n.elements(2))));
+    VTRY_VALUE(u, trait_type_id(first_element(n.elements(4))));
     if (depends_on_template_parameter(t) || depends_on_template_parameter(u))
         return not_supported_because(n, "temp.dep.constexpr",
                                      "a binary type trait of dependent types");
@@ -1227,8 +1235,10 @@ SemanticAnalysis::builtin_template_arguments(SyntaxRef id,
                                              OwnedArray<SyntaxElement> &written,
                                              OwnedArray<bool> &expansion)
 {
-    for (uint32_t i = 2; i + 1 < id.size(); i++) {
-        if (id[i].is(PreprocessingOpOrPunc::Ellipsis)) {
+    OwnedArray<SyntaxElement> angled;
+    between_angles(id, angled);
+    for (SyntaxElement part : angled) {
+        if (part.is(PreprocessingOpOrPunc::Ellipsis)) {
             if (written.empty() || expansion.back())
                 return not_supported_because(id, "temp.variadic",
                                              "a builtin template argument list "
@@ -1236,20 +1246,21 @@ SemanticAnalysis::builtin_template_arguments(SyntaxRef id,
             expansion.back() = true;
             continue;
         }
-        if (id[i].is(SyntaxKind::TemplateArgumentList)) {
-            if (!expansion_list(id[i], written, expansion))
+        if (part.is(SyntaxKind::TemplateArgumentList)) {
+            if (!expansion_list(part, written, expansion))
                 return not_supported_because(
                     id, "temp.variadic",
                     "a builtin template argument list whose pack expansion "
                     "could not be listed");
         } else {
-            written.append(id[i]);
+            written.append(part);
             expansion.append(false);
         }
     }
     for (size_t w = 0; w < written.size(); w++)
         if (written[w].is(SyntaxKind::TypeId) && written[w].size() == 2 &&
-            written[w][1].is(PreprocessingOpOrPunc::Ellipsis))
+            last_element(written[w].elements())
+                .is(PreprocessingOpOrPunc::Ellipsis))
             expansion[w] = true;
     return AnalysisResult::WellFormed;
 }
@@ -1394,10 +1405,11 @@ SyntaxElement SemanticAnalysis::dedup_pack_pattern(SyntaxElement x) const
     /* down the type-id (or base-specifier's name) to its template-id */
     while (!x.is_token() && !x.is(SyntaxKind::SimpleTemplateId)) {
         if (x.is(SyntaxKind::BaseSpecifier))
-            x = x[x.size() - 1];
+            x = last_element(x.elements());
         else if (x.size() == 1 ||
-                 (x.size() == 2 && x[1].is(PreprocessingOpOrPunc::Ellipsis)))
-            x = x[0];
+                 (x.size() == 2 && last_element(x.elements())
+                                       .is(PreprocessingOpOrPunc::Ellipsis)))
+            x = first_element(x.elements());
         else
             return {};
     }

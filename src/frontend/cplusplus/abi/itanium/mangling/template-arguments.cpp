@@ -273,8 +273,7 @@ bool ItaniumMangler::constrained_parameter_decl(EntityIndex t, SyntaxRef q)
     /* (the type-constraint's concept-name, then its <, arguments and >
        when there are any) */
     TypeConstraintNamed named = q.type_constraint().named();
-    if (!named || !named.concept_name().is_identifier() ||
-        (named.nested_name_specifier() && named.open()))
+    if (!named || !named.concept_name().is_identifier())
         return false;
     enc.write(Terminal::TkConstrainedParameterDecl);
     return type_constraint(t, q);

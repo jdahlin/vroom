@@ -18,6 +18,7 @@
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 #include "common/span.h"
 
 namespace cplusplus
@@ -889,8 +890,8 @@ int SemanticAnalysis::member_constraint_order(EntityIndex f, EntityIndex g)
     OwnedArray<uint64_t> a, b;
     OwnedArray<ConstraintBinding> env;
     EntityIndex scope = entity_table[f].enclosing;
-    constraint_atoms(cf[1], scope, env, a, 0);
-    constraint_atoms(cg[1], scope, env, b, 0);
+    constraint_atoms(first_element(cf.elements(1)), scope, env, a, 0);
+    constraint_atoms(first_element(cg.elements(1)), scope, env, b, 0);
     auto subsumes = [](const OwnedArray<uint64_t> &p,
                        const OwnedArray<uint64_t> &q) {
         for (uint64_t x : q) {
@@ -942,7 +943,7 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
     }
     for (SyntaxElement c : constructor.elements())
         if (c.is(SyntaxKind::RequiresClause) && c.size() == 2)
-            add(c[1]);
+            add(last_element(c.elements()));
 }
 
 /* the scope the nested-name-specifier q nominates, from scope (its names
@@ -998,30 +999,33 @@ void SemanticAnalysis::constraint_atoms(
     const OwnedArray<ConstraintBinding> &env, OwnedArray<uint64_t> &atoms,
     unsigned depth)
 {
-    while (e.is(SyntaxKind::PrimaryExpression) && e.size() == 3 &&
-           e[0].is(PreprocessingOpOrPunc::LeftParenthesis))
-        e = e[1];
+    while (
+        e.is(SyntaxKind::PrimaryExpression) && e.size() == 3 &&
+        first_element(e.elements()).is(PreprocessingOpOrPunc::LeftParenthesis))
+        e = first_element(e.elements(1));
     if (e.is(SyntaxKind::LogicalAndExpression,
              SyntaxKind::ConstraintLogicalAndExpression) &&
         e.size() == 3) {
-        constraint_atoms(e[0], scope, env, atoms, depth);
-        constraint_atoms(e[2], scope, env, atoms, depth);
+        constraint_atoms(first_element(e.elements()), scope, env, atoms, depth);
+        constraint_atoms(last_element(e.elements()), scope, env, atoms, depth);
         return;
     }
     SyntaxElement id = e;
     EntityIndex from = scope;
     while (id.is_node() && !id.is(SyntaxKind::SimpleTemplateId) && id.size()) {
-        SyntaxElement last = id[id.size() - 1];
-        if (id.size() == 2 && id[0].is(SyntaxKind::NestedNameSpecifier)) {
-            from = constraint_qualifier(from, id[0]);
+        SyntaxElement last = last_element(id.elements());
+        if (id.size() == 2 &&
+            first_element(id.elements()).is(SyntaxKind::NestedNameSpecifier)) {
+            from = constraint_qualifier(from, first_element(id.elements()));
         } else if (id.size() != 1) {
             break;
         }
         id = last;
     }
     if (id.is(SyntaxKind::SimpleTemplateId) && id.size() >= 4 &&
-        id[0].is_token() && depth < 32) {
-        EntityIndex named = constraint_member_concept(from, id[0].token());
+        first_element(id.elements()).is_token() && depth < 32) {
+        EntityIndex named = constraint_member_concept(
+            from, first_element(id.elements()).token());
         TemplateRef ct;
         if (named)
             ct = concept_of(named);
@@ -1032,8 +1036,7 @@ void SemanticAnalysis::constraint_atoms(
                 if (x.is(SyntaxKind::TemplateArgumentList))
                     expansion_list(x, written, expansion);
             if (written.empty())
-                for (uint32_t i = 2; i + 1 < id.size(); i++)
-                    written.append(id[i]);
+                between_angles(id, written);
             OwnedArray<uint64_t> arguments;
             for (const SyntaxElement &a : written)
                 arguments.append(concept_argument_mapping(a, env));
@@ -1076,7 +1079,7 @@ void SemanticAnalysis::concept_atoms(TemplateRef ct,
         uint32_t name =
             entity_table[template_parameter_entities[c.first_parameter + i]]
                 .name;
-        SyntaxElement body = c.definition[3];
+        SyntaxElement body = first_element(c.definition.elements(3));
         TokenIndex end = tree[body.index()].end_token;
         for (TokenIndex t = body.first_token(); t + 1 < end; t++)
             if (tokens[t].kind == TokenKind::Identifier &&
@@ -1085,8 +1088,8 @@ void SemanticAnalysis::concept_atoms(TemplateRef ct,
                 tokens[t + 1].op_or_punc == PreprocessingOpOrPunc::Star)
                 composite_concept_arguments++;
     }
-    constraint_atoms(c.definition[3], entity_table[c.entity].enclosing, env,
-                     atoms, depth);
+    constraint_atoms(first_element(c.definition.elements(3)),
+                     entity_table[c.entity].enclosing, env, atoms, depth);
 }
 
 /* constraint_mapping of a concept's argument; a reference type is
@@ -1164,13 +1167,13 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
         uint32_t at = 0;
         EntityIndex from = scope;
         if (!q.is_token() && q.size() >= 2 &&
-            q[0].is(SyntaxKind::NestedNameSpecifier)) {
+            first_element(q.elements()).is(SyntaxKind::NestedNameSpecifier)) {
             at = 1;
-            from = constraint_qualifier(from, q[0]);
+            from = constraint_qualifier(from, first_element(q.elements()));
         }
         SyntaxElement name = q;
         if (!q.is_token())
-            name = q[at];
+            name = first_element(q.elements(at));
         TemplateRef ct;
         if (name.is_token()) {
             EntityIndex named = constraint_member_concept(from, name.token());
@@ -1184,9 +1187,12 @@ void SemanticAnalysis::specialization_atoms(uint32_t s,
         }
         OwnedArray<uint64_t> arguments;
         arguments.append(i + 1);
-        if (!q.is_token())
-            for (uint32_t k = at + 2; k + 1 < q.size(); k++)
-                arguments.append(concept_argument_mapping(q[k], env));
+        if (!q.is_token()) {
+            OwnedArray<SyntaxElement> angled;
+            between_angles(q, angled, at + 2);
+            for (SyntaxElement part : angled)
+                arguments.append(concept_argument_mapping(part, env));
+        }
         concept_atoms(ct, arguments, atoms, 0);
     }
     if (SyntaxElement head = head_constraint(ft.declaration))

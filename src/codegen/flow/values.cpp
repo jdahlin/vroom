@@ -42,9 +42,8 @@ VPRIV uint32_t em_values_lookup(EmValueTable *t, EmValueKey key)
         k->left == key.left && k->right == key.right &&
         k->immediate == key.immediate) {
         return e->value;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 VPRIV bool em_values_insert(EmValueTable *t, EmValueKey key, uint32_t value)

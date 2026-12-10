@@ -87,8 +87,9 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
     /* the tokens before the '{': inline, namespace, the names and ::, and
        those of an enclosing-namespace-specifier */
     OwnedArray<SyntaxElement> head;
-    for (uint32_t i = 0; i < n.size() && !body; i++) {
-        SyntaxElement c = n[i];
+    for (SyntaxElement c : n.elements()) {
+        if (body)
+            break;
         if (c.is(SyntaxKind::EnclosingNamespaceSpecifier)) {
             for (auto child : c.elements())
                 head.append(child);
@@ -358,23 +359,25 @@ AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
 AnalysisResult
 SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
 {
-    if (defining_class || n.size() < 4 || !n[1].is_identifier())
+    if (defining_class || n.size() < 4 ||
+        !first_element(n.elements(1)).is_identifier())
         return not_supported_because(
             n, "namespace.alias",
             "a namespace alias in a class or of unexpected shape");
-    TokenIndex alias = n[1].token();
+    TokenIndex alias = first_element(n.elements(1)).token();
     SyntaxRef qualifier = 0;
     TokenIndex name = 0;
-    SyntaxElement named = n[3];
+    SyntaxElement named = first_element(n.elements(3));
     if (named.is(SyntaxKind::QualifiedNamespaceSpecifier)) {
         if (named.size() != 2 ||
-            !named[0].is(SyntaxKind::NestedNameSpecifier) ||
-            !named[1].is_token())
+            !first_element(named.elements())
+                 .is(SyntaxKind::NestedNameSpecifier) ||
+            !first_element(named.elements(1)).is_token())
             return not_supported_because(
                 n, "namespace.alias",
                 "a qualified namespace specifier of unexpected shape");
-        qualifier = named[0];
-        name = named[1].token();
+        qualifier = first_element(named.elements());
+        name = first_element(named.elements(1)).token();
     } else if (named.is_token() && named.is_identifier()) {
         name = named.token();
     } else {

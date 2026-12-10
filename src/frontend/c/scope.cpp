@@ -158,9 +158,8 @@ static __attribute__((noinline)) uint32_t symbol_lookup_slow(cc::Context *c,
         cc::replay_symbol_read(c, ns, id, s);
     if (c->lz_wm && s >= c->lz_wm) {
         return cc::lazy_body_visible_symbol(c, s);
-    } else {
-        return s;
     }
+    return s;
 }
 
 CC_PRIVATE uint32_t symbol_lookup(cc::Context *c, uint32_t id)

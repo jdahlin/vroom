@@ -68,7 +68,7 @@ predef_c23_append(driver::Buffer *pre, int darwin, int llp64)
         pre, "#define __CHAR8_TYPE__ unsigned char\n#define "
              "__CLANG_ATOMIC_CHAR8_T_LOCK_FREE 2\n"
              "#define __GCC_ATOMIC_CHAR8_T_LOCK_FREE 2\n");
-    for (auto entry : fmt) {
+    for (const auto *entry : fmt) {
         /* Darwin's 64-bit types are long long */
         const char *l;
         if ((darwin && strstr(entry[0], "64")) ||

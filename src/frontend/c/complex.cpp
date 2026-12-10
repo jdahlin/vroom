@@ -54,9 +54,8 @@ CC_PRIVATE uint32_t complex_part(cc::Context *c, uint32_t n, int k)
     if (AST_NODE(n)->op == cc::AstNodeComplex) {
         if (k) {
             return AST_NODE(n)->b;
-        } else {
-            return AST_NODE(n)->a;
         }
+        return AST_NODE(n)->a;
     }
     m = cc::node_new(c, cc::AstNodeMember,
                      cc::type_qualify(c, cc::complex_element_type(c, t),

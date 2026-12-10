@@ -93,9 +93,8 @@ static ld::PeChunk *pe_sym_chunk(const ld::PeSymbol *s)
     if (s->kind == ld::PeSymImportData) {
         if (s->file) {
             return s->file->location;
-        } else {
-            return nullptr;
         }
+        return nullptr;
     }
     return s->chunk;
 }
@@ -108,9 +107,8 @@ static uint64_t pe_symbol_rva(const ld::PeSymbol *s)
     case ld::PeSymRegular: {
         if (c) {
             return static_cast<uint64_t>(c->rva) + s->value;
-        } else {
-            return 0;
         }
+        return 0;
     }
     case ld::PeSymCommon:
     case ld::PeSymImportData:
@@ -118,16 +116,14 @@ static uint64_t pe_symbol_rva(const ld::PeSymbol *s)
     case ld::PeSymLocalImport: {
         if (c) {
             return c->rva;
-        } else {
-            return 0;
         }
+        return 0;
     }
     case ld::PeSymSynthetic: {
         if (c) {
             return static_cast<uint64_t>(c->rva) + s->value;
-        } else {
-            return 0;
         }
+        return 0;
     }
     case ld::PeSymAbsolute:
         return s->value - cfg.image_base;
@@ -656,9 +652,8 @@ static int pe_pdata_cmp(const void *a, const void *b)
     uint32_t x = pe_rd32(a), y = pe_rd32(b);
     if (x < y) {
         return -1;
-    } else {
-        return static_cast<int>(x > y);
     }
+    return static_cast<int>(x > y);
 }
 
 static uint8_t *pe_chunk_buffer(uint8_t *img, ld::PeChunk *c)

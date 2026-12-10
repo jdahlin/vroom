@@ -102,9 +102,8 @@ static int statement_case_compare(const void *ap, const void *bp)
     if (a->v.lo != b->v.lo) {
         if (a->v.lo < b->v.lo) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     return (a->index > b->index) - (a->index < b->index);
 }

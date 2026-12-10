@@ -37,7 +37,7 @@ namespace cplusplus
 AnalysisResult SemanticAnalysis::clang_atomic_type(SyntaxRef n,
                                                    QualifiedType &type)
 {
-    VTRY_VALUE(value, type_id(n[2]));
+    VTRY_VALUE(value, type_id(first_element(n.elements(2))));
     Type::Kind k = type_table[value.unqualified()].kind;
     if (value.cv() || k == Type::Kind::Array || k == Type::Kind::Function ||
         k == Type::Kind::Atomic || k == Type::Kind::LvalueReference ||

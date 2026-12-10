@@ -413,7 +413,7 @@ enum { PpSpellingFile, PpSpellingMacro, PpSpellingNone, PpSpellingDirty };
 namespace lex
 {
 struct File;
-}
+} // namespace lex
 namespace pp
 {
 int token_spelling_find(const pp::Context *p, const pp::Ptok *t,

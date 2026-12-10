@@ -66,7 +66,7 @@ VPRIV bool option_takes_value(const char *a)
         "--sysroot",
     });
 
-    for (auto entry : v)
+    for (const auto *entry : v)
         if (!strcmp(a, entry))
             return true;
     return false;

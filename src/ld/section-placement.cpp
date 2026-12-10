@@ -107,9 +107,8 @@ static int section_sort_entry_cmp(const void *a, const void *b)
     if (x->key != y->key) {
         if (x->key < y->key) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     return (x->section > y->section) - (x->section < y->section);
 }
@@ -234,10 +233,9 @@ VPRIV int rank_proximity(int a, int b)
 {
     if (a == b) {
         return 32;
-    } else {
-        return std::countl_zero(
-            static_cast<unsigned>(static_cast<unsigned>(a ^ b)));
     }
+    return std::countl_zero(
+        static_cast<unsigned>(static_cast<unsigned>(a ^ b)));
 }
 
 /* the rank of a script output section, from its first input section */
@@ -299,7 +297,7 @@ VPRIV const char *default_output_section_name(const char *n)
         {".data.rel.ro", ".data", ".rodata", ".bss.rel.ro", ".bss", ".ldata",
          ".lrodata", ".lbss", ".gcc_except_table", ".init_array", ".fini_array",
          ".tbss", ".tdata", ".ctors", ".dtors", ".sdata", ".sbss", ".text"});
-    for (auto entry : pfx) {
+    for (const auto *entry : pfx) {
         size_t l = strlen(entry);
         if (!strncmp(n, entry, l) && (n[l] == 0 || n[l] == '.'))
             return entry;

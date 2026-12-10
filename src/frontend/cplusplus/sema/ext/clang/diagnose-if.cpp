@@ -31,13 +31,20 @@ AnalysisResult SemanticAnalysis::diagnose_if_attribute(SyntaxRef at,
                                                        uint32_t count)
 {
     /* name ( expression-list ): condition , message , type */
-    if (count != 4 || a[2].is_token() || a[2].size() != 5 ||
-        !a[2][2].is_token() || !a[2][4].is_token())
+    if (count != 4 || first_element(a.elements(2)).is_token() ||
+        first_element(a.elements(2)).size() != 5 ||
+        !first_element(first_element(a.elements(2)).elements(2)).is_token() ||
+        !first_element(first_element(a.elements(2)).elements(4)).is_token())
         return AnalysisResult::WellFormed;
-    SyntaxElement condition = a[2][0];
+    SyntaxElement condition =
+        first_element(first_element(a.elements(2)).elements());
     OwnedBuffer message, type;
-    if (!plain_string_token(a[2][2].token(), message) ||
-        !plain_string_token(a[2][4].token(), type))
+    if (!plain_string_token(
+            first_element(first_element(a.elements(2)).elements(2)).token(),
+            message) ||
+        !plain_string_token(
+            first_element(first_element(a.elements(2)).elements(4)).token(),
+            type))
         return AnalysisResult::WellFormed;
     DiagnoseIfCondition d;
     if (type.size() == 7 && !memcmp(type.data(), "\"error\"", 7))
@@ -46,7 +53,7 @@ AnalysisResult SemanticAnalysis::diagnose_if_attribute(SyntaxRef at,
         return AnalysisResult::WellFormed;
     d.at = at.first_token();
     d.source = condition;
-    d.message = a[2][2].token();
+    d.message = first_element(first_element(a.elements(2)).elements(2)).token();
     pending_diagnose_ifs.append(d);
     return AnalysisResult::WellFormed;
 }

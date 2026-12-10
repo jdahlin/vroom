@@ -14,6 +14,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 
 namespace cplusplus
 {
@@ -53,10 +54,12 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
                 return not_supported_because(
                     d, "expr.new",
                     "an array new-declarator with attributes after a bound");
+            OwnedArray<SyntaxElement> written;
+            listed_elements(d, written);
             for (uint32_t k = bounds.size() - 2; k >= 4; k -= 3) {
-                VTRY_SET(r, array(d, d[k], type));
+                VTRY_SET(r, array(d, written[k], type));
             }
-            bound = d[1];
+            bound = written[1];
             return AnalysisResult::WellFormed;
         }
         if (!d.is(SyntaxKind::NewDeclarator))
@@ -65,15 +68,16 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
                 "a new type-id followed by something not a new-declarator");
         auto declarator = d;
         if (!declarator.size() || declarator.size() > 2 ||
-            !declarator[0].is(SyntaxKind::PtrOperator))
+            !first_element(declarator.elements()).is(SyntaxKind::PtrOperator))
             return not_supported_because(
                 d, "expr.new",
                 "a new-declarator that does not start with a ptr-operator");
         DeclaratorMeaning ignored;
-        r = pointer_operator(declarator[0], type, ignored);
+        r = pointer_operator(first_element(declarator.elements()), type,
+                             ignored);
         if (r != AnalysisResult::WellFormed || declarator.size() == 1)
             return r;
-        d = declarator[1];
+        d = first_element(declarator.elements(1));
     }
 }
 
@@ -335,18 +339,21 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     TokenIndex at = n.first_token();
     uint32_t count = n.size();
     uint32_t i = 0;
+    /* the parts, read by a cursor: which are there varies */
+    OwnedArray<SyntaxElement> part;
+    listed_elements(n, part);
     /* [expr.new]/11: "If the new-expression begins with a unary ::
        operator, the allocation function's name is looked up in the global
        scope." */
     bool global = false;
-    if (i < count && n[i].is(PreprocessingOpOrPunc::ColonColon)) {
+    if (i < count && part[i].is(PreprocessingOpOrPunc::ColonColon)) {
         global = true;
         i++;
     }
     i++; /* new */
     SyntaxElement placement{};
-    if (i < count && n[i].is(SyntaxKind::NewPlacement))
-        placement = n[i++];
+    if (i < count && part[i].is(SyntaxKind::NewPlacement))
+        placement = part[i++];
     QualifiedType type;
     SyntaxElement bound{};
     AnalysisResult r = AnalysisResult::WellFormed;
@@ -354,11 +361,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        the new-type-id or type-id of a new-expression": deduced from the
        new-initializer below */
     placeholder_allowed = true;
-    if (i < count && n[i].is(SyntaxKind::NewTypeId)) {
-        r = new_type_id(n[i++], type, bound);
-    } else if (i + 2 < count && n[i + 1].is(SyntaxKind::TypeId)) {
+    if (i < count && part[i].is(SyntaxKind::NewTypeId)) {
+        r = new_type_id(part[i++], type, bound);
+    } else if (i + 2 < count && part[i + 1].is(SyntaxKind::TypeId)) {
         placeholder_allowed = true;
-        r = type_id(n[i + 1]).into(type);
+        r = type_id(part[i + 1]).into(type);
         i += 3;
     } else {
         return not_supported_because(
@@ -368,7 +375,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         return r;
     SyntaxElement init{};
     if (i < count)
-        init = n[i++];
+        init = part[i++];
     if (i < count)
         return not_supported_because(
             n, "expr.new", "a new-expression with parts after its initializer");
@@ -671,7 +678,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 placement, "expr.new",
                 "a new-placement without a parenthesized expression list");
         VTRY_SET(r,
-                 expression_list_meanings(placement[1], placement_arguments));
+                 expression_list_meanings(first_element(placement.elements(1)),
+                                          placement_arguments));
     }
     AllocationFunction kind = AllocationFunction::New;
     if (array)
@@ -905,16 +913,17 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         r = list_initialization(init, type, true, value);
     } else if (init.is(SyntaxKind::NewInitializer) || value_initialized) {
         /* (a lone braced-init-list is no initializer-list node) */
-        bool has_list =
-            init.size() == 3 && (init[1].is(SyntaxKind::InitializerList) ||
-                                 init[1].is(SyntaxKind::BracedInitList));
+        bool has_list = init.size() == 3 && first_element(init.elements(1))
+                                                .is(SyntaxKind::InitializerList,
+                                                    SyntaxKind::BracedInitList);
         OwnedArray<ExpressionMeaning> list;
         /* [over.best.ics]/1: a braced-init-list argument of a constructor,
            converted by [over.ics.list], kept as written; as in a
            declaration's parentheses, not a lone {} (CWG1902) */
         OwnedArray<SyntaxElement> written;
         if (has_list)
-            VTRY_SET(r, expression_list_meanings(init[1], list, written));
+            VTRY_SET(r, expression_list_meanings(
+                            first_element(init.elements(1)), list, written));
         bool braced = false;
         for (const SyntaxElement &w : written)
             if (w.is(SyntaxKind::BracedInitList))
@@ -1010,7 +1019,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                   "expression",
                                   "dcl.init");
         } else if (init.size() == 3) {
-            r = initialize_from(n, init[1], type, InitForm::Direct, value);
+            r = initialize_from(n, first_element(init.elements(1)), type,
+                                InitForm::Direct, value);
         } else {
             return not_supported_because(
                 n, "expr.new",

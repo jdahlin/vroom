@@ -33,67 +33,62 @@ static int script_operator_precedence(const char *op)
     case '%': {
         if (c1) {
             return -1;
-        } else {
-            return 11;
         }
+        return 11;
     }
     case '+':
     case '-': {
         if (c1) {
             return -1;
-        } else {
-            return 10;
         }
+        return 10;
     }
     case '<':
     case '>': {
         if (c1 == c) {
             return 9;
-        } else if (!c1 || c1 == '=') {
-            return 8;
-        } else {
-            return -1;
         }
+        if (!c1 || c1 == '=') {
+            return 8;
+        }
+        return -1;
     }
     case '=':
     case '!': {
         if (c1 == '=') {
             return 7;
-        } else {
-            return -1;
         }
+        return -1;
     }
     case '&': {
         if (!c1) {
             return 6;
-        } else if (c1 == '&') {
-            return 3;
-        } else {
-            return -1;
         }
+        if (c1 == '&') {
+            return 3;
+        }
+        return -1;
     }
     case '^': {
         if (c1) {
             return -1;
-        } else {
-            return 5;
         }
+        return 5;
     }
     case '|': {
         if (!c1) {
             return 4;
-        } else if (c1 == '|') {
-            return 2;
-        } else {
-            return -1;
         }
+        if (c1 == '|') {
+            return 2;
+        }
+        return -1;
     }
     case '?': {
         if (c1) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     default:
         return -1;

@@ -17,14 +17,14 @@ static int eh_frame_header_pair_cmp(const void *a, const void *b)
     if (x[0] != y[0]) {
         if (x[0] < y[0]) {
             return -1;
-        } else {
-            return 1;
         }
-    } else if (x[1] < y[1]) {
+        return 1;
+    }
+    if (x[1] < y[1]) {
         return -1;
-    } else {
-        return static_cast<int>(x[1] > y[1]);
-    } /* lld stable_sort: output order */
+    }
+    return static_cast<int>(x[1] > y[1]);
+    /* lld stable_sort: output order */
 }
 VPRIV void eh_frame_header_write(ld::Context *ctx)
 {

@@ -592,25 +592,23 @@ static utils::FileType file_type_identify(const unsigned char *p, size_t n)
             return utils::ArFileOther;
         if (p[1] == 0) {
             return utils::ArFileCoff;
-        } else {
-            return utils::ArFileOther;
         }
+        return utils::ArFileOther;
+
     case 0x64: /* x86-64, arm64 */
     {
         if (p[1] == 0x86 || p[1] == 0xaa) {
             return utils::ArFileCoff;
-        } else {
-            return utils::ArFileOther;
         }
+        return utils::ArFileOther;
     }
     case 0x41: /* arm64ec */
     case 0x4e: /* arm64x */
     {
         if (p[1] == 0xa6) {
             return utils::ArFileCoff;
-        } else {
-            return utils::ArFileOther;
         }
+        return utils::ArFileOther;
     }
     case 0xf0:
     case 0x83:
@@ -626,9 +624,8 @@ static utils::FileType file_type_identify(const unsigned char *p, size_t n)
     case 0x68: {
         if (p[1] == 0x02) {
             return utils::ArFileCoff;
-        } else {
-            return utils::ArFileOther;
         }
+        return utils::ArFileOther;
     }
     }
     return utils::ArFileOther;
@@ -906,9 +903,8 @@ static int symbol_compare(const utils::SymbolTable *t, uint32_t a, uint32_t b)
 
     if (c) {
         return c;
-    } else {
-        return (x->length > y->length) - (x->length < y->length);
     }
+    return (x->length > y->length) - (x->length < y->length);
 }
 
 /* sort v[0, n) by name (merge sort; tmp has room for n) */
@@ -1032,9 +1028,8 @@ static const char *path_base(const char *p)
 
     if (s) {
         return s + 1;
-    } else {
-        return p;
     }
+    return p;
 }
 
 static void buffer_append_u32_le(common::Buffer *b, uint32_t v)

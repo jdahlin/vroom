@@ -19,9 +19,9 @@ int a64_svepat(const char *s, size_t n)
 
 static int sz_(const A64Op *o) { if (o->arr >= A64Elb && o->arr <= A64Elq) {
 return static_cast<int>(o->arr - A64Elb);
-} else {
+} 
 return -1;
-} }
+}
 static int isz(const A64Op *o) { return o->kind == A64oReg && o->cls == A64Z && o->arr; }	/* Zn.T */
 static int iszb(const A64Op *o) { return o->kind == A64oReg && o->cls == A64Z && !o->arr; }	/* Zn */
 static int isp(const A64Op *o) { return o->kind == A64oReg && o->cls == A64P && o->arr; }	/* Pn.T */
@@ -80,9 +80,9 @@ return static_cast<int>(selected) | static_cast<int>(v & 0xff);
 	if (esz == 0) {
 if (v >= -128 && v <= 255) {
 return static_cast<int>(v & 0xff);
-} else {
+} 
 return -1;
-}
+
 }
 	if (v >= -128 && v <= 127) return static_cast<int>(v & 0xff);
 	if (!(v & 0xff) && v >= -32768 && v <= 32512) return 0x100 | static_cast<int>((v >> 8) & 0xff);
@@ -132,9 +132,9 @@ static int ld_dtype(int msz, int esz, int sgn)
 	if (!sgn) return u[msz][esz];
 	if (msz < 3) {
 return s[msz][esz];
-} else {
+} 
 return -1;
-}
+
 }
 
 static int sve_ldst(Ctx *c, const char *mn, size_t n)

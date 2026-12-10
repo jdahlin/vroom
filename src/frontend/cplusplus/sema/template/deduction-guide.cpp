@@ -7,6 +7,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 #include "../../parser/template/declared-templates.h"
 
 namespace cplusplus
@@ -22,11 +23,13 @@ struct GuideParts {
 static GuideParts guide_parts_of(SyntaxRef guide)
 {
     GuideParts p;
+    OwnedArray<SyntaxElement> part;
+    listed_elements(guide, part);
     for (uint32_t i = 0; i < guide.size(); i++) {
-        SyntaxElement c = guide[i];
+        SyntaxElement c = part[i];
         if (c.is(SyntaxKind::ParametersAndQualifiers)) {
             p.parameters = c;
-            p.name = guide[i - 1].token();
+            p.name = part[i - 1].token();
         } else if (c.is(SyntaxKind::SimpleTemplateId)) {
             p.id = c;
         }
@@ -256,20 +259,22 @@ void SemanticAnalysis::bind_guide_member_types(SyntaxRef definition,
             (void)alias_declaration(ad);
             unsupported.resize(u);
         } else if (m.is(SyntaxKind::MemberDeclaration) && m.size() >= 2 &&
-                   m[0].is(SyntaxKind::DeclSpecifierSeq) &&
-                   syntax_parser.keyword_of(tokens[m[0].first_token()]) ==
+                   first_element(m.elements())
+                       .is(SyntaxKind::DeclSpecifierSeq) &&
+                   syntax_parser.keyword_of(
+                       tokens[first_element(m.elements()).first_token()]) ==
                        StandardKeyword::Typedef) {
             /* typedef T name; the declarator alone, or in a list of one */
-            SyntaxElement declared_name = m[1];
+            SyntaxElement declared_name = first_element(m.elements(1));
             if (declared_name.is(SyntaxKind::MemberDeclaratorList) &&
                 declared_name.size() == 1)
-                declared_name = declared_name[0];
+                declared_name = first_element(declared_name.elements());
             if (!declared_name.is_token() ||
                 tokens[declared_name.token()].kind != TokenKind::Identifier)
                 continue;
             size_t u = unsupported.size();
             Specified ds;
-            if (decl_specifier_seq(m[0], ds, false) ==
+            if (decl_specifier_seq(first_element(m.elements()), ds, false) ==
                     AnalysisResult::WellFormed &&
                 ds.typedef_ && ds.type.unqualified()) {
                 uint32_t td_name = tokens.identifier(declared_name.token());
@@ -295,14 +300,15 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
         parameters.append(parameter_node);
     SyntaxElement decl = mem;
     if (mem.is(SyntaxKind::TemplateDeclaration)) {
-        if (mem.size() != 2 || !mem[0].is(SyntaxKind::TemplateHead))
+        if (mem.size() != 2 ||
+            !first_element(mem.elements()).is(SyntaxKind::TemplateHead))
             return AnalysisResult::Unsupported;
         OwnedArray<SyntaxRef> own;
-        if (!template_head_list(mem[0], own))
+        if (!template_head_list(first_element(mem.elements()), own))
             return AnalysisResult::Unsupported;
         for (SyntaxRef p : own)
             parameters.append(p);
-        decl = mem[1];
+        decl = first_element(mem.elements(1));
     }
     if (!decl.is(SyntaxKind::FunctionDefinition, SyntaxKind::MemberDeclaration))
         return AnalysisResult::Unsupported;
@@ -314,13 +320,16 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
         decl.is(SyntaxKind::MemberDeclaration) && head_constraint(mem))
         return AnalysisResult::Unsupported;
     uint32_t at = leading_gnu_attributes(decl);
+    /* the specifiers or the declarator at the cursor */
+    SyntaxElement here;
+    if (at < decl.size())
+        here = first_element(decl.elements(at));
     bool is_explicit = false, is_conditional = false;
-    if (at < decl.size() && decl[at].is(SyntaxKind::DeclSpecifierSeq)) {
-        for (TokenIndex t = decl[at].first_token(); t < decl[at].end_token();
-             t++)
+    if (at < decl.size() && here.is(SyntaxKind::DeclSpecifierSeq)) {
+        for (TokenIndex t = here.first_token(); t < here.end_token(); t++)
             if (SyntaxElement::from_token(t).is(StandardKeyword::Explicit)) {
                 is_explicit = true;
-                if (t + 1 < decl[at].end_token() &&
+                if (t + 1 < here.end_token() &&
                     SyntaxElement::from_token(t + 1).is(
                         PreprocessingOpOrPunc::LeftParenthesis))
                     is_conditional = true;
@@ -329,7 +338,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     }
     if (at >= decl.size())
         return AnalysisResult::Unsupported;
-    DeclaratorParts ctor(decl[at]);
+    DeclaratorParts ctor(first_element(decl.elements(at)));
     if (!ctor.direct || !ctor.id.is_identifier() ||
         tokens.identifier(ctor.id.token()) != class_name || !ctor.parameters())
         return AnalysisResult::Unsupported;

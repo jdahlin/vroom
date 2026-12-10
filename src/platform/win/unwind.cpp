@@ -32,9 +32,8 @@ static obj::CoffSehFrame *coff_seh_frame(obj::ElfObj *o)
     obj::CoffState *c = o->coff;
     if (c && c->current >= 0) {
         return &c->frames[c->current];
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 static uint32_t coff_seh_section_of(obj::ElfObj *o, uint32_t label)
@@ -320,9 +319,8 @@ static unsigned coff_seh_slots(const obj::CoffSehCode *k)
     case obj::SehAllocLarge: {
         if (k->offset > 512 * 1024 - 8) {
             return 3;
-        } else {
-            return 2;
         }
+        return 2;
     }
     default:
         return 1;

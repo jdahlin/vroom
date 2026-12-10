@@ -10,7 +10,7 @@ namespace cplusplus
 namespace
 {
 constexpr int stv_default = 0, stv_protected = 3, stv_hidden = 2;
-}
+} // namespace
 
 /* STV_* by how restrictive: default, protected, hidden */
 static int visibility_rank(int v)

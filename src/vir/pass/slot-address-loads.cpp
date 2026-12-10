@@ -550,7 +550,13 @@ namespace vir
 
 bool slot_address_loads_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using namespace vir::slot_address_loads;
+    using vir::slot_address_loads::candidates;
+    using vir::slot_address_loads::round_edit;
+    using vir::slot_address_loads::round_plan;
+    using vir::slot_address_loads::ROUNDS;
+    using vir::slot_address_loads::S;
+    using vir::slot_address_loads::state_reserve;
+    using vir::slot_address_loads::sweep;
     bool changed = false;
 
     if (!f->slot_count || !candidates(f))

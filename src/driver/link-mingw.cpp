@@ -72,7 +72,7 @@ static bool mingw_option_takes_value(const char *a)
         "-u",
     });
 
-    for (auto entry : v)
+    for (const auto *entry : v)
         if (!strcmp(a, entry))
             return true;
     return false;
@@ -409,7 +409,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
         unlink(driver::path_resolve(env->cwd, entry, path.data(), sizeof path));
     }
 done:
-    for (auto entry : common::vspan(wl, nwl))
+    for (auto *entry : common::vspan(wl, nwl))
         free(entry);
     free(wl);
     free(cav);

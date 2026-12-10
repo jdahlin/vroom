@@ -52,7 +52,7 @@ enum class KeywordFlag : uint32_t {
     Other = 1u << 18,
 };
 
-}
+} // namespace
 
 template <> inline constexpr bool is_flag_enum<KeywordFlag> = true;
 

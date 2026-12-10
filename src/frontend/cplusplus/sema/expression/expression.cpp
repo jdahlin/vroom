@@ -22,8 +22,9 @@ bool SemanticAnalysis::passes_binary128(SyntaxElement e,
 {
     SyntaxElement operand = e;
     while (operand.is(SyntaxKind::PrimaryExpression) && operand.size() == 3 &&
-           operand[0].is(PreprocessingOpOrPunc::LeftParenthesis))
-        operand = operand[1];
+           first_element(operand.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis))
+        operand = first_element(operand.elements(1));
     if (operand.is(SyntaxKind::CastExpression))
         return true;
     if (!m.node || m.category != ValueCategory::Lvalue)
@@ -238,7 +239,7 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
     switch (e.kind()) {
     case SyntaxKind::GnuExtensionExpression:
         /* [ext:gnu_extension_keyword]: __extension__ changes no meaning */
-        return expression(e[1], m);
+        return expression(first_element(e.elements(1)), m);
     case SyntaxKind::PrimaryExpression:
         return parenthesized(e, m);
     case SyntaxKind::QualifiedId:

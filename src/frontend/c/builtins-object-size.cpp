@@ -22,9 +22,8 @@ static uint64_t builtin_object_size_initializer_extent(cc::Context *c,
         uint64_t n = static_cast<uint64_t>(s->n) * s->esz;
         if ((AST_TYPE(c, ty)->flags & cc::AstTypeFlagIncomplete) && n > size) {
             return n;
-        } else {
-            return size;
         }
+        return size;
     }
     if (x->op != cc::AstNodeInitializer)
         return size;

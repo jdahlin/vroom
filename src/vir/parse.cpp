@@ -293,13 +293,14 @@ static inline int parse_hex_digit_value(int c)
 {
     if (c >= '0' && c <= '9') {
         return c - '0';
-    } else if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
-    } else if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
-    } else {
-        return -1;
     }
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F') {
+        return c - 'A' + 10;
+    }
+    return -1;
 }
 
 static void parse_string_append(vir::ParseState *p, int c)
@@ -671,9 +672,8 @@ static uint64_t parse_integer_expect(vir::ParseState *p, bool allow_neg,
         VIR_PARSE_ERROR(p, t, "integer constant too large");
     if (ng) {
         return -t->value;
-    } else {
-        return t->value;
     }
+    return t->value;
 }
 
 static uint32_t parse_unsigned_expect(vir::ParseState *p, const char *what,
@@ -1776,7 +1776,8 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
                 p->position++;
                 marker = 0;
                 continue;
-            } else if (marker || vir::parse_token_is_identifier(t, "catch")) {
+            }
+            if (marker || vir::parse_token_is_identifier(t, "catch")) {
                 if (!marker)
                     p->position++;
                 word = vir::parse_symbol_reference(
@@ -2231,9 +2232,8 @@ static vir::Type parse_operand_type(vir::ParseState *p,
                                 static_cast<int>(e->name_length), e->string);
         if (e->state == 1) {
             return p->blocks.v[e->id].type;
-        } else {
-            return p->constant_definitions.v[e->id].insn.type;
         }
+        return p->constant_definitions.v[e->id].insn.type;
     }
     return o->type;
 }

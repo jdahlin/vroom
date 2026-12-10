@@ -1170,8 +1170,9 @@ EntityIndex SemanticAnalysis::member_class_holder(SyntaxRef only,
                            .nested_name_specifier();
     if (nested.size() != 4)
         return specialization;
-    EntityIndex holder =
-        entity_table.find(specialization, tokens.identifier(nested[2].token()));
+    EntityIndex holder = entity_table.find(
+        specialization,
+        tokens.identifier(first_element(nested.elements(2)).token()));
     if (!holder || entity_table[holder].kind != Entity::Kind::ClassType)
         return {};
     define_deferred_member_class(holder);

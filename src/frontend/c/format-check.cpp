@@ -99,11 +99,11 @@ static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
 
         if (b == cc::AstTypeUnsignedInt) {
             return cc::CcFormatTypeEnumUnsigned;
-        } else if (b == cc::AstTypeInt) {
-            return cc::CcFormatTypeEnumInt;
-        } else {
-            return -1;
         }
+        if (b == cc::AstTypeInt) {
+            return cc::CcFormatTypeEnumInt;
+        }
+        return -1;
     }
     case cc::AstTypePointer: {
         cc::AstQualifiedType p = AST_TYPE(c, t)->base;
@@ -120,11 +120,11 @@ static int format_check_class(cc::Context *c, cc::AstQualifiedType t)
         if (q == cc::AstQualifierConst) {
             if (pk == cc::AstTypeChar) {
                 return cc::CcFormatTypePointerConstChar;
-            } else if (pk == cc::AstTypeVoid) {
-                return cc::CcFormatTypePointerConstVoid;
-            } else {
-                return -1;
             }
+            if (pk == cc::AstTypeVoid) {
+                return cc::CcFormatTypePointerConstVoid;
+            }
+            return -1;
         }
         if (q)
             return -1;
@@ -231,9 +231,8 @@ static uint32_t format_check_location_end(cc::FormatCheckState *x, uint32_t i,
         if (p >= end) {
             if (k == i) {
                 return 0;
-            } else {
-                return 0;
             }
+            return 0;
         }
         p++;
     }
@@ -444,9 +443,8 @@ static uint32_t typedef_sugar_expression_walk(cc::Context *c, uint32_t n,
     case cc::AstNodeMember: {
         if (x->flags & cc::AstNodeFlagBitfield) {
             return 0;
-        } else {
-            return cc::node_member_field(c, x)->tdef;
         }
+        return cc::node_member_field(c, x)->tdef;
     }
     case cc::AstNodeCast:
         if (x->b) /* (an explicit cast's typedef) */
@@ -485,9 +483,8 @@ static uint32_t typedef_sugar_expression_walk(cc::Context *c, uint32_t n,
 
         if (l == cc::typedef_sugar_expression_walk(c, x->c, depth + 1)) {
             return l;
-        } else {
-            return 0;
         }
+        return 0;
     }
     default:
         return 0;
@@ -502,9 +499,8 @@ CC_PRIVATE uint32_t typedef_sugar_expression(cc::Context *c, uint32_t n)
         AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, c->syms[td].ty)) ==
             AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, AST_NODE(n)->ty))) {
         return td;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* format(printf, i, j) of fs: its attribute, or what clang gives a library builtin of the printf

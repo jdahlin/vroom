@@ -124,8 +124,8 @@ bool bit_cast_kept(const ImplementationDefinedBehavior &behavior,
 AnalysisResult SemanticAnalysis::clang_bit_cast(SyntaxRef n,
                                                 ExpressionMeaning &m)
 {
-    VTRY_VALUE(to, type_id(n[2]));
-    VTRY(r, expression(n[4], m));
+    VTRY_VALUE(to, type_id(first_element(n.elements(2))));
+    VTRY(r, expression(first_element(n.elements(4)), m));
     if (depends_on_template_parameter(to) ||
         depends_on_template_parameter(m.type))
         return not_supported_because(

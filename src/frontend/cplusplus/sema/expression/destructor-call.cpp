@@ -24,9 +24,9 @@ namespace cplusplus
 SyntaxElement SemanticAnalysis::destructor_id(SyntaxElement id) const
 {
     if (id.is(SyntaxKind::QualifiedId) && id.size() == 2)
-        id = id[1];
+        id = first_element(id.elements(1));
     if (id.is(SyntaxKind::UnqualifiedId) && id.size() == 2 &&
-        id[0].is(PreprocessingOpOrPunc::Tilde))
+        first_element(id.elements()).is(PreprocessingOpOrPunc::Tilde))
         return id;
     return SyntaxElement{};
 }
@@ -59,7 +59,7 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
     /* (clang's references of a destructor's name are the class's: the
        name's use is not recorded) */
     size_t uses_before = name_uses.size();
-    SyntaxElement written = name[1];
+    SyntaxElement written = first_element(name.elements(1));
     if (written.is(SyntaxKind::SimpleTemplateId)) {
         Qualifiers cv = cv_none;
         in_destructor_name = true;
@@ -143,10 +143,12 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
 AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                                                  ExpressionMeaning &m)
 {
-    SyntaxElement access = n[0];
-    bool arrow = access[1].is(PreprocessingOpOrPunc::Arrow);
-    bool qualified = access[2].is(SyntaxKind::QualifiedId);
-    SyntaxElement name = destructor_id(access[2]);
+    SyntaxElement access = first_element(n.elements());
+    bool arrow =
+        first_element(access.elements(1)).is(PreprocessingOpOrPunc::Arrow);
+    bool qualified =
+        first_element(access.elements(2)).is(SyntaxKind::QualifiedId);
+    SyntaxElement name = destructor_id(first_element(access.elements(2)));
     TokenIndex at = n.first_token();
     VTRY(r, member_object(access, arrow, true, m));
     const struct Type object = type_table[m.type.unqualified()];
@@ -185,7 +187,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     bool found = false;
     TypeIndex named = 0;
     if (qualified) {
-        NestedNameSpecifier specifier = access[2][0];
+        NestedNameSpecifier specifier =
+            first_element(first_element(access.elements(2)).elements());
         uint32_t parts = 0;
         SyntaxElement first;
         for (auto part : specifier.parts()) {

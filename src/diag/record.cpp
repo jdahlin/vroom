@@ -192,11 +192,11 @@ int diag_art_style(const pp::Context *p)
 {
     if (p->options->diag_style != pp::DiagStyleVcc) {
         return 0;
-    } else if (p->options->diag_unicode) {
-        return 2;
-    } else {
-        return 1;
     }
+    if (p->options->diag_unicode) {
+        return 2;
+    }
+    return 1;
 }
 
 void diag_record_art_set(pp::Context *p, pp::DiagRecord *d, const char *s,

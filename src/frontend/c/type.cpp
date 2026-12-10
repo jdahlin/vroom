@@ -459,9 +459,8 @@ CC_PRIVATE cc::AstQualifiedType ty_fnabi(cc::Context *c, cc::AstQualifiedType t,
             return AST_QUALIFIED_TYPE(
                 AST_QUALIFIED_TYPE_INDEX(cc::type_pointer(c, b)),
                 AST_QUALIFIED_TYPE_QUALIFIERS(t));
-        } else {
-            return 0;
         }
+        return 0;
     }
     return 0;
 }
@@ -728,9 +727,8 @@ type_arithmetic_conversion(cc::Context *c, cc::AstQualifiedType a,
         if (sa == sb) {
             if (ra >= rb) {
                 return a;
-            } else {
-                return b;
             }
+            return b;
         }
         if (!sa && ra >= rb)
             return a;
