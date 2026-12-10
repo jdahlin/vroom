@@ -538,6 +538,11 @@ Value FunctionBuilder::to_piece(Value v, Scalar s)
 {
     if (scalar_is_float(s) || s == Scalar::Ptr)
         return v;
+    /* (a 4-byte integer's upper half is unspecified in an argument or result, as clang
+       leaves it: zero-extended, which a 32-bit operation already did; narrower ones are
+       extended to 32 bits by their signedness, which callers rely on) */
+    if (scalar_size(s) == 4)
+        return convert(v, Scalar::U32, Scalar::U64);
     Scalar wide = Scalar::U64;
     if (scalar_is_signed(s))
         wide = Scalar::I64;
