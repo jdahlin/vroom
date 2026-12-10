@@ -260,9 +260,8 @@ static int uint32_compare(const void *a, const void *b)
 
     if (x < y) {
         return -1;
-    } else {
-        return static_cast<int>(x > y);
     }
+    return static_cast<int>(x > y);
 }
 
 /* e becomes a child entry of the innermost level (replayed or recorded in it) */

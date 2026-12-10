@@ -63,9 +63,8 @@ static inline int vbi_cmp(const uint32_t *a, const uint32_t *b, size_t n)
         if (a[n] != b[n]) {
             if (a[n] > b[n]) {
                 return 1;
-            } else {
-                return -1;
             }
+            return -1;
         }
     return 0;
 }

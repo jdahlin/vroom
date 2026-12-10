@@ -12,11 +12,11 @@ static U128 bit_cast_mask(unsigned n)
 {
     if (n >= 128) {
         return ~static_cast<U128>(0);
-    } else if (n) {
-        return (static_cast<U128>(1) << n) - 1;
-    } else {
-        return 0;
     }
+    if (n) {
+        return (static_cast<U128>(1) << n) - 1;
+    }
+    return 0;
 }
 
 CC_PRIVATE uint32_t bit_cast_build(cc::Context *c, uint32_t loc)
@@ -984,12 +984,10 @@ static U128 bit_cast_float128_bits(const cc::Value *v, bool sign)
     if (v->kind == cc::CcValueFloat) {
         if (v->ld) {
             return v->q;
-        } else {
-            return common::softfloat_of_double(v->f);
         }
-    } else {
-        return common::softfloat_of_integer(v->i, sign);
+        return common::softfloat_of_double(v->f);
     }
+    return common::softfloat_of_integer(v->i, sign);
 }
 
 static bool bit_cast_value_convert(cc::Context *c, cc::Value *v,

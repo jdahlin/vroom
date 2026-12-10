@@ -674,30 +674,26 @@ static int paste_result_classify(const char *s, size_t n, int rkind)
                 if (pl == 1 && s[0] == 'L') {
                     if (ch) {
                         return lex::LexTokenWideCharacter;
-                    } else {
-                        return lex::LexTokenWideString;
                     }
+                    return lex::LexTokenWideString;
                 }
                 if (pl == 1 && s[0] == 'u') {
                     if (ch) {
                         return lex::LexTokenUtf16Character;
-                    } else {
-                        return lex::LexTokenUtf16String;
                     }
+                    return lex::LexTokenUtf16String;
                 }
                 if (pl == 1 && s[0] == 'U') {
                     if (ch) {
                         return lex::LexTokenUtf32Character;
-                    } else {
-                        return lex::LexTokenUtf32String;
                     }
+                    return lex::LexTokenUtf32String;
                 }
                 if (pl == 2 && s[0] == 'u' && s[1] == '8') {
                     if (ch) {
                         return lex::LexTokenUtf8Character;
-                    } else {
-                        return lex::LexTokenUtf8String;
                     }
+                    return lex::LexTokenUtf8String;
                 }
             }
         }

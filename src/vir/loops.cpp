@@ -48,9 +48,8 @@ static int by_head(const void *a, const void *b)
 
     if (x->head < y->head) {
         return -1;
-    } else {
-        return static_cast<int>(x->head > y->head);
     }
+    return static_cast<int>(x->head > y->head);
 }
 
 bool loops_build(vir::Function *f, vir::Loops *lp)

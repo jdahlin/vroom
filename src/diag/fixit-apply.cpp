@@ -56,29 +56,25 @@ static int diag_fixit_edit_compare(const void *a, const void *b)
     if (x->f != y->f) {
         if (x->f < y->f) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (x->b != y->b) {
         if (x->b < y->b) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (x->e != y->e) {
         if (x->e < y->e) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (x->seq < y->seq) {
         return -1;
-    } else {
-        return static_cast<int>(x->seq > y->seq);
     }
+    return static_cast<int>(x->seq > y->seq);
 }
 
 /* every record's fix-its (machine: only machine-applicable ones, notes' too; else a

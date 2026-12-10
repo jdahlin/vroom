@@ -42,7 +42,7 @@ void declaration_cache_statistics_format(char *buf, size_t n);
 namespace cc
 {
 void token_fetch_out_of_line(cc::Context *c, pp::Ptok *t);
-}
+} // namespace cc
 namespace driver
 {
 

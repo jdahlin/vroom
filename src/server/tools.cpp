@@ -86,9 +86,8 @@ VPRIV int linker_run(const struct vccd::Request *r)
             vccd::fd_write_full(r->fds[1], vccd::capabilities_ld_version_text,
                                 strlen(vccd::capabilities_ld_version_text))) {
             return 0;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (!(av = vccd::argv_with_extra(r, "--vroom-stubs"))) {
         vccd::request_message_write(r, "%s: error: %s\n", "out of memory");

@@ -30,9 +30,8 @@ static int coff_end_check(as::Context *a, const char *p, const char *e)
     p = as::whitespace_skip(p, e);
     if (p < e) {
         return as::error_report(a, "unexpected token in directive");
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* a symbol name (MC's parseIdentifier: no '-'; quoted names too) */
@@ -483,9 +482,8 @@ static int coff_seh_result(as::Context *a, const char *message)
 {
     if (message) {
         return as::error_report(a, "%s", message);
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* d: the directive after ".seh_" */

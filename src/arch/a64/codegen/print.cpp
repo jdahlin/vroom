@@ -257,7 +257,7 @@ static bool a64_print_text_is_register(const char *p, size_t n)
     static const auto sp = std::to_array<const char *const>(
         {"sp", "wsp", "xzr", "wzr", "lr", "fp"});
 
-    for (auto entry : sp)
+    for (const auto *entry : sp)
         if (n == strlen(entry) && !memcmp(p, entry, n))
             return true;
     if (n < 2 || n > 3 || !strchr("bhsdqvwxz", p[0]) || p[1] < '0' ||

@@ -10,10 +10,8 @@ CC_PRIVATE uint32_t lowering_zero(cc::Context *c, cc::AstQualifiedType t,
 {
     if (cc::type_is_float(c, t)) {
         return cc::node_float_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(t), loc);
-    } else {
-        return cc::node_integer_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(t),
-                                    loc);
     }
+    return cc::node_integer_new(c, 0, AST_QUALIFIED_TYPE_UNQUALIFIED(t), loc);
 }
 
 /* evaluating n twice is the same as once (and cheap) */
@@ -113,9 +111,8 @@ CC_PRIVATE uint32_t lowering_sequence(cc::Context *c, uint32_t pre, uint32_t n)
     if (pre) {
         return cc::node_new_operands(c, cc::AstNodeComma, AST_NODE(n)->ty,
                                      AST_NODE(n)->loc, pre, n);
-    } else {
-        return n;
     }
+    return n;
 }
 
 /* a condition: complex values test both parts */

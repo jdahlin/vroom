@@ -126,9 +126,8 @@ VPRIV int x64_regname(const char *s, size_t n, as::XOp *o)
         }
         if (o->size) {
             return 0;
-        } else {
-            return -1;
         }
+        return -1;
     }
     if (n == 3 && b[0] == 'm' && b[1] == 'm' && b[2] >= '0' && b[2] <= '7') {
         o->cls = as::XrMm, o->reg = static_cast<uint8_t>(b[2] - '0'),
@@ -598,19 +597,16 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
         if (gotx == 2) {
             if (rexw) {
                 return RX8664RexGotpcrelx;
-            } else {
-                return RX8664Gotpcrelx;
             }
-        } else {
-            return RX8664Gotpcrel;
+            return RX8664Gotpcrelx;
         }
+        return RX8664Gotpcrel;
     }
     case as::XmTpoff: {
         if (size == 8) {
             return RX8664Tpoff64;
-        } else {
-            return RX8664Tpoff32;
         }
+        return RX8664Tpoff32;
     }
     case as::XmGottpoff:
         return RX8664Gottpoff;
@@ -621,9 +617,8 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
     case as::XmDtpoff: {
         if (size == 8) {
             return RX8664Dtpoff64;
-        } else {
-            return RX8664Dtpoff32;
         }
+        return RX8664Dtpoff32;
     }
     case as::XmGotoff:
         return RX8664Gotoff64;
@@ -637,40 +632,42 @@ VPRIV int x64_rtype(int mod, int pcrel, int size, int sgn, int rexw, int gotx)
         if (size == 4) {
             if (mod == as::XmImgrel) {
                 return RVccCoffImgrel32;
-            } else {
-                return RVccCoffSecrel32;
             }
+            return RVccCoffSecrel32;
         }
         if (size == 8) {
             return RX866464;
-        } else if (size == 2) {
-            return RX866416;
-        } else {
-            return RX86648;
         }
+        if (size == 2) {
+            return RX866416;
+        }
+        return RX86648;
     }
     if (pcrel) {
         if (size == 8) {
             return RX8664Pc64;
-        } else if (size == 2) {
-            return RX8664Pc16;
-        } else if (size == 1) {
-            return RX8664Pc8;
-        } else {
-            return RX8664Pc32;
         }
+        if (size == 2) {
+            return RX8664Pc16;
+        }
+        if (size == 1) {
+            return RX8664Pc8;
+        }
+        return RX8664Pc32;
     }
     if (size == 8) {
         return RX866464;
-    } else if (size == 2) {
-        return RX866416;
-    } else if (size == 1) {
-        return RX86648;
-    } else if (sgn) {
-        return RX866432s;
-    } else {
-        return RX866432;
     }
+    if (size == 2) {
+        return RX866416;
+    }
+    if (size == 1) {
+        return RX86648;
+    }
+    if (sgn) {
+        return RX866432s;
+    }
+    return RX866432;
 }
 
 /* whether the two sources of the 0f-map VEX instruction f may trade places,
@@ -1047,15 +1044,17 @@ VPRIV int sfxsize(char c)
 {
     if (c == 'b') {
         return 1;
-    } else if (c == 'w') {
-        return 2;
-    } else if (c == 'l') {
-        return 4;
-    } else if (c == 'q') {
-        return 8;
-    } else {
-        return 0;
     }
+    if (c == 'w') {
+        return 2;
+    }
+    if (c == 'l') {
+        return 4;
+    }
+    if (c == 'q') {
+        return 8;
+    }
+    return 0;
 }
 
 /* an operand's size from its register, 0 for none */
@@ -1063,9 +1062,8 @@ VPRIV int opsize(const as::XOp *o)
 {
     if (o->kind == as::XkReg && o->cls == as::XrGpr) {
         return static_cast<int>(o->size);
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 VPRIV int x64_imm(as::Context *a, const as::XOp *o, as::XForm *f, int64_t *k)
@@ -1411,9 +1409,8 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
                 b[0] = 0x66;
             if (z == 8 || z == 2) {
                 return as::x64_raw(a, b, 2);
-            } else {
-                return as::x64_raw(a, b + 1, 1);
             }
+            return as::x64_raw(a, b + 1, 1);
         }
     }
     return as::x64_insn(a, mn.data(), o, nops);

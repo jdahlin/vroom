@@ -53,7 +53,7 @@ static bool archive_name_is_bsd_symbol_table(const char *name, size_t length)
     static const auto names = std::to_array<const char *const>(
         {"__.SYMDEF", "__.SYMDEF SORTED", "__.SYMDEF_64"});
 
-    for (auto i : names)
+    for (const auto *i : names)
         if (strlen(i) == length && !memcmp(i, name, length))
             return true;
     return false;

@@ -293,9 +293,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
             if (!c) {
                 if (win) {
                     return has_tab_win64[mid].v;
-                } else {
-                    return has_tab_x86[mid].v;
                 }
+                return has_tab_x86[mid].v;
             }
             if (c < 0)
                 xl = mid + 1;

@@ -1150,15 +1150,13 @@ static int debug_member_compare(const void *a, const void *b)
     if (x->type != y->type) {
         if (x->type < y->type) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (x->symbol < y->symbol) {
         return -1;
-    } else {
-        return static_cast<int>(x->symbol > y->symbol);
     }
+    return static_cast<int>(x->symbol > y->symbol);
 }
 
 /* the first of the static locals of function (they are sorted by function) */

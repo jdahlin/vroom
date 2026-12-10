@@ -76,9 +76,8 @@ static inline uint64_t tail(const char *s, size_t n)
     memcpy(&w, s, 8);
     if (n) {
         return w & (~0ull >> (64 - 8 * n));
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 uint32_t intern_hash(const char *s, size_t len)

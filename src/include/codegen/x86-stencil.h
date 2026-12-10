@@ -11,7 +11,7 @@
 namespace cc
 {
 struct Context;
-}
+} // namespace cc
 
 namespace codegen
 {

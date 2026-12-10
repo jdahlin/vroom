@@ -246,9 +246,8 @@ CC_PRIVATE int token_semicolon_approximate(cc::Context *c)
     if ((c->tk[0].flags & lex::LexTokenFlagLineStart) &&
         c->tk[0].kind != lex::LexTokenLeftBrace) {
         return pp::DiagApplicabilityMachine;
-    } else {
-        return pp::DiagApplicabilityMaybe;
     }
+    return pp::DiagApplicabilityMaybe;
 }
 
 CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)

@@ -347,9 +347,8 @@ CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
                 et, loc);
         if (cc::builtin_has_effects(c, arg, true)) {
             return cc::lowering_sequence(c, arg, folded);
-        } else {
-            return folded;
         }
+        return folded;
     }
     uint32_t sym = cc::symbol_new(c, cc::AstSymbolVariable, 0, t, loc);
     c->syms[sym].sc = cc::AstStorageAuto;

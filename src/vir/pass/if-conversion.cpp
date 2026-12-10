@@ -36,7 +36,12 @@ namespace vir::if_conversion
 namespace
 {
 
-using namespace vir::snapshot;
+using vir::snapshot::block_body;
+using vir::snapshot::blocks;
+using vir::snapshot::blocks_save;
+using vir::snapshot::br_argument;
+using vir::snapshot::predecessor;
+using vir::snapshot::terminator;
 
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
 constexpr uint32_t SELECTS_MAX = 8;
@@ -518,7 +523,14 @@ namespace vir
 
 bool if_conversion_run(vir::Function *f, vir::PassContext *ctx)
 {
-    using namespace vir::if_conversion;
+    using vir::if_conversion::block_body;
+    using vir::if_conversion::blocks;
+    using vir::if_conversion::blocks_save;
+    using vir::if_conversion::br_argument;
+    using vir::if_conversion::NONE;
+    using vir::if_conversion::Pass;
+    using vir::if_conversion::predecessor;
+    using vir::if_conversion::terminator;
 
     if (!vir::cfg_build(f))
         return false;

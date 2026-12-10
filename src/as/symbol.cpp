@@ -218,9 +218,8 @@ VPRIV const char *register_alias_find(as::Context *a, uint32_t y)
         if (a->register_aliases[i].sym == y) {
             if (a->register_aliases[i].reg[0]) {
                 return a->register_aliases[i].reg;
-            } else {
-                return nullptr;
             }
+            return nullptr;
         }
     return nullptr;
 }

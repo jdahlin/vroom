@@ -2159,7 +2159,9 @@ enum class IncrementKind : uint8_t {
     PostDecrement,
 };
 
-struct SemanticNode {
+class SemanticNode
+{
+  public:
     /*
      * The operations the standard describes, typed, with every implicit step
      * explicit (doc/PLAN-cxx-sema.md 3.2): what lowering reads.  An expression

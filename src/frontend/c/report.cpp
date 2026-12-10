@@ -126,9 +126,8 @@ CC_PRIVATE const char *punctuator_spelling(int k)
                    "punctuators");
     if (k >= lex::LexTokenLeftSquare && k < lex::LexTokenKindCount) {
         return s[static_cast<size_t>(k - lex::LexTokenLeftSquare)];
-    } else {
-        return "";
     }
+    return "";
 }
 
 static pp::DiagRecord *rec(cc::Context *c, int level, uint32_t loc,
@@ -225,7 +224,7 @@ CC_PRIVATE void report_runtime(cc::Context *c, pp::DiagRecord *d)
 /* the function's body is done */
 CC_PRIVATE void report_runtime_flush(cc::Context *c)
 {
-    for (auto entry : common::vspan(c->rtq, c->nrtq))
+    for (auto *entry : common::vspan(c->rtq, c->nrtq))
         pp::diag_record_emit(c->p, entry);
     c->nrtq = 0;
 }

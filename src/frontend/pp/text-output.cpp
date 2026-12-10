@@ -166,7 +166,7 @@ VPRIV void line_marker_builtin_count(pp::Context *p)
 
     if (p->marker_predefine_count)
         return;
-    for (auto pg : p->macro_directory) {
+    for (auto *pg : p->macro_directory) {
         for (uint32_t k = 0; pg && k < PP_MACRO_PAGE_SIZE; k++) {
             const auto *m = reinterpret_cast<const pp::Macro *>(
                 pg[k] & ~static_cast<uintptr_t>(1));

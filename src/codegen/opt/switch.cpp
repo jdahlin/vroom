@@ -21,9 +21,8 @@ VPRIV int em_switch_strategy(uint32_t n, I128 lo, I128 hi, bool ranges,
         return EmSwitchTable;
     if (n >= 8) {
         return EmSwitchTree;
-    } else {
-        return EmSwitchLinear;
     }
+    return EmSwitchLinear;
 }
 
 static I128 em_switch_normalize(I128 v, unsigned bits, bool sg)

@@ -156,7 +156,7 @@ VPRIV void WALK_LOWER(debugtrap)(
     CodegenContext *e,
     uint32_t
         immediate); /* __builtin_debugtrap, __builtin_arm_trap: execution may resume */
-}
+} // namespace codegen
 VPRIV void WALK_LOWER(asm)(CodegenContext *e, uint32_t n);
 VPRIV void WALK_LOWER(barrier)(
     CodegenContext *e); /* compiler barrier: no machine instruction */

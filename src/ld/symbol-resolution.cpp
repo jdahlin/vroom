@@ -66,7 +66,7 @@ VPRIV void comdat_groups_deduplicate(ld::Context *ctx)
                 } else {
                     m = 1024;
                 }
-                auto nt = static_cast<__typeof__(tab)>(calloc(m, sizeof *tab));
+                auto *nt = static_cast<__typeof__(tab)>(calloc(m, sizeof *tab));
 
                 for (uint32_t k = 0; tab && k <= mask; k++)
                     if (tab[k].name) {

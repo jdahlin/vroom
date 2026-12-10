@@ -29,7 +29,6 @@ VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n)
     size = codegen_type_size(c, x->ty);
     if (size == 4 || size == 8) {
         return inner->a;
-    } else {
-        return 0;
     }
+    return 0;
 }

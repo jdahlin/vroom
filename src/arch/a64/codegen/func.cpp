@@ -27,9 +27,8 @@ static inline int a64_frame_save_base()
 {
     if (a64_frame_shape.is_stack_pointer_leaf) {
         return Sp;
-    } else {
-        return RFp;
     }
+    return RFp;
 }
 static inline int64_t a64_frame_save_offset(int32_t csave, int k)
 {

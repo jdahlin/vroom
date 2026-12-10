@@ -295,7 +295,7 @@ static int finish_translation_unit(UnitFrame &f)
                 pp_options.include_directories.clear();
                 compile_search_path(d.search, pp_options);
                 DiagnosticOptions changed;
-                for (auto argument :
+                for (const auto *argument :
                      common::vspan(d.arguments, d.argument_count))
                     changed.parse(argument);
                 /* an error of the prefix (a header changed under
@@ -492,7 +492,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
                               const char *&prefix, bool &prefix_lazy,
                               bool &prefix_early)
 {
-    for (auto argument : common::vspan(o->arguments, o->argument_count)) {
+    for (const auto *argument :
+         common::vspan(o->arguments, o->argument_count)) {
         const char *a = argument;
         const char *bad = nullptr;
         if (!strncmp(a, "-fcxx-dump=", 11)) {

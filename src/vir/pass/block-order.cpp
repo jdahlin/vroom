@@ -26,7 +26,7 @@ namespace vir
 
 bool blocks_reverse_postorder(vir::Function *f)
 {
-    using namespace vir::block_order;
+    using vir::block_order::placed_blocks;
 
     vir::Context *x = vir::context_get();
     uint32_t n = f->block_count, *stack = x->bs[0], *iterator = x->bs[1],

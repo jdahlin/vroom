@@ -139,7 +139,7 @@ VPRIV void input_sections_alloc(ld::Context *ctx, uint32_t from)
 VPRIV void global_table_init(ld::Context *ctx)
 {
     uint64_t total = 1024;
-    for (auto object : ctx->inputs.objects)
+    for (auto *object : ctx->inputs.objects)
         if (object->symbol_count > object->first_global_index)
             total += object->symbol_count - object->first_global_index;
     uint32_t cap = 4096;

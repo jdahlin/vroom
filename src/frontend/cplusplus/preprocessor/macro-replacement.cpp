@@ -407,7 +407,8 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
                 va_opt_depth = 0;
                 va_opt_start = elements.size();
                 continue;
-            } else if (id == va_opt)
+            }
+            if (id == va_opt)
                 diagnostics.issue(DiagnosticId::ExtPpBadVaoptUse, t.location);
         }
         if (va_opt_depth >= 0) {

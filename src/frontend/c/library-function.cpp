@@ -268,9 +268,8 @@ CC_PRIVATE const char *library_builtin_signature(const char *n)
 
     if (b) {
         return b->sig;
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 /* the symbol of the library builtin n (with its __builtin_ prefix), NULL if the
@@ -453,9 +452,8 @@ library_function_find(cc::Context *c, uint32_t id)
                        (size_t)cc::identifier_length(id), f);
     if (f && f->gnu && c->o->strict_std) {
         return nullptr;
-    } else {
-        return f;
     }
+    return f;
 }
 
 /* the standard header that declares id, or NULL */
@@ -470,9 +468,8 @@ CC_PRIVATE const char *library_header(cc::Context *c, uint32_t id)
                        (size_t)cc::identifier_length(id), n);
     if (n) {
         return n->hdr;
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 /* "#include <hdr>" as a fix-it on d, where the file's includes are (or at its top) */

@@ -128,9 +128,8 @@ static inline int64_t a64_vir_constant_integer(const vir::Insn *k)
 {
     if (k->type == vir::Type::I32) {
         return static_cast<int64_t>(static_cast<int32_t>(k->b));
-    } else {
-        return a64_vir_constant_bits(k);
     }
+    return a64_vir_constant_bits(k);
 }
 
 /* ... as the bits of a logical immediate (i32: the low 32) */
@@ -138,9 +137,8 @@ static inline uint64_t a64_vir_constant_logical_immediate(const vir::Insn *k)
 {
     if (k->type == vir::Type::I32) {
         return static_cast<uint64_t>(k->b);
-    } else {
-        return static_cast<uint64_t>(a64_vir_constant_bits(k));
     }
+    return static_cast<uint64_t>(a64_vir_constant_bits(k));
 }
 
 static inline int a64_vir_constant_log2(
@@ -155,9 +153,8 @@ static inline int a64_vir_constant_log2(
 
     if (std::has_single_bit(v)) {
         return std::countr_zero(v);
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 /* a multiplier opt.c's fmulk turns into neg, add or sub with a shift (then a shift): -1,
@@ -248,9 +245,8 @@ static inline int a64_vir_slot_size_log2(const A64VirContext *L, uint32_t s)
 {
     if (L->allocation->slot_sizes[s] == 4) {
         return 2;
-    } else {
-        return 3;
     }
+    return 3;
 }
 
 /* a branch's condition: flags (r < 0) or register r against zero (cc EQ or NE) */

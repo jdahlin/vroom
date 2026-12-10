@@ -174,9 +174,8 @@ uint32_t symbol_global_find(cc::Context *c, const char *s)
 
     if (id) {
         return cc::symbol_file_scope_find(c, id);
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 CC_PRIVATE uint32_t declaration_bind(cc::Context *c,

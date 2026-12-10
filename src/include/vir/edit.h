@@ -33,7 +33,9 @@
 namespace vir
 {
 
-struct Editor {
+class Editor
+{
+  public:
     vir::Function *f;
     uint32_t *map; /* value -> the value that replaces it (itself if none) */
     uint32_t open = VIR_BLOCK_NONE; /* the block being appended to, if any */

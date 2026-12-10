@@ -427,7 +427,7 @@ static bool cxx_prefix_environment_counts(const char *e)
 
     if (!strncmp(e, "VCC_FIXDEP_", 11)) /* each job's own */
         return false;
-    for (auto name : names)
+    for (const auto *name : names)
         if (!strncmp(e, name, strlen(name)))
             return true;
     return false;

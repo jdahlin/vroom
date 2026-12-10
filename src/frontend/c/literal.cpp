@@ -30,9 +30,8 @@ literal_integer_type(cc::Context *c, uint64_t v, int l, bool u, bool dec)
         return cc::type_basic(cc::AstTypeLongLong);
     if (l <= 1 && !CC_LONG32(c)) {
         return cc::type_basic(cc::AstTypeUnsignedLong);
-    } else {
-        return cc::type_basic(cc::AstTypeUnsignedLongLong);
     }
+    return cc::type_basic(cc::AstTypeUnsignedLongLong);
 }
 
 static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
@@ -548,9 +547,8 @@ static int literal_element_size(int kind, int target)
     case lex::LexTokenWideCharacter: {
         if (target) {
             return 2;
-        } else {
-            return 4;
         }
+        return 4;
     }
     case lex::LexTokenUtf16String:
     case lex::LexTokenUtf16Character:

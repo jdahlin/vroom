@@ -18,9 +18,8 @@ static unsigned x64_copy_fields(const Record *i)
     case X64OpMov: {
         if (i->registers[0] < Xmm0 && i->registers[1] < Xmm0) {
             return 1u << 1;
-        } else {
-            return 0;
         }
+        return 0;
     }
     case X64OpLdx:
         return (1u << 1) | (1u << 3);

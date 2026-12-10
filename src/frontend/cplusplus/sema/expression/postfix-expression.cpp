@@ -4025,11 +4025,10 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
         if (data)
             m.node = data;
         return AnalysisResult::WellFormed;
-    } else if (m.category == ValueCategory::Prvalue &&
-               type_table[m.type.unqualified()].kind ==
-                   Type::Kind::Fundamental &&
-               type_table[m.type.unqualified()].fundamental ==
-                   FundamentalType::Void) {
+    }
+    if (m.category == ValueCategory::Prvalue &&
+        type_table[m.type.unqualified()].kind == Type::Kind::Fundamental &&
+        type_table[m.type.unqualified()].fundamental == FundamentalType::Void) {
         /* (a call of a function returning void: evaluated for its
            effects, it has no value to keep) */
         Constness c = evaluate_effects(m.node);

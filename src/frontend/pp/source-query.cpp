@@ -100,9 +100,8 @@ int token_spelling_find(const pp::Context *p, const pp::Ptok *t,
     if (pp::location_is_valid(p, t->loc, &e) && e->lex_file == f &&
         t->loc - e->location_base == *offset) {
         return pp::PpSpellingFile;
-    } else {
-        return pp::PpSpellingMacro;
     }
+    return pp::PpSpellingMacro;
 }
 
 /* where an #include for a diagnostic at loc goes: the start of the line after the last
@@ -272,7 +271,7 @@ uint32_t token_end_find(const pp::Context *p, uint32_t loc)
                  "<=",  ">=",  "==",  "!=", "&&", "||", "*=", "/=",
                  "%=",  "+=",  "-=",  "&=", "^=", "|=", "##"});
 
-            for (auto op : ops) {
+            for (const auto *op : ops) {
                 size_t l = strlen(op);
 
                 if (static_cast<size_t>(end - q) >= l && !memcmp(q, op, l))

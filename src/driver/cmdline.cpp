@@ -26,7 +26,7 @@ static bool input_is_source(const char *a)
          ".C", ".hpp", ".hh", ".hxx", ".ii"});
     size_t l = strlen(a);
 
-    for (auto entry : sfx) {
+    for (const auto *entry : sfx) {
         size_t n = strlen(entry);
 
         if (l > n && !strcmp(a + l - n, entry))
@@ -56,7 +56,7 @@ static bool cxx_argument(const char *a)
          "-fno-trigraphs", "-fdollars-in-identifiers",
          "-fno-dollars-in-identifiers", "-fno-operator-names"});
 
-    for (auto entry : exact)
+    for (const auto *entry : exact)
         if (!strcmp(a, entry))
             return true;
     return (a[0] == '-' && a[1] == 'W' && a[2] && a[3] != ',') ||
@@ -500,7 +500,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
                 "-mindirect-branch-register",
             });
 
-            for (auto entry : gcconly) {
+            for (const auto *entry : gcconly) {
                 size_t n = strlen(entry);
 
                 if (!strncmp(a, entry, n) &&
@@ -1017,7 +1017,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
                     {".cpp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
                      ".ii"});
 
-                for (auto entry : cxx_sfx)
+                for (const auto *entry : cxx_sfx)
                     if (l > strlen(entry) &&
                         !strcmp(a + l - strlen(entry), entry)) {
                         if (!(job->cxx > 0)) {
@@ -1039,7 +1039,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
              ".ii"});
         int is_cxx = 0;
 
-        for (auto entry : cxx_sfx)
+        for (const auto *entry : cxx_sfx)
             is_cxx |= l > strlen(entry) &&
                       !strcmp(job->main_file + l - strlen(entry), entry);
         if (!is_cxx)

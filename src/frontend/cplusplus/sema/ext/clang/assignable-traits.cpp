@@ -24,7 +24,7 @@ namespace cplusplus
 namespace
 {
 enum class Triviality { Trivial, NotTrivial, Unknown };
-}
+} // namespace
 
 /* [meta.unary.prop] is_trivially_assignable: whether the analysed
    expression calls no function (a conversion function, an operator

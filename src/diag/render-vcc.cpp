@@ -74,9 +74,8 @@ static uint32_t diag_line_next_find(const char *s, uint32_t size, uint32_t ls)
         ls++;
     if (ls < size) {
         return ls + 1;
-    } else {
-        return size;
     }
+    return size;
 }
 
 /* lines from a to b (starts), a <= b */
@@ -105,9 +104,8 @@ static int diag_snippet_line_compare(const void *a, const void *b)
 
     if (x < y) {
         return -1;
-    } else {
-        return static_cast<int>(x > y);
     }
+    return static_cast<int>(x > y);
 }
 
 /* a range's mark: in the file of e, else none */
@@ -570,9 +568,8 @@ static const pp::DiagRecord *diag_note_macro_run_last(const pp::DiagRecord *k)
             nm++, last = q;
     if (nm >= 3) {
         return last;
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 static void diag_vcc_record_render(pp::Context *p, common::Buffer *b,

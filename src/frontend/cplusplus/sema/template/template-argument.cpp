@@ -174,7 +174,8 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
                     Type::Kind::ClassType) {
                 elements.append(entity_index_in(x.value));
                 continue;
-            } else if (x.kind == TemplateArgument::KindT::Value) {
+            }
+            if (x.kind == TemplateArgument::KindT::Value) {
                 e = entity_table.make(value_argument_entity_kind(x.type), name,
                                       scope);
                 entity_table[e].value = x.value;

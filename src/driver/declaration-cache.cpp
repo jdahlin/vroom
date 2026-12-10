@@ -200,9 +200,8 @@ static void *snapshot_pointer_decode(const driver::SnapshotCoder *k,
 {
     if (p) {
         return k->target_heap + (reinterpret_cast<uintptr_t>(p) - 1);
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 static inline uint32_t snapshot_location_encode(driver::SnapshotCoder *k,
@@ -220,9 +219,8 @@ static inline uint32_t snapshot_location_decode(const driver::SnapshotCoder *k,
 {
     if (l >= DRIVER_SNAPSHOT_LOCATION_RELATIVE) {
         return k->location_base + (l - DRIVER_SNAPSHOT_LOCATION_RELATIVE);
-    } else {
-        return l;
     }
+    return l;
 }
 
 /* the location fields of an image (arrays at img[k], heap at img[DriverSnapshotArrayHeap], tags' f already coded) */

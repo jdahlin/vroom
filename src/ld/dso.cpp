@@ -105,9 +105,8 @@ VPRIV const char *dso_vername(const ld::Dso *d, uint32_t k)
 
     if (v >= 2 && v < d->nver) {
         return d->vername[v];
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 /* read an ET_DYN input; false (with an error) when it is not a usable one */

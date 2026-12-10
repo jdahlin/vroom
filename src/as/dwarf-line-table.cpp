@@ -908,9 +908,8 @@ static uint32_t gen_dwarf_line(as::Context *a)
         return a->end_line;
     if (k + 1 < a->frame_count) {
         return a->frames[k + 1].caller_line;
-    } else {
-        return a->frames[k].statement_line;
     }
+    return a->frames[k].statement_line;
 }
 
 /* an instruction: a row at the outermost statement's line (a cpp marker's file: its own number) */
