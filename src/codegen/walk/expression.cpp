@@ -3538,6 +3538,12 @@ walk_call_emit_t(CodegenContext *e, uint32_t n)
         if (c->syms[cand].kind == cc::AstSymbolFunction)
             direct_sym = cand;
     }
+    /* an unprototyped call of a function this unit defines is a call of that definition, which
+       is not variadic: no %al count of vector registers on x86-64, as clang (Dhrystone's
+       Proc4();, defined after its caller) */
+    if (direct_sym && c->syms[direct_sym].body &&
+        !(f->flags & cc::AstTypeFlagVariadic))
+        var = false;
     if (direct_sym) {
         uint32_t s = direct_sym;
 
