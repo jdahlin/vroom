@@ -1125,7 +1125,7 @@
   "src/include/frontend/cplusplus/lower.h": 1,
   "src/include/frontend/cplusplus/owned.h": 2,
   "src/include/frontend/cplusplus/sema.h": 10,
-  "src/include/frontend/cplusplus/syntax-views.inc": 344,
+  "src/include/frontend/cplusplus/syntax-views.inc": 348,
   "src/include/frontend/cplusplus/syntax.h": 1,
   "src/include/frontend/itanium/writer.h": 4,
   "src/include/obj/obj.h": 1,
@@ -1256,7 +1256,7 @@
   "src/frontend/pp/ppdata-x86.inc": 2396,
   "src/frontend/pp/ppdata.inc": 2498,
   "src/include/arch/x64/x86features-data.inc": 79,
-  "src/include/frontend/cplusplus/syntax-views.inc": 291
+  "src/include/frontend/cplusplus/syntax-views.inc": 294
  },
  "modernize-use-nullptr": {
   "src/frontend/cplusplus/abi/itanium/layout.cpp": 1,
