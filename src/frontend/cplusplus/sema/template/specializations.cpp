@@ -44,6 +44,54 @@ bool SemanticAnalysis::extraneous_template_headers(SyntaxElement n) const
     return headers > ids;
 }
 
+/* [temp.expl.spec]/2: "An explicit specialization may be declared in any
+   scope in which the corresponding primary template may be defined": a
+   member of a class template's specialization named by a qualified name
+   (template<> double N0::X0<double>::member, template<> struct
+   N0::X0<int>::Inner {}) in a namespace that encloses the class's */
+AnalysisResult
+SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
+{
+    if (entity_table[current_scope].kind != Entity::Kind::NamespaceEntity)
+        return AnalysisResult::WellFormed;
+    SyntaxRef d = n;
+    while (d.is(SyntaxKind::TemplateDeclaration,
+                SyntaxKind::ExplicitSpecialization) &&
+           d.back().is_node())
+        d = d.back();
+    SyntaxElement qualifier = {};
+    if (d.is(SyntaxKind::SimpleDeclaration)) {
+        SyntaxRef only = sole_decl_specifier(d);
+        if (only && only.is(SyntaxKind::ClassSpecifier)) {
+            for (SyntaxElement c :
+                 only.class_specifier().class_head().elements())
+                if (c.is_node() && c.size() &&
+                    c[0].is(SyntaxKind::NestedNameSpecifier))
+                    qualifier = c[0];
+        } else if (only && only.is(SyntaxKind::ElaboratedTypeSpecifier) &&
+                   only.size() == 3 &&
+                   only[1].is(SyntaxKind::NestedNameSpecifier))
+            qualifier = only[1];
+    }
+    if (!qualifier &&
+        d.is(SyntaxKind::SimpleDeclaration, SyntaxKind::FunctionDefinition))
+        qualifier = DeclaratorParts::of_declaration(d).qualifier();
+    if (!qualifier)
+        return AnalysisResult::WellFormed;
+    VTRY_VALUE(ns, nested_name_specifier(qualifier));
+    if (!is_class_entity(ns.entity))
+        return AnalysisResult::WellFormed;
+    EntityIndex space = entity_table[ns.entity].enclosing;
+    while (space && entity_table[space].kind != Entity::Kind::NamespaceEntity)
+        space = entity_table[space].enclosing;
+    if (space && !namespace_encloses(current_scope, space))
+        return ill_formed(n,
+                          "an explicit specialization of a member shall be "
+                          "declared in a namespace that encloses the class",
+                          "temp.expl.spec");
+    return AnalysisResult::WellFormed;
+}
+
 /* [temp.expl.spec]/1: "An explicit specialization of any of the following
    ... can be declared by a declaration introduced by template<>" */
 AnalysisResult
@@ -55,6 +103,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                           "extraneous 'template<>' in the declaration of a "
                           "member class",
                           "temp.expl.spec");
+    if (!nested_explicit_specialization) {
+        VTRY(scope, specialization_namespace(n));
+    }
     /* template < > declaration: a class's definition, its class-head
        a simple-template-id */
     if (n.size() == 4 && n[3].is(SyntaxKind::SimpleDeclaration)) {
@@ -166,6 +217,18 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             DeclaratorParts d(tail[1]);
             if (d.noptr && d.qualifier()) {
                 VTRY_VALUE(ns, nested_name_specifier(d.qualifier()));
+                /* [temp.expl.spec]/5: "Members of an explicitly
+                   specialized class template are defined in the same manner
+                   as members of normal classes, and not using the template<>
+                   syntax" */
+                if (is_class_entity(ns.entity) &&
+                    !nested_explicit_specialization &&
+                    explicitly_specialized_class(ns.entity))
+                    return ill_formed(n,
+                                      "extraneous 'template<>' in the "
+                                      "definition of a member template of an "
+                                      "explicitly specialized class",
+                                      "temp.expl.spec");
                 if (is_class_entity(ns.entity))
                     return define_member_template_of(ns.entity, n, inner, def,
                                                      false, true);

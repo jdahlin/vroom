@@ -464,6 +464,13 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     bool declares = d.recovered && d.result == AnalysisResult::WellFormed;
     if (declares)
         d.result = AnalysisResult::IllFormed;
+    /* [temp.expl.spec]/1: an explicit specialization declares no name of
+       its own, it specializes the template's: one that is ill-formed (and
+       refused nowhere) leaves the template's names as they are */
+    if (d.result == AnalysisResult::IllFormed &&
+        unsupported.size() == unsupported_before &&
+        tree[n].kind == SyntaxKind::ExplicitSpecialization)
+        declares = true;
     bool refused_use =
         d.refused_instantiation && d.result == AnalysisResult::WellFormed;
     if (refused_use)

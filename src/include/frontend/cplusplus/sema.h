@@ -3226,6 +3226,7 @@ class SemanticAnalysis
     void nontype_parameter_value_uses(SyntaxRef body,
                                       const OwnedArray<uint32_t> &names);
     AnalysisResult explicit_specialization(ExplicitSpecialization n);
+    AnalysisResult specialization_namespace(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
     AnalysisResult explicit_instantiation(ExplicitInstantiation n);
     void explicitly_instantiated_data_members(SyntaxRef n, EntityIndex c);
