@@ -8278,6 +8278,11 @@ class SemanticAnalysis
     bool alias_template_defaulted(SyntaxRef at, EntityIndex named,
                                   TypeIndex &type, AnalysisResult &result);
     SyntaxRef variable_specialization_id(SyntaxRef d) const;
+    /* an explicit specialization's or instantiation's declarator-id whose
+       template-name only a declaration not analysed declares: refused with
+       that declaration as the cause; WellFormed otherwise */
+    AnalysisResult held_specialization_name(SyntaxRef n, SyntaxRef declarator,
+                                            const char *rule);
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
                                                    EntityIndex &qualifier);
     /* a partial specialization equivalent to another: the template not

@@ -960,6 +960,49 @@ SemanticAnalysis::qualified_variable_specialization_id(SyntaxRef d,
     return q[1];
 }
 
+/* the template-name of a declarator-id written as a simple-template-id,
+   bare or after a nested-name-specifier (T name<args> = init, T N::name<args>):
+   when lookup finds it held by a declaration not analysed (its template's
+   own declaration refused), that declaration is the cause, which --why
+   follows ([temp.expl.spec]/1, [temp.explicit]/3) */
+AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
+                                                          SyntaxRef declarator,
+                                                          const char *rule)
+{
+    SyntaxRef id = declarator;
+    if (id.is(SyntaxKind::InitDeclarator) && id.size() == 2)
+        id = id[0];
+    EntityIndex scope = {};
+    if (auto q = id.qualified_id()) {
+        if (q.size() != 2 || !q.nested_name_specifier())
+            return AnalysisResult::WellFormed;
+        DeclaratorMeaning m;
+        if (declarator_qualifier(q.nested_name_specifier(), m) !=
+            AnalysisResult::WellFormed)
+            return AnalysisResult::WellFormed;
+        if (m.qualified_namespace)
+            scope = m.namespace_qualifier;
+        else
+            scope = m.qualifier;
+        if (!scope)
+            return AnalysisResult::WellFormed;
+        id = q[1];
+    }
+    if (!id.is(SyntaxKind::SimpleTemplateId) || !id[0].is_identifier())
+        return AnalysisResult::WellFormed;
+    uint32_t name = tokens.identifier(id[0].token());
+    LookupResult x;
+    if (scope)
+        x = lookup_qualified(scope, name, LookupFilter::Any);
+    else
+        x = lookup_unqualified(name, LookupFilter::Any);
+    if (x.entity || !x.unknown_entity)
+        return AnalysisResult::WellFormed;
+    AnalysisResult refused = not_supported(n, rule);
+    name_lookup_detail(id[0].token(), x);
+    return refused;
+}
+
 /*
  * [temp.expl.spec]/1: a variable template's explicit specialization
  * template<> T name<args> = init;: the specialization's variable, declared
@@ -1401,9 +1444,11 @@ AnalysisResult SemanticAnalysis::named_specialization(
         return not_supported_because(
             n, rule, "a declaration of another form (no declarator)");
     if (!tail[has_spec].is(SyntaxKind::NoptrDeclarator, SyntaxKind::Declarator,
-                           SyntaxKind::PtrDeclarator))
+                           SyntaxKind::PtrDeclarator)) {
+        VTRY(held, held_specialization_name(n, tail[has_spec], rule));
         return not_supported_because(
             n, rule, "a declarator that is neither noptr nor ptr");
+    }
     /* a mem-initializer-list is a constructor's body ([class.base.init]),
        which only an explicit specialization defines here */
     bool ctor_body =
