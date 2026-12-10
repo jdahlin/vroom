@@ -443,6 +443,18 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                                 static_cast<uint32_t>(parameters.size()), type);
         /* [namespace.udecl]/13: one a using-declaration introduced joins
            the overload set with this one unless they are equivalent */
+        /* [namespace.udecl]/14: in a namespace, a declaration of the
+           same name and parameter-type-list as a function introduced by
+           a using-declaration that does not declare the same one is
+           ill-formed (clang's "declaration conflicts with target of using
+           declaration" for a template too) */
+        if (same && entity_table[f.entity].enclosing != outer &&
+            is_namespace(outer) && entity_table.bound_by_using(outer, name))
+            return ill_formed(n,
+                              "a function template declaration conflicts "
+                              "with the target of a using-declaration in its "
+                              "scope",
+                              "namespace.udecl");
         if (same && entity_table[f.entity].enclosing != outer)
             return not_supported_because(n, "namespace.udecl",
                                          "a function template equivalent to "
