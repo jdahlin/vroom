@@ -6778,6 +6778,11 @@ class SemanticAnalysis
     /* [class.pre]: a class-specifier, the class's type */
     AnalysisResult class_specifier(ClassSpecifier n, TypeIndex &type);
     AnalysisResult class_definition(SyntaxRef n, TypeIndex &type);
+    AnalysisResult class_definition_body(SyntaxRef n, TypeIndex &type);
+    /* the classes whose definition reported an error: clang marks them
+       invalid and reports nothing further of their initializations */
+    OwnedArray<EntityIndex> classes_defined_with_errors;
+    bool class_defined_with_errors(EntityIndex c) const;
     /* "class.nest" or "class.local" for a class declared in scope */
     const char *inner_class_rule(EntityIndex scope) const;
     const char *local_class_rule(EntityIndex c) const;

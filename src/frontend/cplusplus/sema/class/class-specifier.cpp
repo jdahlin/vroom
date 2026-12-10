@@ -355,6 +355,26 @@ AnalysisResult SemanticAnalysis::bind_anonymous_members(EntityIndex c,
 /* (class_definition) */
 AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
 {
+    size_t errors = diagnostics.error_count;
+    AnalysisResult r = class_definition_body(n, type);
+    if (diagnostics.error_count != errors && type &&
+        type_table[type].kind == Type::Kind::ClassType &&
+        type_table[type].entity)
+        classes_defined_with_errors.append(type_table[type].entity);
+    return r;
+}
+
+bool SemanticAnalysis::class_defined_with_errors(EntityIndex c) const
+{
+    for (EntityIndex x : classes_defined_with_errors)
+        if (x == c)
+            return true;
+    return false;
+}
+
+AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
+                                                       TypeIndex &type)
+{
     /* a class template's specialization defined while another class is
        (postpone_member_bodies, define_class_instantiation) */
     bool postpone = postpone_member_bodies;

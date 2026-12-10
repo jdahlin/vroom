@@ -1293,9 +1293,16 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
     bool scalar_source =
         type_table[m.type.unqualified()].kind == Type::Kind::Fundamental ||
         type_table[m.type.unqualified()].kind == Type::Kind::Pointer;
+    /* (one whose definition reported no error and that has no base: no
+       earlier error can have left it broken) */
+    bool plain = scalar_source &&
+                 !entity_table[target.entity].details().base_count &&
+                 entity_table[target.entity].details().size &&
+                 !class_defined_with_errors(target.entity);
     if (!same && !direct &&
         type_table[m.type.unqualified()].kind != Type::Kind::None &&
-        (substituting || (scalar_source && !diagnostics.error_count)) &&
+        (substituting ||
+         (scalar_source && (!diagnostics.error_count || plain))) &&
         (type_table[m.type.unqualified()].kind != Type::Kind::ClassType ||
          !entity_table[target.entity].details().base_count))
         return ill_formed(at,
