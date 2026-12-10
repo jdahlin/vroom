@@ -1242,6 +1242,15 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         if (kind == Entity::Kind::Function &&
             e.kind == Entity::Kind::Function) {
             VTRY(r, constexpr_redeclaration(id, prior, s.constexpr_));
+            /* [dcl.fct.default]/4: a friend declaration that specifies a
+               default argument is the function's only declaration */
+            for (EntityIndex f : friend_default_functions)
+                if (f == prior)
+                    static_cast<void>(recovered_error_at(
+                        id,
+                        "a friend declaration specifying a default argument "
+                        "shall be the only declaration of the function",
+                        "dcl.fct.default"));
         }
         /* [dcl.stc]/6: "The linkages implied by successive declarations for
            a given entity shall agree." */

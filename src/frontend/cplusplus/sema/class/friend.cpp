@@ -743,11 +743,18 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         return not_supported_because(
             n, "class.friend",
             "a friend function that is not a plain named or operator function");
+    /* [dcl.fct.default]/4: "If a friend declaration D specifies a default
+       argument expression, that declaration shall be a definition and
+       there shall be no other declaration of the function in the
+       translation unit" ([impl.clang] the friend declared all the same) */
+    bool default_argument = false;
     for (const ParameterMeaning &parameter : function_parameters)
         if (parameter.default_argument)
-            return not_supported_because(n, "dcl.fct.default",
-                                         "a default argument in an unqualified "
-                                         "friend function declaration");
+            default_argument = true;
+    OwnedArray<ParameterMeaning> defaulted_parameters;
+    if (default_argument)
+        for (const ParameterMeaning &parameter : function_parameters)
+            defaulted_parameters.append(parameter);
     uint32_t name = tokens.identifier(m.id);
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default) &&
         !defaulted_equality_declared(c, name, type))
@@ -816,6 +823,21 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     }
     if (!befriended)
         befriended = declared_unbound(space, name, type);
+    if (befriended && default_argument)
+        static_cast<void>(recovered_error_at(
+            n.first_token(),
+            "a friend declaration specifying a default argument shall be the "
+            "only declaration of the function",
+            "dcl.fct.default"));
+    else if (default_argument && !defines)
+        static_cast<void>(recovered_error_at(
+            n.first_token(),
+            "a friend declaration specifying a default argument shall be a "
+            "definition",
+            "dcl.fct.default"));
+    /* (its default arguments analysed here, in the class's scope, and a
+       later declaration of it an error) */
+    bool keeps_defaults = !befriended && default_argument && defines;
     if (befriended) {
         withdraw_friend_equality(c, befriended);
         /* /4: "Otherwise, the function retains its previous linkage";
@@ -856,6 +878,13 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                    (s.gnu_flags | leading_written.flags) &
                                        gnu_visibility_flags);
     VTRY(rf, befriend_function(c, n, befriended, s, m, defines, bodies));
+    if (keeps_defaults) {
+        function_parameters.clear();
+        for (const ParameterMeaning &parameter : defaulted_parameters)
+            function_parameters.append(parameter);
+        VTRY_SET(rf, default_arguments(n, befriended, Entity::Kind::Function));
+        friend_default_functions.append(befriended);
+    }
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default)) {
         /* [except.spec]/9: a defaulted comparison's specification is
            implicit (deduced), so a later declaration may say noexcept */

@@ -3154,6 +3154,9 @@ class SemanticAnalysis
     /* member declarations dropped as declared twice ([class.mem]/5,
        member_declared_twice) */
     OwnedArray<SyntaxRef> dropped_members;
+    /* functions first declared by a friend definition with default
+       arguments: no other declaration may follow ([dcl.fct.default]/4) */
+    OwnedArray<EntityIndex> friend_default_functions;
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
        recorded on the declaration being analysed (declaration() judges it
        ill-formed, its entities declared): the analysis goes on, well-formed */
