@@ -195,9 +195,15 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                                item.size() == 2 &&
                                item[1].is(SyntaxKind::BraceOrEqualInitializer);
         bool declared_var = false;
-        /* (or a partial specialization's template-id, declared only) */
-        if (!initialized_var && ((item.is_token() && item.is_identifier()) ||
-                                 item.is(SyntaxKind::SimpleTemplateId))) {
+        /* (or a partial specialization's template-id, declared only, after
+           its ptr-operators) */
+        SyntaxElement declared_id = item;
+        while (declared_id.is(SyntaxKind::PtrDeclarator) &&
+               declared_id.size() == 2)
+            declared_id = declared_id[1];
+        if (!initialized_var &&
+            ((item.is_token() && item.is_identifier()) ||
+             declared_id.is(SyntaxKind::SimpleTemplateId))) {
             for (auto sp : inner[at].elements())
                 if (sp.is(StandardKeyword::Static))
                     declared_var = true;

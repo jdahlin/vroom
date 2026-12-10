@@ -1035,6 +1035,17 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
 /* the simple-template-id a simple-declaration of one declarator with an
    initializer declares (the declarator-id of a variable template's
    explicit specialization), or 0 */
+/* [dcl.decl]: the declarator-id behind a declarator's * operators (the
+   template-id of template<class U> int *v<U*>); a reference's is left, its
+   specialization needing an initializer ([dcl.init.ref]/3) */
+static SyntaxRef declarator_id_under_pointers(SyntaxRef d)
+{
+    while (d.is(SyntaxKind::PtrDeclarator) && d.size() == 2 && d[0].size() &&
+           d[0][0].is(PreprocessingOpOrPunc::Star))
+        d = d[1];
+    return d;
+}
+
 SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d) const
 {
     /* [temp.static]/1: a member's declaration is a member-declaration whose
@@ -1053,6 +1064,7 @@ SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d) const
             return 0;
         id = first_element(item.elements());
     }
+    id = declarator_id_under_pointers(id);
     if (!id.is(SyntaxKind::SimpleTemplateId))
         return 0;
     LookupResult x;
