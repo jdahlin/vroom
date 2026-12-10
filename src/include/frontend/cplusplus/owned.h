@@ -150,6 +150,62 @@ template <typename T> class CheckedSpan
 template <typename T>
 inline constexpr bool relocatable_record = __is_trivially_copyable(T);
 
+/* a run of a table: elements [first, first + n), checked against the
+   table when made and each subscript against n; every access reads the
+   table's storage again (OwnedArray::run) */
+template <typename Table, typename T> class TableRun
+{
+  public:
+    TableRun(Table &t, size_t first_, size_t n_)
+        : table(&t), first(first_), n(static_cast<uint32_t>(n_))
+    {
+        check_element(first_ + n_ <= t.size());
+    }
+    uint32_t size() const
+    {
+        return n;
+    }
+    bool empty() const
+    {
+        return n == 0;
+    }
+    T &operator[](size_t i) const
+    {
+        check_element(i < n);
+        return table->data()[first + i];
+    }
+    struct Iterator {
+        Table *table;
+        size_t at;
+        T &operator*() const
+        {
+            return table->data()[at];
+        }
+        Iterator &operator++()
+        {
+            ++at;
+            return *this;
+        }
+        bool operator!=(const Iterator &o) const
+        {
+            return at != o.at;
+        }
+    };
+    Iterator begin() const
+    {
+        return {table, first};
+    }
+    Iterator end() const
+    {
+        return {table, first + n};
+    }
+
+  private:
+    Table *table;
+    size_t first;
+    uint32_t n;
+};
+
 /* Index: the type operator[] takes.  In an ASan build every subscript is
    checked, and the room past the last element is poisoned, so a pointer
    from data() that runs past the end is reported too. */
@@ -298,15 +354,16 @@ template <typename T, typename Index = size_t> class OwnedArray
         return elements[table_slot(i)];
     }
     /* count elements from first, checked: a record's run of this table */
-    CheckedSpan<const T> run(size_t first, size_t n) const
+    /* count elements from first, checked once against the table: a
+       record's run, read through the table on every access, so that a
+       loop over it may append to the table (which moves it) */
+    TableRun<const OwnedArray, const T> run(size_t first, size_t n) const
     {
-        check_element(first + n <= size());
-        return {data() + first, n};
+        return {*this, first, n};
     }
-    CheckedSpan<T> run(size_t first, size_t n)
+    TableRun<OwnedArray, T> run(size_t first, size_t n)
     {
-        check_element(first + n <= size());
-        return {data() + first, n};
+        return {*this, first, n};
     }
     T &back() [[clang::lifetimebound]]
     {

@@ -7899,10 +7899,10 @@ class SemanticAnalysis
     /* r's run of them: template_parameter_entities[r.first_parameter ..
        + r.parameter_count), checked */
     template <typename Record>
-    CheckedSpan<const EntityIndex> template_parameters_of(const Record &r) const
+    auto template_parameters_of(const Record &r) const
     {
-        return {template_parameter_entities.data() + r.first_parameter,
-                r.parameter_count};
+        return template_parameter_entities.run(r.first_parameter,
+                                               r.parameter_count);
     }
     /* the slots of template_parameter_entities that hold an entity: a chain
        from the entity (slot plus one, 0 ends it), written only by
