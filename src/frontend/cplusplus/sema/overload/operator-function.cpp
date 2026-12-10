@@ -452,12 +452,31 @@ bool SemanticAnalysis::copy_assignment_needs_non_const(EntityIndex c)
     }
     if (declared)
         return true;
+    /* a defined class's subobjects are fixed: the answer from them is too */
+    size_t at = c.index();
+    if (x.defined && at < copy_assignment_subobjects_memo.size() &&
+        copy_assignment_subobjects_memo[at] != 0)
+        return copy_assignment_subobjects_memo[at] == 2;
+    bool needs = false;
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     for (EntityIndex k : classes)
-        if (copy_assignment_needs_non_const(k))
-            return true;
-    return false;
+        if (copy_assignment_needs_non_const(k)) {
+            needs = true;
+            break;
+        }
+    if (x.defined) {
+        if (at >= copy_assignment_subobjects_memo.size()) {
+            size_t old = copy_assignment_subobjects_memo.size();
+            copy_assignment_subobjects_memo.resize(at + 1);
+            for (size_t i = old; i <= at; i++)
+                copy_assignment_subobjects_memo[i] = 0;
+        }
+        copy_assignment_subobjects_memo[at] = 1;
+        if (needs)
+            copy_assignment_subobjects_memo[at] = 2;
+    }
+    return needs;
 }
 
 /*
@@ -506,6 +525,29 @@ bool SemanticAnalysis::assignment_source_binds(EntityIndex c,
 }
 
 bool SemanticAnalysis::assigned_bitwise(EntityIndex c)
+{
+    /* a defined class's answer is fixed: a chain of N bases looked up
+       operator= through the whole chain at each level (N^3) */
+    size_t at = c.index();
+    if (entity_table[c].defined && at < assigned_bitwise_memo.size() &&
+        assigned_bitwise_memo[at] != 0)
+        return assigned_bitwise_memo[at] == 2;
+    bool bitwise = assigned_bitwise_unmemoized(c);
+    if (entity_table[c].defined) {
+        if (at >= assigned_bitwise_memo.size()) {
+            size_t old = assigned_bitwise_memo.size();
+            assigned_bitwise_memo.resize(at + 1);
+            for (size_t i = old; i <= at; i++)
+                assigned_bitwise_memo[i] = 0;
+        }
+        assigned_bitwise_memo[at] = 1;
+        if (bitwise)
+            assigned_bitwise_memo[at] = 2;
+    }
+    return bitwise;
+}
+
+bool SemanticAnalysis::assigned_bitwise_unmemoized(EntityIndex c)
 {
     /* [class.copy.assign]/9.1: a class with virtual functions: its
        implicit copy assignment is not trivial (it keeps the virtual table
