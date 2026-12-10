@@ -1935,6 +1935,25 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
                               "an arithmetic value as the argument of a "
                               "pointer parameter",
                               "temp.arg.nontype");
+        /* C++03 [temp.arg.nontype]/1: before C++11 the argument of a
+           pointer or reference parameter is an id-expression (with & for
+           a pointer) naming an object or function: a string literal, a
+           subobject or a member of an anonymous union names none (clang's
+           "non-type template argument does not refer to any declaration") */
+        /* (a parenthesized one is clang's extension before C++11, its
+           entity not followed here; from C++11 a null pointer value is
+           an argument too, also not followed here) */
+        bool parenthesized =
+            !written.is_token() && written.size() &&
+            written[0].is(PreprocessingOpOrPunc::LeftParenthesis);
+        if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            !parenthesized && !contains_placeholder(to) &&
+            !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(m.type))
+            return ill_formed(at,
+                              "the argument of a pointer or reference "
+                              "parameter shall name an object or function",
+                              "temp.arg.nontype");
         return not_supported_because(
             at, "temp.arg.nontype",
             "an address argument that does not name an entity");
