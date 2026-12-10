@@ -47,6 +47,9 @@ struct State {
     const vir::SimplifyHost *host; /* nullptr: no library or string rules */
     bool x64;                      /* the target is x86-64 */
     bool full; /* the instruction array is full: nothing is committed */
+    bool
+        constants_only; /* fold-constants (-O0, -O1): only an instruction whose operands are all
+                            constants is rewritten, nothing numbered or forwarded */
     uint32_t
         value_count; /* f->insn_count at the start: the pass's own values come after */
 
