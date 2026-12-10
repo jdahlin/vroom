@@ -3054,6 +3054,8 @@ class SemanticAnalysis
        which name_uses does not keep (its claims are the pattern's): kept
        here when keep_instantiation_uses is set (-fcxx-dump=bindings) */
     bool keep_instantiation_uses = false;
+    /* whether to record expressions, for the analysis dumps */
+    bool record_claims = false;
     /* -fcxx-analyse-all (refactoring: every template is looked at): the
        class templates nobody used, instantiated with their own parameters
        as the arguments, at the end of the translation unit */

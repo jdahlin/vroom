@@ -445,6 +445,7 @@ static int analyse_translation_unit(
     SemanticAnalysis &analysis = *analysis_object;
     analysis.keep_instantiation_uses = request.has(DumpOutput::Bindings);
     analysis.analyse_all_templates = analysis.keep_instantiation_uses;
+    analysis.record_claims = request.phase() == DumpPhase::Analysis;
     const char *path = o->path;
     uint32_t answered = UINT32_MAX;
     if (!prefix)
