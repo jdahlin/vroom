@@ -80,13 +80,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         return AnalysisResult::WellFormed;
     /* a default argument added after a using-declaration named the
        function (so by a redeclaration): the standard's using-declaration
-       sees it, clang's does not [impl.clang] */
-    if (kind == Entity::Kind::Function && f && !specialization &&
-        entity_table[f].named_by_using)
-        return not_supported_because(
-            n, "namespace.udecl",
-            "a default argument added after a using-declaration of the "
-            "function");
+       sees it, clang's does not [impl.clang]: the arguments are analysed,
+       and a call relying on the function's defaults is not judged */
+    bool after_using = kind == Entity::Kind::Function && f && !specialization &&
+                       entity_table[f].named_by_using;
     /* [temp.spec]/6: a default argument is checked */
     FlagSet checked(explicit_declaration_names, false);
     /* [temp.inst]/4: a function template specialization a default
@@ -425,6 +422,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             entity_table.set(entity_table[later.inherited],
                              &EntityDetails::default_arguments, trailing);
         }
+    if (after_using)
+        entity_table[f].unknown_defaults = true;
     return AnalysisResult::WellFormed;
 }
 
