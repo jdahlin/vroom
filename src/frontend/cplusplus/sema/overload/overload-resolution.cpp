@@ -1093,10 +1093,19 @@ AnalysisResult SemanticAnalysis::best_viable_function(
     /* default arguments that are not known matter only where such a
        candidate is chosen, or is not worse than the one chosen */
     for (size_t i = 0; i < candidates.size(); i++)
-        if (relies_on_unknown[i] && (i == w || !better(w, i)))
+        if (relies_on_unknown[i] && (i == w || !better(w, i))) {
+            /* [temp.inst]/5: the chosen function's instantiate here, and one
+               that failed for these arguments is an error */
+            if (i == w && candidates[w].function &&
+                entity_table[candidates[w].function].defaults_ill_formed)
+                return ill_formed(at,
+                                  "a call needs a default argument whose "
+                                  "instantiation is ill-formed",
+                                  "temp.inst");
             return not_supported_because(
                 at, "dcl.fct.default",
                 "a call relying on default arguments that are not known");
+        }
     if (candidates[w].late)
         for (size_t i = 0; i < candidates.size(); i++)
             if (state[i] != Viability::NotViable && !candidates[i].late &&

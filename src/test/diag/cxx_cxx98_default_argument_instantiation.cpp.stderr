@@ -1,0 +1,1 @@
+cxx_cxx98_default_argument_instantiation.cpp:17:5: error: a call needs a default argument whose instantiation is ill-formed ([temp.inst])

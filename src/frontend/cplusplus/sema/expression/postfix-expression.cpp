@@ -3679,10 +3679,18 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         arguments.size() < count &&
         !(entity_table[called].details().unknown_defaults_through &&
           arguments.size() >=
-              entity_table[called].details().unknown_defaults_through))
+              entity_table[called].details().unknown_defaults_through)) {
+        /* [temp.inst]/5: the call instantiates them, and one that failed
+           for these arguments is an error here */
+        if (entity_table[called].defaults_ill_formed)
+            return ill_formed(n,
+                              "a call needs a default argument whose "
+                              "instantiation is ill-formed",
+                              "temp.inst");
         return not_supported_because(
             n, "dcl.fct.default",
             "a call needing default arguments that were not analysed");
+    }
     if (arguments.size() + defaults < count ||
         (arguments.size() > count && !function.variadic))
         return ill_formed(n,
