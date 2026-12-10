@@ -2153,7 +2153,15 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                                      "pointer to member argument is not &C::m "
                                      "or nullptr");
     if (!(m.type.unqualified() == to.unqualified())) {
-        if (substituting && !contains_placeholder(to) &&
+        /* (before C++17 no conversion changes a member function's type:
+           noexcept is no part of it) */
+        const struct Type &given = type_table[m.type.unqualified()];
+        bool function_member =
+            tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
+            given.kind == Type::Kind::PointerToMember &&
+            type_table[given.operand.unqualified()].kind ==
+                Type::Kind::Function;
+        if ((substituting || function_member) && !contains_placeholder(to) &&
             !depends_on_template_parameter(to) &&
             !depends_on_template_parameter(m.type))
             return ill_formed(at,
