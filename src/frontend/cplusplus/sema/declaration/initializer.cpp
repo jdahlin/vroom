@@ -2331,10 +2331,14 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
         bool trivial_empty_bases = true;
         for (EntityIndex base_index : bases_of(x)) {
             const Entity &b = entity_table[base_index];
-            if (b.field == UINT32_MAX &&
-                (b.virtual_base ||
-                 !trivial_special_members(
-                     type_table[b.type.unqualified()].entity)))
+            if (b.field != UINT32_MAX)
+                continue;
+            /* (value-initializing it does nothing: a user-declared
+               assignment operator, say, is no matter) */
+            EntityIndex base = type_table[b.type.unqualified()].entity;
+            bool known = true;
+            if (b.virtual_base || !trivial_default_constructor(base, known) ||
+                !known || destroys(base))
                 trivial_empty_bases = false;
         }
         if (clauses.empty() && !x.details().first_constructor &&
@@ -2979,11 +2983,16 @@ SemanticAnalysis::empty_base_element(SyntaxRef list,
                                      size_t &next, QualifiedType element)
 {
     EntityIndex base = type_table[element.unqualified()].entity;
-    if (!trivial_special_members(base))
+    /* (an omitted one is only default-constructed and destroyed) */
+    bool omitted = next >= clauses.size();
+    bool known = true;
+    bool trivial = omitted && trivial_default_constructor(base, known) &&
+                   known && !destroys(base);
+    if (!trivial && !trivial_special_members(base))
         return not_supported_because(
             list, "dcl.init.aggr",
             "an empty base with non-trivial special members");
-    if (next >= clauses.size()) {
+    if (omitted) {
         /* /5.2: from an empty initializer list */
         return omitted_element_checks(list, element, false);
     }

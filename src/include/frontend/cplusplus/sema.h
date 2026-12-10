@@ -8166,6 +8166,8 @@ class SemanticAnalysis
     /* the same of the implicit copy constructor ([class.copy]/7 there: a
        subobject's copy constructor inaccessible or deleted) */
     OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_copies;
+    /* ... and of the implicit copy assignment operator */
+    OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_assignments;
     /* explicit instantiation definitions of a function template not
        defined yet where they are: ill-formed when it is not by the end of
        the unit ([temp.explicit]/(C++20 12), clang's "explicit
@@ -8182,6 +8184,7 @@ class SemanticAnalysis
        reported ill-formed at the class: its uses are not reported again */
     OwnedArray<EntityIndex> cxx03_ill_formed_destructors;
     bool cxx03_copy_used(EntityIndex c);
+    bool cxx03_assignment_used(EntityIndex c);
     const Cxx03IllFormedDefault *cxx03_ill_formed_default(EntityIndex c) const;
     /* the class's implicit default constructor used before C++11: its
        class-specifier ill-formed; false when c is none of those */

@@ -3433,19 +3433,18 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     subobject_classes(c, classes);
     /* [class.copy.assign]/12 before C++11: the implicit copy assignment
        operator is defined where it is used and calls each subobject's;
-       one it cannot call (inaccessible, deleted, ambiguous: deleted since
-       C++11, /7) is an error at the class [impl.clang], which is
-       not analysed.  One whose subobjects' are usable is as since C++11 */
+       one it cannot call is an error then, reported at the class
+       (cxx03_assignment_used).  One never used is no error */
     if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
         for (EntityIndex k : classes) {
             bool non_throwing = true, nonconst_form = false;
             if (!assigned_bitwise(k) &&
                 subobject_assignment(k, c, false, non_throwing,
-                                     nonconst_form) == AssignmentUse::Deleted)
-                return not_supported_because(
-                    n, "class.copy.assign",
-                    "an implicit copy assignment before C++11 that calls a "
-                    "subobject's assignment operator it cannot call");
+                                     nonconst_form) == AssignmentUse::Deleted) {
+                cxx03_ill_formed_assignments.append(
+                    {.entity = c, .specifier = n});
+                break;
+            }
         }
     bool construction = false, destruction = false, copy = false;
     /* [class.default.ctor]/3: not trivial when "no non-static data member
@@ -5616,6 +5615,27 @@ bool SemanticAnalysis::cxx03_copy_used(EntityIndex c)
                                "ill-formed: a subobject's copy constructor is "
                                "inaccessible or cannot copy it",
                                "class.copy.ctor"));
+            d.reported = true;
+            use_ill_formed(d.specifier);
+            return true;
+        }
+    return false;
+}
+
+bool SemanticAnalysis::cxx03_assignment_used(EntityIndex c)
+{
+    if (quiet_member_bodies)
+        return false;
+    for (Cxx03IllFormedDefault &d : cxx03_ill_formed_assignments)
+        if (d.entity == c) {
+            /* [impl.clang] reported once, at the class */
+            if (!d.reported)
+                static_cast<void>(ill_formed(
+                    d.specifier,
+                    "the implicit copy assignment operator's definition is "
+                    "ill-formed: a subobject's copy assignment operator is "
+                    "inaccessible, deleted or ambiguous",
+                    "class.copy.assign"));
             d.reported = true;
             use_ill_formed(d.specifier);
             return true;
