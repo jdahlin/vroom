@@ -1007,14 +1007,17 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
         virbuild_insn_append(
             e, vir::Op::Store, vir::Type::Void, fl, d,
             virbuild_insn_append(e, vir::Op::Load, selected, fl, s, 0, 0), 0);
-    } else if (n == 16 && !e->volatile_untag_depth &&
+    } else if (n == 16 &&
                (e->vir_builder->insns[s].insn.op == vir::Op::Slotaddr ||
                 e->vir_builder->insns[d].insn.op == vir::Op::Slotaddr)) {
         /* A local on either side can become two SSA fields. Read both
 		 * words before writing either, including for self-assignment. */
         /* (each high word's address right before its access, which the lowering makes
-           one operand: g+8(%rip), not a lea held across the copy) */
+           one operand: g+8(%rip), not a lea held across the copy; a volatile copy's words
+           are volatile accesses, both read) */
         uint32_t fl = virbuild_memory_flags_make(8, 1, false);
+        if (e->volatile_untag_depth)
+            fl |= vir::VirInsnFlagVol;
         uint32_t lo =
             virbuild_insn_append(e, vir::Op::Load, vir::Type::I64, fl, s, 0, 0);
         uint32_t sh = virbuild_copy_high_word(e, s);

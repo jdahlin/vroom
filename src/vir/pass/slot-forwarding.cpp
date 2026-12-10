@@ -381,7 +381,11 @@ bool slot_forwarding_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t i = f->constant_count; slot_loads && i < f->insn_count; i++) {
         vir::OperandIterator it;
         uint32_t *p;
-        bool store = f->insns[i].op == vir::Op::Store;
+        /* (a store of the value's whole width: a narrower one keeps an integer operand) */
+        bool store = f->insns[i].op == vir::Op::Store &&
+                     f->insns[i].b < f->insn_count &&
+                     (1u << VIR_INSN_FLAG_WIDTH_LOG2(f->insns[i].flags)) ==
+                         vir::type_size(f->insns[f->insns[i].b].type);
 
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
         while ((p = vir::operand_iterator_next(&it)))
