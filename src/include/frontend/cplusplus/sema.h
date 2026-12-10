@@ -2310,7 +2310,9 @@ class SemanticTree
     }
 
   private:
-    OwnedArray<SemanticNode> nodes;
+    /* stable: lowering holds references to nodes while constant
+       evaluation adds more (an OwnedArray moved under them) */
+    StableArray<SemanticNode> nodes;
     StableArray<uint32_t> lists;
     /* per element of lists: the elements from it to its list's end */
     OwnedArray<uint32_t> list_rest;

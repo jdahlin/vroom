@@ -153,6 +153,9 @@ inline constexpr bool relocatable_record = __is_trivially_copyable(T);
 /* Index: the type operator[] takes.  In an ASan build every subscript is
    checked, and the room past the last element is poisoned, so a pointer
    from data() that runs past the end is reported too. */
+/* the ASan build's exact growth (OwnedArray::reserve) */
+inline constexpr size_t asan_exact_growth_below = 1024;
+
 template <typename T, typename Index = size_t> class OwnedArray
 {
     /* the elements are moved with realloc and never destroyed */
@@ -198,6 +201,13 @@ template <typename T, typename Index = size_t> class OwnedArray
         if (capacity)
             grown = capacity * 2;
         grown = std::max(grown, n);
+        /* in the ASan build a small array grows by what it needs, so every
+           append moves it (ASan's realloc never grows in place) and a
+           reference kept across one reads freed memory, which ASan reports;
+           a large one doubles, so that a test does not copy quadratically */
+        if constexpr (VCC_ASAN)
+            if (n < asan_exact_growth_below)
+                grown = n;
         /* (realloc copies the whole block) */
         unpoison_room();
         T *p = static_cast<T *>(
@@ -210,7 +220,7 @@ template <typename T, typename Index = size_t> class OwnedArray
     }
     /* value may be one of this array's own elements, which reserve moves:
        copied before (std::vector's push_back allows the same) */
-    T &append(const T &value)
+    T &append(const T &value) [[clang::lifetimebound]]
     {
         T copy = value;
         reserve(count + 1);
@@ -276,22 +286,22 @@ template <typename T, typename Index = size_t> class OwnedArray
         poison_room();
     }
 
-    T &operator[](Index i)
+    T &operator[](Index i) [[clang::lifetimebound]]
     {
         check_element(table_slot(i) < count);
         return elements[table_slot(i)];
     }
-    const T &operator[](Index i) const
+    const T &operator[](Index i) const [[clang::lifetimebound]]
     {
         check_element(table_slot(i) < count);
         return elements[table_slot(i)];
     }
-    T &back()
+    T &back() [[clang::lifetimebound]]
     {
         check_element(count);
         return elements[count - 1];
     }
-    const T &back() const
+    const T &back() const [[clang::lifetimebound]]
     {
         check_element(count);
         return elements[count - 1];
@@ -482,11 +492,11 @@ template <typename T, typename Index = size_t> class OwnedObjects
         pointers.append(object);
         return *object;
     }
-    T &operator[](Index i)
+    T &operator[](Index i) [[clang::lifetimebound]]
     {
         return *pointers[table_slot(i)];
     }
-    const T &operator[](Index i) const
+    const T &operator[](Index i) const [[clang::lifetimebound]]
     {
         return *pointers[table_slot(i)];
     }
