@@ -18,6 +18,7 @@
 #include "frontend/cplusplus/compile.h"
 #include "frontend/cplusplus/lower.h"
 #include "common/span.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -655,7 +656,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     if (prefix) {
         /* the meaning of -include PREFIX, with a stop after it */
         OwnedBuffer line;
-        common::buffer_format_append(line.get(), "#include \"%s\"\n", prefix);
+        print(line.get(), "#include \"", prefix, "\"\n");
         memcpy(options.command_line.extend(line.size()), line.data(),
                line.size());
         options.stop_before_main = true;

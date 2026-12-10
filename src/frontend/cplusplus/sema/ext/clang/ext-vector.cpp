@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_type(SyntaxRef at,
     type = QualifiedType::make(
         type_table.ext_vector_of(
             QualifiedType::make(type.unqualified(), cv_none),
-            g.ext_vector.count, g.ext_vector.parameter.index()),
+            g.ext_vector.count, g.ext_vector.parameter),
         cv_none);
     return AnalysisResult::WellFormed;
 }

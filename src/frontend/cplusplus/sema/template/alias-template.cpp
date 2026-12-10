@@ -66,15 +66,15 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
     if (r != AnalysisResult::WellFormed)
         return r;
     if (index != function_templates.size()) {
-        index = static_cast<uint32_t>(function_templates.size());
+        index = function_templates.size();
         for (size_t i = 0; i < parameters.size(); i++) {
             EntityIndex e = template_parameter_entities[first + i];
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
                 entity_table[e].template_record = TemplateRef::at(index);
         }
     }
-    FunctionTemplate record = new_template(
-        name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
+    FunctionTemplate record =
+        new_template(name, outer, n, index, first, parameters.size());
     entity_table[record.entity].defined = true;
     record.definition = alias;
     record.is_alias = true;

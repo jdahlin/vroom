@@ -164,7 +164,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
        instantiated templates, whose records came before this one: the
        parameters name the slot it takes */
     if (index != function_templates.size()) {
-        index = static_cast<uint32_t>(function_templates.size());
+        index = function_templates.size();
         for (size_t i = 0; i < parameters.size(); i++) {
             EntityIndex e = template_parameter_entities[first + i];
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)
@@ -330,9 +330,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
             if (entity_table[f.entity].nonstatic_member != s.static_ ||
                 entity_table[f.entity].enclosing != c)
                 continue;
-            if (equivalent_template(f, n, first,
-                                    static_cast<uint32_t>(parameters.size()),
-                                    type))
+            if (equivalent_template(f, n, first, parameters.size(), type))
                 return ill_formed_at_token(
                     m.id,
                     "member function template declarations with the same "
@@ -341,8 +339,8 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
                     "over.load");
         }
     }
-    FunctionTemplate record = new_template(
-        name, c, n, index, first, static_cast<uint32_t>(parameters.size()));
+    FunctionTemplate record =
+        new_template(name, c, n, index, first, parameters.size());
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument, which a call may leave out (deduce_from_call) and its
        specializations take (instantiate) */

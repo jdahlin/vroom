@@ -843,7 +843,7 @@ class SourceFiles
     {
         return files[i];
     }
-    size_t size() const
+    uint32_t size() const
     {
         return files.size();
     }

@@ -74,15 +74,15 @@ static bool find_literal_start(const Lexer &l, uint32_t at, LiteralStart *start)
     std::array<char, 4> letters;
     std::array<uint32_t, 4> positions;
     uint32_t p = at;
-    for (int i = 0; i < 4; i++) {
+    for (size_t i = 0; i < 4; i++) {
         Lexer::TranslationCharacter t = l.peek(p);
-        letters[static_cast<size_t>(i)] = 0;
-        positions[static_cast<size_t>(i)] = p;
+        letters[i] = 0;
+        positions[i] = p;
         if (t.extent) {
-            letters[static_cast<size_t>(i)] = static_cast<char>(t.character);
+            letters[i] = static_cast<char>(t.character);
             /* where the character itself is: after any splices before it
                (a quote is never a trigraph) */
-            positions[static_cast<size_t>(i)] = p + t.extent - 1;
+            positions[i] = p + t.extent - 1;
         }
         p += t.extent;
     }

@@ -36,8 +36,8 @@ AnalysisResult SemanticAnalysis::clang_bit_int_type(SyntaxRef n,
                 n, "temp.dep.constexpr",
                 "a _BitInt width naming a non-type template parameter of "
                 "non-integral type");
-        type = QualifiedType::make(
-            type_table.bit_int(0, named.index(), is_unsigned), cv_none);
+        type = QualifiedType::make(type_table.bit_int(0, named, is_unsigned),
+                                   cv_none);
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
@@ -64,7 +64,7 @@ AnalysisResult SemanticAnalysis::clang_bit_int_type(SyntaxRef n,
                           "and at most BITINT_MAXWIDTH",
                           "ext.clang");
     type = QualifiedType::make(
-        type_table.bit_int(static_cast<uint64_t>(bits), 0, is_unsigned),
+        type_table.bit_int(static_cast<uint64_t>(bits), {}, is_unsigned),
         cv_none);
     return AnalysisResult::WellFormed;
 }

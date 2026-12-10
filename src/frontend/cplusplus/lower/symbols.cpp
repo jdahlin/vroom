@@ -538,7 +538,7 @@ uint32_t CLowering::special_call(EntityIndex e, uint32_t object,
         all.append(vtt_argument);
     for (uint32_t argument : arguments)
         all.append(argument);
-    auto n = static_cast<uint32_t>(all.size());
+    auto n = all.size();
     uint32_t made = make(cc::AstNodeCall, void_type, callee,
                          cc::ast_builder_list(c, all.data(), n), n, 0, 0);
     psabi_constructor_call(at, made);

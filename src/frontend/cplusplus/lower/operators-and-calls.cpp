@@ -171,7 +171,7 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
     while (values_list.size() < c_fields[member])
         values_list.append(0);
     values_list.append(chosen);
-    auto value_count = static_cast<uint32_t>(values_list.size());
+    auto value_count = values_list.size();
     uint32_t initializer =
         make(cc::AstNodeInitializer, type(n.type, n.at), 0,
              cc::ast_builder_list(c, values_list.data(), value_count),
@@ -186,10 +186,10 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
 
 uint32_t CLowering::binary(const SemanticNode &n)
 {
-    if (n.op == static_cast<uint8_t>(PreprocessingOpOrPunc::Spaceship) &&
+    if (n.operator_token() == PreprocessingOpOrPunc::Spaceship &&
         record(n.type).kind == Type::Kind::ClassType)
         return spaceship(n);
-    int op = c_operator(static_cast<PreprocessingOpOrPunc>(n.op));
+    int op = c_operator(n.operator_token());
     if (!op)
         return fail("a binary operator", n.at);
     /* [conv.ptr]/1: a null pointer value is distinct from every pointer to
@@ -392,7 +392,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
             return data_size_assignment(n, a, b);
         return assign(t, a, b);
     }
-    int op = c_operator(static_cast<PreprocessingOpOrPunc>(n.op));
+    int op = c_operator(n.operator_token());
     if (!op)
         return fail("an assignment operator", n.at);
     cc::AstQualifiedType computation = 0;
@@ -600,9 +600,8 @@ uint32_t CLowering::x86_header_call(uint32_t function,
         return 0;
     size_t length = 0;
     const char *name = tokens.pp.identifier_spelling(f.name - 1, &length);
-    return cc::ast_builder_x86_header_call(
-        c, name, length, arguments.data(),
-        static_cast<uint32_t>(arguments.size()));
+    return cc::ast_builder_x86_header_call(c, name, length, arguments.data(),
+                                           arguments.size());
 }
 
 /* [ext:gnu_library_builtins] the name of the library function the callee is:
@@ -654,9 +653,8 @@ uint32_t CLowering::forwarded_call(uint32_t function,
     const char *name = library_name(function, length, builtin);
     if (!name || builtin)
         return 0;
-    return cc::ast_builder_library_forward(
-        c, name, length, result, arguments.data(),
-        static_cast<uint32_t>(arguments.size()));
+    return cc::ast_builder_library_forward(c, name, length, result,
+                                           arguments.data(), arguments.size());
 }
 
 uint32_t CLowering::math_call(uint32_t function, uint32_t call)
@@ -674,7 +672,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
                                     cc::AstQualifiedType t,
                                     const OwnedArray<uint32_t> &arguments)
 {
-    auto count = static_cast<uint32_t>(arguments.size());
+    auto count = arguments.size();
     switch (lowering) {
     case BuiltinLowering::Identity:
         return arguments[0];
@@ -1310,7 +1308,7 @@ uint32_t CLowering::call(const SemanticNode &n)
         result = n.type;
     cc::AstQualifiedType t = ast_unqualified_type(type(result, n.at));
     uint32_t handed = hand_over_arguments(guarded, arguments, &callee);
-    auto count = static_cast<uint32_t>(arguments.size());
+    auto count = arguments.size();
     uint32_t made = 0;
     if (builtin && lowering != BuiltinLowering::Node) {
         made = special_builtin(lowering, n, t, arguments);

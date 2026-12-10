@@ -37,6 +37,8 @@
  * clang's [[gnu::noreturn]] is part of its function types.
  */
 
+#include "frontend/cplusplus/print.h"
+
 #ifndef VCC_CPLUSPLUS_DUMP_DECLARATOR_CLAIMS_H
 #define VCC_CPLUSPLUS_DUMP_DECLARATOR_CLAIMS_H
 
@@ -292,20 +294,20 @@ class DeclaratorClaims
             if (char_) {
                 if (signed_)
                     sign = "signed ";
-                common::buffer_format_append(type.get(), "%schar", sign);
+                print(type.get(), sign, "char");
             } else if (double_) {
                 if (long_)
                     common::buffer_string_append(type.get(), "long double");
                 else
                     common::buffer_string_append(type.get(), "double");
             } else if (short_) {
-                common::buffer_format_append(type.get(), "%sshort", sign);
+                print(type.get(), sign, "short");
             } else if (long_ == 2) {
-                common::buffer_format_append(type.get(), "%slong long", sign);
+                print(type.get(), sign, "long long");
             } else if (long_ == 1) {
-                common::buffer_format_append(type.get(), "%slong", sign);
+                print(type.get(), sign, "long");
             } else if (int_ || signed_ || unsigned_) {
-                common::buffer_format_append(type.get(), "%sint", sign);
+                print(type.get(), sign, "int");
             } else {
                 return false; /* no type specifier */
             }
@@ -722,10 +724,9 @@ class DeclaratorClaims
         auto a = anchor;
         SourcePosition end = tokens.position(a.end_token() - 1);
         uint32_t extent = tokens[a.end_token() - 1].extent;
-        common::buffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
-                                     tokens.position(d.first_token()).line,
-                                     tokens.position(last).line, end.line,
-                                     end.column + extent);
+        print(out, end.file_name, "\t", tokens.position(d.first_token()).line,
+              "-", tokens.position(last).line, "\t", end.line, ":",
+              end.column + extent, "\t");
     }
 
     /* whether the declaration has an attribute-scoped-token or an

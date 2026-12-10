@@ -18,6 +18,7 @@
 #include <stdio.h>
 
 #include "../cplusplus-internal.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -74,8 +75,7 @@ void Preprocessor::write_predefined_macros(common::Buffer *out) const
              !strcmp(m.name, "__STRICT_ANSI__") ||
              !strcmp(m.name, "__private_extern__")))
             continue;
-        common::buffer_format_append(out, "#define %s %s\n", m.name,
-                                     m.replacement);
+        print(out, "#define ", m.name, " ", m.replacement, "\n");
     }
 }
 
@@ -240,7 +240,7 @@ bool Preprocessor::replace_dynamic(PreprocessingToken &name,
            read from the source file */
         SourcePosition p =
             files.position(files.first_character(last_file_token));
-        common::buffer_format_append(text.get(), "%u", p.line);
+        print(text.get(), p.line);
         break;
     }
     case DynamicMacro::File: {
@@ -291,8 +291,7 @@ bool Preprocessor::replace_dynamic(PreprocessingToken &name,
                                 operand.data(), operand.size());
         /* [impl.clang] a date-like version as a long literal, as Table 18
            writes them; 1 (an attribute with no version) as it is */
-        common::buffer_format_append(text.get(), "%lld",
-                                     static_cast<long long>(value));
+        print(text.get(), static_cast<long long>(value));
         if (value > 1)
             common::buffer_append(text.get(), "L", 1);
         break;
@@ -331,8 +330,7 @@ void Preprocessor::write_definitions(common::Buffer *out)
             continue;
         size_t n;
         const char *name = identifier_spelling(m.name, &n);
-        common::buffer_format_append(out, "#define %.*s", static_cast<int>(n),
-                                     name);
+        print(out, "#define ", Text{.data = name, .length = n});
         if (m.function_like) {
             common::buffer_append(out, "(", 1);
             for (uint32_t i = 0; i < m.parameter_count; i++) {

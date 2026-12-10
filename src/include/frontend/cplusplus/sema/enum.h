@@ -118,7 +118,7 @@ class Enum
 struct PriorDeclaration {
     Optional<Enum> enumeration;
     bool other = false;
-    EntityIndex hider{}, other_entity{};
+    EntityIndex hider, other_entity;
 };
 
 inline const EnumProperties &Enum::properties() const

@@ -39,6 +39,7 @@
 
 #include "../cplusplus-internal.h"
 #include "common/checked-arithmetic.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -894,7 +895,7 @@ void Preprocessor::directive_if(const PreprocessingToken &name,
         defined_condition_operand >= 0 && condition) {
         in.guard_state = 2;
         in.guard_name = static_cast<uint32_t>(defined_condition_operand);
-        in.guard_conditional = static_cast<uint32_t>(conditionals.size());
+        in.guard_conditional = conditionals.size();
     } else if (in.guard_state == 1)
         in.guard_state = 4;
     conditionals.append({.location = name.location,
@@ -1342,8 +1343,7 @@ int64_t cpp_attribute_value(const ImplementationDefinedBehavior &b,
         return 0;
     OwnedBuffer full;
     if (scope_length)
-        common::buffer_format_append(
-            full.get(), "%.*s::", static_cast<int>(scope_length), scope);
+        print(full.get(), Text{.data = scope, .length = scope_length}, "::");
     common::buffer_append(full.get(), name, length);
     return clang_cpp_attribute_value(b, full.data(), full.size(), false);
 }

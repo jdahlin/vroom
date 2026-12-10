@@ -30,6 +30,7 @@
 
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -102,10 +103,10 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
         /* 1 limit, 2 prefix, 3 suffix, 4 if_empty, 5 clang::offset */
         static constexpr auto standard = std::to_array<const char *>(
             {"limit", "prefix", "suffix", "if_empty"});
-        int which = 0;
+        size_t which = 0;
         if (!scope.size()) {
-            for (int k = 0; k < 4; k++)
-                if (is_named(name, standard[static_cast<size_t>(k)]))
+            for (size_t k = 0; k < standard.size(); k++)
+                if (is_named(name, standard[k]))
                     which = k + 1;
         } else if (clang && is_named(name, "offset"))
             which = 5;
@@ -125,7 +126,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
         auto seen = std::to_array<bool *>({nullptr, &p.has_limit, &p.has_prefix,
                                            &p.has_suffix, &p.has_if_empty,
                                            &p.has_offset});
-        if (*seen[static_cast<size_t>(which)]) {
+        if (*seen[which]) {
             OwnedBuffer full;
             if (scope.size()) {
                 common::buffer_append(full.get(), scope.data(), scope.size());
@@ -136,7 +137,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                 .text(full.data(), full.size());
             return -1;
         }
-        *seen[static_cast<size_t>(which)] = true;
+        *seen[which] = true;
         if (!parenthesized) {
             diagnostics.issue(DiagnosticId::ErrPpExpectedAfter, at)
                 << "embed parameter"
@@ -195,8 +196,7 @@ bool Preprocessor::find_embed(const char *name, size_t length, bool angled,
         return true;
     for (const char *d : options.embed_directories) {
         path.clear();
-        common::buffer_format_append(path.get(), "%s/%.*s", d,
-                                     static_cast<int>(length), name);
+        print(path.get(), d, "/", Text{.data = name, .length = length});
         common::buffer_append(path.get(), "", 1);
         struct stat st;
         if (stat_file(path.data(), &st) == 0)
@@ -338,7 +338,7 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
                     break;
                 if (i)
                     common::buffer_append(text.get(), ",", 1);
-                common::buffer_format_append(text.get(), "%d", c);
+                print(text.get(), c);
             }
         }
         if (f)

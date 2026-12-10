@@ -32,7 +32,7 @@ namespace cplusplus
 void Preprocessor::push_tokens(const PreprocessingToken *tokens, size_t count,
                                int32_t macro, bool barrier)
 {
-    auto begin = static_cast<uint32_t>(context_tokens.size());
+    auto begin = context_tokens.size();
     PreprocessingToken *to = context_tokens.extend(count);
     for (size_t i = 0; i < count; i++)
         to[i] = tokens[i];

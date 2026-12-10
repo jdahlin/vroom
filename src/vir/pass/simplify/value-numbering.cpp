@@ -429,6 +429,25 @@ Step insn_number(State *S, uint32_t q)
                 f->insns[q].a = x;
             }
         }
+        /* x + 0, 0 + x, x - 0, x | 0, 0 | x: x (the walker's sum after a product folded to 0) */
+        if ((f->insns[q].op == vir::Op::Add || f->insns[q].op == vir::Op::Sub ||
+             f->insns[q].op == vir::Op::Or) &&
+            (f->insns[q].type == vir::Type::I32 ||
+             f->insns[q].type == vir::Type::I64)) {
+            int64_t k = 0;
+
+            if (value_integer_constant(S, S->resolve(f->insns[q].b), &k) &&
+                k == 0) {
+                value_forward(S, q, S->resolve(f->insns[q].a));
+                return Step::Next;
+            }
+            if (f->insns[q].op != vir::Op::Sub &&
+                value_integer_constant(S, S->resolve(f->insns[q].a), &k) &&
+                k == 0) {
+                value_forward(S, q, S->resolve(f->insns[q].b));
+                return Step::Next;
+            }
+        }
         /* a 32-bit extension of an i32 load whose one use it is: the extending load (the
            load narrowed above for a trunc, then extended again for an index: movslq of the
            slot, not mov then movslq) */

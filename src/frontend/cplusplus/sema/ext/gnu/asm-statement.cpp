@@ -232,7 +232,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
     semantics.set_list(built, {operands.data(), operands.size()});
     if (clobbers.size()) {
         made.b = semantics.list({clobbers.data(), clobbers.size()});
-        made.c = static_cast<uint32_t>(clobbers.size());
+        made.c = clobbers.size();
     }
     if (labels.size())
         made.d = semantics.list({labels.data(), labels.size()});

@@ -462,9 +462,9 @@ AnalysisResult SemanticAnalysis::select_for_target(
             AnalysisResult inst = AnalysisResult::WellFormed;
             {
                 DiagnosticsSuppressedIf hush(diagnostics, true);
-                inst = instantiate(
-                    at, function_templates[t].entity, arguments.data(),
-                    static_cast<uint32_t>(arguments.size()), specialization);
+                inst = instantiate(at, function_templates[t].entity,
+                                   arguments.data(), arguments.size(),
+                                   specialization);
             }
             unsupported.resize(unsupported_before);
             if (inst == AnalysisResult::IllFormed)
@@ -490,9 +490,9 @@ AnalysisResult SemanticAnalysis::select_for_target(
             AnalysisResult inst = AnalysisResult::WellFormed;
             {
                 DiagnosticsSuppressedIf hush(diagnostics, true);
-                inst = instantiate(
-                    at, function_templates[t].entity, arguments.data(),
-                    static_cast<uint32_t>(arguments.size()), specialization);
+                inst = instantiate(at, function_templates[t].entity,
+                                   arguments.data(), arguments.size(),
+                                   specialization);
             }
             unsupported.resize(unsupported_before);
             if (inst != AnalysisResult::WellFormed || !specialization)
@@ -610,7 +610,7 @@ AnalysisResult SemanticAnalysis::template_id_for_target(SyntaxElement e,
             "a template-id address matching several function templates");
     TemplateRef g = candidates[0].template_index;
     uint32_t begin = first[0];
-    uint32_t count = static_cast<uint32_t>(all.size()) - begin;
+    uint32_t count = all.size() - begin;
     EntityIndex chosen = 0;
     VTRY_SET(parts, instantiate(id, function_templates[g].entity,
                                 all.data() + begin, count, chosen));
@@ -800,8 +800,7 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
                                    "over.over");
     if (template_index) {
         VTRY_SET(r, instantiate(at, function_templates[template_index].entity,
-                                deduced.data(),
-                                static_cast<uint32_t>(deduced.size()), chosen));
+                                deduced.data(), deduced.size(), chosen));
     }
     /* [basic.def.odr]/4: the function chosen is odr-used (its node, an
        overload set's name, is no use of its own: semantic_node) */

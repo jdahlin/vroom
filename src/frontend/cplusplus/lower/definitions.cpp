@@ -1,4 +1,6 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
+#include <algorithm>
+
 #include "codegen/x86-stencil.h"
 #include "lower-internal.h"
 
@@ -142,7 +144,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         cc::ast_builder_node_location(c, empty,
                                       tokens.location(node(body.a).at));
         struct cc::Node &nb = cc::ast_builder_ast(c)->nodes[empty];
-        auto n = static_cast<uint32_t>(parameters.size());
+        auto n = parameters.size();
         nb.a = cc::ast_builder_list(c, parameters.data(), n);
         nb.aux = static_cast<uint16_t>(n);
         cc::ast_builder_symbol_body(c, s, empty);
@@ -215,8 +217,8 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     made.function = e;
     made.direct = body_may_throw;
     made.symbol = defining_symbol;
-    made.first = static_cast<uint32_t>(throw_record_callees.size());
-    made.count = static_cast<uint32_t>(throwing_callees.size());
+    made.first = throw_record_callees.size();
+    made.count = throwing_callees.size();
     for (EntityIndex callee : throwing_callees)
         throw_record_callees.append(callee);
     if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
@@ -249,7 +251,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     cc::ast_builder_node_location(c, block_node,
                                   tokens.location(node(body.a).at));
     struct cc::Node &b = cc::ast_builder_ast(c)->nodes[block_node];
-    auto count = static_cast<uint32_t>(parameters.size());
+    auto count = parameters.size();
     b.a = cc::ast_builder_list(c, parameters.data(), count);
     b.aux = static_cast<uint16_t>(count);
     cc::ast_builder_symbol_body(c, s, block_node);
@@ -576,7 +578,7 @@ void CLowering::static_temporaries_of(EntityIndex e, codegen::StaticGuard *out)
                 {.symbol = made.temporary, .destroyer = made.destroyer});
     }
     out->temporaries = guard_temporaries.data();
-    out->temporary_count = static_cast<uint32_t>(guard_temporaries.size());
+    out->temporary_count = guard_temporaries.size();
     out->temporary_per_thread = analysis.entity_table[e].c11_thread_local;
     out->temporary_model = thread_model(true);
 }
@@ -612,7 +614,7 @@ bool CLowering::direct_thread_calls(uint32_t s, uint32_t guard,
     return direct_function(EntityIndex(), s, TokenIndex(), 0,
                            {.kind = codegen::Synthesis::Kind::Calls,
                             .calls = callees.data(),
-                            .call_count = static_cast<uint32_t>(callees.size()),
+                            .call_count = callees.size(),
                             .guard = guard,
                             .model = thread_model(true)});
 }
@@ -645,8 +647,7 @@ int CLowering::thread_model(bool local) const
         model = cc::CcTlsLocalExec;
     if (o->pic == 2)
         model = cc::CcTlsGlobalDynamic;
-    if (o->tlsmodel > model)
-        model = o->tlsmodel;
+    model = std::max(o->tlsmodel, model);
     if (model == cc::CcTlsLocalExec)
         return 0;
     if (model == cc::CcTlsInitialExec)
@@ -1487,7 +1488,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             }
             if (x.kind != SemanticNode::Kind::Conversion)
                 return false;
-            auto kind = static_cast<ConversionKind>(x.op);
+            auto kind = x.conversion();
             if (kind == ConversionKind::ArrayToPointer ||
                 kind == ConversionKind::FunctionToPointer) {
                 place = x.a;
@@ -1594,9 +1595,8 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
     OwnedArray<cc::RawRelocation> relocations;
     if (!raw_object_bytes(definition, object, 0, {}, 0, bytes, relocations))
         return false;
-    cc::ast_builder_symbol_raw_data(
-        c, s, bytes.data(), static_cast<uint32_t>(bytes.size()),
-        relocations.data(), static_cast<uint32_t>(relocations.size()));
+    cc::ast_builder_symbol_raw_data(c, s, bytes.data(), bytes.size(),
+                                    relocations.data(), relocations.size());
     return true;
 }
 
