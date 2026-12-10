@@ -1,0 +1,153 @@
+# A C++ front end architecture for the four structural costs
+
+Status: proposal, 2026-12-10.  Nothing here is built.  The question: can the
+C++ front end (`src/frontend/cplusplus/`) get to 5x clang, and what has to
+change for it.
+
+## The four costs
+
+1. **Everything is built twice.**  The parser builds a syntax tree of the
+   whole unit, analysis then walks it and builds a semantic tree.  Both, and
+   every token, live to the end.
+2. **Names are tracked twice.**  The parser has `DeclaredNames` (is this a
+   type, a template, a namespace?), analysis has its own lookup.
+3. **A template is analysed from syntax again** for every instantiation.
+4. **Analysis is one object with shared state.**  `SemanticAnalysis` has
+   about 490 member functions and 190 data members (a rough count of its
+   declaration in `sema.h`), among them the position of the walk
+   (`current_scope`, `current_declaration`).
+
+## What they cost today
+
+`vpp -fsyntax-only` on `unity/cplusplus.cpp` (222k lines preprocessed), main
+of 2026-12-10, x86-64:
+
+| | |
+|---|---|
+| time (clang: 2.77 s) | 0.93 s |
+| peak memory (clang: 265 MB) | 357 MB; 307 MB with PR 1254 |
+| semantic nodes, 48 bytes each | 79 MB |
+| tokens, 20 bytes each | 36 MB |
+| syntax tree | 30 MB |
+| parser scopes and bindings | 23 MB |
+
+Shares of CPU cycles (`perf`, inclusive, so they overlap):
+
+| | |
+|---|---|
+| inside function bodies, analysis | 35.5% |
+| inside function bodies, parsing | 21.3% |
+| instantiation | 11.8% |
+| the parser's name table (`DeclaredNames`) | 6.0% |
+
+Headers, as a share of syntax-only cycles (the file against its `#include`
+lines alone, about ±10%): Stockfish's 23 files 94%, the unity file 23%.
+
+Two conclusions.
+
+- **There are two goals.**  An ordinary file is nearly all headers: only not
+  analysing them again helps much.  A unity file is nearly all its own code:
+  only less work per line or more cores help.
+- **Costs 1 and 2 are small.**  Removing the second name table is worth at
+  most 6% here, and the syntax tree 30 MB.  They are not the reason to change
+  the architecture.  Cost 4 is, and cost 3 follows from it.
+
+## What others do
+
+From general knowledge of these compilers; none of it was checked for this
+document.
+
+- **clang**: the parser calls Sema as it goes, so there is no syntax tree and
+  one name table.  A template becomes a dependent AST, and instantiation
+  transforms that tree; tokens are dropped, except cached member function
+  bodies until their class is complete.  One thread per unit, and Sema's
+  state is global.
+- **EDG, MSVC**: MSVC long kept template bodies as tokens and parsed them at
+  instantiation, and moved to trees because that is not conforming
+  (two-phase lookup).
+- **Zig**: files are parsed to a compact IR in parallel; semantic analysis is
+  per declaration and on demand.
+- **Carbon**: flat typed tables instead of a pointer AST; a generic is
+  checked once and each specialization re-evaluates only its dependent
+  values.  Its language was designed for this; C++ was not.
+
+## Proposed design
+
+**A unit is a table of declarations, built in order, and bodies, analysed
+against it.**
+
+1. **A declaration database**: entities, types, scopes, specializations.
+   Append only, each record stamped with its declaration's sequence number.
+   A lookup from a body sees records up to the body's own number (a class's
+   members: up to the class's end, [class.mem]'s complete-class context).
+2. **A body context**: everything about the walk (current scope, claims,
+   pending conversions, diagnostics, its semantic nodes) in an object per
+   body, not in `SemanticAnalysis`.  This is cost 4.
+3. **One front-end pass per body**: the parser calls analysis, which answers
+   its name questions, and builds the semantic tree directly (costs 1 and 2).
+   Tentative parses must stay free of semantic effects: the parser asks, and
+   commits only a decided construct.
+4. **Templates once**: a definition is analysed into a dependent semantic
+   tree, with the non-dependent names bound at the definition
+   ([temp.res]); instantiation substitutes into that tree (cost 3).
+5. **Phases**: declarations in order on one thread, skipping bodies by brace
+   matching; then bodies on the pool.  Instantiations are requested into a
+   shared table, and a specialization is claimed by one thread.
+
+## What stops bodies from being independent
+
+Each needs a rule before step 5 works:
+
+- a deduced return type ([dcl.spec.auto]): callers need the body;
+- constexpr and consteval functions: later constant evaluation runs them,
+  so they are analysed on demand;
+- class template instantiation and implicit special members: they add
+  declarations from inside a body (the shared table, one claimant);
+- access checks, ODR use, "needed" marks: collected per body, merged in
+  order;
+- diagnostics, mangling's local numbering and emission order: must not
+  depend on the schedule.
+
+## What it can give
+
+If body parsing and body analysis (about 57% of syntax-only cycles on the
+unity file) ran on eight cores and nothing else changed, the front end would
+be about 2x faster; the limit with any number of cores is 2.3x.  The unity
+file needs 1.7x for 5x clang.  That is a bound from a profile, not a promise:
+the dependencies above serialize part of it.
+
+For header-heavy files this design does little by itself.  They need the
+database to be saved and mapped (`doc/PLAN-cxx-snapshot.md`'s prefix, today's
+`-fcxx-prefix=`), which an append-only database with indices instead of
+pointers makes cheaper.  What the prefix saves today was not measured here.
+
+## Cost
+
+Analysis is about 130k lines and the parser 15k.  Items 3 and 4 touch nearly
+all of both.  The parser could no longer be tested alone, and
+`bench/cxx-layering.py` forbids what item 3 does, so it would change too.
+
+## Order of work
+
+Each step is useful alone, and each can be the last.
+
+| step | what | proof |
+|---|---|---|
+| A0 | measure: how many bodies on the unity file and Stockfish depend on another body (the list above), counted in the current front end | decides A3 |
+| A1 | move the walk's state out of `SemanticAnalysis` into a body context | identical objects |
+| A2 | sequence numbers on declarations; lookup takes a horizon (`horizon_hidden` already exists for part of this) | identical objects |
+| A3 | analyse non-template, non-constexpr bodies after all declarations, still on one thread, in a shuffled order | identical objects and diagnostics at any order |
+| A4 | the same bodies on the pool | speed; TSan |
+| A5 | dependent trees for templates | instantiation share falls |
+| A6 | parser and analysis in one pass | memory and name-table share fall |
+
+A1 to A3 are the experiment: if a shuffled order cannot be made to produce
+the same output, parallel analysis is off and the rest is not worth it.
+
+## Not recommended now
+
+- Per-kind node sizes: 25 MB, 2500 accesses to change.
+- Dropping syntax and tokens in the current design: at most about 50 MB on
+  the unity file.  A first experiment did not get far enough to say who still
+  reads finished syntax.
+- A new lexer: lexing is 5.5%.
