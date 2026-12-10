@@ -1044,6 +1044,32 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         used(t, e);
         return AnalysisResult::WellFormed;
     }
+    /* [dcl.typedef]/6 (C++20 [dcl.typedef]/5 of a typedef-name redeclared
+       to its type): a typedef-name, class or enumeration the using names
+       that denotes the same type as the one declared here is no conflict
+       (cwg101's using X::size_t beside an equal typedef, cwg407's class
+       beside a typedef of it) [impl.clang] */
+    auto type_named = [&](EntityIndex x) {
+        const Entity &y = entity_table[x];
+        if (y.kind == Entity::Kind::TypedefName)
+            return y.type.unqualified();
+        if (y.kind == Entity::Kind::ClassType ||
+            y.kind == Entity::Kind::Enumeration)
+            return y.type.unqualified();
+        return TypeIndex{};
+    };
+    if (type_named(e) && type_named(e) == type_named(prior) &&
+        entity_table[prior].type.cv() == entity_table[e].type.cv() &&
+        !depends_on_template_parameter(entity_table[e].type)) {
+        /* (a class replaces the typedef-name: an elaborated-type-specifier
+           then finds it) */
+        if (entity_table[prior].kind == Entity::Kind::TypedefName &&
+            entity_table[e].kind != Entity::Kind::TypedefName) {
+            entity_table.bind(scope, name, e, true);
+            used(t, e);
+        }
+        return AnalysisResult::WellFormed;
+    }
     /* (an enumerator conflicts as a variable does) */
     bool plain =
         (kind == Entity::Kind::Variable || kind == Entity::Kind::Function ||
