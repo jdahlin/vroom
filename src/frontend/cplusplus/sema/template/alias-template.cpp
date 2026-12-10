@@ -6,6 +6,7 @@
  */
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/syntax-parts.h"
 #include "../../parser/template/declared-templates.h"
 
 namespace cplusplus
@@ -105,28 +106,31 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
         head_constraint(ft.declaration))
         return 0;
     SyntaxRef id = 0;
-    for (uint32_t i = 0; i < declaration.size(); i++)
-        if (declaration[i].is(SyntaxKind::DefiningTypeId))
-            id = declaration[i];
-    if (!id || id.size() != 1 || id[0].is_token())
+    for (SyntaxElement part : declaration.elements())
+        if (part.is(SyntaxKind::DefiningTypeId))
+            id = part;
+    if (!id || id.size() != 1 || first_element(id.elements()).is_token())
         return 0;
-    SyntaxRef specifiers = id[0];
+    SyntaxRef specifiers = first_element(id.elements());
     if (specifiers.size() != 1 ||
-        !specifiers[0].is(SyntaxKind::SimpleTemplateId))
+        !first_element(specifiers.elements()).is(SyntaxKind::SimpleTemplateId))
         return 0;
-    SyntaxRef target = specifiers[0];
-    if (target.size() < 3 || target[0].is(SyntaxKind::NestedNameSpecifier))
+    SyntaxRef target = first_element(specifiers.elements());
+    if (target.size() < 3 ||
+        first_element(target.elements()).is(SyntaxKind::NestedNameSpecifier))
         return 0;
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
-    for (uint32_t i = 2; i + 1 < target.size(); i++) {
-        if (target[i].is(PreprocessingOpOrPunc::Ellipsis))
+    OwnedArray<SyntaxElement> angled;
+    between_angles(target, angled);
+    for (SyntaxElement part : angled) {
+        if (part.is(PreprocessingOpOrPunc::Ellipsis))
             return 0;
-        if (target[i].is(SyntaxKind::TemplateArgumentList)) {
-            if (!expansion_list(target[i], written, expansion))
+        if (part.is(SyntaxKind::TemplateArgumentList)) {
+            if (!expansion_list(part, written, expansion))
                 return 0;
         } else {
-            written.append(target[i]);
+            written.append(part);
             expansion.append(false);
         }
     }
@@ -218,18 +222,19 @@ bool SemanticAnalysis::alias_template_defaulted(SyntaxRef at, EntityIndex named,
 static SyntaxRef alias_template_id(SyntaxRef alias)
 {
     SyntaxElement e;
-    for (uint32_t i = 0; i < alias.size(); i++)
-        if (alias[i].is(SyntaxKind::DefiningTypeId))
-            e = alias[i];
+    for (SyntaxElement part : alias.elements())
+        if (part.is(SyntaxKind::DefiningTypeId))
+            e = part;
     while (e && e.is_node()) {
         SyntaxRef n = e;
         if (n.is(SyntaxKind::SimpleTemplateId))
             return n;
         if (n.size() == 1)
-            e = n[0];
+            e = first_element(n.elements());
         else if (n.is(SyntaxKind::SimpleTypeSpecifier) && n.size() == 2 &&
-                 n[0].is(SyntaxKind::NestedNameSpecifier))
-            e = n[1];
+                 first_element(n.elements())
+                     .is(SyntaxKind::NestedNameSpecifier))
+            e = last_element(n.elements());
         else
             return {};
     }
@@ -249,9 +254,11 @@ bool SemanticAnalysis::kept_alias_argument(const KeptAliasArguments &k,
         return false;
     SyntaxElement inner = a;
     while (inner.is(SyntaxKind::PrimaryExpression) && inner.size() == 3 &&
-           inner[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
-           inner[2].is(PreprocessingOpOrPunc::RightParenthesis))
-        inner = inner[1];
+           first_element(inner.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis) &&
+           last_element(inner.elements())
+               .is(PreprocessingOpOrPunc::RightParenthesis))
+        inner = first_element(inner.elements(1));
     if (inner.is_token())
         return false;
     for (TokenIndex t = a.first_token(); t < a.end_token(); t++) {
@@ -270,16 +277,15 @@ bool SemanticAnalysis::kept_alias_argument(const KeptAliasArguments &k,
    true; whether one did */
 template <class F> static bool any_alias_argument(SyntaxRef id, F f)
 {
-    for (uint32_t i = 1; i < id.size(); i++) {
-        SyntaxElement c = id[i];
+    for (SyntaxElement c : id.elements(1)) {
         if (!c.is(SyntaxKind::TemplateArgumentList)) {
             if (f(c))
                 return true;
             continue;
         }
         SyntaxRef list = c;
-        for (uint32_t j = 0; j < list.size(); j++)
-            if (f(list[j]))
+        for (SyntaxElement part : list.elements())
+            if (f(part))
                 return true;
     }
     return false;

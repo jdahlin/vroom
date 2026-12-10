@@ -36,6 +36,13 @@ inline void template_arguments_written(SyntaxElement id,
             out.append(x);
 }
 
+/* a node's children in a list, for a walk that looks behind or ahead */
+inline void listed_elements(SyntaxElement node, OwnedArray<SyntaxElement> &out)
+{
+    for (SyntaxElement part : node.elements())
+        out.append(part);
+}
+
 /* every child between a simple-template-id's < and >, the commas and
    ellipses included (a template-argument-list is one child) */
 inline void between_angles(SyntaxElement id, OwnedArray<SyntaxElement> &out,

@@ -44,10 +44,11 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
     EntityIndex outer = current_scope;
     OwnedArray<SyntaxRef> parameters;
     /* class-head: class-key identifier base-clause_opt */
-    if (!specifier.size() || !specifier[0].is(SyntaxKind::ClassHead))
+    if (!specifier.size() ||
+        !first_element(specifier.elements()).is(SyntaxKind::ClassHead))
         return not_supported_because(n, "temp.class",
                                      "a class template with no class-head");
-    auto head = specifier[0];
+    auto head = first_element(specifier.elements());
     SyntaxElement head_name = class_head_name(head);
     bool specialization =
         head_name && head_name.is(SyntaxKind::SimpleTemplateId);
@@ -55,7 +56,8 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
        a simple-template-id: a partial specialization of a member of a
        namespace or class ([temp.class.spec]/1) */
     if (head_name && head_name.qualified_class_head_name() &&
-        head_name.size() == 2 && head_name[1].is(SyntaxKind::SimpleTemplateId))
+        head_name.size() == 2 &&
+        last_element(head_name.elements()).is(SyntaxKind::SimpleTemplateId))
         specialization = true;
     uint32_t called = 0;
     if (!specialization && head_name && head_name.is_token() &&
@@ -102,15 +104,16 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
              specifier.class_specifier().member_specification().elements()) {
             if (!member.is(SyntaxKind::TemplateDeclaration) ||
                 member.size() != 2 ||
-                !member[1].is(SyntaxKind::MemberDeclaration,
-                              SyntaxKind::FunctionDefinition))
+                !last_element(member.elements())
+                     .is(SyntaxKind::MemberDeclaration,
+                         SyntaxKind::FunctionDefinition))
                 continue;
-            SyntaxRef inner = member[1];
+            SyntaxRef inner = last_element(member.elements());
             uint32_t lead = leading_gnu_attributes(inner);
-            if (lead >= inner.size() ||
-                !inner[lead].is(SyntaxKind::DeclSpecifierSeq))
+            if (lead >= inner.size() || !first_element(inner.elements(lead))
+                                             .is(SyntaxKind::DeclSpecifierSeq))
                 continue;
-            for (auto x : inner[lead].elements())
+            for (auto x : first_element(inner.elements(lead)).elements())
                 if (x.is(StandardKeyword::Virtual))
                     return ill_formed_at_token(
                         x.token(),
@@ -151,10 +154,13 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
              specifier.class_specifier().member_specification().elements()) {
             if (!member.is(SyntaxKind::UsingEnumDeclaration) ||
                 member.size() != 3 ||
-                !member[1].is(SyntaxKind::ElaboratedEnumSpecifier))
+                !first_element(member.elements(1))
+                     .is(SyntaxKind::ElaboratedEnumSpecifier))
                 continue;
-            SyntaxElement elaborated_enum_specifier = member[1];
-            SyntaxElement nested_name_specifier = elaborated_enum_specifier[1];
+            SyntaxElement elaborated_enum_specifier =
+                first_element(member.elements(1));
+            SyntaxElement nested_name_specifier =
+                first_element(elaborated_enum_specifier.elements(1));
             if (!nested_name_specifier.is(SyntaxKind::NestedNameSpecifier))
                 continue;
             TokenIndex leading = nested_name_specifier.first_token();
@@ -332,22 +338,26 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
     /* [impl.clang] preferred_name in the attributes after the class-key of
        a redeclaration (libc++'s basic_string): its tokens */
     bool preferred_names_valid = false;
-    if (elaborated.size() >= 2 && elaborated[0].is_token() &&
-        elaborated[elaborated.size() - 1].is_identifier()) {
-        TokenIndex name_at = elaborated[elaborated.size() - 1].token();
-        if (name_at > elaborated[0].token() + 1)
+    if (elaborated.size() >= 2 &&
+        first_element(elaborated.elements()).is_token() &&
+        last_element(elaborated.elements()).is_identifier()) {
+        TokenIndex name_at = last_element(elaborated.elements()).token();
+        if (name_at > first_element(elaborated.elements()).token() + 1)
             if (EntityIndex held =
                     entity_table.find(outer, tokens.identifier(name_at)))
                 if (TemplateRef ct = class_template_of(held))
                     preferred_names_valid = note_preferred_names(
                         function_templates[ct].entity,
-                        elaborated[0].token() + 1, name_at);
+                        first_element(elaborated.elements()).token() + 1,
+                        name_at);
     }
-    if (elaborated.size() == 2 && elaborated[0].is_token() &&
-        elaborated[1].is(SyntaxKind::SimpleTemplateId)) {
+    if (elaborated.size() == 2 &&
+        first_element(elaborated.elements()).is_token() &&
+        first_element(elaborated.elements(1))
+            .is(SyntaxKind::SimpleTemplateId)) {
         /* [temp.class.spec]/1: template<class A> class S<bool, A>; a
            partial specialization declared, its definition later */
-        StandardKeyword k = elaborated[0].keyword();
+        StandardKeyword k = first_element(elaborated.elements()).keyword();
         if (k != StandardKeyword::Class && k != StandardKeyword::Struct)
             return not_supported_because(
                 n, "temp.class.spec",
@@ -410,12 +420,13 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                 at = 2;
         }
     }
-    if (elaborated.size() != at + 1 || !elaborated[0].is_token() ||
-        !elaborated[at].is_identifier())
+    if (elaborated.size() != at + 1 ||
+        !first_element(elaborated.elements()).is_token() ||
+        !first_element(elaborated.elements(at)).is_identifier())
         return not_supported_because(
             n, "temp.class",
             "a class template declaration of an unhandled form");
-    StandardKeyword key = elaborated[0].keyword();
+    StandardKeyword key = first_element(elaborated.elements()).keyword();
     if (key != StandardKeyword::Class && key != StandardKeyword::Struct &&
         key != StandardKeyword::Union)
         return not_supported_because(
@@ -423,7 +434,8 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
             "a class template declaration with an unhandled class-key");
     OwnedArray<SyntaxRef> parameters;
     /* [temp.pre]/9: a requires-clause in its template-head */
-    uint32_t name = tokens.identifier(elaborated[at].token());
+    uint32_t name =
+        tokens.identifier(first_element(elaborated.elements(at)).token());
     ScopedValue<ClassHeadContext> head_context(friend_head,
                                                {.scope = outer, .name = name});
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
@@ -465,7 +477,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         if (alignment_declared)
             function_templates[ct].alignas_declared = true;
         entity_table.add_declaration(d.entity, n);
-        bind_used(elaborated[at].token(), d.entity);
+        bind_used(first_element(elaborated.elements(at)).token(), d.entity);
         return AnalysisResult::WellFormed;
     }
     /* [temp.param]/14 (a later declaration may not supply the defaults
@@ -478,7 +490,8 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         new_template(name, outer, n, index, first, parameters.size());
     record.is_class = true;
     record.alignas_declared = alignment_declared;
-    bind_declared(elaborated[at].token(), record.entity);
+    bind_declared(first_element(elaborated.elements(at)).token(),
+                  record.entity);
     hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
 }

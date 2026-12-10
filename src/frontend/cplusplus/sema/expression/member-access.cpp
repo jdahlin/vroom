@@ -585,15 +585,16 @@ SyntaxElement SemanticAnalysis::member_template_id(SyntaxRef n) const
 {
     SyntaxElement id;
     if (n.size() == 3)
-        id = n[2];
-    else if (n.size() == 4 && n[2].is(StandardKeyword::Template))
-        id = n[3];
+        id = first_element(n.elements(2));
+    else if (n.size() == 4 &&
+             first_element(n.elements(2)).is(StandardKeyword::Template))
+        id = last_element(n.elements());
     if (id.is(SyntaxKind::QualifiedId) && id.size() >= 2)
         id = id.back();
     if (id.simple_template_id().template_name())
         return id;
     if (id.is(SyntaxKind::TemplateId) && id.size() >= 3 &&
-        id[0].operator_function_id())
+        first_element(id.elements()).operator_function_id())
         return id;
     return SyntaxElement{};
 }
@@ -611,7 +612,7 @@ AnalysisResult SemanticAnalysis::member_object(SyntaxRef n, bool arrow,
     /* (the call's callee name, which analysing the object expression's
        calls changes) */
     TokenIndex callee = overloaded_callee;
-    VTRY(r, expression(n[0], m));
+    VTRY(r, expression(first_element(n.elements()), m));
     /* (a call in the object expression left it unset) */
     overloaded_callee = callee;
     /* [over.ref]/1: "An expression x->m is interpreted as
@@ -626,9 +627,10 @@ AnalysisResult SemanticAnalysis::member_object(SyntaxRef n, bool arrow,
             return not_supported_because(n, "over.ref",
                                          "an operator-> chain deeper than 16");
         bool handled = false;
-        VTRY_SET(r, unary_operator_function(n, n[1].token(),
-                                            PreprocessingOpOrPunc::Arrow, false,
-                                            n[0], m, handled));
+        VTRY_SET(r, unary_operator_function(
+                        n, first_element(n.elements(1)).token(),
+                        PreprocessingOpOrPunc::Arrow, false,
+                        first_element(n.elements()), m, handled));
         if (!handled)
             break;
     }
@@ -655,7 +657,7 @@ AnalysisResult SemanticAnalysis::member_object(SyntaxRef n, bool arrow,
                 return not_supported_because(
                     n, "ext.clang",
                     "member access through a pointer to a vector type");
-            return ill_formed_at_token(n[1].token(),
+            return ill_formed_at_token(first_element(n.elements(1)).token(),
                                        "the first expression of -> shall be a "
                                        "pointer to a class",
                                        "expr.ref");
@@ -683,20 +685,24 @@ AnalysisResult SemanticAnalysis::member_object(SyntaxRef n, bool arrow,
 AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                                   ExpressionMeaning &m)
 {
-    bool arrow = n[1].is(PreprocessingOpOrPunc::Arrow);
+    /* E1 . E2, E1 -> E2 */
+    DeclarationTail access(n, 1);
+    SyntaxElement op = access.first, member = access.second;
+    bool arrow = op.is(PreprocessingOpOrPunc::Arrow);
     TokenIndex name = 0;
     EntityIndex qual_class = 0;
     SyntaxElement qualifier;
     bool conversion_id = false;
     QualifiedType conversion_target;
-    if (n[2].is_identifier()) {
-        name = n[2].token();
-    } else if (n[2].is(SyntaxKind::QualifiedId) && n[2].size() >= 2 &&
-               n[2][0].is(SyntaxKind::NestedNameSpecifier)) {
+    if (member.is_identifier()) {
+        name = member.token();
+    } else if (member.is(SyntaxKind::QualifiedId) && member.size() >= 2 &&
+               first_element(member.elements())
+                   .is(SyntaxKind::NestedNameSpecifier)) {
         /* [expr.ref]/4: E1.B::m or E1->B::m (B looked up once the object's
            class is known, [basic.lookup.classref]) */
-        qualifier = n[2][0];
-        SyntaxElement rhs = n[2].back();
+        qualifier = first_element(member.elements());
+        SyntaxElement rhs = member.back();
         if (rhs.is_identifier()) {
             name = rhs.token();
         } else if (SyntaxElement t = rhs.simple_template_id().template_name()) {
@@ -717,29 +723,30 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     } else if (SyntaxElement id = member_template_id(n);
                id.is(SyntaxKind::SimpleTemplateId, SyntaxKind::TemplateId)) {
         /* [temp.names]/4: x.f<T>, x.template f<T>, x.operator()<T> */
-        if (id[0].is_identifier()) {
-            name = id[0].token();
-        } else if (auto function = id[0].operator_function_id()) {
+        if (first_element(id.elements()).is_identifier()) {
+            name = first_element(id.elements()).token();
+        } else if (auto function =
+                       first_element(id.elements()).operator_function_id()) {
             DeclaratorMeaning function_name;
             VTRY(r, operator_function_id(function, function_name));
             name = function_name.id;
         }
-    } else if (auto function = n[2].operator_function_id()) {
+    } else if (auto function = member.operator_function_id()) {
         /* [over.oper]/1: x.operator->() names the member operator
            function: the keyword's token takes the operator's name */
         DeclaratorMeaning function_name;
         VTRY(r, operator_function_id(function, function_name));
         name = function_name.id;
-    } else if (destructor_id(n[2])) {
+    } else if (destructor_id(member)) {
         /* [expr.prim.id.dtor]/2: a destructor's name can be the callee of
            a call only (a parenthesized one is not analysed) */
         return not_supported_because(
             n, "expr.prim.id.dtor",
             "a destructor name in a member access that is not called");
-    } else if (n[2].is(SyntaxKind::ConversionFunctionId)) {
+    } else if (member.is(SyntaxKind::ConversionFunctionId)) {
         /* [class.conv.fct]/1, [temp.mem]/5: explicit call to a conversion
            function or conversion function template (a.operator T()) */
-        VTRY(r, conversion_type(n[2], conversion_target));
+        VTRY(r, conversion_type(member, conversion_target));
         conversion_id = true;
     } else {
         /* template, a qualified-id, a conversion function's or a literal
@@ -760,7 +767,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             return not_supported_because(
                 n, "expr.ref",
                 "member access on an operand of an unhandled type");
-        return ill_formed_at_token(n[1].token(),
+        return ill_formed_at_token(op.token(),
                                    "the object expression of a class member "
                                    "access shall be of class type",
                                    "expr.ref");
@@ -788,7 +795,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                 return not_supported_because(n, "expr.ref",
                                              "a name in an enumeration that "
                                              "is no enumerator");
-            return member_access(n[2].first_token(), found.entity, m);
+            return member_access(member.first_token(), found.entity, m);
         }
         require_complete(qscope.entity);
         if (qscope.global || qscope.dependent || !qscope.entity ||
@@ -847,7 +854,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     if (conversion_id) {
         EntityIndex written_class;
         if (qual_class && qual_class != c) {
-            VTRY(br, to_base(n[2].first_token(), qual_class, m, true, true));
+            VTRY(br, to_base(member.first_token(), qual_class, m, true, true));
         }
         if (qual_class)
             written_class = c;
@@ -861,7 +868,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                          "a conversion function name with no "
                                          "single exactly matching function");
         VTRY_SET(r, need_specialization_definition(n, f));
-        return member_access(n[2].first_token(), f, m, written_class);
+        return member_access(member.first_token(), f, m, written_class);
     }
     EntityIndex lookup_class = c;
     if (qual_class) {

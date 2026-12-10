@@ -26,7 +26,6 @@
 11 sema/expression/id-expression.cpp
 17 sema/expression/lambda-capture.cpp
 17 sema/expression/lambda-expression.cpp
-26 sema/expression/member-access.cpp
 18 sema/expression/new-expression.cpp
 5 sema/expression/primary-expression.cpp
 2 sema/expression/throw-expression.cpp
@@ -41,7 +40,6 @@
 2 sema/ext/clang/convertvector.cpp
 6 sema/ext/clang/diagnose-if.cpp
 5 sema/ext/clang/pack-indexing.cpp
-27 sema/ext/clang/predefined-names.cpp
 8 sema/ext/gnu/asm-statement.cpp
 4 sema/ext/gnu/compound-literal.cpp
 4 sema/ext/gnu/conditional-omitted.cpp
@@ -61,12 +59,8 @@
 8 sema/statement/labeled-statement.cpp
 17 sema/statement/selection-statement.cpp
 17 sema/statement/statement.cpp
-21 sema/template/alias-template.cpp
-24 sema/template/class-template.cpp
 14 sema/template/deduction-guide.cpp
-28 sema/template/friend-template.cpp
 17 sema/template/function-template.cpp
 1 sema/template/member-template.cpp
-19 sema/template/partial-ordering.cpp
 8 sema/template/typename-specifier.cpp
 7 sema/template/variable-template.cpp
