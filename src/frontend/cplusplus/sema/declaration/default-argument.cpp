@@ -69,8 +69,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     if (in_block)
         block_defaults_open(f);
     else if (kind == Entity::Kind::Function && f && !specialization &&
+             !analysing_member_defaults &&
              entity_table[f].enclosing != current_scope)
-        /* /4: a declaration in another scope has its own set */
+        /* /4: a declaration in another scope has its own set (a friend
+           definition's, analysed at its class's }, is the function's) */
         entity_table[f].unknown_defaults = true;
     bool any = false;
     for (const ParameterMeaning &p : function_parameters)
@@ -112,8 +114,14 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     /* (a copy of the entity: analysing an argument, a lambda-expression's
        for one, makes entities, which moves the table) */
     const Entity x = entity_table[f];
-    bool member = analysing_member_defaults &&
-                  entity_table[x.enclosing].kind == Entity::Kind::ClassType;
+    bool member = false;
+    if (analysing_member_defaults) {
+        member = entity_table[x.enclosing].kind == Entity::Kind::ClassType;
+        /* (or a friend's, which waits for the befriending class's }) */
+        for (EntityIndex friend_function : friend_default_functions)
+            if (friend_function == f)
+                member = true;
+    }
     /* ([temp.inst]/12: a specialization's are its template's, in the
        instantiation's scope wherever the call that names it is) */
     if (x.unknown_defaults ||
@@ -443,7 +451,10 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
         entity_table[c].enclosing == defining_class)
         return AnalysisResult::WellFormed;
     for (const PendingDefaultArguments &p : pending_defaults) {
-        EntityIndex owner = entity_table[p.function].enclosing;
+        EntityIndex declared_in = entity_table[p.function].enclosing;
+        if (p.complete_class)
+            declared_in = p.complete_class;
+        EntityIndex owner = declared_in;
         while (owner != c && owner &&
                entity_table[owner].kind == Entity::Kind::ClassType &&
                entity_table[owner].enclosing)
@@ -452,7 +463,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
             kept.append(p);
             continue;
         }
-        owner = entity_table[p.function].enclosing;
+        owner = declared_in;
         function_parameters.clear();
         for (uint32_t i = 0; i < p.count; i++)
             function_parameters.append(member_default_parameters[p.first + i]);
@@ -534,9 +545,10 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
 
 void SemanticAnalysis::defer_default_arguments(
     EntityIndex f, SyntaxRef declaration,
-    const OwnedArray<ParameterMeaning> &list)
+    const OwnedArray<ParameterMeaning> &list, EntityIndex complete_class)
 {
     PendingDefaultArguments p;
+    p.complete_class = complete_class;
     p.function = f;
     p.declaration = declaration;
     p.first = static_cast<uint32_t>(member_default_parameters.size());

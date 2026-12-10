@@ -11,5 +11,8 @@ struct D : B { ~D(); };
 struct F : B { };
 struct C : A { virtual void a() = delete; virtual void b(); };
 struct E : A { virtual void a(); virtual void b() = delete; };
+struct G { virtual void f() = delete; };
+struct H { virtual void f(); };
+struct I : G, H { void f() = delete; };
 B *p = (D *)0;
 E *q = 0;

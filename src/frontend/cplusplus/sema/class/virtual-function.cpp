@@ -178,6 +178,8 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
        or not, under its first declaration's name); each function
        overridden is checked below, in every base it is in */
     EntityIndex overridden = 0;
+    /* [class.virtual]/17 holds against every function overridden */
+    bool overrides_deleted = false, overrides_live = false;
     const Entity &x = entity_table[c];
     for (EntityIndex base_index : bases_of(x)) {
         EntityIndex b =
@@ -208,6 +210,10 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
             }
             if (!overrides_function(e, g))
                 continue;
+            if (declared_deleted(g))
+                overrides_deleted = true;
+            else
+                overrides_live = true;
             if (overridden && overridden != g &&
                 entity_table[g].type != entity_table[overridden].type)
                 return not_supported_because(
@@ -384,7 +390,8 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
         if (declaration.is(SyntaxKind::FunctionDefinition) &&
             declaration.function_definition().function_body().deleted())
             own_deleted = true;
-        if (declared_deleted(overridden) != own_deleted)
+        if ((own_deleted && overrides_live) ||
+            (!own_deleted && overrides_deleted))
             (void)recovered_error_at(id,
                                      "a function shall not override a "
                                      "function whose definition is deleted "

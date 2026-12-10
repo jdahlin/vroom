@@ -4436,6 +4436,9 @@ class SemanticAnalysis
     AnalysisResult array_element_alignment(SyntaxRef at, QualifiedType declared,
                                            uint32_t through);
     uint32_t leading_gnu_attributes(SyntaxRef n) const;
+    /* a variable's declaration whose one declarator has a
+       brace-or-equal-initializer */
+    static bool declares_initializer(SyntaxRef declaration);
     bool same_abi_tag(TokenIndex a, TokenIndex b) const;
     bool class_specifier_before(SyntaxRef seq, uint32_t i) const;
     bool gnu_or_without_effect(SyntaxRef n) const;
@@ -4530,6 +4533,8 @@ class SemanticAnalysis
         EntityIndex function = 0;
         SyntaxRef declaration = 0;
         uint32_t first = 0, count = 0;
+        /* (defer_default_arguments: a friend's) */
+        EntityIndex complete_class{};
     };
     OwnedArray<PendingDefaultArguments> pending_defaults;
     OwnedArray<ParameterMeaning> member_default_parameters;
@@ -4567,8 +4572,11 @@ class SemanticAnalysis
     void block_defaults_open(EntityIndex f);
     void block_defaults_restore(EntityIndex scope);
     /* ... of the member function f declared by declaration: kept for then */
+    /* complete_class: the class whose } the arguments wait for, where it
+       is not f's own (a friend function) */
     void defer_default_arguments(EntityIndex f, SyntaxRef declaration,
-                                 const OwnedArray<ParameterMeaning> &list);
+                                 const OwnedArray<ParameterMeaning> &list,
+                                 EntityIndex complete_class = EntityIndex());
     /* the default arguments' initializations: a function's are
        [entity::first_default .. + its parameter count), 0 for a parameter
        without one */

@@ -3089,10 +3089,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
             if (spelling.size() == 1 && spelling.data()[0] == '0')
                 virt_pure = true;
         }
+        size_t dropped = dropped_members.size();
         AnalysisResult declared = member_declarator(c, declaration, d[0], s,
                                                     access, definition, true);
         virt_pure = false;
         VTRY(r, declared);
+        /* (a member declared twice: no member, and nothing to initialize) */
+        if (dropped_members.size() != dropped)
+            return r;
         EntityIndex e = last_declared;
         if (e && entity_table[e].kind == Entity::Kind::Variable &&
             !entity_table[e].nonstatic_member)

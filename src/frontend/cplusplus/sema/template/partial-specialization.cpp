@@ -22,11 +22,9 @@ namespace cplusplus
  * (matching_specialization) and whose declaration it analyses with the
  * deduced arguments.
  */
-namespace
-{
 /* a variable's declaration (simple-declaration or member-declaration) whose
    one declarator has a brace-or-equal-initializer */
-bool declares_initializer(SyntaxRef declaration)
+bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
 {
     for (auto child : declaration.elements()) {
         if (!child.is(SyntaxKind::InitDeclarator, SyntaxKind::MemberDeclarator,
@@ -44,7 +42,6 @@ bool declares_initializer(SyntaxRef declaration)
     }
     return false;
 }
-} // namespace
 
 AnalysisResult SemanticAnalysis::variable_partial_specialization(
     SyntaxRef n, SyntaxRef declaration, SyntaxRef id, EntityIndex qualifier)
@@ -176,8 +173,16 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
             static_cast<uint32_t>(function_templates.size()))) {
         FunctionTemplate &earlier =
             function_templates[TemplateRef::from_number(prior)];
-        if (declares_initializer(declaration) &&
-            declares_initializer(earlier.declarator))
+        /* an out-of-class declaration is a definition, with an
+           initializer or without; a class's gives a value only with one
+           ([class.static.data]/4) */
+        bool in_class = declaration.is(SyntaxKind::MemberDeclaration);
+        bool defined_outside =
+            earlier.definition ||
+            !earlier.declarator.is(SyntaxKind::MemberDeclaration);
+        if ((!in_class && defined_outside) ||
+            (declares_initializer(declaration) &&
+             declares_initializer(earlier.declarator)))
             return ill_formed(n,
                               "redefinition of a variable partial "
                               "specialization",
@@ -186,13 +191,12 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
            specialization, not a second one, and no redefinition that
            makes the template unusable */
         function_templates[vt].unusable = primary_unusable;
-        if (declares_initializer(declaration))
-            earlier = function_templates[TemplateRef::from_number(
-                static_cast<uint32_t>(function_templates.size()))];
-        /* (a definition without an initializer of one given in the class,
-           [class.static.data]/4: the class's keeps the value) */
-        if (declares_initializer(declaration) ||
-            declares_initializer(earlier.declarator)) {
+        if (!in_class) {
+            /* (without an initializer the class's declaration stays the
+               one instantiated) */
+            if (declares_initializer(declaration))
+                earlier = function_templates[TemplateRef::from_number(
+                    static_cast<uint32_t>(function_templates.size()))];
             earlier.definition = declaration;
             function_templates.truncate(function_templates.size() - 1);
         }

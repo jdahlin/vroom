@@ -1594,11 +1594,16 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                assignment operator defined as deleted; it is a candidate
                ([over.match.funcs]) taking const X&, which is settled below
                for a right operand of the class's own type */
-            bool declares_move = false;
+            bool declares_move = false, const_move = false;
             for (const OverloadCandidate &k : candidates)
                 if (!k.rewritten && !k.reversed &&
-                    move_assignment_operator(k.function, c))
+                    move_assignment_operator(k.function, c)) {
                     declares_move = true;
+                    QualifiedType p = type_table.parameters(
+                        entity_table[k.function].type.unqualified())[0];
+                    if (type_table[p.unqualified()].operand.cv().has(cv_const))
+                        const_move = true;
+                }
             /* [ext.clang] before C++11 a move assignment operator (&& an
                extension) deletes no implicit copy one: an lvalue of the
                class binds only the implicit const X& (the built-in copy
@@ -1611,7 +1616,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     operands[0].type.unqualified() &&
                 !operands[1].type.cv().has(cv_volatile)) {
                 if (operands[1].category == ValueCategory::Lvalue ||
-                    operands[1].type.cv().has(cv_const))
+                    (operands[1].type.cv().has(cv_const) && !const_move))
                     return AnalysisResult::WellFormed;
                 cxx03_move_wins = true;
             }

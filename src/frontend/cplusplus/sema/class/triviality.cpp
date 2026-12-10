@@ -55,7 +55,9 @@ bool SemanticAnalysis::cxx03_trivial_default(EntityIndex c) const
     }
     for (EntityIndex member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
-        if (!m.nonstatic_member && !m.base_subobject)
+        /* (a base subobject was checked above: walking it again is
+           exponential in the depth of the derivation) */
+        if (!m.nonstatic_member || m.base_subobject)
             continue;
         EntityIndex k = element_class(m.type);
         if (m.virtual_base || (k && k != c && !cxx03_trivial_default(k)))

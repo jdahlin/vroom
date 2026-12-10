@@ -1243,6 +1243,8 @@ def main():
                          '(work/cxx-sema-why.json; doc/PLAN-cxx-unsupported.md)')
     ap.add_argument('patterns', nargs='*')
     a = ap.parse_args()
+    if a.std:
+        a.std = std_mode(['-std=' + a.std])
     if a.std and (a.check or a.bless):
         sys.exit('cxx-sema: --check and --bless are of every -std')
     if a.suites:

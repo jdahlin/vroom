@@ -5,13 +5,16 @@ namespace D {
 using typename A::a;
 using typename A::number;
 number twice(a x) { return x.v * 2; }
+/* the class stays a class: an elaborated-type-specifier names it */
+int read(struct a *p) { return p->v; }
 }
 
 int main()
 {
     using typename A::number;
     number n = D::twice(D::a());
-    if (n != 14)
+    struct D::a x = D::a();
+    if (n != 14 || D::read(&x) != 7)
         return 1;
     return 0;
 }

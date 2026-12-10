@@ -411,6 +411,8 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
        class the nested-name-specifier nominates; one that has none of the
        name (a namespace, or a complete class not dependent) is clang's "no
        member named" */
+    EntityIndex imported = {};
+    bool class_member = false;
     {
         VTRY_VALUE(q, nested_name_specifier(n.nested_name_specifier()));
         uint32_t name = tokens.identifier(n[2].token());
@@ -438,6 +440,12 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
                                        "be a member of the scope its "
                                        "nested-name-specifier nominates",
                                        "namespace.udecl");
+        class_member = q.entity && !is_namespace(q.entity) &&
+                       entity_table[q.entity].kind == Entity::Kind::ClassType;
+        if (found.entity && q.entity && is_namespace(q.entity) &&
+            (entity_table[found.entity].kind == Entity::Kind::ClassType ||
+             entity_table[found.entity].kind == Entity::Kind::Enumeration))
+            imported = found.entity;
     }
     VTRY(r, typename_type(n, type, cv));
     if (!type)
@@ -448,6 +456,25 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
     t.type = QualifiedType::make(type, cv);
     if (defining_class)
         return member_typedef(defining_class, n, t, declaration_access);
+    /* [namespace.udecl]/7 */
+    if (class_member)
+        return ill_formed_at_token(t.name,
+                                   "a using-declaration that names a class "
+                                   "member other than an enumerator shall "
+                                   "be a member-declaration",
+                                   "namespace.udecl");
+    /* a namespace's class or enumeration stays one (struct T names it);
+       one that conflicts is judged as the typedef-name below */
+    if (imported) {
+        uint32_t name = tokens.identifier(t.name);
+        EntityIndex prior = entity_table.find(current_scope, name);
+        if (!prior || prior == imported) {
+            if (!prior)
+                entity_table.bind(current_scope, name, imported, true);
+            used(t.name, imported);
+            return AnalysisResult::WellFormed;
+        }
+    }
     /* at namespace or block scope: the synonym declared there as a
        typedef-name would be ([dcl.typedef]/1) */
     Specified s;

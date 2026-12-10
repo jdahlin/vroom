@@ -1110,6 +1110,15 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                                       "the copy of a volatile result has no "
                                       "viable constructor",
                                       "class.copy.ctor");
+                /* a const result binds to no T&&, and a user's move
+                   constructor deletes the implicit copy one */
+                if (yielded.cv().has(cv_const) &&
+                    !declares_copy_constructor(target.entity) &&
+                    user_declares_move_constructor(target.entity))
+                    return ill_formed(at,
+                                      "the copy of a const result has no "
+                                      "viable constructor",
+                                      "class.copy.ctor");
                 if (yielded.cv().has(cv_volatile) ||
                     entity_table[found.function].member_ref !=
                         RefQualifier::None)
@@ -1120,8 +1129,10 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     copies_bytes(target.entity) ||
                     value_parameter_constructible(
                         target.entity,
+                        /* a const result binds to no T&& */
                         tokens.files.behavior.has(
-                            LanguageFeature::RvalueReferences),
+                            LanguageFeature::RvalueReferences) &&
+                            !yielded.cv().has(cv_const),
                         non_throwing);
             }
             /* [class.copy.ctor]/1, [dcl.init.ref]/5: a class whose only

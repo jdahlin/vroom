@@ -2,3 +2,4 @@ cxx_deleted_override.cpp:9:1: error: a function with a deleted definition shall 
 cxx_deleted_override.cpp:10:17: error: a function shall not override a function whose definition is deleted unless its own is, nor the reverse ([class.virtual])
 cxx_deleted_override.cpp:12:29: error: a function shall not override a function whose definition is deleted unless its own is, nor the reverse ([class.virtual])
 cxx_deleted_override.cpp:12:56: error: a function shall not override a function whose definition is deleted unless its own is, nor the reverse ([class.virtual])
+cxx_deleted_override.cpp:16:24: error: a function shall not override a function whose definition is deleted unless its own is, nor the reverse ([class.virtual])

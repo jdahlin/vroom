@@ -5420,7 +5420,10 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                     return AnalysisResult::WellFormed;
                 if (trivial) {
                     OwnedArray<SyntaxElement> none;
-                    return list_initialization_of(n, none, type, true, value);
+                    r = list_initialization_of(n, none, type, true, value);
+                    if (r == AnalysisResult::WellFormed)
+                        class_prvalue(type, value.evaluation, value.node, m);
+                    return r;
                 }
             }
             return ill_formed(n,
@@ -5537,6 +5540,9 @@ SemanticAnalysis::cxx03_ill_formed_default(EntityIndex c) const
 
 bool SemanticAnalysis::cxx03_default_used(EntityIndex c)
 {
+    /* a body analysed quietly (not used: [temp.inst]/4) is no use */
+    if (quiet_member_bodies)
+        return false;
     for (Cxx03IllFormedDefault &d : cxx03_ill_formed_defaults)
         if (d.entity == c) {
             /* [impl.clang] reported once, at the class */
@@ -5557,6 +5563,8 @@ bool SemanticAnalysis::cxx03_default_used(EntityIndex c)
 
 bool SemanticAnalysis::cxx03_copy_used(EntityIndex c)
 {
+    if (quiet_member_bodies)
+        return false;
     for (Cxx03IllFormedDefault &d : cxx03_ill_formed_copies)
         if (d.entity == c) {
             /* [impl.clang] reported once, at the class */
