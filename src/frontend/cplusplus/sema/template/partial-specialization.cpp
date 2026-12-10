@@ -22,6 +22,21 @@ namespace cplusplus
  * (matching_specialization) and whose declaration it analyses with the
  * deduced arguments.
  */
+/* [basic.def]/2: whether the declaration is extern, so none of the
+   variable's definition when it has no initializer */
+static bool declared_extern(SyntaxRef declaration)
+{
+    for (auto child : declaration.elements()) {
+        if (child.is(StandardKeyword::Extern))
+            return true;
+        if (child.is(SyntaxKind::DeclSpecifierSeq))
+            for (auto specifier : child.elements())
+                if (specifier.is(StandardKeyword::Extern))
+                    return true;
+    }
+    return false;
+}
+
 /* a variable's declaration (simple-declaration or member-declaration) whose
    one declarator has a brace-or-equal-initializer */
 bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
@@ -179,10 +194,15 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
            initializer or without; a class's gives a value only with one
            ([class.static.data]/4) */
         bool in_class = declaration.is(SyntaxKind::MemberDeclaration);
+        bool was_declared = declared_extern(earlier.declarator) &&
+                            !declares_initializer(earlier.declarator);
+        bool declares =
+            declared_extern(declaration) && !declares_initializer(declaration);
         bool defined_outside =
             earlier.definition ||
-            !earlier.declarator.is(SyntaxKind::MemberDeclaration);
-        if ((!in_class && defined_outside) ||
+            (!earlier.declarator.is(SyntaxKind::MemberDeclaration) &&
+             !was_declared);
+        if ((!in_class && !declares && defined_outside) ||
             (declares_initializer(declaration) &&
              declares_initializer(earlier.declarator)))
             return ill_formed(n,
@@ -196,10 +216,12 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
         if (!in_class) {
             /* (without an initializer the class's declaration stays the
                one instantiated) */
-            if (declares_initializer(declaration))
+            if (declares_initializer(declaration) ||
+                (was_declared && !declares))
                 earlier = function_templates[TemplateRef::from_number(
                     function_templates.size())];
-            earlier.definition = declaration;
+            if (!declares)
+                earlier.definition = declaration;
             function_templates.truncate(function_templates.size() - 1);
         }
     }
