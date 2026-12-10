@@ -15,7 +15,6 @@
 8 sema/declaration/namespace-definition.cpp
 7 sema/declaration/parameter-declaration-clause.cpp
 9 sema/declaration/placeholder-type-specifier.cpp
-57 sema/declaration/simple-declaration.cpp
 5 sema/declaration/structured-binding.cpp
 4 sema/declaration/type-id.cpp
 7 sema/declaration/using-declaration.cpp
@@ -48,7 +47,6 @@
 27 sema/ext/clang/predefined-names.cpp
 31 sema/ext/clang/type-traits.cpp
 8 sema/ext/gnu/asm-statement.cpp
-59 sema/ext/gnu/attribute.cpp
 4 sema/ext/gnu/compound-literal.cpp
 4 sema/ext/gnu/conditional-omitted.cpp
 9 sema/ext/gnu/labels-as-values.cpp
@@ -69,7 +67,6 @@
 17 sema/statement/statement.cpp
 21 sema/template/alias-template.cpp
 24 sema/template/class-template.cpp
-50 sema/template/constraints.cpp
 14 sema/template/deduction-guide.cpp
 28 sema/template/friend-template.cpp
 17 sema/template/function-template.cpp
