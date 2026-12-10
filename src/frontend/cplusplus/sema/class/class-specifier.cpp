@@ -25,12 +25,26 @@
 namespace cplusplus
 {
 
-/* the first of the elements, none if there are none */
-static SyntaxElement first_of(SyntaxElements elements)
+ElaboratedParts::ElaboratedParts(SyntaxRef specifier, SyntaxElement passed_over)
 {
-    for (SyntaxElement first : elements)
-        return first;
-    return {};
+    bool key_seen = false;
+    for (SyntaxElement part : specifier.elements()) {
+        if (!key_seen) {
+            key_seen = true;
+            continue;
+        }
+        if (passed_over && part == passed_over)
+            continue;
+        count++;
+        if (part.nested_name_specifier() && count == 1)
+            qualifier = part;
+        else if (part.is(SyntaxKind::SimpleTemplateId))
+            template_id = part;
+        else if (part.is_identifier())
+            identifier = part;
+        else
+            others++;
+    }
 }
 
 /* [dcl.decl]/4: whether the member-declarator d of the declaration has a
@@ -1442,7 +1456,7 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
        changes what vcc generates (class_head_attributes_without_effect) */
     SyntaxElement attribute;
     if (n.size() > 2)
-        attribute = first_of(n.elements(1));
+        attribute = first_element(n.elements(1));
     bool passed_over = false;
     GnuFlags visibility;
     uint64_t forward_alignment = 0;
@@ -1516,47 +1530,26 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         }
         return AnalysisResult::WellFormed;
     };
-    /* after the class-key and the attributes passed over:
-       nested-name-specifier_opt, then identifier or template_opt
-       simple-template-id */
-    SyntaxElement qualifier, template_keyword, template_id, identifier;
-    uint32_t part_count = 0, others = 0;
-    bool key_seen = false;
-    for (SyntaxElement part : n.elements()) {
-        if (!key_seen) {
-            key_seen = true;
-            continue;
-        }
-        if (passed_over && part == attribute)
-            continue;
-        part_count++;
-        if (part.nested_name_specifier() && part_count == 1)
-            qualifier = part;
-        else if (part.is(SyntaxKind::SimpleTemplateId))
-            template_id = part;
-        else if (part.is_identifier())
-            identifier = part;
-        else if (part.is_token() &&
-                 leading_keyword(part) == StandardKeyword::Template)
-            template_keyword = part;
-        else
-            others++;
-    }
+    SyntaxElement skipped;
+    if (passed_over)
+        skipped = attribute;
+    ElaboratedParts parts(n, skipped);
     StandardKeyword key = leading_keyword(n);
     if (!is_class_key(key))
         return not_supported_because(
             n, "dcl.type.elab",
             "an elaborated-type-specifier without a class-key");
     bool is_union = key == StandardKeyword::Union;
-    if (!others && part_count == 2 && qualifier && identifier) {
+    if (!parts.others && parts.count == 2 && parts.qualifier &&
+        parts.identifier) {
         /* [basic.lookup.elab]/3: "If the elaborated-type-specifier has a
            nested-name-specifier, qualified name lookup is performed, as
            described in [basic.lookup.qual], but ignoring any non-type names
            that have been declared.  If the name lookup does not find a
            previously declared type-name, the elaborated-type-specifier is
            ill-formed." */
-        VTRY_VALUE(q, nested_name_specifier(qualifier));
-        TokenIndex t = identifier.token();
+        VTRY_VALUE(q, nested_name_specifier(parts.qualifier));
+        TokenIndex t = parts.identifier.token();
         LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
                                               LookupFilter::Types);
         if (found.ambiguous)
@@ -1588,11 +1581,11 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 n, "basic.lookup.elab",
                 "a qualified elaborated class name that was not found");
         if (entity_table[c].kind == Entity::Kind::TypedefName)
-            /* [dcl.type.elab]/2: "If the identifier or simple-template-id
+            /* [dcl.type.elab]/2: "If the parts.identifier or simple-template-id
                resolves to a typedef-name ..., the elaborated-type-specifier
                is ill-formed." */
             return ill_formed_at_token(t,
-                                       "if the identifier resolves to a "
+                                       "if the parts.identifier resolves to a "
                                        "typedef-name, the "
                                        "elaborated-type-specifier is "
                                        "ill-formed",
@@ -1610,25 +1603,22 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         return AnalysisResult::WellFormed;
     }
     uint32_t expected = 1;
-    if (qualifier)
+    if (parts.qualifier)
         expected++;
-    if (template_keyword)
-        expected++;
-    bool is_template_id = !others && template_id && !identifier &&
-                          part_count == expected &&
-                          (qualifier || !template_keyword);
+    bool is_template_id = !parts.others && parts.template_id &&
+                          !parts.identifier && parts.count == expected;
     if (is_template_id) {
         /* [dcl.type.elab]/1: class-key nested-name-specifier_opt template_opt
            simple-template-id */
         EntityIndex scope = 0;
         bool qualified = false;
-        if (qualifier) {
-            VTRY_VALUE(q, nested_name_specifier(qualifier));
+        if (parts.qualifier) {
+            VTRY_VALUE(q, nested_name_specifier(parts.qualifier));
             scope = q.entity;
             qualified = true;
         }
         TypeIndex t = 0;
-        VTRY(r, template_type(template_id, scope, qualified, t));
+        VTRY(r, template_type(parts.template_id, scope, qualified, t));
         if (type_table[t].kind == Type::Kind::Dependent)
             return not_supported_because(
                 n, "dcl.type.elab",
@@ -1647,11 +1637,11 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         type = t;
         return AnalysisResult::WellFormed;
     }
-    if (others || part_count != 1 || !identifier)
+    if (parts.others || parts.count != 1 || !parts.identifier)
         return not_supported_because(
             n, "dcl.type.elab",
             "an elaborated-type-specifier of an unhandled form");
-    TokenIndex id = identifier.token();
+    TokenIndex id = parts.identifier.token();
     uint32_t name = tokens.identifier(id);
     bool sole = sole_elaborated == n;
     /* [basic.scope.pdecl]/7.2: "if the elaborated-type-specifier is used in
@@ -2461,7 +2451,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     /* [ext:gnu_attributes] before it all (libc++'s _LIBCPP_HIDE_FROM_ABI
        friend ...) */
     uint32_t leading = leading_gnu_attributes(node);
-    SyntaxElement leading_specifiers = first_of(node.elements(leading));
+    SyntaxElement leading_specifiers = first_element(node.elements(leading));
     if (leading_specifiers &&
         leading_specifiers.is(SyntaxKind::DeclSpecifierSeq))
         for (auto x : leading_specifiers.elements())
@@ -2533,7 +2523,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             if (!declarator) {
                 if (!child.is(SyntaxKind::NoptrDeclarator))
                     return d;
-                SyntaxElement id = first_of(child.elements());
+                SyntaxElement id = first_element(child.elements());
                 if (!id || !id.is(SyntaxKind::UnqualifiedId))
                     return d;
                 declarator = child;
@@ -2548,7 +2538,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
         pure_ = p;
         return declarator;
     };
-    SyntaxElement specifiers = first_of(node.elements(lead));
+    SyntaxElement specifiers = first_element(node.elements(lead));
     if (specifiers && !specifiers.is(SyntaxKind::DeclSpecifierSeq))
         specifiers = {};
     uint32_t declarator_at = lead;
@@ -2698,7 +2688,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             count == 3) {
             SyntaxElement d = member.declarator;
             if (d.is(SyntaxKind::MemberDeclaratorList) && d.size() == 1)
-                d = first_of(d.elements());
+                d = first_element(d.elements());
             if (DeclaratorParts(d).parameters())
                 member_return_type = true;
         }
@@ -2967,7 +2957,7 @@ AnalysisResult SemanticAnalysis::member_declarators(
                      !s.inline_ && !s.constexpr_ && !s.type.cv();
         if (s.declares_enumeration && plain)
             return AnalysisResult::WellFormed;
-        SyntaxElement seq = first_of(n.elements(first - 1));
+        SyntaxElement seq = first_element(n.elements(first - 1));
         if (declares_unnamed_class(seq))
             return anonymous_union_member(c, n, s, access);
         /* [class.nest]/1: a nested class's definition, or its declaration

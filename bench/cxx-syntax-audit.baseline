@@ -81,7 +81,6 @@
 1 sema/template/member-template.cpp
 19 sema/template/partial-ordering.cpp
 48 sema/template/partial-specialization.cpp
-89 sema/template/specializations.cpp
 84 sema/template/template-argument.cpp
 8 sema/template/typename-specifier.cpp
 7 sema/template/variable-template.cpp
