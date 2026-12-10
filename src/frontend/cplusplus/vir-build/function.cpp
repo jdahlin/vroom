@@ -1097,6 +1097,9 @@ class Emitter
     Value atomic_bits(uint32_t item, QualifiedType held, uint32_t size);
     /* builtin()'s families; name: the spelling, after __builtin_ */
     Value overflow_builtin(const SemanticNode &n, Name name, bool &handled);
+    Value int128_overflow(CheckedSpan<const uint32_t> items,
+                          ::codegen::gen::Binary o, bool is_signed);
+    Value subscript_index(uint32_t node_index);
     struct Signed {
         Value value;
         bool is_signed = false;
@@ -7293,12 +7296,29 @@ bool Emitter::member(const SemanticNode &n, Address &x)
     return true;
 }
 
+/* E2's value; of an __int128, its low word (an address has 64 bits) */
+Value Emitter::subscript_index(uint32_t node_index)
+{
+    if (!is_int128(wide_kind(node(node_index).type)))
+        return value(node_index);
+    Address x;
+    if (!wide_operand(node_index, x))
+        return {};
+    return word_at(x, 0);
+}
+
 bool Emitter::subscript(const SemanticNode &n, Address &x)
 {
     /* [expr.sub]/2: E1[E2] is *((E1)+(E2)) */
     Scalar index = Scalar::I64;
-    if (!scalar_of(node(n.b).type, index))
+    Wide wide_index = wide_kind(node(n.b).type);
+    if (is_int128(wide_index)) {
+        index = Scalar::U64;
+        if (wide_index == Wide::Signed128)
+            index = Scalar::I64;
+    } else if (!scalar_of(node(n.b).type, index)) {
         return refuse("a subscript that is not an integer");
+    }
     if (vector(node(n.a).type)) {
         /* [ext:gnu_vector_size] a lane of the vector object */
         Address object;
@@ -7308,7 +7328,7 @@ bool Emitter::subscript(const SemanticNode &n, Address &x)
         } else if (!address_of(n.a, object)) {
             return false;
         }
-        Value i = value(n.b);
+        Value i = subscript_index(n.b);
         if (!i)
             return false;
         Scalar wide = Scalar::U64;
@@ -7326,7 +7346,7 @@ bool Emitter::subscript(const SemanticNode &n, Address &x)
     Value p = value(n.a);
     if (!p)
         return false;
-    Value i = value(n.b);
+    Value i = subscript_index(n.b);
     if (!i)
         return false;
     Value at = advance(p, node(n.a).type, i, index, false);
@@ -11211,6 +11231,12 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
     QualifiedType pointer = node(items[n.count - 1]).type;
     if (record(pointer).kind != Type::Kind::Pointer)
         return {};
+    Wide w = wide_kind(record(pointer).operand);
+    if (!carry && is_int128(w) && wide_kind(node(items[0]).type) == w &&
+        wide_kind(node(items[1]).type) == w) {
+        handled = true;
+        return int128_overflow(items, o, w == Wide::Signed128);
+    }
     Scalar left = Scalar::I64, right = Scalar::I64, to = Scalar::I64;
     if (!scalar_of(node(items[0]).type, left) ||
         !scalar_of(node(items[1]).type, right) ||
@@ -11319,6 +11345,100 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
     if (exact_signed != to_signed)
         over = op(Binary::Or, over, b->compare(Compare::Lt, exact, zero, true));
     b->store(result, b->convert(exact, Scalar::I64, to));
+    return over;
+}
+
+/* __builtin_add_overflow, _sub_ and _mul_ with all three operands __int128
+   of one signedness: the wrapped result stored, whether it overflowed */
+Value Emitter::int128_overflow(CheckedSpan<const uint32_t> items, Binary o,
+                               bool is_signed)
+{
+    Address x, y;
+    if (!wide_operand(items[0], x) || !wide_operand(items[1], y))
+        return {};
+    Value out = value(items[2]);
+    if (!out)
+        return {};
+    Value xl = word_at(x, 0), xh = word_at(x, 1);
+    Value yl = word_at(y, 0), yh = word_at(y, 1);
+    Value zero = word(0);
+    auto below = [&](Value l, Value than) {
+        return b->convert(b->compare(Compare::Lt, l, than, false), Scalar::U32,
+                          Scalar::U64);
+    };
+    auto negative = [&](Value v) {
+        return b->compare(Compare::Lt, v, zero, true);
+    };
+    Value low, high, over;
+    if (o == Binary::Add) {
+        low = op(Binary::Add, xl, yl);
+        Value carry = below(low, xl);
+        Value halves = op(Binary::Add, xh, yh);
+        high = op(Binary::Add, halves, carry);
+        if (is_signed)
+            over = negative(op(Binary::And, op(Binary::Xor, xh, high),
+                               op(Binary::Xor, yh, high)));
+        else
+            over = op(Binary::Or, b->compare(Compare::Lt, halves, xh, false),
+                      b->compare(Compare::Lt, high, halves, false));
+    } else if (o == Binary::Sub) {
+        low = op(Binary::Sub, xl, yl);
+        Value borrow = below(xl, yl);
+        Value halves = op(Binary::Sub, xh, yh);
+        high = op(Binary::Sub, halves, borrow);
+        if (is_signed)
+            over = negative(op(Binary::And, op(Binary::Xor, xh, yh),
+                               op(Binary::Xor, xh, high)));
+        else
+            over = op(Binary::Or, b->compare(Compare::Lt, xh, yh, false),
+                      b->compare(Compare::Lt, halves, borrow, false));
+    } else {
+        /* the magnitudes' unsigned product, then the sign */
+        Value minus = zero;
+        auto negated = [&](Value &l, Value &h, Value mask) {
+            Value flipped = op(Binary::Xor, l, mask);
+            Value borrow = below(flipped, mask);
+            l = op(Binary::Sub, flipped, mask);
+            h = op(Binary::Sub, op(Binary::Sub, op(Binary::Xor, h, mask), mask),
+                   borrow);
+        };
+        if (is_signed) {
+            Value x_sign = b->binary(Binary::Shr, xh, word(63), true, false);
+            Value y_sign = b->binary(Binary::Shr, yh, word(63), true, false);
+            negated(xl, xh, x_sign);
+            negated(yl, yh, y_sign);
+            minus = op(Binary::Xor, x_sign, y_sign);
+        }
+        low = op(Binary::Mul, xl, yl);
+        Value carried = b->multiply_high(xl, yl, false);
+        Value first = op(Binary::Add, carried, op(Binary::Mul, xl, yh));
+        high = op(Binary::Add, first, op(Binary::Mul, xh, yl));
+        auto set = [&](Value v) {
+            return b->compare(Compare::Ne, v, zero, false);
+        };
+        over = op(Binary::And, set(xh), set(yh));
+        over = op(Binary::Or, over, set(b->multiply_high(xl, yh, false)));
+        over = op(Binary::Or, over, set(b->multiply_high(xh, yl, false)));
+        over = op(Binary::Or, over,
+                  b->compare(Compare::Lt, first, carried, false));
+        over =
+            op(Binary::Or, over, b->compare(Compare::Lt, high, first, false));
+        if (is_signed) {
+            /* the magnitude fits: below 2^127, or 2^127 itself negated */
+            Value top = word(uint64_t{1} << 63);
+            Value past = b->compare(Compare::Lt, top, high, false);
+            Value at =
+                op(Binary::And, b->compare(Compare::Eq, high, top, false),
+                   op(Binary::Or, set(low),
+                      b->compare(Compare::Eq, minus, zero, false)));
+            over = op(Binary::Or, over, op(Binary::Or, past, at));
+            negated(low, high, minus);
+        }
+    }
+    b->store({.address = out, .scalar = Scalar::U64, .align = 16}, low);
+    b->store(
+        {.address = b->offset(out, word(8)), .scalar = Scalar::U64, .align = 8},
+        high);
     return over;
 }
 
