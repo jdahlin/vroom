@@ -181,7 +181,10 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
             "or attribute, or not of class type");
     EntityIndex u = record.entity;
     const Entity &x = entity_table[u];
-    if (x.details().base_count || !size_of_type(s.type))
+    /* (one of size 0, a union of only a [ext:gnu_zero_length_array]
+       flexible array member, is laid out: its alignment is known) */
+    if (x.details().base_count ||
+        (!size_of_type(s.type) && !alignment_of_type(s.type)))
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
