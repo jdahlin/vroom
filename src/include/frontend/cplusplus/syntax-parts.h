@@ -36,6 +36,20 @@ inline void template_arguments_written(SyntaxElement id,
             out.append(x);
 }
 
+/* every child between a simple-template-id's < and >, the commas and
+   ellipses included (a template-argument-list is one child) */
+inline void between_angles(SyntaxElement id, OwnedArray<SyntaxElement> &out)
+{
+    if (id.size() < 3)
+        return;
+    uint32_t left = id.size() - 3;
+    for (SyntaxElement part : id.elements(2)) {
+        if (!left--)
+            break;
+        out.append(part);
+    }
+}
+
 /* a binary operator's operands and operator token, of whichever of the
    binary expressions e is (logical-or to pm-expression, and the
    constraint-expressions of [temp.constr.decl]); {} for anything else */
