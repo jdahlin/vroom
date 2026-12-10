@@ -1224,9 +1224,12 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
                 ldef);
         }
     }
+    /* a jump table or a binary search at every level, as clang's -O0 (its switch lowering
+       runs there too; only bit tests wait for -O1): sqlite3VdbeExec's opcode switch was a
+       chain of compares */
     bool table = false;
-    if (!bitset && e->unit->options->opt >= 1 && !e->unit->cleanups_disabled &&
-        !c->o->no_jump_tables && !walk_type_is_in_memory_t<Target>(e, ct) &&
+    if (!bitset && !e->unit->cleanups_disabled && !c->o->no_jump_tables &&
+        !walk_type_is_in_memory_t<Target>(e, ct) &&
         !codegen_type_is_bitint(c, ct) && count >= 4) {
         uint32_t nc = 0;
         for (uint32_t i = c0; i < W->case_count; i++)
@@ -1255,11 +1258,10 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
         }
         free(cases);
     }
-    if (e->unit->options->opt && !e->unit->cleanups_disabled && count >= 8)
+    if (!e->unit->cleanups_disabled && count >= 8)
         for (uint32_t i = c0; i < W->case_count; i++)
             count -= N(W->cases[i].node)->op == cc::AstNodeDefault;
-    bool tree = !bitset && !table && e->unit->options->opt >= 1 &&
-                !e->unit->cleanups_disabled &&
+    bool tree = !bitset && !table && !e->unit->cleanups_disabled &&
                 em_switch_strategy(count, 0, 0, false, false) == EmSwitchTree &&
                 !walk_type_is_in_memory_t<Target>(e, ct);
     if (tree) {

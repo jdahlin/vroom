@@ -39,7 +39,11 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
                                    sizeof *e->jump_tables));
         uint32_t k = 0, l = 0;
 
-        for (uint64_t v = lo; v <= lo + span; v++) {
+        /* (span + 1 entries counted, not v <= lo + span: a table ending at the top of the
+           type wraps v to 0, switch_values' UINT64_MAX case) */
+        for (uint64_t entry = 0; entry <= span; entry++) {
+            uint64_t v = lo + entry;
+
             while (k < n && vir::switch_case_get(f, in, k).hi < v)
                 k++, l = 0;
             uint32_t t;
