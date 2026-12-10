@@ -478,6 +478,7 @@ verdict CXX/temp/temp.fct.spec/temp.deduct/p7.cpp -std=c++11: ill-formed for us,
 verdict CXX/temp/temp.fct.spec/temp.deduct/p7.cpp -std=c++2a: ill-formed for us, accepted by clang: line 12 (1 declarations)
 verdict CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p5.cpp -std=c++1z: ill-formed for us, accepted by clang: line 28 (1 declarations)
 verdict CXX/temp/temp.param/p15-cxx0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 50 (4 declarations)
+verdict CXX/temp/temp.spec/temp.expl.spec/examples.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 279 (1 declarations)
 verdict CXX/temp/temp.spec/temp.inst/p11.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 12 (1 declarations)
 verdict SemaCXX/MicrosoftCompatibility.cpp -std=c++11 -Wmicrosoft -fms-compatibility: ill-formed for us, accepted by clang: line 288 (2 declarations)
 verdict SemaCXX/MicrosoftCompatibility.cpp -std=c++17 -Wmicrosoft -fms-compatibility: ill-formed for us, accepted by clang: line 288 (2 declarations)

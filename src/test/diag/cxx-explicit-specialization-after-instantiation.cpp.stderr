@@ -1,0 +1,1 @@
+cxx-explicit-specialization-after-instantiation.cpp:5:1: error: a specialization shall be declared before the first use that would cause an implicit instantiation ([temp.expl.spec])

@@ -857,6 +857,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                         match = false;
                 }
             }
+            /* [impl.clang] an explicit specialization (no
+               template-parameters): clang's "explicit specialization of
+               ... after instantiation" */
+            if (match && parameters.empty())
+                return ill_formed(n,
+                                  "a specialization shall be declared "
+                                  "before the first use that would cause "
+                                  "an implicit instantiation",
+                                  "temp.expl.spec");
             if (match)
                 return not_supported_because(n, rule,
                                              "a specialization declared after "
