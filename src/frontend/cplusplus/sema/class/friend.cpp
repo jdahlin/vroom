@@ -832,6 +832,17 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                 type.unqualified()))
                 conflicting = true;
     }
+    /* [namespace.udecl]/14: a friend with the parameters of a function a
+       using-declaration brought to the namespace conflicts with it */
+    if (using_bound && !templates_held && !entity_table[space].unknown_names &&
+        prior && entity_table[prior].kind == Entity::Kind::Function) {
+        EntityIndex same = overload_with_parameters(prior, type);
+        if (same && entity_table[same].enclosing != space)
+            return ill_formed_at_token(m.id,
+                                       "a friend function conflicts with the "
+                                       "target of a using-declaration",
+                                       "namespace.udecl");
+    }
     if (entity_table[space].unknown_names ||
         (using_bound && (!templates_held || conflicting)))
         return not_supported_because(
