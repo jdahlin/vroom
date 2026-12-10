@@ -458,6 +458,15 @@ static uint32_t virbuild_store_value_convert(CodegenContext *e, uint32_t v,
         V->insns[n].insn.op != vir::Op::Trunc || V->insns[v].block != b ||
         V->insns[v].insn.op != vir::Op::Load || before == v || !before)
         return n;
+    /* (not past a debug note made since the load: to-vir emits a note before the first
+       instruction numbered above its `after`, and n, numbered last, would come first and take
+       a note whose value is not yet made, y = x + 1 in a[(y = x + 1, i)] = *p) */
+    for (uint32_t q = V->debug_value_count; q-- > 0;) {
+        if (V->debug_values[q].after <= v)
+            break;
+        if (V->debug_values[q].block == b)
+            return n;
+    }
     /* unlink n from the end (it follows `before`), then link it after v */
     V->insns[before].next = 0;
     k->last_insn = before;
