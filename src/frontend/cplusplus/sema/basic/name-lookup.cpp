@@ -534,11 +534,9 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 }
                 closure_store.scope = s;
                 closure_store.horizon = lookup_horizon;
-                closure_store.directives =
-                    static_cast<uint32_t>(using_directives.size());
-                closure_store.first =
-                    static_cast<uint32_t>(directive_closure_pool.size());
-                closure_store.count = static_cast<uint32_t>(visible.size());
+                closure_store.directives = using_directives.size();
+                closure_store.first = directive_closure_pool.size();
+                closure_store.count = visible.size();
                 for (const VisibleNamespace &v : visible) {
                     directive_closure_pool.append(v.nominated);
                     directive_closure_pool.append(v.appears_in);

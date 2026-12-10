@@ -178,6 +178,8 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
        or not, under its first declaration's name); each function
        overridden is checked below, in every base it is in */
     EntityIndex overridden = 0;
+    /* [class.virtual]/17 holds against every function overridden */
+    bool overrides_deleted = false, overrides_live = false;
     const Entity &x = entity_table[c];
     for (EntityIndex base_index : bases_of(x)) {
         EntityIndex b =
@@ -208,6 +210,10 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
             }
             if (!overrides_function(e, g))
                 continue;
+            if (declared_deleted(g))
+                overrides_deleted = true;
+            else
+                overrides_live = true;
             if (overridden && overridden != g &&
                 entity_table[g].type != entity_table[overridden].type)
                 return not_supported_because(
@@ -400,7 +406,8 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
         if (declaration.is(SyntaxKind::FunctionDefinition) &&
             declaration.function_definition().function_body().deleted())
             own_deleted = true;
-        if (declared_deleted(overridden) != own_deleted)
+        if ((own_deleted && overrides_live) ||
+            (!own_deleted && overrides_deleted))
             (void)recovered_error_at(id,
                                      "a function shall not override a "
                                      "function whose definition is deleted "
@@ -701,8 +708,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     DynamicClass d;
     d.primary_base = primary;
     d.primary_is_virtual = primary_virtual;
-    d.first_slot = static_cast<uint32_t>(vtable_slots.size());
-    d.first_group = static_cast<uint32_t>(vtable_groups.size());
+    d.first_slot = vtable_slots.size();
+    d.first_group = vtable_groups.size();
     /* a slot copied from a base's group, with its adjustment */
     auto copy = [&](uint32_t from) {
         vtable_slots.append(vtable_slots[from]);
@@ -769,7 +776,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        derived class all come before the vcall and vbase offsets required
        by the base class"), then the class's other virtual bases in
        inheritance graph order */
-    d.first_vbase_entry = static_cast<uint32_t>(vbase_entries.size());
+    d.first_vbase_entry = vbase_entries.size();
     if (pd)
         for (uint32_t k = 0; k < pd->vbase_entry_count; k++)
             vbase_entries.append(vbase_entries[pd->first_vbase_entry + k]);
@@ -780,8 +787,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         if (!seen)
             vbase_entries.append(v);
     }
-    d.vbase_entry_count =
-        static_cast<uint32_t>(vbase_entries.size()) - d.first_vbase_entry;
+    d.vbase_entry_count = vbase_entries.size() - d.first_vbase_entry;
     /* then the secondary virtual tables: the primary base's own secondary
        ones, then each other dynamic base's group, each slot the class
        overrides replaced (called through a this-adjusting thunk) */
@@ -797,7 +803,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             if (bg.in_virtual_base)
                 continue;
             VtableGroup group;
-            group.first_slot = static_cast<uint32_t>(vtable_slots.size());
+            group.first_slot = vtable_slots.size();
             group.slot_count = bg.slot_count;
             group.subobject_class = bg.subobject_class;
             group.in_virtual_base = virtual_class;
@@ -859,7 +865,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         if (vd && !allocated_with_primary(v) && !primary_of_nonvirtual_base(v))
             secondary(virtual_base_of(c, v), v, vd, 0);
     }
-    d.group_count = static_cast<uint32_t>(vtable_groups.size()) - d.first_group;
+    d.group_count = vtable_groups.size() - d.first_group;
     /* [class.virtual]/2: "In a derived class, if a virtual member function
        of a base class subobject has more than one final overrider the
        program is ill-formed."  A virtual base is one subobject: the
@@ -1018,7 +1024,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     }
     dynamic_classes.append(d);
     entity_table.set(entity_table[c], &EntityDetails::dynamic,
-                     static_cast<uint32_t>(dynamic_classes.size()));
+                     dynamic_classes.size());
     return AnalysisResult::WellFormed;
 }
 

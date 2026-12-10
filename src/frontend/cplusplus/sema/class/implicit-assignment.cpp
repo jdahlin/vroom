@@ -974,7 +974,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
         entity_table[f].defined = false;
         body_failures.append(unsupported[before]);
         entity_table.set(entity_table[f], &EntityDetails::unsupported_body,
-                         static_cast<uint32_t>(body_failures.size()));
+                         body_failures.size());
         unsupported.resize(before);
     }
     return AnalysisResult::WellFormed;

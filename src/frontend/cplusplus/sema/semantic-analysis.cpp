@@ -368,13 +368,15 @@ void SemanticAnalysis::defaulted_or_deleted_extension(
         return;
     FunctionBody body = definition.function_body();
     if (body.defaulted())
-        (void)recoverable_extension_used(DiagnosticId::SemaCxx11Extension,
-                                         body[1].token(),
-                                         "defaulted function definitions");
+        (void)recoverable_extension_used(
+            DiagnosticId::SemaCxx11Extension,
+            first_element(body.elements(1)).token(),
+            "defaulted function definitions");
     else if (body.deleted())
-        (void)recoverable_extension_used(DiagnosticId::SemaCxx11Extension,
-                                         body[1].token(),
-                                         "deleted function definitions");
+        (void)recoverable_extension_used(
+            DiagnosticId::SemaCxx11Extension,
+            first_element(body.elements(1)).token(),
+            "deleted function definitions");
 }
 
 /* [impl.clang] a member's declarator-id qualified by its own namespace:
@@ -706,8 +708,8 @@ void SemanticAnalysis::note_late_undeclared_call(
     LateUndeclaredCall c;
     c.at = at;
     c.name = name;
-    c.first_space = static_cast<uint32_t>(late_undeclared_spaces.size());
-    c.space_count = static_cast<uint32_t>(spaces.size());
+    c.first_space = late_undeclared_spaces.size();
+    c.space_count = spaces.size();
     for (EntityIndex s : spaces)
         late_undeclared_spaces.append(s);
     late_undeclared_calls.append(c);

@@ -1243,6 +1243,8 @@ def main():
                          '(work/cxx-sema-why.json; doc/PLAN-cxx-unsupported.md)')
     ap.add_argument('patterns', nargs='*')
     a = ap.parse_args()
+    if a.std:
+        a.std = std_mode(['-std=' + a.std])
     if a.std and (a.check or a.bless):
         sys.exit('cxx-sema: --check and --bless are of every -std')
     if a.suites:
@@ -1277,6 +1279,8 @@ def main():
             if a.std and std_mode(opts + extra) != a.std:
                 continue
             jobs.append((t, opts + extra))
+    if a.std and not jobs:
+        sys.exit('cxx-sema: no run has --std %s' % a.std)
     # processes, not threads: the claims' checks are Python, which threads
     # do not run in parallel
     with concurrent.futures.ProcessPoolExecutor(a.j) as ex:

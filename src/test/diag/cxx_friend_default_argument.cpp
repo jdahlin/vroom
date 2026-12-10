@@ -11,3 +11,5 @@ struct A {
 };
 void i(int, int, int);
 void q() { j(A(), A()); }
+struct K { friend void k(int = 0) {} };
+struct L { friend void k(int); };

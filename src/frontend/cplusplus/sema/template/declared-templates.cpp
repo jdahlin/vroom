@@ -371,9 +371,13 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
     /* [temp.mem]/1: a static data member template of a class that is no
        template's, defined outside it without an initializer
        (template<class U> int D::c;) */
-    if (s.size() == 3 && s.is(s[0], SyntaxKind::DeclSpecifierSeq) &&
-        s[1].is(SyntaxKind::QualifiedId) && s[1].size() == 2 &&
-        s[1][1].is_identifier() && !out_of_class_variable_member(s))
+    if (s.size() == 3 &&
+        s.is(first_element(s.elements()), SyntaxKind::DeclSpecifierSeq) &&
+        first_element(s.elements(1)).is(SyntaxKind::QualifiedId) &&
+        first_element(s.elements(1)).size() == 2 &&
+        first_element(first_element(s.elements(1)).elements(1))
+            .is_identifier() &&
+        !out_of_class_variable_member(s))
         return variable_template_definition(t, s);
     uint32_t gnu = leading_gnu_attributes(s);
     /* a declarator with a trailing-return-type is a function's
@@ -673,16 +677,15 @@ AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
     template_parameter_form(parameter, form);
     OwnedArray<SyntaxRef> inner;
     template_head_list(form.head, inner);
-    auto own = static_cast<uint32_t>(function_templates.size());
+    auto own = function_templates.size();
     EntityIndex inner_scope =
         entity_table.make(Entity::Kind::BlockScope, 0, scope);
     FunctionTemplate record;
     record.entity = e;
     record.name = e;
     record.declaration = n;
-    record.first_parameter =
-        static_cast<uint32_t>(template_parameter_entities.size());
-    record.parameter_count = static_cast<uint32_t>(inner.size());
+    record.first_parameter = template_parameter_entities.size();
+    record.parameter_count = inner.size();
     record.is_class = true;
     record.is_parameter = true;
     VTRY(r, declare_template_parameters(n, inner, inner_scope, own, 0));
@@ -733,7 +736,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                                        "variadic templates"));
             }
         }
-    auto first = static_cast<uint32_t>(template_parameter_entities.size());
+    auto first = template_parameter_entities.size();
     /* the template's own parameters stay contiguous: their slots are
        reserved first, a template template-parameter's inner parameters
        (declared as it is met, so that a later parameter's type can use
@@ -982,7 +985,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
     }
     if (template_templates.empty())
         return AnalysisResult::WellFormed;
-    index = static_cast<uint32_t>(function_templates.size());
+    index = function_templates.size();
     for (size_t i = 0; i < parameters.size(); i++) {
         EntityIndex e = template_parameter_entities[first + i];
         if (entity_table[e].kind != Entity::Kind::TemplateEntity)
@@ -1216,18 +1219,17 @@ bool SemanticAnalysis::template_id_name(SyntaxRef id, LookupResult &x,
 TypeIndex SemanticAnalysis::dependent_specialization(
     EntityIndex t, const OwnedArray<TemplateArgument> &arguments)
 {
-    if (uint32_t k = find_instantiation(
-            t, arguments.data(), static_cast<uint32_t>(arguments.size())))
+    if (uint32_t k = find_instantiation(t, arguments.data(), arguments.size()))
         return entity_table[instantiations[InstantiationRef::from_number(k)]
                                 .specialization]
             .type.unqualified();
     InstantiationRecord record;
     record.template_entity = t;
-    record.first_argument = static_cast<uint32_t>(template_arguments.size());
-    record.argument_count = static_cast<uint32_t>(arguments.size());
+    record.first_argument = template_arguments.size();
+    record.argument_count = arguments.size();
     for (const TemplateArgument &a : arguments)
         template_arguments.append(a);
-    auto index = static_cast<uint32_t>(instantiations.size());
+    auto index = instantiations.size();
     EntityIndex e =
         entity_table.make(Entity::Kind::TemplateSpecialization,
                           entity_table[t].name, entity_table[t].enclosing);
@@ -1355,10 +1357,10 @@ AnalysisResult SemanticAnalysis::template_parameter_scope(
     SyntaxRef n, const OwnedArray<SyntaxRef> &parameters, EntityIndex outer,
     uint32_t reserved, uint32_t &index, EntityIndex &scope, uint32_t &first)
 {
-    index = static_cast<uint32_t>(function_templates.size());
+    index = function_templates.size();
     scope = entity_table.make(Entity::Kind::BlockScope, 0, outer);
     entity_table[scope].template_scope = true;
-    first = static_cast<uint32_t>(template_parameter_entities.size());
+    first = template_parameter_entities.size();
     return declare_template_parameters(n, parameters, scope, index, reserved);
 }
 
@@ -1790,8 +1792,7 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
                               "temp.names");
     }
     EntityIndex c = 0;
-    VTRY(r, instantiate_class(id, ct, &arguments[0],
-                              static_cast<uint32_t>(arguments.size()), c,
+    VTRY(r, instantiate_class(id, ct, &arguments[0], arguments.size(), c,
                               !(qualified && explicit_instantiating)));
     type = entity_table[c].type.unqualified();
     return AnalysisResult::WellFormed;
@@ -2079,7 +2080,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                 }
             }
             for (uint32_t k = 0; k < times; k++) {
-                auto position = static_cast<uint32_t>(arguments.size());
+                auto position = arguments.size();
                 if (position > pack)
                     position = pack;
                 /* too many: clang's "too many template arguments" */
@@ -2096,7 +2097,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                     ExpansionScope scope(*this, expansion[w], k, true);
                     uint32_t pack_element = 0;
                     if (position == pack)
-                        pack_element = static_cast<uint32_t>(elements.size());
+                        pack_element = elements.size();
                     r = template_argument_for(
                         id, ct, position, a, arguments.data(), v, pack_element);
                 }
@@ -2468,7 +2469,7 @@ SemanticAnalysis::new_template(uint32_t name, EntityIndex outer, SyntaxRef n,
        records came since index was taken ([temp.inst]/2): the record, and
        with it the parameters, go at the end */
     if (index != function_templates.size()) {
-        index = static_cast<uint32_t>(function_templates.size());
+        index = function_templates.size();
         for (uint32_t i = 0; i < count; i++) {
             EntityIndex e = template_parameter_entities[first + i];
             if (entity_table[e].kind != Entity::Kind::TemplateEntity)

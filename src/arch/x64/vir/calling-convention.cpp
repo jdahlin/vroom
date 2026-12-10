@@ -162,7 +162,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         x->clobbered[0] = 1u << Rax;
     } else if ((i->op == vir::Op::Store || i->op == vir::Op::Load ||
                 i->op == vir::Op::Aload) &&
-               x64_vir_is_frame_operand(f, i->a)) {
+               x64::vir_is_direct_operand(target, f, i->a)) {
         /* The displacement is part of the memory operand. */
         if (i->op == vir::Op::Store) {
             x->operand_count = 2;
@@ -170,6 +170,13 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
             x->operand_count = 1;
         }
         x->mem = 1;
+        int64_t k;
+        if (x64::vir_store_immediate(f, i, &k))
+            x->mem |= 2;
+    } else if (x64::vir_store_immediate(f, i, nullptr)) {
+        /* (movl $100, (%rax): the constant needs no register) */
+        x->operand_count = 2;
+        x->mem = 2;
     } else if (i->op == vir::Op::Switch && r10) {
         /* A private dense selector can be produced directly in the dispatch
 		 * register. Range chains and shared selectors keep their original. */
@@ -202,8 +209,9 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     } else if (
         i->op ==
         vir::Op::
-            Landingpad) { /* (the unwinder keeps only the callee-saved registers) */
-        x->clobbered[0] = UINT16_MAX;
+            Landingpad) { /* the unwinder keeps only the callee-saved registers, which
+                             it restores to their values at the call (.eh_frame's rules) */
+        x->clobbered[0] = X64_TEMPORARIES;
         x->clobbered[1] = ((1u << 14) - 1) | X64_VIR_HIGH_VECTORS;
     } else if (vir::op_is_call(i->op)) {
         uint32_t n = f->extra[i->c];

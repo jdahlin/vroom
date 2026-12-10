@@ -1411,7 +1411,7 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
     CheckedSpan<const ExpressionMeaning> arguments,
     OwnedArray<TemplateArgument> &deduced, Optional<bool &> failed)
 {
-    auto count = static_cast<uint32_t>(arguments.size());
+    auto count = arguments.size();
     if (failed)
         failed.value() = false;
     const struct FunctionTemplate &ft = function_templates[function_template];
@@ -1451,7 +1451,7 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
             parameters.append(declared[i]);
         }
     }
-    auto parameter_count = static_cast<uint32_t>(parameters.size());
+    auto parameter_count = parameters.size();
     /* [temp.deduct.call]/1: "For a function parameter pack that occurs at
        the end of the parameter-declaration-list, deduction is performed
        for each remaining argument of the call, taking the type P of the
@@ -1492,7 +1492,7 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
        "The template argument list shall not specify more
        template-arguments than there are corresponding
        template-parameters" (clang: no candidate) */
-    auto specified = static_cast<uint32_t>(deduced.size());
+    auto specified = deduced.size();
     /* /9: those from a trailing pack's position on its elements (the
        parameters after the pack are not specified: [temp.param]/14 they
        are deduced or have defaults); when a function parameter pack
@@ -2057,7 +2057,7 @@ AnalysisResult SemanticAnalysis::arguments_without_deduction(
     OwnedArray<TemplateArgument> &arguments, bool &failed)
 {
     const struct FunctionTemplate ft = function_templates[function_template];
-    auto written = static_cast<uint32_t>(arguments.size());
+    auto written = arguments.size();
     OwnedArray<TemplateArgument> values;
     OwnedArray<bool> set;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {

@@ -152,8 +152,7 @@ void CLowering::gather_enumerators()
         return;
     enumerators_gathered = true;
     /* (backwards, so that each chain is in order) */
-    for (auto i = static_cast<uint32_t>(analysis.entity_table.size());
-         i-- > 1;) {
+    for (auto i = analysis.entity_table.size(); i-- > 1;) {
         const Entity &y = analysis.entity_table[EntityIndex(i)];
         if (y.kind != Entity::Kind::Enumerator ||
             record(y.type).kind != Type::Kind::Enumeration)
@@ -187,8 +186,7 @@ cc::AstQualifiedType CLowering::debug_enum_type(sema::Enum enumeration,
     debug_scope(e, scope.get());
     cc::AstQualifiedType made = cc::ast_builder_type_debug_enum(
         c, name.data(), name.size(), scope.data(), scope.size(), underlying,
-        enumerators.data(), static_cast<uint32_t>(enumerators.size()),
-        known.scoped);
+        enumerators.data(), enumerators.size(), known.scoped);
     debug_enums[e] = made;
     return made;
 }
@@ -255,8 +253,8 @@ void CLowering::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
         pairs.append((3 + index) * 8);
     }
     if (pairs.size())
-        cc::ast_builder_type_record_debug_virtual_bases(
-            c, made, pairs.data(), static_cast<uint32_t>(pairs.size() / 2));
+        cc::ast_builder_type_record_debug_virtual_bases(c, made, pairs.data(),
+                                                        pairs.size() / 2);
 }
 
 } // namespace cplusplus::lowering

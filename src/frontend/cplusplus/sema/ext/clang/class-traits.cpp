@@ -718,6 +718,9 @@ bool SemanticAnalysis::pod_before_cxx11(EntityIndex c, bool &answer)
         const Entity &m = entity_table[member];
         if (m.base_subobject)
             return true;
+        /* an unnamed bit-field is no member ([class.bit]/2) */
+        if (m.bit_field && !m.name)
+            continue;
         if (m.access != Access::Public)
             return true;
         Type::Kind kind = type_table[m.type.unqualified()].kind;

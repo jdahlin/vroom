@@ -102,8 +102,8 @@ NodeIndex SyntaxTree::make(SyntaxKind kind,
                            TokenIndex first_token, TokenIndex end_token)
 {
     SyntaxNode n = {.kind = kind,
-                    .first_child = static_cast<uint32_t>(child_lists.size()),
-                    .child_count = static_cast<uint32_t>(children.size()),
+                    .first_child = child_lists.size(),
+                    .child_count = children.size(),
                     .first_token = first_token,
                     .end_token = end_token};
     for (const SyntaxChild &child : children)

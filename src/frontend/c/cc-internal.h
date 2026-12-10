@@ -734,7 +734,8 @@ CC_PRIVATE void operands_invalid_report(cc::Context *c, int op, uint32_t l,
                                         uint32_t r, uint32_t loc);
 CC_PRIVATE const char *punctuator_spelling(int k);
 CC_PRIVATE uint32_t complex_binary(cc::Context *c, int op, uint32_t l,
-                                   uint32_t r, uint32_t loc);
+                                   uint32_t r, uint32_t loc,
+                                   bool in_place = false);
 CC_PRIVATE uint32_t atomic_wide_lock_free_runtime_build(cc::Context *c,
                                                         cc::IdList *args,
                                                         uint32_t loc);

@@ -235,8 +235,8 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             return not_supported_because(
                 n, "temp.local",
                 "a template parameter with the variable template's name");
-    FunctionTemplate record = new_template(
-        name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
+    FunctionTemplate record =
+        new_template(name, outer, n, index, first, parameters.size());
     has_definition = has_definition || has_init;
     entity_table[record.entity].defined = has_definition;
     entity_table[record.entity].constexpr_ = s.constexpr_;
@@ -360,9 +360,8 @@ AnalysisResult SemanticAnalysis::variable_template_id_of(SyntaxRef n,
         return not_supported_because(
             n, "temp.dep", "a variable template-id with dependent arguments");
     EntityIndex e = 0;
-    VTRY_SET(r,
-             instantiate_variable(n, vt, arguments.data(),
-                                  static_cast<uint32_t>(arguments.size()), e));
+    VTRY_SET(
+        r, instantiate_variable(n, vt, arguments.data(), arguments.size(), e));
     size_t uses_before = name_uses.size();
     r = named_entity(n[0].token(), e, m);
     /* (clang's lookup of the name finds the template, no claim here) */

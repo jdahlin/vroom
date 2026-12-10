@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vcc-x86.py: the C test suites through vcc's x86-64 target (PLAN-x86.md).
 
-  bench/vcc-x86.py [-j N] [--suite gcc|tcc|vcc] [-v] [--show CAT] [--no-cache] [PAT]
+  bench/vcc-x86.py [-j N] [-O L] [--suite gcc|tcc|vcc] [-v] [--show CAT] [--no-cache] [PAT]
 
 Every test of vcc-ctests.py (gcc torture, tcc tests2, our own) is built for
 x86_64-linux-gnu twice: by clang (the oracle) and by vcc, each linked by
@@ -65,6 +65,7 @@ def rt_obj():
 # reference stays the -fno-PIE build: the behaviour is the same)
 PIC = None
 OBJ = False	# --obj: vcc's side by vpp -c
+VOPT = '-O2'	# -O L: vcc's level (clang's reference stays -O2)
 VFLAGS = []	# --vflags F: flags for vcc alone (-fvir-verify -fvir-check)
 
 def link(objs, exe, pie=False):
@@ -164,7 +165,7 @@ def one_(t):
         return t, 'skip', 'compiler-specific', ct.GCC_SKIP[name]
     if name in X86_SKIP:
         return t, 'skip', 'x86', X86_SKIP[name]
-    flags = ct.dg_flags(src) if suite == 'gcc' else ct.exec_marks(src)[0] if suite == 'vcc' else []
+    flags = ct.suite_flags(suite, src)
     if name.startswith('76_dollars'):
         flags = ['-fdollars-in-identifiers']
     if suite == 'vcc' and re.search(r'/\*\s*vcc-noref:', src):
@@ -177,7 +178,8 @@ def one_(t):
         return t, 'error', ref['error'], ref['why']
     if 'skip' in ref:
         return t, 'skip', ref['skip'], ref['why']
-    vfl = [PIC if a == '-fno-PIE' and PIC else a for a in BASE] + ct.CLFL + flags + VFLAGS
+    # vcc's level (-O L) in place of BASE's -O2, before the test's own flags: its -O wins
+    vfl = [VOPT if a == '-O2' else PIC if a == '-fno-PIE' and PIC else a for a in BASE] + ct.CLFL + flags + VFLAGS
     if OBJ:
         # --obj: vpp -c (vcc's assembler and object writer), linked and run the same way
         rc, _, err = sh([VPP, '-c'] + vfl + [path, '-o', f'{wd}/vcc.o'], cwd=cwd)
@@ -195,7 +197,7 @@ def one_(t):
     if m:
         return t, 'fail', 'vir', m.group(0)[:150]
     pk = hashlib.sha1(open(f'{wd}/vcc.s', 'rb').read() + ref['key'].encode()).hexdigest()
-    pf = f'{OUT}/pass{PIC or ""}{"-obj" if OBJ else ""}/{suite}/{name}'
+    pf = f'{OUT}/pass{PIC or ""}{"-obj" if OBJ else ""}{VOPT if VOPT != "-O2" else ""}/{suite}/{name}'
     if not NOCACHE:
         try:
             if open(pf).read() == pk:
@@ -238,7 +240,7 @@ def objcmp(t):
     wd = f'{OUT}/oc/{suite}/{name}'
     os.makedirs(wd, exist_ok=True)
     src = open(path, 'rb').read().decode('latin-1')
-    flags = ct.dg_flags(src) if suite == 'gcc' else ct.exec_marks(src)[0] if suite == 'vcc' else []
+    flags = ct.suite_flags(suite, src)
     rc, _, err = sh([VPP, '-S'] + BASE + ct.CLFL + flags + [path, '-o', f'{wd}/vcc.s'], cwd=os.path.dirname(path))
     if rc:
         return t, 'skip', 'emit', ct.first_err(err.decode(errors='replace'))
@@ -298,7 +300,7 @@ def vlink1(t):
     os.makedirs(wd, exist_ok=True)
     cwd = os.path.dirname(path)
     src = open(path, 'rb').read().decode('latin-1')
-    flags = ct.dg_flags(src) if suite == 'gcc' else ct.exec_marks(src)[0] if suite == 'vcc' else []
+    flags = ct.suite_flags(suite, src)
     fl = [PIC if a == '-fno-PIE' and PIC else a for a in BASE] + ct.CLFL + flags
     timeout = ct.reference_timeout(path)
     rc, _, err = sh([CL] + fl + ['-c', path, '-o', f'{wd}/ref.o'], cwd=cwd, timeout=timeout)
@@ -352,7 +354,7 @@ def fpcheck(t):
     wd = f'{OUT}/fp/{suite}/{name}'
     os.makedirs(wd, exist_ok=True)
     src = open(path, 'rb').read().decode('latin-1')
-    flags = ct.dg_flags(src) if suite == 'gcc' else ct.exec_marks(src)[0] if suite == 'vcc' else []
+    flags = ct.suite_flags(suite, src)
     rc, _, err = sh([VPP, '-S'] + BASE + ct.CLFL + flags + ['-mgeneral-regs-only', path, '-o', f'{wd}/vcc.s'], cwd=os.path.dirname(path))
     if rc:
         e = err.decode(errors='replace')
@@ -366,9 +368,9 @@ def fpcheck(t):
         return t, 'fail', 'fp', bad[0]
     return t, 'pass', 'clean', ''
 
-def init(nocache, vflags):
-    global NOCACHE, VFLAGS
-    NOCACHE = nocache
+def init(nocache, vflags, vopt='-O2'):
+    global NOCACHE, VFLAGS, VOPT
+    NOCACHE, VOPT = nocache, vopt
     VFLAGS = vflags	# (workers need not be forks of this process)
 
 if __name__ == '__main__':
@@ -387,10 +389,13 @@ if __name__ == '__main__':
     if vlmode:
         rt86()
     if '--obj' in av: OBJ = True; av.remove('--obj')
-    for opt in ('-j', '--suite', '--show', '--vflags'):
+    for a in list(av):
+        if re.fullmatch(r'-O[0-3sz]', a): VOPT = a; av.remove(a)
+    for opt in ('-j', '--suite', '--show', '--vflags', '-O'):
         if opt in av:
             k = av.index(opt); v = av[k + 1]; del av[k:k + 2]
             if opt == '-j': j = int(v)
+            elif opt == '-O': VOPT = '-O' + v
             elif opt == '--suite': suite = v
             elif opt == '--vflags': VFLAGS = v.split()
             else: show = v
@@ -400,7 +405,7 @@ if __name__ == '__main__':
         sys.exit('no tests matched the requested suite/pattern')
     t0 = time.time()
     rt_obj()
-    with Pool(j, initializer=init, initargs=(nocache, VFLAGS)) as pool:
+    with Pool(j, initializer=init, initargs=(nocache, VFLAGS, VOPT)) as pool:
         res = pool.map(fpcheck if fpmode else objcmp if ocmode else vlink1 if vlmode else one, ts, chunksize=1)
     by = defaultdict(Counter)
     whys = defaultdict(Counter)

@@ -377,9 +377,9 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
     f.declaration = n;
     f.member = declaration;
     f.first_parameter = first;
-    f.parameter_count = static_cast<uint32_t>(parameters.size());
-    f.first_pattern = static_cast<uint32_t>(template_arguments.size());
-    f.pattern_count = static_cast<uint32_t>(arguments.size());
+    f.parameter_count = parameters.size();
+    f.first_pattern = template_arguments.size();
+    f.pattern_count = arguments.size();
     for (const TemplateArgument &a : arguments)
         template_arguments.append(a);
     member_friends.append(f);
@@ -814,9 +814,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
                     if ((!in_namespace && old.enclosing != target) ||
                         !old.has_qualifiers(cv, ref))
                         continue;
-                    if (!equivalent_template(
-                            f, n, first,
-                            static_cast<uint32_t>(parameters.size()), type))
+                    if (!equivalent_template(f, n, first, parameters.size(),
+                                             type))
                         continue;
                     befriend_template(c, f.entity);
                     return AnalysisResult::WellFormed;

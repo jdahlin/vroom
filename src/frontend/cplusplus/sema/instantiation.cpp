@@ -457,8 +457,7 @@ SemanticAnalysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
     body_failures.append(unsupported[before]);
     unsupported.resize(before);
     entity_table.set(entity_table[x.specialization],
-                     &EntityDetails::unsupported_body,
-                     static_cast<uint32_t>(body_failures.size()));
+                     &EntityDetails::unsupported_body, body_failures.size());
     /* (the quiet body that wanted it fails too, and is left undefined:
        no code calls a specialization that has none) */
     return r;
@@ -635,7 +634,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         EntityIndex f = instantiations.at_index(index).specialization;
         body_failures.append(unsupported[unsupported_before]);
         entity_table.set(entity_table[f], &EntityDetails::unsupported_body,
-                         static_cast<uint32_t>(body_failures.size()));
+                         body_failures.size());
     }
     explicit_instantiation_verdict(
         instantiations.at_index(index).specialization, r,
@@ -918,14 +917,14 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                                               count, pattern, deduced));
     }
     record.pattern = pattern;
-    record.first_argument = static_cast<uint32_t>(template_arguments.size());
+    record.first_argument = template_arguments.size();
     record.argument_count = count;
     for (auto &argument : common::vspan(arguments, count))
         template_arguments.append(argument);
-    record.first_deduced = static_cast<uint32_t>(template_arguments.size());
+    record.first_deduced = template_arguments.size();
     for (const TemplateArgument &a : deduced)
         template_arguments.append(a);
-    auto index = static_cast<uint32_t>(instantiations.size());
+    auto index = instantiations.size();
     instantiations.append(record);
     SyntaxRef defined_by = ft.definition;
     if (pattern)
@@ -990,7 +989,7 @@ AnalysisResult SemanticAnalysis::rematch_class_pattern(SyntaxRef at,
     if (pattern != x.pattern) {
         InstantiationRecord &y = instantiations.at_index(index);
         y.pattern = pattern;
-        y.first_deduced = static_cast<uint32_t>(template_arguments.size());
+        y.first_deduced = template_arguments.size();
         for (const TemplateArgument &a : deduced)
             template_arguments.append(a);
     }
@@ -1345,7 +1344,7 @@ AnalysisResult SemanticAnalysis::choose_pattern(SyntaxRef at, uint32_t index)
     InstantiationRecord &y = instantiations.at_index(index);
     y.unmatched = false;
     y.pattern = pattern;
-    y.first_deduced = static_cast<uint32_t>(template_arguments.size());
+    y.first_deduced = template_arguments.size();
     for (const TemplateArgument &a : deduced)
         template_arguments.append(a);
     return AnalysisResult::WellFormed;
@@ -1991,7 +1990,7 @@ bool SemanticAnalysis::emitted_functions_needed()
             emitted_candidates.append(EntityIndex{i});
     }
     if (emitted_scanned < entity_table.size())
-        emitted_scanned = static_cast<uint32_t>(entity_table.size());
+        emitted_scanned = entity_table.size();
     size_t kept = 0;
     for (size_t c = 0; c < emitted_candidates.size(); c++) {
         EntityIndex f = emitted_candidates[c];

@@ -201,7 +201,8 @@ bool uses_count(State *S)
                 break;
         }
     }
-    for (uint32_t q = 0; q < S->value_count; q++) {
+    /* (fold-constants leaves the i2p that would drop the copy: the load keeps its type) */
+    for (uint32_t q = 0; q < S->value_count && !S->constants_only; q++) {
         vir::Insn *in = &f->insns[q];
 
         if (in->op == vir::Op::Load && in->type == vir::Type::I64 &&
@@ -326,8 +327,10 @@ void address_offsets_fold(State *S)
     }
 }
 
-/* what nothing reads goes (a nop; FP status flags are not kept: no FENV_ACCESS) */
-void dead_remove(State *S)
+/* what nothing reads goes (a nop; FP status flags are not kept: no FENV_ACCESS); conversions_only:
+   only the conversions the walker puts on a value (a call's result taken and dropped,
+   f(); at -O0: its ext.4s or i2p), nothing the source computes */
+void dead_remove(State *S, bool conversions_only)
 {
     vir::Function *f = S->f;
     uint32_t *stack = S->stack, ns = 0;
@@ -343,6 +346,12 @@ void dead_remove(State *S)
 
         if (S->resolve(q) != q || S->use_counts[q] || S->is_constant(q) ||
             op == vir::Op::Nop)
+            continue;
+        /* (and loads with their addresses: what a product folded to 0 read, himeno's
+           0 * mt->mrows * mt->mcols) */
+        if (conversions_only && op != vir::Op::Ext && op != vir::Op::Trunc &&
+            op != vir::Op::I2p && op != vir::Op::P2i && op != vir::Op::Load &&
+            op != vir::Op::Ptradd)
             continue;
         /* an unused F instruction of a fenv function may still raise (SPEC 10.2) */
         if (vir::may_raise(op) && (f->flags & vir::VirFunctionFlagFenv))
@@ -646,7 +655,8 @@ namespace vir
 /* one round: the simplifier, then the brifs on constants it left (or found) as brs and the
    parameters that makes trivial; *folded: a branch folded, so the parameters' values are new
    constants for another round */
-static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded)
+static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
+                          bool constants_only)
 {
     using namespace vir::simplify;
     State S;
@@ -656,13 +666,18 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded)
         return false;
     arrays_init();
     state_init(&S, f, ctx);
+    S.constants_only = constants_only;
     bool has_memcmp = uses_count(&S);
 
     far_load_init(&S);
     dominator_tree_walk(&S);
-    address_offsets_fold(&S);
-    dead_remove(&S);
-    library_calls_fold(&S, has_memcmp);
+    if (constants_only)
+        dead_remove(&S, true);
+    if (!constants_only) {
+        address_offsets_fold(&S);
+        dead_remove(&S, false);
+        library_calls_fold(&S, has_memcmp);
+    }
     if (S.full) {
         vir::context_get()->fail = true;
         return false;
@@ -677,6 +692,8 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded)
         if (!commit(&S))
             return false;
     }
+    if (constants_only)
+        return changed;
     if (vir::cfg_build(f) && constant_branches_fold(f)) {
         if (!vir::canon(f))
             return false;
@@ -692,8 +709,18 @@ bool simplify_run(vir::Function *f, vir::PassContext *ctx)
     bool any = false, folded = true;
 
     for (uint32_t round = 0; folded && round < ctx->budget; round++)
-        any |= simplify_once(f, ctx, &folded);
+        any |= simplify_once(f, ctx, &folded, false);
     return any;
+}
+
+/* fold-constants: each pure instruction whose operands are all constants is the constant it
+   computes, at -O0 and -O1 as clang's IR builder folds them (the simplifier's own rules, nothing
+   else of it: no numbering, no forwarding, no branch folded) */
+bool fold_constants_run(vir::Function *f, vir::PassContext *ctx)
+{
+    bool folded;
+
+    return simplify_once(f, ctx, &folded, true);
 }
 
 } // namespace vir

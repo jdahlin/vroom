@@ -1326,11 +1326,11 @@ SemanticAnalysis::enable_if_condition_added(SyntaxElement condition,
 {
     EnableIfCondition added;
     added.previous = chain;
-    added.first = static_cast<uint32_t>(enable_if_terms.size());
+    added.first = enable_if_terms.size();
     VTRY(r, enable_if_condition_terms(condition, true));
-    added.count = static_cast<uint32_t>(enable_if_terms.size()) - added.first;
+    added.count = enable_if_terms.size() - added.first;
     enable_if_chains.append(added);
-    chain = static_cast<uint32_t>(enable_if_chains.size());
+    chain = enable_if_chains.size();
     return AnalysisResult::WellFormed;
 }
 
@@ -1343,7 +1343,7 @@ uint32_t SemanticAnalysis::enable_if_joined(uint32_t first, uint32_t second)
     EnableIfCondition added = enable_if_chains[second - 1];
     added.previous = enable_if_joined(first, added.previous);
     enable_if_chains.append(added);
-    return static_cast<uint32_t>(enable_if_chains.size());
+    return enable_if_chains.size();
 }
 
 /* ... of a declarator, and among (or before) a decl-specifier-seq */

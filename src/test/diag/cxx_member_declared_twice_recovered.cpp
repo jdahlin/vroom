@@ -7,4 +7,6 @@ struct A {
   void k(int) {}
 };
 struct B : A { void k(int) {} };
+struct C { int y; int y = 1; };
+C c;
 int x = undeclared;

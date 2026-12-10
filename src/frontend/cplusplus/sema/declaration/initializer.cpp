@@ -1104,10 +1104,21 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                    object ([dcl.init.ref]/5): CWG 59's convert_to<const
                    volatile A>, clang's "no viable constructor copying" */
                 if (yielded.cv().has(cv_volatile) &&
+                    !has_user_constructor_template(target.entity) &&
                     !declares_copy_constructor(target.entity) &&
                     !user_declares_move_constructor(target.entity))
                     return ill_formed(at,
                                       "the copy of a volatile result has no "
+                                      "viable constructor",
+                                      "class.copy.ctor");
+                /* a const result binds to no T&&, and a user's move
+                   constructor deletes the implicit copy one */
+                if (yielded.cv().has(cv_const) &&
+                    !has_user_constructor_template(target.entity) &&
+                    !declares_copy_constructor(target.entity) &&
+                    user_declares_move_constructor(target.entity))
+                    return ill_formed(at,
+                                      "the copy of a const result has no "
                                       "viable constructor",
                                       "class.copy.ctor");
                 if (yielded.cv().has(cv_volatile) ||
@@ -1116,12 +1127,18 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     return not_supported_because(
                         at, "over.match.copy",
                         "a conversion function in this copy-initialization");
+                /* (a deleted implicit copy constructor copies no bytes,
+                   unless the implicit move one does) */
                 temporary_copy_usable =
-                    copies_bytes(target.entity) ||
+                    (copies_bytes(target.entity) &&
+                     (!entity_table[target.entity].implicit_copy_deleted ||
+                      trivial_implicit_move_declared(target.entity))) ||
                     value_parameter_constructible(
                         target.entity,
+                        /* a const result binds to no T&& */
                         tokens.files.behavior.has(
-                            LanguageFeature::RvalueReferences),
+                            LanguageFeature::RvalueReferences) &&
+                            !yielded.cv().has(cv_const),
                         non_throwing);
             }
             /* [class.copy.ctor]/1, [dcl.init.ref]/5: a class whose only
@@ -1486,7 +1503,7 @@ void SemanticAnalysis::append_clause(SyntaxElement clause,
     if (!designated)
         return;
     ClauseDesignation d;
-    d.first = static_cast<uint32_t>(designated.value().pool.size());
+    d.first = designated.value().pool.size();
     d.count = count;
     for (uint32_t i = 0; i < count; i++)
         designated.value().pool.append(chain[i]);
@@ -1588,8 +1605,7 @@ SemanticAnalysis::gather_clauses(SyntaxRef list, SyntaxRef node,
             uint32_t pack = no_expansion;
             if (expansion)
                 pack = i;
-            append_clause(c, pending.data(),
-                          static_cast<uint32_t>(pending.size()), clauses, packs,
+            append_clause(c, pending.data(), pending.size(), clauses, packs,
                           pack, designated);
         }
         pending.clear();
@@ -3108,7 +3124,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     function_state.this_class = owner;
     current_scope = owner;
     uint32_t locations_before = source_location_uses;
-    auto nodes_before = static_cast<uint32_t>(semantics.size());
+    auto nodes_before = semantics.size();
     member_defaults_analysed.append(default_initializer);
     ScopedValue<TokenIndex> horizon(lookup_horizon,
                                     member_initializer_horizon(owner));
@@ -3132,8 +3148,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
        (a static member, a type, a function of another class): the value is
        the initializer's own, as anywhere else, with no object to bind */
     bool uses_this = false;
-    for (uint32_t n = nodes_before;
-         n < static_cast<uint32_t>(semantics.size()) && !uses_this; n++)
+    for (uint32_t n = nodes_before; n < semantics.size() && !uses_this; n++)
         uses_this = semantics[n].kind == SemanticNode::Kind::Entity &&
                     semantics[n].entity_a() == this_object_entity;
     if (!uses_this)

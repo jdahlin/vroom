@@ -33,7 +33,20 @@ clang, `-ffast-math` is its own option.  The last `-O` on the command line wins.
 
 VIR runs the passes required to construct and lower SSA. The optional
 SSA optimization passes start at `-O2`. The walker retains its existing
-`-O0` folding and inlining rules.
+`-O0` folding and inlining rules.  At `-O0` and `-O1` one more row,
+`fold-constants` (`vir/pass/simplify.cpp`, the simplifier's rules alone),
+makes each pure instruction whose operands are all constants the constant it
+computes, as clang's IR builder folds at every level: `-2.0 + x * (4.0 /
+5000)` is one multiply and one add, not a negation, a conversion and a
+division as well (`-fvir-passes=-fold-constants` leaves it out).  Addresses
+are not folded.
+On x86-64 a second row, `address-sink` (`vir/pass/address-sink.cpp`), moves
+the address computation of each load and store (`i2p`, `add`, `mul` or `shl`
+by a constant, used by nothing else) to right before its access, computed
+again for each access of the block that shares it, so the lowering makes one
+memory operand, `movl %eax, (%rcx,%rdx,4)`, as clang's -O0 instruction
+selection does (`-fvir-passes=-address-sink` leaves it out).  Not at `-O2`,
+whose `address-clone` shares an indexed part between accesses on purpose.
 
 Every named local and parameter stays in its frame slot, as with clang: no
 promotion to SSA values, no forwarding of a stored value to a later load and

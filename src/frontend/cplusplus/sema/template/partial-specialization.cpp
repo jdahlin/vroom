@@ -22,11 +22,9 @@ namespace cplusplus
  * (matching_specialization) and whose declaration it analyses with the
  * deduced arguments.
  */
-namespace
-{
 /* a variable's declaration (simple-declaration or member-declaration) whose
    one declarator has a brace-or-equal-initializer */
-bool declares_initializer(SyntaxRef declaration)
+bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
 {
     for (auto child : declaration.elements()) {
         if (!child.is(SyntaxKind::InitDeclarator, SyntaxKind::MemberDeclarator,
@@ -36,7 +34,7 @@ bool declares_initializer(SyntaxRef declaration)
         if (child.is(SyntaxKind::MemberDeclaratorList)) {
             if (child.size() != 1)
                 return false;
-            item = child[0];
+            item = first_element(child.elements());
         }
         for (auto part : item.elements())
             if (part.is(SyntaxKind::BraceOrEqualInitializer))
@@ -44,7 +42,6 @@ bool declares_initializer(SyntaxRef declaration)
     }
     return false;
 }
-} // namespace
 
 AnalysisResult SemanticAnalysis::variable_partial_specialization(
     SyntaxRef n, SyntaxRef declaration, SyntaxRef id, EntityIndex qualifier)
@@ -156,14 +153,14 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
     record.declaration = n;
     record.declarator = declaration;
     record.first_parameter = first;
-    record.parameter_count = static_cast<uint32_t>(parameters.size());
+    record.parameter_count = parameters.size();
     record.is_variable = true;
     record.primary = vt;
     /* [temp.class.spec]/1: an early instantiation did not see it */
     if (primary.entity.index() < prefix_entities)
         later_partial_specialization = true;
-    record.first_pattern = static_cast<uint32_t>(template_arguments.size());
-    record.pattern_count = static_cast<uint32_t>(arguments.size());
+    record.first_pattern = template_arguments.size();
+    record.pattern_count = arguments.size();
     for (const TemplateArgument &a : arguments)
         template_arguments.append(a);
     function_templates.append(record);
@@ -172,12 +169,22 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
        is a redefinition; one declared there without an initializer is
        defined here */
     bool primary_unusable = function_templates[vt].unusable;
-    if (uint32_t prior = equivalent_partial_specializations(
-            static_cast<uint32_t>(function_templates.size()))) {
+    uint32_t prior = 0;
+    if (!parameters.empty())
+        prior = equivalent_partial_specializations(function_templates.size());
+    if (prior) {
         FunctionTemplate &earlier =
             function_templates[TemplateRef::from_number(prior)];
-        if (declares_initializer(declaration) &&
-            declares_initializer(earlier.declarator))
+        /* an out-of-class declaration is a definition, with an
+           initializer or without; a class's gives a value only with one
+           ([class.static.data]/4) */
+        bool in_class = declaration.is(SyntaxKind::MemberDeclaration);
+        bool defined_outside =
+            earlier.definition ||
+            !earlier.declarator.is(SyntaxKind::MemberDeclaration);
+        if ((!in_class && defined_outside) ||
+            (declares_initializer(declaration) &&
+             declares_initializer(earlier.declarator)))
             return ill_formed(n,
                               "redefinition of a variable partial "
                               "specialization",
@@ -186,13 +193,12 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
            specialization, not a second one, and no redefinition that
            makes the template unusable */
         function_templates[vt].unusable = primary_unusable;
-        if (declares_initializer(declaration))
-            earlier = function_templates[TemplateRef::from_number(
-                static_cast<uint32_t>(function_templates.size()))];
-        /* (a definition without an initializer of one given in the class,
-           [class.static.data]/4: the class's keeps the value) */
-        if (declares_initializer(declaration) ||
-            declares_initializer(earlier.declarator)) {
+        if (!in_class) {
+            /* (without an initializer the class's declaration stays the
+               one instantiated) */
+            if (declares_initializer(declaration))
+                earlier = function_templates[TemplateRef::from_number(
+                    function_templates.size())];
             earlier.definition = declaration;
             function_templates.truncate(function_templates.size() - 1);
         }
@@ -841,8 +847,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                     provisional.entity = primary.entity;
                     provisional.declaration = n;
                     provisional.first_parameter = first;
-                    provisional.parameter_count =
-                        static_cast<uint32_t>(parameters.size());
+                    provisional.parameter_count = parameters.size();
                     provisional.is_class = true;
                     provisional.primary = ct;
                     function_templates.append(provisional);
@@ -882,11 +887,11 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     if (defines)
         record.definition = specifier;
     record.first_parameter = first;
-    record.parameter_count = static_cast<uint32_t>(parameters.size());
+    record.parameter_count = parameters.size();
     record.is_class = true;
     record.primary = ct;
-    record.first_pattern = static_cast<uint32_t>(template_arguments.size());
-    record.pattern_count = static_cast<uint32_t>(arguments.size());
+    record.first_pattern = template_arguments.size();
+    record.pattern_count = arguments.size();
     /* a second explicit specialization of the same arguments: a
        redefinition ([basic.def.odr]/1) */
     templates_by_primary.update(
@@ -923,16 +928,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     composite_concept_arguments = 0;
     reference_arguments.clear();
     if (constrained_identity && defines &&
-        (!more_constrained_specialization(
-             static_cast<uint32_t>(function_templates.size()), ct.number()) ||
+        (!more_constrained_specialization(function_templates.size(),
+                                          ct.number()) ||
          composite_concept_arguments))
         return not_supported_because(
             n, rule,
             "a specialization whose arguments are the primary's and whose "
             "constraints are not more constrained");
     if (!parameters.empty())
-        equivalent_partial_specializations(
-            static_cast<uint32_t>(function_templates.size()));
+        equivalent_partial_specializations(function_templates.size());
     if (function_templates.back().entity.index() < prefix_entities)
         later_partial_specialization = true;
     return AnalysisResult::WellFormed;
@@ -1346,7 +1350,7 @@ AnalysisResult SemanticAnalysis::matching_specialization(
             continue;
         matches++;
         found.append(k + 1);
-        first_deduced.append(static_cast<uint32_t>(all.size()));
+        first_deduced.append(all.size());
         for (const TemplateArgument &a : d)
             all.append(a);
     }

@@ -766,7 +766,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         return local_friend_function(c, n, m, type);
     if (requires_clause)
         return constrained_friend_function(c, n, m, type, s, requires_clause,
-                                           bodies);
+                                           bodies, defaulted_parameters);
     EntityIndex space = enclosing_namespace(c);
     /* [namespace.udecl]/14 conflicts a function declaration only with a
        using-declaration's non-template function of the same parameter-type-
@@ -824,7 +824,12 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     }
     if (!befriended)
         befriended = declared_unbound(space, name, type);
-    if (befriended && default_argument)
+    /* (or an earlier friend declaration gave default arguments) */
+    bool defaulted_before = false;
+    for (EntityIndex f : friend_default_functions)
+        if (befriended && f == befriended)
+            defaulted_before = true;
+    if (befriended && (default_argument || defaulted_before))
         static_cast<void>(recovered_error_at(
             n.first_token(),
             "a friend declaration specifying a default argument shall be the "
@@ -836,8 +841,8 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
             "a friend declaration specifying a default argument shall be a "
             "definition",
             "dcl.fct.default"));
-    /* (its default arguments analysed here, in the class's scope, and a
-       later declaration of it an error) */
+    /* (its default arguments wait for the class to be complete,
+       [class.mem]/6, and a later declaration of it is an error) */
     bool keeps_defaults = !befriended && default_argument && defines;
     if (befriended) {
         withdraw_friend_equality(c, befriended);
@@ -880,10 +885,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                        gnu_visibility_flags);
     VTRY(rf, befriend_function(c, n, befriended, s, m, defines, bodies));
     if (keeps_defaults) {
-        function_parameters.clear();
-        for (const ParameterMeaning &parameter : defaulted_parameters)
-            function_parameters.append(parameter);
-        VTRY_SET(rf, default_arguments(n, befriended, Entity::Kind::Function));
+        defer_default_arguments(befriended, n, defaulted_parameters, c);
         friend_default_functions.append(befriended);
     }
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default)) {
@@ -921,7 +923,8 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
 AnalysisResult SemanticAnalysis::constrained_friend_function(
     EntityIndex c, SyntaxRef n, const DeclaratorMeaning &m, QualifiedType type,
     const Specified &s, SyntaxElement requires_clause,
-    OwnedArray<SyntaxRef> &bodies)
+    OwnedArray<SyntaxRef> &bodies,
+    const OwnedArray<ParameterMeaning> &defaulted)
 {
     bool templated = false;
     for (EntityIndex k = c; !is_namespace(k); k = entity_table[k].enclosing)
@@ -957,7 +960,12 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
         befriend(c, f);
         return AnalysisResult::WellFormed;
     }
-    return befriend_function(c, n, f, s, m, true, bodies);
+    VTRY(befriended, befriend_function(c, n, f, s, m, true, bodies));
+    if (!defaulted.empty()) {
+        defer_default_arguments(f, n, defaulted, c);
+        friend_default_functions.append(f);
+    }
+    return befriended;
 }
 
 /*

@@ -49,6 +49,9 @@ static const uint8_t x64_two_address_kind[256] = {
 VPRIV void x64_two_address_convert(CodegenContext *e)
 {
     bool copies = e->unit->options->opt >= 1 && !e->unit->cleanups_disabled;
+    /* (-O0 and -O1, as clang's -O0 instruction selection folds a load into its reader; at -O2
+       the loads left are mostly reloads, whose register is a variable's location for -g) */
+    bool folds = e->unit->options->opt < 2 && !e->unit->cleanups_disabled;
     X64LoweringContext *X = e->x64_context;
     uint32_t n = 0;
     Record *o = X->two_address_records;
@@ -66,6 +69,19 @@ VPRIV void x64_two_address_convert(CodegenContext *e)
             continue;
         if (X->frame_free && !x64_framefree_record(e, i))
             X->frame_free = false;
+        if (folds && i->opcode == X64OpLd &&
+            codegen::x64_load_operand_fold_at(e, k))
+            continue; /* (its reader, later in records, reads the slot itself) */
+        if (i->opcode == X64OpAlum) { /* r0 = r2 op [...]: r0 = r0 op [...] */
+            if (i->registers[0] != i->registers[2])
+                o[n++] = VCC_LITERAL(
+                    Record, .opcode = X64OpMov, .size = 8,
+                    .registers = {i->registers[0], i->registers[2],
+                                  X64RegisterNone, X64RegisterNone});
+            o[n] = *i;
+            o[n++].registers[2] = i->registers[0];
+            continue;
+        }
         unsigned kind = x64_two_address_kind[i->opcode];
         if (!kind || i->registers[0] == i->registers[1]) {
             o[n++] = *i;
@@ -640,11 +656,13 @@ static void x64_epilogue_leave_append(CodegenContext *e, common::Tbuf *b,
                                         static_cast<long long>(frame));
         if (cfi && frame)
             common::vtext_string_append(b, "\t.cfi_def_cfa_offset 8\n");
-    } else if (!X->frame_free)
+    } else if (!X->frame_free) {
+        if (!X->red_zone) /* (rsp is where the push of rbp left it) */
+            common::vtext_string_append(b, "\tmovq\t%rbp, %rsp\n");
         common::vtext_string_append(
-            b, cfi ? "\tmovq\t%rbp, %rsp\n\tpopq\t%rbp\n\t.cfi_def_cfa "
-                     "%rsp, 8\n"
-                   : "\tmovq\t%rbp, %rsp\n\tpopq\t%rbp\n");
+            b,
+            cfi ? "\tpopq\t%rbp\n\t.cfi_def_cfa %rsp, 8\n" : "\tpopq\t%rbp\n");
+    }
 }
 
 /* musttail (X64_OP_TAILCALL): the epilogue in the body, then the jump; with unwind tables the
@@ -717,6 +735,9 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     bool objcode = false;
     if (X->stack_pointer_frame && (frame || e->has_calls))
         frame += 8;
+    X->red_zone = codegen::x64_frame_in_red_zone(e, frame);
+    if (X->red_zone)
+        frame = 0; /* (rbp-relative slots: below rsp, which stays put) */
     X->frame_size = frame;
     X->stack_pointer_delta = 0;
     uint64_t wsaves = 0; /* the Windows frame's saved registers */
@@ -1079,6 +1100,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 x64_register_name_append(b, i->registers[0], selected_7);
                 break;
             }
+        case X64OpSti:
+            x64_mnemonic_append(b, "mov", sz);
+            x64_immediate_append(b, codegen::x64_store_immediate(i));
+            common::vtext_string_append(b, ", ");
+            x64_memory_operand_append(e, b, i);
+            break;
         case X64OpStx:
         case X64OpSt:
             if (X64_REGISTER_IS_XMM(i->registers[2]))
@@ -1201,6 +1228,39 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
                 x64_memory_operand_append(e, b, i);
             }
             break;
+        case X64OpAlum: {
+            const char *name = "xor";
+
+            if (i->condition >= X64OpFadd && i->condition <= X64OpFdiv) {
+                static const auto fo = std::to_array<const char *const>(
+                    {"add", "sub", "mul", "div"});
+                common::vtext_char_append(b, '\t');
+                common::vtext_string_append(b, fo[i->condition - X64OpFadd]);
+                if (sz == 4)
+                    common::vtext_string_append(b, "ss\t");
+                else
+                    common::vtext_string_append(b, "sd\t");
+                x64_memory_operand_append(e, b, i);
+                common::vtext_string_append(b, ", ");
+                x64_register_name_append(b, i->registers[0], 8);
+                break;
+            }
+
+            if (i->condition == X64OpAdd)
+                name = "add";
+            else if (i->condition == X64OpSub)
+                name = "sub";
+            else if (i->condition == X64OpAnd)
+                name = "and";
+            else if (i->condition == X64OpOr)
+                name = "or";
+            else if (i->condition == X64OpImul)
+                name = "imul";
+            x64_mnemonic_append(b, name, sz);
+            x64_memory_operand_append(e, b, i);
+            common::vtext_string_append(b, ", ");
+            x64_register_name_append(b, i->registers[0], sz);
+        } break;
         case X64OpRmw: {
             const char *name = "xor";
 
@@ -1691,6 +1751,18 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             x64_register_name_append(b, i->registers[0], 8);
             break;
         }
+        case X64OpFld:
+            if (sz == 4) {
+                common::vtext_string_append(b, "\tmovss\t.LCPI");
+            } else {
+                common::vtext_string_append(b, "\tmovsd\t.LCPI");
+            }
+            common::vtext_unsigned_append(b, s);
+            common::vtext_char_append(b, '_');
+            common::vtext_unsigned_append(b, i->label);
+            common::vtext_string_append(b, "(%rip), ");
+            x64_register_name_append(b, i->registers[0], 8);
+            break;
         case X64OpFxor:
             common::vtext_string_append(b, "\txorps\t");
             x64_register_name_append(b, i->registers[2], 8);
@@ -1958,6 +2030,17 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     common::vtext_char_append(b, '-');
     codegen_symbol_name_append(c, b, s);
     common::vtext_char_append(b, '\n');
+    /* the constants X64OpFld loads, as clang's .LCPI: merged across the program */
+    if (X->float_pool_count) {
+        common::vtext_string_append(
+            b,
+            "\t.pushsection\t.rodata.cst8,\"aM\",@progbits,8\n\t.p2align\t3\n");
+        for (uint32_t k = 0; k < X->float_pool_count; k++)
+            common::vtext_format_append(
+                b, ".LCPI%u_%u:\n\t.quad\t0x%llx\n", s, k,
+                static_cast<unsigned long long>(X->float_pool[k]));
+        common::vtext_string_append(b, "\t.popsection\n");
+    }
     if (cfi && x64_eh_wanted(e)) {
         common::vtext_string_append(
             b, "\t.pushsection\t.gcc_except_table,\"a\",@progbits\n");

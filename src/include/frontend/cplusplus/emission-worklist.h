@@ -106,7 +106,7 @@ class EmissionWorklist
         if (waiting_slot[e])
             return false;
         waiting.append(e);
-        waiting_slot[e] = static_cast<uint32_t>(waiting.size());
+        waiting_slot[e] = waiting.size();
         return true;
     }
     /* whether a waiting function is used and not yet defined */
@@ -138,7 +138,7 @@ class EmissionWorklist
         if (variant_slot[e])
             return;
         structors.append(e);
-        variant_slot[e] = static_cast<uint32_t>(structors.size());
+        variant_slot[e] = structors.size();
         if (variant_wanted(e))
             variants_ready.add(variant_slot[e] - 1);
     }

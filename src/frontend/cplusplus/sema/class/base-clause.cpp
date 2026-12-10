@@ -265,7 +265,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
         named_ids.append(id);
     }
     entity_table.set(entity_table[c], &EntityDetails::first_base,
-                     static_cast<uint32_t>(class_bases.size()));
+                     class_bases.size());
     entity_table.set(entity_table[c], &EntityDetails::base_count, 0);
     for (size_t si = 0; si < specifiers.size(); si++) {
         SyntaxElement specifier = specifiers[si];
@@ -400,7 +400,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
             direct.append(b);
         }
     }
-    auto first = static_cast<uint32_t>(class_virtual_bases.size());
+    auto first = class_virtual_bases.size();
     for (size_t k = 0; k < order.size(); k++) {
         EntityIndex v = direct[k];
         if (!v) {
@@ -418,7 +418,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
     entity_table.set(entity_table[c], &EntityDetails::first_virtual_base,
                      first);
     entity_table.set(entity_table[c], &EntityDetails::virtual_base_count,
-                     static_cast<uint32_t>(order.size()));
+                     order.size());
     return AnalysisResult::WellFormed;
 }
 
@@ -681,7 +681,7 @@ void SemanticAnalysis::subobject_graph(EntityIndex c,
         require_complete(of);
         const Entity &x = entity_table[of];
         uint32_t count = x.details().base_count;
-        auto first = static_cast<uint32_t>(edges.size());
+        auto first = edges.size();
         edges.extend(count);
         nodes[i].first_base = first;
         nodes[i].base_count = count;
@@ -695,7 +695,7 @@ void SemanticAnalysis::subobject_graph(EntityIndex c,
                     if (virtual_classes[v] == base_of)
                         node = virtual_nodes[v];
             if (node == UINT32_MAX) {
-                node = static_cast<uint32_t>(nodes.size());
+                node = nodes.size();
                 nodes.append(SubobjectNode{.of = base_of,
                                            .first_base = 0,
                                            .base_count = 0,

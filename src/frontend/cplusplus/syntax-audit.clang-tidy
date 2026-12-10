@@ -9,7 +9,7 @@ CustomChecks:
         Level: Warning
   - Name: vcc-syntax-positional-child
     Query: |
-      match cxxOperatorCallExpr(hasOverloadedOperatorName("[]"), callee(cxxMethodDecl(ofClass(cxxRecordDecl(anyOf(hasName("SyntaxRef"), isDerivedFrom("SyntaxRef")))))), isExpansionInFileMatching("abi/itanium/mangling/")).bind("root")
+      match cxxOperatorCallExpr(hasOverloadedOperatorName("[]"), callee(cxxMethodDecl(ofClass(cxxRecordDecl(anyOf(hasName("SyntaxRef"), isDerivedFrom("SyntaxRef")))))), isExpansionInFileMatching("abi/itanium/mangling/|cplusplus/sema/")).bind("root")
     Diagnostic:
       - BindName: root
         Message: "a child read by its position: read it through the node's view (syntax-views.inc, tools/gen-syntax-views.py ALTERNATIVES), which names it and checks the node's shape"

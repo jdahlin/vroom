@@ -274,7 +274,7 @@ class Types
         return {parameter_lists.data() + r.first_parameter, r.parameter_count};
     }
     /* the number of types, the unused type 0 included */
-    size_t size() const
+    uint32_t size() const
     {
         return records.size();
     }
@@ -1537,7 +1537,7 @@ class Entities
     {
         return declarations[d];
     }
-    size_t size() const
+    uint32_t size() const
     {
         return records.size();
     }
@@ -2279,7 +2279,7 @@ class SemanticTree
     {
         if (!items.empty())
             nodes[n].first = list(items);
-        nodes[n].count = static_cast<uint32_t>(items.size());
+        nodes[n].count = items.size();
     }
 
     const SemanticNode &operator[](uint32_t n) const
@@ -2295,7 +2295,7 @@ class SemanticTree
     {
         return {lists.data() + first, list_rest[first]};
     }
-    size_t size() const
+    uint32_t size() const
     {
         return nodes.size();
     }
@@ -2361,6 +2361,76 @@ struct DesignationSet {
 /* [ext:gnu_asm_statements] the characters of the ordinary string-literal at
    token t, escape sequences decoded, appended to out (ext/gnu/asm-statement.cpp) */
 void gnu_asm_string_value(TokenStream &tokens, TokenIndex t, OwnedBuffer &out);
+
+/* the first (last) of a node's elements, none if there are none: a
+   one-element list, a declarator's inner declarator */
+inline SyntaxElement first_element(SyntaxElements elements)
+{
+    for (SyntaxElement first : elements)
+        return first;
+    return {};
+}
+inline SyntaxElement last_element(SyntaxElements elements)
+{
+    SyntaxElement last;
+    for (SyntaxElement each : elements)
+        last = each;
+    return last;
+}
+
+/* the up to three parts a simple-declaration or function-definition has
+   after its leading attributes (specifiers, declarator, ; or body; fewer
+   without specifiers); count is how many there are in all */
+struct DeclarationTail {
+    SyntaxElement first, second, third;
+    uint32_t count = 0;
+
+    DeclarationTail(SyntaxRef declaration, uint32_t from)
+    {
+        for (SyntaxElement part : declaration.elements(from)) {
+            count++;
+            if (count == 1)
+                first = part;
+            else if (count == 2)
+                second = part;
+            else if (count == 3)
+                third = part;
+        }
+    }
+};
+
+/* what follows the class-key of an elaborated-type-specifier, but for the
+   attributes passed over: nested-name-specifier_opt, then identifier or
+   simple-template-id, a `template` keyword kept apart.  Anything else is
+   in others and refused */
+struct ElaboratedParts {
+    SyntaxElement qualifier, template_id, identifier, template_keyword;
+    uint32_t count = 0, others = 0;
+
+    explicit ElaboratedParts(SyntaxRef specifier,
+                             SyntaxElement passed_over = {});
+};
+
+/* what follows the decl-specifier-seq of a member-declaration or
+   function-definition: declarator virt-specifier-seq_opt, then a
+   requires-clause_opt and the function-body, or the rest */
+struct MemberTail {
+    SyntaxElement declarator;
+    SyntaxElement next, last; /* the first and last past the specifiers */
+    uint32_t virt_count = 0, after = 0;
+    bool override_ = false, final_ = false;
+
+    /* a trailing requires-clause before the function-body */
+    bool constrained() const
+    {
+        return after == 2 && next.is(SyntaxKind::RequiresClause) &&
+               next.size() == 2;
+    }
+    SyntaxElement constraint() const
+    {
+        return next.requires_clause().clause().constraint();
+    }
+};
 
 class SemanticAnalysis
 {
@@ -2471,7 +2541,7 @@ class SemanticAnalysis
     void note_prefix_end(size_t token_count, bool lazy)
     {
         prefix_lazy = lazy;
-        prefix_entities = static_cast<uint32_t>(entity_table.size());
+        prefix_entities = entity_table.size();
         prefix_tokens = static_cast<uint32_t>(token_count);
     }
     /* all: the project's templates too, not only the system headers'
@@ -2594,8 +2664,7 @@ class SemanticAnalysis
             for (size_t i = was; i < grown; i++)
                 latest_expression_of_node[i] = UINT32_MAX;
         }
-        latest_expression_of_node[node] =
-            static_cast<uint32_t>(expressions.size());
+        latest_expression_of_node[node] = expressions.size();
     }
     /* the index of the last expression whose meaning's node is node, or
        expressions.size() if there is none */
@@ -3828,7 +3897,7 @@ class SemanticAnalysis
             for (size_t i = was; i < grown; i++)
                 latest_use_of_token[i] = UINT32_MAX;
         }
-        latest_use_of_token[t] = static_cast<uint32_t>(name_uses.size());
+        latest_use_of_token[t] = name_uses.size();
     }
     /* [basic.link]/7: a function declared in a block, or a variable
        declared there with extern: the member of the innermost enclosing
@@ -3945,12 +4014,12 @@ class SemanticAnalysis
                                      const Specified &s,
                                      const DeclaratorMeaning &m, bool defines,
                                      OwnedArray<SyntaxRef> &bodies);
-    AnalysisResult constrained_friend_function(EntityIndex c, SyntaxRef n,
-                                               const DeclaratorMeaning &m,
-                                               QualifiedType type,
-                                               const Specified &s,
-                                               SyntaxElement requires_clause,
-                                               OwnedArray<SyntaxRef> &bodies);
+    struct ParameterMeaning;
+    AnalysisResult constrained_friend_function(
+        EntityIndex c, SyntaxRef n, const DeclaratorMeaning &m,
+        QualifiedType type, const Specified &s, SyntaxElement requires_clause,
+        OwnedArray<SyntaxRef> &bodies,
+        const OwnedArray<ParameterMeaning> &defaulted);
     AnalysisResult local_friend_function(EntityIndex c, SyntaxRef n,
                                          const DeclaratorMeaning &m,
                                          QualifiedType type);
@@ -4456,6 +4525,9 @@ class SemanticAnalysis
     AnalysisResult array_element_alignment(SyntaxRef at, QualifiedType declared,
                                            uint32_t through);
     uint32_t leading_gnu_attributes(SyntaxRef n) const;
+    /* a variable's declaration whose one declarator has a
+       brace-or-equal-initializer */
+    static bool declares_initializer(SyntaxRef declaration);
     bool same_abi_tag(TokenIndex a, TokenIndex b) const;
     bool class_specifier_before(SyntaxRef seq, uint32_t i) const;
     bool gnu_or_without_effect(SyntaxRef n) const;
@@ -4550,11 +4622,16 @@ class SemanticAnalysis
         EntityIndex function = 0;
         SyntaxRef declaration = 0;
         uint32_t first = 0, count = 0;
+        /* (defer_default_arguments: a friend's) */
+        EntityIndex complete_class{};
+        /* a drain is analysing or has analysed it */
+        bool claimed = false;
     };
     OwnedArray<PendingDefaultArguments> pending_defaults;
     OwnedArray<ParameterMeaning> member_default_parameters;
     /* ... analysed now, of the complete class c */
     bool analysing_member_defaults = false;
+    unsigned default_drains = 0;
     /* the function whose default argument is analysed: a lambda in it
        belongs to the function ([abi:closure-types]) */
     EntityIndex default_argument_function = 0;
@@ -4587,8 +4664,11 @@ class SemanticAnalysis
     void block_defaults_open(EntityIndex f);
     void block_defaults_restore(EntityIndex scope);
     /* ... of the member function f declared by declaration: kept for then */
+    /* complete_class: the class whose } the arguments wait for, where it
+       is not f's own (a friend function) */
     void defer_default_arguments(EntityIndex f, SyntaxRef declaration,
-                                 const OwnedArray<ParameterMeaning> &list);
+                                 const OwnedArray<ParameterMeaning> &list,
+                                 EntityIndex complete_class = EntityIndex());
     /* the default arguments' initializations: a function's are
        [entity::first_default .. + its parameter count), 0 for a parameter
        without one */
@@ -4900,6 +4980,7 @@ class SemanticAnalysis
     bool destructor_vtable_store_unneeded(EntityIndex c);
     /* whether the syntax is a virt-specifier or virt-specifier-seq
        ([class.mem]/1), and which */
+    MemberTail member_tail(SyntaxRef node, uint32_t from) const;
     bool virt_specifier(SyntaxElement d, bool &override_, bool &final_) const;
     AnalysisResult parameter_declaration(ParameterDeclaration n,
                                          QualifiedType &type, bool &unnamed,

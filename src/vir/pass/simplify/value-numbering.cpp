@@ -1,5 +1,6 @@
 /* The simplifier's value numbering: pure instructions and loads of the dominators (ported from
  * the pre-IR's, removed with its simplifier; VIR's constants are one value each already). */
+#include <array>
 #include <bit>
 #include "simplify-internal.h"
 
@@ -349,6 +350,38 @@ bool entry_holds(const State *S, const ValueEntry *t)
 }
 
 /* one instruction, rewritten and numbered */
+/* in is pure and every value it reads is a constant: what clang's IR builder folds as it
+   builds, at every level */
+static bool operands_all_constant(const State *S, const vir::Insn &in)
+{
+    const vir::OpcodeInfo &info = vir::opcode_info(in.op);
+    const std::array<uint32_t, 3> operands = {in.a, in.b, in.c};
+    bool any = false;
+
+    if (!(info.effects & vir::VirEffectP) ||
+        (info.effects &
+         ~(vir::VirEffectP | vir::VirEffectF | vir::VirEffectUf)))
+        return false;
+    if (in.type ==
+        vir::Type::
+            Ptr) /* (addresses: left to the linker, as the walker leaves them) */
+        return false;
+    for (size_t i = 0; i < operands.size(); i++) {
+        uint8_t kind = info.operand_kinds[i];
+        bool value = (kind >= vir::VirOperandKindT &&
+                      kind <= vir::VirOperandKindMulti) ||
+                     kind == vir::VirOperandKindBitc ||
+                     kind == vir::VirOperandKindConstv;
+        if (!value)
+            continue;
+        if (!S->is_constant(operands[i]) ||
+            S->f->insns[operands[i]].type == vir::Type::Ptr)
+            return false;
+        any = true;
+    }
+    return any;
+}
+
 Step insn_number(State *S, uint32_t q)
 {
     vir::Function *f = S->f;
@@ -356,6 +389,174 @@ Step insn_number(State *S, uint32_t q)
     ValueEntry key, *t;
 
     operands_resolve(S, q);
+    if (S->constants_only) {
+        /* trunc to i32 of 32-bit extensions of an i32: that i32 (the walker's int read back
+           through long, eval_A's (double)(... + 1)), its extensions left for dead_remove */
+        if (f->insns[q].op == vir::Op::Trunc &&
+            f->insns[q].type == vir::Type::I32) {
+            uint32_t x = S->resolve(f->insns[q].a);
+
+            /* (at most 8 steps: a longer chain stays, the walk is not repeated per use) */
+            for (int step = 0; step < 8 && x < S->value_count &&
+                               f->insns[x].op == vir::Op::Ext &&
+                               f->insns[x].type == vir::Type::I64 &&
+                               VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2;
+                 step++)
+                x = S->resolve(f->insns[x].a);
+            if (x != S->resolve(f->insns[q].a) &&
+                f->insns[x].type == vir::Type::I32) {
+                value_forward(S, q, x);
+                return Step::Next;
+            }
+            /* trunc to i32 of a 4-byte load whose one use it is: an i32 load (an int slot
+               read for a compare, ackermann's M == 0, which x86 then does on the slot) */
+            if (x < S->value_count && f->insns[x].op == vir::Op::Load &&
+                f->insns[x].type == vir::Type::I64 &&
+                VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
+                !(f->insns[x].flags & vir::VirInsnFlagVol) &&
+                S->use_counts[x] == 1) {
+                f->insns[x].type = vir::Type::I32;
+                f->insns[x].flags &= ~vir::VirInsnFlagMs;
+                value_forward(S, q, x);
+                return Step::Next;
+            }
+            /* ... of an i64: the trunc of that i64, whose low half is the same (a call's int
+               result, ext.4s by the walker, then truncated for the return) */
+            if (uint32_t a = S->resolve(f->insns[q].a);
+                x != a && f->insns[x].type == vir::Type::I64) {
+                use_count_decrement(S, a);
+                use_count_increment(S, x);
+                f->insns[q].a = x;
+            }
+        }
+        /* ptradd (ptradd p, k1), k2 with the inner read once: ptradd p, k1 + k2 (a row, then
+           an element: b[1][1], matmul_f64_4x4's 40(%rax) for leaq 32 then 8); the inner one
+           left for dead_remove */
+        if (int64_t k1, k2;
+            f->insns[q].op == vir::Op::Ptradd &&
+            value_integer_constant(S, S->resolve(f->insns[q].b), &k2)) {
+            uint32_t inner = S->resolve(f->insns[q].a);
+            int64_t total = 0;
+
+            /* (the sum modulo 2^64, as ptradd: no signed overflow on the host) */
+            if (inner < S->value_count &&
+                f->insns[inner].op == vir::Op::Ptradd &&
+                S->use_counts[inner] == 1 &&
+                value_integer_constant(S, S->resolve(f->insns[inner].b), &k1) &&
+                (total = static_cast<int64_t>(static_cast<uint64_t>(k1) +
+                                              static_cast<uint64_t>(k2)),
+                 total == static_cast<int32_t>(total))) {
+                uint32_t sum = constant_integer(
+                    S, f->insns[S->resolve(f->insns[q].b)].type, total);
+                uint32_t base = S->resolve(f->insns[inner].a);
+
+                use_count_decrement(S, inner);
+                use_count_increment(S, base);
+                f->insns[q].a = base;
+                f->insns[q].b = sum;
+                return Step::Again;
+            }
+        }
+        /* x + 0, 0 + x, x - 0, x | 0, 0 | x: x (the walker's sum after a product folded to 0) */
+        if ((f->insns[q].op == vir::Op::Add || f->insns[q].op == vir::Op::Sub ||
+             f->insns[q].op == vir::Op::Or) &&
+            (f->insns[q].type == vir::Type::I32 ||
+             f->insns[q].type == vir::Type::I64)) {
+            int64_t k = 0;
+
+            if (value_integer_constant(S, S->resolve(f->insns[q].b), &k) &&
+                k == 0) {
+                value_forward(S, q, S->resolve(f->insns[q].a));
+                return Step::Next;
+            }
+            if (f->insns[q].op != vir::Op::Sub &&
+                value_integer_constant(S, S->resolve(f->insns[q].a), &k) &&
+                k == 0) {
+                value_forward(S, q, S->resolve(f->insns[q].b));
+                return Step::Next;
+            }
+        }
+        /* a 32-bit extension of an i32 load whose one use it is: the extending load (the
+           load narrowed above for a trunc, then extended again for an index: movslq of the
+           slot, not mov then movslq) */
+        if (f->insns[q].op == vir::Op::Ext &&
+            f->insns[q].type == vir::Type::I64 &&
+            VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags) == 2) {
+            uint32_t x = S->resolve(f->insns[q].a);
+
+            if (x < S->value_count && f->insns[x].op == vir::Op::Load &&
+                f->insns[x].type == vir::Type::I32 &&
+                VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
+                !(f->insns[x].flags & vir::VirInsnFlagVol) &&
+                S->use_counts[x] == 1) {
+                f->insns[x].type = vir::Type::I64;
+                f->insns[x].flags = (f->insns[x].flags & ~vir::VirInsnFlagMs) |
+                                    (f->insns[q].flags & vir::VirInsnFlagMs);
+                value_forward(S, q, x);
+                return Step::Next;
+            }
+        }
+        /* an extension with sign from N bytes of a value already so from N or fewer: that
+           value (a char loaded as load.1s, then ext.1s by the walker) */
+        if (f->insns[q].op == vir::Op::Ext &&
+            (f->insns[q].flags & vir::VirInsnFlagMs)) {
+            uint32_t x = S->resolve(f->insns[q].a);
+            const vir::Insn &src = f->insns[x];
+
+            if (x < S->value_count && src.type == f->insns[q].type &&
+                (src.op == vir::Op::Load || src.op == vir::Op::Ext) &&
+                (src.flags & vir::VirInsnFlagMs) &&
+                !(src.flags & vir::VirInsnFlagVol) &&
+                VIR_INSN_FLAG_WIDTH_LOG2(src.flags) <=
+                    VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags)) {
+                value_forward(S, q, x);
+                return Step::Next;
+            }
+        }
+        /* a store of 1, 2 or 4 bytes writes its value's low bytes: the value under truncs and
+           extensions that keep at least those bytes (print_element's char of an int) */
+        if (f->insns[q].op == vir::Op::Store &&
+            VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags) <= 2) {
+            uint32_t w = VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags);
+            uint32_t v = S->resolve(f->insns[q].b), x = v;
+
+            for (int step = 0; step < 8; step++) { /* (bounded, as above) */
+                const vir::Insn &in = f->insns[x];
+                uint32_t next;
+
+                if (x >= S->value_count)
+                    break;
+                if (in.op == vir::Op::Trunc && in.type == vir::Type::I32) {
+                    next = S->resolve(in.a);
+                } else if (in.op == vir::Op::Ext &&
+                           VIR_INSN_FLAG_WIDTH_LOG2(in.flags) >= w) {
+                    next = S->resolve(in.a);
+                } else {
+                    break;
+                }
+                if (f->insns[next].type != vir::Type::I32 &&
+                    f->insns[next].type != vir::Type::I64)
+                    break;
+                x = next;
+            }
+            /* (an i64 too: a call's char result, ext.1s by the walker before its byte store) */
+            if (x != v && (f->insns[x].type == vir::Type::I32 ||
+                           f->insns[x].type == vir::Type::I64)) {
+                use_count_decrement(S, v);
+                use_count_increment(S, x);
+                f->insns[q].b = x;
+            }
+        }
+        if (!operands_all_constant(S, f->insns[q])) {
+            constant_second(S, q);
+            return Step::Next;
+        }
+        for (int it = 0; insn_simplify(S, q, &r) && it < 8; it++)
+            ;
+        if (r != q)
+            value_forward(S, q, S->resolve(r));
+        return Step::Next;
+    }
     for (int it = 0; insn_simplify(S, q, &r) && it < 8; it++)
         ; /* (rewritten in place: again) */
     if (r != q) {

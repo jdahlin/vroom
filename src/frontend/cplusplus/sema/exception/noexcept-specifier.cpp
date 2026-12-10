@@ -581,7 +581,7 @@ SemanticAnalysis::dynamic_exception_value(SyntaxRef n,
             list[j - 1] = moved;
         }
     value.allows = ExceptionSpecification::Allowance::Types;
-    value.first_type = static_cast<uint32_t>(exception_types.size());
+    value.first_type = exception_types.size();
     size_t distinct = 0;
     for (size_t i = 0; i < count; i++)
         if (i == 0 || list[i] != list[i - 1]) {

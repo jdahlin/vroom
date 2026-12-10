@@ -101,16 +101,22 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
        [impl.clang] such a friend "is not supported; turning off access
        control for" the granting class (-Wunsupported-friend) */
     if (inner.is(SyntaxKind::TemplateDeclaration) && inner.size() == 2 &&
-        !inner[1].is_token() && inner[1].is(SyntaxKind::MemberDeclaration)) {
-        SyntaxRef innermost = inner[1];
+        !first_element(inner.elements(1)).is_token() &&
+        first_element(inner.elements(1)).is(SyntaxKind::MemberDeclaration)) {
+        SyntaxRef innermost = first_element(inner.elements(1));
         uint32_t lead = leading_gnu_attributes(innermost);
         bool befriends = false;
-        if (lead < innermost.size() &&
-            innermost[lead].is(SyntaxKind::DeclSpecifierSeq))
-            for (auto x : innermost[lead].elements())
+        if (lead < innermost.size() && first_element(innermost.elements(lead))
+                                           .is(SyntaxKind::DeclSpecifierSeq))
+            for (auto x : first_element(innermost.elements(lead)).elements())
                 if (x.is(StandardKeyword::Friend))
                     befriends = true;
-        if (befriends) {
+        /* (the dependent member form, [temp.friend]/4: friend T A<T>::i();
+           another is an error the paths below refuse) */
+        /* (a function declared by an unqualified name is not that form; a
+           friend class has no declarator) */
+        DeclaratorParts parts = DeclaratorParts::of_declaration(innermost);
+        if (befriends && !(parts.id && !parts.qualifier())) {
             entity_table[c].access_unchecked = true;
             if (entity_table[c].instantiation)
                 entity_table[specialized_template(c)].access_unchecked = true;
@@ -1871,9 +1877,8 @@ AnalysisResult SemanticAnalysis::construct(
             deducing.append(e);
         }
         VTRY(r, constructor_template_candidates(
-                    at, c,
-                    {deducing.data(), static_cast<uint32_t>(arguments.size())},
-                    copy, candidates, first_arguments, deduced));
+                    at, c, {deducing.data(), arguments.size()}, copy,
+                    candidates, first_arguments, deduced));
     }
     /* the implicitly-declared copy constructor X(const X&)
        ([class.copy.ctor]/6: "If the class definition does not explicitly
@@ -5450,7 +5455,10 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                     return AnalysisResult::WellFormed;
                 if (trivial) {
                     OwnedArray<SyntaxElement> none;
-                    return list_initialization_of(n, none, type, true, value);
+                    r = list_initialization_of(n, none, type, true, value);
+                    if (r == AnalysisResult::WellFormed)
+                        class_prvalue(type, value.evaluation, value.node, m);
+                    return r;
                 }
             }
             return ill_formed(n,
@@ -5567,6 +5575,9 @@ SemanticAnalysis::cxx03_ill_formed_default(EntityIndex c) const
 
 bool SemanticAnalysis::cxx03_default_used(EntityIndex c)
 {
+    /* a body analysed quietly (not used: [temp.inst]/4) is no use */
+    if (quiet_member_bodies)
+        return false;
     for (Cxx03IllFormedDefault &d : cxx03_ill_formed_defaults)
         if (d.entity == c) {
             /* [impl.clang] reported once, at the class */
@@ -5587,6 +5598,8 @@ bool SemanticAnalysis::cxx03_default_used(EntityIndex c)
 
 bool SemanticAnalysis::cxx03_copy_used(EntityIndex c)
 {
+    if (quiet_member_bodies)
+        return false;
     for (Cxx03IllFormedDefault &d : cxx03_ill_formed_copies)
         if (d.entity == c) {
             /* [impl.clang] reported once, at the class */

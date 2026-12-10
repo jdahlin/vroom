@@ -11,6 +11,8 @@
  * the walker has allocated and must free (walk_value_free); getting this ownership wrong leaks a register.  Folding agrees with the hardware through codegen_integer_truncate and
  * the opt/ recipes, and is gated by -O1 (cc_options.opt) where clang does it only with optimisation.
  */
+#include <bit>
+
 #include "common/literal.h"
 #include "walk.h"
 #include "templates.h"
@@ -2311,6 +2313,17 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
         walk_scalar_check_t<Target>(e, x->a, lt);
         walk_scalar_check_t<Target>(e, x->b, rt);
         a = walk_value_emit_t<Target>(e, x->a);
+        /* x != x on one node (the front end's NaN tests, complex products): one read of x,
+           compared with itself, as clang's fcmp uno x, x */
+        if (x->a == x->b && codegen_type_is_float(c, lt) &&
+            a.kind == CodegenValueRegister &&
+            !codegen_expression_has_side_effects(c, x->a)) {
+            int ra = walk_value_to_register_t<Target>(e, &a),
+                rb = walk_register_temporary_new_t<Target>(e, lt);
+            Target::op_mov(e, rb, ra);
+            return Target::op_fcmp(e, op, lt, a,
+                                   walk_value_from_register_t<Target>(rb));
+        }
         b = walk_right_operand_emit_t<Target>(e, &a, x->b, lt);
         if (codegen_type_is_float(c, lt))
             return Target::op_fcmp(e, op, lt, a, b);
@@ -2358,6 +2371,14 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
 
         if (es <= 1)
             return d;
+        /* (d is a multiple of es, C11 6.5.6p9: a power of two is an arithmetic shift, as
+           clang's exact division) */
+        if (std::has_single_bit(static_cast<uint64_t>(es)))
+            return walk_arithmetic_emit_t<Target>(
+                e, lex::LexTokenGreaterGreater, e->compile_context->t_ptrdiff,
+                d,
+                codegen_value_constant(
+                    std::countr_zero(static_cast<uint64_t>(es))));
         return walk_arithmetic_emit_t<Target>(e, lex::LexTokenSlash,
                                               e->compile_context->t_ptrdiff, d,
                                               codegen_value_constant(es));
@@ -2761,7 +2782,14 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
         CodegenValue s = walk_value_emit_t<Target>(e, x->b);
 
         l = walk_lvalue_emit_t<Target>(e, x->a);
-        return walk_lvalue_store_memory_t<Target>(e, &l, lt, s);
+        /* a volatile right side (a complex volatile taken whole into a temporary): its
+           bytes are read as volatile accesses, as clang's two loads */
+        int source_vol = (AST_QUALIFIED_TYPE_QUALIFIERS(N(x->b)->ty) &
+                          cc::AstQualifierVolatile) != 0;
+        e->volatile_untag_depth += source_vol;
+        CodegenValue result = walk_lvalue_store_memory_t<Target>(e, &l, lt, s);
+        e->volatile_untag_depth -= source_vol;
+        return result;
     }
     if (x->aux && (T(c, lt)->flags & cc::AstTypeFlagAtomic)) [[unlikely]]
         return walk_atomic_read_modify_write_t<Target>(e, n);
@@ -3527,6 +3555,12 @@ walk_call_emit_t(CodegenContext *e, uint32_t n)
         if (c->syms[cand].kind == cc::AstSymbolFunction)
             direct_sym = cand;
     }
+    /* an unprototyped call of a function this unit defines is a call of that definition, which
+       is not variadic: no %al count of vector registers on x86-64, as clang (Dhrystone's
+       Proc4();, defined after its caller) */
+    if (direct_sym && c->syms[direct_sym].body &&
+        !(f->flags & cc::AstTypeFlagVariadic))
+        var = false;
     if (direct_sym) {
         uint32_t s = direct_sym;
 
@@ -3675,6 +3709,12 @@ walk_call_emit_t(CodegenContext *e, uint32_t n)
             ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s);
         }
     }
+    /* an indirect callee first, then the arguments, as clang ([expr.call]: the order is
+       unspecified; f(x)->g(x) then keeps no argument across the inner call: methcall) */
+    if (!ref) {
+        fn = walk_value_emit_t<Target>(e, x->a);
+        walk_value_to_register_t<Target>(e, &fn);
+    }
     for (uint32_t i = 0; i < na; i++) {
         uint32_t an = c->lists[x->b + i];
         cc::AstQualifiedType at = N(an)->ty;
@@ -3692,10 +3732,6 @@ walk_call_emit_t(CodegenContext *e, uint32_t n)
         r.slot = walk_slot_temporary_t<Target>(
             e, (r.size + 7) & ~static_cast<uint64_t>(7) ?: 8, r.align);
         r.destination = into;
-    }
-    if (!ref) {
-        fn = walk_value_emit_t<Target>(e, x->a);
-        walk_value_to_register_t<Target>(e, &fn);
     }
     e->has_calls = true;
     em_abi(e, ft);

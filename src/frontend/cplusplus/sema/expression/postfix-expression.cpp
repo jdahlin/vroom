@@ -1611,8 +1611,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 continue;
             expressions.resize(expressions_before);
             name_uses.resize(uses_before);
-            return instantiate_class(n, ct, values.data(),
-                                     static_cast<uint32_t>(values.size()), c);
+            return instantiate_class(n, ct, values.data(), values.size(), c);
         }
         current_scope = saved_scope;
         defining_class = saved_class;
@@ -1629,8 +1628,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                     AnalysisResult::WellFormed) {
                 expressions.resize(expressions_before);
                 name_uses.resize(uses_before);
-                return instantiate_class(n, ct, values.data(),
-                                         static_cast<uint32_t>(values.size()),
+                return instantiate_class(n, ct, values.data(), values.size(),
                                          c);
             }
         }
@@ -1648,8 +1646,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 AnalysisResult::WellFormed) {
                 expressions.resize(expressions_before);
                 name_uses.resize(uses_before);
-                return instantiate_class(n, ct, values.data(),
-                                         static_cast<uint32_t>(values.size()),
+                return instantiate_class(n, ct, values.data(), values.size(),
                                          c);
             }
         }
@@ -2835,8 +2832,8 @@ AnalysisResult SemanticAnalysis::explicit_function_arguments(
                     "length");
         }
         for (uint32_t k = 0; k < times; k++) {
-            uint32_t position = explicit_argument_position(
-                ft, static_cast<uint32_t>(specified.size()));
+            uint32_t position =
+                explicit_argument_position(ft, specified.size());
             if (position == UINT32_MAX)
                 return not_supported_because(
                     id, "temp.arg.explicit",
@@ -2967,8 +2964,7 @@ AnalysisResult SemanticAnalysis::template_candidates(
                     }
                 }
                 for (uint32_t k = 0; !failed && k < times; k++) {
-                    uint32_t position = explicit_argument_position(
-                        g, static_cast<uint32_t>(d.size()));
+                    uint32_t position = explicit_argument_position(g, d.size());
                     if (position == UINT32_MAX) {
                         failed = true;
                         break;
@@ -3020,8 +3016,7 @@ AnalysisResult SemanticAnalysis::template_candidates(
             ScopedValue<bool> collecting(collecting_candidates,
                                          !target_function);
             unevaluated++;
-            r = instantiate(n, ft.entity, d.data(),
-                            static_cast<uint32_t>(d.size()), e);
+            r = instantiate(n, ft.entity, d.data(), d.size(), e);
             unevaluated--;
         }
         if (r == AnalysisResult::WellFormed && !failed && target_function &&
@@ -3048,8 +3043,7 @@ AnalysisResult SemanticAnalysis::template_candidates(
         c.template_index = g;
         candidates.append(c);
         if (first_arguments) {
-            first_arguments.value().append(
-                static_cast<uint32_t>(all.value().size()));
+            first_arguments.value().append(all.value().size());
             for (const TemplateArgument &x : d)
                 all.value().append(x);
         }
@@ -3106,8 +3100,8 @@ AnalysisResult SemanticAnalysis::braced_deduction_elements(SyntaxElement list,
         found.append(e);
     }
     m.braced_known = true;
-    m.braced_first = static_cast<uint32_t>(braced_elements.size());
-    m.braced_count = static_cast<uint32_t>(found.size());
+    m.braced_first = braced_elements.size();
+    m.braced_count = found.size();
     for (const ExpressionMeaning &e : found)
         braced_elements.append(e);
     return AnalysisResult::WellFormed;
@@ -3514,10 +3508,8 @@ AnalysisResult SemanticAnalysis::template_call(
                               "temp.over");
         if (failed)
             return AnalysisResult::IllFormed;
-        VTRY_SET(r,
-                 instantiate(n, function_templates[function_template].entity,
-                             &deduced[0], static_cast<uint32_t>(deduced.size()),
-                             specialization));
+        VTRY_SET(r, instantiate(n, function_templates[function_template].entity,
+                                &deduced[0], deduced.size(), specialization));
         /* the only template of the name, its definition deleted
            (std::ranges::swap's poison pill) */
         if (substituting && specialization &&

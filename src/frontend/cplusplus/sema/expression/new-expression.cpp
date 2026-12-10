@@ -53,8 +53,7 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
                 return not_supported_because(
                     d, "expr.new",
                     "an array new-declarator with attributes after a bound");
-            for (uint32_t k = static_cast<uint32_t>(bounds.size()) - 2; k >= 4;
-                 k -= 3) {
+            for (uint32_t k = bounds.size() - 2; k >= 4; k -= 3) {
                 VTRY_SET(r, array(d, d[k], type));
             }
             bound = d[1];
@@ -566,7 +565,6 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            present, it is implicitly converted to std::size_t." */
         ExpressionMeaning b;
         VTRY_SET(r, expression(bound, b));
-        VTRY_SET(r, operand_value(n, b));
         /* C++11 [expr.new]/6: a bound of class type with a single
            non-explicit conversion function to an integral or enumeration
            type is converted by it (from C++14 it is converted to
@@ -579,8 +577,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 VTRY_SET(r, recoverable_extension_used(
                                 DiagnosticId::SemaArraySizeConversion,
                                 first_token(bound)));
+            /* (the bound as written: a const object calls a const
+               conversion function) */
             VTRY_SET(r, switch_class_condition(bound, b, true));
         }
+        VTRY_SET(r, operand_value(n, b));
         const struct Type &bt = type_table[b.type.unqualified()];
         bool integral = (bt.kind == Type::Kind::Fundamental &&
                          fundamental_type_is_integral(bt.fundamental)) ||
