@@ -1735,8 +1735,16 @@ AnalysisResult SemanticAnalysis::construct(
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
         !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
-        if (arguments.size() == 1 &&
-            arguments[0].category != ValueCategory::Prvalue &&
+        /* (X(const X&) is the one candidate only without a constructor
+           template, which binds a non-const lvalue better (cwg535), and for
+           an argument that is not volatile, which it does not bind) */
+        bool copy_only = arguments.size() == 1 &&
+                         !has_user_constructor_template(c) &&
+                         !arguments[0].type.cv().has(cv_volatile);
+        /* (C++03: [impl.clang] the class's error, the copy well-formed) */
+        if (copy_only && cxx03_copy_used(c))
+            return AnalysisResult::WellFormed;
+        if (copy_only && arguments[0].category != ValueCategory::Prvalue &&
             arguments[0].type.unqualified() == type.unqualified())
             return ill_formed(at,
                               "the implicitly-declared copy constructor is "
@@ -3607,9 +3615,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
             /* C++03 has no deleted functions: [impl.clang] clang reports the
                implicit copy constructor's definition at the class */
             if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                return not_supported_because(
-                    n, "class.default.ctor",
-                    "a deleted implicit copy constructor before C++11");
+                cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
             copy_deleted = true;
             entity_table[c].defaulted_copy_constructor = false;
         }
@@ -5481,6 +5487,25 @@ bool SemanticAnalysis::cxx03_default_used(EntityIndex c)
                                "constructor or a reference or const member is "
                                "not initialized",
                                "class.ctor"));
+            d.reported = true;
+            use_ill_formed(d.specifier);
+            return true;
+        }
+    return false;
+}
+
+bool SemanticAnalysis::cxx03_copy_used(EntityIndex c)
+{
+    for (Cxx03IllFormedDefault &d : cxx03_ill_formed_copies)
+        if (d.entity == c) {
+            /* [impl.clang] reported once, at the class */
+            if (!d.reported)
+                static_cast<void>(
+                    ill_formed(d.specifier,
+                               "the implicit copy constructor's definition is "
+                               "ill-formed: a subobject's copy constructor is "
+                               "inaccessible or cannot copy it",
+                               "class.copy.ctor"));
             d.reported = true;
             use_ill_formed(d.specifier);
             return true;

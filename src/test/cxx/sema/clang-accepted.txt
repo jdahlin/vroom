@@ -78,6 +78,8 @@ CXX/class.access/class.protected/p1.cpp:155 -std=gnu++17
 CXX/class.access/class.protected/p1.cpp:190 -std=gnu++17
 CXX/class.access/class.protected/p1.cpp:194 -std=gnu++17
 CXX/class.access/p4.cpp:118 -std=c++98
+CXX/class.access/p4.cpp:363 -std=c++98
+CXX/class.access/p4.cpp:368 -std=c++98
 CXX/class.access/p4.cpp:420 -std=c++11
 CXX/class.access/p4.cpp:420 -std=c++98
 CXX/class.access/p4.cpp:420 -std=gnu++17
@@ -3149,6 +3151,7 @@ SemaCXX/invalid-template-base-specifier.cpp:12 -std=gnu++17
 SemaCXX/invalid-template-base-specifier.cpp:23 -std=gnu++17
 SemaCXX/invalid-template-base-specifier.cpp:5 -std=gnu++17
 SemaCXX/invalid-template-specifier.cpp:9 -std=gnu++17
+SemaCXX/lambda-expressions.cpp:422 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:422 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:422 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:422 -std=c++17 -Wno-unused-value

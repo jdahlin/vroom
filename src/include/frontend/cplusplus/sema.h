@@ -8031,6 +8031,10 @@ class SemanticAnalysis
         bool by_subobject = false;
     };
     OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_defaults;
+    /* the same of the implicit copy constructor ([class.copy]/7 there: a
+       subobject's copy constructor inaccessible or deleted) */
+    OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_copies;
+    bool cxx03_copy_used(EntityIndex c);
     const Cxx03IllFormedDefault *cxx03_ill_formed_default(EntityIndex c) const;
     /* the class's implicit default constructor used before C++11: its
        class-specifier ill-formed; false when c is none of those */

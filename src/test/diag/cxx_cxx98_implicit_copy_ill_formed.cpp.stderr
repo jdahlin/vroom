@@ -1,0 +1,1 @@
+cxx_cxx98_implicit_copy_ill_formed.cpp:9:1: error: the implicit copy constructor's definition is ill-formed: a subobject's copy constructor is inaccessible or cannot copy it ([class.copy.ctor])
