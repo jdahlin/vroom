@@ -426,6 +426,26 @@ Step insn_number(State *S, uint32_t q)
                 f->insns[q].a = x;
             }
         }
+        /* a 32-bit extension of an i32 load whose one use it is: the extending load (the
+           load narrowed above for a trunc, then extended again for an index: movslq of the
+           slot, not mov then movslq) */
+        if (f->insns[q].op == vir::Op::Ext &&
+            f->insns[q].type == vir::Type::I64 &&
+            VIR_INSN_FLAG_WIDTH_LOG2(f->insns[q].flags) == 2) {
+            uint32_t x = S->resolve(f->insns[q].a);
+
+            if (x < S->value_count && f->insns[x].op == vir::Op::Load &&
+                f->insns[x].type == vir::Type::I32 &&
+                VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
+                !(f->insns[x].flags & vir::VirInsnFlagVol) &&
+                S->use_counts[x] == 1) {
+                f->insns[x].type = vir::Type::I64;
+                f->insns[x].flags = (f->insns[x].flags & ~vir::VirInsnFlagMs) |
+                                    (f->insns[q].flags & vir::VirInsnFlagMs);
+                value_forward(S, q, x);
+                return Step::Next;
+            }
+        }
         /* an extension with sign from N bytes of a value already so from N or fewer: that
            value (a char loaded as load.1s, then ext.1s by the walker) */
         if (f->insns[q].op == vir::Op::Ext &&
