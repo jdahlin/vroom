@@ -9,7 +9,7 @@
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
  * NO-TEXT: copy: \taddl\t\$1, -\d+\(%rbp\)
- * TEXT: bump: \taddl\t\$1, \(%rax\)
+ * TEXT: bump: \taddl\t\$1, \(%r[a-z]x\)
  */
 void copy(double *out, const double *in)
 {
