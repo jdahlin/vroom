@@ -37,8 +37,11 @@ bool SemanticAnalysis::structural_parameter_type(QualifiedType t) const
         return true;
     if (r.kind == Type::Kind::Fundamental)
         return r.fundamental == FundamentalType::StdNullptrT;
-    if (r.kind == Type::Kind::PointerToMember)
+    /* [ext:clang_bit_int], and [ext:gnu_complex] from C++20 */
+    if (r.kind == Type::Kind::PointerToMember || r.kind == Type::Kind::BitInt)
         return true;
+    if (r.kind == Type::Kind::Complex)
+        return tokens.files.behavior.edition >= StandardEdition::Cplusplus20;
     if (r.kind == Type::Kind::ClassType)
         return !class_parameter_before_cxx20(t) && structural_class(r.entity);
     /* [temp.param]/6: "a structural type is ... an lvalue reference type"

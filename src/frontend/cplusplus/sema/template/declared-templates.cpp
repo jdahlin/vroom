@@ -961,7 +961,8 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                           (!is_floating(type) ||
                            tokens.files.behavior.edition <
                                StandardEdition::Cplusplus20)) ||
-                         k == Type::Kind::RvalueReference))
+                         k == Type::Kind::RvalueReference ||
+                         k == Type::Kind::Complex))
                         return ill_formed(node,
                                           "a non-type template-parameter "
                                           "shall have a structural type",
