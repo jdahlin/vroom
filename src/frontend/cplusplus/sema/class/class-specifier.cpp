@@ -572,6 +572,18 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             bool declared = y &&
                             entity_table[y].kind == Entity::Kind::ClassType &&
                             entity_table[y].enclosing == q.entity;
+            /* [class.nest]/3 with [class.pre]/3: a complete class that
+               declares no member of the name (a base's does not count) is
+               clang's "no struct named 'X' in 'C'" */
+            if (!y && entity_table[q.entity].kind == Entity::Kind::ClassType &&
+                entity_table[q.entity].defined &&
+                !entity_table[q.entity].instantiation &&
+                !depends_on_template_parameter(entity_table[q.entity].type))
+                return ill_formed_at_token(head_name,
+                                           "a nested class defined outside "
+                                           "its class shall be declared in "
+                                           "that class",
+                                           "class.nest");
             /* (X itself may be a nested class: X::Y::Z) */
             EntityIndex around = entity_table[q.entity].enclosing;
             while (!is_namespace(around) &&
