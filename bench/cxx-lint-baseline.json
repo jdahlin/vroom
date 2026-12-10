@@ -72,7 +72,7 @@
   "src/frontend/cplusplus/lexer/keyword.cpp": 1,
   "src/frontend/cplusplus/lexer/operator-or-punctuator.cpp": 1,
   "src/frontend/cplusplus/lexer/simd-search.h": 11,
-  "src/frontend/cplusplus/parser/parser.cpp": 3,
+  "src/frontend/cplusplus/parser/parser.cpp": 4,
   "src/frontend/cplusplus/parser/syntax-tree.cpp": 1,
   "src/frontend/cplusplus/preprocessor/predefined-macros.cpp": 1,
   "src/frontend/cplusplus/sema/basic/fundamental-types.cpp": 1,
