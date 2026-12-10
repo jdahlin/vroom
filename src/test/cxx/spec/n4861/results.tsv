@@ -49,7 +49,7 @@ basic/basic.scope.pdecl.1.cpp:0	pass
 basic/basic.scope.pdecl.2.cpp:0	pass
 basic/basic.scope.pdecl.3.cpp:0	pass
 basic/basic.scope.pdecl.4.cpp:0	pass
-basic/basic.scope.temp.1.cpp:0	refused
+basic/basic.scope.temp.1.cpp:0	pass
 basic/basic.scope.temp.2.cpp:0	pass
 basic/basic.type.qualifier.1.cpp:0	pass
 basic/class.qual.1.cpp:11	pass
