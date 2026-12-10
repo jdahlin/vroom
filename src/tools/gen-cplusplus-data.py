@@ -53,7 +53,9 @@ def c_string(s):
 
 # diagnostics from clang's other components that the front end issues in
 # phases clang gives to Sema: [lex.fcon]/3's range of a floating-point literal
-OTHER_DIAGNOSTICS = {'warn_float_overflow', 'warn_float_underflow'}
+OTHER_DIAGNOSTICS = {'warn_float_overflow', 'warn_float_underflow',
+                     # [ext:clang_later_edition_features] in the parser
+                     'ext_constexpr_if', 'ext_fold_expression', 'ext_init_statement'}
 # groups clang defines where a diagnostic uses them, not in DiagnosticGroups.td,
 # that the front end issues under
 OTHER_GROUPS = {'psabi'}
