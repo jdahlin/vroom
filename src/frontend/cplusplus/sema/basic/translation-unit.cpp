@@ -818,11 +818,15 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "type of that object shall not be an "
                                        "incomplete type",
                                        "basic.def");
-        /* an extern object of type cv void: clang's error, a rule not found
-           yet */
-        if (is_void)
+        /* an extern object of type cv void, no definition: [impl.clang]
+           "variable has incomplete type 'void'" ([basic.types]/5 forbids
+           only defining one) */
+        if (is_void && initialized)
             return not_supported_because(declaration, "basic.types",
-                                         "an extern object of type void");
+                                         "an initialized object of type void");
+        if (is_void)
+            return ill_formed_at_token(
+                id, "a variable shall not have type void", "basic.types");
         /* [basic.def]/5: "In the definition of an object, the type of that
            object shall not be ... an abstract class type, or a (possibly
            multi-dimensional) array thereof" (a declaration that is no

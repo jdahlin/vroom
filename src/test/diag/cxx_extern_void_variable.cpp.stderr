@@ -1,0 +1,2 @@
+cxx_extern_void_variable.cpp:3:13: error: a variable shall not have type void ([basic.types])
+cxx_extern_void_variable.cpp:4:19: error: a variable shall not have type void ([basic.types])
