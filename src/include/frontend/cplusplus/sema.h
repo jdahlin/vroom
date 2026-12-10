@@ -2354,6 +2354,76 @@ struct DesignationSet {
    token t, escape sequences decoded, appended to out (ext/gnu/asm-statement.cpp) */
 void gnu_asm_string_value(TokenStream &tokens, TokenIndex t, OwnedBuffer &out);
 
+/* the first (last) of a node's elements, none if there are none: a
+   one-element list, a declarator's inner declarator */
+inline SyntaxElement first_element(SyntaxElements elements)
+{
+    for (SyntaxElement first : elements)
+        return first;
+    return {};
+}
+inline SyntaxElement last_element(SyntaxElements elements)
+{
+    SyntaxElement last;
+    for (SyntaxElement each : elements)
+        last = each;
+    return last;
+}
+
+/* the up to three parts a simple-declaration or function-definition has
+   after its leading attributes (specifiers, declarator, ; or body; fewer
+   without specifiers); count is how many there are in all */
+struct DeclarationTail {
+    SyntaxElement first, second, third;
+    uint32_t count = 0;
+
+    DeclarationTail(SyntaxRef declaration, uint32_t from)
+    {
+        for (SyntaxElement part : declaration.elements(from)) {
+            count++;
+            if (count == 1)
+                first = part;
+            else if (count == 2)
+                second = part;
+            else if (count == 3)
+                third = part;
+        }
+    }
+};
+
+/* what follows the class-key of an elaborated-type-specifier, but for the
+   attributes passed over: nested-name-specifier_opt, then identifier or
+   simple-template-id.  Anything else, a `template` before it included, is
+   in others and refused */
+struct ElaboratedParts {
+    SyntaxElement qualifier, template_id, identifier;
+    uint32_t count = 0, others = 0;
+
+    explicit ElaboratedParts(SyntaxRef specifier,
+                             SyntaxElement passed_over = {});
+};
+
+/* what follows the decl-specifier-seq of a member-declaration or
+   function-definition: declarator virt-specifier-seq_opt, then a
+   requires-clause_opt and the function-body, or the rest */
+struct MemberTail {
+    SyntaxElement declarator;
+    SyntaxElement next, last; /* the first and last past the specifiers */
+    uint32_t virt_count = 0, after = 0;
+    bool override_ = false, final_ = false;
+
+    /* a trailing requires-clause before the function-body */
+    bool constrained() const
+    {
+        return after == 2 && next.is(SyntaxKind::RequiresClause) &&
+               next.size() == 2;
+    }
+    SyntaxElement constraint() const
+    {
+        return next.requires_clause().clause().constraint();
+    }
+};
+
 class SemanticAnalysis
 {
   public:
@@ -4864,6 +4934,7 @@ class SemanticAnalysis
     bool destructor_vtable_store_unneeded(EntityIndex c);
     /* whether the syntax is a virt-specifier or virt-specifier-seq
        ([class.mem]/1), and which */
+    MemberTail member_tail(SyntaxRef node, uint32_t from) const;
     bool virt_specifier(SyntaxElement d, bool &override_, bool &final_) const;
     AnalysisResult parameter_declaration(ParameterDeclaration n,
                                          QualifiedType &type, bool &unnamed,

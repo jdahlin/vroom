@@ -25,6 +25,28 @@
 namespace cplusplus
 {
 
+ElaboratedParts::ElaboratedParts(SyntaxRef specifier, SyntaxElement passed_over)
+{
+    bool key_seen = false;
+    for (SyntaxElement part : specifier.elements()) {
+        if (!key_seen) {
+            key_seen = true;
+            continue;
+        }
+        if (passed_over && part == passed_over)
+            continue;
+        count++;
+        if (part.nested_name_specifier() && count == 1)
+            qualifier = part;
+        else if (part.is(SyntaxKind::SimpleTemplateId))
+            template_id = part;
+        else if (part.is_identifier())
+            identifier = part;
+        else
+            others++;
+    }
+}
+
 /* [dcl.decl]/4: whether the member-declarator d of the declaration has a
    trailing requires-clause: a function-definition's, or the one behind a
    declarator of a member-declaration */
@@ -32,10 +54,7 @@ static SyntaxRef trailing_requires_clause(SyntaxElement declaration,
                                           SyntaxElement d)
 {
     if (declaration.is(SyntaxKind::FunctionDefinition)) {
-        if (declaration.size() >= 3 &&
-            declaration[declaration.size() - 2].is(SyntaxKind::RequiresClause))
-            return declaration[declaration.size() - 2];
-        return {};
+        return declaration.function_definition().requires_clause();
     }
     bool after = false;
     for (SyntaxElement part : declaration.elements())
@@ -131,11 +150,34 @@ bool SemanticAnalysis::declares_unnamed_class(SyntaxRef seq) const
             return true;
         /* (GNU attributes after the class-key: struct __attribute__((packed))
            { ... };) */
-        if (head && head.size() == 2 &&
-            head[1].is(SyntaxKind::GnuAttributeSpecifier))
-            return true;
+        if (head && head.size() == 2)
+            for (SyntaxElement part : head.elements(1))
+                if (part.is(SyntaxKind::GnuAttributeSpecifier))
+                    return true;
     }
     return false;
+}
+
+/* the children of a member-declaration or function-definition from its
+   declarator (at `from`) on */
+MemberTail SemanticAnalysis::member_tail(SyntaxRef node, uint32_t from) const
+{
+    MemberTail t;
+    for (SyntaxElement part : node.elements(from)) {
+        if (!t.declarator) {
+            t.declarator = part;
+            continue;
+        }
+        if (!t.after && virt_specifier(part, t.override_, t.final_)) {
+            t.virt_count++;
+            continue;
+        }
+        if (!t.after)
+            t.next = part;
+        t.last = part;
+        t.after++;
+    }
+    return t;
 }
 
 /*
@@ -376,9 +418,10 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
        [abi:mangle.abi-tag]) and exclude_from_explicit_instantiation */
     GnuAttributeSet gnu;
     /* the class-key first, then what follows it */
-    head_list.append(head[0]);
-    for (auto c : head.elements(1)) {
-        if (alignment_attribute_seq(c)) {
+    for (auto c : head.elements()) {
+        if (head_list.empty()) {
+            head_list.append(c);
+        } else if (alignment_attribute_seq(c)) {
             for (auto k : c.elements())
                 if (k.is(SyntaxKind::AlignmentSpecifier))
                     alignas_list.append(k);
@@ -443,7 +486,7 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
     } else if (class_instantiating && name_syntax.simple_template_id()) {
         /* a partial or explicit specialization's definition, instantiated
            (instantiate_class): the template's name */
-        head_name = name_syntax[0].token();
+        head_name = name_syntax.first_token();
     } else if (auto qualified = name_syntax.qualified_class_head_name()) {
         if (!qualified.nested_name_specifier())
             return not_supported_because(
@@ -453,9 +496,9 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
             head_qualifier = qualified.nested_name_specifier();
             head_name = qualified.identifier().token();
         } else if (class_instantiating && name_syntax.size() == 2 &&
-                   name_syntax[1].is(SyntaxKind::SimpleTemplateId)) {
+                   qualified.class_name()) {
             head_qualifier = qualified.nested_name_specifier();
-            head_name = name_syntax[1][0].token();
+            head_name = qualified.class_name().first_token();
         } else {
             return not_supported_because(
                 n, "temp.spec",
@@ -1393,8 +1436,7 @@ SemanticAnalysis::elaborated_type_specifier(ElaboratedTypeSpecifier n,
         return r;
     if (!keep_instantiation_uses)
         return r;
-    for (uint32_t k = 1; k < n.size(); k++) {
-        SyntaxElement x = n[k];
+    for (SyntaxElement x : n.elements()) {
         if (!x.is_identifier())
             continue;
         TokenIndex id = x.token();
@@ -1412,14 +1454,16 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
     /* the attribute-specifier-seq (or GNU attributes, libc++'s
        _LIBCPP_EXPORTED_FROM_ABI) after the class-key: left out when none
        changes what vcc generates (class_head_attributes_without_effect) */
-    auto e = n;
-    uint32_t at = 1;
+    SyntaxElement attribute;
+    if (n.size() > 2)
+        attribute = first_element(n.elements(1));
+    bool passed_over = false;
     GnuFlags visibility;
     uint64_t forward_alignment = 0;
-    if (e.size() > 2 && class_head_attributes_without_effect(e[1])) {
-        at = 2;
-    } else if (e.size() > 2 && (alignment_attribute_seq(e[1]) ||
-                                e[1].is(SyntaxKind::AlignmentSpecifier))) {
+    if (attribute && class_head_attributes_without_effect(attribute)) {
+        passed_over = true;
+    } else if (attribute && (alignment_attribute_seq(attribute) ||
+                             attribute.is(SyntaxKind::AlignmentSpecifier))) {
         /* [dcl.align]/6: "if any declaration of an entity has an
            alignment-specifier, every defining declaration of that entity
            shall specify an equivalent alignment": the definition's sets
@@ -1432,27 +1476,27 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 forward_alignment = alignment;
             return AnalysisResult::WellFormed;
         };
-        if (e[1].is(SyntaxKind::AlignmentSpecifier)) {
-            VTRY(r, specifier(e[1]));
+        if (attribute.is(SyntaxKind::AlignmentSpecifier)) {
+            VTRY(r, specifier(attribute));
         } else {
-            for (auto a : e[1].elements())
+            for (auto a : attribute.elements())
                 if (a.is(SyntaxKind::AlignmentSpecifier)) {
                     VTRY(r, specifier(a));
                 }
         }
-        at = 2;
-    } else if (e.size() > 2 && e[1].is(SyntaxKind::GnuAttributeSpecifier)) {
+        passed_over = true;
+    } else if (attribute && attribute.is(SyntaxKind::GnuAttributeSpecifier)) {
         /* [ext:gnu_attributes] visibility("hidden") (libc++'s
            _LIBCPP_HIDDEN) in a class's forward or friend declaration: the
            class's, which its definition keeps; type_visibility("default")
            (libc++abi's _LIBCXXABI_TYPE_VIS) sets no flag: it has no
            effect on the symbols vcc emits */
         GnuAttributeSet gnu;
-        VTRY(g, gnu_attribute_specifier(e[1], gnu));
+        VTRY(g, gnu_attribute_specifier(attribute, gnu));
         /* (__attribute__ ( ( name: the one that sets no flag is no other
            ignored attribute, which clang may reject) */
         OwnedBuffer name;
-        tokens.spelling(e[1].first_token() + 3, name.get());
+        tokens.spelling(attribute.first_token() + 3, name.get());
         bool flagless =
             name.size() == 15 && !memcmp(name.data(), "type_visibility", 15);
         flagless =
@@ -1461,11 +1505,11 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         if (!gnu.aligned && !gnu.section && !gnu.priority && !gnu.cleanup &&
             (gnu.flags || flagless) &&
             !gnu.flags.without(gnu_visibility_flags)) {
-            at = 2;
+            passed_over = true;
             visibility = gnu.flags;
         }
     }
-    bool trivial_abi = e.size() > 2 && names_trivial_abi(e[1]);
+    bool trivial_abi = attribute && names_trivial_abi(attribute);
     auto declared = [&](EntityIndex k) -> AnalysisResult {
         if (forward_alignment) {
             /* [dcl.align]/6: after the definition, only the alignment it
@@ -1486,23 +1530,26 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         }
         return AnalysisResult::WellFormed;
     };
-    size_t count = e.size() - (at - 1);
+    SyntaxElement skipped;
+    if (passed_over)
+        skipped = attribute;
+    ElaboratedParts parts(n, skipped);
     StandardKeyword key = leading_keyword(n);
     if (!is_class_key(key))
         return not_supported_because(
             n, "dcl.type.elab",
             "an elaborated-type-specifier without a class-key");
     bool is_union = key == StandardKeyword::Union;
-    if (count == 3 && e[at].nested_name_specifier() &&
-        e[at + 1].is_identifier()) {
+    if (!parts.others && parts.count == 2 && parts.qualifier &&
+        parts.identifier) {
         /* [basic.lookup.elab]/3: "If the elaborated-type-specifier has a
            nested-name-specifier, qualified name lookup is performed, as
            described in [basic.lookup.qual], but ignoring any non-type names
            that have been declared.  If the name lookup does not find a
            previously declared type-name, the elaborated-type-specifier is
            ill-formed." */
-        VTRY_VALUE(q, nested_name_specifier(e[at]));
-        TokenIndex t = e[at + 1].token();
+        VTRY_VALUE(q, nested_name_specifier(parts.qualifier));
+        TokenIndex t = parts.identifier.token();
         LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
                                               LookupFilter::Types);
         if (found.ambiguous)
@@ -1534,11 +1581,11 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 n, "basic.lookup.elab",
                 "a qualified elaborated class name that was not found");
         if (entity_table[c].kind == Entity::Kind::TypedefName)
-            /* [dcl.type.elab]/2: "If the identifier or simple-template-id
+            /* [dcl.type.elab]/2: "If the parts.identifier or simple-template-id
                resolves to a typedef-name ..., the elaborated-type-specifier
                is ill-formed." */
             return ill_formed_at_token(t,
-                                       "if the identifier resolves to a "
+                                       "if the parts.identifier resolves to a "
                                        "typedef-name, the "
                                        "elaborated-type-specifier is "
                                        "ill-formed",
@@ -1555,27 +1602,23 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         type = entity_table[c].type.unqualified();
         return AnalysisResult::WellFormed;
     }
-    bool is_template_id =
-        (count == 2 && e[at].is(SyntaxKind::SimpleTemplateId)) ||
-        (count == 3 && e[at].nested_name_specifier() &&
-         e[at + 1].is(SyntaxKind::SimpleTemplateId)) ||
-        (count == 4 && e[at].nested_name_specifier() && e[at + 1].is_token() &&
-         leading_keyword(e[at + 1]) == StandardKeyword::Template &&
-         e[at + 2].is(SyntaxKind::SimpleTemplateId));
+    uint32_t expected = 1;
+    if (parts.qualifier)
+        expected++;
+    bool is_template_id = !parts.others && parts.template_id &&
+                          !parts.identifier && parts.count == expected;
     if (is_template_id) {
         /* [dcl.type.elab]/1: class-key nested-name-specifier_opt template_opt
            simple-template-id */
         EntityIndex scope = 0;
         bool qualified = false;
-        SyntaxElement id = e[at];
-        if (count >= 3) {
-            VTRY_VALUE(q, nested_name_specifier(e[at]));
+        if (parts.qualifier) {
+            VTRY_VALUE(q, nested_name_specifier(parts.qualifier));
             scope = q.entity;
             qualified = true;
-            id = e[at + static_cast<uint32_t>(count - 2)];
         }
         TypeIndex t = 0;
-        VTRY(r, template_type(id, scope, qualified, t));
+        VTRY(r, template_type(parts.template_id, scope, qualified, t));
         if (type_table[t].kind == Type::Kind::Dependent)
             return not_supported_because(
                 n, "dcl.type.elab",
@@ -1594,11 +1637,11 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         type = t;
         return AnalysisResult::WellFormed;
     }
-    if (count != 2 || !e[at].is_identifier())
+    if (parts.others || parts.count != 1 || !parts.identifier)
         return not_supported_because(
             n, "dcl.type.elab",
             "an elaborated-type-specifier of an unhandled form");
-    TokenIndex id = e[at].token();
+    TokenIndex id = parts.identifier.token();
     uint32_t name = tokens.identifier(id);
     bool sole = sole_elaborated == n;
     /* [basic.scope.pdecl]/7.2: "if the elaborated-type-specifier is used in
@@ -2250,10 +2293,9 @@ bool SemanticAnalysis::nested_class_awaits(EntityIndex c, SyntaxRef declaration,
     if (!only || !only.is(SyntaxKind::ClassSpecifier))
         return false;
     auto head = only.class_specifier().class_head();
-    if (!head || head.size() != 2 || !head[1].is_identifier() ||
-        !head[0].is_token())
+    if (!head || head.size() != 2 || !head.identifier())
         return false;
-    StandardKeyword key = head[0].keyword();
+    StandardKeyword key = leading_keyword(head);
     if (!is_class_key(key))
         return false;
     uint32_t self = entity_table[c].name;
@@ -2285,7 +2327,7 @@ bool SemanticAnalysis::nested_class_awaits(EntityIndex c, SyntaxRef declaration,
     }
     if (!own_type)
         return false;
-    uint32_t name = tokens.identifier(head[1].token());
+    uint32_t name = tokens.identifier(head.identifier().token());
     if (entity_table.find(c, name))
         return false;
     EntityIndex e = entity_table.make(Entity::Kind::ClassType, name, c);
@@ -2315,7 +2357,10 @@ SemanticAnalysis::member_declaration(EntityIndex c, MemberDeclaration m,
         [&](GnuExtensionDeclaration x) {
             /* [ext:gnu_extension_keyword]: __extension__ changes no
                meaning */
-            return member_declaration(c, x[1], access, bodies);
+            for (SyntaxElement part : x.elements())
+                if (part.is_node())
+                    return member_declaration(c, part, access, bodies);
+            return not_supported(x);
         },
         [&](EmptyDeclaration) { return AnalysisResult::WellFormed; },
         [&](UsingDeclaration u) {
@@ -2406,12 +2451,12 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     /* [ext:gnu_attributes] before it all (libc++'s _LIBCPP_HIDE_FROM_ABI
        friend ...) */
     uint32_t leading = leading_gnu_attributes(node);
-    SyntaxTail tail(node, leading);
-    if (leading < node.size() && tail[0].is(SyntaxKind::DeclSpecifierSeq)) {
-        for (auto x : tail[0].elements())
+    SyntaxElement leading_specifiers = first_element(node.elements(leading));
+    if (leading_specifiers &&
+        leading_specifiers.is(SyntaxKind::DeclSpecifierSeq))
+        for (auto x : leading_specifiers.elements())
             if (x.is(StandardKeyword::Friend))
                 return friend_declaration(c, node, bodies);
-    }
 
     /* [dcl.fct]/18: an abbreviated member function template */
     if (node.is(SyntaxKind::FunctionDefinition,
@@ -2440,8 +2485,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     uint64_t member_alignment = 0;
     uint32_t alignas_count = 0;
     OwnedArray<SyntaxRef> alignments;
-    for (uint32_t i = lead; i < node.size(); i++) {
-        SyntaxElement a = node[i];
+    for (SyntaxElement a : node.elements(lead)) {
         if (a.is(SyntaxKind::AlignmentSpecifier)) {
             alignments.append(a);
         } else if (a.is(SyntaxKind::AttributeSpecifierSeq)) {
@@ -2464,7 +2508,6 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             member_alignment = alignment;
     }
     lead += alignas_count;
-    uint32_t at = lead;
     bool constexpr_specified = false, virtual_specified = false,
          explicit_specified = false, inline_specified = false;
     /* [class.mem]/1: member-declarator: declarator virt-specifier-seq_opt;
@@ -2474,33 +2517,46 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     auto special = [&](SyntaxElement d) {
         if (!d.is(SyntaxKind::MemberDeclarator) || d.size() < 2)
             return d;
-        if (!d[0].is(SyntaxKind::NoptrDeclarator) ||
-            !d[0][0].is(SyntaxKind::UnqualifiedId))
-            return d;
+        SyntaxElement declarator;
         bool o = false, f = false, p = false;
-        for (auto child : d.elements(1))
-            if (!p && child.is(SyntaxKind::PureSpecifier))
+        for (auto child : d.elements()) {
+            if (!declarator) {
+                if (!child.is(SyntaxKind::NoptrDeclarator))
+                    return d;
+                SyntaxElement id = first_element(child.elements());
+                if (!id || !id.is(SyntaxKind::UnqualifiedId))
+                    return d;
+                declarator = child;
+            } else if (!p && child.is(SyntaxKind::PureSpecifier)) {
                 p = true;
-            else if (p || !virt_specifier(child, o, f))
+            } else if (p || !virt_specifier(child, o, f)) {
                 return d;
+            }
+        }
         override_ = o;
         final_ = f;
         pure_ = p;
-        return d[0];
+        return declarator;
     };
-    if (!alignas_count && node.size() > lead + 1 &&
-        node[lead].is(SyntaxKind::DeclSpecifierSeq) &&
-        function_specifiers_only(node[lead], constexpr_specified,
+    SyntaxElement specifiers = first_element(node.elements(lead));
+    if (specifiers && !specifiers.is(SyntaxKind::DeclSpecifierSeq))
+        specifiers = {};
+    uint32_t declarator_at = lead;
+    if (specifiers)
+        declarator_at++;
+    MemberTail member = member_tail(node, declarator_at);
+    bool special_specifiers =
+        !alignas_count && specifiers && member.declarator &&
+        function_specifiers_only(specifiers, constexpr_specified,
                                  virtual_specified, explicit_specified,
                                  inline_specified) &&
-        declares_special_member(c, special(node[lead + 1])))
-        at = lead + 1;
-    if (lead == node.size() || at > lead ||
-        !node[lead].is(SyntaxKind::DeclSpecifierSeq)) {
+        declares_special_member(c, special(member.declarator));
+    if (!specifiers || special_specifiers) {
         /* [class.mem]/12: "The decl-specifier-seq may be omitted in
            constructor, destructor, and conversion function declarations
            only" */
-        if (!node.size() || !declares_special_member(c, special(node[at]))) {
+        if (!member.declarator ||
+            !declares_special_member(c, special(member.declarator))) {
             /* a conversion function ([class.conv.fct]) has no rules yet:
                reported at its conversion-function-id */
             if (SyntaxRef id = conversion_function_id_of(node))
@@ -2538,8 +2594,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                 "special member");
         }
         if (node.is(SyntaxKind::MemberDeclaration)) {
-            if (node.size() != at + 2 ||
-                !node[at + 1].is(PreprocessingOpOrPunc::Semicolon))
+            if (member.virt_count || member.after != 1 ||
+                !member.last.is(PreprocessingOpOrPunc::Semicolon))
                 /* = default, = delete, a pure-specifier */
                 return not_supported_because(
                     node, "dcl.fct.def",
@@ -2549,20 +2605,17 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             virt_final = final_;
             virt_pure = pure_;
             AnalysisResult r = special_member_declarator(
-                c, node, special(node[at]), access, false, constexpr_specified,
-                virtual_specified, explicit_specified, inline_specified);
+                c, node, special(member.declarator), access, false,
+                constexpr_specified, virtual_specified, explicit_specified,
+                inline_specified);
             virt_override = virt_final = virt_pure = false;
             return r;
         }
-        uint32_t body_at = at + 1;
-        while (body_at < node.size() &&
-               virt_specifier(node[body_at], override_, final_))
-            body_at++;
+        override_ = override_ || member.override_;
+        final_ = final_ || member.final_;
         auto body = node.function_definition().function_body();
-        bool constrained = node.size() == body_at + 2 &&
-                           node[body_at].is(SyntaxKind::RequiresClause) &&
-                           node[body_at].size() == 2;
-        if ((!constrained && node.size() != body_at + 1) || !body)
+        bool constrained = member.constrained();
+        if ((!constrained && member.after != 1) || !body)
             return not_supported_because(node, "dcl.fct.def.general",
                                          "a special member definition with "
                                          "unhandled parts");
@@ -2573,15 +2626,16 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                     node, c,
                     "a requires-clause on a special member outside a "
                     "template specialization");
-            VTRY(r, constraint_satisfied(node[body_at][1], current_scope,
+            VTRY(r, constraint_satisfied(member.constraint(), current_scope,
                                          lookup_horizon, satisfied));
         }
         if (!satisfied && (body.defaulted() || body.deleted())) {
             /* [temp.constr.constr], [over.match.viable]/3: declared, so
                that no other is implicitly declared, and never viable */
             AnalysisResult r = special_member_declarator(
-                c, node, special(node[at]), access, false, constexpr_specified,
-                virtual_specified, explicit_specified, inline_specified);
+                c, node, special(member.declarator), access, false,
+                constexpr_specified, virtual_specified, explicit_specified,
+                inline_specified);
             if (r == AnalysisResult::WellFormed)
                 entity_table[last_declared].constraint_unsatisfied = true;
             return r;
@@ -2591,14 +2645,14 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
                ([dcl.fct.def.default]/5), which the layout ([abi:pod]) and
                triviality need to know before the class is complete */
             return defaulted_or_deleted_special_member(
-                c, node, special(node[at]), node[body_at + constrained], access,
+                c, node, special(member.declarator), member.last, access,
                 constexpr_specified, virtual_specified || override_ || final_,
                 explicit_specified);
         }
         AnalysisResult r = special_member_declarator(
-            c, node, special(node[at]), access, true, constexpr_specified,
-            virtual_specified || override_ || final_, explicit_specified,
-            inline_specified);
+            c, node, special(member.declarator), access, true,
+            constexpr_specified, virtual_specified || override_ || final_,
+            explicit_specified, inline_specified);
         if (r == AnalysisResult::WellFormed) {
             entity_table[last_declared].constraint_unsatisfied = !satisfied;
             if (satisfied)
@@ -2608,7 +2662,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     }
     /* [ext:gnu_attributes] before the decl-specifier-seq: what follows
        them is the declaration */
-    auto first = node[lead];
+    SyntaxElement first = specifiers;
     uint32_t count = node.size() - lead;
     Specified s;
     declaration_access = access;
@@ -2616,9 +2670,11 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
        class */
     sole_elaborated = 0;
     if (node.is(SyntaxKind::MemberDeclaration) && count == 2 &&
-        node[lead + 1].is(PreprocessingOpOrPunc::Semicolon) &&
-        first.size() == 1 && first[0].is(SyntaxKind::ElaboratedTypeSpecifier))
-        sole_elaborated = first[0];
+        member.declarator.is(PreprocessingOpOrPunc::Semicolon) &&
+        first.size() == 1)
+        for (SyntaxElement only : first.elements())
+            if (only.is(SyntaxKind::ElaboratedTypeSpecifier))
+                sole_elaborated = only;
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         ScopedValue virtual_(virtual_allowed, true);
@@ -2630,9 +2686,9 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
         if (node.is(SyntaxKind::MemberDeclaration,
                     SyntaxKind::FunctionDefinition) &&
             count == 3) {
-            SyntaxElement d = node[lead + 1];
+            SyntaxElement d = member.declarator;
             if (d.is(SyntaxKind::MemberDeclaratorList) && d.size() == 1)
-                d = d[0];
+                d = first_element(d.elements());
             if (DeclaratorParts(d).parameters())
                 member_return_type = true;
         }
@@ -2640,9 +2696,15 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     }
     sole_elaborated = 0;
     declaration_access = Access::Public;
-    for (uint32_t i = 0;
-         i < lead - alignas_count && r == AnalysisResult::WellFormed; i++)
-        VTRY_SET(r, gnu_attribute_specifier(node[i], s));
+    uint32_t attributes = lead - alignas_count;
+    for (SyntaxElement part : node.elements()) {
+        if (!attributes-- || r != AnalysisResult::WellFormed)
+            break;
+        r = gnu_attribute_specifier(part, s);
+    }
+    /* the decl-specifier-seq's refusal, or an attribute's */
+    if (r != AnalysisResult::WellFormed)
+        return r;
     if (member_alignment > s.aligned)
         s.aligned = member_alignment;
     return member_declarators(c, node, s, access, lead + 1, bodies);
@@ -2791,8 +2853,8 @@ SemanticAnalysis::member_declarator_constraint(EntityIndex c, SyntaxRef n,
                 n, "temp.constr",
                 "a requires-expression in the requires-clause of a "
                 "member declared only");
-    return constraint_satisfied(clause[1], current_scope, lookup_horizon,
-                                satisfied);
+    return constraint_satisfied(clause.requires_clause().clause().constraint(),
+                                current_scope, lookup_horizon, satisfied);
 }
 
 /*
@@ -2807,16 +2869,10 @@ AnalysisResult SemanticAnalysis::member_declarators(
     if (n.is(SyntaxKind::FunctionDefinition)) {
         /* [dcl.fct.def.general]/1: declarator virt-specifier-seq_opt
            function-body */
-        uint32_t body_at = first + 1;
-        bool override_ = false, final_ = false;
-        while (body_at < n.size() &&
-               virt_specifier(n[body_at], override_, final_))
-            body_at++;
+        MemberTail member = member_tail(n, first);
         auto body = n.function_definition().function_body();
-        bool constrained = n.size() == body_at + 2 &&
-                           n[body_at].is(SyntaxKind::RequiresClause) &&
-                           n[body_at].size() == 2;
-        if ((!constrained && n.size() != body_at + 1) || !body)
+        bool constrained = member.constrained();
+        if ((!constrained && member.after != 1) || !body)
             return not_supported_because(n, "dcl.fct.def.general",
                                          "a member function definition with "
                                          "unhandled parts");
@@ -2827,17 +2883,19 @@ AnalysisResult SemanticAnalysis::member_declarators(
                     n, c,
                     "a requires-clause on a member function outside a "
                     "template specialization");
-            VTRY(cr, constraint_satisfied(n[body_at][1], current_scope,
+            VTRY(cr, constraint_satisfied(member.constraint(), current_scope,
                                           lookup_horizon, satisfied));
         }
         bool compared = false;
-        if (body_at == first + 1 && body.defaulted() && !constrained) {
+        bool unadorned = !member.virt_count;
+        if (unadorned && body.defaulted() && !constrained) {
             ScopedValue<SyntaxRef> member_declaration(current_declaration, n);
-            compared = defaulted_member_equality(c, n[first], s);
+            compared = defaulted_member_equality(c, member.declarator, s);
         }
-        if (body_at == first + 1 && body.defaulted() && !compared) {
+        if (unadorned && body.defaulted() && !compared) {
             if (!constrained)
-                return defaulted_copy_assignment(c, n, n[first], s, access);
+                return defaulted_copy_assignment(c, n, member.declarator, s,
+                                                 access);
             /* [special]/6: of the assignment operators with one signature
                the most constrained satisfied one is the class's; one whose
                constraint is not satisfied is none */
@@ -2845,7 +2903,7 @@ AnalysisResult SemanticAnalysis::member_declarators(
                 return AnalysisResult::WellFormed;
             bool had_move = entity_table[c].defaulted_move_assignment;
             VTRY(assigned,
-                 defaulted_copy_assignment(c, n, n[first], s, access));
+                 defaulted_copy_assignment(c, n, member.declarator, s, access));
             ConstrainedDefault made;
             made.class_ = c;
             made.move = !had_move && entity_table[c].defaulted_move_assignment;
@@ -2860,10 +2918,10 @@ AnalysisResult SemanticAnalysis::member_declarators(
                 n, "dcl.fct.def.general",
                 "a member function body that is neither plain, deleted nor an "
                 "accepted default");
-        virt_override = override_;
-        virt_final = final_;
+        virt_override = member.override_;
+        virt_final = member.final_;
         virt_pure = false;
-        r = member_declarator(c, n, n[first], s, access, true);
+        r = member_declarator(c, n, member.declarator, s, access, true);
         virt_override = virt_final = false;
         if (r == AnalysisResult::WellFormed) {
             /* ([class.spaceship]/3: a defaulted <=> declares a defaulted
@@ -2899,15 +2957,16 @@ AnalysisResult SemanticAnalysis::member_declarators(
                      !s.inline_ && !s.constexpr_ && !s.type.cv();
         if (s.declares_enumeration && plain)
             return AnalysisResult::WellFormed;
-        auto seq = n[first - 1];
+        SyntaxElement seq = first_element(n.elements(first - 1));
         if (declares_unnamed_class(seq))
             return anonymous_union_member(c, n, s, access);
         /* [class.nest]/1: a nested class's definition, or its declaration
            ([class.nest]/3) */
-        if (plain && seq.size() == 1 &&
-            seq[0].is(SyntaxKind::ClassSpecifier,
-                      SyntaxKind::ElaboratedTypeSpecifier))
-            return AnalysisResult::WellFormed;
+        if (plain && seq.size() == 1)
+            for (SyntaxElement only : seq.elements())
+                if (only.is(SyntaxKind::ClassSpecifier,
+                            SyntaxKind::ElaboratedTypeSpecifier))
+                    return AnalysisResult::WellFormed;
         /* a nested class, an anonymous union */
         return not_supported_because(
             n, "class.mem",
@@ -2978,9 +3037,10 @@ SemanticAnalysis::explicit_object_member(EntityIndex c, SyntaxRef declaration,
             "dcl.fct");
     if (declaration.is(SyntaxKind::FunctionDefinition)) {
         /* a `this` in the body (a lambda's parameter): no object */
-        VTRY(body, explicit_object_body(declaration, c,
-                                        declaration[declaration.size() - 1],
-                                        false, 0));
+        VTRY(body,
+             explicit_object_body(
+                 declaration, c,
+                 declaration.function_definition().function_body(), false, 0));
     }
     return AnalysisResult::WellFormed;
 }
@@ -3007,25 +3067,35 @@ AnalysisResult SemanticAnalysis::member_declarator(
             if (x.is(PreprocessingOpOrPunc::Colon))
                 return member_bit_field(c, declaration, d, s, access);
         /* declarator virt-specifier-seq_opt pure-specifier_opt */
-        {
-            bool override_ = false, final_ = false, pure = false;
-            uint32_t i = 1;
-            while (i < d.size() && virt_specifier(d[i], override_, final_))
-                i++;
-            if (i < d.size() && d[i].is(SyntaxKind::PureSpecifier)) {
-                pure = true;
-                i++;
+        SyntaxElement inner, initializer;
+        bool override_ = false, final_ = false, pure = false;
+        uint32_t specifiers = 0, rest = 0;
+        for (SyntaxElement part : d.elements()) {
+            if (!inner) {
+                inner = part;
+                continue;
             }
-            if (i > 1 && i == d.size()) {
+            if (!pure && !rest && virt_specifier(part, override_, final_)) {
+                specifiers++;
+            } else if (!pure && !rest && part.is(SyntaxKind::PureSpecifier)) {
+                pure = true;
+                specifiers++;
+            } else {
+                initializer = part;
+                rest++;
+            }
+        }
+        {
+            if (specifiers && !rest) {
                 virt_override = override_;
                 virt_final = final_;
                 virt_pure = pure;
-                AnalysisResult r = member_declarator(c, declaration, d[0], s,
+                AnalysisResult r = member_declarator(c, declaration, inner, s,
                                                      access, definition);
                 virt_override = virt_final = virt_pure = false;
                 return r;
             }
-            if (i > 1)
+            if (specifiers)
                 return not_supported_because(
                     d, "class.mem", "a member-declarator with too many parts");
         }
@@ -3034,8 +3104,8 @@ AnalysisResult SemanticAnalysis::member_declarator(
            of a data member"; for a non-static one it is a default member
            initializer, analysed where a constructor uses it
            ([class.base.init]/9), a complete-class context ([class.mem]/6) */
-        if (d.size() != 2 || !d[1].is(SyntaxKind::BraceOrEqualInitializer,
-                                      SyntaxKind::BracedInitList))
+        if (rest != 1 || !initializer.is(SyntaxKind::BraceOrEqualInitializer,
+                                         SyntaxKind::BracedInitList))
             return not_supported_because(
                 d, "class.mem",
                 "a member-declarator with an unhandled initializer or suffix");
@@ -3043,21 +3113,26 @@ AnalysisResult SemanticAnalysis::member_declarator(
         /* [class.mem]/8 Example 1: `virtual T f = 0;` with T a function
            type: the `= 0` is a pure-specifier of the function f declares
            (the parser sees no function declarator) */
-        if (d[1].is(SyntaxKind::BraceOrEqualInitializer) && d[1].size() == 2 &&
-            d[1][1].is_token()) {
-            OwnedBuffer spelling;
-            tokens.spelling(d[1][1].token(), spelling.get());
-            if (spelling.size() == 1 && spelling.data()[0] == '0')
-                virt_pure = true;
+        if (initializer.is(SyntaxKind::BraceOrEqualInitializer) &&
+            initializer.size() == 2) {
+            SyntaxElement value;
+            for (SyntaxElement part : initializer.elements(1))
+                value = part;
+            if (value.is_token()) {
+                OwnedBuffer spelling;
+                tokens.spelling(value.token(), spelling.get());
+                if (spelling.size() == 1 && spelling.data()[0] == '0')
+                    virt_pure = true;
+            }
         }
-        AnalysisResult declared = member_declarator(c, declaration, d[0], s,
+        AnalysisResult declared = member_declarator(c, declaration, inner, s,
                                                     access, definition, true);
         virt_pure = false;
         VTRY(r, declared);
         EntityIndex e = last_declared;
         if (e && entity_table[e].kind == Entity::Kind::Variable &&
             !entity_table[e].nonstatic_member)
-            return static_member_initializer(d, e, d[1], s);
+            return static_member_initializer(d, e, initializer, s);
         if (e && entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].pure)
             return AnalysisResult::WellFormed;
@@ -3080,7 +3155,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             }
         }
         entity_table.set(entity_table[e], &EntityDetails::default_initializer,
-                         SyntaxRef(d[1]));
+                         SyntaxRef(initializer));
         return AnalysisResult::WellFormed;
     }
     if (!s.has_type && declares_special_member(c, d))
@@ -4236,8 +4311,9 @@ SemanticAnalysis::member_requires_clause(SyntaxElement declaration)
 {
     for (SyntaxElement part : declaration.elements())
         for (SyntaxElement item : part.items(SyntaxKind::MemberDeclaratorList))
-            if (item.is(SyntaxKind::RequiresClause) && item.size() == 2)
-                return item[1];
+            if (RequiresClause clause = item.requires_clause())
+                if (auto written = clause.clause())
+                    return written.constraint();
     return {};
 }
 
@@ -4786,8 +4862,9 @@ AnalysisResult SemanticAnalysis::alignment_specifier(AlignmentSpecifier n,
         return not_supported_because(n, "dcl.align",
                                      "an alignas specifier of an unhandled "
                                      "form, such as a pack expansion");
-    if (n[2].is(SyntaxKind::TypeId)) {
-        VTRY_VALUE(t, type_id(n[2]));
+    SyntaxElement operand = n.plain().operand();
+    if (operand.is(SyntaxKind::TypeId)) {
+        VTRY_VALUE(t, type_id(operand));
         const struct Type &record = type_table[t.unqualified()];
         if (record.kind == Type::Kind::Function ||
             (record.kind == Type::Kind::Array && !record.bound_known))
@@ -4802,7 +4879,7 @@ AnalysisResult SemanticAnalysis::alignment_specifier(AlignmentSpecifier n,
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning e;
-    VTRY(r, expression(n[2], e));
+    VTRY(r, expression(operand, e));
     /* [expr.const]/8: a class object is contextually implicitly converted */
     if (type_table[e.type.unqualified()].kind == Type::Kind::ClassType) {
         VTRY_SET(r, switch_class_condition(n, e));
