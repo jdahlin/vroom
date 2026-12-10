@@ -369,6 +369,11 @@ AnalysisResult SemanticAnalysis::constructor_specifiers(SyntaxRef seq,
             s.explicit_ = true;
             continue;
         default:
+            /* [class.ctor.general]: a constructor has no return type */
+            if (x.keyword() == StandardKeyword::Void ||
+                x.keyword() == StandardKeyword::Int)
+                return ill_formed(seq, "a constructor has no return type",
+                                  "class.ctor.general");
             return not_supported_because(
                 seq, "temp.mem",
                 "a constructor template specifier other than constexpr, inline "
