@@ -578,10 +578,9 @@ void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep,
     f->debug_values[f->debug_value_count - 1].constant = address;
 }
 
-Value FunctionBuilder::slot(uint64_t size, uint32_t align)
+Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint)
 {
-    /* (no proposed frame offset: a hint would overlay slots, SPEC-vir.md 6.8) */
-    uint32_t s = vir::slot_add(f, size, align, 0, INT64_MIN);
+    uint32_t s = vir::slot_add(f, size, align, 0, hint);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
             vir::Type::Ptr};
 }

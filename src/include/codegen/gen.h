@@ -338,7 +338,10 @@ class FunctionBuilder
        indirect: the slot holds the variable's address (-O0 only) */
     void describe(Value slot, uint32_t symbol, bool keep,
                   bool indirect = false);
-    Value slot(uint64_t size, uint32_t align);
+    /* hint: a proposed frame offset; slots whose [hint, hint + size) overlap
+       may share bytes, so the caller guarantees they never live at once
+       (SPEC-vir.md 6.8) */
+    Value slot(uint64_t size, uint32_t align, int64_t hint = INT64_MIN);
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);

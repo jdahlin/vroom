@@ -355,6 +355,19 @@ class Emitter
     }
     bool instrumented = false;
     FunctionBuilder *b = nullptr;
+    /* the blocks being built, and the bytes of their locals: a block's
+       storage is free again after it ([basic.stc.auto]/1) */
+    uint32_t block_depth = 0;
+    uint64_t block_bytes = 0;
+    /* the slot of a variable or temporary of the innermost block */
+    Value local_slot(uint64_t size, uint32_t align)
+    {
+        if (!block_depth)
+            return b->slot(size, align);
+        uint64_t at = (block_bytes + align - 1) / align * align;
+        block_bytes = at + size;
+        return b->slot(size, align, static_cast<int64_t>(at));
+    }
     OwnedArray<Local> locals;
     OwnedArray<Loop> loops;
     OwnedArray<CaseTarget> case_targets;
@@ -3196,7 +3209,7 @@ Address Emitter::temporary_object(QualifiedType t)
     uint32_t align = align_of(t);
     if (align < 8)
         align = 8;
-    return {.at = b->slot(size, align), .align = align};
+    return {.at = local_slot(size, align), .align = align};
 }
 
 bool Emitter::build(vir::Function *f)
@@ -5417,6 +5430,9 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
         auto mark = cleanups.size();
+        uint64_t bytes = block_bytes;
+        if (n.kind == SemanticNode::Kind::Block)
+            block_depth++;
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             if (!statement(items[i]))
@@ -5424,6 +5440,8 @@ bool Emitter::statement(uint32_t index)
         /* (a declarations node's variables are the enclosing block's) */
         if (n.kind == SemanticNode::Kind::Declarations)
             return true;
+        block_depth--;
+        block_bytes = bytes;
         if (scoped)
             debug_event(::codegen::gen::DebugEvent::Leave, 0);
         return leave(mark, true);
@@ -5953,7 +5971,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         l.object = true;
         l.referee = t;
         stack_object = true;
-        l.place = {.address = b->slot(size, align),
+        l.place = {.address = local_slot(size, align),
                    .scalar = Scalar::I8,
                    .align = align};
         locals.append(l);
@@ -5968,7 +5986,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         align = requested;
     l.entity = e;
     l.reference = referee_of(t, l.referee);
-    l.place = {.address = b->slot(size, align),
+    l.place = {.address = local_slot(size, align),
                .scalar = s,
                .align = align,
                .is_volatile = !l.reference && t.cv().has(cv_volatile)};
