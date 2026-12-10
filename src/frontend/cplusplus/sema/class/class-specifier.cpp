@@ -807,10 +807,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
            refers ... the union class-key shall be used to refer to a
            union" (an earlier declaration with another class-key) */
         if (prior.union_ != (key == StandardKeyword::Union))
-            return not_supported_because(
-                n, "dcl.type.elab",
-                "a class definition whose class-key disagrees about union with "
-                "its declaration");
+            return ill_formed(n,
+                              "the union class-key shall be used to refer to "
+                              "a union, and only to one",
+                              "dcl.type.elab");
     } else {
         c = entity_table.make(Entity::Kind::ClassType, name, scope);
         /* [basic.link]/2.3: a local class's name has no linkage; a nested
@@ -1588,9 +1588,10 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 n, "basic.lookup.elab",
                 "a qualified elaborated class name that is not a class");
         if (entity_table[c].union_ != is_union)
-            return not_supported_because(n, "dcl.type.elab",
-                                         "a qualified elaborated type whose "
-                                         "class-key disagrees about union");
+            return ill_formed(n,
+                              "the union class-key shall be used to refer to a "
+                              "union, and only to one",
+                              "dcl.type.elab");
         used(t, c);
         type = entity_table[c].type.unqualified();
         return AnalysisResult::WellFormed;
@@ -1628,9 +1629,10 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                               "dcl.type.elab");
         EntityIndex c = type_table[t].entity;
         if (entity_table[c].union_ != is_union)
-            return not_supported_because(n, "dcl.type.elab",
-                                         "an elaborated type whose "
-                                         "class-key disagrees about union");
+            return ill_formed(n,
+                              "the union class-key shall be used to refer to a "
+                              "union, and only to one",
+                              "dcl.type.elab");
         type = t;
         return AnalysisResult::WellFormed;
     }
@@ -1830,9 +1832,10 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
        which the name in the elaborated-type-specifier refers ... the union
        class-key shall be used to refer to a union" */
     if (entity_table[c].union_ != is_union)
-        return not_supported_because(
-            n, "dcl.type.elab",
-            "an elaborated type whose class-key disagrees about union");
+        return ill_formed(n,
+                          "the union class-key shall be used to refer to a "
+                          "union, and only to one",
+                          "dcl.type.elab");
     used(id, c);
     type = entity_table[c].type.unqualified();
     return declared(c);
