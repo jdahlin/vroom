@@ -868,6 +868,14 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                     type.unqualified()))
                     befriended = x.function;
         } else if (entity_table[prior].kind != Entity::Kind::Function) {
+            /* [basic.scope.scope]: a variable or typedef-name of the
+               namespace and a function cannot share a name */
+            if (entity_table[prior].enclosing == space &&
+                (entity_table[prior].kind == Entity::Kind::Variable ||
+                 entity_table[prior].kind == Entity::Kind::TypedefName))
+                return ill_formed_at_token(
+                    m.id, "a friend function redeclares a non-function",
+                    "basic.scope.scope");
             return not_supported_because(n, "class.friend",
                                          "a friend function whose name is "
                                          "already bound to a non-function");
