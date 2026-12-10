@@ -2370,6 +2370,30 @@ inline SyntaxElement last_element(SyntaxElements elements)
     return last;
 }
 
+/* the names of a nested-name-specifier, outermost first, without its ::s;
+   global when it begins with one */
+struct QualifierSegments {
+    OwnedArray<SyntaxElement> names;
+    bool global = false;
+
+    explicit QualifierSegments(SyntaxRef specifier)
+    {
+        bool first = true;
+        for (SyntaxElement part : specifier.elements()) {
+            if (!part.is(PreprocessingOpOrPunc::ColonColon))
+                names.append(part);
+            else if (first)
+                global = true;
+            first = false;
+        }
+    }
+    /* one name and its ::, as written */
+    bool single() const
+    {
+        return !global && names.size() == 1;
+    }
+};
+
 /* the up to three parts a simple-declaration or function-definition has
    after its leading attributes (specifiers, declarator, ; or body; fewer
    without specifiers); count is how many there are in all */
