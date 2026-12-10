@@ -1826,6 +1826,15 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (r == AnalysisResult::WellFormed && constant)
         VTRY_SET(r, converted_constant_expression(at, m, fundamental_of(to),
                                                   constant));
+    /* [temp.arg.nontype]/2: a converted constant expression; one known
+       not to be constant (a call of a function that is not constexpr) */
+    if (!constant && r == AnalysisResult::WellFormed &&
+        m.evaluation == Constness::NotConstant)
+        return ill_formed(at,
+                          "the template argument of a non-type template "
+                          "parameter of integral type shall be a converted "
+                          "constant expression",
+                          "temp.arg.nontype");
     if (!constant)
         return not_supported_because(at, "temp.arg.nontype",
                                      "argument is not constant");
