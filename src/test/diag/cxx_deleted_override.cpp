@@ -1,4 +1,4 @@
-/* diag-vpp-flags: -std=c++11 */
+/* diag-flags: -std=c++11 */
 /* [class.virtual]/17: a deleted function shall not override one that is
    not deleted, nor the reverse, checked against the direct bases'; an
    implicit destructor deleted by a subobject's inaccessible destructor

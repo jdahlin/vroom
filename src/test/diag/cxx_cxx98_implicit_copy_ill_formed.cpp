@@ -1,4 +1,4 @@
-/* diag-vpp-flags: -std=c++98 */
+/* diag-flags: -std=c++98 */
 /* C++03 has no deleted functions: an implicit copy constructor whose
    definition is ill-formed (a member's copy constructor is private) is an
    error at its class where a copy uses it (clang's behaviour); a

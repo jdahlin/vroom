@@ -1,4 +1,4 @@
-/* diag-vpp-flags: -std=c++98 */
+/* diag-flags: -std=c++98 */
 /* C++03 has no deleted functions: a virtual implicit destructor whose
    definition is ill-formed (a member's destructor is private) is an error
    at the class (clang reports it where the virtual table is needed); the

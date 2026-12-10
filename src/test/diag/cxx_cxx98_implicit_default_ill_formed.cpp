@@ -1,4 +1,4 @@
-/* diag-vpp-flags: -std=c++98 */
+/* diag-flags: -std=c++98 */
 /* C++03 has no deleted functions: an implicit default constructor whose
    definition is ill-formed is an error at its class where it is used
    (default-initialization); value-initialization calls it only when it is
