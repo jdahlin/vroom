@@ -127,7 +127,6 @@ VPRIV int em_const_truth(CodegenContext *e, uint32_t n,
 
     if (n && em_control_int(e, n, constant_p, &left, &value)) {
         return static_cast<int>(value != 0);
-    } else {
-        return -1;
     }
+    return -1;
 }

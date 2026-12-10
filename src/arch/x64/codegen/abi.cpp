@@ -130,9 +130,8 @@ static bool x64_abi_classes_find(cc::Context *c, cc::AstQualifiedType t,
                     cls[off / 8 + 1] = x64_abi_class_merge(cls[off / 8 + 1],
                                                            X64AbiClassInteger),
                     true);
-        } else {
-            return false;
         }
+        return false;
     }
     if (codegen_type_size(c, t) == 0)
         return true;

@@ -595,7 +595,8 @@ static const char *virbuild_fact_name(uint32_t f)
 {
     if (f & VirbuildFactOrder) {
         return "the block order";
-    } else if (f & VirbuildFactPreds) {
+    }
+    if (f & VirbuildFactPreds) {
         return "the predecessor lists";
     } else {
         return "the dominators";
@@ -833,9 +834,8 @@ static bool virbuild_pass_call(CodegenContext *e, const VirbuildPass *p)
         if (changed && p->run)
             p->run(e);
         return changed;
-    } else {
-        return p->run(e);
     }
+    return p->run(e);
 }
 
 /* one row: its pass, to a fixed point if it says so; whether it changed anything */

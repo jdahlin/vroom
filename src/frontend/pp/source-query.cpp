@@ -100,9 +100,8 @@ int token_spelling_find(const pp::Context *p, const pp::Ptok *t,
     if (pp::location_is_valid(p, t->loc, &e) && e->lex_file == f &&
         t->loc - e->location_base == *offset) {
         return pp::PpSpellingFile;
-    } else {
-        return pp::PpSpellingMacro;
     }
+    return pp::PpSpellingMacro;
 }
 
 /* where an #include for a diagnostic at loc goes: the start of the line after the last

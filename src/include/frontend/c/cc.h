@@ -482,7 +482,8 @@ static inline int tls_model_parse(const char *m)
 {
     if (!strcmp(m, "global-dynamic")) {
         return cc::CcTlsGlobalDynamic;
-    } else if (!strcmp(m, "local-dynamic")) {
+    }
+    if (!strcmp(m, "local-dynamic")) {
         return cc::CcTlsLocalDynamic;
     } else if (!strcmp(m, "initial-exec")) {
         return cc::CcTlsInitialExec;

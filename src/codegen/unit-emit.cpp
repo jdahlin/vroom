@@ -327,9 +327,8 @@ static int codegen_chunk_compare(const void *a, const void *b)
 
     if (x->key < y->key) {
         return -1;
-    } else {
-        return static_cast<int>(x->key > y->key);
     }
+    return static_cast<int>(x->key > y->key);
 }
 
 /* The functions in the order clang emits them: a function that is emitted only because something

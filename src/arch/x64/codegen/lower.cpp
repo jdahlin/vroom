@@ -83,9 +83,8 @@ VPRIV int x64_memory_base_register(CodegenContext *e, const CodegenLvalue *l,
     if (l->kind == CodegenLvalueFrame) {
         if (e->x64_context->stack_pointer_frame) {
             return X64RegisterFrame;
-        } else {
-            return Rbp;
         }
+        return Rbp;
     }
     if (l->kind != CodegenLvalueSymbol)
         return l->register_number;

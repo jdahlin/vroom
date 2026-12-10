@@ -117,9 +117,8 @@ uint32_t value_possible_bits(const vir::Function *f, uint32_t v, unsigned depth)
             uint32_t mask = vir::value_possible_bits(f, i->a, depth - 1);
             if (i->op == vir::Op::Shl) {
                 return mask << k;
-            } else {
-                return mask >> k;
             }
+            return mask >> k;
         }
         return UINT32_MAX;
     }

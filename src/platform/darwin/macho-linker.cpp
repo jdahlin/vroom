@@ -320,9 +320,8 @@ static const char *macho_sdk_root_find()
     const char *s = getenv("SDKROOT");
     if (s && *s) {
         return s;
-    } else {
-        return "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk";
     }
+    return "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk";
 }
 
 static char *macho_libsystem_text; /* libSystem.B.tbd, NUL-terminated */
@@ -606,9 +605,8 @@ static const char *macho_object_symbol_name(const MachoObject *o, uint32_t i)
     uint32_t x = o->symbols[i].string_index;
     if (x < o->string_table_size) {
         return o->string_table + x;
-    } else {
-        return "";
     }
+    return "";
 }
 
 /* ---------------- the link ---------------- */

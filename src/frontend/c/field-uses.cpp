@@ -98,9 +98,8 @@ static int fu_cmp_u32(const void *a, const void *b)
 
     if (x < y) {
         return -1;
-    } else {
-        return static_cast<int>(x > y);
     }
+    return static_cast<int>(x > y);
 }
 
 CC_PRIVATE void field_uses_begin(cc::Context *c, const char *path)

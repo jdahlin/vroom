@@ -80,7 +80,8 @@ static int pe_partial_cmp(const char *name, uint32_t chars,
         return c;
     if (chars < p->chars) {
         return -1;
-    } else if (chars > p->chars) {
+    }
+    if (chars > p->chars) {
         return 1;
     } else {
         return 0;
@@ -165,9 +166,8 @@ static const char *pe_output_section_name(const char *name)
         n = static_cast<size_t>(dot - name);
     if (name[n]) {
         return pe_strndup(name, n);
-    } else {
-        return name;
     }
+    return name;
 }
 
 static bool pe_strip_suffix(const ld::PeChunk *c)
@@ -202,9 +202,8 @@ static int pe_import_name_cmp(const void *a, const void *b)
         return c;
     if (x->order < y->order) {
         return -1;
-    } else {
-        return static_cast<int>(x->order > y->order);
     }
+    return static_cast<int>(x->order > y->order);
 }
 
 static bool pe_idata_create()
@@ -796,9 +795,8 @@ static int pe_baserel_cmp(const void *a, const void *b)
                *y = static_cast<const PeBaserel *>(b);
     if (x->rva < y->rva) {
         return -1;
-    } else {
-        return static_cast<int>(x->rva > y->rva);
     }
+    return static_cast<int>(x->rva > y->rva);
 }
 
 static void pe_baserel_blocks(PeBaserel *v, uint32_t n)

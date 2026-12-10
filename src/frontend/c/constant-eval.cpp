@@ -140,7 +140,8 @@ static U128 constant_float128_get(const cc::Value *v, bool sgn)
 {
     if (v->kind == cc::CcValueInteger) {
         return common::softfloat_of_integer(v->i, sgn);
-    } else if (v->ld) {
+    }
+    if (v->ld) {
         return v->q;
     } else {
         return common::softfloat_of_double(v->f);
@@ -151,7 +152,8 @@ static bool value_is_nonzero(cc::Context *c, const cc::Value *v)
 {
     if (v->kind == cc::CcValueBitint) {
         return cc::bitint_value_is_nonzero(c, v);
-    } else if (v->ld) {
+    }
+    if (v->ld) {
         return common::softfloat_is_nonzero(v->q);
     } else {
         return v->f != 0;

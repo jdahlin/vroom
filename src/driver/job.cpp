@@ -32,9 +32,8 @@ static const char *debug_directory(const driver::Environment *env, char *buf,
 {
     if (env->cwd) {
         return env->cwd;
-    } else {
-        return getcwd(buf, size);
     }
+    return getcwd(buf, size);
 }
 
 static double clock_seconds()
@@ -824,9 +823,8 @@ int job_run(int argc, char **argv, const driver::Environment *env)
 
     if (x >= 0) {
         return x;
-    } else {
-        return driver::job_run_one(argc, argv, env);
     }
+    return driver::job_run_one(argc, argv, env);
 }
 
 /* a job before its command line: the defaults the options start from */

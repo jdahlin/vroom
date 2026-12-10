@@ -1120,9 +1120,8 @@ static inline int token_keyword(const pp::Ptok *t)
 {
     if (t->kind == lex::LexTokenIdentifier && t->id < cc::KwEnd) {
         return static_cast<int>(cc::keyword_map[t->id]);
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* inline at every token consumer: a call to pp_token_next and a test; the rest out of line */
@@ -1241,9 +1240,8 @@ static inline uint32_t scope_get(uint32_t **dir, uint32_t id)
 
     if (pg) {
         return pg[id & (CC_DIRECTORY_PAGE - 1)];
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 CC_PRIVATE bool ms_valist_typedef(cc::Context *c, uint32_t id);
@@ -1255,10 +1253,8 @@ static inline bool symbol_is_typedef_identifier(cc::Context *c, uint32_t id)
 
     if (s) {
         return c->syms[s].kind == cc::AstSymbolTypedef;
-    } else {
-        return (common::intern_ents[id].len == 20) &&
-               cc::ms_valist_typedef(c, id);
     }
+    return (common::intern_ents[id].len == 20) && cc::ms_valist_typedef(c, id);
 }
 
 /* the source range of node n began at token loc b and ends at the previous token */
@@ -1319,9 +1315,8 @@ static inline cc::AstQualifiedType type_unatomic(cc::Context *c,
 
     if (x->flags & cc::AstTypeFlagAtomic) {
         return AST_QUALIFIED_TYPE(x->n, AST_QUALIFIED_TYPE_QUALIFIERS(t));
-    } else {
-        return t;
     }
+    return t;
 }
 
 static inline uint32_t conversion_apply(cc::Context *c, uint32_t n,

@@ -1264,9 +1264,8 @@ int snippet_assemble(as::Context *a, const char *text, size_t len)
         a->failed = 1;
     if (a->failed) {
         return -1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 int as_end(as::Context *a)
@@ -1354,9 +1353,8 @@ int as_end(as::Context *a)
     }
     if (a->failed) {
         return -1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 const char *message_get(const as::Context *a)

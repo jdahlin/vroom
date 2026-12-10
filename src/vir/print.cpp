@@ -45,9 +45,8 @@ const char *target_name(vir::Target t)
 {
     if (std::to_underlying(t) < vir::target_count) {
         return vir::target_names[std::to_underlying(t)];
-    } else {
-        return "none";
     }
+    return "none";
 }
 
 static void print_append(vir::PrintState *p, const char *s)

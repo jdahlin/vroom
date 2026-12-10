@@ -201,7 +201,8 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
                 if (*o == C->value) {
                     if (v == C->next) {
                         continue;
-                    } else if (v == C->compare) {
+                    }
+                    if (v == C->compare) {
                         continue;
                     } else if (C->narrow && C->bounded &&
                                ind_is_widening(f, v, C->value)) {

@@ -148,9 +148,8 @@ VPRIV const Attrs *codegen_symbol_attributes(const cc::Context *c, uint32_t s)
         attrs = c->usyms[s].attrs;
     if (attrs) {
         return &c->attr[attrs];
-    } else {
-        return &none;
     }
+    return &none;
 }
 
 SymbolInfo SymbolInfo::of(const cc::Context *c, uint32_t s, bool canonical)

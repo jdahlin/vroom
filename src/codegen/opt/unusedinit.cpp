@@ -128,7 +128,6 @@ VPRIV unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
         return EmUnusedKeep;
     if (em_unused_pure(c, decl->b, &budget)) {
         return EmUnusedOmit;
-    } else {
-        return EmUnusedEval;
     }
+    return EmUnusedEval;
 }

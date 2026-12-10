@@ -15,9 +15,8 @@ static uint32_t report_hard_error_count(cc::Context *c)
 
     if (e > c->nconv) {
         return e - c->nconv;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* -Wunused-variable: a block-scope variable never named (clang's

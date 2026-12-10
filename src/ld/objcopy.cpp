@@ -96,9 +96,8 @@ static uint64_t objcopy_value_align_up(uint64_t v, uint64_t a)
 {
     if (a <= 1) {
         return v;
-    } else {
-        return (v + a - 1) / a * a;
     }
+    return (v + a - 1) / a * a;
 }
 static uint64_t objcopy_value_align_skew(uint64_t v, uint64_t a, uint64_t skew)
 {
@@ -363,9 +362,8 @@ static int objcopy_string_table_cmp(const void *a, const void *b)
     if (p->key != q->key) {
         if (p->key < q->key) {
             return 1;
-        } else {
-            return -1;
         }
+        return -1;
     }
     uint32_t n;
     if (p->length < q->length) {
@@ -605,17 +603,15 @@ static const char *objcopy_section_name(ObjcopySection *s)
 {
     if (s->new_name) {
         return s->new_name;
-    } else {
-        return s->name;
     }
+    return s->name;
 }
 static const char *objcopy_symbol_name(ObjcopySymbol *y)
 {
     if (y->new_name) {
         return y->new_name;
-    } else {
-        return y->name;
     }
+    return y->name;
 }
 
 static bool objcopy_section_is_in_segment(const ObjcopySection *s,
@@ -1721,9 +1717,8 @@ static int nm_symbol_name_cmp(const void *a, const void *b)
     if (x->size != y->size) {
         if (x->size < y->size) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     return (x->addr > y->addr) - (x->addr < y->addr);
 }
@@ -1734,16 +1729,14 @@ static int nm_symbol_address_cmp(const void *a, const void *b)
     if (x->defined != y->defined) {
         if (x->defined) {
             return 1;
-        } else {
-            return -1;
         }
+        return -1;
     }
     if (x->addr != y->addr) {
         if (x->addr < y->addr) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     int c = strcmp(x->name, y->name);
     if (c)
@@ -1760,18 +1753,16 @@ static char nm_symbol_type_letter(const ObjcopyElf *e, const ld::ElfSymbol *y)
             return 'U';
         if (type == ld::SttObject) {
             return 'v';
-        } else {
-            return 'w';
         }
+        return 'w';
     }
     if (type == 10)
         return 'i';
     if (bind == ld::StbWeak) {
         if (type == ld::SttObject) {
             return 'V';
-        } else {
-            return 'W';
         }
+        return 'W';
     }
     if (y->st_shndx == ld::ShnCommon)
         return 'C';

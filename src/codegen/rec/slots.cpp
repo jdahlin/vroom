@@ -25,22 +25,19 @@ static int record_slot_compare(const void *a, const void *b)
     if (x->id != y->id) {
         if (x->id < y->id) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (x->offset != y->offset) {
         if (x->offset < y->offset) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (x->size < y->size) {
         return -1;
-    } else {
-        return static_cast<int>(x->size > y->size);
     }
+    return static_cast<int>(x->size > y->size);
 }
 
 /* Exact cell sets are usually one or two aggregate fields. Avoid libc's
@@ -267,9 +264,8 @@ VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
     if (a->state == 1) {
         if (a->offset == off && a->size == size) {
             return id;
-        } else {
-            return 0;
         }
+        return 0;
     }
     RecordSlotRange key = {
         .id = id, .offset = off, .size = size, .bad = false, .escaped = false};
@@ -286,7 +282,6 @@ VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
     if (lo < a->multi_begin + a->multi_count &&
         !record_slot_compare(&s->cells[lo], &key)) {
         return s->allocation_count + lo;
-    } else {
-        return 0;
     }
+    return 0;
 }

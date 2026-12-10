@@ -144,9 +144,8 @@ static int uninitialized_condition_constant(cc::UninitializedWalk *w,
 {
     if (cc::uninitialized_condition_may_be_constant(w->c, n)) {
         return cc::reach_condition_constant(&w->fl, n);
-    } else {
-        return -1;
     }
+    return -1;
 }
 
 /* && || ?: in a condition: clang names that operator's edge instead */

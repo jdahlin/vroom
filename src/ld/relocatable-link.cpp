@@ -548,9 +548,8 @@ VPRIV int relocatable_link(ld::Context *ctx)
     memset(&ctx->relocatable.sections, 0, sizeof ctx->relocatable.sections);
     if (rc || std::atomic_load(&ctx->diagnostics.error_count)) {
         return 1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 } // namespace ld

@@ -608,9 +608,8 @@ static inline int func_abi(const cc::Context *c, cc::AstQualifiedType t)
         return f->ext;
     if (c->o->target == pp::PpWin64) {
         return cc::CcFnabiMs;
-    } else {
-        return cc::CcFnabiSysv;
     }
+    return cc::CcFnabiSysv;
 }
 
 /* x86-64: a va_list operand of type t (the va_start/va_copy/va_end argument, or va_arg's) is the

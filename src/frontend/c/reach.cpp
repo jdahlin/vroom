@@ -33,7 +33,8 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         b = cc::reach_condition_constant(f, AST_NODE(n)->b);
         if (b == 1) {
             return 1;
-        } else if (a == 0 && b == 0) {
+        }
+        if (a == 0 && b == 0) {
             return 0;
         } else {
             return -1;
@@ -47,7 +48,8 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
         b = cc::reach_condition_constant(f, AST_NODE(n)->b);
         if (b == 0) {
             return 0;
-        } else if (a == 1 && b == 1) {
+        }
+        if (a == 1 && b == 1) {
             return 1;
         } else {
             return -1;
@@ -59,9 +61,8 @@ CC_PRIVATE int reach_condition_constant(cc::ReachState *f, uint32_t n)
 
             if (a < 0) {
                 return -1;
-            } else {
-                return static_cast<int>(!a);
             }
+            return static_cast<int>(!a);
         }
         return -1;
     case cc::AstNodeCast:
@@ -417,9 +418,8 @@ CC_PRIVATE int reach_body_falls_off(cc::Context *c, uint32_t body,
         return 0;
     if (f.live_ret || f.fake) {
         return 1;
-    } else {
-        return 2;
     }
+    return 2;
 }
 
 } // namespace cc

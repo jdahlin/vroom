@@ -423,7 +423,8 @@ static vir::Type virbuild_store_type(CodegenContext *e, uint32_t v, int size)
     if (t == vir::Type::F32 || t == vir::Type::F64) {
         if (size == 4) {
             return vir::Type::F32;
-        } else if (size == 8) {
+        }
+        if (size == 8) {
             return vir::Type::F64;
         } else {
             return vir::Type::Void;
@@ -432,9 +433,8 @@ static vir::Type virbuild_store_type(CodegenContext *e, uint32_t v, int size)
     if (size == 8) {
         if (t == vir::Type::Ptr) {
             return vir::Type::Ptr;
-        } else {
-            return vir::Type::I64;
         }
+        return vir::Type::I64;
     }
     return vir::Type::I32;
 }

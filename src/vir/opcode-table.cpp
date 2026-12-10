@@ -339,8 +339,8 @@ uint32_t type_size(vir::Type ty)
 {
     if (ty == vir::Type::I32 || ty == vir::Type::F32) {
         return 4;
-    } else if (ty == vir::Type::I64 || ty == vir::Type::F64 ||
-               ty == vir::Type::Ptr) {
+    }
+    if (ty == vir::Type::I64 || ty == vir::Type::F64 || ty == vir::Type::Ptr) {
         return 8;
     } else if (ty == vir::Type::I64x4) {
         return 32;
@@ -388,7 +388,8 @@ vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)
     case vir::VirOperandKindVlanes: {
         if (ty == vir::Type::I32) {
             return vir::Type::I32x4;
-        } else if (ty == vir::Type::I64) {
+        }
+        if (ty == vir::Type::I64) {
             return vir::Type::I64x2;
         } else if (ty == vir::Type::F32) {
             return vir::Type::F32x4;
@@ -401,7 +402,8 @@ vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)
     case vir::VirOperandKindVred: {
         if (ty == vir::Type::I32) {
             return vir::Type::I32x4;
-        } else if (ty == vir::Type::I64) {
+        }
+        if (ty == vir::Type::I64) {
             return vir::Type::I64x2;
         } else {
             return vir::Type::Void;
@@ -410,7 +412,8 @@ vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)
     case vir::VirOperandKindBitc: {
         if (ty == vir::Type::I32) {
             return vir::Type::F32;
-        } else if (ty == vir::Type::F32) {
+        }
+        if (ty == vir::Type::F32) {
             return vir::Type::I32;
         } else if (ty == vir::Type::I64) {
             return vir::Type::F64;

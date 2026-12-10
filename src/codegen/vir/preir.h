@@ -356,9 +356,8 @@ static inline bool virbuild_operand_kind_is_value(uint8_t k)
 {
     if (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) {
         return true;
-    } else {
-        return k == vir::VirOperandKindConstv;
     }
+    return k == vir::VirOperandKindConstv;
 }
 
 static inline vir::Type virbuild_value_type(CodegenContext *e, uint32_t v)

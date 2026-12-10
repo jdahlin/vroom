@@ -343,9 +343,8 @@ static inline int char_to_lower(int c)
 {
     if (static_cast<unsigned>(c) - 'A' < 26) {
         return c | 0x20;
-    } else {
-        return c;
     }
+    return c;
 }
 static inline int char_is_identifier(int c)
 {

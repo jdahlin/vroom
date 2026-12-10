@@ -207,9 +207,8 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
         if (ld::expression_value_resolve(
                 ctx, ld::expression_eval(ctx, e->first_operand))) {
             return ld::expression_eval(ctx, e->second_operand);
-        } else {
-            return ld::expression_eval(ctx, e->third_operand);
         }
+        return ld::expression_eval(ctx, e->third_operand);
     }
     case ld::LdExpressionAssert:
         if (!ld::expression_value_resolve(

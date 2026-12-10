@@ -404,9 +404,8 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     common::string_index_free(&ctx->dyn.xstr_index);
     if (rc || std::atomic_load(&ctx->diagnostics.error_count)) {
         return 1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 } // namespace ld

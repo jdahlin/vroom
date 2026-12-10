@@ -831,9 +831,8 @@ static uint32_t virbuild_piece_class(const WalkArgument *a, unsigned piece)
     }
     if (a->size <= 4) { /* (a half: its bits in the low 16 of an s register) */
         return vir::VirClassF32;
-    } else {
-        return vir::VirClassF64;
     }
+    return vir::VirClassF64;
 }
 
 namespace
@@ -918,7 +917,8 @@ static vir::Type virbuild_pass_class_type(uint32_t pc)
 {
     if (pc == vir::VirClassV128) {
         return vir::Type::I64x2;
-    } else if (pc == vir::VirClassV256) {
+    }
+    if (pc == vir::VirClassV256) {
         return vir::Type::I64x4;
     } else if (pc == vir::VirClassV512) {
         return vir::Type::I64x8;

@@ -126,9 +126,8 @@ CC_PRIVATE const char *punctuator_spelling(int k)
                    "punctuators");
     if (k >= lex::LexTokenLeftSquare && k < lex::LexTokenKindCount) {
         return s[static_cast<size_t>(k - lex::LexTokenLeftSquare)];
-    } else {
-        return "";
     }
+    return "";
 }
 
 static pp::DiagRecord *rec(cc::Context *c, int level, uint32_t loc,

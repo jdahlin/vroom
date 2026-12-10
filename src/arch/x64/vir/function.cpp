@@ -411,9 +411,10 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
             !x64_vir_call_rest_on_stack(f, &f->insns[i])) {
             *why = VIRBUILD_FAILURE(x64_too_many_call_arguments);
             return false;
-        } else if ((f->insns[i].op == vir::Op::Call ||
-                    f->insns[i].op == vir::Op::Invoke) &&
-                   virbuild_call_returns_twice(e, &f->insns[f->insns[i].a])) {
+        }
+        if ((f->insns[i].op == vir::Op::Call ||
+             f->insns[i].op == vir::Op::Invoke) &&
+            virbuild_call_returns_twice(e, &f->insns[f->insns[i].a])) {
             L.has_returns_twice = true;
         }
         if (f->insns[i].op == vir::Op::Popcnt &&
@@ -423,7 +424,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                      "popcnt without POPCNT");
             *why = VIRBUILD_FAILURE(x64_unsupported_instruction);
             return false;
-        } else if (!x64_vir_value_is_supported(f, i)) {
+        }
+        if (!x64_vir_value_is_supported(f, i)) {
             snprintf(V->failure_detail, sizeof V->failure_detail, "%s.%s",
                      vir::opcode_info(f->insns[i].op).name,
                      vir::type_name(f->insns[i].type));

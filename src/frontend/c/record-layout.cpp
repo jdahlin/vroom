@@ -11,9 +11,8 @@ static uint64_t layout_align_to(uint64_t v, uint64_t a)
 {
     if (a) {
         return (v + a - 1) / a * a;
-    } else {
-        return v;
     }
+    return v;
 }
 
 struct RecordLayout {

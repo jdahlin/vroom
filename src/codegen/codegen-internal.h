@@ -1329,9 +1329,8 @@ static inline int codegen_temporary_index(int r)
 
     if (static_cast<unsigned>(r) < 34) {
         return tidx_of[r];
-    } else {
-        return -1;
     }
+    return -1;
 }
 VPRIV __attribute__((format(printf, 3, 4))) void
 codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
@@ -2089,9 +2088,8 @@ static inline int64_t codegen_compound_literal_keep(const CodegenContext *e,
 {
     if (mark > e->compound_literal_top) {
         return mark;
-    } else {
-        return e->compound_literal_top;
     }
+    return e->compound_literal_top;
 }
 
 static inline int X(cc::Context *c, cc::AstQualifiedType t)
@@ -2099,9 +2097,8 @@ static inline int X(cc::Context *c, cc::AstQualifiedType t)
     if (codegen_type_size(c, t) == 8 || codegen_type_is_pointer(c, t) ||
         codegen_type_is_function(c, t)) {
         return 1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 static inline void codegen_log_append(CodegenContext *e, uint32_t tag,
                                       uint32_t v)

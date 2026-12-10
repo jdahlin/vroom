@@ -12,17 +12,15 @@ VPRIV uint64_t output_section_address(ld::Context *ctx, uint32_t o)
 {
     if (o == LD_OUTPUT_SECTION_AETHER) {
         return 0;
-    } else {
-        return ctx->script.sections.v[o].address;
     }
+    return ctx->script.sections.v[o].address;
 }
 VPRIV uint32_t output_section_header_index(ld::Context *ctx, uint32_t o)
 {
     if (o == LD_OUTPUT_SECTION_AETHER) {
         return 1;
-    } else {
-        return ctx->script.sections.v[o].section_header_index;
     }
+    return ctx->script.sections.v[o].section_header_index;
 }
 
 /* ---------------- merge pieces ---------------- */
@@ -160,7 +158,8 @@ VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
     if (s->state == ld::LdSymbolStateScript) {
         if (s->expression_value.kind == ld::LdValueKindAbsolute) {
             return s->expression_value.value;
-        } else if (s->expression_value.kind == ld::LdValueKindOutputSection) {
+        }
+        if (s->expression_value.kind == ld::LdValueKindOutputSection) {
             return ld::output_section_address(ctx, s->expression_value.index) +
                    s->expression_value.value;
         } else {
@@ -171,9 +170,8 @@ VPRIV uint64_t global_symbol_address(ld::Context *ctx, uint32_t g)
     if (s->state == ld::LdSymbolStateObject && !s->demoted) {
         if (s->input_section == LD_NONE) {
             return s->value;
-        } else {
-            return ld::input_section_address(ctx, s->input_section, s->value);
         }
+        return ld::input_section_address(ctx, s->input_section, s->value);
     }
     return 0;
 }

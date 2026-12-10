@@ -85,9 +85,8 @@ static char *diagnostics_strdup(const char *s)
         return strcpy(static_cast<char *>(
                           vccd::diagnostics_realloc(nullptr, strlen(s) + 1)),
                       s);
-    } else {
-        return nullptr;
     }
+    return nullptr;
 }
 
 static uint32_t diagnostics_string_hash(const char *s)
@@ -379,9 +378,8 @@ static int diagnostics_key_compare(const void *a, const void *b)
 
     if (tx != ty) {
         return (tx < ty) - (tx > ty);
-    } else {
-        return strcmp(x->key, y->key);
     }
+    return strcmp(x->key, y->key);
 }
 
 static int diagnostics_unit_compare(const void *a, const void *b)

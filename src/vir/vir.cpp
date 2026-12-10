@@ -521,7 +521,8 @@ uint32_t *operand_iterator_next(vir::OperandIterator *it)
             it->pos = k;
             if (k == 0) {
                 return &it->insn->a;
-            } else if (k == 1) {
+            }
+            if (k == 1) {
                 return &it->insn->b;
             } else {
                 return &it->insn->c;

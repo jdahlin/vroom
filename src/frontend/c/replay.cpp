@@ -1606,9 +1606,8 @@ static uint32_t tr_ty(Trx *x, uint32_t a)
     if (a >= e->y0 && a < e->y1) {
         if (x->check) {
             return a;
-        } else {
-            return x->r->tymap[a - e->y0];
         }
+        return x->r->tymap[a - e->y0];
     }
     b = tr_w(x, cc::WTy, a, &ok);
     if (!ok)
@@ -1633,9 +1632,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         if (v - e->base < e->span) {
             if (x->check) {
                 return v;
-            } else {
-                return x->baseB + (v - e->base);
             }
+            return x->baseB + (v - e->base);
         }
         x->bad = true;
         return 0;
@@ -1646,9 +1644,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         if (v >= e->s0 && v < e->s1) {
             if (x->check) {
                 return v;
-            } else {
-                return static_cast<uint32_t>(v + x->ds);
             }
+            return static_cast<uint32_t>(v + x->ds);
         }
         b = tr_w(x, cc::WSym, v, &ok);
         if (ok)
@@ -1664,9 +1661,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         if (v >= e->t0 && v < e->t1) {
             if (x->check) {
                 return v;
-            } else {
-                return static_cast<uint32_t>(v + x->dt);
             }
+            return static_cast<uint32_t>(v + x->dt);
         }
         b = tr_w(x, cc::WTag, v, &ok);
         if (ok)
@@ -1686,9 +1682,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         if (v >= e->n0 && v < e->n1) {
             if (x->check) {
                 return v;
-            } else {
-                return static_cast<uint32_t>(v + x->dn);
             }
+            return static_cast<uint32_t>(v + x->dn);
         }
         x->bad = true;
         return 0;
@@ -1697,9 +1692,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         {
             if (x->check) {
                 return v;
-            } else {
-                return static_cast<uint32_t>(v + x->dl);
             }
+            return static_cast<uint32_t>(v + x->dl);
         }
         if (!v)
             return 0;
@@ -1710,24 +1704,21 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
     case cc::KList1: {
         if (v) {
             return tr(x, cc::KList, v - 1) + 1;
-        } else {
-            return 0;
         }
+        return 0;
     }
     case cc::KListo: {
         if (v >= e->l0 && v <= e->l1 && !x->check) {
             return static_cast<uint32_t>(v + x->dl);
-        } else {
-            return v;
         }
+        return v;
     }
     case cc::KIpool:
         if (v >= e->i0 && v < e->i1) {
             if (x->check) {
                 return v;
-            } else {
-                return static_cast<uint32_t>(v + x->di);
             }
+            return static_cast<uint32_t>(v + x->di);
         }
         x->bad = true;
         return 0;
@@ -1735,9 +1726,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         if (v >= e->f0 && v < e->f1) {
             if (x->check) {
                 return v;
-            } else {
-                return static_cast<uint32_t>(v + x->df);
             }
+            return static_cast<uint32_t>(v + x->df);
         }
         x->bad = true;
         return 0;
@@ -1747,9 +1737,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         if (v >= e->r0 && v < e->r1) {
             if (x->check) {
                 return v;
-            } else {
-                return static_cast<uint32_t>(v + x->dr);
             }
+            return static_cast<uint32_t>(v + x->dr);
         }
         b = tr_w(x, cc::WStr, v, &ok);
         if (!ok)
@@ -1758,9 +1747,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
     case cc::KStr1: {
         if (v) {
             return tr(x, cc::KStr, v - 1) + 1;
-        } else {
-            return 0;
         }
+        return 0;
     }
     case cc::KAttr:
         if (!v)
@@ -1768,9 +1756,8 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
         if (v >= e->a0 && v < e->a1) {
             if (x->check) {
                 return v;
-            } else {
-                return static_cast<uint32_t>(v + x->da);
             }
+            return static_cast<uint32_t>(v + x->da);
         }
         b = tr_w(x, cc::WAttr, v, &ok);
         if (!ok)

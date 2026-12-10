@@ -160,7 +160,8 @@ static char x64_size_suffix(int sz)
 {
     if (sz == 8) {
         return 'q';
-    } else if (sz == 4) {
+    }
+    if (sz == 4) {
         return 'l';
     } else if (sz == 2) {
         return 'w';

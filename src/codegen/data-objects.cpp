@@ -424,15 +424,13 @@ static int codegen_data_relocation_compare(const void *a, const void *b)
     if (x->offset != y->offset) {
         if (x->offset < y->offset) {
             return -1;
-        } else {
-            return 1;
         }
+        return 1;
     }
     if (x->sequence < y->sequence) {
         return -1;
-    } else {
-        return static_cast<int>(x->sequence > y->sequence);
     }
+    return static_cast<int>(x->sequence > y->sequence);
 }
 
 /* sort e->rel by offset; a later initializer for the same element overrides: keep the last */

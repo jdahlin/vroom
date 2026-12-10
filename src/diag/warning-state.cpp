@@ -136,7 +136,8 @@ static int diag_pragma_level(const pp::Context *p, int st, const char *flag,
         if (hit) {
             if (p->diagnostic_nodes[s].act == pp::DiagPragmaIgnored) {
                 return 0;
-            } else if (p->diagnostic_nodes[s].act == pp::DiagPragmaError) {
+            }
+            if (p->diagnostic_nodes[s].act == pp::DiagPragmaError) {
                 return 2;
             } else {
                 return 1;
@@ -223,9 +224,8 @@ static int diag_warning_state_compute(const pp::Context *p, const char *flag,
         return 0;
     if (err || (allerr && !noerr)) {
         return 2;
-    } else {
-        return 1;
     }
+    return 1;
 }
 
 int diag_warning_state(const pp::Context *p, const char *flag, bool on,
@@ -260,9 +260,8 @@ int diag_warning_level(pp::Context *p, const char *flag, bool on,
         return -1;
     if (st == 2) {
         return pp::DiagLevelError;
-    } else {
-        return pp::DiagLevelWarning;
     }
+    return pp::DiagLevelWarning;
 }
 
 /* A recoverable error: its default severity survives -w/-Wno-error, but
@@ -280,9 +279,8 @@ int diag_error_level(pp::Context *p, const char *flag,
         return -1;
     if (st == 2) {
         return pp::DiagLevelError;
-    } else {
-        return pp::DiagLevelWarning;
     }
+    return pp::DiagLevelWarning;
 }
 
 /* any #pragma clang diagnostic changed a flag's state: per-location answers can differ */

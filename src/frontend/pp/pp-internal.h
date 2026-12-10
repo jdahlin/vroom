@@ -793,9 +793,8 @@ static inline uintptr_t macro_table_get(const pp::Context *p, uint32_t id)
 
     if (pg) {
         return pg[id & (PP_MACRO_PAGE_SIZE - 1)];
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 static inline uintptr_t *macro_table_slot(pp::Context *p, uint32_t id)

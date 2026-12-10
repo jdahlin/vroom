@@ -478,9 +478,8 @@ static int virtest_selftest()
         printf("selftest: ok\n");
     if (vir_alloc_check_failure_add) {
         return 1;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* the passes of a run, in order: canon, or a pass of the registry */

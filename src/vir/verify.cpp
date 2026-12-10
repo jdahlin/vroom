@@ -57,9 +57,8 @@ const char *function_name(const vir::Unit *u, const vir::Function *f)
 {
     if (u && f->symbol < u->symbol_count) {
         return u->symbols[f->symbol].name;
-    } else {
-        return "?";
     }
+    return "?";
 }
 
 static const char *verify_type_name(vir::Type ty)
@@ -70,9 +69,8 @@ static const char *verify_opcode_name(const vir::Insn *in)
 {
     if (vir::opcode_info(in->op).name) {
         return vir::opcode_info(in->op).name;
-    } else {
-        return "?";
     }
+    return "?";
 }
 
 static bool verify_type_is_value(vir::Type ty)
@@ -242,9 +240,8 @@ static bool verify_word_type_is_ok(vir::Type want, vir::Type have)
 {
     if (want == verify_full_register) {
         return have == vir::Type::I64 || have == vir::Type::Ptr;
-    } else {
-        return want == have;
     }
+    return want == have;
 }
 
 /* ---------------- exposure (6.4) ---------------- */
@@ -277,25 +274,22 @@ VPRIV int verify_exposure_use(vir::Function *f, const vir::Insn *x,
     case vir::Op::Memset: {
         if (pos == 0) {
             return vir::VirVerifyExposureSafe;
-        } else {
-            return vir::VirVerifyExposureSink;
         }
+        return vir::VirVerifyExposureSink;
     }
     case vir::Op::Store: {
         if (pos == 1) {
             return vir::VirVerifyExposureSink;
-        } else {
-            return vir::VirVerifyExposureSafe;
         }
+        return vir::VirVerifyExposureSafe;
     }
     case vir::Op::Memcpy:
     case vir::Op::Psub:
     case vir::Op::Icmp: {
         if (pos > 1) {
             return vir::VirVerifyExposureSink;
-        } else {
-            return vir::VirVerifyExposureSafe;
         }
+        return vir::VirVerifyExposureSafe;
     }
     case vir::Op::Ptradd:
         if (pos != 0)
@@ -313,9 +307,9 @@ VPRIV int verify_exposure_use(vir::Function *f, const vir::Insn *x,
         *out = f->blocks[x->a].first + pos;
         if (*out < f->insn_count) {
             return vir::VirVerifyExposureFlow;
-        } else {
-            return vir::VirVerifyExposureSafe;
         }
+        return vir::VirVerifyExposureSafe;
+
     default:
         return vir::VirVerifyExposureSink;
     }

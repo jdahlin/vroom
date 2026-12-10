@@ -84,7 +84,8 @@ static inline vir::Type type_element(vir::Type ty)
         return vir::Type::I64;
     if (ty == vir::Type::F32x4) {
         return vir::Type::F32;
-    } else if (ty == vir::Type::I32x4) {
+    }
+    if (ty == vir::Type::I32x4) {
         return vir::Type::I32;
     } else if (ty == vir::Type::F64x2) {
         return vir::Type::F64;
@@ -99,7 +100,8 @@ static inline vir::Type type_vector_integer(vir::Type ty)
 {
     if (ty == vir::Type::F32x4 || ty == vir::Type::I32x4) {
         return vir::Type::I32x4;
-    } else if (ty == vir::Type::F64x2 || ty == vir::Type::I64x2) {
+    }
+    if (ty == vir::Type::F64x2 || ty == vir::Type::I64x2) {
         return vir::Type::I64x2;
     } else {
         return vir::Type::Void;
@@ -109,7 +111,8 @@ static inline vir::Type type_vector_float(vir::Type ty)
 {
     if (ty == vir::Type::F32x4 || ty == vir::Type::I32x4) {
         return vir::Type::F32x4;
-    } else if (ty == vir::Type::F64x2 || ty == vir::Type::I64x2) {
+    }
+    if (ty == vir::Type::F64x2 || ty == vir::Type::I64x2) {
         return vir::Type::F64x2;
     } else {
         return vir::Type::Void;
@@ -510,9 +513,8 @@ static inline uint32_t switch_stride(vir::Type selector_type)
 {
     if (selector_type == vir::Type::I64) {
         return 5;
-    } else {
-        return 3;
     }
+    return 3;
 }
 
 struct SwitchCase {

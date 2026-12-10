@@ -54,9 +54,9 @@ static inline int string_ref_tail_compare(const void *pa, const void *pb)
         if (ca != cb) {
             if (ca > cb) {
                 return -1;
-            } else {
-                return 1;
             }
+            return 1;
+
         } /* descending; a suffix after the longer string */
         if (ca < 0)
             return 0;

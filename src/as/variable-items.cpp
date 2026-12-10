@@ -133,11 +133,9 @@ static uint32_t variable_item_index(obj::ElfObj *o, uint32_t f)
 {
     if (f < o->nsec) {
         return f;
-    } else {
-        return o->nsec +
-               static_cast<uint32_t>(o->frags.cap / sizeof(obj::ElfFrag)) - 1 -
-               f;
     }
+    return o->nsec +
+           static_cast<uint32_t>(o->frags.cap / sizeof(obj::ElfFrag)) - 1 - f;
 }
 
 static uint64_t variable_offset_sum(as::Context *a, uint32_t i)

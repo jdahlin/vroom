@@ -170,9 +170,8 @@ static unsigned roles_sw(const A64Record *i)
     case A64OpRaw: {
         if (i->condition == A64_RAW_HAS_REGISTER_MASKS) {
             return OpAsm;
-        } else {
-            return OpAll;
         }
+        return OpAll;
     }
     default: /* A64_OP_RAW, A64_OP_WORD, I_MOVSP: unknown registers */
         return OpAll;
@@ -209,9 +208,8 @@ static inline unsigned roles(const A64Record *i)
 
     if (r & OpVar) {
         return roles_sw(i);
-    } else {
-        return r;
     }
+    return r;
 }
 
 static inline int brkind(const A64Record *i)
@@ -245,9 +243,8 @@ static inline RecordRegisterMask m(int r)
 {
     if (r < 64) {
         return RB(r);
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 /* reads(), writes() of calls, asm, ret and unknown records */
@@ -838,7 +835,8 @@ static inline unsigned xz(const Xf *f, int r)
 {
     if (r == Zr) {
         return 0;
-    } else if (r < 31) {
+    }
+    if (r < 31) {
         return f->z[static_cast<size_t>(r)];
     } else {
         return static_cast<unsigned int>(XU);
@@ -848,7 +846,8 @@ static inline unsigned xs(const Xf *f, int r)
 {
     if (r == Zr) {
         return 1;
-    } else if (r < 31) {
+    }
+    if (r < 31) {
         return XS(f)[r];
     } else {
         return static_cast<unsigned int>(XU);
@@ -858,25 +857,22 @@ static inline unsigned umin(unsigned a, unsigned b)
 {
     if (a < b) {
         return a;
-    } else {
-        return b;
     }
+    return b;
 }
 static inline unsigned umax(unsigned a, unsigned b)
 {
     if (a > b) {
         return a;
-    } else {
-        return b;
     }
+    return b;
 }
 static inline unsigned zbits(uint64_t v)
 {
     if (v) {
         return 64 - static_cast<unsigned>(std::countl_zero(v));
-    } else {
-        return 0;
     }
+    return 0;
 }
 static inline unsigned sbits(int64_t v)
 {
@@ -924,9 +920,8 @@ static bool xresult(const Xf *f, const A64Record *i, unsigned *zo, unsigned *so)
         if (rn != Zr || rm != Zr) {
             if (x) {
                 return false;
-            } else {
-                return (*zo = 32, *so = 33, true);
             }
+            return (*zo = 32, *so = 33, true);
         }
         z = 1; /* cset */
         break;
@@ -934,9 +929,8 @@ static bool xresult(const Xf *f, const A64Record *i, unsigned *zo, unsigned *so)
         if (rn != Zr || rm != Zr) {
             if (x) {
                 return false;
-            } else {
-                return (*zo = 32, *so = 33, true);
             }
+            return (*zo = 32, *so = 33, true);
         }
         s = 1; /* csetm */
         break;
@@ -1623,9 +1617,8 @@ static int32_t fdefof(CodegenContext *e, uint32_t k, int r)
         if (opt_scratch.ww[j] & RB(r)) {
             if (opt_scratch.ww[j] == RB(r) && (!scr || !(RB(r) & FSCR))) {
                 return static_cast<int32_t>(j);
-            } else {
-                return -1;
             }
+            return -1;
         }
         if (opt_scratch.rr[j] & RB(r))
             return -1;
@@ -1649,9 +1642,8 @@ static const A64Record *fwriter(CodegenContext *e, uint32_t k, int r)
         if (opt_scratch.ww[j] & RB(r)) {
             if (!scr || !(RB(r) & FSCR)) {
                 return &e->records[j];
-            } else {
-                return nullptr;
             }
+            return nullptr;
         }
         scr |= !fplain(&e->records[j]);
     }

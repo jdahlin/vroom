@@ -56,9 +56,8 @@ VPRIV int x64_asm_register_find(const char *s)
             if (s[0] == 's') {
                 if (s[1] == 'p') {
                     return Rsp;
-                } else {
-                    return Rsi;
                 }
+                return Rsi;
             }
             if (s[0] == 'b' && s[1] == 'p')
                 return Rbp;
@@ -71,18 +70,16 @@ VPRIV int x64_asm_register_find(const char *s)
 
         if (r >= 8 && r <= 15) {
             return r;
-        } else {
-            return -1;
         }
+        return -1;
     }
     if (s[0] == 'x' && s[1] == 'm' && s[2] == 'm') {
         int r = atoi(s + 3);
 
         if (r >= 0 && r <= 15) {
             return Xmm0 + r;
-        } else {
-            return -1;
         }
+        return -1;
     }
     return -1;
 }

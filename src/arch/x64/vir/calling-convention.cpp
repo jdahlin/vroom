@@ -54,7 +54,8 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
         *stack = 16 + 8 * static_cast<int>(word);
         if (word >= 4) {
             return vir::VirRegisterNone;
-        } else if (fp) {
+        }
+        if (fp) {
             return VIR_REGISTER_MAKE(1, word);
         } else {
             return static_cast<uint8_t>(x64w_argreg(static_cast<int>(word)));
@@ -112,9 +113,8 @@ VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
         if (word < n) {
             if (mem) {
                 return VIR_GROUP_SIZE(f->extra[at + 1]);
-            } else {
-                return 0;
             }
+            return 0;
         }
         word -= n;
     }
@@ -131,7 +131,8 @@ static uint8_t x64_vir_return_register(uint32_t group, uint32_t piece)
            xmm0 and on, the piece's register; Windows x64's of 32 or 64 bytes
            too) */
         return VIR_REGISTER_MAKE(1, piece);
-    } else if (fp) {
+    }
+    if (fp) {
         return VIR_REGISTER_MAKE(1, second);
     } else if (second) {
         return Rdx;

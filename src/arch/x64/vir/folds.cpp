@@ -438,9 +438,8 @@ VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *L, uint32_t b,
     unsigned width = x64_vir_word_read_match(L, b, load, end);
     if (width && L->uses[ptr] == width) {
         return width;
-    } else {
-        return 0;
     }
+    return 0;
 }
 
 VPRIV bool x64_vir_address_memory_fold(X64VirContext *L, uint32_t b, uint32_t v)

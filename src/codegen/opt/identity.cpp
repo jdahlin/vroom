@@ -21,9 +21,8 @@ VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
     if (op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater) {
         if (rhs == 0) {
             return EmIdLeft;
-        } else {
-            return EmIdNone;
         }
+        return EmIdNone;
     }
     rhs = codegen_integer_truncate(c, rhs, ty);
     switch (op) {
@@ -32,14 +31,14 @@ VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
     case lex::LexTokenCaret: {
         if (rhs == 0) {
             return EmIdLeft;
-        } else {
-            return EmIdNone;
         }
+        return EmIdNone;
     }
     case lex::LexTokenStar: {
         if (rhs == 0) {
             return EmIdZero;
-        } else if (rhs == 1) {
+        }
+        if (rhs == 1) {
             return EmIdLeft;
         } else {
             return EmIdNone;
@@ -48,21 +47,20 @@ VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
     case lex::LexTokenSlash: {
         if (rhs == 1) {
             return EmIdLeft;
-        } else {
-            return EmIdNone;
         }
+        return EmIdNone;
     }
     case lex::LexTokenPercent: {
         if (rhs == 1) {
             return EmIdZero;
-        } else {
-            return EmIdNone;
         }
+        return EmIdNone;
     }
     case lex::LexTokenAmpersand: {
         if (rhs == 0) {
             return EmIdZero;
-        } else if (rhs == codegen_integer_truncate(c, -1, ty)) {
+        }
+        if (rhs == codegen_integer_truncate(c, -1, ty)) {
             return EmIdLeft;
         } else {
             return EmIdNone;
@@ -71,7 +69,8 @@ VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
     case lex::LexTokenPipe: {
         if (rhs == 0) {
             return EmIdLeft;
-        } else if (rhs == codegen_integer_truncate(c, -1, ty)) {
+        }
+        if (rhs == codegen_integer_truncate(c, -1, ty)) {
             return EmIdOnes;
         } else {
             return EmIdNone;
