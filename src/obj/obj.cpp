@@ -95,6 +95,10 @@ void elf_reset(obj::ElfObj *o)
     o->htab =
         static_cast<uint32_t *>(obj::rpush(&o->arena, (o->hmask + 1) * 4, 64));
     memset(o->htab, 0, (o->hmask + 1) * 4);
+    o->shmask = 63;
+    o->shead =
+        static_cast<uint32_t *>(obj::rpush(&o->arena, (o->shmask + 1) * 4, 64));
+    memset(o->shead, 0, (o->shmask + 1) * 4);
     o->has_err = 0;
     o->err[0] = 0;
     o->addrsig = nullptr;
@@ -356,40 +360,77 @@ static uint32_t newfrag(obj::ElfObj *o, uint32_t id, uint32_t sec, int32_t sub)
     return id;
 }
 
+static uint32_t &section_chain(const obj::ElfObj *o, const char *name,
+                               uint32_t len, uint32_t group)
+{
+    return o->shead[(common::hash_string(name, len) ^ group * 0x9e3779b1U) &
+                    o->shmask];
+}
+
+static void section_enter(obj::ElfObj *o, uint32_t i)
+{
+    obj::ElfSec *s = obj::elf_sec(o, i);
+    uint32_t &head = section_chain(o, s->name, s->len, s->group);
+    s->hnext = head;
+    head = i;
+}
+
+/* the new section i in its chain, the table doubled when it has one a chain */
+static void section_index_add(obj::ElfObj *o, uint32_t i)
+{
+    if (i <= o->shmask) {
+        section_enter(o, i);
+        return;
+    }
+    o->shmask = o->shmask * 2 + 1;
+    o->shead =
+        static_cast<uint32_t *>(obj::rpush(&o->arena, (o->shmask + 1) * 4, 64));
+    memset(o->shead, 0, (o->shmask + 1) * 4);
+    for (uint32_t k = 1; k <= i; k++)
+        section_enter(o, k);
+}
+
+/* the first section made with this name and group that wanted() takes, 0
+   none */
+template <typename Wanted>
+static uint32_t section_first(obj::ElfObj *o, const char *name, uint32_t len,
+                              uint32_t group, Wanted wanted)
+{
+    uint32_t found = 0;
+    for (uint32_t i = section_chain(o, name, len, group); i;
+         i = obj::elf_sec(o, i)->hnext) {
+        const obj::ElfSec *s = obj::elf_sec(o, i);
+        if (s->len == len && s->group == group && wanted(*s) &&
+            !memcmp(s->name, name, len))
+            found = i;
+    }
+    return found;
+}
+
 uint32_t elf_find_section(obj::ElfObj *o, const char *name, uint32_t len,
                           uint32_t group)
 {
-    for (uint32_t i = 1; i < o->nsec; i++) {
-        obj::ElfSec *s = obj::elf_sec(o, i);
-        if (s->len == len && s->group == group && !s->linksec && !s->unique &&
-            !memcmp(s->name, name, len))
-            return i;
-    }
-    return 0;
+    return obj::section_first(o, name, len, group, [](const obj::ElfSec &s) {
+        return !s.linksec && !s.unique;
+    });
 }
 
 uint32_t elf_section_lo(obj::ElfObj *o, const char *name, uint32_t len,
                         uint32_t type, uint64_t flags, uint32_t entsize,
                         uint32_t group, uint32_t linksec, uint32_t linksym)
 {
-    for (uint32_t i = 1; i < o->nsec; i++) {
-        obj::ElfSec *s = obj::elf_sec(o, i);
-        if (s->len == len && s->group == group && s->linksec &&
-            s->linksym == linksym && !memcmp(s->name, name, len))
-            return i;
-    }
+    uint32_t linked = obj::section_first(
+        o, name, len, group, [linksym](const obj::ElfSec &s) {
+            return s.linksec && s.linksym == linksym;
+        });
+    if (linked)
+        return linked;
     if (!linksec)
         return obj::elf_section(o, name, len, type, flags, entsize, group);
     /* (a fresh one: elf_section finds none with linksec 0 of this name only if there is none) */
-    uint32_t save = o->nsec, i;
-    for (i = 1; i < o->nsec; i++) {
-        obj::ElfSec *s = obj::elf_sec(o, i);
-        if (s->len == len && s->group == group && !s->linksec &&
-            !memcmp(s->name, name, len))
-            break;
-    }
-    if (i <
-        o->nsec) { /* hide a same-named unlinked section while creating this one */
+    uint32_t i = obj::section_first(
+        o, name, len, group, [](const obj::ElfSec &s) { return !s.linksec; });
+    if (i) { /* hide a same-named unlinked section while creating this one */
         obj::ElfSec *s = obj::elf_sec(o, i);
         s->linksec = UINT32_MAX;
         uint32_t n =
@@ -399,7 +440,6 @@ uint32_t elf_section_lo(obj::ElfObj *o, const char *name, uint32_t len,
                         obj::elf_sec(o, n)->linksym = linksym;
         return n;
     }
-    (void)save;
     uint32_t n = obj::elf_section(o, name, len, type, flags, entsize, group);
     obj::elf_sec(o, n)->linksec = linksec,
                     obj::elf_sec(o, n)->linksym = linksym;
@@ -432,6 +472,7 @@ uint32_t elf_section_create(obj::ElfObj *o, const char *name, uint32_t len,
     s->flags = flags;
     s->entsize = entsize;
     s->group = group;
+    obj::section_index_add(o, i);
     if (o->nsec >= o->nfrag)
         common::job_fail("too many sections in the object");
     newfrag(o, i, i, 0);

@@ -182,14 +182,19 @@ bool ItaniumMangler::local_name(EntityIndex e, EntityIndex function)
         analysis.local_entity_ordinals[e.index()]) {
         earlier = analysis.local_entity_ordinals[e.index()] - 1;
     } else {
-        for (EntityIndex other{function.index() + 1}; other < e; other++)
-            if (table[other].kind == Entity::Kind::Variable &&
-                !table[other].automatic && table[other].name == x.name &&
-                table[other].enclosing &&
+        /* those of the name alone: a scan of every entity made since the
+           function was quadratic in a large translation unit */
+        for (uint32_t i = table.first_named(x.name); i && i - 1 < e.index();
+             i = table.after_named(i)) {
+            EntityIndex other{i - 1};
+            if (function < other &&
+                table[other].kind == Entity::Kind::Variable &&
+                !table[other].automatic && table[other].enclosing &&
                 table[table[other].enclosing].kind ==
                     Entity::Kind::BlockScope &&
                 enclosing_function(table, other) == function)
                 earlier++;
+        }
         keep_local_entity_ordinal(e, earlier);
     }
     if (earlier)
