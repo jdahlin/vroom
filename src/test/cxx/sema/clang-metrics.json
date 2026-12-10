@@ -1,6 +1,6 @@
 {
  "constants_refuted": 22,
- "constants_verified": 120393,
+ "constants_verified": 120395,
  "crashes": 0,
  "decl_agree": 108629,
  "decl_not_parsed": 6206,
@@ -21,7 +21,7 @@
  "symbols_verified": 4887,
  "tests": 2999,
  "types_refuted": 34,
- "types_verified": 194800,
+ "types_verified": 194810,
  "unsupported_by_subclause": {
   "basic.def.odr": 135,
   "basic.link": 52,
@@ -112,9 +112,9 @@
   "expr.await": 214,
   "expr.call": 54,
   "expr.cast": 79,
-  "expr.compound": 24,
+  "expr.compound": 21,
   "expr.cond": 20,
-  "expr.const": 232,
+  "expr.const": 235,
   "expr.delete": 71,
   "expr.dynamic.cast": 10,
   "expr.mptr.oper": 9,

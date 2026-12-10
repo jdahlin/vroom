@@ -2232,10 +2232,9 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                 at, "temp.arg.template",
                 "a template template argument with an unhandled qualified-id");
         qualifier = head;
-        if (name.size() == 2) {
-            name = last_element(c.elements());
-        } else if (name.size() == 3 &&
-                   first_element(c.elements(1)).is(StandardKeyword::Template)) {
+        if (name.size() == 2 ||
+            (name.size() == 3 &&
+             first_element(c.elements(1)).is(StandardKeyword::Template))) {
             name = last_element(c.elements());
         } else {
             return not_supported_because(

@@ -1044,7 +1044,7 @@ class Parser
     /* [ext:clang_later_edition_features] the last token a later edition's
        extension was diagnosed at: a tentative parse that is read again does
        not diagnose it twice */
-    TokenIndex extension_diagnosed_at{};
+    TokenIndex extension_diagnosed_at;
     /* whether to diagnose the extension of a later edition at `at`: when
        this edition has not got feature and it is not diagnosed yet */
     bool later_edition_extension(LanguageFeature feature, TokenIndex at);
