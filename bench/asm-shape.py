@@ -7,6 +7,8 @@ instructions, one "\tmnemonic\toperands" line each, must / must not match it: a 
 MATCH: function: regex and NO-MATCH: function: regex (Python regex over the function's whole
 assembly text, instructions as "\\tmnemonic\\toperands" lines).  Compiled at -O2, or at
 the level of LEVEL: -O3; FLAGS: more options (-g: the .loc lines are in the text).
+ORDER: f g h (those functions are defined in that order in the output, others between them
+allowed).
 [--bin-dir DIR]"""
 import argparse, glob, os, re, subprocess, sys
 
@@ -57,6 +59,14 @@ def main():
             sys.exit(f'{path}:\n{p.stderr}')
         found = functions(p.stdout)
         texts = function_texts(p.stdout)
+        defined = list(found)
+        for names in re.findall(r'^ \* ORDER: (.+)$', text, re.M):
+            checks += 1
+            want = names.split()
+            if all(n in defined for n in want) and [defined.index(n) for n in want] == sorted(defined.index(n) for n in want):
+                continue
+            bad += 1
+            print(f'{os.path.relpath(path, ROOT)}: ORDER: {names}: got {[n for n in defined if n in want]}')
         for kind, name, pattern in re.findall(r'^ \* (MATCH|NO-MATCH): (\w+): (.+)$', text, re.M):
             checks += 1
             body = texts.get(name)
