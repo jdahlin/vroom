@@ -148,6 +148,18 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     "analyse");
             }
         }
+        /* [temp.class.spec.mfunc]/2, [temp.expl.spec]/16: a partial
+           specialization of a member variable template of a class
+           template's specialization, for that specialization alone
+           (template<> template<class U> constexpr int A<long>::x<U*> = 2;) */
+        EntityIndex member_owner = {};
+        if (def.is(SyntaxKind::SimpleDeclaration))
+            if (SyntaxRef id =
+                    qualified_variable_specialization_id(def, member_owner))
+                if (is_class_entity(member_owner) &&
+                    entity_table[member_owner].instantiation)
+                    return variable_partial_specialization(inner, def, id,
+                                                           member_owner);
         uint32_t lead_attr = leading_gnu_attributes(def);
         SyntaxTail tail(def, lead_attr);
         if (tail.size() >= 2 && !tail[1].is_token()) {
@@ -1659,9 +1671,25 @@ AnalysisResult SemanticAnalysis::named_specialization(
                 return r;
         }
     }
-    if (!ft)
+    if (!ft) {
+        /* the template's own declaration not analysed: that is the cause */
+        if (!member_of) {
+            LookupResult x;
+            if (m.qualified_namespace)
+                x = lookup_in_namespace(owner_scope, tokens.identifier(m.id),
+                                        LookupFilter::Any);
+            else
+                x = lookup_unqualified(tokens.identifier(m.id),
+                                       LookupFilter::Any);
+            if (x.unknown && x.unknown_entity) {
+                AnalysisResult refused = not_supported(n, rule);
+                name_lookup_detail(m.id, x);
+                return refused;
+            }
+        }
         return not_supported_because(
             n, rule, "no function template found for the declarator-id");
+    }
     {
         OwnedArray<TemplateRef> group;
         function_template_overloads(function_templates[ft].name, group);

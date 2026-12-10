@@ -8287,7 +8287,7 @@ class SemanticAnalysis
                                                    EntityIndex &qualifier);
     /* a partial specialization equivalent to another: the template not
        used */
-    void equivalent_partial_specializations(uint32_t added);
+    uint32_t equivalent_partial_specializations(uint32_t added);
     AnalysisResult variable_partial_specialization(SyntaxRef n,
                                                    SyntaxRef declaration,
                                                    SyntaxRef id,

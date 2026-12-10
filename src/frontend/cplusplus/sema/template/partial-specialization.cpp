@@ -22,6 +22,30 @@ namespace cplusplus
  * (matching_specialization) and whose declaration it analyses with the
  * deduced arguments.
  */
+namespace
+{
+/* a variable's declaration (simple-declaration or member-declaration) whose
+   one declarator has a brace-or-equal-initializer */
+bool declares_initializer(SyntaxRef declaration)
+{
+    for (auto child : declaration.elements()) {
+        if (!child.is(SyntaxKind::InitDeclarator, SyntaxKind::MemberDeclarator,
+                      SyntaxKind::MemberDeclaratorList))
+            continue;
+        SyntaxRef item = child;
+        if (child.is(SyntaxKind::MemberDeclaratorList)) {
+            if (child.size() != 1)
+                return false;
+            item = child[0];
+        }
+        for (auto part : item.elements())
+            if (part.is(SyntaxKind::BraceOrEqualInitializer))
+                return true;
+    }
+    return false;
+}
+} // namespace
+
 AnalysisResult SemanticAnalysis::variable_partial_specialization(
     SyntaxRef n, SyntaxRef declaration, SyntaxRef id, EntityIndex qualifier)
 {
@@ -143,9 +167,19 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
     for (const TemplateArgument &a : arguments)
         template_arguments.append(a);
     function_templates.append(record);
-    if (!parameters.empty())
-        equivalent_partial_specializations(
-            static_cast<uint32_t>(function_templates.size()));
+    /* [basic.def.odr]/1: an equivalent partial specialization defined
+       before (its initializer given in the class, then again outside it)
+       is a redefinition; one declared there without an initializer is
+       defined here */
+    if (uint32_t prior = equivalent_partial_specializations(
+            static_cast<uint32_t>(function_templates.size())))
+        if (declares_initializer(declaration) &&
+            declares_initializer(
+                function_templates[TemplateRef::from_number(prior)].declarator))
+            return ill_formed(n,
+                              "redefinition of a variable partial "
+                              "specialization",
+                              "basic.def.odr");
     return AnalysisResult::WellFormed;
 }
 
@@ -156,10 +190,12 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
  * parameters, void_t<typename T::a> and void_t<typename T::b> both void)
  * redeclares it, which [impl.clang] clang reports as a redefinition and then
  * uses neither; the template is not used ([temp.over.link]/7: functionally
- * equivalent but not equivalent, no diagnostic required)
+ * equivalent but not equivalent, no diagnostic required).  The number of the
+ * equivalent one, 0 for none.
  */
-void SemanticAnalysis::equivalent_partial_specializations(uint32_t added)
+uint32_t SemanticAnalysis::equivalent_partial_specializations(uint32_t added)
 {
+    uint32_t equivalent = 0;
     const FunctionTemplate a =
         function_templates[TemplateRef::from_number(added)];
     for (uint32_t k = 0; k < function_templates.size(); k++) {
@@ -179,9 +215,12 @@ void SemanticAnalysis::equivalent_partial_specializations(uint32_t added)
         /* [ext:clang_trailing_pack_ordering] an ignored expansion on one
            side only orders the two */
         if (forward && backward && !unknown &&
-            one.ignored_expansion == other.ignored_expansion)
+            one.ignored_expansion == other.ignored_expansion) {
             function_templates[a.primary].unusable = true;
+            equivalent = k + 1;
+        }
     }
+    return equivalent;
 }
 
 /*
