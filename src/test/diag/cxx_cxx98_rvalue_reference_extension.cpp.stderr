@@ -1,0 +1,4 @@
+cxx_cxx98_rvalue_reference_extension.cpp:4:29: error: rvalue references are a C++11 extension [-Wc++11-extensions]
+cxx_cxx98_rvalue_reference_extension.cpp:5:16: error: rvalue references are a C++11 extension [-Wc++11-extensions]
+cxx_cxx98_rvalue_reference_extension.cpp:6:5: error: rvalue references are a C++11 extension [-Wc++11-extensions]
+cxx_cxx98_rvalue_reference_extension.cpp:8:13: error: use of an undeclared identifier ([basic.lookup.unqual])
