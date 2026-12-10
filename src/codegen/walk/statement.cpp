@@ -33,6 +33,8 @@ template <class Target> WalkState *walk_state_get_t(CodegenContext *e)
 
     if (!W) {
         W = static_cast<WalkState *>(calloc(1, sizeof *W));
+        if (!W)
+            common::out_of_memory();
         W->cases = static_cast<WalkCase *>(
             codegen_memory_reserve(WALK_CASE_MAX * sizeof(WalkCase)));
         e->walk_state = W;
@@ -541,43 +543,6 @@ template <class Target> static uint32_t walk_eh_call_node_t(CodegenContext *e)
     return W->cleanup_symbol_nodes[W->cleanups[live - 1]];
 }
 
-/*
- * VIR at -O0: a local stored where declared (debug info sees it) whose every
- * write stores its initializer's constant reads as that constant, so a branch
- * it decides folds as the direct emitter's record clean-ups fold it (the
- * kernel's WARN_ON_ONCE(!IS_ENABLED(...)): the dead call must not link).
- */
-namespace codegen
-{
-template <class Target>
-static void walk_constant_local_bind_t(CodegenContext *e, uint32_t s,
-                                       uint32_t init)
-{
-    cc::Context *c = e->compile_context;
-    const cc::Sym *y = &c->syms[s];
-    uint8_t f = e->unit->symbol_flags[s];
-    cc::Value cv;
-
-    if ((f & (CodegenSymbolWritten | CodegenSymbolConstantMultiple)) ||
-        !codegen_type_is_integer(c, y->ty) ||
-        walk_type_is_wide_t<Target>(c, y->ty) ||
-        (AST_QUALIFIED_TYPE_QUALIFIERS(y->ty) & cc::AstQualifierVolatile) ||
-        (T(c, y->ty)->flags & cc::AstTypeFlagAtomic) ||
-        (y->flags & cc::AstSymbolFlagAddressTaken) ||
-        y->sc == cc::AstStorageRegister ||
-        codegen_symbol_attributes(c, s)->cleanup ||
-        codegen_expression_has_side_effects(c, init) ||
-        !cc::eval(c, init, &cv) || cv.kind != cc::CcValueInteger)
-        return;
-    cv.i = codegen_integer_truncate(c, cv.i, y->ty);
-    if ((f & CodegenSymbolConstantWritten) &&
-        e->unit->constant_written_values[s] != cv.i)
-        return;
-    e->walk_state->constant_generations[s] = e->walk_state->generation;
-    e->walk_state->constant_values[s] = codegen_value_constant(cv.i);
-}
-} // namespace codegen
-
 namespace codegen
 {
 /* a node of the cleanup scopes' tree: cleanup variable s inside node `parent` */
@@ -837,8 +802,6 @@ static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
         if (!x->b && !e->unit->options->autozero)
             Target::op_undecl(e, &l, codegen_type_size(c, y->ty));
         walk_initializer_emit_t<Target>(e, &l, y->ty, x->b);
-        if (!e->unit->options->opt && x->b)
-            codegen::walk_constant_local_bind_t<Target>(e, s, x->b);
     }
     if (codegen_symbol_attributes(c, s)->cleanup) {
         WalkState *W = e->walk_state;
@@ -1224,9 +1187,12 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
                 ldef);
         }
     }
+    /* a jump table or a binary search at every level, as clang's -O0 (its switch lowering
+       runs there too; only bit tests wait for -O1): sqlite3VdbeExec's opcode switch was a
+       chain of compares */
     bool table = false;
-    if (!bitset && e->unit->options->opt >= 1 && !e->unit->cleanups_disabled &&
-        !c->o->no_jump_tables && !walk_type_is_in_memory_t<Target>(e, ct) &&
+    if (!bitset && !e->unit->cleanups_disabled && !c->o->no_jump_tables &&
+        !walk_type_is_in_memory_t<Target>(e, ct) &&
         !codegen_type_is_bitint(c, ct) && count >= 4) {
         uint32_t nc = 0;
         for (uint32_t i = c0; i < W->case_count; i++)
@@ -1255,11 +1221,10 @@ static void walk_switch_emit_t(CodegenContext *e, uint32_t n)
         }
         free(cases);
     }
-    if (e->unit->options->opt && !e->unit->cleanups_disabled && count >= 8)
+    if (!e->unit->cleanups_disabled && count >= 8)
         for (uint32_t i = c0; i < W->case_count; i++)
             count -= N(W->cases[i].node)->op == cc::AstNodeDefault;
-    bool tree = !bitset && !table && e->unit->options->opt >= 1 &&
-                !e->unit->cleanups_disabled &&
+    bool tree = !bitset && !table && !e->unit->cleanups_disabled &&
                 em_switch_strategy(count, 0, 0, false, false) == EmSwitchTree &&
                 !walk_type_is_in_memory_t<Target>(e, ct);
     if (tree) {

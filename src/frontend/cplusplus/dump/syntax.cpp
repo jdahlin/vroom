@@ -10,6 +10,7 @@
 #include "dump.h"
 #include "../lexer/simd-search.h"
 #include "common/span.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -19,7 +20,7 @@ namespace cplusplus
 static bool parsing_check(common::Buffer *out, bool condition, const char *what)
 {
     if (!condition)
-        common::buffer_format_append(out, "selftest: FAILED: %s\n", what);
+        print(out, "selftest: FAILED: ", what, "\n");
     return condition;
 }
 
@@ -283,8 +284,8 @@ static void dump_expression_claims(const SyntaxTree &tree, TokenStream &tokens,
         if (written.size() == parenthesized.size() &&
             !memcmp(written.data(), parenthesized.data(), written.size()))
             return;
-        common::buffer_format_append(out, "%s\t%u:%u\t", end.file_name,
-                                     end.line, end.column + extent);
+        print(out, end.file_name, "\t", end.line, ":", end.column + extent,
+              "\t");
         common::buffer_append(out, written.data(), written.size());
         common::buffer_append(out, "\t", 1);
         common::buffer_append(out, parenthesized.data(), parenthesized.size());
@@ -321,9 +322,8 @@ static void dump_syntax_conformance(const SyntaxTree &tree, TokenStream &tokens,
         /* a node no alternative view of its kind reads */
         if (!syntax_alternative_matches(SyntaxRef(n))) {
             SourcePosition at = tokens.position(tree[n].first_token);
-            common::buffer_format_append(out, "no-alternative %s - %s:%u:%u\n",
-                                         syntax_kind_name(parent), at.file_name,
-                                         at.line, at.column);
+            print(out, "no-alternative ", syntax_kind_name(parent), " - ",
+                  at.file_name, ":", at.line, ":", at.column, "\n");
         }
         const uint64_t *allowed = syntax_allowed_children[parent];
         for (uint32_t i = 0; i < tree[n].child_count; i++) {
@@ -338,9 +338,9 @@ static void dump_syntax_conformance(const SyntaxTree &tree, TokenStream &tokens,
                 why = "nested-list";
             if (*why) {
                 SourcePosition at = tokens.position(tree[c.node()].first_token);
-                common::buffer_format_append(
-                    out, "%s %s %s %s:%u:%u\n", why, syntax_kind_name(parent),
-                    syntax_kind_name(kind), at.file_name, at.line, at.column);
+                print(out, why, " ", syntax_kind_name(parent), " ",
+                      syntax_kind_name(kind), " ", at.file_name, ":", at.line,
+                      ":", at.column, "\n");
             }
             work.append(c.node());
         }
@@ -392,9 +392,8 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                         uint32_t extent = tokens[x.end_token - 1].extent;
                         if (opaque.size())
                             common::buffer_string_append(opaque.get(), ",");
-                        common::buffer_format_append(
-                            opaque.get(), "%u:%u-%u:%u", a.line, a.column,
-                            b.line, b.column + extent);
+                        print(opaque.get(), a.line, ":", a.column, "-", b.line,
+                              ":", b.column + extent);
                     }
                     for (uint32_t k = 0; k < x.child_count; k++) {
                         SyntaxChild y = tree.children(n)[k];
@@ -408,15 +407,13 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                     }
                 }
                 SourcePosition first = tokens.position(d.first_token);
-                common::buffer_format_append(
-                    out, "%s %s:%u:%u", syntax_kind_name(d.kind),
-                    first.file_name, first.line, first.column);
+                print(out, syntax_kind_name(d.kind), " ", first.file_name, ":",
+                      first.line, ":", first.column);
                 TokenIndex last = d.first_token;
                 if (d.end_token > d.first_token)
                     last = d.end_token - 1;
                 SourcePosition end = tokens.position(last);
-                common::buffer_format_append(out, " %s:%u:%u", end.file_name,
-                                             end.line, end.column);
+                print(out, " ", end.file_name, ":", end.line, ":", end.column);
                 if (erroneous)
                     common::buffer_string_append(out, " erroneous");
                 if (fallback)
@@ -433,19 +430,15 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
         dump_syntax_conformance(tree, tokens, p, out);
     if (r.has(DumpOutput::ParserStats)) {
         ParserStatistics s = p.statistics();
-        common::buffer_format_append(
-            out,
-            "tokens %llu\nnodes %llu\ntentative-parses %llu\nrewinds %llu\n"
-            "rewound-tokens %llu\nlookups %llu\nunparsed %llu\n"
-            "erroneous %llu\n",
-            static_cast<unsigned long long>(s.tokens),
-            static_cast<unsigned long long>(s.nodes),
-            static_cast<unsigned long long>(s.tentative_parses),
-            static_cast<unsigned long long>(s.rewinds),
-            static_cast<unsigned long long>(s.rewound_tokens),
-            static_cast<unsigned long long>(s.lookups),
-            static_cast<unsigned long long>(s.unparsed),
-            static_cast<unsigned long long>(s.erroneous));
+        print(out, "tokens ", static_cast<unsigned long long>(s.tokens),
+              "\nnodes ", static_cast<unsigned long long>(s.nodes),
+              "\ntentative-parses ",
+              static_cast<unsigned long long>(s.tentative_parses), "\nrewinds ",
+              static_cast<unsigned long long>(s.rewinds), "\nrewound-tokens ",
+              static_cast<unsigned long long>(s.rewound_tokens), "\nlookups ",
+              static_cast<unsigned long long>(s.lookups), "\nunparsed ",
+              static_cast<unsigned long long>(s.unparsed), "\nerroneous ",
+              static_cast<unsigned long long>(s.erroneous), "\n");
     }
 }
 

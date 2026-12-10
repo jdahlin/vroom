@@ -1127,7 +1127,7 @@ bool SemanticAnalysis::keep_pretty_function(EntityIndex f)
     OwnedBuffer text;
     pretty_sugar_lost = false;
     size_t unsupported_before = unsupported.size();
-    bool made;
+    bool made = false;
     {
         DiagnosticsSuppressedIf hush(diagnostics, true);
         made = pretty_function(*this, f, text);

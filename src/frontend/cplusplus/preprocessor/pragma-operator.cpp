@@ -21,8 +21,8 @@ namespace cplusplus
 bool Preprocessor::pragma_operator(const PreprocessingToken &name)
 {
     std::array<PreprocessingToken, 3> t;
-    for (int i = 0; i < 3; i++) {
-        bool more = read_expanded(t[static_cast<size_t>(i)]);
+    for (size_t i = 0; i < 3; i++) {
+        bool more = read_expanded(t[i]);
         bool ok = false;
         if (!more)
             ok = false;
@@ -38,13 +38,12 @@ bool Preprocessor::pragma_operator(const PreprocessingToken &name)
         if (!ok) {
             SourceLocation at = name.location;
             if (more)
-                at = t[static_cast<size_t>(i)].location;
+                at = t[i].location;
             diagnostics.issue(DiagnosticId::ErrPragmaMalformed, at);
-            if (more && t[static_cast<size_t>(i)].kind !=
-                            PreprocessingTokenKind::EndOfFile)
-                push_tokens(&t[static_cast<size_t>(i)], 1, -1, false);
+            if (more && t[i].kind != PreprocessingTokenKind::EndOfFile)
+                push_tokens(&t[i], 1, -1, false);
             else if (more)
-                unread_file_token(t[static_cast<size_t>(i)]);
+                unread_file_token(t[i]);
             return true;
         }
     }

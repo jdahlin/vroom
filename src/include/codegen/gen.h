@@ -300,6 +300,11 @@ enum class Runtime : uint8_t {
     Floatuntixf,
     Fixxfti,
     Fixunsxfti,
+    /* [ext:gnu_complex] Annex G's product and quotient */
+    Mulsc3,
+    Muldc3,
+    Divsc3,
+    Divdc3,
 };
 /* h as the reference of a symaddr, which the back end resolves */
 uint32_t runtime_reference(Runtime h);

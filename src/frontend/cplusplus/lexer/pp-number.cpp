@@ -88,8 +88,8 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
             take = true;
         } else if (c == '\\') {
             /* pp-number identifier-nondigit: a universal-character-name */
-            uint32_t code_point,
-                n = scan_universal_character_name(at, &code_point, false);
+            uint32_t code_point = 0,
+                     n = scan_universal_character_name(at, &code_point, false);
             if (!n || !is_identifier_continue(code_point))
                 return at;
             scan_universal_character_name(at, &code_point, true);
@@ -102,8 +102,9 @@ uint32_t Lexer::scan_pp_number(uint32_t at, bool *spelling_differs)
             previous = 0;
             continue;
         } else if (c >= 0x80) {
-            uint32_t code_point, n = decode_utf8(p + at + t.extent - 1,
-                                                 file.size - at, &code_point);
+            uint32_t code_point = 0,
+                     n = decode_utf8(p + at + t.extent - 1, file.size - at,
+                                     &code_point);
             if (!n || !is_identifier_continue(code_point))
                 return at;
             at += t.extent - 1 + n;
@@ -183,7 +184,7 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
     auto skip_digits = [&](size_t j, unsigned base) {
         for (; j < n; j++) {
             auto c = static_cast<unsigned char>(s[j]);
-            bool digit;
+            bool digit = false;
             if (base == 16)
                 digit = is_hexadecimal_digit(c);
             else

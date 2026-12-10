@@ -234,6 +234,14 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         current_scope = outer;
         built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
                                body, otherwise, init);
+        /* the substatement the condition selects, as for a constant condition below: code
+           generation emits only it, no test of the condition at run time (not a declaration,
+           whose variable the substatement may name) */
+        if (known && result == AnalysisResult::WellFormed &&
+            !parts.condition.is(SyntaxKind::Condition)) {
+            semantics[built].op = 1;
+            semantics[built].value = taken;
+        }
         return result;
     }
     if (!is_switch) {

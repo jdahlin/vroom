@@ -530,8 +530,7 @@ const SemanticNode *CLowering::backing_array(uint32_t init) const
        of the array's compound literal) */
     const SemanticNode &first = node(analysis.semantics.items(x.first)[0]);
     if (first.kind != SemanticNode::Kind::Conversion ||
-        static_cast<ConversionKind>(first.op) !=
-            ConversionKind::LvalueToRvalue ||
+        first.conversion() != ConversionKind::LvalueToRvalue ||
         node(first.a).kind != SemanticNode::Kind::CompoundLiteral)
         return nullptr;
     return &node(node(first.a).a);
@@ -664,9 +663,9 @@ uint32_t CLowering::array_temporary(uint32_t n)
 }
 
 EntityIndex CLowering::element_destructor(QualifiedType type,
-                                          QualifiedType &object) const
+                                          QualifiedType &element) const
 {
-    return analysis.element_destructor(type, object);
+    return analysis.element_destructor(type, element);
 }
 
 uint32_t CLowering::full_expression_temporary(cc::AstQualifiedType t)
@@ -710,8 +709,7 @@ const SemanticNode *CLowering::bound_temporary(uint32_t reference) const
            *(Base *)&temporary, through each base on the way: the temporary
            is what lives on */
         if (operand.kind == SemanticNode::Kind::Conversion &&
-            static_cast<ConversionKind>(operand.op) ==
-                ConversionKind::DerivedToBase &&
+            operand.conversion() == ConversionKind::DerivedToBase &&
             node(operand.a).kind == SemanticNode::Kind::Address) {
             root = &node(node(operand.a).a);
             through_base = true;

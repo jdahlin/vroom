@@ -467,8 +467,8 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
        one is designated */
     bool variant_designated = false;
     if (entity_table[anonymous].union_)
-        for (uint32_t i = 0; i < count; i++)
-            if (member_designated(class_members[first + i], designated))
+        for (auto &member : class_members.run(first, count))
+            if (member_designated(member, designated))
                 variant_designated = true;
     for (uint32_t i = 0; i < count; i++) {
         EntityIndex m = class_members[first + i];
@@ -688,8 +688,9 @@ uint32_t SemanticAnalysis::trailing_default_arguments(EntityIndex k) const
         if (p.function != k)
             continue;
         uint32_t trailing = 0;
-        for (uint32_t i = 0; i < p.count; i++) {
-            if (member_default_parameters[p.first + i].default_argument)
+        for (const auto &default_parameter :
+             member_default_parameters.run(p.first, p.count)) {
+            if (default_parameter.default_argument)
                 trailing++;
             else
                 trailing = 0;
@@ -1226,6 +1227,9 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
         return not_supported_because(n, "dcl.fct.def.default",
                                      "a variadic defaulted special member");
     Entity &x = entity_table[c];
+    if (m.exceptions.written &&
+        m.exceptions.allows != ExceptionSpecification::Allowance::None)
+        x.defaulted_member_throws = true;
     /* [dcl.fct.def.default]/3: constexpr only if constexpr-compatible.  The
        default, copy and move constructors of a class without virtual bases
        are ([class.default.ctor]/4, [class.copy.ctor]/13 with
@@ -1475,6 +1479,9 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
             n, "class.mem",
             "a defaulted assignment beside another declaration of that "
             "assignment, or with unknown lookup");
+    if (m.exceptions.written &&
+        m.exceptions.allows != ExceptionSpecification::Allowance::None)
+        entity_table[c].defaulted_member_throws = true;
     if (function_ref == RefQualifier::Lvalue)
         entity_table[c].defaulted_assignment_ref_qualified = true;
     if (move) {
@@ -2213,9 +2220,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         }
         if (semantics[value.node].type.unqualified() ==
             entity_table[c].type.unqualified()) {
-            uint32_t copy = expression_node(
-                SemanticNode::Kind::Assignment, self, id, self.node, value.node,
-                static_cast<uint8_t>(PreprocessingOpOrPunc::Equal));
+            uint32_t copy = expression_node(SemanticNode::Kind::Assignment,
+                                            self, id, self.node, value.node,
+                                            PreprocessingOpOrPunc::Equal);
             built = statement_node(SemanticNode::Kind::ExpressionStatement, id,
                                    copy);
             return AnalysisResult::WellFormed;
@@ -3044,9 +3051,9 @@ uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
     stored.type = QualifiedType::make(type.unqualified(), cv_none);
     stored.evaluation = Constness::NotConstant;
     stored.entity = 0;
-    uint32_t assigned = expression_node(
-        SemanticNode::Kind::Assignment, stored, at, object.node, value,
-        static_cast<uint8_t>(PreprocessingOpOrPunc::Equal));
+    uint32_t assigned =
+        expression_node(SemanticNode::Kind::Assignment, stored, at, object.node,
+                        value, PreprocessingOpOrPunc::Equal);
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
     if (initializes || semantics[value].kind == SemanticNode::Kind::Zero)
         semantics[assigned].c = 1;
@@ -3088,9 +3095,8 @@ SemanticAnalysis::array_element_at_index(TokenIndex at, uint32_t array,
     pointer.type = QualifiedType::make(type_table.pointer_to(element), cv_none);
     pointer.category = ValueCategory::Prvalue;
     pointer.evaluation = Constness::NotConstant;
-    pointer.node =
-        expression_node(SemanticNode::Kind::Conversion, pointer, at, array, 0,
-                        static_cast<uint8_t>(ConversionKind::ArrayToPointer));
+    pointer.node = expression_node(SemanticNode::Kind::Conversion, pointer, at,
+                                   array, 0, ConversionKind::ArrayToPointer);
     ExpressionMeaning index;
     index.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::LongInt), cv_none);
@@ -4502,7 +4508,9 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
         if (entity_table[e].base_subobject)
             r = base_subobject_of(at, e, from);
         else
-            VTRY_SET(r, member_access(at, e, from));
+            r = member_access(at, e, from);
+        if (r != AnalysisResult::WellFormed)
+            return r;
         /* [class.copy.ctor]/14: the move constructor initializes each
            subobject from "static_cast<T&&>(x_i)", an xvalue */
         if (move)

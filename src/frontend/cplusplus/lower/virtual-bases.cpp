@@ -54,7 +54,7 @@ bool CLowering::at_this(uint32_t n) const
         if (x.kind == SemanticNode::Kind::Address ||
             x.kind == SemanticNode::Kind::Indirection ||
             (x.kind == SemanticNode::Kind::Conversion &&
-             x.op == static_cast<uint8_t>(ConversionKind::LvalueToRvalue)))
+             x.conversion() == ConversionKind::LvalueToRvalue))
             n = x.a;
         else
             return false;
@@ -71,8 +71,7 @@ EntityIndex CLowering::base_subobject_of(uint32_t n) const
         return 0;
     const SemanticNode &p = node(x.a);
     if (p.kind == SemanticNode::Kind::Conversion &&
-        p.op == static_cast<uint8_t>(ConversionKind::DerivedToBase) &&
-        at_this(p.a))
+        p.conversion() == ConversionKind::DerivedToBase && at_this(p.a))
         return p.entity_b();
     return 0;
 }
@@ -249,7 +248,7 @@ uint32_t CLowering::null_checked_offset(const SemanticNode &n, int64_t offset,
         const SemanticNode &x = node(operand);
         if (x.kind != SemanticNode::Kind::Conversion)
             break;
-        auto k = static_cast<ConversionKind>(x.op);
+        auto k = x.conversion();
         auto by = static_cast<int64_t>(
             analysis.entity_table[x.entity_b()].details().offset);
         if (k == ConversionKind::BaseToDerived)
@@ -625,7 +624,6 @@ bool CLowering::side_effect_free(uint32_t lowered) const
     case cc::AstNodeAddress:
     case cc::AstNodeDereference:
     case cc::AstNodeCast:
-        return side_effect_free(n.a);
     case cc::AstNodeMember:
         return side_effect_free(n.a);
     default:

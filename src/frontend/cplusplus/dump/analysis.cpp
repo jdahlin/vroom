@@ -11,6 +11,7 @@
 
 #include "../cplusplus-internal.h"
 #include "dump.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -22,7 +23,7 @@ static bool analysis_check(common::Buffer *out, bool condition,
                            const char *what)
 {
     if (!condition)
-        common::buffer_format_append(out, "selftest: FAILED: %s\n", what);
+        print(out, "selftest: FAILED: ", what, "\n");
     return condition;
 }
 
@@ -212,10 +213,9 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
             last = tree[body.index()].first_token - 1;
         SourcePosition end = tokens.position(node.end_token - 1);
         uint32_t extent = tokens[node.end_token - 1].extent;
-        common::buffer_format_append(out, "%s\t%u-%u\t%u:%u\t", end.file_name,
-                                     tokens.position(node.first_token).line,
-                                     tokens.position(last).line, end.line,
-                                     end.column + extent);
+        print(out, end.file_name, "\t", tokens.position(node.first_token).line,
+              "-", tokens.position(last).line, "\t", end.line, ":",
+              end.column + extent, "\t");
         const Type &record = analysis.type_table[d.type.unqualified()];
         if (d.kind == Entity::Kind::TypedefName)
             common::buffer_string_append(out, "type");
@@ -254,11 +254,9 @@ static bool dump_value_claim(const SemanticAnalysis &analysis,
         if (v < 0 && v == -(static_cast<__int128>(1) << 63))
             common::buffer_string_append(out, "(-9223372036854775807LL - 1)");
         else if (v < 0)
-            common::buffer_format_append(out, "(-%lluLL)",
-                                         static_cast<unsigned long long>(-v));
+            print(out, "(-", static_cast<unsigned long long>(-v), "LL)");
         else
-            common::buffer_format_append(out, "%lluULL",
-                                         static_cast<unsigned long long>(v));
+            print(out, static_cast<unsigned long long>(v), "ULL");
         return true;
     }
     if (t != FundamentalType::Float && t != FundamentalType::Double)
@@ -344,8 +342,7 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
             continue;
         SourcePosition at = tokens.position(after);
         uint32_t extent = tokens[after].extent;
-        common::buffer_format_append(out, "%s\t%u:%u\t", at.file_name, at.line,
-                                     at.column + extent);
+        print(out, at.file_name, "\t", at.line, ":", at.column + extent, "\t");
         common::buffer_append(out, spelling.data(), spelling.size());
         common::buffer_string_append(out, "\t");
         common::buffer_append(out, claim.data(), claim.size());
@@ -402,8 +399,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
             common::buffer_string_append(out, "unsupported");
             if (d.id) {
                 SourcePosition at = tokens.position(d.id);
-                common::buffer_format_append(out, "\t%s:%u:%u", at.file_name,
-                                             at.line, at.column);
+                print(out, "\t", at.file_name, ":", at.line, ":", at.column);
             }
             common::buffer_string_append(out, "\n");
             continue;
@@ -431,7 +427,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
         /* [dcl.fct.def.delete]: no code, so no symbol of its own */
         if (e.deleted)
             defined = "declared";
-        common::buffer_format_append(out, "\t%s\t%s\n", defined, linkage);
+        print(out, "\t", defined, "\t", linkage, "\n");
     }
 }
 
@@ -503,12 +499,10 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
         SourcePosition declared = tokens.position(declared_at);
         spelling.clear();
         tokens.spelling(u.at, spelling.get());
-        common::buffer_format_append(out, "%s\t%u:%u\t", at.file_name, at.line,
-                                     at.column);
+        print(out, at.file_name, "\t", at.line, ":", at.column, "\t");
         common::buffer_append(out, spelling.data(), spelling.size());
-        common::buffer_format_append(out, "\t%s\t%s:%u:%u\n", kind,
-                                     declared.file_name, declared.line,
-                                     declared.column);
+        print(out, "\t", kind, "\t", declared.file_name, ":", declared.line,
+              ":", declared.column, "\n");
     }
 }
 
@@ -945,14 +939,13 @@ static void dump_bindings(const SemanticAnalysis &analysis,
         if (!head[i] && types_only && plain[i] && !may_be_enumerator) {
             /* a name that declares no entity: its own key, so that a rename
                of a type of that spelling is not blocked by it */
-            common::buffer_format_append(out, "%s\t%u\t", file, offset);
+            print(out, file, "\t", offset, "\t");
             common::buffer_append(out, spelling.data(), spelling.size());
-            common::buffer_format_append(out, "\tdeclaration\tother\t%s:%u\n",
-                                         file, offset);
+            print(out, "\tdeclaration\tother\t", file, ":", offset, "\n");
             continue;
         }
         if (!head[i]) {
-            common::buffer_format_append(out, "%s\t%u\t", file, offset);
+            print(out, file, "\t", offset, "\t");
             common::buffer_append(out, spelling.data(), spelling.size());
             const char *how = "unbound";
             if (tokens.expansion(at)) {
@@ -960,7 +953,7 @@ static void dump_bindings(const SemanticAnalysis &analysis,
                 if (at_spelling)
                     how = "macro";
             }
-            common::buffer_format_append(out, "\t%s\t-\t-\n", how);
+            print(out, "\t", how, "\t-\t-\n");
             continue;
         }
         /* a line per distinct role and key */
@@ -977,20 +970,18 @@ static void dump_bindings(const SemanticAnalysis &analysis,
                     how = "macro";
             }
             line.clear();
-            common::buffer_format_append(line.get(), "%s\t%u\t", file, offset);
+            print(line.get(), file, "\t", offset, "\t");
             common::buffer_append(line.get(), spelling.data(), spelling.size());
-            common::buffer_format_append(
-                line.get(), "\t%s\t%s", how,
-                binding_kind(analysis.entity_table[e],
-                             analysis.entity_table[e].kind));
+            print(line.get(), "\t", how, "\t",
+                  binding_kind(analysis.entity_table[e],
+                               analysis.entity_table[e].kind));
             const char *declared_file;
-            uint32_t declared_offset;
+            uint32_t declared_offset = 0;
             TokenIndex declared_at = first[e];
             if (declared_at && !tokens.expansion(declared_at) &&
                 binding_place(tokens, tokens[declared_at].location,
                               &declared_file, &declared_offset))
-                common::buffer_format_append(line.get(), "\t%s:%u",
-                                             declared_file, declared_offset);
+                print(line.get(), "\t", declared_file, ":", declared_offset);
             else
                 common::buffer_string_append(line.get(), "\t-");
             if (types_only) {
@@ -1011,8 +1002,7 @@ static void dump_bindings(const SemanticAnalysis &analysis,
                         x = analysis.entity_table[x].enclosing;
                 }
                 if (found)
-                    common::buffer_format_append(line.get(), "\t%s:%u",
-                                                 scope_file, scope_offset);
+                    print(line.get(), "\t", scope_file, ":", scope_offset);
                 else
                     common::buffer_string_append(line.get(), "\t-");
             }
@@ -1089,8 +1079,7 @@ static bool layout_class_name(const SemanticAnalysis &analysis,
         common::buffer_append(out, spelled, length);
     } else if (x.kind == Entity::Kind::ClassType && x.defined) {
         SourcePosition at = tokens.position(x.details().class_key);
-        common::buffer_format_append(out, "(unnamed at %u:%u)", at.line,
-                                     at.column);
+        print(out, "(unnamed at ", at.line, ":", at.column, ")");
     } else {
         return false;
     }
@@ -1133,14 +1122,13 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
             continue;
         SourcePosition at = tokens.position(x.details().class_key);
         lines.clear();
-        common::buffer_format_append(lines.get(), "record\t%s:%u:%u\t",
-                                     at.file_name, at.line, at.column);
+        print(lines.get(), "record\t", at.file_name, ":", at.line, ":",
+              at.column, "\t");
         common::buffer_append(lines.get(), name.data(), name.size());
-        common::buffer_format_append(
-            lines.get(), "\t%llu\t%llu\t%u\n",
-            static_cast<unsigned long long>(x.object_size()),
-            static_cast<unsigned long long>(x.details().data_size),
-            x.details().alignment);
+        print(lines.get(), "\t",
+              static_cast<unsigned long long>(x.object_size()), "\t",
+              static_cast<unsigned long long>(x.details().data_size), "\t",
+              x.details().alignment, "\n");
         bool nameable = true;
         const DynamicClass *d = analysis.dynamic_of(c);
         if (d && !d->primary_base)
@@ -1171,9 +1159,8 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
                     analysis.type_table[b.type.unqualified()].entity, false,
                     true, name.get()))
                 nameable = false;
-            common::buffer_format_append(
-                lines.get(), "base\t%llu\t",
-                static_cast<unsigned long long>(b.details().offset));
+            print(lines.get(), "base\t",
+                  static_cast<unsigned long long>(b.details().offset), "\t");
             common::buffer_append(lines.get(), name.data(), name.size());
             common::buffer_string_append(lines.get(), "\n");
         }
@@ -1182,14 +1169,13 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
             if (m.base_subobject)
                 continue;
             if (m.bit_field)
-                common::buffer_format_append(
-                    lines.get(), "bits\t%llu\t%u\t",
-                    static_cast<unsigned long long>(m.details().bit_offset),
-                    static_cast<unsigned>(m.details().bit_width));
+                print(lines.get(), "bits\t",
+                      static_cast<unsigned long long>(m.details().bit_offset),
+                      "\t", static_cast<unsigned>(m.details().bit_width), "\t");
             else
-                common::buffer_format_append(
-                    lines.get(), "field\t%llu\t",
-                    static_cast<unsigned long long>(m.details().offset));
+                print(lines.get(), "field\t",
+                      static_cast<unsigned long long>(m.details().offset),
+                      "\t");
             if (m.name) {
                 size_t length = 0;
                 const char *spelled =
@@ -1210,9 +1196,8 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
                     analysis.type_table[b.type.unqualified()].entity, false,
                     true, name.get()))
                 nameable = false;
-            common::buffer_format_append(
-                lines.get(), "base\t%llu\t",
-                static_cast<unsigned long long>(b.details().offset));
+            print(lines.get(), "base\t",
+                  static_cast<unsigned long long>(b.details().offset), "\t");
             common::buffer_append(lines.get(), name.data(), name.size());
             common::buffer_string_append(lines.get(), "\n");
         }
@@ -1233,7 +1218,7 @@ static bool section(const DumpRequest &r, DumpOutput d, common::Buffer *out)
     if (!r.has(d))
         return false;
     if (r.sections)
-        common::buffer_format_append(out, "#cxx-dump %s\n", names[d]);
+        print(out, "#cxx-dump ", names[d], "\n");
     return true;
 }
 
@@ -1253,37 +1238,34 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
         if (s.end_token > s.first_token)
             last = s.end_token - 1;
         SourcePosition end = tokens.position(last);
-        common::buffer_format_append(
-            out, "%s %s:%u:%u %s:%u:%u %s", syntax_kind_name(s.kind),
-            first.file_name, first.line, first.column, end.file_name, end.line,
-            end.column, analysis_result_name(d.result));
+        print(out, syntax_kind_name(s.kind), " ", first.file_name, ":",
+              first.line, ":", first.column, " ", end.file_name, ":", end.line,
+              ":", end.column, " ", analysis_result_name(d.result));
         if (d.result == AnalysisResult::Unsupported)
-            common::buffer_format_append(
-                out, "=[%s]",
-                analysis.unsupported[d.first_unsupported].subclause);
+            print(out, "=[",
+                  analysis.unsupported[d.first_unsupported].subclause, "]");
         common::buffer_string_append(out, "\n");
     }
     if (section(r, DumpOutput::Unsupported, out)) {
         for (size_t i = 1; i < analysis.unsupported.size(); i++) {
             const UnsupportedConstruct &u = analysis.unsupported[i];
             SourcePosition at = tokens.position(tree[u.node].first_token);
-            common::buffer_format_append(out, "[%s] %s %s:%u:%u", u.subclause,
-                                         syntax_kind_name(tree[u.node].kind),
-                                         at.file_name, at.line, at.column);
+            print(out, "[", u.subclause, "] ",
+                  syntax_kind_name(tree[u.node].kind), " ", at.file_name, ":",
+                  at.line, ":", at.column);
             /* the form that has no rules (a name and why, or the
                construct's first tokens), after a tab, then the file and line of
                the check that refused it */
-            common::buffer_format_append(out, "\t%s", u.detail);
+            print(out, "\t", u.detail);
             /* the check in vcc that refused it */
-            common::buffer_format_append(out, "\t%s:%u", u.file, u.line);
+            print(out, "\t", u.file, ":", u.line);
             /* a held name's refusal: the declaration not analysed that
                holds it */
             if (u.holder) {
                 SourcePosition held =
                     tokens.position(tree[u.holder].first_token);
-                common::buffer_format_append(out, "\theld=%s:%u:%u",
-                                             held.file_name, held.line,
-                                             held.column);
+                print(out, "\theld=", held.file_name, ":", held.line, ":",
+                      held.column);
             }
             common::buffer_string_append(out, "\n");
         }
@@ -1305,15 +1287,13 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
     if (section(r, DumpOutput::LayoutClaims, out))
         dump_layout_claims(analysis, tokens, out);
     if (section(r, DumpOutput::Stats, out)) {
-        common::buffer_format_append(
-            out,
-            "declarations %u\nwell-formed %zu\nill-formed %zu\n"
-            "unsupported %zu\nnot-parsed %zu\ntypes %u\nentities %u\n",
-            analysis.declarations.size(), by_result[AnalysisResult::WellFormed],
-            by_result[AnalysisResult::IllFormed],
-            by_result[AnalysisResult::Unsupported],
-            by_result[AnalysisResult::NotParsed],
-            analysis.type_table.size() - 1, analysis.entity_table.size() - 1);
+        print(out, "declarations ", analysis.declarations.size(),
+              "\nwell-formed ", by_result[AnalysisResult::WellFormed],
+              "\nill-formed ", by_result[AnalysisResult::IllFormed],
+              "\nunsupported ", by_result[AnalysisResult::Unsupported],
+              "\nnot-parsed ", by_result[AnalysisResult::NotParsed], "\ntypes ",
+              analysis.type_table.size() - 1, "\nentities ",
+              analysis.entity_table.size() - 1, "\n");
     }
 }
 

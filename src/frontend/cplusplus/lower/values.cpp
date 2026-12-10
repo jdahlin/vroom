@@ -1,7 +1,9 @@
 /* values.cpp: values: reads, constants, string literals, conversions (lower-internal.h) */
+
 #include <array>
 #include "lower-internal.h"
 #include "frontend/cplusplus/sema/enum.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus::lowering
 {
@@ -247,7 +249,7 @@ uint32_t CLowering::constant(const SemanticNode &n)
                 float_storage_bits(n.value));
             return cast(bits, t, cc::AstCastBitCast);
         }
-        double d;
+        double d = 0;
         memcpy(&d, &n.value, sizeof d);
         return cc::ast_builder_floating(c, t, d);
     }
@@ -376,8 +378,7 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
             object[20 + i] = static_cast<uint8_t>(p.column >> (8 * i));
         }
         OwnedBuffer sym_name;
-        common::buffer_format_append(sym_name.get(), ".L__srcloc.%u",
-                                     ++generated_suffix);
+        print(sym_name.get(), ".L__srcloc.", ++generated_suffix);
         uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolVariable,
                                             sym_name.data(), sym_name.size(),
                                             impl_t, cc::AstStorageStatic, 0, 0);
@@ -440,7 +441,7 @@ uint32_t CLowering::default_argument(const SemanticNode &n)
 uint32_t CLowering::conversion(const SemanticNode &n)
 {
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
-    switch (static_cast<ConversionKind>(n.op)) {
+    switch (n.conversion()) {
     case ConversionKind::LvalueToRvalue:
         /* [dcl.init.list]/5: a std::initializer_list's pointer to its
            backing array (backing_array): the array's address, said so for

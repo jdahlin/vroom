@@ -33,7 +33,7 @@ VPRIV uint32_t decode_utf8(const unsigned char *bytes, uint32_t available,
                            uint32_t *code_point)
 {
     unsigned char b = bytes[0];
-    uint32_t length, value;
+    uint32_t length = 0, value = 0;
     if (b < 0x80) {
         *code_point = b;
         return 1;
@@ -325,8 +325,8 @@ VPRIV uint32_t code_point_of_unicode_name(const char *name, size_t n)
 
     /* the last block whose first name is not after the name */
     char current[128];
-    size_t length;
-    uint32_t cp;
+    size_t length = 0;
+    uint32_t cp = 0;
     size_t blocks =
         sizeof unicode_name_block_offsets / sizeof *unicode_name_block_offsets;
     size_t lo = 0, hi = blocks;

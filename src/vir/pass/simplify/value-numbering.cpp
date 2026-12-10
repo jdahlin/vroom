@@ -362,9 +362,12 @@ static bool operands_all_constant(const State *S, const vir::Insn &in)
         (info.effects &
          ~(vir::VirEffectP | vir::VirEffectF | vir::VirEffectUf)))
         return false;
-    if (in.type ==
-        vir::Type::
-            Ptr) /* (addresses: left to the linker, as the walker leaves them) */
+    /* (addresses: left to the linker, as the walker leaves them; but a slot's address plus a
+       constant is a frame offset, $s+k, which the walker makes too and the lowerings read as
+       one operand: C++'s member of a local object at -O0, ptradd $1, 8) */
+    bool frame = in.op == vir::Op::Ptradd && S->is_constant(in.a) &&
+                 S->f->insns[in.a].op == vir::Op::Slotaddr;
+    if (in.type == vir::Type::Ptr && !frame)
         return false;
     for (size_t i = 0; i < operands.size(); i++) {
         uint8_t kind = info.operand_kinds[i];
@@ -375,7 +378,7 @@ static bool operands_all_constant(const State *S, const vir::Insn &in)
         if (!value)
             continue;
         if (!S->is_constant(operands[i]) ||
-            S->f->insns[operands[i]].type == vir::Type::Ptr)
+            (S->f->insns[operands[i]].type == vir::Type::Ptr && !frame))
             return false;
         any = true;
     }
@@ -427,6 +430,34 @@ Step insn_number(State *S, uint32_t q)
                 use_count_decrement(S, a);
                 use_count_increment(S, x);
                 f->insns[q].a = x;
+            }
+        }
+        /* ptradd (ptradd p, k1), k2 with the inner read once: ptradd p, k1 + k2 (a row, then
+           an element: b[1][1], matmul_f64_4x4's 40(%rax) for leaq 32 then 8); the inner one
+           left for dead_remove */
+        if (int64_t k1 = 0, k2 = 0;
+            f->insns[q].op == vir::Op::Ptradd &&
+            value_integer_constant(S, S->resolve(f->insns[q].b), &k2)) {
+            uint32_t inner = S->resolve(f->insns[q].a);
+            int64_t total = 0;
+
+            /* (the sum modulo 2^64, as ptradd: no signed overflow on the host) */
+            if (inner < S->value_count &&
+                f->insns[inner].op == vir::Op::Ptradd &&
+                S->use_counts[inner] == 1 &&
+                value_integer_constant(S, S->resolve(f->insns[inner].b), &k1) &&
+                (total = static_cast<int64_t>(static_cast<uint64_t>(k1) +
+                                              static_cast<uint64_t>(k2)),
+                 total == static_cast<int32_t>(total))) {
+                uint32_t sum = constant_integer(
+                    S, f->insns[S->resolve(f->insns[q].b)].type, total);
+                uint32_t base = S->resolve(f->insns[inner].a);
+
+                use_count_decrement(S, inner);
+                use_count_increment(S, base);
+                f->insns[q].a = base;
+                f->insns[q].b = sum;
+                return Step::Again;
             }
         }
         /* x + 0, 0 + x, x - 0, x | 0, 0 | x: x (the walker's sum after a product folded to 0) */

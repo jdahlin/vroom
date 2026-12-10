@@ -24,7 +24,7 @@ void Preprocessor::gnu_line_marker(const PreprocessingToken &digits)
     for (PreprocessingToken t = directive_token(); !is_end(t);
          t = directive_token())
         operands.append(t);
-    uint32_t number;
+    uint32_t number = 0;
     if (!line_number(digits, true, &number))
         return;
     OwnedBuffer presumed;

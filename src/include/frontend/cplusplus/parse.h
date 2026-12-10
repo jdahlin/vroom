@@ -859,39 +859,9 @@ enum class AttributeSubject : uint16_t {
     Statement = 32,
     Other = 64,
 };
+template <> inline constexpr bool is_flag_enum<AttributeSubject> = true;
 /* a set of them */
-class AttributeSubjects
-{
-  public:
-    constexpr AttributeSubjects() = default;
-    constexpr AttributeSubjects(AttributeSubject s)
-        : bits(static_cast<uint16_t>(s))
-    {
-    }
-    static constexpr AttributeSubjects any()
-    {
-        AttributeSubjects all;
-        all.bits = 0xffff;
-        return all;
-    }
-    constexpr AttributeSubjects operator|(AttributeSubjects o) const
-    {
-        AttributeSubjects u;
-        u.bits = static_cast<uint16_t>(bits | o.bits);
-        return u;
-    }
-    constexpr bool has(AttributeSubject s) const
-    {
-        return (bits & static_cast<uint16_t>(s)) != 0;
-    }
-
-  private:
-    uint16_t bits = 0;
-};
-constexpr AttributeSubjects operator|(AttributeSubject a, AttributeSubject b)
-{
-    return AttributeSubjects(a) | AttributeSubjects(b);
-}
+using AttributeSubjects = Flags<AttributeSubject>;
 
 /* the GNU attributes analysis has rules for (its flags are in sema.h) */
 enum class GnuFlag : uint64_t;
@@ -1071,6 +1041,14 @@ class Parser
        parser cannot classify is taken for a type-name, to see whether the
        tokens could be a type-id at all */
     bool unknown_names_are_types = false;
+    /* [ext:clang_later_edition_features] the last token a later edition's
+       extension was diagnosed at: a tentative parse that is read again does
+       not diagnose it twice */
+    TokenIndex extension_diagnosed_at;
+    /* whether to diagnose the extension of a later edition at `at`: when
+       this edition has not got feature and it is not diagnosed yet */
+    bool later_edition_extension(LanguageFeature feature, TokenIndex at);
+    void fold_extension(TokenIndex ellipsis);
     /* how deeply the expressions and initializers being parsed nest
        ([implimits]/2), and the most this implementation accepts */
     unsigned nesting = 0;
@@ -1198,6 +1176,7 @@ class Parser
         Token split_rest;
         DeclaredNames::Mark names;
         FailureState failure;
+        TokenIndex extension_diagnosed_at;
         bool committed = false;
     };
 

@@ -699,8 +699,8 @@ bool ItaniumMangler::typename_of_written(QualifiedType t, SyntaxRef n)
     uint32_t wf = analysis.entity_table[w].first_member;
     uint32_t wc = analysis.entity_table[w].member_count;
     uint32_t first = wc;
-    for (uint32_t i = 0; i < wc; i++)
-        if (analysis.written_bindings[wf + i].cast == n.index().index()) {
+    for (auto [i, binding] : enumerate(analysis.written_bindings.run(wf, wc)))
+        if (binding.cast == n.index().index()) {
             first = i;
             break;
         }
@@ -774,8 +774,8 @@ bool ItaniumMangler::make_integer_seq_of_written(QualifiedType t)
 {
     const Entity &w = analysis.entity_table[record(t).entity];
     std::array<const SemanticAnalysis::WrittenBinding *, 3> parts = {};
-    for (uint32_t i = 0; i < w.member_count; i++) {
-        const auto &b = analysis.written_bindings[w.first_member + i];
+    for (const auto &b :
+         analysis.written_bindings.run(w.first_member, w.member_count)) {
         if (b.cast == w.value && !b.identifier && b.element < 3)
             parts[b.element] = &b;
     }

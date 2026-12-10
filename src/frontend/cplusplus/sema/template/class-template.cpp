@@ -161,9 +161,9 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             if (tokens[leading].kind != TokenKind::Identifier)
                 continue;
             uint32_t leading_name = tokens.identifier(leading);
-            for (uint32_t i = 0; i < parameters.size(); i++)
-                if (entity_table[template_parameter_entities[first + i]].name ==
-                    leading_name)
+            for (auto &parameter :
+                 template_parameter_entities.run(first, parameters.size()))
+                if (entity_table[parameter].name == leading_name)
                     return ill_formed_at_token(
                         leading,
                         "the elaborated-enum-specifier of a "
@@ -202,11 +202,10 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
         }
         VTRY(merged, merge_template_defaults(n, d.first_parameter, first,
                                              d.parameter_count, true));
-        for (uint32_t i = 0; i < d.parameter_count; i++)
-            if (entity_table[template_parameter_entities[first + i]].kind !=
-                Entity::Kind::TemplateEntity)
-                entity_table[template_parameter_entities[first + i]]
-                    .template_record = declared;
+        for (auto &parameter :
+             template_parameter_entities.run(first, d.parameter_count))
+            if (entity_table[parameter].kind != Entity::Kind::TemplateEntity)
+                entity_table[parameter].template_record = declared;
         FunctionTemplate &record = function_templates[declared];
         record.declaration = n;
         record.definition = specifier;

@@ -39,7 +39,9 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_count(SyntaxRef at,
     if (r == AnalysisResult::WellFormed)
         r = operand_value(at, m);
     bool constant = false;
-    if (r == AnalysisResult::WellFormed && is_integral(m.type))
+    if (r != AnalysisResult::WellFormed)
+        return r;
+    if (is_integral(m.type))
         VTRY_SET(r, integral_constant_expression(at, m, constant));
     if (!constant)
         return not_supported_because(
@@ -70,7 +72,7 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_type(SyntaxRef at,
     type = QualifiedType::make(
         type_table.ext_vector_of(
             QualifiedType::make(type.unqualified(), cv_none),
-            g.ext_vector.count, g.ext_vector.parameter.index()),
+            g.ext_vector.count, g.ext_vector.parameter),
         cv_none);
     return AnalysisResult::WellFormed;
 }
