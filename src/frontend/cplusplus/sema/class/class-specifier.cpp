@@ -801,7 +801,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (c && entity_table[c].enclosing == scope &&
         (entity_table[c].kind == Entity::Kind::Variable ||
          entity_table[c].kind == Entity::Kind::Function ||
-         entity_table[c].kind == Entity::Kind::Enumerator)) {
+         entity_table[c].kind == Entity::Kind::Enumerator ||
+         /* (a function template's name: [temp.pre]/7 forbids only a
+            class template beside it, cwg110) */
+         (entity_table[c].kind == Entity::Kind::None &&
+          names_function_template(c)))) {
         hider = c;
         c = entity_table[c].details().hidden_type;
     }

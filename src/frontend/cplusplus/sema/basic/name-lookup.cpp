@@ -109,9 +109,16 @@ EntityIndex SemanticAnalysis::declared_in(EntityIndex scope, uint32_t name,
     if (e && expanding && entity_table[e].kind == Entity::Kind::Pack &&
         expansion_element < entity_table[e].member_count)
         e = pack_elements[entity_table[e].value + expansion_element];
-    if (!e || filter == LookupFilter::Any ||
-        entity_table[e].kind == Entity::Kind::None)
+    if (!e || filter == LookupFilter::Any)
         return e;
+    /* (a function template's held name hiding a class, cwg110: the
+       lookups that ignore non-type names find the class) */
+    if (entity_table[e].kind == Entity::Kind::None) {
+        if ((filter == LookupFilter::Types || filter == LookupFilter::Scopes) &&
+            entity_table[e].details().hidden_type && names_function_template(e))
+            return entity_table[e].details().hidden_type;
+        return e;
+    }
     Entity::Kind kind = entity_table[e].kind;
     bool is_type = kind == Entity::Kind::ClassType ||
                    kind == Entity::Kind::Enumeration ||
