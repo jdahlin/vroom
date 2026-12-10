@@ -469,7 +469,8 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
        refused nowhere) leaves the template's names as they are */
     if (d.result == AnalysisResult::IllFormed &&
         unsupported.size() == unsupported_before &&
-        tree[n].kind == SyntaxKind::ExplicitSpecialization)
+        (tree[n].kind == SyntaxKind::ExplicitSpecialization ||
+         tree[n].kind == SyntaxKind::ExplicitInstantiation))
         declares = true;
     bool refused_use =
         d.refused_instantiation && d.result == AnalysisResult::WellFormed;
@@ -723,6 +724,16 @@ void SemanticAnalysis::end_translation_unit()
     if (analyse_all_templates)
         analyse_unused_templates();
     check_late_undeclared_calls();
+    for (const UndefinedExplicitInstantiation &u :
+         undefined_explicit_instantiations)
+        if (!function_templates[u.pattern].definition) {
+            static_cast<void>(ill_formed(u.node,
+                                         "an explicit instantiation of a "
+                                         "function template not defined in "
+                                         "the translation unit",
+                                         "temp.explicit"));
+            use_ill_formed(u.node);
+        }
 }
 
 /* a template's own parameters as arguments (the form a template's own

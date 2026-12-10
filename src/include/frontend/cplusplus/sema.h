@@ -8035,6 +8035,18 @@ class SemanticAnalysis
     /* the same of the implicit copy constructor ([class.copy]/7 there: a
        subobject's copy constructor inaccessible or deleted) */
     OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_copies;
+    /* explicit instantiation definitions of a function template not
+       defined yet where they are: ill-formed when it is not by the end of
+       the unit ([temp.explicit]/(C++20 12), clang's "explicit
+       instantiation of undefined function template") */
+    struct UndefinedExplicitInstantiation {
+        TemplateRef pattern{};
+        SyntaxRef node{};
+    };
+    OwnedArray<UndefinedExplicitInstantiation>
+        undefined_explicit_instantiations;
+    /* the class specializations an explicit instantiation found undefined */
+    OwnedArray<EntityIndex> undefined_class_instantiations;
     bool cxx03_copy_used(EntityIndex c);
     const Cxx03IllFormedDefault *cxx03_ill_formed_default(EntityIndex c) const;
     /* the class's implicit default constructor used before C++11: its

@@ -76,6 +76,27 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
     if (!qualifier &&
         d.is(SyntaxKind::SimpleDeclaration, SyntaxKind::FunctionDefinition))
         qualifier = DeclaratorParts::of_declaration(d).qualifier();
+    /* a variable template named by its template-id alone, found by a
+       using-directive (template<> double pi<double> = 5.2;) */
+    SyntaxElement id = {};
+    if (!qualifier && d.is(SyntaxKind::SimpleDeclaration))
+        id = DeclaratorParts::of_declaration(d).id;
+    if (id && id.is(SyntaxKind::SimpleTemplateId)) {
+        LookupResult x;
+        EntityIndex named{};
+        template_id_name(id, x, named);
+        EntityIndex space{};
+        if (named && variable_template_of(named))
+            space = entity_table[named].enclosing;
+        if (space &&
+            entity_table[space].kind == Entity::Kind::NamespaceEntity &&
+            !namespace_encloses(current_scope, space))
+            return ill_formed(n,
+                              "an explicit specialization of a variable "
+                              "template shall be declared in a namespace "
+                              "that encloses the template's",
+                              "temp.expl.spec");
+    }
     if (!qualifier)
         return AnalysisResult::WellFormed;
     VTRY_VALUE(ns, nested_name_specifier(qualifier));
@@ -1858,10 +1879,16 @@ AnalysisResult SemanticAnalysis::named_specialization(
             index = prior - 1;
             return AnalysisResult::WellFormed;
         }
-        /* [temp.explicit]/7, /11: after an explicit specialization, a
-           second definition, or a declaration after the definition */
-        if (x.explicit_specialization ||
-            entity_table[e].details().explicitly_instantiated ==
+        /* [temp.spec]/5: an explicit instantiation that follows a
+           declaration of the explicit specialization is allowed, and has
+           no effect ([impl.clang] a warning) */
+        if (x.explicit_specialization) {
+            index = prior - 1;
+            return AnalysisResult::WellFormed;
+        }
+        /* [temp.explicit]/7, /11: a second definition, or a declaration
+           after the definition */
+        if (entity_table[e].details().explicitly_instantiated ==
                 EntityDetails::InstantiationKind::Definition ||
             (extern_ && x.defined))
             return ill_formed(
@@ -1885,11 +1912,14 @@ AnalysisResult SemanticAnalysis::named_specialization(
        definition waits for the end of the unit, [temp.point]/7: abseil's
        LogMessage) [impl.clang]; a conversion function template's
        definition is not looked for further on: not yet */
-    if (!specialization && !extern_ && !f.definition &&
-        (!member_of || conversion))
+    if (!specialization && !extern_ && !f.definition && conversion)
         return ill_formed(
             n, "an explicit instantiation of an undefined function template",
             rule);
+    /* (the definition may follow: [impl.clang] the error is the end of the
+       unit's) */
+    if (!specialization && !extern_ && !f.definition && !member_of)
+        undefined_explicit_instantiations.append({.pattern = ft, .node = n});
     EntityIndex e = 0;
     /* (an explicit specialization or an explicit instantiation
        declaration does not instantiate the definition) */
@@ -2138,6 +2168,19 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
                 n, "temp.explicit",
                 "an explicit instantiation of a class whose definition failed",
                 done.failure);
+    }
+    /* [temp.spec]/5: after the explicit specialization's declaration, no
+       effect */
+    if (!k.defined && member_class &&
+        k.details().explicitly_instantiated ==
+            EntityDetails::InstantiationKind::Specialization)
+        return AnalysisResult::WellFormed;
+    /* ([impl.clang] reported once per specialization) */
+    if (!k.defined) {
+        for (EntityIndex reported : undefined_class_instantiations)
+            if (reported == c && !extern_)
+                return AnalysisResult::WellFormed;
+        undefined_class_instantiations.append(c);
     }
     if (!k.defined)
         return ill_formed(n, "an explicit instantiation of an undefined class",
