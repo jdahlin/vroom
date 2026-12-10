@@ -708,12 +708,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
             else if (a.template_entity || depends_on_template_parameter(a.type))
                 deduces = true;
         }
+        /* ([impl.clang] the partial specialization "will never be used":
+           it is not recorded, and the template stays usable) */
         if (expressions2 && !deduces)
-            return ill_formed(n,
-                              "a partial specialization's template parameter "
-                              "is used only in non-deduced expressions of "
-                              "its arguments, and cannot be deduced",
-                              "temp.class.spec");
+            return recovered_error_at(n.first_token(),
+                                      "a partial specialization's template "
+                                      "parameter is used only in non-deduced "
+                                      "expressions of its arguments, and "
+                                      "cannot be deduced",
+                                      "temp.class.spec");
     }
     bool dependent = dependent_arguments(arguments);
     bool identity = primary_arguments(n, primary.declaration, arguments, first,
