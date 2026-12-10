@@ -1796,6 +1796,20 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
     bool declarable = is_namespace(target) ||
                       (entity_table[target].kind == Entity::Kind::BlockScope &&
                        !entity_table[target].parameter_scope);
+    /* ([basic.scope.pdecl]/7.2: in a member's declaration, the smallest
+       namespace or block scope around the class; not of a template or an
+       instantiation, whose classes are not followed) */
+    if (!declarable && !sole && !instantiation_depth) {
+        EntityIndex around = target;
+        while (entity_table[around].kind == Entity::Kind::ClassType &&
+               !entity_table[around].template_record &&
+               !entity_table[around].instantiation)
+            around = entity_table[around].enclosing;
+        if (is_namespace(around)) {
+            target = around;
+            declarable = true;
+        }
+    }
     /* (in a class-specifier the class declares it, wherever current_scope
        is: a member class defined on demand is analysed in its
        specialization's) */
