@@ -823,20 +823,31 @@ bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
 
 } // namespace
 
+/* a commutative q with one integer constant gets it second, where a target takes an
+   immediate (clang's IR builder does the same as it builds, at -O0 too) */
+void constant_second(State *S, uint32_t q)
+{
+    vir::Insn *in = &S->f->insns[q];
+    int64_t k, k2;
+
+    if (opcode_is_commutative(in->op) && value_integer_constant(S, in->a, &k) &&
+        !value_integer_constant(S, in->b, &k2)) {
+        uint32_t a = in->a;
+
+        in->a = in->b;
+        in->b = a;
+    }
+}
+
 /* q rewritten in place (true), or the value that replaces it in *r (q itself: none) */
 bool insn_simplify(State *S, uint32_t q, uint32_t *r)
 {
     vir::Function *f = S->f;
-    vir::Insn in = f->insns[q];
     int64_t k, k2;
 
     *r = q;
-    if (opcode_is_commutative(in.op) && value_integer_constant(S, in.a, &k) &&
-        !value_integer_constant(S, in.b, &k2)) {
-        f->insns[q].a = in.b,
-        f->insns[q].b = in.a; /* the constant second (an immediate) */
-        in = f->insns[q];
-    }
+    constant_second(S, q);
+    vir::Insn in = f->insns[q];
     if (integer_fold(S, in, r)) {
         if (!*r)
             *r = q;
