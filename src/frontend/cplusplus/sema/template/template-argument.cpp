@@ -1422,6 +1422,21 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                       Type::Kind::TemplateParameter ||
                   ((parameter_specifiers || declaring_specializations) &&
                    integral_from)));
+            /* [temp.arg.nontype]/2: a reference parameter binds neither a
+               reference parameter's const object, unless it is to const,
+               nor a non-reference parameter's value */
+            const struct Type &bound = type_table[from.unqualified()];
+            const struct Type &binding = type_table[to.unqualified()];
+            if (binding.kind == Type::Kind::LvalueReference &&
+                ((bound.kind == Type::Kind::LvalueReference &&
+                  bound.operand.unqualified() ==
+                      binding.operand.unqualified() &&
+                  bound.operand.cv().without(binding.operand.cv())) ||
+                 from.unqualified() == binding.operand.unqualified()))
+                return ill_formed(at,
+                                  "a reference non-type parameter does not "
+                                  "bind this parameter",
+                                  "temp.arg.nontype");
             if (matched_elsewhere)
                 deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))

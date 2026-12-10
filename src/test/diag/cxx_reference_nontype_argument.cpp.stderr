@@ -1,0 +1,2 @@
+cxx_reference_nontype_argument.cpp:5:32: error: a reference non-type parameter does not bind this parameter ([temp.arg.nontype])
+cxx_reference_nontype_argument.cpp:8:25: error: a reference non-type parameter does not bind this parameter ([temp.arg.nontype])
