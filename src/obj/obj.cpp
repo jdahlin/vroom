@@ -510,7 +510,10 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
     if (f->tail) {
         cap = static_cast<size_t>(f->tail->cap) * 2;
     } else {
-        cap = 4096 - sizeof(obj::ElfChunk);
+        /* small, then doubled: most fragments of a unit with a section per
+           function are short, and what a chunk leaves unused is not touched
+           but still puts what the arena holds next on another page */
+        cap = 256 - sizeof(obj::ElfChunk);
     }
     if (cap > (1u << 20))
         cap = 1u << 20;
