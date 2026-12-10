@@ -8047,6 +8047,9 @@ class SemanticAnalysis
         undefined_explicit_instantiations;
     /* the class specializations an explicit instantiation found undefined */
     OwnedArray<EntityIndex> undefined_class_instantiations;
+    /* C++03: the classes whose virtual implicit destructor's definition was
+       reported ill-formed at the class: its uses are not reported again */
+    OwnedArray<EntityIndex> cxx03_ill_formed_destructors;
     bool cxx03_copy_used(EntityIndex c);
     const Cxx03IllFormedDefault *cxx03_ill_formed_default(EntityIndex c) const;
     /* the class's implicit default constructor used before C++11: its

@@ -67,6 +67,10 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
        checks its variant members (below) */
     if (x.details().anonymous_object && x.union_)
         return false;
+    /* (C++03: no deleted destructor, its error reported at the class) */
+    for (EntityIndex reported : cxx03_ill_formed_destructors)
+        if (reported == c)
+            return false;
     if (x.details().destructor && entity_table[x.details().destructor].deleted)
         return true;
     if (x.details().destructor &&
