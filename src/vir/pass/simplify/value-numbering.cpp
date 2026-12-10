@@ -390,6 +390,22 @@ Step insn_number(State *S, uint32_t q)
 
     operands_resolve(S, q);
     if (S->constants_only) {
+        /* trunc to i32 of 32-bit extensions of an i32: that i32 (the walker's int read back
+           through long, eval_A's (double)(... + 1)), its extensions left for dead_remove */
+        if (f->insns[q].op == vir::Op::Trunc &&
+            f->insns[q].type == vir::Type::I32) {
+            uint32_t x = S->resolve(f->insns[q].a);
+
+            while (x < S->value_count && f->insns[x].op == vir::Op::Ext &&
+                   f->insns[x].type == vir::Type::I64 &&
+                   VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2)
+                x = S->resolve(f->insns[x].a);
+            if (x != S->resolve(f->insns[q].a) &&
+                f->insns[x].type == vir::Type::I32) {
+                value_forward(S, q, x);
+                return Step::Next;
+            }
+        }
         if (!operands_all_constant(S, f->insns[q])) {
             constant_second(S, q);
             return Step::Next;
