@@ -3307,15 +3307,21 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     /* [class.copy.assign]/12 before C++11: the implicit copy assignment
-       operator that calls a subobject's user-declared one (clang defines
-       it, and reports what its call breaks, at the class) */
+       operator is defined where it is used and calls each subobject's;
+       one it cannot call (inaccessible, deleted, ambiguous: deleted since
+       C++11, /7) is an error at the class, as clang reports it, which is
+       not analysed.  One whose subobjects' are usable is as since C++11 */
     if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-        for (EntityIndex k : classes)
-            if (!assigned_bitwise(k))
+        for (EntityIndex k : classes) {
+            bool non_throwing = true, nonconst_form = false;
+            if (!assigned_bitwise(k) &&
+                subobject_assignment(k, c, false, non_throwing,
+                                     nonconst_form) == AssignmentUse::Deleted)
                 return not_supported_because(
                     n, "class.copy.assign",
                     "an implicit copy assignment before C++11 that calls a "
-                    "subobject's assignment operator");
+                    "subobject's assignment operator it cannot call");
+        }
     bool construction = false, destruction = false, copy = false;
     /* [class.default.ctor]/3: not trivial when "no non-static data member
        of its class has a default member initializer" fails */

@@ -2144,13 +2144,25 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         entity_table[declared_entity].automatic && function_state.active &&
         !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
         /* C++03's [stmt.dcl]/3: "unless the variable has POD type and is
-           declared without an initializer": a class's POD-ness before
-           C++11 is not analysed */
+           declared without an initializer" (one default constructed is
+           recorded below) */
         EntityIndex k = element_class(entity_table[declared_entity].type);
-        if (is_class_entity(k) && !assigned_bitwise(k))
+        bool pod = true;
+        if (is_class_entity(k) && !default_constructed &&
+            !class_property_trait(
+                static_cast<int>(UnaryTraitKind::IsPod),
+                QualifiedType::make(entity_table[k].type.unqualified(),
+                                    cv_none),
+                pod))
             return not_supported_because(
                 declaration, "stmt.dcl",
-                "a jump-relevant class variable before C++11");
+                "a class variable before C++11 whose POD-ness is not known");
+        if (!pod && function_state.active) {
+            JumpPoint point;
+            point.scope = current_scope;
+            point.at = m.id;
+            function_state.initialized.append(point);
+        }
     }
     /* [ext:gnu_labels_as_values] a computed goto shall not leave the scope
        of a variable with a non-trivial destructor (clang's "jump exits

@@ -727,10 +727,11 @@ void SemanticAnalysis::declare_implicit_assignment(EntityIndex c,
 AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
 {
     const Entity x = entity_table[c];
-    /* C++03 has no deleted functions or move assignment */
-    if (x.union_ || x.kind != Entity::Kind::ClassType ||
-        !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+    if (x.union_ || x.kind != Entity::Kind::ClassType)
         return AnalysisResult::WellFormed;
+    /* C++03 has no deleted functions or move assignment: the copy one
+       alone, the same where it can be defined */
+    bool cxx03 = !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     bool restricted = named ||
                       x.details().defaulted_copy_access != Access::Public ||
                       x.details().defaulted_move_access != Access::Public;
@@ -815,8 +816,10 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
             return AnalysisResult::WellFormed;
         AssignmentUse copying =
             subobject_assignment(k, c, false, copy_non_throwing, nonconst_form);
-        AssignmentUse moving =
-            subobject_assignment(k, c, true, move_non_throwing, nonconst_form);
+        AssignmentUse moving = copying;
+        if (!cxx03)
+            moving = subobject_assignment(k, c, true, move_non_throwing,
+                                          nonconst_form);
         if (copying == AssignmentUse::Unknown &&
             moving != AssignmentUse::Unknown && !user_copy) {
             /* (a template may copy it, unique_ptr's: the move one is
@@ -853,6 +856,16 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
         if (!user_move && !move_deleted)
             declare_implicit_assignment(c, ImplicitMember::MoveAssignment,
                                         false, move_non_throwing);
+        return AnalysisResult::WellFormed;
+    }
+    /* (before C++11 one that cannot be defined is an error where it is
+       used, reported at the class, which is not analysed: nothing is
+       declared) */
+    if (cxx03) {
+        if (!copy_unknown && !copy_deleted)
+            declare_implicit_assignment(c, ImplicitMember::CopyAssignment,
+                                        false, copy_non_throwing,
+                                        nonconst_form);
         return AnalysisResult::WellFormed;
     }
     if (!copy_unknown || copy_deleted)

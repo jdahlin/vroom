@@ -5412,6 +5412,7 @@ class SemanticAnalysis
     bool unary_trait(int which, QualifiedType t, int64_t &value);
     /* ext/clang/class-traits.cpp: the traits that ask about a class */
     bool class_property_trait(int which, QualifiedType t, bool &answer);
+    bool pod_before_cxx11(EntityIndex c, bool &answer);
     AnalysisResult clang_synthesizes_from_spaceship(SyntaxRef n,
                                                     PreprocessingOpOrPunc op,
                                                     ExpressionMeaning &m);
