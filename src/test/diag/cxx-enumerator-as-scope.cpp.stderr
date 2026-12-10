@@ -1,0 +1,1 @@
+cxx-enumerator-as-scope.cpp:5:17: error: the name found before :: shall designate a namespace or a class, enumeration, or dependent type ([basic.lookup.qual])

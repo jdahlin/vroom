@@ -1429,6 +1429,16 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         TokenIndex t = part.name.token();
         uint32_t name = tokens.identifier(t);
         LookupResult r;
+        /* [expr.prim.id.qual]/2 with [basic.lookup.qual]/1: after an
+           enumeration's nested-name-specifier only its enumerators are
+           named, and an enumerator is no class, namespace or enumeration */
+        if (qualified && scope.entity &&
+            entity_table[scope.entity].kind == Entity::Kind::Enumeration)
+            return ill_formed_at_token(t,
+                                       "the name found before :: shall "
+                                       "designate a namespace or a class, "
+                                       "enumeration, or dependent type",
+                                       "basic.lookup.qual");
         if (qualified) {
             r = lookup_qualified(scope.entity, name, LookupFilter::Scopes);
         } else {
