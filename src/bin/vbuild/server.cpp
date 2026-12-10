@@ -157,6 +157,25 @@ void at_boundary(void *context, driver::Files *files)
 
 } // namespace
 
+// argv: vbuild --compile COMPILER ARGS
+int compile_driver(int argc, char **argv)
+{
+    driver::Environment env{};
+    env.outfd = 1;
+    env.errfd = 2;
+    std::vector<std::string> args;
+    if (!expand_response_files(std::vector<std::string>(argv + 2, argv + argc),
+                               &args)) {
+        std::fprintf(stderr, "vbuild: error: a response file is missing\n");
+        return 1;
+    }
+    std::vector<char *> a;
+    for (std::string &s : args)
+        a.push_back(s.data());
+    a.push_back(nullptr);
+    return driver::job_run(int(args.size()), a.data(), &env);
+}
+
 int prefix_server(int argc, char **argv)
 {
     // argv: vbuild --prefix-server JOBS -j N compiler ARGS
