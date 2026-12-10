@@ -215,39 +215,9 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         VTRY_SET(r, target_expression(operand, returns, m));
     const struct Type &object = type_table[m.type.unqualified()];
     /* [ext.clang] before C++11, where an rvalue reference is an extension,
-       clang's rvalue treatment of a returned name follows neither C++03
-       nor C++11 exactly: not analysed where a class involved takes an
-       rvalue (a move constructor, or a constructor template) */
-    if (movable && object.kind == Type::Kind::ClassType &&
-        !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
-        auto takes_rvalue = [&](EntityIndex c) {
-            OwnedArray<EntityIndex> classes;
-            subobject_classes(c, classes);
-            classes.append(c);
-            for (EntityIndex k : classes) {
-                if (entity_table[k].defaulted_move_constructor ||
-                    entity_table[k].details().constructor_templates)
-                    return true;
-                /* a constructor whose first parameter is an rvalue
-                   reference, the move constructor or another */
-                for (EntityIndex f : constructors_of(k)) {
-                    auto p = type_table.parameters(
-                        entity_table[f].type.unqualified());
-                    if (p.size() && type_table[p[0].unqualified()].kind ==
-                                        Type::Kind::RvalueReference)
-                        return true;
-                }
-            }
-            return false;
-        };
-        if (takes_rvalue(object.entity) ||
-            (result_kind == Type::Kind::ClassType &&
-             takes_rvalue(type_table[returns.unqualified()].entity)))
-            return not_supported_because(
-                n, "ext.clang",
-                "an implicit move before C++11 of a class that takes an "
-                "rvalue");
-    }
+       clang treats a returned name as C++11's [class.copy.elision]/3 does
+       when a constructor takes it as an rvalue (a declared move
+       constructor): the paths below */
     if (movable && reference_result) {
         /* [class.copy.elision]/3 (C++23, P2266R3): the name of an implicitly
            movable entity is an xvalue, whatever the result's type: a
@@ -262,7 +232,11 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     } else if (movable && m.category == ValueCategory::Lvalue &&
                object.kind == Type::Kind::ClassType &&
                result_kind == Type::Kind::ClassType &&
-               tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+               (tokens.files.behavior.has(LanguageFeature::RvalueReferences) ||
+                /* ([ext.clang] before C++11: where the result's class has a
+                   constructor taking an rvalue reference) */
+                declares_move_constructor(
+                    type_table[returns.unqualified()].entity)) &&
                m.type.unqualified() != returns.unqualified()) {
         VTRY_SET(r, move_to_other_class(n, m, returns));
     } else if (movable && m.category == ValueCategory::Lvalue &&

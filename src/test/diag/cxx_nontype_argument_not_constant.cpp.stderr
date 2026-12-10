@@ -1,0 +1,2 @@
+cxx_nontype_argument_not_constant.cpp:7:1: error: the template argument of a non-type template parameter of integral type shall be a converted constant expression ([temp.arg.nontype])
+cxx_nontype_argument_not_constant.cpp:9:1: error: the template argument of a non-type template parameter of integral type shall be a converted constant expression ([temp.arg.nontype])

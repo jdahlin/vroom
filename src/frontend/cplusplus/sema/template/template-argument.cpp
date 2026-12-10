@@ -1222,10 +1222,14 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         placeholder_forbidden = "in a template argument";
         return type_id(written).into(out.type);
     }
+    /* [temp.arg]/2: what may be a type-id is one, and [temp.arg.nontype]/1:
+       a non-type parameter's argument is an expression (clang's "template
+       argument for non-type template parameter must be an expression") */
     if (written.is(SyntaxKind::TypeId))
-        return not_supported_because(
-            at, "temp.arg",
-            "a type-id as the argument of a non-type template parameter");
+        return ill_formed(at,
+                          "the template argument of a non-type template "
+                          "parameter shall be an expression, not a type-id",
+                          "temp.arg");
     QualifiedType to = entity_table[p].type;
     /* ([dcl.type.auto.deduct]/4: auto* is a placeholder parameter too,
        its argument's whole type deduced and then checked below) */
@@ -1401,10 +1405,20 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                named is the argument as it is (the types are compared by
                the deduction, which fails then); cv-qualifiers of the
                parameter's type are ignored ([temp.param]/6) */
+            /* (a partial specialization's: matched with the use's value
+               converted, [impl.clang], deduce_type) */
+            /* (a parameter's type itself a template parameter, U of
+               X<U, Value>: compared by the deduction too) */
             bool matched_elsewhere =
-                is_integral(to) && (type_table[from.unqualified()].kind ==
-                                        Type::Kind::TemplateParameter ||
-                                    (parameter_specifiers && integral_from));
+                (type_table[to.unqualified()].kind ==
+                     Type::Kind::TemplateParameter &&
+                 type_table[from.unqualified()].kind ==
+                     Type::Kind::TemplateParameter) ||
+                (is_integral(to) &&
+                 (type_table[from.unqualified()].kind ==
+                      Type::Kind::TemplateParameter ||
+                  ((parameter_specifiers || declaring_specializations) &&
+                   integral_from)));
             if (matched_elsewhere)
                 deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
@@ -1787,6 +1801,15 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     if (constant)
         VTRY_SET(r, converted_constant_expression(at, m, fundamental_of(to),
                                                   constant));
+    /* [temp.arg.nontype]/2: a converted constant expression; one known
+       not to be constant (a call of a function that is not constexpr) */
+    if (!constant && r == AnalysisResult::WellFormed &&
+        m.evaluation == Constness::NotConstant)
+        return ill_formed(at,
+                          "the template argument of a non-type template "
+                          "parameter of integral type shall be a converted "
+                          "constant expression",
+                          "temp.arg.nontype");
     if (!constant)
         return not_supported_because(at, "temp.arg.nontype",
                                      "argument is not constant");
@@ -1961,11 +1984,27 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         builtin_spelled(tokens.identifier(operand.token())))
         return not_supported_because(at, "temp.arg.nontype",
                                      "the address of a builtin function");
-    /* (before C++11 only the parameter's own type: clang's later rules
-       for an object of internal linkage are not checked) */
-    bool converting =
-        tokens.files.behavior.edition >= StandardEdition::Cplusplus11;
+    /* (C++03 [temp.arg.nontype]/5 allows the qualification conversion
+       and the array-to-pointer conversion too) */
+    bool converting = true;
     const struct Type xr = type_table[x.type.unqualified()];
+    /* [temp.arg.nontype]/1 (C++14): an argument for a pointer parameter is
+       "expressed as & id-expression", the & omitted only for an array or a
+       function: a pointer object named for its value is none (C++17
+       allows any converted constant expression) */
+    if (!reference && !address_of && r.kind == Type::Kind::Pointer &&
+        xr.kind == Type::Kind::Pointer &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
+        TokenIndex where = at.first_token();
+        if (written.is_token())
+            where = written.token();
+        return ill_formed_at_token(
+            where,
+            "a non-type template argument for a template "
+            "parameter of pointer type must have its address "
+            "taken",
+            "temp.arg.nontype");
+    }
     auto fits = [&](QualifiedType wanted, QualifiedType given) {
         if (wanted == given)
             return true;

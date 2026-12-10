@@ -1,0 +1,1 @@
+cxx_static_member_nonconst_initializer.cpp:6:16: error: a non-const static data member shall be initialized out of line ([class.static.data])

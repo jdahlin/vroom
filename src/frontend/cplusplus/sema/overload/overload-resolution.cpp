@@ -853,11 +853,27 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             writing1 |= ics[f1 * width + i].string_literal_to_char_pointer;
             writing2 |= ics[f2 * width + i].string_literal_to_char_pointer;
         }
-        if (writing1 != writing2)
+        bool cxx03 =
+            !tokens.files.behavior.has(LanguageFeature::ListInitialization);
+        if (writing1 != writing2 && !cxx03)
             return writing2;
         bool some = false;
         for (size_t i = 0; i < width; i++) {
-            int c = compare_conversions(at_best(f1, i), at_best(f2, i));
+            const Sequence &s1 = at_best(f1, i), &s2 = at_best(f2, i);
+            int c = 0;
+            /* CWG 83 (C++03 [over.ics.rank]/3): of two standard sequences
+               otherwise alike, the one without the deprecated string
+               literal to char* conversion is better */
+            if (cxx03 && s1.kind == Sequence::Form::Standard &&
+                s2.kind == Sequence::Form::Standard && s1.rank == s2.rank &&
+                s1.string_literal_to_char_pointer !=
+                    s2.string_literal_to_char_pointer) {
+                c = -1;
+                if (s1.string_literal_to_char_pointer)
+                    c = 1;
+            } else {
+                c = compare_conversions(s1, s2);
+            }
             if (c > 0)
                 return false;
             if (c < 0)

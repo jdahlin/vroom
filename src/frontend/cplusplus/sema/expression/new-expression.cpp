@@ -104,6 +104,13 @@ AnalysisResult SemanticAnalysis::allocation_functions(
             in_class = true;
             return AnalysisResult::WellFormed;
         }
+        /* [class.member.lookup]/6: the name found in base subobjects of
+           different types is ambiguous, the program ill-formed */
+        if (found.ambiguous && !found.unknown)
+            return ill_formed(n,
+                              "the allocation or deallocation function's "
+                              "name is ambiguous in the class",
+                              "class.member.lookup");
         if (found.ambiguous || found.unknown)
             return not_supported_because(
                 n, "class.free",
@@ -295,11 +302,14 @@ uint32_t SemanticAnalysis::placement_argument_saved(uint32_t node) const
     return node;
 }
 
-AnalysisResult SemanticAnalysis::deleted_default_construction(SyntaxRef n)
+AnalysisResult SemanticAnalysis::deleted_default_construction(SyntaxRef n,
+                                                              EntityIndex c)
 {
     /* C++03 has no deleted functions: the implicit default constructor's
        definition is ill-formed there, reported at the class */
-    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+    /* ([impl.clang] C++03: no constructor matches, an error here) */
+    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        !cxx03_ill_formed_default(c))
         return not_supported_because(
             n, "class.default.ctor",
             "a deleted default constructor before C++11");
@@ -506,6 +516,18 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             /* (a type-id of array type: not yet) */
             listed_array =
                 !value_initialized && init.is(SyntaxKind::BracedInitList);
+            /* [expr.new]/(C++17 18): before C++20's parenthesized
+               aggregate initialization, an array new's new-initializer is
+               () or a braced-init-list ([impl.clang] "array 'new' cannot
+               have initialization arguments") */
+            if (!value_initialized && !listed_array &&
+                init.is(SyntaxKind::NewInitializer) &&
+                !tokens.files.behavior.has(
+                    LanguageFeature::ParenthesizedAggregateInitialization))
+                return ill_formed(init,
+                                  "an array new's new-initializer shall be "
+                                  "() or a braced-init-list",
+                                  "expr.new");
             if ((!value_initialized && !listed_array) || !bound)
                 return not_supported_because(
                     n, "expr.new",
@@ -545,6 +567,22 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            present, it is implicitly converted to std::size_t." */
         ExpressionMeaning b;
         VTRY_SET(r, expression(bound, b));
+        /* C++11 [expr.new]/6: a bound of class type with a single
+           non-explicit conversion function to an integral or enumeration
+           type is converted by it (from C++14 it is converted to
+           std::size_t by overload resolution: not here); before C++11
+           [impl.clang] an extension ("implicit conversion from array size
+           expression ... is a C++11 extension") */
+        if (type_table[b.type.unqualified()].kind == Type::Kind::ClassType &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus14) {
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+                VTRY_SET(r, recoverable_extension_used(
+                                DiagnosticId::SemaArraySizeConversion,
+                                first_token(bound)));
+            /* (the bound as written: a const object calls a const
+               conversion function) */
+            VTRY_SET(r, switch_class_condition(bound, b, true));
+        }
         VTRY_SET(r, operand_value(n, b));
         const struct Type &bt = type_table[b.type.unqualified()];
         bool integral = (bt.kind == Type::Kind::Fundamental &&
@@ -848,7 +886,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            T, T shall be a const-default-constructible class type" */
         if (c && entity_table[c].kind == Entity::Kind::ClassType &&
             default_constructor_deleted(c))
-            return deleted_default_construction(n);
+            return deleted_default_construction(n, c);
         if (c && entity_table[c].details().first_constructor) {
             r = construct(n, type, none, object.node, value);
         } else {
@@ -932,7 +970,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             } else if (c && entity_table[c].kind == Entity::Kind::ClassType &&
                        default_constructor_deleted(c)) {
                 /* /8.2: "the object is default-initialized" */
-                return deleted_default_construction(n);
+                return deleted_default_construction(n, c);
             } else {
                 ExpressionMeaning zero;
                 zero.type = QualifiedType::make(type.unqualified(), cv_none);

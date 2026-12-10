@@ -9,6 +9,7 @@
  * `unsupported` with the subclause that defines it; nothing is concluded
  * about its declaration, and no diagnostic is issued.
  */
+#include <array>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "common/span.h"
@@ -106,6 +107,23 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
     else
         name_unsupported_detail(t, "has no declaration the analysis knows: no "
                                    "scope has it");
+}
+
+bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
+{
+    for (const UnparsedRange &u : unparsed_declarations)
+        for (TokenIndex t = u.first; t < u.end; t++) {
+            if (tokens[t].kind == TokenKind::Identifier &&
+                tokens.identifier(t) == name)
+                return true;
+            if (tokens[t].kind == TokenKind::Keyword &&
+                (syntax_parser.keyword_of(tokens[t]) ==
+                     StandardKeyword::Using ||
+                 syntax_parser.keyword_of(tokens[t]) ==
+                     StandardKeyword::Namespace))
+                return true;
+        }
+    return false;
 }
 
 /* the last refusal's name was held by a declaration that was not
@@ -326,15 +344,52 @@ AnalysisResult SemanticAnalysis::extension_used(DiagnosticId id, TokenIndex at,
 /* extension_used for an error after which clang goes on as if the rule had
    been met: a well-formed result, the declaration judged ill-formed when it
    ends (declaration()), its entities declared */
-AnalysisResult SemanticAnalysis::recoverable_extension_used(DiagnosticId id,
-                                                            TokenIndex at)
+AnalysisResult
+SemanticAnalysis::recoverable_extension_used(DiagnosticId id, TokenIndex at,
+                                             const char *argument)
 {
-    AnalysisResult r = extension_used(id, at);
+    AnalysisResult r = extension_used(id, at, argument);
     if (r == AnalysisResult::IllFormed) {
         record_recovered_error();
         return AnalysisResult::WellFormed;
     }
     return r;
+}
+
+/* [ext:clang_later_edition_features] = default and = delete before C++11
+   ([dcl.fct.def.default], [dcl.fct.def.delete] are C++11's): clang's
+   -Wc++11-extensions at the keyword, the function defined all the same */
+void SemanticAnalysis::defaulted_or_deleted_extension(
+    FunctionDefinition definition)
+{
+    if (!definition ||
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences) ||
+        instantiation_depth)
+        return;
+    FunctionBody body = definition.function_body();
+    if (body.defaulted())
+        (void)recoverable_extension_used(
+            DiagnosticId::SemaCxx11Extension,
+            first_element(body.elements(1)).token(),
+            "defaulted function definitions");
+    else if (body.deleted())
+        (void)recoverable_extension_used(
+            DiagnosticId::SemaCxx11Extension,
+            first_element(body.elements(1)).token(),
+            "deleted function definitions");
+}
+
+/* [impl.clang] a member's declarator-id qualified by its own namespace:
+   clang's -Wextra-qualification, naming the member */
+AnalysisResult SemanticAnalysis::extra_qualification(TokenIndex id)
+{
+    size_t length = 0;
+    const char *spelled = identifier_text(tokens.identifier(id), &length);
+    std::array<char, 128> name{};
+    for (size_t i = 0; i < length && i + 1 < name.size(); i++)
+        name[i] = spelled[i];
+    return recoverable_extension_used(DiagnosticId::SemaExtraQualification, id,
+                                      name.data());
 }
 
 AnalysisResult SemanticAnalysis::recovered_error_at(TokenIndex at,
@@ -437,6 +492,8 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         /* what it declares is not known (a name it declares is no name
            "no scope has") */
         declaration_not_parsed_seen = true;
+        unparsed_declarations.append(
+            {.first = n.first_token(), .end = n.end_token()});
     } else
         d.result = declaration_by_kind(n);
     analysing = outer_analysing;
@@ -445,6 +502,14 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     bool declares = d.recovered && d.result == AnalysisResult::WellFormed;
     if (declares)
         d.result = AnalysisResult::IllFormed;
+    /* [temp.expl.spec]/1: an explicit specialization declares no name of
+       its own, it specializes the template's: one that is ill-formed (and
+       refused nowhere) leaves the template's names as they are */
+    if (d.result == AnalysisResult::IllFormed &&
+        unsupported.size() == unsupported_before &&
+        (tree[n].kind == SyntaxKind::ExplicitSpecialization ||
+         tree[n].kind == SyntaxKind::ExplicitInstantiation))
+        declares = true;
     bool refused_use =
         d.refused_instantiation && d.result == AnalysisResult::WellFormed;
     if (refused_use)
@@ -697,6 +762,16 @@ void SemanticAnalysis::end_translation_unit()
     if (analyse_all_templates)
         analyse_unused_templates();
     check_late_undeclared_calls();
+    for (const UndefinedExplicitInstantiation &u :
+         undefined_explicit_instantiations)
+        if (!function_templates[u.pattern].definition) {
+            static_cast<void>(ill_formed(u.node,
+                                         "an explicit instantiation of a "
+                                         "function template not defined in "
+                                         "the translation unit",
+                                         "temp.explicit"));
+            use_ill_formed(u.node);
+        }
 }
 
 /* a template's own parameters as arguments (the form a template's own

@@ -1,0 +1,3 @@
+cxx_cxx98_implicit_default_ill_formed.cpp:10:1: error: the implicit default constructor's definition is ill-formed: a subobject has no default constructor or a reference or const member is not initialized ([class.ctor])
+cxx_cxx98_implicit_default_ill_formed.cpp:12:8: error: new calls the default constructor, which is defined as deleted ([dcl.fct.def.delete])
+cxx_cxx98_implicit_default_ill_formed.cpp:14:1: error: the implicit default constructor's definition is ill-formed: a subobject has no default constructor or a reference or const member is not initialized ([class.ctor])

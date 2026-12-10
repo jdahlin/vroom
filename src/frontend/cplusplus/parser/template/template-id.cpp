@@ -281,8 +281,6 @@ NodeIndex Parser::template_argument_list()
             return 0;
         count++;
         if (at(PreprocessingOpOrPunc::Ellipsis)) {
-            if (!tokens.files.behavior.has(LanguageFeature::VariadicTemplates))
-                return beyond_this_step();
             add_token();
             expansion = true;
         }

@@ -96,6 +96,33 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                 if (x.is(StandardKeyword::Friend))
                     return friend_function_template(c, n, inner);
     }
+    /* [temp.friend]/1: a friend member template of a class template,
+       template<class T> template<T U> friend T A<T>::i():
+       [impl.clang] such a friend "is not supported; turning off access
+       control for" the granting class (-Wunsupported-friend) */
+    if (inner.is(SyntaxKind::TemplateDeclaration) && inner.size() == 2 &&
+        !first_element(inner.elements(1)).is_token() &&
+        first_element(inner.elements(1)).is(SyntaxKind::MemberDeclaration)) {
+        SyntaxRef innermost = first_element(inner.elements(1));
+        uint32_t lead = leading_gnu_attributes(innermost);
+        bool befriends = false;
+        if (lead < innermost.size() && first_element(innermost.elements(lead))
+                                           .is(SyntaxKind::DeclSpecifierSeq))
+            for (auto x : first_element(innermost.elements(lead)).elements())
+                if (x.is(StandardKeyword::Friend))
+                    befriends = true;
+        /* (the dependent member form, [temp.friend]/4: friend T A<T>::i();
+           another is an error the paths below refuse) */
+        /* (a function declared by an unqualified name is not that form; a
+           friend class has no declarator) */
+        DeclaratorParts parts = DeclaratorParts::of_declaration(innermost);
+        if (befriends && !(parts.id && !parts.qualifier())) {
+            entity_table[c].access_unchecked = true;
+            if (entity_table[c].instantiation)
+                entity_table[specialized_template(c)].access_unchecked = true;
+            return AnalysisResult::WellFormed;
+        }
+    }
     /* [temp.mem]/2: a local class shall not have member templates; a nested
        class of a namespace-scope class may */
     EntityIndex top = entity_table[c].enclosing;
@@ -168,7 +195,9 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                                item.size() == 2 &&
                                item[1].is(SyntaxKind::BraceOrEqualInitializer);
         bool declared_var = false;
-        if (!initialized_var && item.is_token() && item.is_identifier()) {
+        /* (or a partial specialization's template-id, declared only) */
+        if (!initialized_var && ((item.is_token() && item.is_identifier()) ||
+                                 item.is(SyntaxKind::SimpleTemplateId))) {
             for (auto sp : inner[at].elements())
                 if (sp.is(StandardKeyword::Static))
                     declared_var = true;
@@ -721,6 +750,19 @@ bool SemanticAnalysis::copy_or_move_constructor(EntityIndex c,
            p.operand.unqualified() == entity_table[c].type.unqualified();
 }
 
+/* whether function k's first parameter is an rvalue reference (a move
+   constructor's, of the copy_or_move_constructor ones) */
+bool SemanticAnalysis::first_parameter_rvalue_reference(EntityIndex k) const
+{
+    const struct Type &f = type_table[entity_table[k].type.unqualified()];
+    if (!f.parameter_count)
+        return false;
+    return type_table[type_table
+                          .parameters(entity_table[k].type.unqualified())[0]
+                          .unqualified()]
+               .kind == Type::Kind::RvalueReference;
+}
+
 /* whether class c has a constructor other than a copy or move constructor
    whose first parameter is the class `from`, a base of it, or a reference to
    one: with `from` as its argument it is an identity or derived-to-base
@@ -1031,9 +1073,16 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
            argument that needs the constructor itself ("recursive
            evaluation of default argument", clang): not told apart from
            one that does not */
+        /* (a first parameter of type cv X is /5's error, below) */
+        bool by_reference = false;
+        if (f.parameter_count > 1) {
+            Type::Kind first = type_table[parameters[0].unqualified()].kind;
+            by_reference = first == Type::Kind::LvalueReference ||
+                           first == Type::Kind::RvalueReference;
+        }
         if (has_defaults && f.parameter_count > 1 &&
             listed.size() == f.parameter_count && listed[1].default_argument &&
-            class_or_reference_to(parameters[0]) == c)
+            by_reference && class_or_reference_to(parameters[0]) == c)
             for (uint32_t i = 1; i < f.parameter_count; i++)
                 if (class_or_reference_to(parameters[i]) == c)
                     return not_supported_because(
@@ -1742,8 +1791,19 @@ AnalysisResult SemanticAnalysis::construct(
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
         !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
-        if (arguments.size() == 1 &&
-            arguments[0].category != ValueCategory::Prvalue &&
+        /* (X(const X&) is the candidate for an argument that is not volatile,
+           which it does not bind, unless a constructor template binds a
+           non-const one better (cwg535); a const lvalue ties, and
+           [over.match.best]/2.4 prefers the non-template) */
+        bool copy_only = arguments.size() == 1 &&
+                         !arguments[0].type.cv().has(cv_volatile) &&
+                         (!has_user_constructor_template(c) ||
+                          (arguments[0].category == ValueCategory::Lvalue &&
+                           arguments[0].type.cv().has(cv_const)));
+        /* (C++03: [impl.clang] the class's error, the copy well-formed) */
+        if (copy_only && cxx03_copy_used(c))
+            return AnalysisResult::WellFormed;
+        if (copy_only && arguments[0].category != ValueCategory::Prvalue &&
             arguments[0].type.unqualified() == type.unqualified())
             return ill_formed(at,
                               "the implicitly-declared copy constructor is "
@@ -1819,7 +1879,11 @@ AnalysisResult SemanticAnalysis::construct(
        non-trivial move constructor (a user-provided X(X&&) beside
        X(const X&) = default, or the implicit ones of a class with such a
        member) has no entity: it copies the bytes */
-    bool trivial_copy_beside_move = !copies_bytes(c) && copy_copies_bytes(c);
+    /* ([ext.clang] before C++11 the implicit copy constructor is beside a
+       move constructor) */
+    bool trivial_copy_beside_move =
+        (!copies_bytes(c) && copy_copies_bytes(c)) ||
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     for (EntityIndex k = x.details().first_constructor; k && implicit_copy;
          k = entity_table[k].details().next_constructor)
         if (copy_or_move_constructor(c, k) &&
@@ -2891,13 +2955,18 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             !(user_provided &&
               entity_table[record.entity].details().anonymous_object ==
                   subobjects[i]) &&
-            default_constructor_deleted(record.entity))
-            /* its implicit default constructor is deleted
-               ([class.default.ctor]/2) */
-            return not_supported_because(
-                current_declaration, "class.default.ctor",
-                "an implicit initialization of a subobject whose default "
-                "constructor is deleted");
+            default_constructor_deleted(record.entity)) {
+            /* its default constructor is deleted ([class.default.ctor]/2),
+               the deleted function called ([dcl.fct.def.delete]/2); C++03
+               has none: [impl.clang] the subobject's class is ill-formed
+               instead */
+            if (cxx03_default_used(record.entity))
+                continue;
+            return ill_formed(current_declaration,
+                              "a subobject's default constructor, which is "
+                              "deleted, is called by the constructor",
+                              "dcl.fct.def.delete");
+        }
         VTRY(ra,
              default_array_initialization(at, subobjects[i], initialized[i]));
         if (initialized[i])
@@ -3269,19 +3338,51 @@ AnalysisResult SemanticAnalysis::moved_by_template(SyntaxRef n, EntityIndex k,
     return AnalysisResult::WellFormed;
 }
 
+/*
+ * [class.union] before C++11 (C++03's 9.5/1): "An object of a class with a
+ * non-trivial constructor, a non-trivial copy constructor, a non-trivial
+ * destructor, or a non-trivial copy assignment operator cannot be a member
+ * of a union"; [impl.clang] nor of an anonymous struct.  c: the union or
+ * the anonymous struct.
+ */
+AnalysisResult SemanticAnalysis::cxx03_union_members(EntityIndex c, SyntaxRef n)
+{
+    if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+        return AnalysisResult::WellFormed;
+    for (EntityIndex member_index : members_of(entity_table[c])) {
+        const Entity &m = entity_table[member_index];
+        if (m.kind != Entity::Kind::Variable || !m.nonstatic_member)
+            continue;
+        EntityIndex k = element_class(m.type);
+        if (!is_class_entity(k))
+            continue;
+        bool known = true;
+        bool trivial_default = trivial_default_constructor(k, known);
+        if (!known)
+            return not_supported_because(
+                n, "class.union",
+                "a union member whose default constructor's triviality is "
+                "not known, before C++11");
+        if (!trivial_default || !trivial_copy_constructor(k) ||
+            !assigned_bitwise(k) || destroys(k))
+            return ill_formed(n,
+                              "a member of a union shall have no non-trivial "
+                              "constructor, copy constructor, destructor or "
+                              "copy assignment operator (before C++11)",
+                              "class.union");
+    }
+    return AnalysisResult::WellFormed;
+}
+
 AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                                                           SyntaxRef n)
 {
     /* (a copy: a probe below may make entities, which moves the table) */
     const Entity x = entity_table[c];
-    /* [ext.clang] before C++11 a declared move constructor or assignment
-       (&& an extension) does not delete the implicit copy members as
-       [class.copy.ctor]/6 says: not analysed */
-    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-        (declares_move_constructor(c) || declares_move_assignment(c)))
-        return not_supported_because(
-            n, "ext.clang",
-            "a move constructor or assignment declared before C++11");
+    /* [class.union] before C++11: the members of a union */
+    if (x.union_) {
+        VTRY(union_members, cxx03_union_members(c, n));
+    }
     for (EntityIndex member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
         QualifiedType t = m.type;
@@ -3312,15 +3413,21 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     /* [class.copy.assign]/12 before C++11: the implicit copy assignment
-       operator that calls a subobject's user-declared one (clang defines
-       it, and reports what its call breaks, at the class) */
+       operator is defined where it is used and calls each subobject's;
+       one it cannot call (inaccessible, deleted, ambiguous: deleted since
+       C++11, /7) is an error at the class [impl.clang], which is
+       not analysed.  One whose subobjects' are usable is as since C++11 */
     if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-        for (EntityIndex k : classes)
-            if (!assigned_bitwise(k))
+        for (EntityIndex k : classes) {
+            bool non_throwing = true, nonconst_form = false;
+            if (!assigned_bitwise(k) &&
+                subobject_assignment(k, c, false, non_throwing,
+                                     nonconst_form) == AssignmentUse::Deleted)
                 return not_supported_because(
                     n, "class.copy.assign",
                     "an implicit copy assignment before C++11 that calls a "
-                    "subobject's assignment operator");
+                    "subobject's assignment operator it cannot call");
+        }
     bool construction = false, destruction = false, copy = false;
     /* [class.default.ctor]/3: not trivial when "no non-static data member
        of its class has a default member initializer" fails */
@@ -3348,8 +3455,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
        or destructor that does not exist or is not accessible is defined
        as deleted, an error only where it is used: not analysed */
     bool declares_copy = false, copy_deleted = false;
+    /* [ext.clang] before C++11 a move constructor (&& an extension) is no
+       copy constructor: the implicit one is declared beside it, and the
+       move members delete no copy member */
+    bool cxx03 = !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     for (EntityIndex q : constructors_of(x))
-        if (copy_or_move_constructor(c, q))
+        if (copy_or_move_constructor(c, q) &&
+            !(cxx03 && first_parameter_rvalue_reference(q)))
             declares_copy = true;
     /* [class.copy.ctor]/8: "If the definition of a class X does not
        explicitly declare a move constructor, a non-explicit one will be
@@ -3365,7 +3477,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
        given: not told apart here) does not let a written move assignment
        operator delete the copy constructor or stop the move constructor */
     bool written_move_assignment =
-        !tokens.files.behavior.microsoft_compatibility &&
+        !tokens.files.behavior.microsoft_compatibility && !cxx03 &&
         declares_move_assignment(c, false);
     bool move_implicitly_declared =
         !declares_copy && !user_destructor &&
@@ -3546,13 +3658,12 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
             /* C++03 has no deleted functions: the implicit default
                constructor's definition is ill-formed, reported at the
                class */
-            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                return not_supported_because(
-                    n, "class.default.ctor",
-                    "a deleted implicit default constructor before C++11");
             /* [class.default.ctor]/2: the implicit default constructor is
                deleted, an error only where it is used */
             entity_table[c].implicit_default_deleted = true;
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+                cxx03_ill_formed_defaults.append(
+                    {.entity = c, .specifier = n, .by_subobject = true});
         }
         /* [class.copy.ctor]/10.1: the implicit copy constructor is
            deleted when a subobject's copy constructor is deleted or not
@@ -3562,9 +3673,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
             /* C++03 has no deleted functions: [impl.clang] clang reports the
                implicit copy constructor's definition at the class */
             if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                return not_supported_because(
-                    n, "class.default.ctor",
-                    "a deleted implicit copy constructor before C++11");
+                cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
             copy_deleted = true;
             entity_table[c].defaulted_copy_constructor = false;
         }
@@ -3640,6 +3749,10 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
             if (p.kind == Type::Kind::RvalueReference &&
                 entity_table[c].defaulted_copy_constructor &&
                 !entity_table[c].defaulted_move_constructor)
+                continue;
+            /* ([ext.clang] before C++11 a move constructor is beside the
+               implicit copy one) */
+            if (p.kind == Type::Kind::RvalueReference && cxx03)
                 continue;
             user_copy = true;
         }
@@ -3820,6 +3933,14 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                 !type_table[entity_table[k].type.unqualified()].parameter_count)
                 entity_table[k].deleted = true;
     }
+    /* C++03 has no deleted functions: the implicit default constructor's
+       definition is ill-formed where it is used ([class.ctor]/7 there) */
+    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        !user_constructors &&
+        (entity_table[c].implicit_default_deleted ||
+         default_constructor_deleted(c)) &&
+        !cxx03_ill_formed_default(c))
+        cxx03_ill_formed_defaults.append({.entity = c, .specifier = n});
     if (destruction && !entity_table[c].details().destructor)
         declare_implicit(c, ImplicitMember::Destructor);
     VTRY(assignments, implicit_assignments(c));
@@ -4343,12 +4464,14 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
         abstract_class(entity_table[c].type))
         after_declaration = false;
     if (after_declaration &&
-        entity_table[f].special == Entity::SpecialMember::Constructor &&
+        (entity_table[f].special == Entity::SpecialMember::Constructor ||
+         entity_table[f].special == Entity::SpecialMember::Destructor) &&
         !entity_table[c].union_) {
         /* [dcl.fct.def.default]/3: defaulted after its first declaration, a
            function that would be implicitly deleted is ill-formed; a
            subobject's deleted or inaccessible destructor deletes a
-           constructor ([class.default.ctor]/2, [class.copy.ctor]/10) */
+           constructor ([class.default.ctor]/2, [class.copy.ctor]/10) and
+           the destructor ([class.dtor]/7) */
         OwnedArray<EntityIndex> subobjects;
         subobject_classes(c, subobjects);
         for (EntityIndex sub : subobjects)
@@ -4450,6 +4573,14 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
             return not_supported_because(
                 n, "class.default.ctor",
                 "an inheriting constructor that would be deleted");
+        /* C++03 has no deleted functions: an implicit copy constructor
+           whose definition is ill-formed is an error where it is used,
+           reported at the class (cxx03_copy_used) */
+        if (source && entity_table[f].implicit &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+            cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
+            return AnalysisResult::WellFormed;
+        }
         if (source)
             return not_supported_because(
                 n, "class.default.ctor",
@@ -5280,11 +5411,34 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                one defined as deleted], the object is
                default-initialized": the deleted function called.
                C++03 reports it at the class */
-            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                return not_supported_because(
-                    n, "dcl.init",
-                    "a value-initialization with a deleted default constructor "
-                    "before C++11");
+            /* C++03 (CWG543): value-initialization calls the implicit
+               default constructor only when it is not trivial; [impl.clang]
+               its definition's error is the class's */
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+                bool reference = false;
+                for (EntityIndex member_index : members_of(entity_table[c])) {
+                    Type::Kind k = type_table[entity_table[member_index]
+                                                  .type.unqualified()]
+                                       .kind;
+                    if (entity_table[member_index].nonstatic_member &&
+                        (k == Type::Kind::LvalueReference ||
+                         k == Type::Kind::RvalueReference))
+                        reference = true;
+                }
+                /* [impl.clang] a subobject without a default constructor:
+                   none matches, an error here */
+                const Cxx03IllFormedDefault *d = cxx03_ill_formed_default(c);
+                bool trivial = !reference && cxx03_trivial_default(c);
+                if (!trivial && d && !d->by_subobject && cxx03_default_used(c))
+                    return AnalysisResult::WellFormed;
+                if (trivial) {
+                    OwnedArray<SyntaxElement> none;
+                    r = list_initialization_of(n, none, type, true, value);
+                    if (r == AnalysisResult::WellFormed)
+                        class_prvalue(type, value.evaluation, value.node, m);
+                    return r;
+                }
+            }
             return ill_formed(n,
                               "value-initialization calls the default "
                               "constructor, which is defined as deleted",
@@ -5386,6 +5540,59 @@ AnalysisResult SemanticAnalysis::parenthesized_values(
             return class_list_initialization(n, written, type, true, result);
     }
     return parenthesized_aggregate_initialization(n, type, arguments, result);
+}
+
+const SemanticAnalysis::Cxx03IllFormedDefault *
+SemanticAnalysis::cxx03_ill_formed_default(EntityIndex c) const
+{
+    for (const Cxx03IllFormedDefault &d : cxx03_ill_formed_defaults)
+        if (d.entity == c)
+            return &d;
+    return {};
+}
+
+bool SemanticAnalysis::cxx03_default_used(EntityIndex c)
+{
+    /* a body analysed quietly (not used: [temp.inst]/4) is no use */
+    if (quiet_member_bodies)
+        return false;
+    for (Cxx03IllFormedDefault &d : cxx03_ill_formed_defaults)
+        if (d.entity == c) {
+            /* [impl.clang] reported once, at the class */
+            if (!d.reported)
+                static_cast<void>(
+                    ill_formed(d.specifier,
+                               "the implicit default constructor's definition "
+                               "is ill-formed: a subobject has no default "
+                               "constructor or a reference or const member is "
+                               "not initialized",
+                               "class.ctor"));
+            d.reported = true;
+            use_ill_formed(d.specifier);
+            return true;
+        }
+    return false;
+}
+
+bool SemanticAnalysis::cxx03_copy_used(EntityIndex c)
+{
+    if (quiet_member_bodies)
+        return false;
+    for (Cxx03IllFormedDefault &d : cxx03_ill_formed_copies)
+        if (d.entity == c) {
+            /* [impl.clang] reported once, at the class */
+            if (!d.reported)
+                static_cast<void>(
+                    ill_formed(d.specifier,
+                               "the implicit copy constructor's definition is "
+                               "ill-formed: a subobject's copy constructor is "
+                               "inaccessible or cannot copy it",
+                               "class.copy.ctor"));
+            d.reported = true;
+            use_ill_formed(d.specifier);
+            return true;
+        }
+    return false;
 }
 
 } // namespace cplusplus

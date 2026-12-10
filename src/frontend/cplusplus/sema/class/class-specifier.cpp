@@ -295,6 +295,9 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     class_members.append(e);
     entity_table[c].member_count++;
     entity_table.set(entity_table[u], &EntityDetails::anonymous_object, e);
+    if (!entity_table[u].union_) {
+        VTRY(struct_members, cxx03_union_members(u, n));
+    }
     if (entity_table[c].union_ && variant_initialized(e))
         /* [class.union]/2: a variant member of an anonymous union within
            the union counts among its variant members */
@@ -627,11 +630,12 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                  y = entity_table[y].enclosing)
                 if (!y || !entity_table[y].inline_)
                     directly = false;
-            if (!directly ||
-                !namespace_encloses(current_scope, found.found_in) ||
-                current_scope == found.found_in) {
-                /* (in its own namespace: clang's extra qualification, a
-                   warning): the class may be defined here all the same */
+            /* [impl.clang] in its own namespace: clang's extra
+               qualification warning, the class defined all the same */
+            if (directly && current_scope == found.found_in) {
+                VTRY(r, extra_qualification(head_name));
+            } else if (!directly ||
+                       !namespace_encloses(current_scope, found.found_in)) {
                 entity_table[found.entity].kind = Entity::Kind::None;
                 note_held(found.entity);
                 entity_table.set(entity_table[found.entity],
@@ -736,6 +740,19 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                 note_held(c);
                 entity_table.set(entity_table[c], &EntityDetails::size, 0);
             }
+            /* [namespace.udecl]/12, [basic.scope.declarative]/4: a second
+               class or enumeration of the name, in standard C++ (clang's
+               "declaration conflicts with target of using declaration") */
+            Entity::Kind bound = entity_table[c].kind;
+            if (!tokens.files.behavior.microsoft_extensions &&
+                entity_table[c].enclosing != scope &&
+                (bound == Entity::Kind::ClassType ||
+                 bound == Entity::Kind::Enumeration))
+                return ill_formed_at_token(id,
+                                           "a class definition conflicts "
+                                           "with the target of a "
+                                           "using-declaration in its scope",
+                                           "basic.scope.declarative");
             return not_supported_because(
                 n, "namespace.udecl",
                 "a class definition of a name bound by a using-declaration");
@@ -1703,6 +1720,19 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
            declaration is searched: a class of an enclosing scope is not
            the one declared */
         EntityIndex e3 = entity_table.find(target, name);
+        /* [namespace.udecl]/12, [basic.scope.declarative]/4: struct s;
+           where a using-declaration named another class or enumeration
+           (clang's "declaration conflicts with target of using
+           declaration") */
+        if (e3 && !tokens.files.behavior.microsoft_extensions &&
+            entity_table.bound_by_using(target, name) &&
+            entity_table[e3].enclosing != target &&
+            (entity_table[e3].kind == Entity::Kind::ClassType ||
+             entity_table[e3].kind == Entity::Kind::Enumeration))
+            return ill_formed(n,
+                              "a class declaration conflicts with the "
+                              "target of a using-declaration in its scope",
+                              "basic.scope.declarative");
         if (e3 && (entity_table[e3].kind == Entity::Kind::None ||
                    entity_table.bound_by_using(target, name)))
             return not_supported_because(
@@ -2092,10 +2122,15 @@ bool SemanticAnalysis::accessible_here(EntityIndex member,
        outside the class */
     if (friend_function_head.name && !function_state.active)
         for (const FriendRecord &f : friends) {
-            if (!f.befriended)
+            /* ([temp.friend]/1: a function template's, by its entity) */
+            EntityIndex named = f.befriended;
+            if (!named)
+                named = f.template_entity;
+            if (!named)
                 continue;
-            const Entity &function = entity_table[f.befriended];
-            if (function.kind == Entity::Kind::Function &&
+            const Entity &function = entity_table[named];
+            if ((function.kind == Entity::Kind::Function ||
+                 function.kind == Entity::Kind::TemplateEntity) &&
                 function.name == friend_function_head.name &&
                 function.enclosing == friend_function_head.scope &&
                 as_member_of(f.granting))
@@ -2450,6 +2485,8 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
 {
     /* [ext:gnu_attributes] before it all (libc++'s _LIBCPP_HIDE_FROM_ABI
        friend ...) */
+    if (node.is(SyntaxKind::FunctionDefinition))
+        defaulted_or_deleted_extension(node.function_definition());
     uint32_t leading = leading_gnu_attributes(node);
     SyntaxElement leading_specifiers = first_element(node.elements(leading));
     if (leading_specifiers &&
@@ -3125,10 +3162,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
                     virt_pure = true;
             }
         }
+        size_t dropped = dropped_members.size();
         AnalysisResult declared = member_declarator(c, declaration, inner, s,
                                                     access, definition, true);
         virt_pure = false;
         VTRY(r, declared);
+        /* (a member declared twice: no member, and nothing to initialize) */
+        if (dropped_members.size() != dropped)
+            return r;
         EntityIndex e = last_declared;
         if (e && entity_table[e].kind == Entity::Kind::Variable &&
             !entity_table[e].nonstatic_member)
@@ -3153,6 +3194,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                       "union",
                                       "class.union");
             }
+        }
+        /* [ext:clang_later_edition_features] before C++11 */
+        if (!tokens.files.behavior.has(
+                LanguageFeature::DefaultMemberInitializers) &&
+            !instantiation_depth) {
+            VTRY(extension, extension_used(DiagnosticId::SemaCxx11Extension,
+                                           SyntaxRef(initializer).first_token(),
+                                           "default member initializers"));
         }
         entity_table.set(entity_table[e], &EntityDetails::default_initializer,
                          SyntaxRef(initializer));
@@ -3535,10 +3584,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             if (x.has_qualifiers(function_cv, function_ref) &&
                 x.nonstatic_member == !is_static && x.type == type)
                 /* [class.mem]/5 */
-                return ill_formed_at_token(m.id,
-                                           "a member shall not be declared "
-                                           "twice in the member-specification",
-                                           "class.mem");
+                return member_declared_twice(declaration, m.id);
             if (x.has_qualifiers(function_cv, function_ref) &&
                 x.nonstatic_member == !is_static)
                 return ill_formed_at_token(m.id,
@@ -3573,10 +3619,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                          "a repeated member named _");
         /* [class.mem]/5: "A member shall not be declared twice in the
            member-specification" */
-        return ill_formed_at_token(m.id,
-                                   "a member shall not be declared twice in "
-                                   "the member-specification",
-                                   "class.mem");
+        return member_declared_twice(declaration, m.id);
     }
     EntityIndex e = 0;
     if (is_function) {
@@ -4227,6 +4270,12 @@ SemanticAnalysis::member_function_definition(EntityIndex c,
          overloads_of(entity_table.find(c, tokens.identifier(m.id))))
         if (entity_table[o].enclosing == c && declared_by(o, definition))
             last_declared = o;
+    /* (a definition dropped as a member declared twice,
+       member_declared_twice: no function of its own) */
+    if (!last_declared)
+        for (SyntaxRef dropped : dropped_members)
+            if (dropped == definition)
+                return AnalysisResult::WellFormed;
     if (!last_declared)
         return not_supported_because(
             definition, "class.mfct",
@@ -4490,7 +4539,25 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     const bool integral_or_enumeration =
         record.kind == Type::Kind::Enumeration ||
         (record.kind == Type::Kind::Fundamental && is_integral(type));
-    const bool constexpr_floating = s.constexpr_ &&
+    /* [ext:gnu_static_float_init] before C++11 a const static data member
+       of floating-point type may have a constant in-class initializer
+       (-Wgnu-static-float-init); since C++11 clang's error by default
+       "requires 'constexpr' specifier" (-Wstatic-float-init) */
+    const bool gnu_floating = !s.constexpr_ && !s.inline_ && cv.has(cv_const) &&
+                              !cv.has(cv_volatile) &&
+                              record.kind == Type::Kind::Fundamental &&
+                              is_floating(type);
+    AnalysisResult float_extension = AnalysisResult::WellFormed;
+    if (gnu_floating &&
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+        float_extension = recoverable_extension_used(
+            DiagnosticId::SemaStaticFloatInit, declarator.first_token());
+    else if (gnu_floating)
+        float_extension = recoverable_extension_used(
+            DiagnosticId::SemaGnuStaticFloatInit, declarator.first_token());
+    if (float_extension != AnalysisResult::WellFormed)
+        return float_extension;
+    const bool constexpr_floating = (s.constexpr_ || gnu_floating) &&
                                     record.kind == Type::Kind::Fundamental &&
                                     is_floating(type);
     /* (and of a literal class, array or pointer type: [dcl.constexpr]/10,
@@ -4540,6 +4607,16 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         x.defined = true;
         return AnalysisResult::WellFormed;
     }
+    /* [class.static.data]/4 with [class.static.data]/3: only a const
+       member (or an inline one, above) of integral or enumeration type has
+       an in-class initializer (clang's "non-const static data member must
+       be initialized out of line") */
+    if (!constexpr_reference && !s.constexpr_ && !s.inline_ &&
+        !cv.has(cv_const))
+        return ill_formed(declarator,
+                          "a non-const static data member shall be "
+                          "initialized out of line",
+                          "class.static.data");
     if (!constexpr_reference &&
         (!cv.has(cv_const) || cv.has(cv_volatile) ||
          (!integral_or_enumeration && !constexpr_floating && !constexpr_class &&
@@ -4928,6 +5005,20 @@ void SemanticAnalysis::make_members_contiguous(EntityIndex c)
     for (auto &member : class_members.run(old_first, count))
         class_members.append(member);
     entity_table[c].first_member = first;
+}
+
+/* [class.mem]/5: "A member shall not be declared twice in the
+   member-specification": ([impl.clang] the second declaration is dropped
+   and the class goes on, outside an instantiation) */
+AnalysisResult SemanticAnalysis::member_declared_twice(SyntaxRef declaration,
+                                                       TokenIndex id)
+{
+    const char *rule =
+        "a member shall not be declared twice in the member-specification";
+    if (instantiation_depth || substituting)
+        return ill_formed_at_token(id, rule, "class.mem");
+    dropped_members.append(declaration);
+    return recovered_error_at(id, rule, "class.mem");
 }
 
 } // namespace cplusplus

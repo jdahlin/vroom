@@ -1,0 +1,1 @@
+cxx_variable_partial_specialization_twice.cpp:6:1: error: redefinition of a variable partial specialization ([basic.def.odr])

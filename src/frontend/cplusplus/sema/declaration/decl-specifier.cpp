@@ -1060,6 +1060,22 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                                    "namespaces",
                                    "namespace.qual");
     EntityIndex e = found.entity;
+    /* [basic.lookup.qual]/1: a qualified name that lookup in the nominated
+       namespace or class does not find is ill-formed, unless a declaration
+       analysis does not know may declare it */
+    if (!e && !found.unknown && !found.unknown_entity &&
+        !unparsed_may_declare(tokens.identifier(t))) {
+        LookupResult any = lookup_qualified(scope.entity, tokens.identifier(t),
+                                            LookupFilter::Any);
+        if (!any.entity && !any.unknown && !any.unknown_entity &&
+            !any.ambiguous)
+            return ill_formed_at_token(t,
+                                       "the name after the "
+                                       "nested-name-specifier is not found "
+                                       "in the namespace or class it "
+                                       "nominates",
+                                       "basic.lookup.qual");
+    }
     /* [class.qual]/2: "in a lookup in which function names are not ignored
        and the nested-name-specifier nominates a class C: if the name
        specified after the nested-name-specifier, when looked up in C, is
@@ -1141,12 +1157,17 @@ AnalysisResult SemanticAnalysis::named_member_type(
     if (entity_table[e].enclosing &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
-        !accessible(e, through))
-        return ill_formed_at_token(t,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+        !accessible(e, through)) {
+        const char *rule = "a private or protected member's name can be used "
+                           "only by members and friends of the class in "
+                           "which it is declared";
+        /* (a substitution fails by it) */
+        if (instantiation_depth || substituting)
+            return ill_formed_at_token(t, rule, "class.access");
+        /* [impl.clang] the type named all the same: the declaration is
+           ill-formed and declares */
+        static_cast<void>(recovered_error_at(t, rule, "class.access"));
+    }
     /* [ext:gnu_attributes] a qualified typedef-name's aligned */
     if ((entity_table[e].kind == Entity::Kind::TypedefName &&
          entity_table[e].details().alignment) ||

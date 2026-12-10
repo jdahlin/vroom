@@ -117,15 +117,24 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     }
     uint32_t name = tokens.identifier(m.id);
     /* [temp.mem]/1: out-of-class definition of a static data member template */
+    /* (without an initializer too: a definition, [basic.def]/2) */
     if (m.qualifier) {
-        if (!has_init ||
-            entity_table[m.qualifier].kind != Entity::Kind::ClassType)
+        if (entity_table[m.qualifier].kind != Entity::Kind::ClassType)
             return not_supported_because(n, "temp.pre",
                                          "a qualified variable template other "
                                          "than a static member definition");
         EntityIndex prior = entity_table.find(m.qualifier, name);
         TemplateRef vt = variable_template_of(prior);
-        if (!vt || function_templates[vt].definition ||
+        /* (an in-class initializer of one that is not inline is no
+           definition, [class.static.data]/4) */
+        bool defined = vt && function_templates[vt].definition;
+        if (defined &&
+            function_templates[vt].definition.is(
+                SyntaxKind::MemberDeclaration) &&
+            !is_explicit_specialization(m.qualifier) &&
+            !member_variable_template_defined(vt))
+            defined = false;
+        if (!vt || defined ||
             function_templates[vt].parameter_count != parameters.size() ||
             !same_template_parameters(first,
                                       function_templates[vt].first_parameter,
@@ -134,12 +143,27 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                                          "a static member template definition "
                                          "that matches no declaration");
         FunctionTemplate &record = function_templates[vt];
+        /* [class.static.data]/4: "the namespace scope definition shall not
+           contain an initializer" when the class's declaration has one */
+        if (has_init && record.declarator &&
+            record.declarator.is(SyntaxKind::MemberDeclaration) &&
+            declares_initializer(record.declarator))
+            return ill_formed(n,
+                              "a static data member template with an "
+                              "in-class initializer is defined again with "
+                              "one",
+                              "class.static.data");
         VTRY(merged, merge_template_defaults(n, record.first_parameter, first,
                                              record.parameter_count, false));
-        record.declaration = n;
+        /* (without an initializer the class's declaration keeps giving
+           the value, [class.static.data]/4) */
+        if (has_init || !record.declarator ||
+            !declares_initializer(record.declarator)) {
+            record.declaration = n;
+            record.declarator = declaration;
+            record.first_parameter = first;
+        }
         record.definition = declaration;
-        record.declarator = declaration;
-        record.first_parameter = first;
         entity_table[record.entity].defined = true;
         return AnalysisResult::WellFormed;
     }

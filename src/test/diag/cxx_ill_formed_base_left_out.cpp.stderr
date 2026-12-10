@@ -1,0 +1,3 @@
+cxx_ill_formed_base_left_out.cpp:5:50: error: the name found before :: shall designate a namespace or a class, enumeration, or dependent type ([basic.lookup.qual])
+cxx_ill_formed_base_left_out.cpp:6:12: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])
+cxx_ill_formed_base_left_out.cpp:9:9: error: use of an undeclared identifier ([basic.lookup.unqual])

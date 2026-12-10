@@ -1,0 +1,1 @@
+cxx_const_conversion_result_move.cpp:7:19: error: the copy of a const result has no viable constructor ([class.copy.ctor])

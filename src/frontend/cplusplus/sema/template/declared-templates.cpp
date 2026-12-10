@@ -351,6 +351,17 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
     if (s.size() == 3 + lead && !lead &&
         s.is(s[0], SyntaxKind::DeclSpecifierSeq) && s[1].is_identifier())
         return variable_template_definition(t, s);
+    /* [temp.mem]/1: a static data member template of a class that is no
+       template's, defined outside it without an initializer
+       (template<class U> int D::c;) */
+    if (s.size() == 3 &&
+        s.is(first_element(s.elements()), SyntaxKind::DeclSpecifierSeq) &&
+        first_element(s.elements(1)).is(SyntaxKind::QualifiedId) &&
+        first_element(s.elements(1)).size() == 2 &&
+        first_element(first_element(s.elements(1)).elements(1))
+            .is_identifier() &&
+        !out_of_class_variable_member(s))
+        return variable_template_definition(t, s);
     uint32_t gnu = leading_gnu_attributes(s);
     /* a declarator with a trailing-return-type is a function's
        ([dcl.fct]/1; template<class T> auto f() -> T;) */
@@ -691,6 +702,23 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
     uint32_t &index, uint32_t reserved)
 {
     OwnedArray<uint32_t> template_templates;
+    /* [ext:clang_later_edition_features] a template parameter pack before
+       C++11 */
+    if (!tokens.files.behavior.has(LanguageFeature::VariadicTemplates) &&
+        !instantiation_depth)
+        for (SyntaxRef p : parameters) {
+            TemplateParameterParts form;
+            if (template_parameter_form(p, form) && form.pack) {
+                /* ([impl.clang] at the ellipsis) */
+                TokenIndex at = p.first_token();
+                while (
+                    at + 1 < p.end_token() &&
+                    !is_operator(tokens[at], PreprocessingOpOrPunc::Ellipsis))
+                    at++;
+                VTRY(r, extension_used(DiagnosticId::SemaCxx11Extension, at,
+                                       "variadic templates"));
+            }
+        }
     auto first = template_parameter_entities.size();
     /* the template's own parameters stay contiguous: their slots are
        reserved first, a template template-parameter's inner parameters

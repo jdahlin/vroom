@@ -1,0 +1,3 @@
+cxx_cxx98_union_member_nontrivial.cpp:10:11: warning: default member initializers are a C++11 extension [-Wc++11-extensions]
+cxx_cxx98_union_member_nontrivial.cpp:12:1: error: a member of a union shall have no non-trivial constructor, copy constructor, destructor or copy assignment operator (before C++11) ([class.union])
+cxx_cxx98_union_member_nontrivial.cpp:16:5: error: a member of a union shall have no non-trivial constructor, copy constructor, destructor or copy assignment operator (before C++11) ([class.union])

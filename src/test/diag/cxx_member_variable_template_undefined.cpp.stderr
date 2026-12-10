@@ -1,0 +1,2 @@
+cxx_member_variable_template_undefined.cpp:9:1: error: explicit instantiation of an undefined variable template ([temp.explicit])
+cxx_member_variable_template_undefined.cpp:10:1: error: a static data member template with an in-class initializer is defined again with one ([class.static.data])

@@ -702,6 +702,47 @@ static bool assign_trait(int which)
            w == SemanticAnalysis::UnaryTraitKind::HasNothrowAssign;
 }
 
+/* C++03's POD-struct (its clause 9, paragraph 4) beyond C++11's trivial standard-layout class c: an
+   aggregate (C++03's [dcl.init.aggr]/1: no user-declared constructor, no
+   private or protected non-static data member, no base class), no member
+   of reference type, every member's class (an array's element's) a POD
+   too.  False when not known */
+bool SemanticAnalysis::pod_before_cxx11(EntityIndex c, bool &answer)
+{
+    answer = false;
+    const Entity &x = entity_table[c];
+    for (EntityIndex k : constructors_of(c))
+        if (!entity_table[k].implicit)
+            return true;
+    for (EntityIndex member : members_of(x)) {
+        const Entity &m = entity_table[member];
+        if (m.base_subobject)
+            return true;
+        /* an unnamed bit-field is no member ([class.bit]/2) */
+        if (m.bit_field && !m.name)
+            continue;
+        if (m.access != Access::Public)
+            return true;
+        Type::Kind kind = type_table[m.type.unqualified()].kind;
+        if (kind == Type::Kind::LvalueReference)
+            return true;
+        EntityIndex k = element_class(m.type);
+        if (!is_class_entity(k))
+            continue;
+        bool pod = false;
+        if (!class_property_trait(
+                static_cast<int>(UnaryTraitKind::IsPod),
+                QualifiedType::make(entity_table[k].type.unqualified(),
+                                    cv_none),
+                pod))
+            return false;
+        if (!pod)
+            return true;
+    }
+    answer = true;
+    return true;
+}
+
 bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                                             bool &answer)
 {
@@ -778,6 +819,12 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
                 static_cast<int>(UnaryTraitKind::IsStandardLayout), t, layout))
             return false;
         answer = trivial && layout;
+        /* [impl.clang] before C++11 a POD class is C++03's (its clause 9, paragraph 4):
+           also an aggregate, with no reference member and its members'
+           classes PODs */
+        if (answer && is_class &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+            return pod_before_cxx11(c, answer);
         return true;
     }
     /* [basic.types]/10 (literal_type), "unknown" is not answered */

@@ -1,0 +1,1 @@
+cxx_qualified_type_not_found.cpp:7:13: error: the name after the nested-name-specifier is not found in the namespace or class it nominates ([basic.lookup.qual])

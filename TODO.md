@@ -567,6 +567,34 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* `flat_declarators_labels.c`, stress `pointer-10k` and
   `case-labels-*`; GCC `limits-pointer.c` and `limits-caselabels.c`;
   excessive pointer storage and genuine expression nesting fail cleanly.
+- **C++: a constrained friend's symbol.**  A friend with a trailing
+  requires-clause in `A<int>` is `_ZN1AIiEF1fES0_iQLb1E` for clang
+  ([abi:mangling-member-like-friend]), `_Z1f1AIiEi` for vcc.  Validate:
+  `cxx/run/class.friend-default-argument-constrained.cpp` without its
+  `cxx-run-symbols-differ`.
+- **C++: a static member template's definition of another type.**
+  `struct S { template<class T> static long v; }; template<class T> int
+  S::v;` is accepted (`sema/template/variable-template.cpp` compares the
+  parameters only).  Validate: a `test/diag` case.
+- **C++: `extern template` of a static member template's specialization
+  before the template's definition.**  The `template int S::v<int>;` after
+  that definition is refused: the specialization made by the declaration
+  has to be completed.  Validate: a `cxx/run` case.
+- **C++: friend access by a template's name alone.**  The types of a
+  namespace-scope function template declaration get a friend's access by
+  namespace and name (`class-specifier.cpp`, `friend_function_head`), so
+  `template<class T> void f(T, C::I);` beside a friend `f(T)` is accepted
+  (clang: private).  Match the friend template's signature.  Validate: a
+  `test/diag` case.
+- **C++: an overrider's exception specification is not checked.**
+  [except.spec] (C++14 /5): `struct B { virtual void f() throw(int); };
+  struct D : B { void f() throw(double); };` is accepted, deferred or not
+  (a type declared later in the class).  Validate: a `test/diag` case.
+- **C++03: a returned local is not moved through a converting rvalue
+  constructor.**  `B f(A a) { return a; }` with `B(A&&)` (clang's extension)
+  is rejected: the first overload resolution as an rvalue is made only for
+  a move constructor (`statement/jump-statement.cpp`).  Validate: a cxx-run
+  case with `-std=c++98`.
 - **C++: the standard's examples vcc gets wrong.**  `bench/cxx-spec-conformance.py
   -v` lists 31 examples of n4861 where vcc's verdict is not the standard's: 26
   error lines accepted (access checks in `[class.access.spec]`,

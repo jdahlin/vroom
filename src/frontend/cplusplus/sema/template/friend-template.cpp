@@ -200,10 +200,11 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
     if (last.is(SyntaxKind::SimpleTemplateId))
         return dependent_member_friend(c, n, elaborated, last);
     if (earlier_id)
-        return ill_formed(elaborated[1],
-                          "the nested-name-specifier of a friend member of a "
-                          "dependent type ends with a simple-template-id",
-                          "temp.friend");
+        return recovered_error_at(elaborated[1].first_token(),
+                                  "the nested-name-specifier of a friend "
+                                  "member of a dependent type ends with a "
+                                  "simple-template-id",
+                                  "temp.friend");
     for (SyntaxElement x : elaborated[1].elements())
         if (!x.is_token() && !x.is_identifier())
             /* decltype(...):: */
@@ -725,12 +726,13 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
             SyntaxElement last = last_component(d.qualifier(), earlier_id);
             if (last.is(SyntaxKind::SimpleTemplateId))
                 return dependent_member_friend(c, n, inner, last);
+            /* ([impl.clang] the friend is dropped, the class goes on) */
             if (earlier_id)
-                return ill_formed(d.qualifier(),
-                                  "the nested-name-specifier of a friend "
-                                  "member of a dependent type ends with a "
-                                  "simple-template-id",
-                                  "temp.friend");
+                return recovered_error_at(d.qualifier().first_token(),
+                                          "the nested-name-specifier of a "
+                                          "friend member of a dependent type "
+                                          "ends with a simple-template-id",
+                                          "temp.friend");
         }
         if (d.noptr && d.qualifier()) {
             VTRY_VALUE(ns, nested_name_specifier(d.qualifier()));

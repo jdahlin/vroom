@@ -1078,11 +1078,103 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         if (conversion_function_to_class(m, unqualified, found, cannot_tell)) {
             ScopedValue<bool> copying(copy_initializing_class, !direct);
             ConversionSequence s = class_sequence(m, unqualified, true);
-            /* before C++17 the result initializes the object by a copy
-               constructor, which may be elided but shall be viable
-               ([dcl.init]/17.6.3, [class.copy.elision]/1): not
+            /* before C++17 the result, a prvalue, initializes the object
+               by its copy constructor (the move one since C++11), which
+               may be elided but shall be usable ([dcl.init]/17.6.3,
+               [class.copy.elision]/1); the elided call is the C++17
+               initialization.  One analysis does not follow: not
                analysed */
-            if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 ||
+            bool temporary_copy_usable = true;
+            if (tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
+                bool non_throwing = true;
+                /* (a volatile result binds to no implicit copy
+                   constructor's const T&; a ref-qualified conversion
+                   function, [ext:clang_later_edition_features] before
+                   C++11, chosen for a returned local treated as an rvalue
+                   first) */
+                QualifiedType yielded =
+                    type_table[entity_table[found.function].type.unqualified()]
+                        .operand;
+                const struct Type &rt = type_table[yielded.unqualified()];
+                if (rt.kind == Type::Kind::LvalueReference ||
+                    rt.kind == Type::Kind::RvalueReference)
+                    yielded = rt.operand;
+                /* [class.copy.ctor]/7: the implicit copy constructor's
+                   const T& (and the move one's T&&) binds no volatile
+                   object ([dcl.init.ref]/5): CWG 59's convert_to<const
+                   volatile A>, clang's "no viable constructor copying" */
+                if (yielded.cv().has(cv_volatile) &&
+                    !has_user_constructor_template(target.entity) &&
+                    !declares_copy_constructor(target.entity) &&
+                    !user_declares_move_constructor(target.entity))
+                    return ill_formed(at,
+                                      "the copy of a volatile result has no "
+                                      "viable constructor",
+                                      "class.copy.ctor");
+                /* a const result binds to no T&&, and a user's move
+                   constructor deletes the implicit copy one */
+                if (yielded.cv().has(cv_const) &&
+                    !has_user_constructor_template(target.entity) &&
+                    !declares_copy_constructor(target.entity) &&
+                    user_declares_move_constructor(target.entity))
+                    return ill_formed(at,
+                                      "the copy of a const result has no "
+                                      "viable constructor",
+                                      "class.copy.ctor");
+                if (yielded.cv().has(cv_volatile) ||
+                    entity_table[found.function].member_ref !=
+                        RefQualifier::None)
+                    return not_supported_because(
+                        at, "over.match.copy",
+                        "a conversion function in this copy-initialization");
+                /* (a deleted implicit copy constructor copies no bytes,
+                   unless the implicit move one does) */
+                temporary_copy_usable =
+                    (copies_bytes(target.entity) &&
+                     (!entity_table[target.entity].implicit_copy_deleted ||
+                      trivial_implicit_move_declared(target.entity))) ||
+                    value_parameter_constructible(
+                        target.entity,
+                        /* a const result binds to no T&& */
+                        tokens.files.behavior.has(
+                            LanguageFeature::RvalueReferences) &&
+                            !yielded.cv().has(cv_const),
+                        non_throwing);
+            }
+            /* [class.copy.ctor]/1, [dcl.init.ref]/5: a class whose only
+               constructors are copy constructors taking X& (C(C&), CWG
+               177) has none the prvalue result binds to */
+            Type::Kind returned =
+                type_table
+                    [type_table[entity_table[found.function].type.unqualified()]
+                         .operand.unqualified()]
+                        .kind;
+            if (!temporary_copy_usable &&
+                returned != Type::Kind::LvalueReference &&
+                returned != Type::Kind::RvalueReference &&
+                !has_user_constructor_template(target.entity)) {
+                bool only_nonconst_copies = false;
+                for (EntityIndex f : constructors_of(target.entity)) {
+                    only_nonconst_copies = false;
+                    if (!copy_or_move_constructor(target.entity, f))
+                        break;
+                    const struct Type &p =
+                        type_table[type_table
+                                       .parameters(entity_table[f]
+                                                       .type.unqualified())[0]
+                                       .unqualified()];
+                    if (p.kind != Type::Kind::LvalueReference ||
+                        p.operand.cv().has(cv_const))
+                        break;
+                    only_nonconst_copies = true;
+                }
+                if (only_nonconst_copies)
+                    return ill_formed(at,
+                                      "the copy of the conversion's prvalue "
+                                      "has no viable constructor",
+                                      "class.copy.ctor");
+            }
+            if (!temporary_copy_usable ||
                 s.kind != ConversionSequence::Form::UserDefined ||
                 s.ambiguous || s.function != found.function)
                 return not_supported_because(

@@ -1,0 +1,1 @@
+cxx_using_typename_class_member.cpp:5:19: error: a using-declaration that names a class member other than an enumerator shall be a member-declaration ([namespace.udecl])

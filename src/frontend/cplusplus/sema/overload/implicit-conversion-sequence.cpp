@@ -342,14 +342,17 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
        viable function that does not (even one called through an ellipsis
        or by a user-defined conversion), whatever the other arguments
        (better in overload-resolution.cpp); it is of Conversion rank
-       between functions that all need it.  C++03 ranks it by other rules
-       (clang's Writing Conversion): not analysed.  The conversion itself
+       between functions that all need it.  C++03 ranks it Exact Match,
+       worse than a sequence without it (CWG 83, overload-resolution.cpp).
+       The conversion itself
        is standard_conversion's (standard-conversions.cpp). */
     if (a.string_literal &&
         pointee.unqualified() == target_pointee.unqualified() &&
         !target_pointee.cv()) {
+        /* C++03 4.2/2 ([diff.lex]/3): an array-to-pointer conversion, Exact
+           Match ([over.ics.scs]/3) */
         if (!tokens.files.behavior.has(LanguageFeature::ListInitialization))
-            return of_form(Sequence::Form::Unknown);
+            s.rank = 0;
         s.string_literal_to_char_pointer = true;
         return s;
     }

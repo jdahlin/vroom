@@ -22,8 +22,14 @@ namespace cplusplus
 bool SemanticAnalysis::default_constructed(EntityIndex c, EntityIndex k) const
 {
     const Entity &x = entity_table[c];
+    /* [special]/7: "For an abstract class, the virtual base classes are
+       not potentially constructed subobjects" (CWG1658) */
+    const DynamicClass *dynamic = dynamic_of(c);
+    bool abstract = dynamic && dynamic->abstract;
     for (EntityIndex base_index : bases_of(x))
-        if (type_table[entity_table[base_index].type.unqualified()].entity == k)
+        if (type_table[entity_table[base_index].type.unqualified()].entity ==
+                k &&
+            !(abstract && entity_table[base_index].virtual_base))
             return true;
     for (EntityIndex member_index : members_of(x)) {
         const Entity &m = entity_table[member_index];
@@ -61,6 +67,10 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
        checks its variant members (below) */
     if (x.details().anonymous_object && x.union_)
         return false;
+    /* (C++03: no deleted destructor, its error reported at the class) */
+    for (EntityIndex reported : cxx03_ill_formed_destructors)
+        if (reported == c)
+            return false;
     if (x.details().destructor && entity_table[x.details().destructor].deleted)
         return true;
     if (x.details().destructor &&
@@ -385,7 +395,11 @@ bool SemanticAnalysis::copy_assignment_deleted(EntityIndex c)
     /* [class.copy.assign]/2: only an implicitly-declared copy assignment
        operator is defined as deleted by a declared move constructor; a
        defaulted X& operator=(const X&) is a declaration of it */
-    if (((user_declares_move_constructor(c) ||
+    /* ([ext.clang] not before C++11) */
+    bool moves_delete =
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences);
+    if ((moves_delete &&
+         (user_declares_move_constructor(c) ||
           entity_table[c].defaulted_move_constructor) &&
          !entity_table[c].defaulted_copy_assignment) ||
         entity_table[c].closure_assignment_deleted)

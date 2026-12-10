@@ -251,6 +251,17 @@ AnalysisResult SemanticAnalysis::assignment_of(
                 if (vectors_compatible(value.type, right.type))
                     right.type = value.type;
                 r = vector_binary(n, at, arithmetic_op, value, right, result);
+            } else if (r == AnalysisResult::WellFormed &&
+                       is_arithmetic(value.type) &&
+                       is_vector_kind(
+                           type_table[right.type.unqualified()].kind)) {
+                /* [ext:gnu_vector_size] E1 op E2 is a vector, which a
+                   scalar E1 cannot be assigned from (clang's "assigning to
+                   ... from incompatible type") */
+                return ill_formed(n,
+                                  "a compound assignment to a scalar from a "
+                                  "vector operand",
+                                  "ext.gnu");
             } else if (r == AnalysisResult::WellFormed)
                 r = arithmetic(n, arithmetic_op, value, right, result);
             computation = result.type;

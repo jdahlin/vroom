@@ -1,0 +1,1 @@
+cxx_cxx98_template_address_argument.cpp:13:3: error: a non-type template argument for a template parameter of pointer type must have its address taken ([temp.arg.nontype])

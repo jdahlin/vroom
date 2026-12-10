@@ -178,6 +178,8 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
        or not, under its first declaration's name); each function
        overridden is checked below, in every base it is in */
     EntityIndex overridden = 0;
+    /* [class.virtual]/17 holds against every function overridden */
+    bool overrides_deleted = false, overrides_live = false;
     const Entity &x = entity_table[c];
     for (EntityIndex base_index : bases_of(x)) {
         EntityIndex b =
@@ -208,6 +210,10 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
             }
             if (!overrides_function(e, g))
                 continue;
+            if (declared_deleted(g))
+                overrides_deleted = true;
+            else
+                overrides_live = true;
             if (overridden && overridden != g &&
                 entity_table[g].type != entity_table[overridden].type)
                 return not_supported_because(
@@ -375,11 +381,22 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                                        "a function shall not override a "
                                        "virtual function marked final",
                                        "class.virtual");
-        if (g.deleted || entity_table[e].deleted)
-            /* [class.virtual]/17 */
-            return not_supported_because(
-                declaration, "class.virtual",
-                "an override where either function is deleted");
+        /* [class.virtual]/17: "A function with a deleted definition shall
+           not override a function that does not have a deleted
+           definition.  Likewise, a function that does not have a deleted
+           definition shall not override a function with a deleted
+           definition."  ([impl.clang] the class is complete all the same) */
+        bool own_deleted = declared_deleted(e);
+        if (declaration.is(SyntaxKind::FunctionDefinition) &&
+            declaration.function_definition().function_body().deleted())
+            own_deleted = true;
+        if ((own_deleted && overrides_live) ||
+            (!own_deleted && overrides_deleted))
+            (void)recovered_error_at(id,
+                                     "a function shall not override a "
+                                     "function whose definition is deleted "
+                                     "unless its own is, nor the reverse",
+                                     "class.virtual");
     } else if (virt_override) {
         /* [class.virtual]/5: "If a virtual function is marked with the
            virt-specifier override and does not override a member function
@@ -607,41 +624,66 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
               (kd && entity_table[kd].deleted)))
             continue;
         EntityIndex own = entity_table[c].details().destructor;
+        /* (a user-provided destructor's subobject destructions are checked
+           where it is defined, [class.dtor]/13) */
+        if (own && !entity_table[own].implicit && !declared_defaulted(own))
+            continue;
         if (own && !entity_table[own].implicit)
             return not_supported_because(
                 n, "class.dtor",
                 "a subobject's destructor is deleted or inaccessible (the "
                 "class's is defined as defaulted)");
+        /* C++03 has no deleted functions: [impl.clang] a virtual implicit
+           destructor is defined with the class (its virtual table), whose
+           definition is ill-formed, the class complete all the same */
+        if (own && entity_table[own].virtual_ && !instantiation_depth &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+            (void)recovered_error_at(n.first_token(),
+                                     "the implicit destructor's definition "
+                                     "is ill-formed: a subobject's destructor "
+                                     "is inaccessible",
+                                     "class.dtor");
+            cxx03_ill_formed_destructors.append(c);
+            break;
+        }
         if (own)
             entity_table[own].deleted = true;
         if (own && entity_table[own].virtual_) {
             /* [class.virtual]/17: "A function with a deleted definition
                shall not override a function that does not have a deleted
                definition." */
+            /* (the functions it overrides are its direct bases'
+               destructors, [class.virtual]/2: an indirect base's is
+               overridden through them) */
             const Entity &cx = entity_table[c];
-            for (uint32_t i = 0;
-                 i < cx.details().base_count + cx.details().virtual_base_count;
-                 i++) {
-                EntityIndex base;
-                if (i < cx.details().base_count)
-                    base = class_bases[cx.details().first_base + i];
-                else
-                    base = class_virtual_bases[cx.details().first_virtual_base +
-                                               i - cx.details().base_count];
+            for (uint32_t i = 0; i < cx.details().base_count; i++) {
+                EntityIndex base = class_bases[cx.details().first_base + i];
                 EntityIndex bd =
                     entity_table
                         [type_table[entity_table[base].type.unqualified()]
                              .entity]
                             .details()
                             .destructor;
+                /* ([impl.clang] the class is complete all the same: its
+                   later uses are analysed) */
                 if (bd && entity_table[bd].virtual_ &&
-                    !entity_table[bd].deleted)
+                    !entity_table[bd].deleted && instantiation_depth)
                     return ill_formed(n,
                                       "a function with a deleted "
                                       "definition shall not override a "
                                       "function that does not have a "
                                       "deleted definition",
                                       "class.virtual");
+                if (bd && entity_table[bd].virtual_ &&
+                    !entity_table[bd].deleted) {
+                    (void)recovered_error_at(n.first_token(),
+                                             "a function with a deleted "
+                                             "definition shall not override "
+                                             "a function that does not have "
+                                             "a deleted definition",
+                                             "class.virtual");
+                    break;
+                }
             }
         }
         break;

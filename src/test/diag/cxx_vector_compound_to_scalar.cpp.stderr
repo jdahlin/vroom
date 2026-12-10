@@ -1,0 +1,2 @@
+cxx_vector_compound_to_scalar.cpp:7:3: error: a compound assignment to a scalar from a vector operand ([ext.gnu])
+cxx_vector_compound_to_scalar.cpp:8:3: error: a compound assignment to a scalar from a vector operand ([ext.gnu])
