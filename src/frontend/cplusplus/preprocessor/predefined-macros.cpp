@@ -330,7 +330,7 @@ void Preprocessor::write_definitions(common::Buffer *out)
             continue;
         size_t n;
         const char *name = identifier_spelling(m.name, &n);
-        print(out, "#define ", Text{name, n});
+        print(out, "#define ", Text{.data = name, .length = n});
         if (m.function_like) {
             common::buffer_append(out, "(", 1);
             for (uint32_t i = 0; i < m.parameter_count; i++) {

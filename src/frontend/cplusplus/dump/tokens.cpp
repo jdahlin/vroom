@@ -97,8 +97,9 @@ static void dump_literal_claim(common::Buffer *out, const Lexer &l,
         return;
     }
     if (t.literal == LiteralKind::StringLiteral) {
-        print(out, "_Static_assert(__is_same(__decltype(", Text{spelling, n},
-              "), const ", type, "(&)[", v.string_length + 1, "]), \"\");");
+        print(out, "_Static_assert(__is_same(__decltype(",
+              Text{.data = spelling, .length = n}, "), const ", type, "(&)[",
+              v.string_length + 1, "]), \"\");");
         for (uint32_t k = 0; k < v.string_length && k < 64; k++)
             common::buffer_format_append(
                 out, " _Static_assert(%.*s[%u] == (%s)0x%xu, \"\");",

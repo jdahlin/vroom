@@ -2,7 +2,8 @@
 /*
  * print(buffer, pieces...): append each piece to a common::Buffer, in
  * order, by its type: a C string, a Text (a pointer and a length: printf's
- * "%.*s"), a char, or an integer of any width and signedness in decimal.
+ * "%.*s"), a char, or an integer of either signedness, at most 64 bits wide,
+ * in decimal.
  * The pieces are typed, so there is no format string to keep in step with
  * the arguments, and nothing is parsed at run time.  A width, padding or
  * another base is no piece: those few places keep buffer_format_append.
@@ -42,7 +43,8 @@ inline void write_piece(common::Buffer *b, char c)
 
 /* an integer in decimal, digits written from the end of a local array */
 template <std::integral I>
-    requires(!std::same_as<I, char> && !std::same_as<I, bool>)
+    requires(!std::same_as<I, char> && !std::same_as<I, bool> &&
+             sizeof(I) <= sizeof(unsigned long long))
 void write_piece(common::Buffer *b, I value)
 {
     std::array<char, 24> digits;
