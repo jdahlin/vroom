@@ -3405,9 +3405,16 @@ AnalysisResult SemanticAnalysis::template_call(
                 return AnalysisResult::IllFormed;
             /* (deduction failed for each: no viable function, which
                [impl.clang] clang reports with each template's reason) */
-            return not_supported_because(
-                n, "temp.over",
-                "a call where deduction left no candidate template");
+            /* (from C++11 deduction of auto, auto * and packs is not
+               complete enough to say no) */
+            if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+                return not_supported_because(
+                    n, "temp.over",
+                    "a call where deduction left no candidate template");
+            return ill_formed(n,
+                              "no matching function: deduction failed for "
+                              "each function template",
+                              "temp.over");
         }
         Optional<const OwnedArray<SyntaxElement> &> call_written;
         /* (given by argument-dependent lookup, one for each written
