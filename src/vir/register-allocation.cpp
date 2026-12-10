@@ -1357,6 +1357,26 @@ static int alloc_register_choose(vir::Allocator *a, uint32_t v, uint32_t c,
             if (x.operands[j] != vir::VirRegisterNone &&
                 VIR_REGISTER_CLASS(x.operands[j]) == c)
                 o |= 1ull << VIR_REGISTER_NUMBER(x.operands[j]);
+        /* a two-address instruction's other operand: not in the register its result is
+           hinted to (through block parameters), which the tied operand takes (eval_A's
+           1.0 / d: d not in the returned xmm0) */
+        const vir::Insn *next = &a->function->insns[ax.nu[v]];
+        if ((x.flags & vir::VirConstraintFlagTied) && next->a != v) {
+            uint32_t want = ax.hint[ax.nu[v]];
+
+            for (int k = 0;
+                 k < 4 && want && !(want & VIR_ALLOC_HINT_REGISTER) &&
+                 want < a->function->insn_count &&
+                 a->function->insns[want].op == vir::Op::Bparam;
+                 k++)
+                want = ax.hint[want];
+            if (want & VIR_ALLOC_HINT_REGISTER) {
+                uint32_t r = want & 0xff;
+
+                if (r < 128 && VIR_REGISTER_CLASS(r) == c)
+                    o |= 1ull << VIR_REGISTER_NUMBER(r);
+            }
+        }
         if (m & ~o)
             m &= ~o;
     }
