@@ -8482,6 +8482,9 @@ class SemanticAnalysis
     bool dependent_arguments(const OwnedArray<TemplateArgument> &a) const;
     bool same_token_spelling(TokenIndex a, TokenIndex b);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
+    /* whether two declarations of a variable template spell their type
+       (decl-specifiers but extern, declarator up to the name) alike */
+    bool declared_type_text_matches(SyntaxRef a, SyntaxRef b, uint32_t skip);
     size_t parameter_named_by(TokenIndex t,
                               const OwnedArray<SyntaxRef> &parameters) const;
     bool same_constraint_tokens(SyntaxRef a, SyntaxRef b,
