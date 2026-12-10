@@ -327,8 +327,10 @@ void address_offsets_fold(State *S)
     }
 }
 
-/* what nothing reads goes (a nop; FP status flags are not kept: no FENV_ACCESS) */
-void dead_remove(State *S)
+/* what nothing reads goes (a nop; FP status flags are not kept: no FENV_ACCESS); conversions_only:
+   only the conversions the walker puts on a value (a call's result taken and dropped,
+   f(); at -O0: its ext.4s or i2p), nothing the source computes */
+void dead_remove(State *S, bool conversions_only)
 {
     vir::Function *f = S->f;
     uint32_t *stack = S->stack, ns = 0;
@@ -344,6 +346,9 @@ void dead_remove(State *S)
 
         if (S->resolve(q) != q || S->use_counts[q] || S->is_constant(q) ||
             op == vir::Op::Nop)
+            continue;
+        if (conversions_only && op != vir::Op::Ext && op != vir::Op::Trunc &&
+            op != vir::Op::I2p && op != vir::Op::P2i)
             continue;
         /* an unused F instruction of a fenv function may still raise (SPEC 10.2) */
         if (vir::may_raise(op) && (f->flags & vir::VirFunctionFlagFenv))
@@ -663,9 +668,11 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
 
     far_load_init(&S);
     dominator_tree_walk(&S);
+    if (constants_only)
+        dead_remove(&S, true);
     if (!constants_only) {
         address_offsets_fold(&S);
-        dead_remove(&S);
+        dead_remove(&S, false);
         library_calls_fold(&S, has_memcmp);
     }
     if (S.full) {
