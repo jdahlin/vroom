@@ -1708,6 +1708,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             x64_mov(e, d, a);
             return;
         }
+        /* (a comparison's result is 0 or 1 in its whole register, setcc and movzbl: an
+           unsigned extension of it is the value, !x's ext.1u before its xor) */
+        if (!(i->flags & vir::VirInsnFlagMs) &&
+            (L->function->insns[i->a].op == vir::Op::Icmp ||
+             L->function->insns[i->a].op == vir::Op::Fcmp) &&
+            !vir::type_is_vector(L->function->insns[i->a].type) &&
+            L->allocation->slot[i->a] == VIR_BLOCK_NONE) {
+            x64_mov(e, d, a);
+            return;
+        }
         if (VIR_INSN_FLAG_WIDTH_LOG2(i->flags) == 2 &&
             ((i->flags & vir::VirInsnFlagMs)
                  ? x64_vir_value_is_sign_extended(L, i->a)
