@@ -3904,11 +3904,28 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
                  implemented == PreprocessingOpOrPunc::EqualEqual) &&
                 entity_table[entity_table[callee].enclosing].instantiation;
         }
-        /* ([expr.call]/7 of C++03: a non-POD class has undefined
-           behaviour, clang's error; not decided here) */
-        bool before_cxx11 =
-            tokens.files.behavior.edition < StandardEdition::Cplusplus11;
-        if (builtin_call || deferred_comparison || before_cxx11 ||
+        /* [expr.call] of C++03 (5.2.2/7): a non-POD class argument has
+           undefined behaviour, [impl.clang] clang's error ("call will
+           abort at runtime"); a POD one is passed as since C++11 */
+        if (!builtin_call && !deferred_comparison &&
+            argument_type.kind == Type::Kind::ClassType &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus11) {
+            bool pod = false;
+            if (!class_property_trait(
+                    static_cast<int>(UnaryTraitKind::IsPod),
+                    QualifiedType::make(
+                        entity_table[argument_type.entity].type.unqualified(),
+                        cv_none),
+                    pod))
+                return not_supported_because(
+                    n, "expr.call",
+                    "an ellipsis argument whose POD-ness is not known");
+            if (!pod) {
+                VTRY(r, extension_used(DiagnosticId::SemaNonPodVarargs,
+                                       n.first_token(), ""));
+            }
+        }
+        if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
             !class_trivially_copyable(argument_type.entity, known) || !known ||
             !passable_through_ellipsis(argument_type.entity))

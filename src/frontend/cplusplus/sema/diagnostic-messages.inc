@@ -63,6 +63,10 @@ DIAGNOSTIC(SemaWritableString, "sema_writable_string", ExtensionWarning, Warning
    -Winvalid-constexpr, an error by default (until C++23) */
 DIAGNOSTIC(SemaConstexprNeverConstant, "sema_constexpr_never_constant", ExtensionWarning, Error, "invalid-constexpr",
            "no invocation of this constexpr function is a constant expression, whatever its arguments ([dcl.constexpr]/6)")
+/* [expr.call] of C++03: a non-POD class through the ellipsis, undefined
+   behaviour; clang's -Wnon-pod-varargs, an error by default */
+DIAGNOSTIC(SemaNonPodVarargs, "sema_non_pod_varargs", Warning, Error, "non-pod-varargs",
+           "an object of non-POD class type passed through a variadic function has undefined behaviour before C++11 ([expr.call])")
 /* [stmt.return]/2: clang's -Wreturn-mismatch, an error by default */
 DIAGNOSTIC(SemaReturnWithoutValue, "sema_return_without_value", ExtensionWarning, Error, "return-mismatch",
            "a return statement with no operand shall be used only in a function whose return type is cv void ([stmt.return]/2)")
