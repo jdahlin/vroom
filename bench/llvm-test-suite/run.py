@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Generated-code speed: LLVM's test-suite built by vcc, against a stored clang run.
 
-  bench/llvm-test-suite/run.py build clang|vcc [-j N]
-  bench/llvm-test-suite/run.py run clang|vcc [-j N] [--repeat N] [--save]
-  bench/llvm-test-suite/run.py compare [--against FILE] [-v]
-  bench/llvm-test-suite/run.py all [-j N]          # build vcc, run vcc, compare
+  bench/llvm-test-suite/run.py [-O 0|1|2] build clang|vcc [-j N]
+  bench/llvm-test-suite/run.py [-O L] run clang|vcc [-j N] [--repeat N] [--save]
+  bench/llvm-test-suite/run.py [-O L] compare [--against FILE] [-v]
+  bench/llvm-test-suite/run.py [-O L] all [-j N]   # build vcc, run vcc, compare
+
+-O picks the level of both compilers (default 2); each level has its own
+trees and its own clang reference.  The first goal is clang's speed at -O0,
+then at -O1, before -O2.
 
 The programs are llvm-test-suite's SingleSource/Benchmarks (144 single-file
-C and C++ programs) at -O2, with the suite's small `test` inputs: each builds
+C and C++ programs) with the suite's small `test` inputs: each builds
 in about a second and runs in milliseconds, programs that run over 2 s
 under clang (16 of 129; --max-seconds) are left out, so a run is about 10 s.
 By default only the ten programs of QUICK run (a second or two); --all runs
@@ -26,9 +30,9 @@ Each RUN line runs under perf stat (perfrun) for instructions:u, cycles:u
 and task-clock; instructions is the main metric, since it barely moves on a
 loaded machine.  clang's numbers are measured once, on a quiet machine
 (`run clang --repeat 5 -j 1 --save`, the minimum of each counter), and kept
-in bench/llvm-test-suite/clang-O2.json; vcc's runs are compared against it.
+in bench/llvm-test-suite/clang-OL.json, one per level; vcc's runs are compared against it.
 
-Trees: build/llvm-test-suite/NAME (git-ignored).  VPP picks the vcc binary
+Trees: build/llvm-test-suite/NAME-OL (git-ignored).  VPP picks the vcc binary
 (default: this checkout's build); CLANG/CLANGXX the reference compilers.
 """
 import argparse, json, math, os, platform, re, shutil, subprocess, sys, time
@@ -40,7 +44,7 @@ import hostenv
 
 SUITE = os.path.join(hostenv.WORK, 'testsuites', 'llvm-test-suite')
 OUT = os.path.join(ROOT, 'build', 'llvm-test-suite')
-REFERENCE = os.path.join(HERE, 'clang-O2.json')
+LEVEL = 2
 CLANG = os.environ.get('CLANG') or hostenv.llvm('clang')
 CLANGXX = os.environ.get('CLANGXX') or hostenv.llvm('clang++')
 LIT = os.environ.get('LIT') or hostenv.llvm('lit')
@@ -56,7 +60,11 @@ QUICK = [f'SingleSource/Benchmarks/{n}' for n in (
 
 
 def tree(name):
-    return os.path.join(OUT, name)
+    return os.path.join(OUT, f'{name}-O{LEVEL}')
+
+
+def reference():
+    return os.path.join(HERE, f'clang-O{LEVEL}.json')
 
 
 def build(name, jobs):
@@ -64,7 +72,8 @@ def build(name, jobs):
         sys.exit(f'no {SUITE}: bench/fetch-testsuites.sh llvm-test-suite')
     d = tree(name)
     os.makedirs(d, exist_ok=True)
-    args = ['cmake', '-G', 'Ninja', '-S', SUITE, '-B', d, '-C', os.path.join(SUITE, 'cmake/caches/O2.cmake'),
+    args = ['cmake', '-G', 'Ninja', '-S', SUITE, '-B', d, '-DCMAKE_BUILD_TYPE=Release',
+            f'-DCMAKE_C_FLAGS_RELEASE=-O{LEVEL}', f'-DCMAKE_CXX_FLAGS_RELEASE=-O{LEVEL}',
             f'-DCMAKE_C_COMPILER={CLANG}', f'-DCMAKE_CXX_COMPILER={CLANGXX}',
             '-DCMAKE_CXX_FLAGS=-stdlib=libc++', '-DCMAKE_EXE_LINKER_FLAGS=-stdlib=libc++',
             f'-DTEST_SUITE_SUBDIRS={SUBDIRS}', '-DTEST_SUITE_RUN_TYPE=test',
@@ -111,9 +120,9 @@ def parse_perf(path):
 
 def slow_programs(max_seconds):
     """the reference's programs that ran longer than max_seconds under clang"""
-    if not max_seconds or not os.path.exists(REFERENCE):
+    if not max_seconds or not os.path.exists(reference()):
         return []
-    with open(REFERENCE) as f:
+    with open(reference()) as f:
         ref = json.load(f)['tests']
     return sorted(n for n, r in ref.items() if r.get('task_clock', 0) > max_seconds * 1000)
 
@@ -134,7 +143,6 @@ def run(name, jobs, repeat, max_seconds, quick):
             if f.endswith('.perf'):
                 os.remove(os.path.join(dirpath, f))
     results = {}
-    runs_per_rep = {}
     for i in range(repeat):
         out = os.path.join(d, 'lit.json')
         subprocess.run([LIT, '-q', f'-j{jobs}', *lit_filter, '-o', out, *paths], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -183,7 +191,7 @@ def host_info():
     clang = subprocess.run([CLANG, '--version'], capture_output=True, text=True).stdout.splitlines()[0]
     return {'date': time.strftime('%Y-%m-%d'), 'cpu': cpu, 'machine': platform.machine(),
             'kernel': platform.release(), 'clang': clang, 'suite': suite_rev,
-            'subdirs': SUBDIRS, 'flags': '-O2 -stdlib=libc++', 'run_type': 'test'}
+            'subdirs': SUBDIRS, 'flags': f'-O{LEVEL} -stdlib=libc++', 'run_type': 'test'}
 
 
 def geomean(xs):
@@ -211,7 +219,7 @@ def compare(against, verbose, max_seconds, quick):
         rows.append((n, v['instructions'] / c['instructions'], v.get('cycles', 0) / c['cycles'],
                      v.get('text', 0) / c['text'] if c.get('text') else 0))
     rows.sort(key=lambda r: -r[1])
-    print(f'{"program":56} {"instr":>7} {"cycles":>7} {".text":>7}   (vcc / clang -O2)')
+    print(f'{"program":56} {"instr":>7} {"cycles":>7} {".text":>7}   (vcc / clang -O{LEVEL})')
     for n, i, cy, t in rows if verbose else rows[:25]:
         print(f'{n.removeprefix("SingleSource/Benchmarks/"):56} {i:7.2f} {cy:7.2f} {t:7.2f}')
     if not verbose and len(rows) > 25:
@@ -232,12 +240,15 @@ def main():
     ap.add_argument('-j', type=int, default=6)
     ap.add_argument('--repeat', type=int, default=1)
     ap.add_argument('--save', action='store_true', help='store the run as the clang reference')
-    ap.add_argument('--against', default=REFERENCE)
+    ap.add_argument('-O', dest='level', type=int, choices=[0, 1, 2], default=2)
+    ap.add_argument('--against', help='the reference (default clang-OL.json)')
     ap.add_argument('--max-seconds', type=float, default=2.0,
                     help='leave out programs whose clang run took longer (default 2)')
     ap.add_argument('--all', action='store_true', help='every program, not the ten of QUICK')
     ap.add_argument('-v', action='store_true')
     a = ap.parse_args()
+    global LEVEL
+    LEVEL = a.level
     if a.cmd in ('build', 'all'):
         build(a.name, a.j)
     if a.cmd in ('run', 'all'):
@@ -245,12 +256,12 @@ def main():
         if a.save:
             keep = {n: {k: r[k] for k in ('status', 'instructions', 'cycles', 'task_clock', 'text') if k in r}
                     for n, r in res.items()}
-            with open(REFERENCE, 'w') as f:
+            with open(reference(), 'w') as f:
                 json.dump({'host': dict(host_info(), repeat=a.repeat, jobs=a.j), 'tests': keep}, f, indent=1, sort_keys=True)
                 f.write('\n')
-            print(f'saved {REFERENCE}')
+            print(f'saved {reference()}')
     if a.cmd in ('compare', 'all'):
-        compare(a.against, a.v, a.max_seconds, not a.all)
+        compare(a.against or reference(), a.v, a.max_seconds, not a.all)
 
 
 if __name__ == '__main__':
