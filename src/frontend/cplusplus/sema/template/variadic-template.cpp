@@ -286,7 +286,7 @@ bool SemanticAnalysis::names_template_parameter_pack(QualifiedType t) const
 SemanticAnalysis::TemplateArgument
 SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
 {
-    auto count = static_cast<uint32_t>(elements.size());
+    auto count = elements.size();
     TemplateArgument a;
     a.kind = TemplateArgument::KindT::Pack;
     a.count = count;
@@ -320,7 +320,7 @@ EntityIndex
 SemanticAnalysis::make_bound_pack(EntityIndex scope, uint32_t name,
                                   CheckedSpan<const EntityIndex> elements)
 {
-    auto count = static_cast<uint32_t>(elements.size());
+    auto count = elements.size();
     EntityIndex e = entity_table.make(Entity::Kind::Pack, name, scope);
     entity_table[e].value = pack_elements.size();
     entity_table[e].member_count = count;

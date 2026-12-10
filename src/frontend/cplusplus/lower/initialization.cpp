@@ -1233,11 +1233,9 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
             if (!e)
                 return 0;
             values.append(e);
-            return make(
-                cc::AstNodeInitializer, type(n.type, n.at), union_field,
-                cc::ast_builder_list(c, values.data(),
-                                     static_cast<uint32_t>(values.size())),
-                static_cast<uint32_t>(values.size()), 2, 0);
+            return make(cc::AstNodeInitializer, type(n.type, n.at), union_field,
+                        cc::ast_builder_list(c, values.data(), values.size()),
+                        values.size(), 2, 0);
         }
         for (uint32_t i = 0, item = 0; item < n.count; i++) {
             if (i >= x.member_count)
@@ -1313,7 +1311,7 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
                                 n.at);
             }
         }
-        auto value_count = static_cast<uint32_t>(values.size());
+        auto value_count = values.size();
         /* a union's: the value of field a (C's aux 2), the first */
         uint16_t aux = 0;
         if (analysis.entity_table[record(n.type).entity].union_)
@@ -1341,9 +1339,8 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
         runs.append(e);
     }
     return make(cc::AstNodeInitializer, type(n.type, n.at), 0,
-                cc::ast_builder_list(c, runs.data(),
-                                     static_cast<uint32_t>(runs.size())),
-                n.count, 1, 0);
+                cc::ast_builder_list(c, runs.data(), runs.size()), n.count, 1,
+                0);
 }
 
 } // namespace cplusplus::lowering

@@ -1460,5 +1460,21 @@
   "src/include/common/string-index.h": 1,
   "src/include/frontend/cplusplus/cplusplus.h": 1,
   "src/include/frontend/cplusplus/sema.h": 1
+ },
+ "readability-redundant-casting": {
+  "src/arch/a64/as/sve.inc": 3,
+  "src/arch/a64/ld/relocation-apply.cpp": 1,
+  "src/arch/x64/ld/relocation.cpp": 4,
+  "src/bin/viralloc/viralloc.cpp": 1,
+  "src/bin/vpp/rename-symbol.cpp": 1,
+  "src/frontend/lex/lex.cpp": 1,
+  "src/include/common/softfloat.h": 2,
+  "src/ld/objcopy.cpp": 1,
+  "src/ld/section-placement.cpp": 2,
+  "src/platform/win/pe-input.cpp": 1,
+  "src/platform/win/pe-write.cpp": 1,
+  "src/server/diagnostics-store.cpp": 1,
+  "src/utils/ar.cpp": 1,
+  "src/vir/register-allocation.cpp": 2
  }
 }

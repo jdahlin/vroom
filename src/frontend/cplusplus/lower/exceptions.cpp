@@ -163,7 +163,7 @@ uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
         handlers.append(k);
     }
     return cc::ast_builder_try(c, body, exception, handlers.data(),
-                               static_cast<uint32_t>(handlers.size()));
+                               handlers.size());
 }
 
 /*
@@ -237,8 +237,7 @@ uint32_t CLowering::unexpected_filter(uint32_t block_node,
     if (!unexpected)
         return fail("a call of __cxa_call_unexpected", at);
     cc::AstBuilderCatch filter = {};
-    filter.type = cc::ast_builder_catch_filter(
-        c, types.data(), static_cast<uint32_t>(types.size()));
+    filter.type = cc::ast_builder_catch_filter(c, types.data(), types.size());
     if (!filter.type)
         return fail("a dynamic exception specification of over 64 types", at);
     uint32_t called = c_statement(c, unexpected);
@@ -958,8 +957,7 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
     saved_frame_type = cc::ast_builder_type_record(c, "", 0, false);
     cc::ast_builder_type_record_complete(
         c, saved_frame_type, fields.data(), field_names.data(), lengths.data(),
-        aligned.data(), packed.data(), widths.data(),
-        static_cast<uint32_t>(fields.size()));
+        aligned.data(), packed.data(), widths.data(), fields.size());
     saved_frame = c_local(c, saved_frame_type);
     temporaries.append(c_declare(c, saved_frame));
     for (size_t i = 0; i < values.size(); i++)

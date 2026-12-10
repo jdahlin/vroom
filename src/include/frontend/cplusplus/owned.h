@@ -100,6 +100,7 @@ template <typename T> class CheckedSpan
     CheckedSpan() = default;
     CheckedSpan(T *first, size_t count) : elements(first), length(count)
     {
+        check_element(count <= UINT32_MAX);
     }
     template <size_t N> CheckedSpan(T (&array)[N]) : elements(array), length(N)
     {
@@ -123,9 +124,9 @@ template <typename T> class CheckedSpan
     {
         return elements;
     }
-    size_t size() const
+    uint32_t size() const
     {
-        return length;
+        return static_cast<uint32_t>(length);
     }
     T *begin() const
     {
@@ -190,6 +191,9 @@ template <typename T, typename Index = size_t> class OwnedArray
     {
         if (n <= capacity)
             return;
+        /* size() is a uint32_t: no array grows past that */
+        if (n > UINT32_MAX)
+            common::out_of_memory();
         size_t grown = 16;
         if (capacity)
             grown = capacity * 2;
@@ -239,6 +243,8 @@ template <typename T, typename Index = size_t> class OwnedArray
     {
         if (n <= count)
             return;
+        if (n > UINT32_MAX)
+            common::out_of_memory();
         if (n > capacity) {
             size_t grown = 16;
             if (capacity)
@@ -300,9 +306,9 @@ template <typename T, typename Index = size_t> class OwnedArray
     {
         return elements;
     }
-    size_t size() const
+    uint32_t size() const
     {
-        return count;
+        return static_cast<uint32_t>(count);
     }
     bool empty() const
     {
@@ -486,7 +492,7 @@ template <typename T, typename Index = size_t> class OwnedObjects
     {
         return *pointers[table_slot(i)];
     }
-    size_t size() const
+    uint32_t size() const
     {
         return pointers.size();
     }

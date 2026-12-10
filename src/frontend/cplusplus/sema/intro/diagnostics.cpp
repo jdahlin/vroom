@@ -261,7 +261,7 @@ bool DiagnosticConsumer::map_group(const char *group,
 
 void DiagnosticConsumer::push_mappings()
 {
-    mapping_pushes.append(static_cast<uint32_t>(mappings.size()));
+    mapping_pushes.append(mappings.size());
 }
 
 bool DiagnosticConsumer::pop_mappings()

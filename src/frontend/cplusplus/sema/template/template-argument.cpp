@@ -285,7 +285,7 @@ EntityIndex SemanticAnalysis::argument_scope(
     uint32_t first, uint32_t count, const TemplateArgument *arguments,
     EntityIndex outer, CheckedSpan<const EntityIndex> forwarded)
 {
-    auto first_word = static_cast<uint32_t>(argument_scope_keys.size());
+    auto first_word = argument_scope_keys.size();
     argument_scope_keys.append(static_cast<uint64_t>(first) << 32 | count);
     argument_scope_keys.append(outer.index());
     /* a template template-argument's binding is recorded each time it is
@@ -306,8 +306,7 @@ EntityIndex SemanticAnalysis::argument_scope(
         argument_scope_keys.append(a.value);
         argument_scope_keys.append(a.template_entity.index() | instead << 32);
     }
-    uint32_t words =
-        static_cast<uint32_t>(argument_scope_keys.size()) - first_word;
+    uint32_t words = argument_scope_keys.size() - first_word;
     uint32_t hash = common::hash_bytes(
         object_bytes(argument_scope_keys.data() + first_word),
         words * sizeof(uint64_t));
@@ -337,8 +336,7 @@ EntityIndex SemanticAnalysis::argument_scope(
                                 .words = words,
                                 .hash = hash,
                                 .scope = scope});
-        argument_scope_slots[slot] =
-            static_cast<uint32_t>(argument_scopes.size());
+        argument_scope_slots[slot] = argument_scopes.size();
     } else {
         argument_scope_keys.resize(first_word);
     }
@@ -692,10 +690,8 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
             entity_table[e].name = name;
             entity_table[e].value =
                 dependent_value_code(DependentValueForm::MemberTemplateCall);
-            entity_table[e].first_member =
-                static_cast<uint32_t>(dependent_value_arguments.size());
-            entity_table[e].member_count =
-                static_cast<uint32_t>(arguments.size());
+            entity_table[e].first_member = dependent_value_arguments.size();
+            entity_table[e].member_count = arguments.size();
             for (QualifiedType a : arguments) {
                 dependent_value_arguments.append(a);
                 dependent_value_template_names.append(EntityIndex{});
@@ -840,10 +836,8 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
         entity_table[e].name = name;
         entity_table[e].value = value;
         entity_table[e].enclosing = ns_scope;
-        entity_table[e].first_member =
-            static_cast<uint32_t>(dependent_value_arguments.size());
-        entity_table[e].member_count =
-            static_cast<uint32_t>(alias_arguments.size());
+        entity_table[e].first_member = dependent_value_arguments.size();
+        entity_table[e].member_count = alias_arguments.size();
         for (size_t i = 0; i < alias_arguments.size(); i++) {
             dependent_value_arguments.append(alias_arguments[i]);
             dependent_value_template_names.append(alias_template_names[i]);
@@ -1098,9 +1092,8 @@ EntityIndex SemanticAnalysis::dependent_variable_specialization(
     if (!s) {
         InstantiationRecord record;
         record.template_entity = v;
-        record.first_argument =
-            static_cast<uint32_t>(template_arguments.size());
-        record.argument_count = static_cast<uint32_t>(arguments.size());
+        record.first_argument = template_arguments.size();
+        record.argument_count = arguments.size();
         for (const TemplateArgument &a : arguments)
             template_arguments.append(a);
         s = entity_table.make(Entity::Kind::TemplateSpecialization,

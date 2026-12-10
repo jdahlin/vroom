@@ -320,8 +320,7 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
             c, cc::ast_builder_type_basic(cc::AstTypeChar),
             cc::AstQualifierConst);
         uint32_t array = cc::ast_builder_string(
-            c, ch, bytes.data(), static_cast<uint32_t>(bytes.size()), 1,
-            lex::LexTokenString);
+            c, ch, bytes.data(), bytes.size(), 1, lex::LexTokenString);
         /* (CodegenReferenceString, codegen-internal.h) */
         location_reference =
             (1U << 28) | cc::ast_builder_string_index(c, array);
@@ -358,9 +357,8 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
             chars[len] = 0;
             /* (CodegenReferenceString, codegen-internal.h) */
             return (1U << 28) |
-                   cc::ast_builder_string_data(
-                       c, chars.data(), static_cast<uint32_t>(chars.size()), 1,
-                       lex::LexTokenString);
+                   cc::ast_builder_string_data(c, chars.data(), chars.size(), 1,
+                                               lex::LexTokenString);
         };
         std::array<cc::RawRelocation, 2> addresses = {};
         addresses[0] = {.offset = 0,

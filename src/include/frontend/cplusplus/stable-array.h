@@ -113,9 +113,10 @@ template <typename T, typename Index = size_t> class StableArray
     {
         return elements;
     }
-    size_t size() const
+    /* (the region holds at most 4 GiB, so fewer than 2^32 records) */
+    uint32_t size() const
     {
-        return count;
+        return static_cast<uint32_t>(count);
     }
     T *begin()
     {

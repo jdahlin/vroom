@@ -821,7 +821,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
 {
     InstantiationRecord record;
     record.template_entity = ft.entity;
-    record.first_argument = static_cast<uint32_t>(template_arguments.size());
+    record.first_argument = template_arguments.size();
     record.argument_count = count;
     for (auto &argument : common::vspan(arguments, count))
         template_arguments.append(argument);
@@ -862,7 +862,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
                 template_parameter_entities[ft.outer_first_parameter + i],
                 template_arguments[first + i]);
     }
-    auto index = static_cast<uint32_t>(instantiations.size());
+    auto index = instantiations.size();
     instantiations.append(record);
     return index;
 }
@@ -1006,7 +1006,7 @@ AnalysisResult SemanticAnalysis::variable_specialization(SyntaxRef n,
                 n, "temp.expl.spec",
                 "a variable specialization with pack or dependent arguments");
     const FunctionTemplate ft = function_templates[vt];
-    auto count = static_cast<uint32_t>(arguments.size());
+    auto count = arguments.size();
     /* [temp.expl.spec]: a declaration of a specialization already declared
        explicitly, without an initializer, redeclares it (no rules yet) */
     if (uint32_t prior = find_instantiation(ft.entity, arguments.data(), count))
@@ -1079,9 +1079,8 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
             n, "temp.explicit",
             "a variable template instantiation with an extra specifier");
     EntityIndex e = 0;
-    VTRY_SET(r,
-             instantiate_variable(n, vt, arguments.data(),
-                                  static_cast<uint32_t>(arguments.size()), e));
+    VTRY_SET(
+        r, instantiate_variable(n, vt, arguments.data(), arguments.size(), e));
     /* (the type repeated; not a second explicit instantiation, a template
        with internal linkage or one outside the enclosing namespaces, which
        clang reports: not yet) [impl.clang] */
@@ -1240,8 +1239,7 @@ SemanticAnalysis::declared_template_matches(SyntaxRef at, TemplateRef candidate,
             return AnalysisResult::WellFormed;
     EntityIndex e = 0;
     const bool existed =
-        find_instantiation(c.entity, values.data(),
-                           static_cast<uint32_t>(values.size())) != 0;
+        find_instantiation(c.entity, values.data(), values.size()) != 0;
     /* [temp.deduct]/8: a substitution failure (an enable_if_t that is
        false for these arguments) only says this template is not the one:
        nothing is reported */
@@ -1251,8 +1249,7 @@ SemanticAnalysis::declared_template_matches(SyntaxRef at, TemplateRef candidate,
     substituting++;
     {
         DiagnosticsSuppressed hush(diagnostics);
-        r = instantiate(at, c.entity, values.data(),
-                        static_cast<uint32_t>(values.size()), e);
+        r = instantiate(at, c.entity, values.data(), values.size(), e);
     }
     substituting--;
     unevaluated--;
@@ -1664,7 +1661,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
             n, "the template is a member of another scope or primary", rule);
     /* [temp.deduct.decl]/1: the arguments from the function type */
     OwnedArray<bool> set;
-    auto given = static_cast<uint32_t>(values.size());
+    auto given = values.size();
     for (uint32_t i = 0; i < f.parameter_count; i++) {
         if (i >= given)
             values.append(TemplateArgument());
@@ -1683,8 +1680,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
         return not_supported_since(n, "temp.deduct.decl",
                                    "default template arguments fail",
                                    refusals_before);
-    uint32_t prior = find_instantiation(f.entity, values.data(),
-                                        static_cast<uint32_t>(values.size()));
+    uint32_t prior = find_instantiation(f.entity, values.data(), values.size());
     /* a specialization declared_template_matches made to compare types is
        no use of it: this declaration is its first */
     if (prior && instantiations.at_index(prior - 1).probed) {
@@ -1759,8 +1755,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
        declaration does not instantiate the definition) */
     if (specialization || extern_)
         unevaluated++;
-    r = instantiate(n, f.entity, values.data(),
-                    static_cast<uint32_t>(values.size()), e);
+    r = instantiate(n, f.entity, values.data(), values.size(), e);
     if (specialization || extern_)
         unevaluated--;
     if (r != AnalysisResult::WellFormed || !e)
@@ -1881,8 +1876,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
             n, "temp.explicit",
             "a class instantiation whose template arguments fail",
             refusals_before);
-    uint32_t prior = find_instantiation(
-        t, arguments.data(), static_cast<uint32_t>(arguments.size()));
+    uint32_t prior = find_instantiation(t, arguments.data(), arguments.size());
     TypeIndex type = 0;
     r = template_type(id, qualifier, qualifier != 0, type);
     if (r != AnalysisResult::WellFormed)
