@@ -111,7 +111,7 @@ SemanticAnalysis::statement_attribute_at(TokenIndex t) const
     });
     OwnedBuffer spelling;
     tokens.spelling(t, spelling.get());
-    const char *name = nullptr;
+    const char *name;
     size_t length = 0;
     attribute_name(spelling, &name, &length);
     for (const Row &r : rows)
@@ -193,7 +193,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 continue; /* [ [ , ] ] */
             OwnedBuffer spelling;
             tokens.spelling(c.token(), spelling.get());
-            const char *name = nullptr;
+            const char *name;
             size_t length = 0;
             attribute_name(spelling, &name, &length);
             if (name_is(name, length, "noreturn")) {
@@ -219,7 +219,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 return false;
             OwnedBuffer ns_spelling;
             tokens.spelling(prefix[1].token(), ns_spelling.get());
-            const char *ns = nullptr;
+            const char *ns;
             size_t ns_length = 0;
             attribute_name(ns_spelling, &ns, &ns_length);
             OwnedArray<SyntaxElement> names;
@@ -247,7 +247,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                     continue; /* , ] ] */
                 OwnedBuffer spelling;
                 tokens.spelling(a.token(), spelling.get());
-                const char *name = nullptr;
+                const char *name;
                 size_t length = 0;
                 attribute_name(spelling, &name, &length);
                 GnuFlags kept = preserve_flag(ns, ns_length, name, length);
@@ -282,7 +282,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
         OwnedBuffer ns_spelling, spelling;
         tokens.spelling(c[0].token(), ns_spelling.get());
         tokens.spelling(c[2].token(), spelling.get());
-        const char *ns = nullptr, *name = nullptr;
+        const char *ns, *name;
         size_t ns_length = 0, length = 0;
         attribute_name(ns_spelling, &ns, &ns_length);
         attribute_name(spelling, &name, &length);
@@ -333,7 +333,7 @@ bool SemanticAnalysis::gnu_attributes_without_effect(SyntaxElement n) const
                (gnu_attribute_specifier's rule) */
             OwnedBuffer spelling, value;
             tokens.spelling(name_token.token(), spelling.get());
-            const char *name = nullptr;
+            const char *name;
             size_t length = 0;
             attribute_name(spelling, &name, &length);
             if (name_is(name, length, "visibility")) {
@@ -353,7 +353,7 @@ bool SemanticAnalysis::gnu_attributes_without_effect(SyntaxElement n) const
             continue;
         OwnedBuffer spelling;
         tokens.spelling(name_token.token(), spelling.get());
-        const char *name = nullptr;
+        const char *name;
         size_t length = 0;
         attribute_name(spelling, &name, &length);
         /* clang's attributes have a GNU spelling too */
@@ -502,7 +502,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
         }
         OwnedBuffer spelling;
         tokens.spelling(name_token.token(), spelling.get());
-        const char *name = nullptr;
+        const char *name;
         size_t length = 0;
         attribute_name(spelling, &name, &length);
         /* GCC's __attribute__ and [[gnu::NAME]], clang's [[clang::NAME]] */
