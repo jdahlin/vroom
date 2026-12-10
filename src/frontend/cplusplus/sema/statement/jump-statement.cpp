@@ -150,6 +150,15 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                               "type is not cv void",
                               "stmt.return");
         QualifiedType type = returns;
+        /* [ext.clang] before C++11 a braced list initializes an aggregate
+           or a scalar only */
+        if (!tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
+            type_table[type.unqualified()].kind == Type::Kind::ClassType &&
+            !is_aggregate(type_table[type.unqualified()].entity))
+            return ill_formed(n,
+                              "a non-aggregate class cannot be initialized "
+                              "with an initializer list",
+                              "dcl.init.aggr");
         AnalysisResult r = list_initialization(operand, type, false, result);
         operand_node = result.node;
         return r;
