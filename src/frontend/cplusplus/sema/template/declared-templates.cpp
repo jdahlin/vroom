@@ -692,6 +692,23 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
     uint32_t &index, uint32_t reserved)
 {
     OwnedArray<uint32_t> template_templates;
+    /* [ext:clang_later_edition_features] a template parameter pack before
+       C++11 */
+    if (!tokens.files.behavior.has(LanguageFeature::VariadicTemplates) &&
+        !instantiation_depth)
+        for (SyntaxRef p : parameters) {
+            TemplateParameterParts form;
+            if (template_parameter_form(p, form) && form.pack) {
+                /* (at the ellipsis, as clang) */
+                TokenIndex at = p.first_token();
+                while (
+                    at + 1 < p.end_token() &&
+                    !is_operator(tokens[at], PreprocessingOpOrPunc::Ellipsis))
+                    at++;
+                VTRY(r, extension_used(DiagnosticId::SemaCxx11Extension, at,
+                                       "variadic templates"));
+            }
+        }
     auto first = static_cast<uint32_t>(template_parameter_entities.size());
     /* the template's own parameters stay contiguous: their slots are
        reserved first, a template template-parameter's inner parameters

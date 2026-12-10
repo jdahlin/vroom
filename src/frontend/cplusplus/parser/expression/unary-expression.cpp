@@ -104,8 +104,6 @@ NodeIndex Parser::unary_expression()
         add_token();
         if (!data_size && at(PreprocessingOpOrPunc::Ellipsis)) {
             /* [expr.sizeof]/5: sizeof ... ( identifier ) (C++11) */
-            if (!tokens.files.behavior.has(LanguageFeature::VariadicTemplates))
-                return beyond_this_step();
             add_token();
             if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
                 return expected("'(' after sizeof...", "expr.sizeof");

@@ -66,8 +66,6 @@ NodeIndex type_parameter_rest(Parser &p, size_t mark, TokenIndex first,
 {
     bool pack = false;
     if (p.at(PreprocessingOpOrPunc::Ellipsis)) {
-        if (!p.tokens.files.behavior.has(LanguageFeature::VariadicTemplates))
-            return p.beyond_this_step();
         p.add_token();
         pack = true;
     }

@@ -2311,8 +2311,6 @@ SemaCXX/attr-weak.cpp:12 -std=c++11
 SemaCXX/attr-weak.cpp:4 -std=c++11
 SemaCXX/attr-weak.cpp:5 -std=c++11
 SemaCXX/attribute-pack-expansion.cpp:16 -std=c++20
-SemaCXX/auto-cxx0x.cpp:12 -std=c++11
-SemaCXX/auto-cxx0x.cpp:19 -std=c++11
 SemaCXX/auto-type-from-cxx.cpp:23 -std=c++14
 SemaCXX/base-class-ambiguity-check.cpp:11 -std=gnu++17
 SemaCXX/binding-value-dependence.cpp:15 -std=c++26
@@ -2861,6 +2859,7 @@ SemaCXX/cxx2a-initializer-aggregates.cpp:66 -std=c++20 -Wno-c99-designator -Wno-
 SemaCXX/cxx2a-initializer-aggregates.cpp:66 -std=c++20 -pedantic-errors
 SemaCXX/cxx2a-no-unique-address.cpp:4 -std=c++2a
 SemaCXX/cxx2a-no-unique-address.cpp:5 -std=c++2a
+SemaCXX/cxx2a-template-lambdas.cpp:36 -std=c++03 -Dstatic_assert=_Static_assert -Wno-c++11-extensions -Wno-c++14-extensions -Wno-c++17-extensions -Wno-c++20-extensions
 SemaCXX/cxx2a-template-lambdas.cpp:36 -std=c++11 -Wno-c++20-extensions -Wno-c++17-extensions -Wno-c++14-extensions
 SemaCXX/cxx2a-template-lambdas.cpp:36 -std=c++14 -Wno-c++20-extensions -Wno-c++17-extensions
 SemaCXX/cxx2a-template-lambdas.cpp:36 -std=c++17 -Wno-c++20-extensions
@@ -3150,9 +3149,11 @@ SemaCXX/invalid-template-specifier.cpp:9 -std=gnu++17
 SemaCXX/lambda-expressions.cpp:422 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:422 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:422 -std=c++17 -Wno-unused-value
+SemaCXX/lambda-expressions.cpp:425 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:425 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:425 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:425 -std=c++17 -Wno-unused-value
+SemaCXX/lambda-expressions.cpp:440 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:445 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:445 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:445 -std=c++14 -Wno-unused-value
@@ -3160,11 +3161,12 @@ SemaCXX/lambda-expressions.cpp:445 -std=c++17 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:458 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:458 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:458 -std=c++17 -Wno-unused-value
+SemaCXX/lambda-expressions.cpp:476 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:476 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:476 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:476 -std=c++17 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:575 -std=c++11 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:651 -std=c++11 -Wno-unused-value
+SemaCXX/lambda-expressions.cpp:700 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:700 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:700 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:700 -std=c++17 -Wno-unused-value
@@ -4548,6 +4550,7 @@ SemaTemplate/temp_arg_nontype.cpp:445 -std=c++98 -Wconversion
 SemaTemplate/temp_arg_nontype.cpp:452 -std=c++98 -Wconversion
 SemaTemplate/temp_arg_nontype.cpp:502 -std=c++98 -Wconversion
 SemaTemplate/temp_arg_nontype.cpp:507 -std=c++98 -Wconversion
+SemaTemplate/temp_arg_nontype.cpp:535 -std=c++98 -Wconversion
 SemaTemplate/temp_arg_nontype_cxx11.cpp:28 -std=c++11
 SemaTemplate/temp_arg_nontype_cxx11.cpp:4 -std=c++11
 SemaTemplate/temp_arg_nontype_cxx1z.cpp:242 -std=c++1z

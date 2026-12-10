@@ -94,6 +94,12 @@ AnalysisResult SemanticAnalysis::lambda_expression(LambdaExpression n,
         !tokens.files.behavior.has(LanguageFeature::UnevaluatedLambdas))
         return ill_formed(n, "lambda expression in an unevaluated operand",
                           "expr.prim.lambda");
+    /* [ext:clang_later_edition_features] before C++11 */
+    if (!tokens.files.behavior.has(LanguageFeature::LambdaExpressions) &&
+        !instantiation_depth) {
+        VTRY(r, extension_used(DiagnosticId::SemaCxx11Extension,
+                               n.first_token(), "lambdas"));
+    }
     ScopedValue evaluated(unevaluated, 0u);
     ScopedValue evaluated_operator(unevaluated_operator, 0u);
     return lambda_expression_analysed(n, m);
@@ -175,6 +181,23 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
                 "a lambda whose placeholder parameters have no invented "
                 "template head");
         has_placeholder = !placeholders.empty();
+        /* generic lambdas are N3649's (C++14): before it [impl.clang]
+           clang's error, "'auto' not allowed in lambda parameter" */
+        if (has_placeholder &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus14 &&
+            instantiation_depth)
+            /* ([impl.clang] reported at the template's definition, which is not
+               analysed alone) */
+            return not_supported_because(
+                n, "expr.prim.lambda",
+                "a placeholder in a lambda's parameter type before C++14, "
+                "in an instantiation");
+        if (has_placeholder &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus14)
+            return ill_formed(placeholders[0],
+                              "a placeholder in a lambda's parameter type "
+                              "before C++14",
+                              "expr.prim.lambda");
         /* a requires-clause after the parameters: a generic lambda's,
            (lambda_constraint) */
         if (!template_list && !has_placeholder &&

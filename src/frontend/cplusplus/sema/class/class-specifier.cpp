@@ -3084,6 +3084,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                       "class.union");
             }
         }
+        /* [ext:clang_later_edition_features] before C++11 */
+        if (!tokens.files.behavior.has(
+                LanguageFeature::DefaultMemberInitializers) &&
+            !instantiation_depth) {
+            VTRY(extension, extension_used(DiagnosticId::SemaCxx11Extension,
+                                           SyntaxRef(d[1]).first_token(),
+                                           "default member initializers"));
+        }
         entity_table.set(entity_table[e], &EntityDetails::default_initializer,
                          SyntaxRef(d[1]));
         return AnalysisResult::WellFormed;
