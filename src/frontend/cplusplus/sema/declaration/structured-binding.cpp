@@ -358,6 +358,24 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
         return not_supported_because(
             n, "dcl.struct.bind",
             "a get member that is ambiguous or no function");
+    /* /4: "if that finds at least one declaration that is a function
+       template whose first template parameter is a non-type parameter, the
+       initializer is e.get<i>()" (a member template beside a plain get):
+       not analysed; others leave get<i>(e) */
+    if (member) {
+        OwnedArray<TemplateRef> templates;
+        function_template_overloads(member_templates_of(member), templates);
+        for (TemplateRef t : templates) {
+            const FunctionTemplate &f = function_templates[t];
+            if (f.parameter_count &&
+                entity_table[template_parameter_entities[f.first_parameter]]
+                        .kind == Entity::Kind::None)
+                return not_supported_because(
+                    n, "dcl.struct.bind",
+                    "a member get template whose first parameter is a "
+                    "non-type one (e.get<i>())");
+        }
+    }
     OwnedArray<QualifiedType> types;
     types.append(type);
     OwnedArray<EntityIndex> classes, namespaces;

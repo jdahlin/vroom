@@ -488,6 +488,28 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                 } else if (type_table[x.type.unqualified()].kind !=
                                Type::Kind::Placeholder &&
                            !(x.type.unqualified() == y.type.unqualified())) {
+                    /* [impl.clang]: matching a partial specialization, an
+                       integral value converts to its parameter's integral
+                       type as a converted constant expression would
+                       ([expr.const]/10: no narrowing); template<int N>
+                       struct L<N> matches
+                       L<3L> but not L<(1L << 40)> */
+                    uint64_t converted = 0;
+                    if (matching_partial &&
+                        y.kind == TemplateArgument::KindT::Value &&
+                        !y.template_entity &&
+                        integral_value_converts(y.value, y.type, x.type,
+                                                converted)) {
+                        TemplateArgument c = y;
+                        c.type =
+                            QualifiedType::make(x.type.unqualified(), cv_none);
+                        c.value = converted;
+                        if (set[k] && !(deduced[k] == c))
+                            return false;
+                        deduced[k] = c;
+                        set[k] = true;
+                        continue;
+                    }
                     deduction_value_type_mismatches++;
                     return false;
                 }
@@ -799,6 +821,50 @@ SemanticAnalysis::pack_pattern_parameter(QualifiedType pattern) const
 
 /* [temp.deduct.type]/8's T[i]: the value of the non-type
    template-parameter parameter deduced from an array's bound */
+/* the integral value v of type from as one of type to, when it is
+   representable there (no narrowing, [expr.const]/10); values are kept
+   sign-extended to 64 bits */
+bool SemanticAnalysis::integral_value_converts(uint64_t v, QualifiedType from,
+                                               QualifiedType to,
+                                               uint64_t &out) const
+{
+    if (!is_integral(from) || !is_integral(to))
+        return false;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    FundamentalType f = fundamental_of(from);
+    FundamentalType t = fundamental_of(to);
+    /* [impl.clang]: to bool, a value 0 or 1 (template<bool B> struct
+       U<B> matches U<1> of an unsigned char parameter, not U<2>) */
+    if (t == FundamentalType::Bool) {
+        if (v > 1)
+            return false;
+        out = v;
+        return true;
+    }
+    bool from_signed =
+        fundamental_type_is_signed(b, f) && f != FundamentalType::Bool;
+    bool negative = from_signed && static_cast<int64_t>(v) < 0;
+    uint32_t width = fundamental_type_width(b, t);
+    bool to_signed = fundamental_type_is_signed(b, t);
+    if (width > 64)
+        return false;
+    if (negative) {
+        if (!to_signed)
+            return false;
+        if (width < 64 &&
+            static_cast<int64_t>(v) < -(static_cast<int64_t>(1) << (width - 1)))
+            return false;
+    } else {
+        uint32_t magnitude = width;
+        if (to_signed)
+            magnitude--;
+        if (magnitude < 64 && v >> magnitude)
+            return false;
+    }
+    out = v;
+    return true;
+}
+
 bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
                                     OwnedArray<TemplateArgument> &deduced,
                                     OwnedArray<bool> &set)

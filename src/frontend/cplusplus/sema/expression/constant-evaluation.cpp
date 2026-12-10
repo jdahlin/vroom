@@ -1624,6 +1624,15 @@ Constness SemanticAnalysis::leave_scope(ConstantEvaluation &state,
         state.jump = static_cast<uint8_t>(jump);
         (void)destroyed_returned;
     }
+    /* [class.temporary]/6: a temporary bound to a reference declared in
+       the scope (int &&c = 4;) ends with it; one pinned above the floor
+       stays in place, so a pointer kept to it is made stale */
+    for (size_t i = objects; i < state.objects.size(); i++) {
+        ConstantEvaluation::Object &o = state.objects[i];
+        if (o.temporary && o.frame == state.frame && !o.literal && !o.heap &&
+            !o.extended_static)
+            o.serial = ++state.serials;
+    }
     restore(state, objects, kept_elements(state, elements, returned, result));
     return c;
 }

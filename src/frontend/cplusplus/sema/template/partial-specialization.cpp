@@ -734,11 +734,18 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                 entity_table[template_parameter_entities[first + i]];
             const Entity &theirs = entity_table
                 [template_parameter_entities[primary.first_parameter + i]];
+            /* (and an integral one of another integral type, int N
+               against long: deducing the primary's from it fails,
+               [temp.deduct.type]/17, the other way converts) */
+            bool other_integral =
+                is_integral(mine.type) && is_integral(theirs.type) &&
+                !(mine.type.unqualified() == theirs.type.unqualified());
             if (mine.kind == Entity::Kind::None &&
                 theirs.kind == Entity::Kind::None &&
-                contains_placeholder(mine.type) &&
-                contains_placeholder(theirs.type) &&
-                !(mine.type == theirs.type)) {
+                ((contains_placeholder(mine.type) &&
+                  contains_placeholder(theirs.type) &&
+                  !(mine.type == theirs.type)) ||
+                 other_integral)) {
                 identity = false;
                 specialized_by_type = true;
             }
@@ -1071,9 +1078,22 @@ bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
         return false;
     if (!placeholder_type_deduces(x.type, y.type))
         return false;
+    /* [impl.clang]: a parameter of another integral type than the
+       primary's (template<unsigned char C> struct S<C>) takes the value
+       converted as a converted constant expression would ([expr.const]/10):
+       one it does not fit (S<256>) does not match */
+    TemplateArgument value = y;
+    if (x.kind == TemplateArgument::KindT::Value &&
+        y.kind == TemplateArgument::KindT::Value && !y.template_entity &&
+        is_integral(x.type) && is_integral(y.type) &&
+        !(x.type.unqualified() == y.type.unqualified())) {
+        if (!integral_value_converts(y.value, y.type, x.type, value.value))
+            return false;
+        value.type = QualifiedType::make(x.type.unqualified(), cv_none);
+    }
     if (set[x.value])
-        return d[x.value] == y;
-    d[x.value] = y;
+        return d[x.value] == value;
+    d[x.value] = value;
     set[x.value] = true;
     return true;
 }

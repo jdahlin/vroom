@@ -8976,6 +8976,8 @@ class SemanticAnalysis
     int deduce_from_base(QualifiedType p, QualifiedType a,
                          OwnedArray<TemplateArgument> &deduced,
                          OwnedArray<bool> &set);
+    bool integral_value_converts(uint64_t v, QualifiedType from,
+                                 QualifiedType to, uint64_t &out) const;
     bool deduce_bound(EntityIndex parameter, uint64_t bound,
                       OwnedArray<TemplateArgument> &deduced,
                       OwnedArray<bool> &set);

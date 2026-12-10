@@ -1429,10 +1429,14 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                named is the argument as it is (the types are compared by
                the deduction, which fails then); cv-qualifiers of the
                parameter's type are ignored ([temp.param]/6) */
+            /* (a partial specialization's: matched with the use's value
+               converted, [impl.clang], deduce_type) */
             bool matched_elsewhere =
-                is_integral(to) && (type_table[from.unqualified()].kind ==
-                                        Type::Kind::TemplateParameter ||
-                                    (parameter_specifiers && integral_from));
+                is_integral(to) &&
+                (type_table[from.unqualified()].kind ==
+                     Type::Kind::TemplateParameter ||
+                 ((parameter_specifiers || declaring_specializations) &&
+                  integral_from));
             if (matched_elsewhere)
                 deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
