@@ -271,7 +271,7 @@ uint32_t token_end_find(const pp::Context *p, uint32_t loc)
                  "<=",  ">=",  "==",  "!=", "&&", "||", "*=", "/=",
                  "%=",  "+=",  "-=",  "&=", "^=", "|=", "##"});
 
-            for (auto op : ops) {
+            for (const auto *op : ops) {
                 size_t l = strlen(op);
 
                 if (static_cast<size_t>(end - q) >= l && !memcmp(q, op, l))

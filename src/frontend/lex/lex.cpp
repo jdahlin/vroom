@@ -741,7 +741,7 @@ static bool character_is_c11_identifier(uint32_t c, bool first)
         return false;
     if (c >= 0x10000)
         return c <= 0xeffff && (c & 0xffff) <= 0xfffd;
-    for (auto i : r)
+    for (const auto *i : r)
         if (c >= i[0] && c <= i[1])
             return true;
     return false;

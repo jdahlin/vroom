@@ -52,7 +52,7 @@ VPRIV void symbol_versions_assign(ld::Context *ctx)
             s->state == ld::LdSymbolStateUndefined)
             continue;
         const char *n = ld::global_name(ctx, ctx->symbols.order.v[i]);
-        for (auto version_local : ctx->script.version_locals)
+        for (const auto *version_local : ctx->script.version_locals)
             if (ld::glob_match(version_local, n)) {
                 s->version = 0;
                 break;

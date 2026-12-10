@@ -1174,7 +1174,7 @@ void unit_free(vir::Unit *u)
         free(function.locations);
         free(function.debug_values);
     }
-    for (auto entry : common::vspan(u->heap, u->heap_size))
+    for (auto *entry : common::vspan(u->heap, u->heap_size))
         free(entry);
     free(u->heap);
     free(u->symbols);

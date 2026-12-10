@@ -435,7 +435,7 @@ static inline int at_is_specifier(const char *p, const char *e)
     auto n = static_cast<size_t>(p - s);
     if (p < e && (*p == '@' || *p == '.' || *p == '$'))
         return 0;
-    for (auto name : names)
+    for (const auto *name : names)
         if (as::text_equals_ignore_case(s, n, name))
             return 1;
     return 0;

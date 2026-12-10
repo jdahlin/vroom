@@ -4073,7 +4073,7 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
                 vs[j] = vs[j - 1], vh[j] = vh[j - 1];
             vs[j] = e, vh[j] = hv;
         }
-        for (auto entry : common::vspan(vs.data(), nv)) {
+        for (auto *entry : common::vspan(vs.data(), nv)) {
             Drent *e = entry;
 
             any = true;

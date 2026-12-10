@@ -447,7 +447,7 @@ static const char *attribute_name_correction(cc::Context *c, int scope,
 
     cc::attribute_name_normalize(&s, &n);
     max = static_cast<unsigned>(n + 2) / 3, best = max + 1;
-    for (auto cc_attribute_spelling : cc_attribute_spellings) {
+    for (const auto *cc_attribute_spelling : cc_attribute_spellings) {
         size_t cn = strlen(cc_attribute_spelling),
                ld = cn > n ? cn - n : n - cn;
         unsigned d;

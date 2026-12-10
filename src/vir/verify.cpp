@@ -800,7 +800,7 @@ static void verify_asm_check(vir::VerifyState *v, uint32_t b, uint32_t i,
         if (f->extra[at] > 0xff)
             packed = true;
     }
-    for (auto output : common::vspan(a->outputs, a->output_count)) {
+    for (const auto *output : common::vspan(a->outputs, a->output_count)) {
         if (vir::verify_asm_constraint_is_memory(output)) {
             memout++;
         } else {

@@ -110,7 +110,7 @@ initializer_list_copy(cc::Context *c, const cc::InitializerList *from)
             cc::heap_allocate(c, (s->n + 1) * sizeof(cc::InitializerList *)));
         memcpy(s->slot, from->slot, (s->n + 1) * sizeof(uint32_t));
         memcpy(s->sub, from->sub, (s->n + 1) * sizeof(cc::InitializerList *));
-        for (auto entry : common::vspan(s->sub, s->n))
+        for (auto *entry : common::vspan(s->sub, s->n))
             if (entry)
                 entry->shared = true;
     }

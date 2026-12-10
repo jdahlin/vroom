@@ -175,7 +175,7 @@ static bool pe_strip_suffix(const ld::PeChunk *c)
         return false;
     static const char *const p[] = {".text$",  ".data$",  ".rdata$",
                                     ".pdata$", ".xdata$", ".eh_frame$"};
-    for (auto i : p)
+    for (const auto *i : p)
         if (!strncmp(c->name, i, strlen(i)))
             return true;
     return false;

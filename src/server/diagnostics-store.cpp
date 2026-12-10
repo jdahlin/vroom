@@ -460,13 +460,13 @@ int diagnostics_query(const char *what, int fd, int errfd)
     if (n)
         qsort(all, n, sizeof(*all), vccd::diagnostics_unit_compare);
     if (json) {
-        for (auto entry : common::vspan(all, n))
+        for (auto *entry : common::vspan(all, n))
             vccd::diagnostics_write(fd, entry->json, entry->json_length);
     } else {
         vccd::DiagnosticsKeyCount *fl = nullptr, *fi = nullptr;
         unsigned nfl = 0, cfl = 0, nfi = 0, cfi = 0, w = 0, e = 0;
 
-        for (auto entry : common::vspan(all, n))
+        for (auto *entry : common::vspan(all, n))
             for (unsigned k = 0; k < entry->record_count; k++) {
                 const struct vccd::DiagnosticsRecord *r = &entry->records[k];
                 int err = r->level >= pp::DiagLevelError;

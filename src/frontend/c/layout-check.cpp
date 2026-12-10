@@ -17,7 +17,7 @@ static bool x86_header_builtin(cc::Context *c, uint32_t name)
 
     if (!CC_X86_64(c))
         return false;
-    for (auto entry : names)
+    for (const auto *entry : names)
         if (static_cast<size_t>(cc::identifier_length(name)) == strlen(entry) &&
             !memcmp(cc::identifier_string(name), entry,
                     static_cast<size_t>(cc::identifier_length(name))))

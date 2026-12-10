@@ -57,7 +57,7 @@ static void virbuild_dominator_blocks_reserve(CodegenContext *e,
     if (n <= D->block_capacity)
         return;
     D->block_capacity = 0;
-    for (auto array : arrays) {
+    for (auto *array : arrays) {
         free(*array);
         *array = static_cast<uint32_t *>(calloc(n, sizeof **array));
         if (!*array)

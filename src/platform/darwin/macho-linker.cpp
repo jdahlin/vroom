@@ -1087,7 +1087,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     /* read inputs */
     ctx->objects = static_cast<MachoObject *>(
         macho_alloc(ctx, ninputs * sizeof(MachoObject)));
-    for (auto input : common::vspan(inputs, ninputs)) {
+    for (const auto *input : common::vspan(inputs, ninputs)) {
         MachoObject *o = &ctx->objects[ctx->object_count++];
         o->path = input;
         int fd = openat(dirfd, input, O_RDONLY | O_CLOEXEC);

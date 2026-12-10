@@ -779,7 +779,7 @@ bool insn_classify(State *S, uint32_t q)
             no++;
         }
     bool done = false;
-    for (auto entry : common::vspan(o.data(), no))
+    for (auto *entry : common::vspan(o.data(), no))
         if (entry->kind == Kind::Fold) {
             if (!(oi->effects & vir::VirEffectP))
                 return vectorize_reject(
@@ -969,7 +969,7 @@ bool insn_classify(State *S, uint32_t q)
              in.op == vir::Op::Ptradd || in.op == vir::Op::And ||
              in.op == vir::Op::Or || in.op == vir::Op::Xor)) {
             bool ok = true;
-            for (auto entry : common::vspan(o.data(), no))
+            for (auto *entry : common::vspan(o.data(), no))
                 ok = ok && (info_is_lane(entry) || entry->kind == Kind::W32 ||
                             entry->kind == Kind::Scalar);
             if (ok) {

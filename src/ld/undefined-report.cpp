@@ -124,7 +124,7 @@ static void undefined_references_report(ld::Context *ctx, uint32_t gid,
 
     common::buffer_format_append(&b, "undefined symbol: %s",
                                  ld::global_name(ctx, gid));
-    for (auto object : ctx->inputs.objects) {
+    for (auto *object : ctx->inputs.objects) {
         ld::Object *o = object;
 
         for (uint32_t k = 1; k < o->section_header_count; k++) {

@@ -542,7 +542,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
     ld::phase_time_report(ctx, "-r: write");
     ld::region_unmap(ctx->relocatable.image, fsize);
     ctx->output.image = nullptr;
-    for (auto object : ctx->inputs.objects)
+    for (auto *object : ctx->inputs.objects)
         ld::object_unmap(object);
     ld::global_table_free(ctx);
     memset(&ctx->relocatable.sections, 0, sizeof ctx->relocatable.sections);

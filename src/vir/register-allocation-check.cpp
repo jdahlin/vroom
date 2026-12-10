@@ -635,7 +635,7 @@ static uint32_t alloc_check_run(vir::Function *f,
     if (c.error_count > 10)
         common::buffer_format_append(
             msg, "alloc-check: ... %u failures in all\n", c.error_count);
-    for (auto entry : common::vspan(ent, nb))
+    for (auto *entry : common::vspan(ent, nb))
         free(entry);
     free(ent);
     free(seen);

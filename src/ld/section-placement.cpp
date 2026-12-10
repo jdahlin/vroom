@@ -297,7 +297,7 @@ VPRIV const char *default_output_section_name(const char *n)
         {".data.rel.ro", ".data", ".rodata", ".bss.rel.ro", ".bss", ".ldata",
          ".lrodata", ".lbss", ".gcc_except_table", ".init_array", ".fini_array",
          ".tbss", ".tdata", ".ctors", ".dtors", ".sdata", ".sbss", ".text"});
-    for (auto entry : pfx) {
+    for (const auto *entry : pfx) {
         size_t l = strlen(entry);
         if (!strncmp(n, entry, l) && (n[l] == 0 || n[l] == '.'))
             return entry;

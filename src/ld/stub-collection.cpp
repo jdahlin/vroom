@@ -60,7 +60,7 @@ VPRIV void stub_list_write(ld::Context *ctx)
         ld::error_report(ctx, "cannot write %s", p);
         return;
     }
-    for (auto stub_name :
+    for (const auto *stub_name :
          common::vspan(ctx->symbols.stub_names, ctx->symbols.stub_count))
         fprintf(f, "%s\n", stub_name);
     fclose(f);

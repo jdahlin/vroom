@@ -574,7 +574,7 @@ static struct ObjcopyOptionSet {
 static bool objcopy_name_list_match(common::VspanRange<const char *> v,
                                     const char *name)
 {
-    for (auto entry : v) {
+    for (const auto *entry : v) {
         const char *p = entry;
         bool neg = false;
         if (objcopy_options.wildcard && *p == '!') {
@@ -2169,7 +2169,7 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
     }
     NmInput *in = nullptr;
     int nin = 0;
-    for (auto file : common::vspan(files, nf))
+    for (const auto *file : common::vspan(files, nf))
         nm_inputs_collect(dirfd, file, &in, &nin);
     for (const auto &input : common::vspan(in, nin)) {
         ObjcopyElf e;
