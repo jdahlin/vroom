@@ -38,10 +38,11 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
     VTRY_VALUE(to, type_id(n[1]));
     const struct Type &t = type_table[to.unqualified()];
     bool vector = is_vector_kind(t.kind);
-    /* (not in a substitution: a narrowing there is not judged as clang's
-       flags have it) */
+    /* (before C++11, which has no narrowing: from C++11 a narrowing is not
+       judged here as clang judges it) */
     bool scalar =
-        !substituting && (is_arithmetic(to) || t.kind == Type::Kind::Pointer);
+        !tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
+        (is_arithmetic(to) || t.kind == Type::Kind::Pointer);
     /* (an aggregate whose temporary needs no destruction) */
     bool aggregate = false;
     if (t.kind == Type::Kind::ClassType) {

@@ -567,7 +567,6 @@ verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++2c -Wno-c++26-extensio
 verdict SemaTemplate/concepts-recursive-inst.cpp -std=c++20 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 303 (1 declarations)
 verdict SemaTemplate/concepts.cpp -std=c++20: ill-formed for us, accepted by clang: line 803 (1 declarations)
 verdict SemaTemplate/concepts.cpp -std=c++2c: ill-formed for us, accepted by clang: line 803 (1 declarations)
-verdict SemaTemplate/constexpr-instantiate.cpp -std=c++11: ill-formed for us, accepted by clang: line 124 (1 declarations)
 verdict SemaTemplate/ctad.cpp -std=c++17 -Wno-c++20-extensions: ill-formed for us, accepted by clang: line 45 (1 declarations)
 verdict SemaTemplate/ctad.cpp -std=c++20: ill-formed for us, accepted by clang: line 45 (1 declarations)
 verdict SemaTemplate/cwg2398.cpp -std=c++23: ill-formed for us, accepted by clang: line 177 (1 declarations)
