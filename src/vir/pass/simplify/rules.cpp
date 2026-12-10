@@ -344,6 +344,22 @@ void float_arithmetic_fold(State *S, const vir::Insn &in, uint32_t *r)
     *r = constant_float(S, vir::Type::F64, zb);
 }
 
+/* fneg of a constant: its sign bit flipped (exact, a NaN's too, and raises nothing) */
+void float_negation_fold(State *S, const vir::Insn &in, uint32_t *r)
+{
+    const vir::Insn &x = S->f->insns[in.a];
+
+    if (x.op != vir::Op::Fconst || !S->is_constant(in.a))
+        return;
+    if (in.type == vir::Type::F32)
+        *r = constant_float(S, vir::Type::F32, x.b ^ 0x80000000u);
+    else if (in.type == vir::Type::F64)
+        *r = constant_float(
+            S, vir::Type::F64,
+            (static_cast<uint64_t>(x.b) | static_cast<uint64_t>(x.c) << 32) ^
+                (UINT64_C(1) << 63));
+}
+
 /* fext, ftrunc of a constant */
 void float_conversion_fold(State *S, const vir::Insn &in, uint32_t *r)
 {
@@ -941,6 +957,10 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
     case vir::Op::Ftrunc:
         if (!(f->flags & vir::VirFunctionFlagFenv))
             float_conversion_fold(S, in, r);
+        break;
+    case vir::Op::
+        Fneg: /* (exact: no rounding, nothing raised, so under fenv too) */
+        float_negation_fold(S, in, r);
         break;
     case vir::Op::Add:
     case vir::Op::Sub:

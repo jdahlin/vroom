@@ -138,6 +138,7 @@ bool aggregate_copy_run(vir::Function *f, vir::PassContext *ctx);
 bool join_blocks_run(vir::Function *f, vir::PassContext *ctx);
 bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx);
 bool simplify_run(vir::Function *f, vir::PassContext *ctx);
+bool fold_constants_run(vir::Function *f, vir::PassContext *ctx);
 /* not a pass: the blocks in reverse postorder, then canon (pass/block-order.cpp); false if
    canon failed */
 bool blocks_reverse_postorder(vir::Function *f);

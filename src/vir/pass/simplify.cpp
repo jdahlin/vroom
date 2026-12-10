@@ -201,7 +201,8 @@ bool uses_count(State *S)
                 break;
         }
     }
-    for (uint32_t q = 0; q < S->value_count; q++) {
+    /* (fold-constants leaves the i2p that would drop the copy: the load keeps its type) */
+    for (uint32_t q = 0; q < S->value_count && !S->constants_only; q++) {
         vir::Insn *in = &f->insns[q];
 
         if (in->op == vir::Op::Load && in->type == vir::Type::I64 &&
@@ -646,7 +647,8 @@ namespace vir
 /* one round: the simplifier, then the brifs on constants it left (or found) as brs and the
    parameters that makes trivial; *folded: a branch folded, so the parameters' values are new
    constants for another round */
-static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded)
+static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded,
+                          bool constants_only)
 {
     using namespace vir::simplify;
     State S;
@@ -656,13 +658,16 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded)
         return false;
     arrays_init();
     state_init(&S, f, ctx);
+    S.constants_only = constants_only;
     bool has_memcmp = uses_count(&S);
 
     far_load_init(&S);
     dominator_tree_walk(&S);
-    address_offsets_fold(&S);
-    dead_remove(&S);
-    library_calls_fold(&S, has_memcmp);
+    if (!constants_only) {
+        address_offsets_fold(&S);
+        dead_remove(&S);
+        library_calls_fold(&S, has_memcmp);
+    }
     if (S.full) {
         vir::context_get()->fail = true;
         return false;
@@ -677,6 +682,8 @@ static bool simplify_once(vir::Function *f, vir::PassContext *ctx, bool *folded)
         if (!commit(&S))
             return false;
     }
+    if (constants_only)
+        return changed;
     if (vir::cfg_build(f) && constant_branches_fold(f)) {
         if (!vir::canon(f))
             return false;
@@ -692,8 +699,18 @@ bool simplify_run(vir::Function *f, vir::PassContext *ctx)
     bool any = false, folded = true;
 
     for (uint32_t round = 0; folded && round < ctx->budget; round++)
-        any |= simplify_once(f, ctx, &folded);
+        any |= simplify_once(f, ctx, &folded, false);
     return any;
+}
+
+/* fold-constants: each pure instruction whose operands are all constants is the constant it
+   computes, at -O0 and -O1 as clang's IR builder folds them (the simplifier's own rules, nothing
+   else of it: no numbering, no forwarding, no branch folded) */
+bool fold_constants_run(vir::Function *f, vir::PassContext *ctx)
+{
+    bool folded;
+
+    return simplify_once(f, ctx, &folded, true);
 }
 
 } // namespace vir
