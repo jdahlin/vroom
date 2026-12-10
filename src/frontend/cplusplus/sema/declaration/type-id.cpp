@@ -123,8 +123,8 @@ SemanticAnalysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
     }
     DeclaratorMeaning m;
     ScopedValue<bool> run_time(variable_length_declarator, run_time_bounds);
-    VTRY_SET(r, declarator(current_declaration, first_element(n.elements(1)),
-                           type, m));
+    VTRY_SET(r, declarator(walk_state.current_declaration,
+                           first_element(n.elements(1)), type, m));
     if (m.has_id)
         return not_supported_because(
             n, "dcl.name", "an abstract declarator that declares a name");

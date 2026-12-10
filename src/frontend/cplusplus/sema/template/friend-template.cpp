@@ -296,7 +296,7 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
             n, "temp.friend",
             "a friend member of a dependent type of no class template");
     OwnedArray<SyntaxRef> parameters;
-    AnalysisResult r = with_value(defining_class, {}, [&] {
+    AnalysisResult r = with_value(walk_state.defining_class, {}, [&] {
         return template_head_parameters(n, parameters, true, true, true, true);
     });
     if (r != AnalysisResult::WellFormed)
@@ -495,13 +495,14 @@ void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
     EntityIndex member = 0;
     bool member_class = false;
     {
-        ScopedValue in_scope(current_scope, scope);
-        ScopedValue no_class(defining_class, {});
-        ScopedValue declaration(current_declaration);
-        ScopedValue cv(function_cv);
-        ScopedValue ref(function_ref);
+        ScopedValue in_scope(walk_state.current_scope, scope);
+        ScopedValue no_class(walk_state.defining_class, {});
+        ScopedValue declaration(walk_state.current_declaration);
+        ScopedValue cv(walk_state.function_cv);
+        ScopedValue ref(walk_state.function_ref);
         ScopedValue allowed(friend_allowed, true);
-        ScopedValue<EntityIndex> member_scope(template_member_scope, scope);
+        ScopedValue<EntityIndex> member_scope(walk_state.template_member_scope,
+                                              scope);
         /* [class.friend]/9: "A name nominated by a friend declaration
            shall be accessible in the scope of the class containing the
            friend declaration": its names are used as the granting class's
@@ -561,8 +562,8 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
                           AnalysisResult::WellFormed)
         return 0;
     DeclaratorMeaning m;
-    function_cv = cv_none;
-    function_ref = RefQualifier::None;
+    walk_state.function_cv = cv_none;
+    walk_state.function_ref = RefQualifier::None;
     function_parameters.clear();
     friend_declarator = true;
     AnalysisResult r =
@@ -571,8 +572,8 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     if (r != AnalysisResult::WellFormed || m.qualifier != s || !m.has_id ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return 0;
-    Qualifiers cv = function_cv;
-    RefQualifier ref = function_ref;
+    Qualifiers cv = walk_state.function_cv;
+    RefQualifier ref = walk_state.function_ref;
     if (m.destructor)
         return entity_table[s].details().destructor;
     if (conversion)
@@ -761,10 +762,11 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
             if (is_class_entity(ns.entity) || in_namespace) {
                 EntityIndex target = ns.entity;
                 OwnedArray<SyntaxRef> parameters;
-                AnalysisResult hr = with_value(defining_class, {}, [&] {
-                    return template_head_parameters(n, parameters, true, true,
-                                                    true, true);
-                });
+                AnalysisResult hr =
+                    with_value(walk_state.defining_class, {}, [&] {
+                        return template_head_parameters(n, parameters, true,
+                                                        true, true, true);
+                    });
                 if (hr != AnalysisResult::WellFormed)
                     return hr;
                 uint32_t number = 0, first = 0;
@@ -774,8 +776,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
                 Specified s;
                 DeclaratorMeaning m;
                 QualifiedType type;
-                ScopedValue<EntityIndex> member_scope(template_member_scope,
-                                                      scope);
+                ScopedValue<EntityIndex> member_scope(
+                    walk_state.template_member_scope, scope);
                 ScopedValue<bool> declarator_of_friend(friend_declarator,
                                                        in_namespace);
                 EntityIndex member_of = target;
@@ -785,15 +787,15 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
                 Qualifiers cv;
                 RefQualifier ref;
                 {
-                    ScopedValue in_scope(current_scope);
-                    ScopedValue outer_cv(function_cv);
-                    ScopedValue outer_ref(function_ref);
-                    ScopedValue no_class(defining_class, {});
+                    ScopedValue in_scope(walk_state.current_scope);
+                    ScopedValue outer_cv(walk_state.function_cv);
+                    ScopedValue outer_ref(walk_state.function_ref);
+                    ScopedValue no_class(walk_state.defining_class, {});
                     ScopedValue allowed(friend_allowed, true);
                     dr = function_template_declarator(inner, lead, member_of,
                                                       scope, s, m, type);
-                    cv = function_cv;
-                    ref = function_ref;
+                    cv = walk_state.function_cv;
+                    ref = walk_state.function_ref;
                 }
                 if (dr != AnalysisResult::WellFormed)
                     return dr;
@@ -851,8 +853,8 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
     size_t records = function_templates.size();
     AnalysisResult r;
     {
-        ScopedValue in_scope(current_scope, enclosing_namespace(c));
-        ScopedValue in_class(defining_class, c);
+        ScopedValue in_scope(walk_state.current_scope, enclosing_namespace(c));
+        ScopedValue in_class(walk_state.defining_class, c);
         ScopedValue allowed(friend_allowed, true);
         r = function_template_definition(n, inner);
     }

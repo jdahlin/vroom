@@ -22,7 +22,7 @@ namespace cplusplus
 AnalysisResult
 SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
 {
-    EntityIndex outer = current_scope;
+    EntityIndex outer = walk_state.current_scope;
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, true, false, true));
     uint32_t name = tokens.identifier(alias.identifier().token());
@@ -49,7 +49,7 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
                                      "an alias template parameter with no "
                                      "default after a defaulted one");
     size_t unsupported_before = unsupported.size();
-    r = with_value(current_scope, scope,
+    r = with_value(walk_state.current_scope, scope,
                    [&] { return alias_type(alias).result(); });
     /* a type analysis cannot follow with the parameters unbound (T...
        where the template named takes a parameter before its pack,
@@ -150,7 +150,7 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
                     .name)
             return 0;
     }
-    ScopedValue<EntityIndex> declared_in(current_scope,
+    ScopedValue<EntityIndex> declared_in(walk_state.current_scope,
                                          entity_table[ft.entity].enclosing);
     LookupResult x;
     EntityIndex named = 0;
@@ -410,13 +410,14 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
         argument_scope(ft.first_parameter, ft.parameter_count, arguments.data(),
                        entity_table[ft.entity].enclosing,
                        {forwarded.data(), forwarded.size()});
-    EntityIndex saved_scope = current_scope;
+    EntityIndex saved_scope = walk_state.current_scope;
     size_t entities_before = entity_table.size();
     size_t refusals_before = unsupported.size();
     Analysed<TypedefMeaning> expansion = [&] {
-        ScopedValue in_scope(current_scope, scope);
-        ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
-        ScopedValue not_expanding(expanding, false);
+        ScopedValue in_scope(walk_state.current_scope, scope);
+        ScopedValue horizon(walk_state.lookup_horizon,
+                            horizon_of(ft.declaration));
+        ScopedValue not_expanding(walk_state.expanding, false);
         ScopedValue<AliasLocus> locus(
             substituted_alias, {.scope = scope,
                                 .owner = entity_table[ft.entity].enclosing,
@@ -444,9 +445,10 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     }
     if (kept.template_id && alias_keeps_arguments(kept)) {
         size_t refusals = unsupported.size();
-        ScopedValue in_scope(current_scope, scope);
-        ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
-        ScopedValue not_expanding(expanding, false);
+        ScopedValue in_scope(walk_state.current_scope, scope);
+        ScopedValue horizon(walk_state.lookup_horizon,
+                            horizon_of(ft.declaration));
+        ScopedValue not_expanding(walk_state.expanding, false);
         ScopedValue<AliasLocus> locus(
             substituted_alias, {.scope = scope,
                                 .owner = entity_table[ft.entity].enclosing,

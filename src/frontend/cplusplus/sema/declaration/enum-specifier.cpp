@@ -80,9 +80,9 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
         bool scoped = false;
         if (EnumHead head = EnumSpecifier(n).enum_head(); head.enum_key())
             scoped = true;
-        EntityIndex scope = current_scope;
-        if (defining_class)
-            scope = defining_class;
+        EntityIndex scope = walk_state.current_scope;
+        if (walk_state.defining_class)
+            scope = walk_state.defining_class;
         if (!scoped)
             note_unknown_scope(scope);
     }
@@ -235,9 +235,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
 
     /* the scope the enumeration is declared in: [basic.scope.enum]/1 the
        unscoped enumerators are declared there too */
-    EntityIndex scope = current_scope;
-    if (defining_class)
-        scope = defining_class;
+    EntityIndex scope = walk_state.current_scope;
+    if (walk_state.defining_class)
+        scope = walk_state.defining_class;
     /* [dcl.enum]/4: a qualified enum-head-name redeclares an enumeration
        declared before; the redeclaration is in that enumeration's scope */
     if (qualifier) {
@@ -270,7 +270,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             /* [class.mem]/5: a member is declared once, but an enumeration
                introduced by an opaque-enum-declaration may be redeclared
                with an enum-specifier */
-            if (opaque && defining_class)
+            if (opaque && walk_state.defining_class)
                 return ill_formed_at_token(name_at,
                                            "a member shall not be declared "
                                            "twice in the member-specification",
@@ -324,8 +324,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        definition, the access specified at its redeclaration shall be the
        same as at its initial declaration." (a redeclaration elsewhere keeps
        the member's access) */
-    if (redeclared && defining_class && scope == defining_class &&
-        redeclaration->access() != declaration_access)
+    if (redeclared && walk_state.defining_class &&
+        scope == walk_state.defining_class &&
+        redeclaration->access() != walk_state.declaration_access)
         return ill_formed_at_token(name_at,
                                    "the access of a member's redeclaration "
                                    "within its class shall be the same as at "
@@ -352,16 +353,17 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         return AnalysisResult::WellFormed;
     /* [temp.inst]/3: a scoped member enumeration of a class template's
        implicit instantiation is defined where it is needed */
-    if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
-        scope == defining_class && implicitly_instantiated_class(scope)) {
+    if (scoped && !redeclared && !defining_deferred_enum &&
+        walk_state.defining_class && scope == walk_state.defining_class &&
+        implicitly_instantiated_class(scope)) {
         DeferredMemberEnum d;
         d.enumeration = enumeration.index();
-        d.scope = current_scope;
-        d.defining_class = defining_class;
+        d.scope = walk_state.current_scope;
+        d.defining_class = walk_state.defining_class;
         d.specifier = n;
-        d.declaration = current_declaration;
-        d.class_instantiating = class_instantiating;
-        d.access = declaration_access;
+        d.declaration = walk_state.current_declaration;
+        d.class_instantiating = walk_state.class_instantiating;
+        d.access = walk_state.declaration_access;
         deferred_member_enums.append(d);
         return AnalysisResult::WellFormed;
     }
@@ -400,7 +402,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         {
             current = saved;
         }
-    } restore_scope = {.current = current_scope, .saved = current_scope};
+    } restore_scope = {.current = walk_state.current_scope,
+                       .saved = walk_state.current_scope};
     /* [basic.lookup.unqual]: after a qualified enum-head-name the names
        are looked up as in the nominated scope, with its access.  From the
        enumeration's own scope outward, so an enumeration declared in an
@@ -411,13 +414,13 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        enum-specifier", and clang 23 and GCC 15 find both namespaces'
        names (ambiguous) */
     if (scoped || qualifier)
-        current_scope = enumeration.index();
+        walk_state.current_scope = enumeration.index();
     EntityIndex context = access_class;
     if (qualifier && !is_namespace(scope))
         context = scope;
     ScopedValue<EntityIndex> enumerator_access(access_class, context);
     /* [temp.spec]/6: an enumerator-list is checked */
-    FlagSet checked(explicit_declaration_names, false);
+    FlagSet checked(walk_state.explicit_declaration_names, false);
     for (SyntaxElement c : enumerators) {
         SyntaxElement id = c;
         SyntaxElement init;

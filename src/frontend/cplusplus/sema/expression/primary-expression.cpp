@@ -60,15 +60,16 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
     case LiteralKind::CharacterLiteral:
         if (!fundamental_type_is_integral(k.type))
             return not_supported_because(
-                current_declaration, "lex.icon",
+                walk_state.current_declaration, "lex.icon",
                 "an integer or character literal whose type is not integral");
         if (k.literal == LiteralKind::IntegerLiteral && imaginary_literal(t))
-            return not_supported_because(current_declaration, "ext.gnu",
+            return not_supported_because(walk_state.current_declaration,
+                                         "ext.gnu",
                                          "an imaginary integer literal");
         m.type = QualifiedType::make(type_table.fundamental(k.type), cv_none);
         if (!k.value_known)
             return ill_formed(
-                current_declaration,
+                walk_state.current_declaration,
                 "an integer or character literal that no type represents",
                 "lex.icon");
         m.evaluation = Constness::Constant;
@@ -79,10 +80,11 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
     case LiteralKind::FloatingPointLiteral:
         if (!fundamental_type_is_floating(k.type))
             return not_supported_because(
-                current_declaration, "lex.fcon",
+                walk_state.current_declaration, "lex.fcon",
                 "a floating literal whose type is not a floating-point type");
         if (imaginary_literal(t))
-            return not_supported_because(current_declaration, "ext.gnu",
+            return not_supported_because(walk_state.current_declaration,
+                                         "ext.gnu",
                                          "an imaginary floating literal");
         m.type = QualifiedType::make(type_table.fundamental(k.type), cv_none);
         m.beyond_integral_constant = true;
@@ -130,12 +132,12 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
            terminating '\0' */
         if (!string_literal_meaning(t, m))
             return not_supported_because(
-                current_declaration, "lex.string",
+                walk_state.current_declaration, "lex.string",
                 "a string literal whose meaning could not be formed");
         return AnalysisResult::WellFormed;
     }
     default:
-        return not_supported_because(current_declaration, "lex.ext",
+        return not_supported_because(walk_state.current_declaration, "lex.ext",
                                      "a literal of a kind without rules");
     }
 }
@@ -157,7 +159,7 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
         if (!function_state.active)
             return not_supported_because(
                 n, "ext.gnu", "a statement expression outside a function");
-        ScopedValue outer(current_scope);
+        ScopedValue outer(walk_state.current_scope);
         open_scope(0, false);
         OwnedArray<SyntaxElement> items;
         for (auto c : first_element(n.elements(1)).elements()) {

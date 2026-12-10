@@ -106,7 +106,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
        tens of thousands of terms ends in a diagnostic, not a crash. */
     if (port::stack_guard_low())
         return not_supported_because(
-            current_declaration, "implimits",
+            walk_state.current_declaration, "implimits",
             "expression nesting too deep: the stack is nearly exhausted");
     ScopedValue<TokenIndex> operation_at(floating_at, e.first_token());
     bool passes = binary128_value_passes;
@@ -141,7 +141,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
           (type_table[m.type.unqualified()].bound - 1)))) {
         if (e.is_token())
             return not_supported_because(
-                current_declaration, "ext.clang",
+                walk_state.current_declaration, "ext.clang",
                 "a value of atomic prvalue, _BitInt or ext_vector of 3 type");
         return not_supported_because(
             e, "ext.clang",
@@ -159,10 +159,10 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
         semantics[m.node].type = m.type;
     AnalysedExpression x;
     x.at = e;
-    x.declaration = current_declaration;
+    x.declaration = walk_state.current_declaration;
     x.meaning = m;
     x.place = claim_place;
-    x.placeable = current_scope == claim_scope;
+    x.placeable = walk_state.current_scope == claim_scope;
     /* in a lambda's body a claim is an unevaluated operand, where clang
        gives a name of an entity the lambda captures by copy the entity's
        type, not the capture's ([expr.prim.id.unqual]/2) */
@@ -193,7 +193,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
     if (k == Type::Kind::Atomic && !atomic_object && m.node &&
         semantics[m.node].kind != SemanticNode::Kind::Assignment &&
         semantics[m.node].kind != SemanticNode::Kind::Increment) {
-        SyntaxRef at = current_declaration;
+        SyntaxRef at = walk_state.current_declaration;
         if (!e.is_token())
             at = e;
         VTRY_SET(r, operand_value(at, m));
@@ -236,7 +236,7 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
                 ExtensionKeyword::PredefinedName)
             return predefined_name(e.token(), m);
         return not_supported_because(
-            current_declaration, "expr.prim",
+            walk_state.current_declaration, "expr.prim",
             "a primary expression starting with an unhandled token");
     }
     switch (e.kind()) {

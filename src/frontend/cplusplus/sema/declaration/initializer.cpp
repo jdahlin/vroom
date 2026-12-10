@@ -311,10 +311,12 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
        evaluated by its calls, and without a destructor, whose call
        potentially_throwing does not see for an aggregate's temporary) */
     const struct Type object = type_table[m.type.unqualified()];
-    bool no_storage = unevaluated && object.kind != Type::Kind::ClassType;
+    bool no_storage =
+        walk_state.unevaluated && object.kind != Type::Kind::ClassType;
     if (object.kind == Type::Kind::ClassType)
-        no_storage = unevaluated > default_argument_unevaluated &&
-                     !entity_table[object.entity].details().destructor;
+        no_storage =
+            walk_state.unevaluated > walk_state.default_argument_unevaluated &&
+            !entity_table[object.entity].details().destructor;
     /* an array's or scalar's list temporary is a literal object (static at
        namespace scope); one whose elements have destructors is the
        lowering's array_temporary */
@@ -1961,11 +1963,11 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                                              InitializedValue &result)
 {
     if (init.is_token())
-        return not_supported_because(current_declaration, "dcl.init",
+        return not_supported_because(walk_state.current_declaration, "dcl.init",
                                      "an initializer that is a single token");
     /* [temp.spec]/6: a static data member or variable template
        initializer is checked */
-    FlagSet checked(explicit_declaration_names, false);
+    FlagSet checked(walk_state.explicit_declaration_names, false);
     InitializerParts parts(init);
     switch (parts.form) {
     case InitializerParts::SyntaxForm::Braced:
@@ -3083,7 +3085,7 @@ TokenIndex SemanticAnalysis::member_initializer_horizon(EntityIndex cls) const
 {
     for (EntityIndex c = cls; c; c = entity_table[c].enclosing)
         if (entity_table[c].instantiation)
-            return lookup_horizon;
+            return walk_state.lookup_horizon;
     return 0;
 }
 
@@ -3111,7 +3113,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
            and a potentially-evaluated subexpression thereof is an aggregate
            initialization that would use that default member initializer,
            the program is ill-formed." */
-        if (!unevaluated)
+        if (!walk_state.unevaluated)
             return ill_formed(list,
                               "an aggregate initialization in a member's "
                               "default member initializer shall not use that "
@@ -3125,15 +3127,15 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
        call that uses it has no object for its `this`) */
     /* (in a class being defined: the default member initializer of one of
        its members, which a constructor of the class uses) */
-    bool this_unsupported = defining_class || call_site_depth;
+    bool this_unsupported = walk_state.defining_class || call_site_depth;
     /* the class's scope with a `this` of its own: no function's */
     EntityIndex caller_function = function_state.function;
     if (!caller_function)
-        caller_function = dmi_enclosing_function;
-    ScopedValue<EntityIndex> of_dmi_caller(dmi_enclosing_function,
+        caller_function = walk_state.dmi_enclosing_function;
+    ScopedValue<EntityIndex> of_dmi_caller(walk_state.dmi_enclosing_function,
                                            caller_function);
     FunctionContext outer = std::move(function_state);
-    EntityIndex outer_scope = current_scope;
+    EntityIndex outer_scope = walk_state.current_scope;
     function_state = FunctionContext();
     EntityIndex this_object_entity =
         entity_table.make(Entity::Kind::Variable, 0, owner);
@@ -3144,16 +3146,16 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     entity_table[this_object_entity].automatic = true;
     function_state.this_entity = this_object_entity;
     function_state.this_class = owner;
-    current_scope = owner;
+    walk_state.current_scope = owner;
     uint32_t locations_before = source_location_uses;
     auto nodes_before = semantics.size();
     member_defaults_analysed.append(default_initializer);
-    ScopedValue<TokenIndex> horizon(lookup_horizon,
+    ScopedValue<TokenIndex> horizon(walk_state.lookup_horizon,
                                     member_initializer_horizon(owner));
     AnalysisResult r = initializer(default_initializer, member_type, one);
     member_defaults_analysed.resize(member_defaults_analysed.size() - 1);
     function_state = std::move(outer);
-    current_scope = outer_scope;
+    walk_state.current_scope = outer_scope;
     if (r != AnalysisResult::WellFormed)
         return r;
     /* [ext:clang_source_location] a builtin in it is the place of the
@@ -3245,7 +3247,8 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
                     default_initializer)
                     initialized = k;
             }
-        ScopedValue<EntityIndex> of_member(initialized_member, initialized);
+        ScopedValue<EntityIndex> of_member(walk_state.initialized_member,
+                                           initialized);
         if (initializer_names_nothing(default_initializer)) {
             VTRY(r, initializer(default_initializer, member_type, one));
         } else {

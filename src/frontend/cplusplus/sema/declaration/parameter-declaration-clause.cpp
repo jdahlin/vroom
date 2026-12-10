@@ -555,16 +555,16 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         /* [basic.scope.param]/1: a parameter's name is in scope from its
            point of declaration ([basic.scope.pdecl]/1), so a later
            parameter's declaration (an array bound, a decltype) finds it */
-        EntityIndex outer = current_scope;
+        EntityIndex outer = walk_state.current_scope;
         if (names_earlier_parameter(declarations2[k], named))
             open_parameter_scope(named, 0);
-        bool named_before = argument_named;
-        argument_named = false;
+        bool named_before = walk_state.argument_named;
+        walk_state.argument_named = false;
         r = parameter_declaration(declarations2[k], t, unnamed, id,
                                   default_argument);
-        bool parameter_dependent = argument_named;
-        argument_named = named_before || parameter_dependent;
-        current_scope = outer;
+        bool parameter_dependent = walk_state.argument_named;
+        walk_state.argument_named = named_before || parameter_dependent;
+        walk_state.current_scope = outer;
         if (r != AnalysisResult::WellFormed)
             return r;
         if (k == 0 && explicit_object) {
@@ -690,8 +690,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     for (const ParameterMeaning &parameter : named)
         function_parameters.append(parameter);
     function_empty_pack = empty_pack;
-    function_cv = cv;
-    function_ref = ref;
+    walk_state.function_cv = cv;
+    walk_state.function_ref = ref;
     function_explicit_object = explicit_object;
     /* [except.spec]/1: none written, the function's implicit one
        (resolved_exceptions) */
@@ -705,7 +705,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     if (dynamic_exceptions &&
         !(may_qualify &&
           tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-          defining_class && entity_table[defining_class].instantiation)) {
+          walk_state.defining_class &&
+          entity_table[walk_state.defining_class].instantiation)) {
         /* [diff.cpp14.except]/1: removed from C++17; clang's error,
            -Wno-dynamic-exception-spec turns it off, and keeps the
            function; an error of the template's definition, whatever the
@@ -730,14 +731,15 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         bool lazy =
             listed != AnalysisResult::WellFormed && may_qualify &&
             tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-            defining_class && entity_table[defining_class].instantiation;
+            walk_state.defining_class &&
+            entity_table[walk_state.defining_class].instantiation;
         if (lazy) {
             undo_substitution(listed_mark);
             unsupported.resize(unsupported_before);
             value.allows = ExceptionSpecification::Allowance::Unknown;
         } else if (listed == AnalysisResult::Unsupported && may_qualify &&
-                   defining_class &&
-                   !entity_table[defining_class].instantiation) {
+                   walk_state.defining_class &&
+                   !entity_table[walk_state.defining_class].instantiation) {
             /* [class.mem]/6: a member's exception specification is a
                complete-class context: a type declared later in the class
                is not found here yet; the specification is analysed at the
@@ -757,11 +759,11 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     deferred_noexcept = deferred_dynamic;
     /* [temp.inst]/15's specification, which is not instantiated yet: one
        that needs itself without end is not accepted for that */
-    if (exceptions && may_qualify && defining_class &&
-        entity_table[defining_class].instantiation && !guide &&
+    if (exceptions && may_qualify && walk_state.defining_class &&
+        entity_table[walk_state.defining_class].instantiation && !guide &&
         noexcept_needs_itself(exceptions.first_token() - 1,
                               exceptions.end_token(),
-                              entity_table[defining_class].name))
+                              entity_table[walk_state.defining_class].name))
         return not_supported_because(
             exceptions, "temp.inst",
             "an exception specification that needs itself through its own "
@@ -782,15 +784,15 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         OwnedArray<ParameterMeaning> own_parameters;
         for (const ParameterMeaning &p : function_parameters)
             own_parameters.append(p);
-        Qualifiers own_cv = function_cv;
-        RefQualifier own_ref = function_ref;
+        Qualifiers own_cv = walk_state.function_cv;
+        RefQualifier own_ref = walk_state.function_ref;
         uint32_t own_empty_pack = function_empty_pack;
         AnalysisResult specified = parameter_scope_noexcept(
             exceptions, may_qualify, non_throwing, value_dependent);
         function_parameters =
             static_cast<OwnedArray<ParameterMeaning> &&>(own_parameters);
-        function_cv = own_cv;
-        function_ref = own_ref;
+        walk_state.function_cv = own_cv;
+        walk_state.function_ref = own_ref;
         function_empty_pack = own_empty_pack;
         bool failed = false;
         if (specified != AnalysisResult::WellFormed) {

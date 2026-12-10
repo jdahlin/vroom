@@ -242,11 +242,11 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         ExpressionMeaning e;
         SubstitutionMark before = mark_substitution();
         size_t entities_before = entity_table.size();
-        unevaluated++;
-        unevaluated_operator++;
+        walk_state.unevaluated++;
+        walk_state.unevaluated_operator++;
         AnalysisResult r = expression(written, e);
-        unevaluated_operator--;
-        unevaluated--;
+        walk_state.unevaluated_operator--;
+        walk_state.unevaluated--;
         if (r != AnalysisResult::WellFormed)
             return r;
         operand = e.type;
@@ -1524,10 +1524,10 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
     if (ct_rec.definition && ct_rec.definition.is(SyntaxKind::ClassSpecifier)) {
         EntityIndex outer_scope = entity_table[ct_rec.entity].enclosing;
         uint32_t class_name = entity_table[ct_rec.entity].name;
-        EntityIndex saved_scope = current_scope;
-        EntityIndex saved_class = defining_class;
-        Qualifiers saved_cv = function_cv;
-        RefQualifier saved_ref = function_ref;
+        EntityIndex saved_scope = walk_state.current_scope;
+        EntityIndex saved_class = walk_state.defining_class;
+        Qualifiers saved_cv = walk_state.function_cv;
+        RefQualifier saved_ref = walk_state.function_ref;
         OwnedArray<ParameterMeaning> saved_params =
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         EntityIndex param_scope =
@@ -1575,10 +1575,10 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 !ctor.parameters())
                 continue;
             has_constructor = true;
-            current_scope = param_scope;
-            defining_class = 0;
-            function_cv = cv_none;
-            function_ref = RefQualifier::None;
+            walk_state.current_scope = param_scope;
+            walk_state.defining_class = 0;
+            walk_state.function_cv = cv_none;
+            walk_state.function_ref = RefQualifier::None;
             function_parameters.clear();
             QualifiedType ctor_type = QualifiedType::make(
                 type_table.fundamental(FundamentalType::Void), cv_none);
@@ -1589,10 +1589,10 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
                 fr = function(ctor.parameters(), ctor_type);
             }
             unsupported.resize(unsup_before);
-            current_scope = saved_scope;
-            defining_class = saved_class;
-            function_cv = saved_cv;
-            function_ref = saved_ref;
+            walk_state.current_scope = saved_scope;
+            walk_state.defining_class = saved_class;
+            walk_state.function_cv = saved_cv;
+            walk_state.function_ref = saved_ref;
             function_parameters =
                 static_cast<OwnedArray<ParameterMeaning> &&>(saved_params);
             if (fr != AnalysisResult::WellFormed)
@@ -1630,10 +1630,10 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
             name_uses.resize(uses_before);
             return instantiate_class(n, ct, values.data(), values.size(), c);
         }
-        current_scope = saved_scope;
-        defining_class = saved_class;
-        function_cv = saved_cv;
-        function_ref = saved_ref;
+        walk_state.current_scope = saved_scope;
+        walk_state.defining_class = saved_class;
+        walk_state.function_cv = saved_cv;
+        walk_state.function_ref = saved_ref;
         function_parameters =
             static_cast<OwnedArray<ParameterMeaning> &&>(saved_params);
         if (!has_constructor && parts.braced_list() && arguments.size() &&
@@ -1913,14 +1913,14 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         /* [temp.res]/10: an instantiation does not see the functions
            declared after its template; a namespace with both earlier and
            later ones is not told apart */
-        if (several && lookup_horizon) {
+        if (several && walk_state.lookup_horizon) {
             OwnedArray<EntityIndex> earlier;
             for (EntityIndex d : declared) {
                 bool late = false, before = false;
                 for (EntityIndex o : overloads_of(d)) {
                     uint32_t at = entity_table[o].first_declaration;
                     if (at && entity_table.declaration(at).node.first_token() >
-                                  lookup_horizon)
+                                  walk_state.lookup_horizon)
                         late = true;
                     else
                         before = true;
@@ -1974,7 +1974,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             for (EntityIndex e : set)
                 overload_set(e, found_by_adl);
             if (several) {
-                r = with_value(overloaded_callee, t,
+                r = with_value(walk_state.overloaded_callee, t,
                                [&] { return named_entity(t, set[0], f); });
                 if (r != AnalysisResult::WellFormed)
                     return r;
@@ -2085,7 +2085,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             if (first_early) {
                 /* the callee named here: its own lookup would not tell
                    the later declarations apart */
-                r = with_value(overloaded_callee, t,
+                r = with_value(walk_state.overloaded_callee, t,
                                [&] { return named_entity(t, first_early, f); });
                 if (r != AnalysisResult::WellFormed)
                     return r;
@@ -2093,7 +2093,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             } else if (!x.entity && !set.empty()) {
                 /* found by argument-dependent lookup alone: no claim is
                    made about the name, which names nothing elsewhere */
-                r = with_value(overloaded_callee, t,
+                r = with_value(walk_state.overloaded_callee, t,
                                [&] { return named_entity(t, set[0], f); });
                 if (r != AnalysisResult::WellFormed)
                     return r;
@@ -2156,16 +2156,18 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         /* (restored, not cleared: this call may be in the callee's name of
            another, a default template argument of its qualifier,
            [temp.arg]/4, which must stay that call's callee) */
-        ScopedValue named_callee(overloaded_callee, callee_name(callee));
+        ScopedValue named_callee(walk_state.overloaded_callee,
+                                 callee_name(callee));
         /* [over.call.func]/3: (f)(a) calls the functions f names, which
            are its candidates; the parentheses only keep argument-dependent
            lookup away (googletest's (VoidifyPointer)(ptr.get())) */
-        if (!overloaded_callee && within != callee && within.is_identifier()) {
+        if (!walk_state.overloaded_callee && within != callee &&
+            within.is_identifier()) {
             LookupResult named = lookup_unqualified(
                 tokens.identifier(within.token()), LookupFilter::Any);
             if (named.entity &&
                 entity_table[named.entity].kind == Entity::Kind::Function)
-                overloaded_callee = within.token();
+                walk_state.overloaded_callee = within.token();
         }
         ScopedValue has_arguments(callee_has_arguments, !arguments.empty());
         member_template_name = 0;
@@ -3049,9 +3051,9 @@ AnalysisResult SemanticAnalysis::template_candidates(
         if (r == AnalysisResult::WellFormed && !failed) {
             ScopedValue<bool> collecting(collecting_candidates,
                                          !target_function);
-            unevaluated++;
+            walk_state.unevaluated++;
             r = instantiate(n, ft.entity, d.data(), d.size(), e);
-            unevaluated--;
+            walk_state.unevaluated--;
         }
         if (r == AnalysisResult::WellFormed && !failed && target_function &&
             !value_use) {
@@ -3460,7 +3462,7 @@ AnalysisResult SemanticAnalysis::template_call(
                function is selected by overload resolution." */
             EntityIndex c = candidates[chosen].function;
             VTRY_SET(r, deleted_use(name, c));
-            r = with_value(overloaded_callee, name,
+            r = with_value(walk_state.overloaded_callee, name,
                            [&] { return named_entity(name, c, f); });
             return r;
         }
@@ -3565,7 +3567,7 @@ AnalysisResult SemanticAnalysis::template_call(
     AnalysisResult r = AnalysisResult::WellFormed;
     /* no claim is made about the name, whose declaration clang finds is
        the template's */
-    r = with_value(overloaded_callee, name,
+    r = with_value(walk_state.overloaded_callee, name,
                    [&] { return named_entity(name, specialization, f); });
     return r;
 }
@@ -3730,7 +3732,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     for (size_t i = 0; i < count; i++) {
         /* (an unevaluated operand calls nothing) */
         QualifiedType p = type_table.parameters(function_type.unqualified())[i];
-        if (!unevaluated && is_class_type(p) && !require_complete(p))
+        if (!walk_state.unevaluated && is_class_type(p) && !require_complete(p))
             return ill_formed(n,
                               "when a function is called, the type of any "
                               "parameter shall not be a class type that is "
@@ -3817,7 +3819,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        prvalue of class type needs the class complete (a prvalue of
        incomplete type is ill-formed, [basic.lval]/9); an unevaluated
        operand calls nothing (decltype's is excepted, [dcl.type.decltype]/2) */
-    if (!unevaluated && is_class_type(result_type) &&
+    if (!walk_state.unevaluated && is_class_type(result_type) &&
         !require_complete(result_type))
         return ill_formed(n,
                           "a function call of class type requires the class "
@@ -3866,7 +3868,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         entity_table[entity_table[called].enclosing].details().destructor !=
             called &&
         (operator_expression || !callee_is_qualified(n));
-    if (called && !unevaluated && !pure_dispatched &&
+    if (called && !walk_state.unevaluated && !pure_dispatched &&
         entity_table[called].kind == Entity::Kind::Function) {
         /* ([temp.inst]/1: a postponed body ill-formed for these arguments
            is this declaration's error, instantiate_pending, as for a
@@ -3875,7 +3877,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
             !entity_table[called].details().member_needed_by)
             entity_table.set(entity_table[called],
                              &EntityDetails::member_needed_by,
-                             current_declaration);
+                             walk_state.current_declaration);
         mark_needed(called);
     }
     if (member) {
@@ -3950,7 +3952,7 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            class type": one in an operand of decltype, sizeof or typeid is
            not passed (googlemock's decltype(StrictnessModifierProbe(
            std::declval<const T &>())) with a mock class) */
-        if (unevaluated_operator && !builtin_call &&
+        if (walk_state.unevaluated_operator && !builtin_call &&
             argument_type.kind == Type::Kind::ClassType)
             return AnalysisResult::WellFormed;
         /* [impl.defects] the result of a defaulted comparison of a class
@@ -4029,7 +4031,7 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
 AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
                                                       ExpressionMeaning &m)
 {
-    if (unevaluated || immediate_function_context())
+    if (walk_state.unevaluated || immediate_function_context())
         return AnalysisResult::WellFormed;
     ConstantValue v;
     bool constant = false;
@@ -4118,8 +4120,8 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
                                                       const char *label)
 {
     EntityIndex owner = function_state.function;
-    if (!owner && initialized_member)
-        owner = dmi_enclosing_function;
+    if (!owner && walk_state.initialized_member)
+        owner = walk_state.dmi_enclosing_function;
     /* an earlier default member initializer made it immediate */
     if (!function_state.function && owner && entity_table[owner].immediate)
         return AnalysisResult::WellFormed;
@@ -4156,7 +4158,7 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
     }
     /* [impl.clang] a default member initializer's, analysed for the
        constructor that uses it: reported at the initializer, in its class */
-    if (initialized_member && !owner) {
+    if (walk_state.initialized_member && !owner) {
         (void)ill_formed(n, rule, label);
         use_ill_formed(n);
         return AnalysisResult::WellFormed;
@@ -4170,7 +4172,7 @@ AnalysisResult SemanticAnalysis::immediate_escalation(SyntaxRef n,
 AnalysisResult SemanticAnalysis::immediate_function_named(SyntaxRef n,
                                                           uint32_t node)
 {
-    if (!node || unevaluated || immediate_function_context())
+    if (!node || walk_state.unevaluated || immediate_function_context())
         return AnalysisResult::WellFormed;
     const SemanticNode &x = semantics[node];
     if (x.kind != SemanticNode::Kind::Entity || !x.a)

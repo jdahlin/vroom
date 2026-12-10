@@ -47,7 +47,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     if (k == StandardKeyword::None)
         return not_supported_because(
             n, "stmt.iter", "an iteration statement with no leading keyword");
-    EntityIndex outer = current_scope, statement_scope = 0;
+    EntityIndex outer = walk_state.current_scope, statement_scope = 0;
     AnalysisResult result = AnalysisResult::WellFormed;
     ExpressionMeaning m;
     TokenIndex at = first_element(n.elements()).token();
@@ -102,7 +102,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
         if (!init_syntax.is(SyntaxKind::ExpressionStatement) ||
             (has_cond && cond.is(SyntaxKind::Condition)))
             statement_scope = open_scope(0, false);
-        result = with_value(declarations_claimable, false,
+        result = with_value(walk_state.declarations_claimable, false,
                             [&] { return statement(init_syntax, init); });
         if (has_cond)
             result = worse(result, condition(cond, false, m));
@@ -120,7 +120,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     result = worse(result, substatement(n.body(), statement_scope, body));
     function_state.loops--;
     function_state.breakable--;
-    current_scope = outer;
+    walk_state.current_scope = outer;
     if (k == StandardKeyword::While)
         built = statement_node(SemanticNode::Kind::WhileStatement, at, m.node,
                                body);
@@ -137,7 +137,8 @@ AnalysisResult SemanticAnalysis::exposition_variable(
     SyntaxRef n, TokenIndex at, ExpressionMeaning &m, QualifiedType type,
     bool named, uint32_t &declaration, ExpressionMeaning &variable)
 {
-    EntityIndex v = make_automatic_variable(current_scope, 0, QualifiedType());
+    EntityIndex v =
+        make_automatic_variable(walk_state.current_scope, 0, QualifiedType());
     InitializedValue value;
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
     VTRY(r,
@@ -178,9 +179,9 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                     type_table[entity_table[overload].type.unqualified()]
                         .operand))
                 deduce_member_body_now(overload);
-        overloaded_callee = at;
+        walk_state.overloaded_callee = at;
         r = member_access(at, e, f);
-        overloaded_callee = 0;
+        walk_state.overloaded_callee = 0;
         if (r != AnalysisResult::WellFormed)
             return r;
         if (!f.node ||
@@ -246,9 +247,9 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                                      ft.parameter_count, selected));
             }
             f = ExpressionMeaning();
-            overloaded_callee = at;
+            walk_state.overloaded_callee = at;
             r = named_entity(at, selected, f, false);
-            overloaded_callee = 0;
+            walk_state.overloaded_callee = 0;
             if (r != AnalysisResult::WellFormed)
                 return r;
             return call_with(n, f, f.type, 0, 0, arguments, early, m);
@@ -262,9 +263,9 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                               "in the associated namespaces",
                               "stmt.ranged");
         f = ExpressionMeaning();
-        overloaded_callee = at;
+        walk_state.overloaded_callee = at;
         r = named_entity(at, set[0], f, false);
-        overloaded_callee = 0;
+        walk_state.overloaded_callee = 0;
         if (r != AnalysisResult::WellFormed)
             return r;
     }
@@ -308,14 +309,14 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     SyntaxElement range_declaration = first_element(n.elements(declaration));
     SyntaxElement initializer = first_element(n.elements(declaration + 2));
     TokenIndex at = first_element(n.elements(declaration + 1)).token();
-    ScopedValue outer(current_scope);
+    ScopedValue outer(walk_state.current_scope);
     EntityIndex statement_scope = open_scope(0, false);
     OwnedArray<uint32_t> items;
     AnalysisResult result = AnalysisResult::WellFormed;
     /* the init-statement */
     if (declaration == 3) {
         uint32_t init = 0;
-        result = with_value(declarations_claimable, false, [&] {
+        result = with_value(walk_state.declarations_claimable, false, [&] {
             return statement(first_element(n.elements(2)), init);
         });
         if (result != AnalysisResult::WellFormed) {
@@ -398,9 +399,9 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         targ.kind = TemplateArgument::KindT::Type;
         targ.type = elem;
         EntityIndex ilist_class = 0;
-        require_complete_class++;
+        walk_state.require_complete_class++;
         r = instantiate_class(initializer, ct, &targ, 1, ilist_class);
-        require_complete_class--;
+        walk_state.require_complete_class--;
         if (r != AnalysisResult::WellFormed || !ilist_class)
             return r;
         QualifiedType ilist_type = entity_table[ilist_class].type;
@@ -599,7 +600,7 @@ AnalysisResult SemanticAnalysis::for_range_declaration(
         }
     }
     size_t first = block_variables.size();
-    r = with_value(declarations_claimable, false, [&] {
+    r = with_value(walk_state.declarations_claimable, false, [&] {
         if (binding)
             return structured_binding_declaration(at, lead + 1, s, element);
         return declare_with_initializer(at, declared.second, SyntaxElement(),

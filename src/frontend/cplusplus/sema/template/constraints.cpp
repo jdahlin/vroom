@@ -32,7 +32,7 @@ namespace cplusplus
 AnalysisResult
 SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
 {
-    EntityIndex outer = current_scope;
+    EntityIndex outer = walk_state.current_scope;
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true));
     SyntaxElement concept_name = first_element(definition.elements(1));
@@ -167,7 +167,8 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
                 named = found.unknown_entity;
         }
     } else {
-        named = constraint_concept(current_scope, concept_name.token());
+        named =
+            constraint_concept(walk_state.current_scope, concept_name.token());
     }
     TemplateRef ct = 0;
     if (named)
@@ -236,8 +237,9 @@ AnalysisResult SemanticAnalysis::requirement_satisfied(SyntaxElement r,
     } else if (r.is(SyntaxKind::NestedRequirement)) {
         /* [expr.prim.req.nested]/1: "A nested-requirement can be used to
            specify additional constraints in terms of local parameters" */
-        return constraint_satisfied(first_element(r.elements(1)), current_scope,
-                                    lookup_horizon, satisfied);
+        return constraint_satisfied(first_element(r.elements(1)),
+                                    walk_state.current_scope,
+                                    walk_state.lookup_horizon, satisfied);
     } else if (r.is(SyntaxKind::CompoundRequirement)) {
         /* [expr.prim.req.compound]/1: the expression's validity, then
            (1.2) noexcept, (1.3) the return-type-requirement's
@@ -318,7 +320,7 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
         first = 0;
         count = requirements.size();
     }
-    ScopedValue in_requires(current_scope);
+    ScopedValue in_requires(walk_state.current_scope);
     bool satisfied = true;
     AnalysisResult result = AnalysisResult::WellFormed;
     substituting++;
@@ -338,7 +340,7 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
             result = AnalysisResult::WellFormed;
         }
     }
-    unevaluated++;
+    walk_state.unevaluated++;
     uint32_t left = count;
     for (SyntaxElement requirement : requirements.elements(first)) {
         if (!left || result != AnalysisResult::WellFormed || !satisfied)
@@ -346,7 +348,7 @@ AnalysisResult SemanticAnalysis::requires_expression(RequiresExpression n,
         left--;
         result = requirement_satisfied(requirement, satisfied);
     }
-    unevaluated--;
+    walk_state.unevaluated--;
     substituting--;
     if (result != AnalysisResult::WellFormed)
         return result;
@@ -463,7 +465,7 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
 {
     satisfied = false;
     /* (a token is an atomic constraint: true) */
-    SyntaxRef at = current_declaration;
+    SyntaxRef at = walk_state.current_declaration;
     if (!e.is_token()) {
         at = e;
         /* [temp.constr.op]/2: "A conjunction is a constraint taking two
@@ -504,8 +506,8 @@ AnalysisResult SemanticAnalysis::constraint_satisfied(SyntaxElement e,
     ScopedValue<TokenIndex> first_of_atom(atom_first, first_token(e));
     ScopedValue<TokenIndex> end_of_atom(atom_end, element_end(e));
     {
-        ScopedValue in_scope(current_scope, scope);
-        ScopedValue at_horizon(lookup_horizon, horizon);
+        ScopedValue in_scope(walk_state.current_scope, scope);
+        ScopedValue at_horizon(walk_state.lookup_horizon, horizon);
         substituting++;
         /* [temp.constr.atomic]/3: its parameter mapping names a parameter
            whose argument failed to substitute: not satisfied */
@@ -967,7 +969,7 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_scope(current_scope, scope);
+    ScopedValue in_scope(walk_state.current_scope, scope);
     /* an enclosing template's parameter, bound in the specialization to
        its argument: back to a parameter, which is what is mangled */
     OwnedArray<EntityIndex> rebound;
@@ -1081,7 +1083,7 @@ bool SemanticAnalysis::constraint_partial_member_alias(
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
     ScopedValue in_partial(
-        self.current_scope,
+        self.walk_state.current_scope,
         entity_table[template_parameter_entities[partial.first_parameter]]
             .enclosing);
     Specified spelled;
@@ -1117,7 +1119,7 @@ bool SemanticAnalysis::constraint_requirement_parameters_in(
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_scope(current_scope, scope);
+    ScopedValue in_scope(walk_state.current_scope, scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         FunctionParameterGuard saved(*this);
@@ -1415,9 +1417,10 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         SyntaxElement concept_name = written.first;
         if (parts >= 2 && written.first.is(SyntaxKind::NestedNameSpecifier)) {
             NominatedScope ns;
-            AnalysisResult nr = with_value(current_scope, lookup_scope, [&] {
-                return nested_name_specifier(written.first).into(ns);
-            });
+            AnalysisResult nr =
+                with_value(walk_state.current_scope, lookup_scope, [&] {
+                    return nested_name_specifier(written.first).into(ns);
+                });
             if (nr != AnalysisResult::WellFormed)
                 return nr;
             if (!is_namespace(ns.entity))
@@ -1520,7 +1523,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         /* [basic.scope.param]/1: the lambda-declarator's parameters are in
            scope in its requires-clause */
         FunctionParameterGuard saved(*this);
-        ScopedValue<EntityIndex> saved_scope(current_scope, scope);
+        ScopedValue<EntityIndex> saved_scope(walk_state.current_scope, scope);
         substituting++;
         SubstitutionMark mark = mark_substitution();
         QualifiedType type = QualifiedType::make(
@@ -1529,7 +1532,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         substituting--;
         if (pr == AnalysisResult::WellFormed) {
             open_parameter_scope();
-            constraint_scope = current_scope;
+            constraint_scope = walk_state.current_scope;
         } else if (pr == AnalysisResult::IllFormed && undo_substitution(mark)) {
             constraints_in_progress.resize(constraints_in_progress.size() - 1);
             satisfied = false;
@@ -1542,8 +1545,8 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         /* [basic.scope.param]/1: function parameters are in scope in a
            trailing requires-clause */
         FunctionParameterGuard saved(*this);
-        ScopedValue<EntityIndex> saved_scope(current_scope, scope);
-        ScopedValue<TokenIndex> saved_horizon(lookup_horizon,
+        ScopedValue<EntityIndex> saved_scope(walk_state.current_scope, scope);
+        ScopedValue<TokenIndex> saved_horizon(walk_state.lookup_horizon,
                                               horizon_of(ft.declaration));
         EntityIndex owner = entity_table[ft.entity].enclosing;
         EntityIndex member_of = 0;
@@ -1560,7 +1563,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         substituting--;
         if (pr == AnalysisResult::WellFormed) {
             open_parameter_scope();
-            constraint_scope = current_scope;
+            constraint_scope = walk_state.current_scope;
         } else if (pr == AnalysisResult::IllFormed && undo_substitution(mark)) {
             constraints_in_progress.resize(constraints_in_progress.size() - 1);
             satisfied = false;
@@ -1641,7 +1644,8 @@ AnalysisResult SemanticAnalysis::template_template_constraints_satisfied(
             if (a.kind != TemplateArgument::KindT::Type ||
                 depends_on_template_parameter(a.type))
                 continue;
-            ScopedValue<EntityIndex> saved_scope(current_scope, scope);
+            ScopedValue<EntityIndex> saved_scope(walk_state.current_scope,
+                                                 scope);
             VTRY(checked,
                  type_constraint_satisfied(form.constraint, a.type, satisfied));
         }

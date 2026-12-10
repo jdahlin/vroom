@@ -238,12 +238,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
                                                        SyntaxElement ctor_init,
                                                        SyntaxElement handlers)
 {
-    EntityIndex f = last_declared;
+    EntityIndex f = walk_state.last_declared;
     /* the body's own declarations (a local alias, a variable) are not the
        function: its definition's caller asks which function it defined */
-    ScopedValue defined(last_declared);
-    if (skip_unneeded_member_body) {
-        skip_unneeded_member_body = false;
+    ScopedValue defined(walk_state.last_declared);
+    if (walk_state.skip_unneeded_member_body) {
+        walk_state.skip_unneeded_member_body = false;
         if (f && !entity_table[f].member_definition_needed &&
             !entity_table[f].virtual_ &&
             explicitly_instantiated(f) !=
@@ -283,7 +283,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     SyntaxRef definition, SyntaxElement compound, SyntaxElement ctor_init,
     SyntaxElement handlers)
 {
-    EntityIndex f = last_declared;
+    EntityIndex f = walk_state.last_declared;
     /* [class.mem]/6, [class.base.init]/2: a member's body names the class's
        members and bases, which a class whose definition was not analysed
        (its entity is none) does not have: the body's names would be
@@ -299,7 +299,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         type_table[entity_table[f].type.unqualified()].operand;
     function_state.active = true;
     function_state.returns = returns;
-    function_state.returns_argument_dependent = argument_named;
+    function_state.returns_argument_dependent = walk_state.argument_named;
     begin_return_deduction(returns);
     function_state.loops = 0;
     function_state.breakable = 0;
@@ -327,7 +327,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                     function_state.labels[i].point.at,
                     "labels shall not be redeclared within a function",
                     "stmt.label");
-    EntityIndex outer_scope = current_scope;
+    EntityIndex outer_scope = walk_state.current_scope;
     /* (a definition instantiated while a constant expression of another
        declaration is evaluated leaves that declaration's claims placeable) */
     ScopedValue outer_claim_scope(claim_scope);
@@ -411,7 +411,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        mem-initializer-id ignores the constructor's function parameter
        scope" (the name is looked up in the class); the expressions are in
        the function parameter scope */
-    current_scope = parameters;
+    walk_state.current_scope = parameters;
     uint32_t members = 0;
     /* [class.base.init]/9: a constructor without a ctor-initializer
        default-initializes its bases and members as well */
@@ -447,7 +447,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        into the handlers of a function-try-block" */
     uint32_t handled = 0;
     if (handlers) {
-        current_scope = parameters;
+        walk_state.current_scope = parameters;
         ScopedValue<bool> in_handler(function_state.constructor_handler,
                                      entity_table[f].special ==
                                          Entity::SpecialMember::Constructor);
@@ -667,7 +667,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                        first_token(compound)));
     }
     DefinitionRecord record;
-    record.declaration = current_declaration;
+    record.declaration = walk_state.current_declaration;
     record.entity = f;
     definitions.append(record);
     for (const GotoRecord &g : function_state.gotos) {
@@ -738,7 +738,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     result = worse(result, check_indirect_gotos());
     if (!function_state.label_addresses.empty())
         label_address_functions.append(function_state.function);
-    current_scope = outer_scope;
+    walk_state.current_scope = outer_scope;
     function_state.active = false;
     function_state.function = 0;
     function_state.this_entity = 0;
@@ -784,7 +784,7 @@ void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s, EntityIndex f,
     function_state.function = f;
     function_state.returns = returns;
     s.function = f;
-    s.outer_scope = current_scope;
+    s.outer_scope = walk_state.current_scope;
     s.scope = open_scope(0, true);
     entity_table[s.scope].enclosing = f;
     s.parameters.clear();
@@ -827,7 +827,7 @@ void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,
     record.declaration = declaration;
     record.entity = s.function;
     definitions.append(record);
-    current_scope = s.outer_scope;
+    walk_state.current_scope = s.outer_scope;
     function_state = FunctionContext();
 }
 

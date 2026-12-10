@@ -63,7 +63,7 @@ AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at, EntityIndex e)
        function's attributes are all known */
     if (default_argument_function)
         return not_supported_because(
-            current_declaration, "ext.gnu",
+            walk_state.current_declaration, "ext.gnu",
             "a use of an unavailable function in a default argument");
     if (function_state.active && function_state.function)
         for (EntityIndex c = function_state.function; c;

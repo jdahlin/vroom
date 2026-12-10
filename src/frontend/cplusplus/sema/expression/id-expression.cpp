@@ -51,10 +51,11 @@ bool SemanticAnalysis::may_name_unbound_declaration(TokenIndex t,
         if (captured == name)
             return true;
     }
-    if (!current_declaration)
+    if (!walk_state.current_declaration)
         return false;
     int depth = 0;
-    for (TokenIndex k = current_declaration.first_token(); k < t; k++) {
+    for (TokenIndex k = walk_state.current_declaration.first_token(); k < t;
+         k++) {
         if (is_operator(tokens[k], PreprocessingOpOrPunc::LeftParenthesis) ||
             is_operator(tokens[k], PreprocessingOpOrPunc::LeftBracket))
             depth++;
@@ -150,7 +151,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
        argument-dependent lookup ([basic.lookup.argdep]/1) found nothing
        either: the program is ill-formed, as clang says "use of undeclared
        identifier" [impl.clang] */
-    bool callee = t && t == overloaded_callee;
+    bool callee = t && t == walk_state.overloaded_callee;
     bool adl_applies = callee && callee_has_arguments;
     /* [lex.name]/3: a name of clang's builtins (by its __has_builtin
        answers) is the implementation's, which this front end may not
@@ -195,7 +196,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "basic.lookup.unqual");
     if (!e) {
         AnalysisResult r =
-            not_supported(current_declaration,
+            not_supported(walk_state.current_declaration,
                           unknown_name_subclause(found, "basic.lookup.unqual"));
         /* a builtin of clang's that this front end has not (its name is
            the implementation's, [lex.name]/3), or the name that has no
@@ -263,7 +264,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
        parameter points to the array) */
     if (declared.kind == Type::Kind::Array &&
         !similar(record.operand, object)) {
-        VTRY(r, operand_value(current_declaration, m));
+        VTRY(r, operand_value(walk_state.current_declaration, m));
     } else {
         address_of_glvalue(t, m);
     }
@@ -307,7 +308,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
 {
     if (entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(
-            current_declaration,
+            walk_state.current_declaration,
             unknown_name_subclause(e, "basic.lookup.unqual"),
             "a name of an entity of unknown kind");
     /* [over.over]/1: a name of member function templates and functions,
@@ -316,7 +317,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        ([temp.deduct.funcaddr]), is not analysed */
     if (entity_table[e].details().member_templates)
         return not_supported_because(
-            current_declaration, "over.over",
+            walk_state.current_declaration, "over.over",
             "a member function template named without a call");
     /* [over.over]: the function target_expression chose for the name */
     bool chosen = t && t == overload_target_token;
@@ -324,8 +325,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         e = overload_target_choice;
     /* [over.over]/1 (below): an overload set's name names no one function */
     if ((entity_table[e].kind != Entity::Kind::Function ||
-         !entity_table[e].details().next_overload || t == overloaded_callee ||
-         chosen) &&
+         !entity_table[e].details().next_overload ||
+         t == walk_state.overloaded_callee || chosen) &&
         record_use)
         used(t, e);
     if (entity_table[e].kind == Entity::Kind::Enumerator)
@@ -339,7 +340,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     const Entity &x = entity_table[e];
     if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return not_supported_because(
-            current_declaration, "expr.prim.id",
+            walk_state.current_declaration, "expr.prim.id",
             "a name that is not a variable or function used as an expression");
     /* [over.over]/1: "An id-expression whose terminal name refers to an
        overload set S and that appears without arguments is resolved to a
@@ -348,7 +349,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        from S determined based on the target type required in the context":
        not analysed; the name of a function called is [over.call.func]'s */
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
-        t != overloaded_callee && !chosen && t &&
+        t != walk_state.overloaded_callee && !chosen && t &&
         nonstatic_overload_set_alone(t, e))
         /* [expr.prim.id]/2 with [class.mfct.non-static]/2: an unqualified
            name of member functions all non-static is this->name, which
@@ -360,14 +361,15 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                                    "function call",
                                    "expr.ref");
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
-        t != overloaded_callee && !chosen)
+        t != walk_state.overloaded_callee && !chosen)
         return not_supported_because(
-            current_declaration, "over.over",
+            walk_state.current_declaration, "over.over",
             "an overloaded function named without a call or a chosen target");
     /* [dcl.fct.def.delete]/2 (of an overload set or unqualified call subject
        to ADL: the function chosen, resolve_call / call_function) */
     if (x.kind == Entity::Kind::Function &&
-        ((!x.details().next_overload && t != overloaded_callee) || chosen)) {
+        ((!x.details().next_overload && t != walk_state.overloaded_callee) ||
+         chosen)) {
         VTRY(r, deleted_use(t, e));
     }
     if (x.kind == Entity::Kind::Variable) {
@@ -388,7 +390,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     if (x.bound_unknown)
         /* (the initializer analysis has no rules for yet) */
         return not_supported_because(
-            current_declaration, "dcl.init",
+            walk_state.current_declaration, "dcl.init",
             "a use of an array variable of unknown bound");
     bool deferred_use = false;
     EntityIndex not_odr_usable_in = {};
@@ -410,11 +412,12 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        potentially-evaluated expression in a default argument" (a const
        object or a reference may be no odr-use: not decided here) */
     bool evaluated_in_default =
-        unevaluated == default_argument_unevaluated && !current_lambda();
+        walk_state.unevaluated == walk_state.default_argument_unevaluated &&
+        !current_lambda();
     if (init_capture_in_default)
-        evaluated_in_default = unevaluated == 0;
+        evaluated_in_default = walk_state.unevaluated == 0;
     if (x.automatic && default_argument_function &&
-        default_argument_unevaluated && evaluated_in_default &&
+        walk_state.default_argument_unevaluated && evaluated_in_default &&
         e < default_argument_entities_from && !x.type.cv() &&
         type_table[x.type.unqualified()].kind != Type::Kind::LvalueReference &&
         type_table[x.type.unqualified()].kind != Type::Kind::RvalueReference)
@@ -441,7 +444,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                    evaluated operand, is odr-used ([basic.def.odr]/5: no
                    constant read, no unevaluated operand) */
                 const Type::Kind kind = type_table[x.type.unqualified()].kind;
-                if (!unevaluated && !x.type.cv() &&
+                if (!walk_state.unevaluated && !x.type.cv() &&
                     kind != Type::Kind::LvalueReference &&
                     kind != Type::Kind::RvalueReference &&
                     kind != Type::Kind::Dependent)
@@ -458,7 +461,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                 const bool known_constant = x.usable == Constness::Constant &&
                                             (kind == Type::Kind::Fundamental ||
                                              kind == Type::Kind::Enumeration);
-                if (unevaluated) {
+                if (walk_state.unevaluated) {
                     /* [basic.def.odr]/3: an unevaluated operand does not
                        odr-use the enclosing function's local variable */
                 } else if (!forced_odr_use && known_constant) {
@@ -466,7 +469,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                     not_odr_usable_in = function_state.function;
                 } else {
                     return not_supported_because(
-                        current_declaration, "basic.def.odr",
+                        walk_state.current_declaration, "basic.def.odr",
                         "a use of an enclosing function's local outside a "
                         "lambda");
                 }
@@ -476,7 +479,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                    is kept in that function's frame */
                 if (has_variable_bound(x.type))
                     return not_supported_because(
-                        current_declaration, "expr.prim.lambda.capture",
+                        walk_state.current_declaration,
+                        "expr.prim.lambda.capture",
                         "an enclosing local array of "
                         "variable bound used in a lambda");
                 /* [basic.def.odr]/5: a reference usable in constant
@@ -491,7 +495,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                 VTRY(r, captured_entity(t, e, m, deferred_use, plain));
                 if (!plain)
                     return AnalysisResult::WellFormed;
-                if (unevaluated && !deferred_use) {
+                if (walk_state.unevaluated && !deferred_use) {
                     /* [expr.prim.lambda.capture]/12: in an unevaluated operand
                        the name has the type of the member that would capture
                        it (decltype((x)) is const float& in a lambda that is
@@ -512,7 +516,8 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
             return closure_member(t, x.details().capture_member, m);
         /* in the lambda-declarator, of the lambda-expression in the body
            of which the name will be a member's: the type as captured */
-        if (declaring_lambda && unevaluated && s == function_state.function) {
+        if (declaring_lambda && walk_state.unevaluated &&
+            s == function_state.function) {
             lambdas.append(*declaring_lambda);
             QualifiedType seen = enclosing_capture_type(e, lambdas.size(),
                                                         lambda_captures.size());
@@ -679,8 +684,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         tokens[first - 1].kind == TokenKind::OperatorOrPunctuator &&
         preprocessing_op_or_punc_primary(tokens[first - 1].op_or_punc) ==
             PreprocessingOpOrPunc::Ampersand;
-    if (found.unknown && !found.entity && t && t != overloaded_callee &&
-        !is_namespace(c) && !address_of) {
+    if (found.unknown && !found.entity && t &&
+        t != walk_state.overloaded_callee && !is_namespace(c) && !address_of) {
         FunctionSet set;
         if (scoped_function_set(c, t, set)) {
             OverloadQualifier q;
@@ -728,7 +733,8 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
                                    "nominates",
                                    "basic.lookup.qual");
     if (entity_table[e].kind != Entity::Kind::Function ||
-        !entity_table[e].details().next_overload || t == overloaded_callee)
+        !entity_table[e].details().next_overload ||
+        t == walk_state.overloaded_callee)
         used(t, e);
     if (entity_table[e].kind == Entity::Kind::Enumerator) {
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
@@ -754,7 +760,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             "a qualified name of a member function template without a call");
     /* [over.over]/1, [dcl.fct.def.delete]/2 (named_entity) */
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
-        t != overloaded_callee)
+        t != walk_state.overloaded_callee)
         return not_supported_because(
             n, "over.over",
             "a qualified overloaded function name without a call");

@@ -31,7 +31,7 @@ AnalysisResult
 SemanticAnalysis::variable_template_definition(SyntaxRef n,
                                                SyntaxRef declaration)
 {
-    EntityIndex outer = current_scope;
+    EntityIndex outer = walk_state.current_scope;
     OwnedArray<SyntaxRef> parameters;
     VTRY(r, template_head_parameters(n, parameters, true, false, false, true));
     uint32_t skip = attributes_without_effect_before(declaration);
@@ -65,11 +65,12 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
         return not_supported_because(n, "temp.param",
                                      "a variable template parameter with no "
                                      "default after a defaulted one");
-    EntityIndex saved_scope = current_scope;
-    Qualifiers saved_cv = function_cv;
-    RefQualifier saved_ref = function_ref;
-    current_scope = scope;
-    ScopedValue<EntityIndex> member_scope(template_member_scope, scope);
+    EntityIndex saved_scope = walk_state.current_scope;
+    Qualifiers saved_cv = walk_state.function_cv;
+    RefQualifier saved_ref = walk_state.function_ref;
+    walk_state.current_scope = scope;
+    ScopedValue<EntityIndex> member_scope(walk_state.template_member_scope,
+                                          scope);
     /* [class.access]/6, /7: the decl-specifier-seq and the qualified
        declarator-id of a member's definition outside its class (A::B<T>::m,
        with a private B) have the access of the class (the plain names
@@ -88,15 +89,15 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     placeholder_allowed = false;
     QualifiedType type = s.type;
     if (r == AnalysisResult::WellFormed) {
-        function_cv = cv_none;
-        function_ref = RefQualifier::None;
+        walk_state.function_cv = cv_none;
+        walk_state.function_ref = RefQualifier::None;
         r = declarator(declaration, decl_part, type, m);
         if (r == AnalysisResult::WellFormed)
             r = misplaced_function_qualifiers(declaration, type, false);
     }
-    current_scope = saved_scope;
-    function_cv = saved_cv;
-    function_ref = saved_ref;
+    walk_state.current_scope = saved_scope;
+    walk_state.function_cv = saved_cv;
+    walk_state.function_ref = saved_ref;
     if (r != AnalysisResult::WellFormed)
         return r;
     /* [basic.def]/2: extern without an initializer declares the template
@@ -438,10 +439,10 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
     EntityIndex scope = instantiations.at_index(index).scope;
     InstantiationContext context;
     enter_instantiation(context, scope, definition.declaration);
-    template_member_scope = scope;
-    expanding = false;
-    instantiating = 0;
-    variable_instantiating = index + 1;
+    walk_state.template_member_scope = scope;
+    walk_state.expanding = false;
+    walk_state.instantiating = 0;
+    walk_state.variable_instantiating = index + 1;
     instantiations.at_index(index).defining = true;
     /* (a partial specialization's declarator-id: its template-id) */
     declarator_template_id = pattern != 0;

@@ -76,7 +76,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
                 n, "stmt.label", "an identifier label of unexpected shape");
         for (LabelRecord &l : function_state.labels)
             if (l.point.at == first) {
-                l.point.scope = current_scope;
+                l.point.scope = walk_state.current_scope;
                 l.point.region = function_state.jump_region;
                 l.analysed = true;
             }
@@ -92,7 +92,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
         return not_supported_because(
             n, "stmt.label", "a label that is no identifier, case or default");
     JumpPoint here;
-    here.scope = current_scope;
+    here.scope = walk_state.current_scope;
     here.at = first;
     AnalysisResult result = AnalysisResult::WellFormed;
     /* [stmt.label]/2: "Case labels and default labels shall occur only in

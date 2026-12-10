@@ -36,7 +36,8 @@ AnalysisResult SemanticAnalysis::gnu_typeof_type(SyntaxRef n,
     }
     /* a type-dependent operand: as decltype's */
     if (names_dependent_entity(n.first_token(), n.end_token())) {
-        if (instantiating || class_instantiating || substituting)
+        if (walk_state.instantiating || walk_state.class_instantiating ||
+            substituting)
             return not_supported_because(
                 n, "temp.dep.expr",
                 "typeof of a dependent expression during instantiation or "
@@ -45,10 +46,10 @@ AnalysisResult SemanticAnalysis::gnu_typeof_type(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
-    unevaluated++;
+    walk_state.unevaluated++;
     /* only the type of a binary128 object is used */
     AnalysisResult r = passed_expression(operand, m);
-    unevaluated--;
+    walk_state.unevaluated--;
     if (r != AnalysisResult::WellFormed)
         return r;
     if (m.bit_field_width)

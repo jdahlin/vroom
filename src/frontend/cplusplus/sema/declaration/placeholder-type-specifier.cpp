@@ -321,7 +321,7 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
        specialization declares its template-id, not the name again */
     if (m.template_id && kind == Entity::Kind::Variable)
         return AnalysisResult::WellFormed;
-    EntityIndex scope = current_scope;
+    EntityIndex scope = walk_state.current_scope;
     if (m.qualifier)
         scope = m.qualifier;
     else if (m.qualified_namespace)
@@ -412,13 +412,14 @@ AnalysisResult SemanticAnalysis::redeclared_placeholder_variable(
     SyntaxRef declaration, const DeclaratorMeaning &m, SyntaxElement init,
     QualifiedType &type, bool &placeholder)
 {
-    if (instantiating || variable_instantiating || placeholder_group ||
-        m.template_id || tokens[m.id].kind != TokenKind::Identifier ||
+    if (walk_state.instantiating || walk_state.variable_instantiating ||
+        placeholder_group || m.template_id ||
+        tokens[m.id].kind != TokenKind::Identifier ||
         placeholder_class_template(type))
         return AnalysisResult::WellFormed;
     if (!m.qualifier && !m.qualified_namespace) {
-        EntityIndex prior =
-            entity_table.find(current_scope, tokens.identifier(m.id));
+        EntityIndex prior = entity_table.find(walk_state.current_scope,
+                                              tokens.identifier(m.id));
         if (!prior || entity_table[prior].kind != Entity::Kind::Variable)
             return AnalysisResult::WellFormed;
     }
@@ -428,9 +429,9 @@ AnalysisResult SemanticAnalysis::redeclared_placeholder_variable(
         return AnalysisResult::WellFormed;
     ExpressionMeaning e;
     SubstitutionMark mark = mark_substitution();
-    unevaluated++;
+    walk_state.unevaluated++;
     AnalysisResult r = expression(clause, e);
-    unevaluated--;
+    walk_state.unevaluated--;
     undo_substitution(mark);
     if (r != AnalysisResult::WellFormed)
         return AnalysisResult::WellFormed;
@@ -595,7 +596,7 @@ AnalysisResult SemanticAnalysis::deduced_initializer(SyntaxElement init,
                                                      InitializedValue &value)
 {
     if (init.is_token())
-        return not_supported_because(current_declaration, "dcl.init",
+        return not_supported_because(walk_state.current_declaration, "dcl.init",
                                      "an initializer that is a single token");
     /* [dcl.type.class.deduct]/1: "the declared type of the variable shall
        be cv T, where T is the placeholder": a pointer, reference or array
@@ -619,7 +620,7 @@ AnalysisResult SemanticAnalysis::deduced_initializer(SyntaxElement init,
                               "dcl.type.class.deduct");
     }
     /* [temp.spec]/6: an initializer is checked */
-    FlagSet checked(explicit_declaration_names, false);
+    FlagSet checked(walk_state.explicit_declaration_names, false);
     SyntaxElement clause;
     InitForm form;
     if (!initializer_form(init, clause, form)) {
@@ -707,7 +708,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
             "class template argument deduction in this context");
     if (type_table[type.unqualified()].kind != Type::Kind::Placeholder)
         return AnalysisResult::WellFormed;
-    for (TokenIndex t = current_declaration.first_token();
+    for (TokenIndex t = walk_state.current_declaration.first_token();
          t < braced.first_token(); t++)
         if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Decltype)
@@ -735,11 +736,11 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
            initializes, so nothing of this trial is kept) */
         ExpressionMeaning m;
         SubstitutionMark mark = mark_substitution();
-        unevaluated++;
+        walk_state.unevaluated++;
         /* (an element of a pack expansion: its pattern for that element,
            [temp.variadic]/7) */
         AnalysisResult r = expansion_expression(c, packs[i], m);
-        unevaluated--;
+        walk_state.unevaluated--;
         undo_substitution(mark);
         if (r != AnalysisResult::WellFormed)
             return AnalysisResult::WellFormed;
@@ -771,8 +772,8 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
     if (!element.unqualified())
         return AnalysisResult::WellFormed;
     TemplateRef list_template = 0;
-    VTRY(found, std_class_template(current_declaration, "initializer_list",
-                                   list_template));
+    VTRY(found, std_class_template(walk_state.current_declaration,
+                                   "initializer_list", list_template));
     /* [dcl.init.list]/2: "if the header <initializer_list> is not imported
        or included prior to a use of std::initializer_list -- even an
        implicit use in which the type is not named ([dcl.spec.auto]) -- the
@@ -787,8 +788,8 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
     argument.kind = TemplateArgument::KindT::Type;
     argument.type = element;
     EntityIndex c = 0;
-    VTRY(made, instantiate_class(current_declaration, list_template, &argument,
-                                 1, c));
+    VTRY(made, instantiate_class(walk_state.current_declaration, list_template,
+                                 &argument, 1, c));
     require_complete(c);
     if (entity_table[c].kind != Entity::Kind::ClassType ||
         !entity_table[c].details().size)
@@ -933,7 +934,8 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
         return false;
     /* the name that needs the type may be one a call is choosing: the
        body's own calls do not replace that */
-    ScopedValue<TokenIndex> callee(overloaded_callee, overloaded_callee);
+    ScopedValue<TokenIndex> callee(walk_state.overloaded_callee,
+                                   walk_state.overloaded_callee);
     ScopedValue<TokenIndex> target(overload_target_token,
                                    overload_target_token);
     if (defining_bodies && x.enclosing == defining_bodies_class &&
@@ -943,16 +945,16 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
             if (!body || !declared_by(e, body))
                 continue;
             (*defining_bodies)[i] = nullptr;
-            ScopedValue declaration(current_declaration);
+            ScopedValue declaration(walk_state.current_declaration);
             FunctionContext outer_function = std::move(function_state);
             function_state = FunctionContext();
             OwnedArray<EntityIndex> outer_variables =
                 static_cast<OwnedArray<EntityIndex> &&>(block_variables);
             block_variables = OwnedArray<EntityIndex>();
-            ScopedValue in_scope(current_scope);
+            ScopedValue in_scope(walk_state.current_scope);
             /* [basic.def.odr]/4: the body is not the unevaluated operand
                that needs its type: what it names is odr-used */
-            ScopedValue<unsigned> evaluated(unevaluated, 0);
+            ScopedValue<unsigned> evaluated(walk_state.unevaluated, 0);
             /* the outcome is kept on the member (defined, unsupported_body) */
             (void)instantiated_member_body(x.enclosing, body);
             function_state = std::move(outer_function);
@@ -996,7 +998,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
         if (taken.member_definition) {
             /* [temp.inst]/4: a definition written outside the class, needed
                here for the type its return statements deduce */
-            ScopedValue in_scope(current_scope);
+            ScopedValue in_scope(walk_state.current_scope);
             entity_table[e].member_definition_needed = true;
             /* the outcome is kept on the member and its refusals */
             (void)define_template_member(taken.member_definition - 1,
@@ -1046,10 +1048,12 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
                 function_templates[tmpl.template_record];
             if (!rec.defined && !rec.defining && ft.definition) {
                 rec.quiet = quiet_member_bodies != 0;
-                if (!instantiation_depth && !rec.wanted_by && !unevaluated &&
-                    !explicit_declaration_names)
-                    rec.wanted_by = current_declaration;
-                VTRY(r, instantiate_definition(current_declaration, idx));
+                if (!instantiation_depth && !rec.wanted_by &&
+                    !walk_state.unevaluated &&
+                    !walk_state.explicit_declaration_names)
+                    rec.wanted_by = walk_state.current_declaration;
+                VTRY(r, instantiate_definition(walk_state.current_declaration,
+                                               idx));
                 if (!contains_placeholder(entity_table[e].type))
                     return AnalysisResult::WellFormed;
             }
@@ -1068,7 +1072,7 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
         x2.details().unsupported_body &&
         !(function_state.active && function_state.function == e))
         return not_supported_caused_by(
-            current_declaration, "dcl.spec.auto",
+            walk_state.current_declaration, "dcl.spec.auto",
             "a function whose placeholder type is not deduced "
             "(its body was not analysed)",
             body_failures[x2.details().unsupported_body - 1]);
@@ -1076,28 +1080,28 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
         const Entity &after = entity_table[e];
         if (after.kind == Entity::Kind::Variable)
             return not_supported_because(
-                current_declaration, "dcl.spec.auto",
+                walk_state.current_declaration, "dcl.spec.auto",
                 "a variable whose placeholder type is not deduced "
                 "(its initializer was not analysed)");
         if (after.kind == Entity::Kind::Function && after.instantiation) {
             if (after.details().unsupported_body)
                 return not_supported_caused_by(
-                    current_declaration, "dcl.spec.auto",
+                    walk_state.current_declaration, "dcl.spec.auto",
                     "a function template's specialization whose placeholder "
                     "type is not deduced",
                     body_failures[after.details().unsupported_body - 1]);
             return not_supported_because(
-                current_declaration, "dcl.spec.auto",
+                walk_state.current_declaration, "dcl.spec.auto",
                 "a function template's specialization whose placeholder "
                 "type is not deduced");
         }
         if (after.kind == Entity::Kind::Function)
             return not_supported_because(
-                current_declaration, "dcl.spec.auto",
+                walk_state.current_declaration, "dcl.spec.auto",
                 "a defined function whose placeholder type is not deduced "
                 "(its body was not analysed)");
         return not_supported_because(
-            current_declaration, "dcl.spec.auto",
+            walk_state.current_declaration, "dcl.spec.auto",
             "an entity that is no variable or function "
             "with an undeduced placeholder type");
     }
@@ -1125,7 +1129,7 @@ SemanticAnalysis::declarator_member_class(SyntaxRef declaration,
 {
     EntityIndex c = qualifier;
     if (!c)
-        c = current_scope;
+        c = walk_state.current_scope;
     while (c && entity_table[c].kind != Entity::Kind::ClassType &&
            !is_namespace(c))
         c = entity_table[c].enclosing;
@@ -1219,19 +1223,20 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
     OwnedArray<ParameterMeaning> parameters;
     for (const ParameterMeaning &parameter : function_parameters)
         parameters.append(parameter);
-    Qualifiers cv = function_cv;
-    RefQualifier ref = function_ref;
+    Qualifiers cv = walk_state.function_cv;
+    RefQualifier ref = walk_state.function_ref;
     uint32_t empty_pack = function_empty_pack;
     QualifiedType returned;
     {
-        ScopedValue in_scope(current_scope);
+        ScopedValue in_scope(walk_state.current_scope);
         /* [basic.lookup.qual]/3: names following the qualified
            declarator-id, the trailing-return-type's among them, are looked
            up in the scope of the member's class or namespace */
-        if (m.qualifier && entity_table[current_scope].enclosing != m.qualifier)
-            current_scope = m.qualifier;
+        if (m.qualifier &&
+            entity_table[walk_state.current_scope].enclosing != m.qualifier)
+            walk_state.current_scope = m.qualifier;
         else if (!m.qualifier && m.namespace_qualifier)
-            current_scope = m.namespace_qualifier;
+            walk_state.current_scope = m.namespace_qualifier;
         open_parameter_scope();
         /* [expr.prim.this]/2: "the expression this is a prvalue of type
            "pointer to cv-qualifier-seq X" between the optional
@@ -1249,11 +1254,11 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
            named, in another function's body) */
         if (!function_state.active || in_member_template_declarator == 2)
             member_of = declarator_member_class(declaration, m.qualifier);
-        bool is_static = !member_of && defining_class &&
+        bool is_static = !member_of && walk_state.defining_class &&
                          declares_with(declaration, StandardKeyword::Static);
         FlagSet static_member(declarator_static_member, is_static);
         if (is_static)
-            function_state.this_class = defining_class;
+            function_state.this_class = walk_state.defining_class;
         if (member_of) {
             function_state.active = false;
             function_state.this_entity = 0;
@@ -1276,8 +1281,8 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
     function_parameters.clear();
     for (const ParameterMeaning &parameter : parameters)
         function_parameters.append(parameter);
-    function_cv = cv;
-    function_ref = ref;
+    walk_state.function_cv = cv;
+    walk_state.function_ref = ref;
     function_empty_pack = empty_pack;
     if (r != AnalysisResult::WellFormed)
         return r;

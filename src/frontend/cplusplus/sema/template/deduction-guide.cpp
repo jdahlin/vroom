@@ -76,7 +76,7 @@ AnalysisResult SemanticAnalysis::deduction_guide(TemplateDeclaration t,
        candidate, as every guide was before: no refusal of its own, which
        would refuse the headers that only declare it */
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_outer(current_scope);
+    ScopedValue in_outer(walk_state.current_scope);
     AnalysisResult r = deduction_guide_candidate(t, n);
     if (r == AnalysisResult::Unsupported) {
         unsupported.resize(unsupported_before);
@@ -89,7 +89,7 @@ AnalysisResult
 SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
                                             DeductionGuide n)
 {
-    EntityIndex outer = current_scope;
+    EntityIndex outer = walk_state.current_scope;
     LookupResult x = lookup_unqualified(
         tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
     TemplateRef ct = class_template_of(x.unknown_entity);
@@ -108,8 +108,9 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     VTRY(declared, template_parameter_scope(t, parameters, outer, 0, index,
                                             scope, first));
     QualifiedType type;
-    AnalysisResult r = with_value(
-        current_scope, scope, [&] { return deduction_guide_type(n, type); });
+    AnalysisResult r = with_value(walk_state.current_scope, scope, [&] {
+        return deduction_guide_type(n, type);
+    });
     if (r != AnalysisResult::WellFormed)
         return r;
     if (index != function_templates.size()) {
@@ -144,8 +145,8 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
 {
     VTRY(named, deduction_guide(n));
     size_t unsupported_before = unsupported.size();
-    EntityIndex outer = current_scope;
-    ScopedValue in_outer(current_scope);
+    EntityIndex outer = walk_state.current_scope;
+    ScopedValue in_outer(walk_state.current_scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     LookupResult x = lookup_unqualified(
         tokens.identifier(guide_parts_of(n).name), LookupFilter::Any);
@@ -158,7 +159,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
                                      first);
         QualifiedType type;
         if (r == AnalysisResult::WellFormed)
-            r = with_value(current_scope, scope,
+            r = with_value(walk_state.current_scope, scope,
                            [&] { return deduction_guide_type(n, type); });
         if (r == AnalysisResult::WellFormed) {
             if (index != function_templates.size())
@@ -188,8 +189,8 @@ AnalysisResult SemanticAnalysis::deduction_guide_type(SyntaxRef guide,
     TypeIndex returned = 0;
     VTRY(r, template_type(g.id, 0, false, returned));
     type = QualifiedType::make(returned, cv_none);
-    function_cv = cv_none;
-    function_ref = RefQualifier::None;
+    walk_state.function_cv = cv_none;
+    walk_state.function_ref = RefQualifier::None;
     function_parameters.clear();
     return function(g.parameters, type);
 }
@@ -226,18 +227,18 @@ void SemanticAnalysis::implicit_deduction_guides(TemplateRef ct)
     auto members = c.definition.class_specifier().member_specification();
     for (SyntaxElement mem : members.elements()) {
         size_t unsupported_before = unsupported.size();
-        ScopedValue in_scope(current_scope);
-        ScopedValue in_class(defining_class);
-        Qualifiers saved_cv = function_cv;
-        RefQualifier saved_ref = function_ref;
+        ScopedValue in_scope(walk_state.current_scope);
+        ScopedValue in_class(walk_state.defining_class);
+        Qualifiers saved_cv = walk_state.function_cv;
+        RefQualifier saved_ref = walk_state.function_ref;
         OwnedArray<ParameterMeaning> saved_params =
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         {
             DiagnosticsSuppressedIf hush(diagnostics, true);
             (void)implicit_guide_member(ct, mem);
         }
-        function_cv = saved_cv;
-        function_ref = saved_ref;
+        walk_state.function_cv = saved_cv;
+        walk_state.function_ref = saved_ref;
         function_parameters =
             static_cast<OwnedArray<ParameterMeaning> &&>(saved_params);
         unsupported.resize(unsupported_before);
@@ -372,10 +373,10 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     }
     QualifiedType type = QualifiedType::make(
         dependent_specialization(c.entity, own_arguments), cv_none);
-    current_scope = scope;
-    defining_class = 0;
-    function_cv = cv_none;
-    function_ref = RefQualifier::None;
+    walk_state.current_scope = scope;
+    walk_state.defining_class = 0;
+    walk_state.function_cv = cv_none;
+    walk_state.function_ref = RefQualifier::None;
     function_parameters.clear();
     bind_guide_member_types(c.definition, scope);
     VTRY(typed, function(ctor.parameters(), type));
@@ -422,10 +423,10 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
     VTRY(r, instantiate_class(at, ct, arguments,
                               function_templates[ct].parameter_count, c));
     type = entity_table[c].type;
-    function_cv = cv_none;
-    function_ref = RefQualifier::None;
+    walk_state.function_cv = cv_none;
+    walk_state.function_ref = RefQualifier::None;
     function_parameters.clear();
-    ScopedValue saved_scope(current_scope);
+    ScopedValue saved_scope(walk_state.current_scope);
     /* [over.match.class.deduct]/1.1: the guide is the primary template's
        constructor.  For arguments that choose an explicit or partial
        specialization, that class declares none of the primary's names: the
@@ -435,10 +436,10 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
         !made_by ||
         !instantiations[InstantiationRef::from_number(made_by)].pattern;
     if (!ft.guide_of_template && from_primary)
-        current_scope = c;
+        walk_state.current_scope = c;
     else if (!from_primary)
         bind_guide_member_types(function_templates[ft.guide_of].definition,
-                                current_scope);
+                                walk_state.current_scope);
     /* [over.match.class.deduct]/1: a guide has its constructor's template
        parameters, parameter types and class, not its exception
        specification, which may name members of the class */

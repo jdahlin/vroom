@@ -342,16 +342,16 @@ SemanticAnalysis::make_bound_pack(EntityIndex scope, uint32_t name,
 EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
 {
     /* (as lookup_unqualified: a member-specification's names first) */
-    EntityIndex start = current_scope;
-    if (is_namespace(start) && defining_class)
-        start = defining_class;
+    EntityIndex start = walk_state.current_scope;
+    if (is_namespace(start) && walk_state.defining_class)
+        start = walk_state.defining_class;
     /* (a member class template's specialization, defined in its enclosing
        class's scope: the specialization's own scope holds its parameters'
        packs, as lookup_unqualified) */
-    for (EntityIndex s = defining_class; s && !is_namespace(start);
+    for (EntityIndex s = walk_state.defining_class; s && !is_namespace(start);
          s = entity_table[s].enclosing)
         if (entity_table[s].enclosing == start) {
-            start = defining_class;
+            start = walk_state.defining_class;
             break;
         }
     for (EntityIndex s = start;; s = entity_table[s].enclosing) {
@@ -360,7 +360,7 @@ EntityIndex SemanticAnalysis::find_pack(uint32_t name) const
             if (entity_table[e].kind != Entity::Kind::Pack)
                 return 0;
             if (entity_table[e].argument_bound)
-                argument_named = true;
+                walk_state.argument_named = true;
             return e;
         }
         if (!s)
@@ -805,7 +805,7 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
                                                   pattern, rhs, handled, out));
         if (handled)
             return AnalysisResult::WellFormed;
-        if (!unevaluated &&
+        if (!walk_state.unevaluated &&
             (in_constexpr_function() ||
              rhs.evaluation == Constness::Constant) &&
             destroyed_temporary(lhs))

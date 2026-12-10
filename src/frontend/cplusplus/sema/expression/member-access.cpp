@@ -43,15 +43,16 @@ AnalysisResult SemanticAnalysis::this_pointer(TokenIndex t,
 bool SemanticAnalysis::this_outside_local_class() const
 {
     EntityIndex e = function_state.this_entity;
-    if (!e || !defining_class || entity_table[defining_class].details().lambda)
+    if (!e || !walk_state.defining_class ||
+        entity_table[walk_state.defining_class].details().lambda)
         return false;
     const struct Type &pointee =
         type_table[type_table[entity_table[e].type.unqualified()]
                        .operand.unqualified()];
     if (pointee.kind != Type::Kind::ClassType ||
-        pointee.entity == defining_class)
+        pointee.entity == walk_state.defining_class)
         return false;
-    for (EntityIndex s = entity_table[defining_class].enclosing; s;
+    for (EntityIndex s = entity_table[walk_state.defining_class].enclosing; s;
          s = entity_table[s].enclosing) {
         if (entity_table[s].kind == Entity::Kind::Function)
             return entity_table[s].enclosing == pointee.entity;
@@ -74,7 +75,7 @@ AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
     QualifiedType unbound = specializing_lambda_this;
     if (in_declarator_with_this())
         unbound = declarator_this;
-    if (!e && unevaluated && unbound.unqualified()) {
+    if (!e && walk_state.unevaluated && unbound.unqualified()) {
         m = ExpressionMeaning();
         m.category = ValueCategory::Prvalue;
         m.type = unbound;
@@ -106,14 +107,14 @@ AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
                                    "initializer of its class",
                                    "expr.prim.this");
     if (entity_table[e].argument_bound)
-        argument_named = true;
+        walk_state.argument_named = true;
     m = ExpressionMeaning();
     m.category = ValueCategory::Lvalue;
     m.type = entity_table[e].type;
     m.entity = e;
     m.evaluation = Constness::NotConstant;
     m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
-    AnalysisResult r = operand_value(current_declaration, m);
+    AnalysisResult r = operand_value(walk_state.current_declaration, m);
     m.evaluation = Constness::NotConstant;
     return r;
 }
@@ -164,7 +165,7 @@ bool SemanticAnalysis::trivial_zero_initialized(EntityIndex c)
    an overload set */
 bool SemanticAnalysis::overload_set_called(TokenIndex t, EntityIndex e) const
 {
-    return t == overloaded_callee &&
+    return t == walk_state.overloaded_callee &&
            entity_table[e].kind == Entity::Kind::Function &&
            entity_table[e].details().next_overload;
 }
@@ -203,18 +204,18 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
        namespace-scope initializer: not analysed; one in a constant
        expression's evaluation only (constant_only) is, and one in an
        unevaluated operand, which makes no temporary ([expr.context]/1) */
-    if (aggregate_prvalue(m) && !at_block_scope() && !unevaluated &&
+    if (aggregate_prvalue(m) && !at_block_scope() && !walk_state.unevaluated &&
         semantics[m.node].kind == SemanticNode::Kind::Zero &&
         !trivial_zero_initialized(object_class)) {
         if (constant_only) {
             constant_only_temporaries++;
         } else {
             return not_supported_because(
-                current_declaration, "class.temporary",
+                walk_state.current_declaration, "class.temporary",
                 "a member of an aggregate prvalue at namespace scope");
         }
     }
-    if (aggregate_prvalue(m) && !unevaluated &&
+    if (aggregate_prvalue(m) && !walk_state.unevaluated &&
         temporary_destructor_unusable(object_class))
         return ill_formed_at_token(at,
                                    "the destructor of a temporary object is "
@@ -251,7 +252,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
        call converts it to the class of the function chosen (call_with) */
     bool from_several_classes = false;
     if (x.kind == Entity::Kind::Function && next_overload &&
-        at == overloaded_callee) {
+        at == walk_state.overloaded_callee) {
         OwnedArray<EntityIndex> set;
         overload_set(e, set);
         for (EntityIndex f : set)
@@ -313,7 +314,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
        object) */
     bool mixed_set = false;
     if (x.kind == Entity::Kind::Function && !x.nonstatic_member &&
-        at == overloaded_callee)
+        at == walk_state.overloaded_callee)
         for (EntityIndex overload : overloads_of(next_overload))
             if (entity_table[overload].nonstatic_member ||
                 entity_table[overload].explicit_object)
@@ -326,7 +327,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
     /* [over.call.func]: a set of static member functions alone, called
        through an object, is resolved like a mixed one */
     bool static_set = x.kind == Entity::Kind::Function && next_overload &&
-                      at == overloaded_callee;
+                      at == walk_state.overloaded_callee;
     if (x.kind == Entity::Kind::Function &&
         (x.nonstatic_member || mixed_set || explicit_object || static_set)) {
         /* [expr.ref]/6.3.2: "Otherwise, if E1.E2 refers to a non-static
@@ -348,9 +349,9 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         /* [over.over]/1 (named_entity); with more than one function the
            cv-qualifiers are the implicit object parameter's, of
            overload resolution ([over.match.funcs]/4) */
-        if (next_overload && at != overloaded_callee)
+        if (next_overload && at != walk_state.overloaded_callee)
             return not_supported_because(
-                current_declaration, "over.over",
+                walk_state.current_declaration, "over.over",
                 "an overloaded member function named without a call");
         if (!next_overload) {
             /* [dcl.fct.def.delete]/2 */
@@ -409,7 +410,8 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         if (x.kind == Entity::Kind::Enumerator &&
             object_evaluation != Constness::Constant &&
             tokens.files.behavior.microsoft_compatibility)
-            return not_supported_because(current_declaration, "expr.ref",
+            return not_supported_because(walk_state.current_declaration,
+                                         "expr.ref",
                                          "an enumerator through a non-constant "
                                          "object in Microsoft mode");
         VTRY(r, named_entity(at, e, result));
@@ -424,7 +426,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
     }
     /* a type, an enumerator, an overloaded static member function */
     return not_supported_because(
-        current_declaration, "expr.ref",
+        walk_state.current_declaration, "expr.ref",
         "a member access naming a member of an unhandled kind");
 }
 
@@ -463,13 +465,14 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
     }
     EntityIndex cls = current_class();
     if (!cls)
-        cls = defining_class;
+        cls = walk_state.defining_class;
     bool of_current =
         cls && (member_of == cls || base_step(cls, member_of, ambiguous));
     ExpressionMeaning object;
     /* (a local class's member declaration has no this: [expr.prim.this]/3) */
     if ((!has_this_object() || !of_current || this_outside_local_class()) &&
-        unevaluated && entity_table[e].kind == Entity::Kind::Variable &&
+        walk_state.unevaluated &&
+        entity_table[e].kind == Entity::Kind::Variable &&
         entity_table[e].nonstatic_member) {
         /* (C++11's N2253 allows a non-static data member in an unevaluated
            operand; before it clang's "invalid use of non-static data
@@ -522,7 +525,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         /* [over.call.func]/3: without this "a contrived object" is the
            implied one, and a non-static member selected with it makes the
            call ill-formed */
-        if (declarator_static_member && unevaluated && of_current &&
+        if (declarator_static_member && walk_state.unevaluated && of_current &&
             entity_table[e].kind == Entity::Kind::Function)
             return ill_formed_at_token(at,
                                        "a non-static member function shall "
@@ -537,7 +540,8 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
            non-static data member and it appears in an unevaluated
            operand": a data member of an enclosing class named in a member
            function of the nested one, evaluated, is none of them */
-        if (function_state.this_entity && !of_current && !unevaluated &&
+        if (function_state.this_entity && !of_current &&
+            !walk_state.unevaluated &&
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member && cls &&
             !entity_table[cls].details().lambda &&
@@ -551,7 +555,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         /* (no this at all: a function that is no member's, evaluated:
            with anonymous-union members, with_anon's S::c) */
         if (!function_state.this_entity && !in_declarator_with_this() &&
-            function_state.active && !unevaluated && !cls &&
+            function_state.active && !walk_state.unevaluated && !cls &&
             entity_table[e].kind == Entity::Kind::Variable &&
             entity_table[e].nonstatic_member)
             return ill_formed_at_token(
@@ -562,7 +566,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                 "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
-            current_declaration, "expr.prim.id",
+            walk_state.current_declaration, "expr.prim.id",
             "a non-static member used without a usable this pointer");
     }
     VTRY(r, this_object(at, object));
@@ -625,10 +629,10 @@ AnalysisResult SemanticAnalysis::member_object(SyntaxRef n, bool arrow,
 {
     /* (the call's callee name, which analysing the object expression's
        calls changes) */
-    TokenIndex callee = overloaded_callee;
+    TokenIndex callee = walk_state.overloaded_callee;
     VTRY(r, expression(first_element(n.elements()), m));
     /* (a call in the object expression left it unset) */
-    overloaded_callee = callee;
+    walk_state.overloaded_callee = callee;
     /* [over.ref]/1: "An expression x->m is interpreted as
        (x.operator->())->m for a class object x of type T if T::operator->()
        exists and if the operator is selected as the best match function by
@@ -769,7 +773,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                      "a member name of an unhandled form");
     }
     /* (the call's callee name: member_object leaves it as it was) */
-    TokenIndex callee = overloaded_callee;
+    TokenIndex callee = walk_state.overloaded_callee;
     VTRY(r, member_object(n, arrow, false, m));
     const struct Type object = type_table[m.type.unqualified()];
     if (object.kind != Type::Kind::ClassType) {
@@ -848,7 +852,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         !entity_table[c].details().size && entity_table[c].defined &&
         in_declarator_with_this() && c == function_state.this_class;
     bool in_definition = false;
-    for (EntityIndex d = defining_class; d && !in_definition;
+    for (EntityIndex d = walk_state.defining_class; d && !in_definition;
          d = entity_table[d].enclosing)
         if (d == c)
             in_definition = true;

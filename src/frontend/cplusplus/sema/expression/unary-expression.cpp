@@ -262,12 +262,12 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         ExpressionMeaning e;
         /* [expr.sizeof]/1: "The operand is either an expression, which is
            an unevaluated operand ([expr.prop])" */
-        unevaluated++;
+        walk_state.unevaluated++;
         atomic_object_operand = true;
-        unevaluated_operator++;
+        walk_state.unevaluated_operator++;
         AnalysisResult r = expression(first_element(n.elements(1)), e);
-        unevaluated_operator--;
-        unevaluated--;
+        walk_state.unevaluated_operator--;
+        walk_state.unevaluated--;
         if (r != AnalysisResult::WellFormed)
             return r;
         /* [expr.sizeof]/1: "The sizeof operator shall not be applied to
@@ -905,14 +905,14 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
     EntityIndex c = x.enclosing;
     if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return not_supported_because(
-            current_declaration, "expr.unary.op",
+            walk_state.current_declaration, "expr.unary.op",
             "a pointer to a member that is neither a variable nor a function");
     if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
         (!entity_table[c].name && !entity_table[c].details().lambda))
         /* a variant member of an anonymous union: its offset is the
            union's plus its own */
         return not_supported_because(
-            current_declaration, "expr.unary.op",
+            walk_state.current_declaration, "expr.unary.op",
             "a pointer to a member of an unnamed or unsuitable class");
     /* [class.protected]/1: "When forming a pointer to member, the
        nested-name-specifier shall denote C or a class derived from C": the
@@ -981,9 +981,9 @@ AnalysisResult SemanticAnalysis::noexcept_operator(SyntaxRef n,
                                      "a noexcept operator of an unhandled "
                                      "form");
     ExpressionMeaning e;
-    unevaluated++;
+    walk_state.unevaluated++;
     AnalysisResult r = expression(first_element(n.elements(2)), e);
-    unevaluated--;
+    walk_state.unevaluated--;
     if (r != AnalysisResult::WellFormed)
         return r;
     bool throwing = false;

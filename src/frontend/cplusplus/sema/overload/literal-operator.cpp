@@ -105,7 +105,7 @@ AnalysisResult SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
                           "over.literal");
     /* /6: "Literal operators and literal operator templates shall not have
        C language linkage." */
-    if (x.c_language_linkage || c_language)
+    if (x.c_language_linkage || walk_state.c_language)
         return ill_formed(n,
                           "literal operators shall not have C language "
                           "linkage",
@@ -180,7 +180,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     const Token &k = tokens[t];
     if (operators_held)
         /* a literal operator (template) analysis did not follow */
-        return not_supported_because(current_declaration, "lex.ext",
+        return not_supported_because(walk_state.current_declaration, "lex.ext",
                                      "a user-defined literal while an operator "
                                      "declaration was not analysed");
     OwnedBuffer spelling, suffix, number;
@@ -189,7 +189,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     if (numeric) {
         uint32_t at = tokens.files.value_of(k).ud_suffix_offset;
         if (!at || at >= spelling.size() || spelling.size() != k.extent)
-            return not_supported_because(current_declaration, "lex.ext",
+            return not_supported_because(walk_state.current_declaration,
+                                         "lex.ext",
                                          "a user-defined numeric literal whose "
                                          "suffix cannot be separated");
         common::buffer_append(number.get(), spelling.data(), at);
@@ -200,7 +201,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     }
     if (!suffix.size())
         return not_supported_because(
-            current_declaration, "lex.ext",
+            walk_state.current_declaration, "lex.ext",
             "a user-defined literal with an empty suffix");
     uint32_t name = literal_operator_name(suffix.data(), suffix.size());
     OwnedArray<EntityIndex> declared;
@@ -209,14 +210,14 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     });
     if (found.ambiguous)
         return not_supported_because(
-            current_declaration, "lex.ext",
+            walk_state.current_declaration, "lex.ext",
             "a user-defined literal whose operator lookup is ambiguous");
     /* [namespace.udir]/6: literal operators of several namespaces (std's
        string_literals and chrono_literals operator""s, nominated by using
        namespace std) are one overload set */
     OwnedArray<EntityIndex> set;
-    bool several =
-        !lookup_horizon && functions_of_several_namespaces(found, declared);
+    bool several = !walk_state.lookup_horizon &&
+                   functions_of_several_namespaces(found, declared);
     if (several) {
         for (EntityIndex d : declared)
             overload_set(d, set);
@@ -242,7 +243,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     if (found.unknown) {
         if (!function_template_of(found.unknown_entity))
             return not_supported_because(
-                current_declaration, "lex.ext",
+                walk_state.current_declaration, "lex.ext",
                 "a user-defined literal whose operator name has an unanalysed "
                 "declaration");
         held_templates = found.unknown_entity;
@@ -257,7 +258,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         if (entity_table[found.entity].kind != Entity::Kind::Function ||
             !is_namespace(entity_table[found.entity].enclosing))
             return not_supported_because(
-                current_declaration, "lex.ext",
+                walk_state.current_declaration, "lex.ext",
                 "a literal operator that is not a namespace-scope function");
         overload_set(found.entity, set);
     }
@@ -333,8 +334,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 SemanticNode::Kind::PredefinedName, str, t, 0, 0,
                 static_cast<uint8_t>(PredefinedNameForm::RawLiteral));
             arguments.append(str);
-            AnalysisResult rr =
-                call_function(current_declaration, t, raw, arguments, m);
+            AnalysisResult rr = call_function(walk_state.current_declaration, t,
+                                              raw, arguments, m);
             if (rr == AnalysisResult::WellFormed)
                 used(t, raw);
             return rr;
@@ -353,12 +354,14 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 digit = static_cast<unsigned>(c - 'A' + 10);
             if (digit >= base)
                 /* a user-defined-floating-point-literal ([lex.ext]/4) */
-                return not_supported_because(current_declaration, "lex.ext",
+                return not_supported_because(walk_state.current_declaration,
+                                             "lex.ext",
                                              "a user-defined floating literal "
                                              "for a literal operator template");
             value = value * base + digit;
             if (value > UINT64_MAX)
-                return not_supported_because(current_declaration, "lex.ext",
+                return not_supported_because(walk_state.current_declaration,
+                                             "lex.ext",
                                              "a user-defined integer literal "
                                              "whose value exceeds 64 bits");
         }
@@ -374,7 +377,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             function_template_overloads(held_templates, group);
             if (group.size() != 1)
                 return not_supported_because(
-                    current_declaration, "lex.ext",
+                    walk_state.current_declaration, "lex.ext",
                     "a numeric literal operator template with more than one "
                     "overload");
             TemplateRef ft = group[0];
@@ -393,11 +396,11 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             }
             TemplateArgument pack = make_pack({chars.data(), chars.size()});
             VTRY(ir,
-                 instantiate(current_declaration, function_templates[ft].entity,
-                             &pack, 1, chosen));
+                 instantiate(walk_state.current_declaration,
+                             function_templates[ft].entity, &pack, 1, chosen));
         } else {
             return not_supported_because(
-                current_declaration, "lex.ext",
+                walk_state.current_declaration, "lex.ext",
                 "a numeric literal with no usable literal operator form");
         }
     } else if (k.preprocessing_kind ==
@@ -406,7 +409,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
            only parameter has the type of ch and the literal L is treated as
            a call of the form operator "" X(ch)" */
         if (!k.value_known || !fundamental_type_is_integral(k.type))
-            return not_supported_because(current_declaration, "lex.ext",
+            return not_supported_because(walk_state.current_declaration,
+                                         "lex.ext",
                                          "a user-defined character literal of "
                                          "unknown value or non-integral type");
         chosen = with_parameter(k.type);
@@ -429,7 +433,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         ExpressionMeaning str;
         if (!k.value_known || !string_literal_meaning(t, str))
             return not_supported_because(
-                current_declaration, "lex.ext",
+                walk_state.current_declaration, "lex.ext",
                 "a user-defined string literal whose value is not available");
         str.node = expression_node(SemanticNode::Kind::StringLiteral, str, t);
         arguments.append(str);
@@ -439,13 +443,13 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         OwnedArray<OverloadCandidate> candidates;
         function_candidates(set, false, candidates);
         size_t index = 0;
-        VTRY(r, best_viable_function(current_declaration, candidates,
+        VTRY(r, best_viable_function(walk_state.current_declaration, candidates,
                                      none_value, arguments, index));
         chosen = set[index];
     }
     /* the call's node is the literal's own: its first token */
     AnalysisResult r =
-        call_function(current_declaration, t, chosen, arguments, m);
+        call_function(walk_state.current_declaration, t, chosen, arguments, m);
     if (r == AnalysisResult::WellFormed)
         used(t, chosen);
     return r;
@@ -473,7 +477,7 @@ AnalysisResult SemanticAnalysis::floating_literal_call(TokenIndex t,
         tokens.files.behavior.long_double_fraction_bits);
     double d = common::softfloat_to_double(wide);
     if (common::softfloat_of_double(d) != wide)
-        return not_supported_because(current_declaration, "lex.ext",
+        return not_supported_because(walk_state.current_declaration, "lex.ext",
                                      "a user-defined floating literal whose "
                                      "value a double does not hold");
     ExpressionMeaning argument;
@@ -488,7 +492,7 @@ AnalysisResult SemanticAnalysis::floating_literal_call(TokenIndex t,
     arguments.append(argument);
     /* the call's node is the literal's own: its first token */
     AnalysisResult r =
-        call_function(current_declaration, t, chosen, arguments, m);
+        call_function(walk_state.current_declaration, t, chosen, arguments, m);
     if (r == AnalysisResult::WellFormed)
         used(t, chosen);
     return r;

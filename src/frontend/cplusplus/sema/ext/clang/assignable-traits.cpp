@@ -152,11 +152,11 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
         ExpressionMeaning result;
         SubstitutionMark mark = mark_substitution();
         substituting++;
-        unevaluated++;
+        walk_state.unevaluated++;
         AnalysisResult r = assignment_of(
             n, n.first_token(), PreprocessingOpOrPunc::Equal, SyntaxElement{},
             SyntaxElement{}, left, right, result);
-        unevaluated--;
+        walk_state.unevaluated--;
         substituting--;
         if (r == AnalysisResult::IllFormed) {
             if (!undo_substitution(mark))

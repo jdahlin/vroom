@@ -183,13 +183,14 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     tokens[t.token()].kind != TokenKind::Identifier)
                     continue;
                 uint32_t name = tokens.identifier(t.token());
-                EntityIndex found = entity_table.find(current_scope, name);
+                EntityIndex found =
+                    entity_table.find(walk_state.current_scope, name);
                 if (found) {
                     entity_table[found].kind = Entity::Kind::None;
                 } else {
                     found = entity_table.make(Entity::Kind::None, name,
-                                              current_scope);
-                    entity_table.bind(current_scope, name, found);
+                                              walk_state.current_scope);
+                    entity_table.bind(walk_state.current_scope, name, found);
                 }
                 note_held(found);
                 break;
@@ -352,7 +353,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                                 first_element(c.elements()).elements())
                                 .is_token())
                             entry.named = constraint_concept(
-                                current_scope,
+                                walk_state.current_scope,
                                 first_element(
                                     first_element(c.elements()).elements())
                                     .token());
@@ -790,8 +791,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                           "decl-specifier-seq",
                           "dcl.spec");
     constexpr_ += consteval_;
-    if (linkage_direct_specifiers && !parameter) {
-        linkage_direct_specifiers = false;
+    if (walk_state.linkage_direct_specifiers && !parameter) {
+        walk_state.linkage_direct_specifiers = false;
         /* [dcl.link]/7: "A declaration directly contained in a
            linkage-specification is treated as if it contains the extern
            specifier ... Such a declaration shall not specify a storage
@@ -876,7 +877,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
        scope the storage-class-specifier static is implied if no other
        storage-class-specifier appears in the decl-specifier-seq." */
     if (thread_local_ && !static_ && !extern_ && at_block_scope() &&
-        entity_table[current_scope].kind != Entity::Kind::ClassType)
+        entity_table[walk_state.current_scope].kind != Entity::Kind::ClassType)
         static_ = 1;
     /* [dcl.stc]/1: "If a storage-class-specifier appears in a
        decl-specifier-seq, there can be no typedef specifier in the same
@@ -910,8 +911,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
        and parameters, deprecated; C++17 removed it ([impl.clang] an error by
        default, a warning before) */
     if (register_) {
-        if (!parameter &&
-            entity_table[current_scope].kind == Entity::Kind::ClassType)
+        if (!parameter && entity_table[walk_state.current_scope].kind ==
+                              Entity::Kind::ClassType)
             return ill_formed_at_token(
                 register_at,
                 "register shall not appear in the declaration of a member",

@@ -1207,13 +1207,14 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
         form = PredefinedNameForm::Pretty;
     EntityIndex f = function_state.function;
     if (f && form == PredefinedNameForm::Pretty && !keep_pretty_function(f))
-        return not_supported_because(current_declaration, "ext.clang",
+        return not_supported_because(walk_state.current_declaration,
+                                     "ext.clang",
                                      "__PRETTY_FUNCTION__ in a function whose "
                                      "printed name cannot be formed");
     OwnedBuffer text;
     if (!predefined_name_text(f, form, text, t))
         return not_supported_because(
-            current_declaration, "ext.clang",
+            walk_state.current_declaration, "ext.clang",
             "a predefined function name whose text is not available");
     QualifiedType element = QualifiedType::make(
         type_table.fundamental(FundamentalType::Char), cv_const);

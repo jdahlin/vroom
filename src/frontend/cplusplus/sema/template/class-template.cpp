@@ -41,7 +41,7 @@ TokenIndex first_dynamic_specification(SyntaxElement n)
 AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                                                            SyntaxRef specifier)
 {
-    EntityIndex outer = current_scope;
+    EntityIndex outer = walk_state.current_scope;
     OwnedArray<SyntaxRef> parameters;
     /* class-head: class-key identifier base-clause_opt */
     if (!specifier.size() ||
@@ -333,7 +333,7 @@ AnalysisResult SemanticAnalysis::redeclared_template_defaults(
 AnalysisResult
 SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
 {
-    EntityIndex outer = current_scope;
+    EntityIndex outer = walk_state.current_scope;
     /* [impl.clang] preferred_name in the attributes after the class-key of
        a redeclaration (libc++'s basic_string): its tokens */
     bool preferred_names_valid = false;

@@ -62,7 +62,7 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
                                          "a goto that is not to an identifier");
         GotoRecord g;
         g.name = tokens.identifier(first_element(n.elements(1)).token());
-        g.point.scope = current_scope;
+        g.point.scope = walk_state.current_scope;
         g.point.at = first_element(n.elements()).token();
         g.point.region = function_state.jump_region;
         g.node = n;
@@ -99,7 +99,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                                                   uint32_t &operand_node)
 {
     if (function_state.returns_argument_dependent)
-        argument_named = true;
+        walk_state.argument_named = true;
     /* [except.handle]/13: "If a return statement appears in a handler of the function-try-block of a
        constructor, the program is ill-formed" */
     if (function_state.constructor_handler)
@@ -213,7 +213,8 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
        accepts an instantiation of a forwarding function (std::move) in the
        old modes that a plain function is refused in: not analysed */
     if (movable && reference_result &&
-        (instantiating || entity_table[function_state.function].instantiation ||
+        (walk_state.instantiating ||
+         entity_table[function_state.function].instantiation ||
          depends_on_template_parameter(returns) ||
          depends_on_template_parameter(entity_table[movable].type)))
         return not_supported_because(

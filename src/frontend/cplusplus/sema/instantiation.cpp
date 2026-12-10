@@ -62,7 +62,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
         return not_supported_because(at, "temp.inst",
                                      "an instantiation with a different number "
                                      "of arguments than template parameters");
-    bool needed = !unevaluated;
+    bool needed = !walk_state.unevaluated;
     uint32_t index = 0;
     uint32_t prior = find_instantiation(template_entity, arguments, count);
     if (prior)
@@ -81,26 +81,26 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
            arguments' */
         auto d_syntax = ft.declarator;
         uint32_t d_skip = leading_gnu_attributes(ft.declarator);
-        EntityIndex saved_scope = current_scope;
-        Qualifiers saved_cv = function_cv;
-        RefQualifier saved_ref = function_ref;
+        EntityIndex saved_scope = walk_state.current_scope;
+        Qualifiers saved_cv = walk_state.function_cv;
+        RefQualifier saved_ref = walk_state.function_ref;
         OwnedArray<ParameterMeaning> saved_parameters =
             static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
         size_t expressions_before = expressions.size();
         size_t uses_before = name_uses.size();
-        current_scope = instantiations.at_index(index).scope;
+        walk_state.current_scope = instantiations.at_index(index).scope;
         /* [temp.res]/10: the declaration's names that do not depend on a
            parameter are those in scope at the template's declaration, not
            at the call (or the constraint) that asks for the
            specialization */
-        TokenIndex saved_horizon = lookup_horizon;
-        lookup_horizon = horizon_of(ft.declaration);
+        TokenIndex saved_horizon = walk_state.lookup_horizon;
+        walk_state.lookup_horizon = horizon_of(ft.declaration);
         AnalysedDeclaration *saved_analysing = analysing;
         analysing = nullptr;
         /* (a pack expansion's pattern that names the template: its own
            packs are not the pattern's) */
-        bool saved_expanding = expanding;
-        expanding = false;
+        bool saved_expanding = walk_state.expanding;
+        walk_state.expanding = false;
         Specified s;
         DeclaratorMeaning m;
         placeholder_allowed = true;
@@ -165,8 +165,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             s.constexpr_ = t.constexpr_;
         }
         if (r == AnalysisResult::WellFormed && !lambda && !guide) {
-            function_cv = cv_none;
-            function_ref = RefQualifier::None;
+            walk_state.function_cv = cv_none;
+            walk_state.function_ref = RefQualifier::None;
             stage = DeclaratorStage;
             /* (a member function template's cv-qualifier-seq,
                [temp.mem]) */
@@ -191,11 +191,11 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             /* (the instantiation this one is made for, a member's
                declarator naming this specialization in its
                trailing-return-type, is still being made afterwards) */
-            const uint32_t outer = instantiating;
-            instantiating = index + 1;
+            const uint32_t outer = walk_state.instantiating;
+            walk_state.instantiating = index + 1;
             r = declare_specialization(ft.declarator, m.id, type, s,
                                        m.exceptions, e);
-            instantiating = outer;
+            walk_state.instantiating = outer;
             if (r == AnalysisResult::WellFormed && constructor)
                 entity_table[e].explicit_ = s.explicit_;
             if (r == AnalysisResult::WellFormed && ft.friend_class &&
@@ -266,12 +266,12 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             if (checked != AnalysisResult::WellFormed)
                 entity_table[e].unknown_defaults = true;
         }
-        current_scope = saved_scope;
-        lookup_horizon = saved_horizon;
+        walk_state.current_scope = saved_scope;
+        walk_state.lookup_horizon = saved_horizon;
         analysing = saved_analysing;
-        expanding = saved_expanding;
-        function_cv = saved_cv;
-        function_ref = saved_ref;
+        walk_state.expanding = saved_expanding;
+        walk_state.function_cv = saved_cv;
+        walk_state.function_ref = saved_ref;
         function_parameters =
             static_cast<OwnedArray<ParameterMeaning> &&>(saved_parameters);
         expressions.resize(expressions_before);
@@ -352,8 +352,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
     /* (a use, not a return type deduced for an unevaluated operand or an
        explicit instantiation's declaration) */
     if (!instantiation_depth && !x.wanted_by && needed &&
-        !explicit_declaration_names)
-        x.wanted_by = current_declaration;
+        !walk_state.explicit_declaration_names)
+        x.wanted_by = walk_state.current_declaration;
     return instantiate_definition(at, index);
 }
 
@@ -362,7 +362,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
 AnalysisResult SemanticAnalysis::need_specialization_definition(SyntaxRef at,
                                                                 EntityIndex f)
 {
-    if (!entity_table[f].instantiation || unevaluated)
+    if (!entity_table[f].instantiation || walk_state.unevaluated)
         return AnalysisResult::WellFormed;
     uint32_t idx = entity_table[f].instantiation.index();
     InstantiationRecord &rec = instantiations.at_index(idx);
@@ -389,8 +389,9 @@ AnalysisResult SemanticAnalysis::need_specialization_definition(SyntaxRef at,
         return AnalysisResult::WellFormed;
     }
     rec.quiet = quiet_member_bodies != 0;
-    if (!instantiation_depth && !rec.wanted_by && !explicit_declaration_names)
-        rec.wanted_by = current_declaration;
+    if (!instantiation_depth && !rec.wanted_by &&
+        !walk_state.explicit_declaration_names)
+        rec.wanted_by = walk_state.current_declaration;
     return instantiate_definition(at, idx);
 }
 
@@ -404,7 +405,7 @@ void SemanticAnalysis::want_definition(InstantiationRecord &x, uint32_t index)
     x.deferred = true;
     x.quiet = quiet_member_bodies != 0;
     if (!instantiation_depth && !x.wanted_by)
-        x.wanted_by = current_declaration;
+        x.wanted_by = walk_state.current_declaration;
     pending_definitions.append(index);
 }
 
@@ -536,8 +537,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
     uint32_t deleted_before = deleted_references;
     enter_instantiation(context, instantiations.at_index(index).scope,
                         ft.declaration);
-    expanding = false;
-    instantiating = index + 1;
+    walk_state.expanding = false;
+    walk_state.instantiating = index + 1;
     instantiations.at_index(index).defining = true;
     instantiations.at_index(index).pending = false;
     /* a member function template's definition, in its class
@@ -551,7 +552,7 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         (is_namespace(entity_table[template_entity].enclosing) &&
          ft.definition.is(SyntaxKind::FunctionDefinition) &&
          out_of_class_nested(ft.definition)))
-        template_member_scope = instantiations.at_index(index).scope;
+        walk_state.template_member_scope = instantiations.at_index(index).scope;
     AnalysisResult r = AnalysisResult::WellFormed;
     if (entity_table[template_entity].special ==
         Entity::SpecialMember::Constructor) {
@@ -563,13 +564,14 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
                               .is(SyntaxKind::DeclSpecifierSeq);
         QualifiedType type;
         DeclaratorMeaning m;
-        function_cv = cv_none;
-        function_ref = RefQualifier::None;
+        walk_state.function_cv = cv_none;
+        walk_state.function_ref = RefQualifier::None;
         function_parameters.clear();
         r = constructor_template_declarator(
             ft.definition,
             first_element(d_syntax.elements(d_skip + specifiers)), type, m);
-        last_declared = instantiations.at_index(index).specialization;
+        walk_state.last_declared =
+            instantiations.at_index(index).specialization;
         if (r == AnalysisResult::WellFormed)
             /* (the definition's own body: its declarator may have a
                requires-clause that the class's declaration has not) */
@@ -583,7 +585,8 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         bool specifiers = first_element(d_syntax.elements(d_skip))
                               .is(SyntaxKind::DeclSpecifierSeq);
         function_parameters.clear();
-        last_declared = instantiations.at_index(index).specialization;
+        walk_state.last_declared =
+            instantiations.at_index(index).specialization;
         auto body =
             first_element(
                 d_syntax.elements(
@@ -794,7 +797,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
        optional<ForwardDeclared> before ForwardDeclared is defined. */
     bool incomplete_argument = false;
     bool defining_argument = false;
-    if (!require_complete_class) {
+    if (!walk_state.require_complete_class) {
         for (auto &argument : common::vspan(arguments, count)) {
             if (argument.kind != TemplateArgument::KindT::Type)
                 continue;
@@ -803,15 +806,17 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                 entity_table[arg.entity].kind != Entity::Kind::ClassType ||
                 entity_table[arg.entity].details().size)
                 continue;
-            bool self = defining_class && arg.entity == defining_class;
+            bool self = walk_state.defining_class &&
+                        arg.entity == walk_state.defining_class;
             /* a specialization that is itself waiting for the class being
                defined (an iterator of it, named in its member-specification)
                is incomplete for as long as that class is */
-            if (defining_class && !self && !entity_table[arg.entity].defined)
+            if (walk_state.defining_class && !self &&
+                !entity_table[arg.entity].defined)
                 for (const DeferredClassInstantiation &d :
                      deferred_class_instantiations)
                     self |= d.specialization == arg.entity &&
-                            d.owner == defining_class;
+                            d.owner == walk_state.defining_class;
             incomplete_argument |= self || member_return_type;
             defining_argument |= self;
         }
@@ -820,12 +825,13 @@ AnalysisResult SemanticAnalysis::instantiate_class(
        class: the specialization is declared and defined where a use needs
        it (complete_instantiation).  Defining each as it is named recurses
        without bound through libc++'s expression templates (valarray). */
-    bool lazy_return = member_return_type && !require_complete_class &&
+    bool lazy_return = member_return_type &&
+                       !walk_state.require_complete_class &&
                        !defining_argument && !declaring_specializations;
     /* named_only: a template-id that needs no completely-defined type
        ([temp.inst]/2); the uses that do call require_complete */
-    if (named_only && !require_complete_class && !defining_argument &&
-        !declaring_specializations)
+    if (named_only && !walk_state.require_complete_class &&
+        !defining_argument && !declaring_specializations)
         lazy_return = true;
     if (lazy_return)
         incomplete_argument = true;
@@ -838,7 +844,8 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                dropped (a substitution, a default argument): the use reports
                what went wrong there, not a refusal of its own */
             if (x.has_failure &&
-                !(x.class_ill_formed && x.failed_in == current_declaration &&
+                !(x.class_ill_formed &&
+                  x.failed_in == walk_state.current_declaration &&
                   !substituting)) {
                 unsupported.append(x.failure);
                 return AnalysisResult::Unsupported;
@@ -847,8 +854,8 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                construct analysed, reported where it was first needed) */
             /* (in a later declaration clang judges nothing: the class is
                invalid, which this analysis does not follow) */
-            if (x.class_ill_formed && x.failed_in == current_declaration &&
-                !substituting)
+            if (x.class_ill_formed &&
+                x.failed_in == walk_state.current_declaration && !substituting)
                 return ill_formed(at,
                                   "the implicit instantiation of this "
                                   "specialization is ill-formed",
@@ -883,11 +890,11 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                  deferred_class_instantiations)
                 deferred |= d.index == k;
             if (!deferred)
-                deferred_class_instantiations.append(
-                    DeferredClassInstantiation{.owner = defining_class,
-                                               .at = at,
-                                               .index = k,
-                                               .specialization = c});
+                deferred_class_instantiations.append(DeferredClassInstantiation{
+                    .owner = walk_state.defining_class,
+                    .at = at,
+                    .index = k,
+                    .specialization = c});
         }
         /* named again where no complete type is needed: the use that needs
            it defines it (complete_instantiation) */
@@ -969,7 +976,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
         }
         if (defining_argument && defined_by && !declaring_specializations)
             deferred_class_instantiations.append(
-                DeferredClassInstantiation{.owner = defining_class,
+                DeferredClassInstantiation{.owner = walk_state.defining_class,
                                            .at = at,
                                            .index = index,
                                            .specialization = c});
@@ -1071,7 +1078,7 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
             again.append(argument);
         EntityIndex done = 0;
         /* the outcome is kept on the instantiation record */
-        (void)instantiate_class(current_declaration, class_template,
+        (void)instantiate_class(walk_state.current_declaration, class_template,
                                 again.data(), record.argument_count, done);
         return;
     }
@@ -1200,8 +1207,8 @@ bool SemanticAnalysis::define_deferred_member_class(EntityIndex c,
        immediate context of any enclosing substitution or instantiation */
     {
         ScopedValue outside(substituting, 0u);
-        instantiating = 0;
-        class_instantiating = 0;
+        walk_state.instantiating = 0;
+        walk_state.class_instantiating = 0;
         ScopedValue postpone(postpone_member_bodies);
         if (templated_class(outer) || !entity_table[outer].defined)
             postpone_member_bodies = true;
@@ -1393,8 +1400,9 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
         {
             flag = saved;
         }
-    } restore_expanding = {.flag = expanding, .saved = expanding};
-    expanding = false;
+    } restore_expanding = {.flag = walk_state.expanding,
+                           .saved = walk_state.expanding};
+    walk_state.expanding = false;
     if (instantiations_too_deep())
         return not_supported_because(at, "temp.inst",
                                      "class instantiations nested 1024 deep "
@@ -1416,10 +1424,10 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
     InstantiationContext context;
     enter_instantiation(context, entity_table[ft.entity].enclosing,
                         definition.declaration);
-    declaration_access = Access::Public;
-    instantiating = 0;
-    class_instantiating = index + 1;
-    postpone_member_bodies = context.defining_class != 0;
+    walk_state.declaration_access = Access::Public;
+    walk_state.instantiating = 0;
+    walk_state.class_instantiating = index + 1;
+    postpone_member_bodies = context.walk_state.defining_class != 0;
     TypeIndex type = 0;
     AnalysisResult r = class_specifier(definition.definition, type);
     postpone_member_bodies = false;
@@ -1437,8 +1445,8 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
     /* a class being defined named the specialization: its members so far
        again after the specialization's, as after a nested class
        (class_definition) */
-    if (context.defining_class)
-        make_members_contiguous(context.defining_class);
+    if (context.walk_state.defining_class)
+        make_members_contiguous(context.walk_state.defining_class);
     if (r == AnalysisResult::WellFormed && c)
         return r;
     /* the class's rules broken, or not known: [temp.inst]/1 makes the
@@ -1456,7 +1464,8 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
     if (r == AnalysisResult::IllFormed &&
         !instantiations.at_index(index).has_failure) {
         instantiations.at_index(index).class_ill_formed = true;
-        instantiations.at_index(index).failed_in = current_declaration;
+        instantiations.at_index(index).failed_in =
+            walk_state.current_declaration;
         return ill_formed(
             at,
             "the implicit instantiation of this specialization is ill-formed",
@@ -1598,9 +1607,9 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
                 return AnalysisResult::WellFormed;
         InstantiationContext context;
         enter_instantiation(context, d.scope, d.declaration);
-        defining_class = d.defining_class;
-        declaration_access = d.access;
-        ScopedValue<uint32_t> record(class_instantiating,
+        walk_state.defining_class = d.defining_class;
+        walk_state.declaration_access = d.access;
+        ScopedValue<uint32_t> record(walk_state.class_instantiating,
                                      d.class_instantiating);
         ScopedValue<bool> now(defining_deferred_enum, true);
         TypeIndex type{};
@@ -2146,7 +2155,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 for (uint32_t k = 0; k < b.parameter_count; k++)
                     function_parameters.append(
                         postponed_parameters[b.first_parameter + k]);
-                last_declared = b.function;
+                walk_state.last_declared = b.function;
                 entity_table[b.function].defined = true;
                 size_t unsupported_before = unsupported.size();
                 AnalysisResult r = analyse_any_function_body(
@@ -2299,8 +2308,8 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
                                          ExceptionSpecification exceptions,
                                          EntityIndex &declared_entity)
 {
-    uint32_t index = instantiating - 1;
-    instantiating = 0;
+    uint32_t index = walk_state.instantiating - 1;
+    walk_state.instantiating = 0;
     InstantiationRecord &record = instantiations.at_index(index);
     if (record.specialization) {
         /* the definition of a specialization whose declaration was
@@ -2366,12 +2375,13 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
     entity_table[e].abi_tag = ft.abi_tag;
     for (EntityIndex parameter : template_parameters_of(ft)) {
         uint32_t name = entity_table[parameter].name;
-        entity_table.bind(e, name, entity_table.find(current_scope, name));
+        entity_table.bind(e, name,
+                          entity_table.find(walk_state.current_scope, name));
     }
     record.specialization = e;
     DeclaredName d;
     d.declaration = declaration;
-    d.outermost = current_declaration;
+    d.outermost = walk_state.current_declaration;
     d.entity = e;
     /* (clang's specialization is declared where its template is defined,
        which a template declared before is not yet: no name to claim) */
@@ -2396,8 +2406,8 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     SyntaxRef declaration, QualifiedType type, const Specified &s,
     EntityIndex &declared_entity)
 {
-    uint32_t index = variable_instantiating - 1;
-    variable_instantiating = 0;
+    uint32_t index = walk_state.variable_instantiating - 1;
+    walk_state.variable_instantiating = 0;
     /* (a copy: making the entity can move the table) */
     const Entity t =
         entity_table[instantiations.at_index(index).template_entity];
@@ -2433,7 +2443,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
     set_instantiation_specialization(index, e);
     DeclaredName d;
     d.declaration = declaration;
-    d.outermost = current_declaration;
+    d.outermost = walk_state.current_declaration;
     d.entity = e;
     d.id = 0;
     d.kind = Entity::Kind::Variable;
@@ -2587,60 +2597,33 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
                                            EntityIndex scope,
                                            SyntaxRef declaration)
 {
-    c.scope = current_scope;
-    c.defining_class = defining_class;
-    c.explicit_declaration_names = explicit_declaration_names;
-    c.last_declared = last_declared;
-    c.member_scope = template_member_scope;
-    c.declaration = current_declaration;
-    c.horizon = lookup_horizon;
-    c.callee = overloaded_callee;
-    c.function_cv = function_cv;
-    c.function_ref = function_ref;
-    c.instantiating = instantiating;
-    c.class_instantiating = class_instantiating;
-    c.variable_instantiating = variable_instantiating;
-    c.unevaluated = unevaluated;
-    c.unevaluated_operator = unevaluated_operator;
-    c.default_argument_unevaluated = default_argument_unevaluated;
-    c.default_argument_substituting = default_argument_substituting;
-    default_argument_unevaluated = 0;
-    default_argument_substituting = 0;
-    c.access = declaration_access;
-    c.in_condition = in_condition;
-    c.claimable = declarations_claimable;
-    c.expanding = expanding;
+    c.walk_state = walk_state;
+    walk_state.default_argument_unevaluated = 0;
+    walk_state.default_argument_substituting = 0;
     c.function = std::move(function_state);
     function_state = FunctionContext();
     c.parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
     c.expressions_before = expressions.size();
     c.uses_before = name_uses.size();
-    c.argument_named = argument_named;
     /* [temp.inst]/2: an explicit instantiation directive defines the
        specialization it names; what the definitions instantiated for it
        only name is not defined */
-    c.explicit_instantiating = explicit_instantiating;
-    explicit_instantiating = false;
-    c.require_complete = require_complete_class;
+    walk_state.explicit_instantiating = false;
     /* a lambda in the instantiated definition is not the member's
        (lambda_expression_analysed) */
-    c.initialized_member = initialized_member;
-    c.dmi_enclosing_function = dmi_enclosing_function;
-    initialized_member = EntityIndex();
-    dmi_enclosing_function = EntityIndex();
+    walk_state.initialized_member = EntityIndex();
+    walk_state.dmi_enclosing_function = EntityIndex();
     /* [expr.prim.lambda.closure]/1: each lambda-expression of the
        instantiated definition is its own, not the one of the declaration
        or deduction whose initializer asked for it: a closure kept for that
        one is not reused (Map<K, V>::keys()'s lambda in Map<int, Summary> and
        Map<int, long> named from one initializer) */
-    c.closure_reuse = closure_reuse;
-    closure_reuse = EntityIndex();
+    walk_state.closure_reuse = EntityIndex();
     /* the skip is the defined member's body's: not one this instantiates
        (a member's = default definition has none of its own) */
-    c.skip_unneeded_member_body = skip_unneeded_member_body;
-    skip_unneeded_member_body = false;
-    require_complete_class = 0;
+    walk_state.skip_unneeded_member_body = false;
+    walk_state.require_complete_class = 0;
     c.dependent_errors = dependent_errors;
     c.independent_errors = independent_errors;
     /* [temp.pre]/6: "A template ... shall not have C language linkage":
@@ -2648,27 +2631,24 @@ void SemanticAnalysis::enter_instantiation(InstantiationContext &c,
        definition, not of the linkage-specification the use is in (libc++'s
        __wrap_iter friend operator templates instantiated in the body of
        an extern "C" function, LLVM's optMain) */
-    c.c_language = c_language;
-    c.linkage_without_braces = linkage_without_braces;
-    c.linkage_direct_specifiers = linkage_direct_specifiers;
-    c_language = false;
-    linkage_without_braces = false;
-    linkage_direct_specifiers = false;
-    argument_named = false;
-    current_scope = scope;
-    current_declaration = declaration;
-    lookup_horizon = horizon_of(declaration);
-    defining_class = 0;
+    walk_state.c_language = false;
+    walk_state.linkage_without_braces = false;
+    walk_state.linkage_direct_specifiers = false;
+    walk_state.argument_named = false;
+    walk_state.current_scope = scope;
+    walk_state.current_declaration = declaration;
+    walk_state.lookup_horizon = horizon_of(declaration);
+    walk_state.defining_class = 0;
     /* [temp.spec]/6 exempts the names of the explicit declaration itself,
        not those of the declarations it instantiates */
-    explicit_declaration_names = false;
-    in_condition = false;
-    overloaded_callee = 0;
-    declarations_claimable = false;
-    unevaluated = 0;
+    walk_state.explicit_declaration_names = false;
+    walk_state.in_condition = false;
+    walk_state.overloaded_callee = 0;
+    walk_state.declarations_claimable = false;
+    walk_state.unevaluated = 0;
     /* [expr.prim.lambda.closure]/1: a lambda in the instantiated body is in
        the function's own evaluated context, not the operand that asked */
-    unevaluated_operator = 0;
+    walk_state.unevaluated_operator = 0;
     instantiation_depth++;
 }
 
@@ -2677,41 +2657,11 @@ void SemanticAnalysis::leave_instantiation(InstantiationContext &c)
     instantiation_depth--;
     /* [temp.inst]/1 (an error of an instantiation the enclosing construct asked for with
        a template argument of its own is that construct's dependent one) */
-    if (c.argument_named) {
+    if (c.walk_state.argument_named) {
         dependent_errors += independent_errors - c.independent_errors;
         independent_errors = c.independent_errors;
     }
-    argument_named = c.argument_named;
-    c_language = c.c_language;
-    linkage_without_braces = c.linkage_without_braces;
-    linkage_direct_specifiers = c.linkage_direct_specifiers;
-    explicit_instantiating = c.explicit_instantiating;
-    require_complete_class = c.require_complete;
-    initialized_member = c.initialized_member;
-    dmi_enclosing_function = c.dmi_enclosing_function;
-    closure_reuse = c.closure_reuse;
-    skip_unneeded_member_body = c.skip_unneeded_member_body;
-    current_scope = c.scope;
-    defining_class = c.defining_class;
-    explicit_declaration_names = c.explicit_declaration_names;
-    last_declared = c.last_declared;
-    template_member_scope = c.member_scope;
-    current_declaration = c.declaration;
-    lookup_horizon = c.horizon;
-    overloaded_callee = c.callee;
-    function_cv = c.function_cv;
-    function_ref = c.function_ref;
-    instantiating = c.instantiating;
-    class_instantiating = c.class_instantiating;
-    variable_instantiating = c.variable_instantiating;
-    unevaluated = c.unevaluated;
-    unevaluated_operator = c.unevaluated_operator;
-    default_argument_unevaluated = c.default_argument_unevaluated;
-    default_argument_substituting = c.default_argument_substituting;
-    declaration_access = c.access;
-    in_condition = c.in_condition;
-    declarations_claimable = c.claimable;
-    expanding = c.expanding;
+    walk_state = c.walk_state;
     function_state = std::move(c.function);
     function_parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(c.parameters);

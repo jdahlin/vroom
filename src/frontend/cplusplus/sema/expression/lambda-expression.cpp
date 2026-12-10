@@ -91,7 +91,7 @@ AnalysisResult SemanticAnalysis::lambda_expression(LambdaExpression n,
        operand, the function call operator being a function of its own */
     /* [expr.prim.lambda]/2 (C++17): "A lambda-expression shall not appear in
        an unevaluated operand" */
-    if (unevaluated_operator &&
+    if (walk_state.unevaluated_operator &&
         !tokens.files.behavior.has(LanguageFeature::UnevaluatedLambdas))
         return ill_formed(n, "lambda expression in an unevaluated operand",
                           "expr.prim.lambda");
@@ -101,8 +101,8 @@ AnalysisResult SemanticAnalysis::lambda_expression(LambdaExpression n,
         VTRY(r, extension_used(DiagnosticId::SemaCxx11Extension,
                                n.first_token(), "lambdas"));
     }
-    ScopedValue evaluated(unevaluated, 0u);
-    ScopedValue evaluated_operator(unevaluated_operator, 0u);
+    ScopedValue evaluated(walk_state.unevaluated, 0u);
+    ScopedValue evaluated_operator(walk_state.unevaluated_operator, 0u);
     return lambda_expression_analysed(n, m);
 }
 
@@ -127,10 +127,10 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
        member_default_in_aggregate) */
     bool in_member_default =
         !function_state.active && function_state.this_class;
-    if ((!function_state.active && !is_namespace(current_scope) &&
+    if ((!function_state.active && !is_namespace(walk_state.current_scope) &&
          !in_default && !in_member_default) ||
         (substituting && !function_state.active && !in_member_default &&
-         !closure_reuse) ||
+         !walk_state.closure_reuse) ||
         n.size() < 2)
         return not_supported_because(
             n, "expr.prim.lambda", "a lambda in a context that is not handled");
@@ -237,7 +237,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     }
 
     /* the closure type, a local class with no name */
-    EntityIndex scope = current_scope;
+    EntityIndex scope = walk_state.current_scope;
     EntityIndex member = 0;
     /* [abi:closure-types] a closure type in a default member initializer
        belongs to the data member, whose class is its scope */
@@ -251,7 +251,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         !current_lambda() &&
         entity_table[entity_table[default_argument_function].enclosing].kind ==
             Entity::Kind::ClassType) {
-        EntityIndex outermost = current_scope;
+        EntityIndex outermost = walk_state.current_scope;
         while (outermost &&
                entity_table[outermost].kind == Entity::Kind::BlockScope)
             outermost = entity_table[outermost].enclosing;
@@ -264,18 +264,19 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         /* [abi:closure-types] "d [<number>] _": the parameter, counted
            from the last (omitted), 0 the one before it */
         default_parameter = default_argument_from_end;
-    } else if (initialized_member && !current_lambda()) {
-        member = initialized_member;
+    } else if (walk_state.initialized_member && !current_lambda()) {
+        member = walk_state.initialized_member;
         scope = entity_table[member].enclosing;
-    } else if (defining_class && !current_lambda() && !function_state.active) {
+    } else if (walk_state.defining_class && !current_lambda() &&
+               !function_state.active) {
         /* [basic.scope.class]: a lambda-expression in a member-specification
            (e.g. a static data member's initializer) is in the class's scope */
-        scope = defining_class;
+        scope = walk_state.defining_class;
     }
     /* the key of the closures kept: the member's, or a deduction's */
     EntityIndex kept_key = member;
     if (!kept_key)
-        kept_key = closure_reuse;
+        kept_key = walk_state.closure_reuse;
     if (kept_key)
         for (const MemberClosure &k : member_closures)
             if (k.lambda == n.index() && k.member == kept_key) {
@@ -544,8 +545,8 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
         static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
     function_parameters = OwnedArray<ParameterMeaning>();
     saved.function_empty_pack = function_empty_pack;
-    saved.function_cv = function_cv;
-    saved.function_ref = function_ref;
+    saved.function_cv = walk_state.function_cv;
+    saved.function_ref = walk_state.function_ref;
     function_empty_pack = 0;
     AnalysisResult r = AnalysisResult::WellFormed;
     QualifiedType returns = placeholder_type(false);
@@ -655,7 +656,7 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                 /* [basic.scope.param]/1: the lambda-declarator's
                    parameters are in scope in the trailing-return-type:
                    their types first (analysed again below) */
-                EntityIndex outer = current_scope;
+                EntityIndex outer = walk_state.current_scope;
                 QualifiedType probe = placeholder_type(false);
                 r = function(d, probe);
                 if (r == AnalysisResult::WellFormed) {
@@ -667,7 +668,7 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                                           StandardEdition::Cplusplus23;
                     r = type_id(first_element(part.elements(1))).into(returns);
                 }
-                current_scope = outer;
+                walk_state.current_scope = outer;
                 /* (a claim of what a name's type is there is clang's from
                    outside the lambda: not checkable) */
                 if (declared_view_used)
@@ -694,8 +695,8 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
     /* (the body's: lambda_body declares it) */
     l.empty_pack = function_empty_pack;
     function_empty_pack = saved.function_empty_pack;
-    function_cv = saved.function_cv;
-    function_ref = saved.function_ref;
+    walk_state.function_cv = saved.function_cv;
+    walk_state.function_ref = saved.function_ref;
     for (const ParameterMeaning &parameter : parameters) {
         if (r != AnalysisResult::WellFormed)
             break;
@@ -739,28 +740,28 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     saved.block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(block_variables);
     block_variables = OwnedArray<EntityIndex>();
-    saved.scope = current_scope;
-    saved.last_declared = last_declared;
-    saved.declaration = current_declaration;
+    saved.scope = walk_state.current_scope;
+    saved.last_declared = walk_state.last_declared;
+    saved.declaration = walk_state.current_declaration;
     saved.claim_place = claim_place;
     saved.claim_scope = claim_scope;
     saved.declaration_deduced = declaration_deduced;
     saved.placeholder_group = placeholder_group;
     saved.deducing_variable = deducing_variable;
-    saved.in_condition = in_condition;
+    saved.in_condition = walk_state.in_condition;
     declaration_deduced = QualifiedType();
     placeholder_group = false;
     deducing_variable = 0;
-    in_condition = false;
+    walk_state.in_condition = false;
     saved.parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
     function_parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(parameters);
-    saved.function_cv = function_cv;
-    saved.function_ref = function_ref;
+    saved.function_cv = walk_state.function_cv;
+    saved.function_ref = walk_state.function_ref;
     saved.function_empty_pack = function_empty_pack;
     function_empty_pack = l.empty_pack;
-    last_declared = l.call;
+    walk_state.last_declared = l.call;
     lambdas.append(l);
     /* [temp.deduct]/9: "A lambda-expression appearing in a function type or
        a template parameter is not considered part of the immediate context
@@ -788,17 +789,17 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     function_state = std::move(saved.function);
     block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(saved.block_variables);
-    current_scope = saved.scope;
-    last_declared = saved.last_declared;
-    current_declaration = saved.declaration;
+    walk_state.current_scope = saved.scope;
+    walk_state.last_declared = saved.last_declared;
+    walk_state.current_declaration = saved.declaration;
     claim_place = saved.claim_place;
     claim_scope = saved.claim_scope;
     declaration_deduced = saved.declaration_deduced;
     placeholder_group = saved.placeholder_group;
     deducing_variable = saved.deducing_variable;
-    in_condition = saved.in_condition;
-    function_cv = saved.function_cv;
-    function_ref = saved.function_ref;
+    walk_state.in_condition = saved.in_condition;
+    walk_state.function_cv = saved.function_cv;
+    walk_state.function_ref = saved.function_ref;
     function_empty_pack = saved.function_empty_pack;
     return r;
 }
@@ -864,7 +865,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
     size_t uses_before = name_uses.size();
     QualifiedType type;
     OwnedArray<ParameterMeaning> call_parameters;
-    r = with_value(current_scope, scope, [&] {
+    r = with_value(walk_state.current_scope, scope, [&] {
         return lambda_call_type(n, declarator, l, type, call_parameters);
     });
     /* [dcl.fct.default]/4: the trailing parameters with a default
@@ -996,7 +997,7 @@ AnalysisResult SemanticAnalysis::lambda_specialization(
             declarator = x;
     LambdaContext l;
     l.at = n;
-    l.closure = entity_table[current_scope].enclosing;
+    l.closure = entity_table[walk_state.current_scope].enclosing;
     while (entity_table[l.closure].kind != Entity::Kind::ClassType)
         l.closure = entity_table[l.closure].enclosing;
     l.call = specialization;

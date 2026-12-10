@@ -2000,7 +2000,7 @@ AnalysisResult SemanticAnalysis::builtin_addressof(SyntaxRef n,
     /* (not in a specialization's definition: clang's instantiation of the
        call finds the one function the arguments name, [impl.clang]; nor
        with a dependent type) */
-    if (named.is(SyntaxKind::SimpleTemplateId) && !instantiating &&
+    if (named.is(SyntaxKind::SimpleTemplateId) && !walk_state.instantiating &&
         !instantiation_depth && !depends_on_template_parameter(m.type) &&
         type_table[m.type.unqualified()].kind == Type::Kind::Function)
         return ill_formed(n,

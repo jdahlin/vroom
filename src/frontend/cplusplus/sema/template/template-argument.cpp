@@ -1127,8 +1127,8 @@ AnalysisResult SemanticAnalysis::substituted_parameter_type(
             "a non-type template parameter of an unhandled form");
     EntityIndex scope = argument_scope(ft.first_parameter, position, before,
                                        template_lexical_outer(ft));
-    ScopedValue in_scope(current_scope, scope);
-    ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
+    ScopedValue in_scope(walk_state.current_scope, scope);
+    ScopedValue horizon(walk_state.lookup_horizon, horizon_of(ft.declaration));
     SyntaxElement specifiers = first_element(node.elements());
     uint32_t pack_count = 0;
     bool expanded_pack =
@@ -1942,7 +1942,8 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
     /* [temp.spec]/6 checks the base-clause of a specialization, which is
        analysed only once the specialization is instantiated: one whose
        head selects from an overload set is not accepted unchecked */
-    if (selected && x.details().next_overload && explicit_declaration_names)
+    if (selected && x.details().next_overload &&
+        walk_state.explicit_declaration_names)
         return not_supported_because(
             at, "temp.spec",
             "an overloaded function's address as a specialization's argument");
@@ -1982,7 +1983,8 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        template specialization whose definition is not instantiated yet:
        the argument odr-uses it ([basic.def.odr]/5), so it is instantiated
        with the translation unit's other needed members */
-    if (static_member && x.kind == Entity::Kind::Function && !unevaluated)
+    if (static_member && x.kind == Entity::Kind::Function &&
+        !walk_state.unevaluated)
         mark_needed(e);
     if ((x.kind != Entity::Kind::Variable &&
          x.kind != Entity::Kind::Function) ||
@@ -2530,13 +2532,14 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
         uint32_t names = default_names[i];
         EntityIndex scope = argument_scope(names, i, arguments.data(),
                                            template_lexical_outer(ft));
-        ScopedValue in_scope(current_scope, scope);
-        ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
+        ScopedValue in_scope(walk_state.current_scope, scope);
+        ScopedValue horizon(walk_state.lookup_horizon,
+                            horizon_of(ft.declaration));
         /* ([temp.param]/10: a later redeclaration may have given it,
            after names the first declaration did not see) */
         TokenIndex given = parameter_nodes[i].first_token();
-        if (given > lookup_horizon)
-            lookup_horizon = given;
+        if (given > walk_state.lookup_horizon)
+            walk_state.lookup_horizon = given;
         TemplateArgument a;
         AnalysisResult r = template_argument_for(
             at, template_index, i, form.default_argument, arguments.data(), a);

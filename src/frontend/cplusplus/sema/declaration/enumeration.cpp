@@ -190,7 +190,7 @@ AnalysisResult Enum::add_enumerator(SyntaxRef n, TokenIndex at,
     y.access = access();
     if (hidden_by_enumerator)
         entities.set(y, &EntityDetails::hidden_type, hidden_by_enumerator);
-    entities.add_declaration(made, analysis->current_declaration);
+    entities.add_declaration(made, analysis->walk_state.current_declaration);
     /* [basic.scope.pdecl]/5: "The point of declaration for an enumerator is
        immediately after its enumerator-definition."  [expr.prim.id.qual]/4:
        an unscoped enumerator is also named by a qualified-id of its
@@ -204,7 +204,8 @@ AnalysisResult Enum::add_enumerator(SyntaxRef n, TokenIndex at,
 
 void Enum::redeclare() const
 {
-    analysis->entity_table.add_declaration(id, analysis->current_declaration);
+    analysis->entity_table.add_declaration(
+        id, analysis->walk_state.current_declaration);
 }
 
 AnalysisResult Enum::introduce_enumerators(SyntaxRef n, EntityIndex scope) const
@@ -257,7 +258,7 @@ AnalysisResult Enum::introduce_enumerators(SyntaxRef n, EntityIndex scope) const
                 n, "enum.udecl",
                 "a using enum whose enumerator name is already in the scope");
         entity_table.bind(scope, x.name, en, true,
-                          analysis->declaration_access);
+                          analysis->walk_state.declaration_access);
         any = true;
     }
     /* (a defined enumeration with no enumerators brings in none: V8's
@@ -331,14 +332,14 @@ AnalysisResult SemanticAnalysis::enumeration_previously_declared(
 
     /* "and the enum-specifier ... shall appear in a namespace enclosing
        the previous declaration" */
-    bool appears_in_namespace =
-        !defining_class && !at_block_scope() && !function_state.active;
+    bool appears_in_namespace = !walk_state.defining_class &&
+                                !at_block_scope() && !function_state.active;
     /* (a member definition of a class template is instantiated in
        define_template_member's scope, which stands for the template's
        namespace) */
-    EntityIndex namespace_appeared_in = current_scope;
-    if (current_scope == template_member_scope)
-        namespace_appeared_in = enclosing_namespace(current_scope);
+    EntityIndex namespace_appeared_in = walk_state.current_scope;
+    if (walk_state.current_scope == walk_state.template_member_scope)
+        namespace_appeared_in = enclosing_namespace(walk_state.current_scope);
     EntityIndex namespace_of_previous_declaration =
         enclosing_namespace(entity_table[enumeration].enclosing);
     if (!appears_in_namespace ||
@@ -366,17 +367,18 @@ sema::Enum SemanticAnalysis::make_enumeration(uint32_t name, EntityIndex scope,
 {
     EntityIndex e = entity_table.make(Entity::Kind::Enumeration, name, scope);
     Entity &x = entity_table[e];
-    x.access = declaration_access;
+    x.access = walk_state.declaration_access;
     if (is_namespace(scope)) {
         x.linkage_of_name = Entity::Linkage::External;
         if (within_unnamed_namespace(scope))
             x.linkage_of_name = Entity::Linkage::Internal;
-    } else if (defining_class) {
-        x.linkage_of_name = entity_table[defining_class].linkage_of_name;
+    } else if (walk_state.defining_class) {
+        x.linkage_of_name =
+            entity_table[walk_state.defining_class].linkage_of_name;
     }
     x.type = QualifiedType::make(
         type_table.of_entity(Type::Kind::Enumeration, e), cv_none);
-    entity_table.add_declaration(e, current_declaration);
+    entity_table.add_declaration(e, walk_state.current_declaration);
     if (hider)
         entity_table.set(entity_table[hider], &EntityDetails::hidden_type, e);
     else if (name)

@@ -96,7 +96,7 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
     uint32_t node = 0;
     {
         /* (the object is needed by every use of the specialization) */
-        ScopedValue<uint32_t> evaluated(unevaluated, 0);
+        ScopedValue<uint32_t> evaluated(walk_state.unevaluated, 0);
         node = parameter_object_node(state, type, result, token);
     }
     if (!node)

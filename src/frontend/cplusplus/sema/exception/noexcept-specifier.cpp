@@ -41,8 +41,9 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
             n, "except.spec", "a noexcept-specifier of unexpected shape");
     /* (a friend's declared in the class being defined too: clang
        analyses it with the class complete [impl.clang]) */
-    bool in_class = member || (friend_declarator && defining_class &&
-                               !entity_table[defining_class].details().size);
+    bool in_class =
+        member || (friend_declarator && walk_state.defining_class &&
+                   !entity_table[walk_state.defining_class].details().size);
     if (in_class && noexcept_names_later_member(n))
         /* [class.mem]/6: a member function's noexcept-specifier is a
            complete-class context, analysed with the class complete: not
@@ -68,14 +69,15 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
    being defined, which is incomplete until its closing } */
 bool SemanticAnalysis::noexcept_needs_complete_class(SyntaxRef n)
 {
-    if (!defining_class || entity_table[defining_class].details().size)
+    if (!walk_state.defining_class ||
+        entity_table[walk_state.defining_class].details().size)
         return false;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
             continue;
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
-        if (found.entity == defining_class)
+        if (found.entity == walk_state.defining_class)
             return true;
     }
     return false;
@@ -129,9 +131,10 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
 {
     AnalysisResult result = AnalysisResult::WellFormed;
     OwnedArray<PendingNoexcept> kept;
-    if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == Entity::Kind::ClassType &&
-        entity_table[c].enclosing == defining_class)
+    if (walk_state.defining_class && walk_state.defining_class != c &&
+        entity_table[walk_state.defining_class].kind ==
+            Entity::Kind::ClassType &&
+        entity_table[c].enclosing == walk_state.defining_class)
         return result;
     for (const PendingNoexcept &p : pending_noexcepts) {
         if (entity_table[p.function].enclosing != c) {
@@ -153,7 +156,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
         if (p.specifier.dynamic_exception_specification()) {
             OwnedArray<uint32_t> types;
             {
-                ScopedValue in_class(current_scope, c);
+                ScopedValue in_class(walk_state.current_scope, c);
                 r = dynamic_exception_types(p.specifier, true, types);
             }
             result = worse(result, r);
@@ -163,7 +166,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
             continue;
         }
         {
-            ScopedValue in_class(current_scope, c);
+            ScopedValue in_class(walk_state.current_scope, c);
             DiagnosticsSuppressedIf hush(diagnostics, specialization);
             r = noexcept_specifier(p.specifier, false, non_throwing);
         }
@@ -343,7 +346,7 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
         LookupResult found = lookup_unqualified(name, LookupFilter::Any);
         if (!found.found_in || is_namespace(found.found_in))
             return true;
-        if (found.found_in != defining_class)
+        if (found.found_in != walk_state.defining_class)
             continue;
         /* a class scope binds the arguments of a specialization: those
            have no declaration among the members, and ([temp.local]/6) no
@@ -436,8 +439,8 @@ void SemanticAnalysis::open_parameter_scope(
 {
     /* (a member function's declarator, the class being defined: the
        class's names and its template's parameters are found past it) */
-    if (is_namespace(current_scope) && defining_class)
-        current_scope = defining_class;
+    if (is_namespace(walk_state.current_scope) && walk_state.defining_class)
+        walk_state.current_scope = walk_state.defining_class;
     EntityIndex scope = open_scope(0, true);
     OwnedArray<EntityIndex> pack;
     uint32_t pack_name = 0;
@@ -490,17 +493,17 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
         member = false;
     if (n.size() != 4)
         return noexcept_specifier(n, member, non_throwing);
-    ScopedValue outer(current_scope);
+    ScopedValue outer(walk_state.current_scope);
     /* a member's noexcept-specifier in a class defined outside its class
        template, whose current scope binds that definition's template
        parameters: the class's members are found */
     bool inside = false;
-    for (EntityIndex k = current_scope; k && !inside;
+    for (EntityIndex k = walk_state.current_scope; k && !inside;
          k = entity_table[k].enclosing)
-        inside = k == defining_class;
-    if (member && defining_class && !inside &&
-        !entity_table[defining_class].details().size)
-        current_scope = defining_class;
+        inside = k == walk_state.defining_class;
+    if (member && walk_state.defining_class && !inside &&
+        !entity_table[walk_state.defining_class].details().size)
+        walk_state.current_scope = walk_state.defining_class;
     open_parameter_scope();
     /* [expr.prim.this]/2: this "between the optional cv-qualifier-seq and
        the end of the function-definition", so also in a member's
@@ -510,21 +513,21 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
                                     function_state.this_class);
     EntityIndex member_of = 0;
     if (member && !function_state.active && !function_explicit_object)
-        member_of = declarator_member_class(current_declaration, 0);
+        member_of = declarator_member_class(walk_state.current_declaration, 0);
     if (member_of) {
         function_state.this_class = member_of;
-        declarator_this =
-            QualifiedType::make(type_table.pointer_to(QualifiedType::make(
-                                    entity_table[member_of].type.unqualified(),
-                                    function_cv & (cv_const | cv_volatile))),
-                                cv_none);
+        declarator_this = QualifiedType::make(
+            type_table.pointer_to(QualifiedType::make(
+                entity_table[member_of].type.unqualified(),
+                walk_state.function_cv & (cv_const | cv_volatile))),
+            cv_none);
     }
     AnalysisResult r = AnalysisResult::WellFormed;
     bool friend_of_class =
-        friend_declarator && defining_class &&
-        !entity_table[defining_class].details().size &&
+        friend_declarator && walk_state.defining_class &&
+        !entity_table[walk_state.defining_class].details().size &&
         !names_dependent_entity(n.first_token(), n.end_token()) &&
-        names_parameter_of_class(n, defining_class);
+        names_parameter_of_class(n, walk_state.defining_class);
     if (friend_of_class ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
          (noexcept_needs_complete_class(n) || noexcept_names_later_member(n)) &&

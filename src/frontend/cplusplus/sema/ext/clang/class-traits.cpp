@@ -1415,17 +1415,17 @@ bool SemanticAnalysis::selected_equality(EntityIndex c, EntityIndex &f)
     size_t unsupported_before = unsupported.size();
     /* (as clang: operator== looked up from the translation unit, the
        class's own namespaces through argument-dependent lookup) */
-    EntityIndex outer_scope = current_scope;
-    current_scope = EntityIndex();
+    EntityIndex outer_scope = walk_state.current_scope;
+    walk_state.current_scope = EntityIndex();
     substituting++;
-    unevaluated++;
+    walk_state.unevaluated++;
     AnalysisResult r = binary_operator_function(
         entity_table.declaration(entity_table[c].first_declaration).node, at,
         PreprocessingOpOrPunc::EqualEqual, SyntaxElement{}, left,
         SyntaxElement{}, right, handled, result);
-    unevaluated--;
+    walk_state.unevaluated--;
     substituting--;
-    current_scope = outer_scope;
+    walk_state.current_scope = outer_scope;
     if (r == AnalysisResult::IllFormed)
         return undo_substitution(mark);
     if (r != AnalysisResult::WellFormed || !handled) {

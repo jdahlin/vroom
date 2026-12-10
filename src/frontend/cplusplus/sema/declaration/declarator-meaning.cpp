@@ -1033,11 +1033,12 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
                 if (!c.is_identifier())
                     continue;
                 uint32_t name = tokens.identifier(c.token());
-                EntityIndex found = entity_table.find(current_scope, name);
+                EntityIndex found =
+                    entity_table.find(walk_state.current_scope, name);
                 if (!found) {
                     EntityIndex e = entity_table.make(Entity::Kind::None, name,
-                                                      current_scope);
-                    entity_table.bind(current_scope, name, e);
+                                                      walk_state.current_scope);
+                    entity_table.bind(walk_state.current_scope, name, e);
                     note_held(e);
                 } else if (auto enumeration = as_enumeration(found)) {
                     if (!enumeration->defined())
@@ -1237,7 +1238,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
     }
     if (declaration.is(SyntaxKind::UsingDirective)) {
         /* [namespace.udir]: what it makes visible is not known */
-        note_unknown_scope(current_scope);
+        note_unknown_scope(walk_state.current_scope);
         return;
     }
     if (declaration.is(SyntaxKind::UsingDeclaration,
@@ -1501,7 +1502,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         if (!id)
             continue;
         uint32_t name = tokens.identifier(id);
-        EntityIndex found = entity_table.find(current_scope, name);
+        EntityIndex found = entity_table.find(walk_state.current_scope, name);
         bool defines_namespace =
             declaration.is(SyntaxKind::NamedNamespaceDefinition,
                            SyntaxKind::UnnamedNamespaceDefinition,
@@ -1509,7 +1510,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         if (found && defines_namespace &&
             entity_table[found].kind == Entity::Kind::NamespaceEntity &&
             entity_table[found].name == name &&
-            entity_table[found].enclosing == current_scope) {
+            entity_table[found].enclosing == walk_state.current_scope) {
             /* a namespace-definition that was not analysed: the
                namespace's members are not all known; the namespace is
                still the namespace */
@@ -1517,13 +1518,13 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             continue;
         }
         if (found &&
-            (entity_table.bound_by_using(current_scope, name) ||
+            (entity_table.bound_by_using(walk_state.current_scope, name) ||
              entity_table[found].kind == Entity::Kind::NamespaceEntity)) {
             /* the name of another scope's entity, brought here by a
                using-declaration: here it is not known from now on */
-            EntityIndex e =
-                entity_table.make(Entity::Kind::None, name, current_scope);
-            entity_table.bind(current_scope, name, e);
+            EntityIndex e = entity_table.make(Entity::Kind::None, name,
+                                              walk_state.current_scope);
+            entity_table.bind(walk_state.current_scope, name, e);
             continue;
         }
         if (found &&
@@ -1536,13 +1537,13 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                entity's, not known; the class stays the one an
                elaborated-type-specifier would find, behind it
                ([basic.scope.hiding]/2) */
-            EntityIndex e =
-                entity_table.make(Entity::Kind::None, name, current_scope);
+            EntityIndex e = entity_table.make(Entity::Kind::None, name,
+                                              walk_state.current_scope);
             entity_table[e].held_by_template = by_template;
             note_held(e);
             entity_table.set(entity_table[e], &EntityDetails::hidden_type,
                              found);
-            entity_table.bind(current_scope, name, e);
+            entity_table.bind(walk_state.current_scope, name, e);
             continue;
         }
         if (found) {
@@ -1565,11 +1566,11 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             }
             continue;
         }
-        EntityIndex e =
-            entity_table.make(Entity::Kind::None, name, current_scope);
+        EntityIndex e = entity_table.make(Entity::Kind::None, name,
+                                          walk_state.current_scope);
         entity_table[e].held_by_template = by_template;
         note_held(e);
-        entity_table.bind(current_scope, name, e);
+        entity_table.bind(walk_state.current_scope, name, e);
     }
 }
 
@@ -1603,18 +1604,19 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
        */
     bool template_head_at_namespace =
         is_namespace(scope.entity) &&
-        (substituting_function_declarator || instantiating ||
-         (!function_state.active && !defining_class &&
-          entity_table[current_scope].template_scope &&
-          is_namespace(entity_table[current_scope].enclosing)));
+        (substituting_function_declarator || walk_state.instantiating ||
+         (!function_state.active && !walk_state.defining_class &&
+          entity_table[walk_state.current_scope].template_scope &&
+          is_namespace(entity_table[walk_state.current_scope].enclosing)));
     if (!template_head_at_namespace &&
         (at_block_scope() || function_state.active ||
-         (defining_class && !friend_declarator))) {
+         (walk_state.defining_class && !friend_declarator))) {
         /* (clang warns of a class's own name as extra qualification, and
            a template's parameters make a scope that is_block_scope takes
            for a block's: neither is judged) */
         if (function_state.active ||
-            (defining_class && scope.entity != defining_class &&
+            (walk_state.defining_class &&
+             scope.entity != walk_state.defining_class &&
              !tokens.files.behavior.microsoft_extensions))
             return ill_formed(nested,
                               "a qualified declarator at block or class scope",
@@ -1622,7 +1624,8 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
         /* [dcl.meaning]/1: a member declaration qualified by its own class
            is clang's "extra qualification on member", an error outside
            Microsoft mode [impl.clang] */
-        if (defining_class && scope.entity == defining_class &&
+        if (walk_state.defining_class &&
+            scope.entity == walk_state.defining_class &&
             !function_state.active &&
             !tokens.files.behavior.microsoft_extensions)
             return ill_formed(nested,
@@ -1637,9 +1640,10 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
        its namespace, not in the class a friend declaration is in
        ([impl.clang] which clang still searches after the namespace's
        scopes, friend_lookup_class) */
-    if (is_namespace(scope.entity) && friend_declarator && defining_class)
-        friend_lookup_class = defining_class;
-    defining_class = 0;
+    if (is_namespace(scope.entity) && friend_declarator &&
+        walk_state.defining_class)
+        friend_lookup_class = walk_state.defining_class;
+    walk_state.defining_class = 0;
     if (is_namespace(scope.entity)) {
         m.qualified_namespace = true;
         m.namespace_qualifier = scope.entity;
@@ -1821,10 +1825,10 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     }
     /* the head: ( ptr-declarator ) or the declarator-id, or none in an
        abstract declarator; then the suffixes */
-    EntityIndex scope_before = current_scope;
+    EntityIndex scope_before = walk_state.current_scope;
     /* the scope a qualified declarator-id changes is back however this
        function returns */
-    ScopedValue in_qualifier(current_scope);
+    ScopedValue in_qualifier(walk_state.current_scope);
     uint32_t i = 0;
     bool has_head = false;
     SyntaxElement head = {};
@@ -1957,13 +1961,13 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            member's template-parameters' scope, whose enclosing scope is
            the class's, [temp.local]) */
         if (m.qualifier && entity_table[scope_before].enclosing == m.qualifier)
-            current_scope = scope_before;
+            walk_state.current_scope = scope_before;
         else if (m.qualifier)
-            current_scope = m.qualifier;
+            walk_state.current_scope = m.qualifier;
         else if (entity_table[scope_before].kind == Entity::Kind::BlockScope &&
                  entity_table[scope_before].enclosing == m.namespace_qualifier)
             /* (a friend template's: its template-parameters' scope) */
-            current_scope = scope_before;
+            walk_state.current_scope = scope_before;
         else if (entity_table[scope_before].template_scope &&
                  is_namespace(entity_table[scope_before].enclosing)) {
             /* [basic.lookup.qual]/3: what follows a function template's
@@ -1971,9 +1975,9 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                namespace, behind the template-parameters: their scope
                is the namespace's inner one */
             entity_table[scope_before].enclosing = m.namespace_qualifier;
-            current_scope = scope_before;
+            walk_state.current_scope = scope_before;
         } else
-            current_scope = m.namespace_qualifier;
+            walk_state.current_scope = m.namespace_qualifier;
     } else if (auto u = id.destructor_type_id()) {
         /* [class.dtor]/1: ~ class-name, in its class */
         if (!in_member_declarator || u.size() != 2 || !u.identifier())
@@ -2099,7 +2103,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         m.reference_made = false;
     }
     in_member_declarator = false;
-    current_scope = scope_before;
+    walk_state.current_scope = scope_before;
     if (!has_head)
         return AnalysisResult::WellFormed;
     AnalysisResult r = declarator(declaration, head, type, m);

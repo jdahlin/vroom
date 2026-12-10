@@ -46,8 +46,8 @@ AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
     OwnedArray<EntityIndex> enclosing_block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(block_variables);
     block_variables = OwnedArray<EntityIndex>();
-    ScopedValue in_scope(current_scope);
-    ScopedValue in_declaration(current_declaration);
+    ScopedValue in_scope(walk_state.current_scope);
+    ScopedValue in_declaration(walk_state.current_declaration);
     /* (a generic lambda's conversion function template is not
        declared) */
     EntityIndex call = entity_table[c].details().call_operator;
@@ -251,7 +251,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
     uint32_t items[2] = {declared, statement};
     uint32_t block = statement_node(SemanticNode::Kind::Block, at);
     semantics.set_list(block, {items, 2});
-    finish_synthesized(sf, current_declaration, at, block);
+    finish_synthesized(sf, walk_state.current_declaration, at, block);
 
     /* the conversion function: __invoke's address */
     begin_synthesized(
@@ -271,7 +271,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         statement_node(SemanticNode::Kind::ReturnStatement, at, value.node);
     block = statement_node(SemanticNode::Kind::Block, at);
     semantics.set_list(block, {&statement, 1});
-    finish_synthesized(sf, current_declaration, at, block);
+    finish_synthesized(sf, walk_state.current_declaration, at, block);
     return AnalysisResult::WellFormed;
 }
 
@@ -357,16 +357,16 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
     OwnedArray<EntityIndex> enclosing_block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(block_variables);
     block_variables = OwnedArray<EntityIndex>();
-    EntityIndex enclosing_scope = current_scope;
-    SyntaxRef declaration = current_declaration;
+    EntityIndex enclosing_scope = walk_state.current_scope;
+    SyntaxRef declaration = walk_state.current_declaration;
     EntityIndex conversion = 0;
     size_t refusals_before = unsupported.size();
     AnalysisResult r = closure_conversion(c, call, at, conversion);
     function_state = std::move(enclosing_function);
     block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(enclosing_block_variables);
-    current_scope = enclosing_scope;
-    current_declaration = declaration;
+    walk_state.current_scope = enclosing_scope;
+    walk_state.current_declaration = declaration;
     if (r != AnalysisResult::WellFormed || !conversion)
         return not_supported_since(
             at, "expr.prim.lambda.closure",

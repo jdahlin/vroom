@@ -66,7 +66,7 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
             !entity_table[destructor].details().member_needed_by)
             entity_table.set(entity_table[destructor],
                              &EntityDetails::member_needed_by,
-                             current_declaration);
+                             walk_state.current_declaration);
         mark_needed(destructor);
     }
 }
@@ -91,13 +91,13 @@ void SemanticAnalysis::default_argument_used(uint32_t node)
 {
     /* [basic.def.odr]/4: a call in an unevaluated operand odr-uses nothing
        its default arguments name */
-    if (unevaluated) {
+    if (walk_state.unevaluated) {
         /* ([dcl.fct.default]/5: a default argument that calls a function
            with default arguments of its own, Pass(Options o = Options()):
            what those need, the call that uses this one needs) */
-        if (default_argument_unevaluated &&
-            unevaluated == default_argument_unevaluated &&
-            substituting == default_argument_substituting)
+        if (walk_state.default_argument_unevaluated &&
+            walk_state.unevaluated == walk_state.default_argument_unevaluated &&
+            substituting == walk_state.default_argument_substituting)
             for (const DefaultArgumentNeedRange &r :
                  default_argument_need_ranges)
                 if (r.node == node)
@@ -121,7 +121,8 @@ void SemanticAnalysis::default_argument_used(uint32_t node)
                    evaluated (std::declval, whose definition is ill-formed) */
                 if (entity_table[f].special ==
                         Entity::SpecialMember::Constructor &&
-                    need_specialization_definition(current_declaration, f) !=
+                    need_specialization_definition(
+                        walk_state.current_declaration, f) !=
                         AnalysisResult::WellFormed)
                     return;
                 /* another function template's specialization (V8's
@@ -191,7 +192,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                                            TokenIndex at, uint32_t a,
                                            uint32_t b, uint8_t op)
 {
-    if (!unevaluated) {
+    if (!walk_state.unevaluated) {
         EntityIndex function = 0;
         /* ([basic.def.odr]/4: an overload set of static or non-member
            functions named before overload resolution, C<T>::f, is no use
@@ -235,7 +236,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                 !entity_table[function].details().member_needed_by)
                 entity_table.set(entity_table[function],
                                  &EntityDetails::member_needed_by,
-                                 current_declaration);
+                                 walk_state.current_declaration);
             mark_needed(function);
         }
         require_complete(m.type);
@@ -246,9 +247,10 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             !(kind == SemanticNode::Kind::Construct && a &&
               a == new_object_made))
             require_destructor_definition(m.type);
-    } else if (default_argument_unevaluated &&
-               unevaluated == default_argument_unevaluated &&
-               substituting == default_argument_substituting) {
+    } else if (walk_state.default_argument_unevaluated &&
+               walk_state.unevaluated ==
+                   walk_state.default_argument_unevaluated &&
+               substituting == walk_state.default_argument_substituting) {
         /* (a default argument's: needed by the call that uses it) */
         EntityIndex function = 0;
         if ((kind == SemanticNode::Kind::Entity ||

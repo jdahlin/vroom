@@ -71,7 +71,8 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
 {
     /* [namespace.def]/1 (the grammar): a namespace-definition is a
        declaration of a namespace-body or the translation unit */
-    if (!is_namespace(current_scope) || defining_class || function_state.active)
+    if (!is_namespace(walk_state.current_scope) || walk_state.defining_class ||
+        function_state.active)
         return not_supported_because(
             n, "namespace.def",
             "a namespace definition outside namespace scope");
@@ -152,7 +153,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
         unnamed.inline_ = inline_next;
         components.append(unnamed);
     }
-    EntityIndex scope = current_scope;
+    EntityIndex scope = walk_state.current_scope;
     for (const Component &x : components) {
         EntityIndex e = 0;
         if (x.name) {
@@ -237,12 +238,12 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
         entity_table[scope].gnu_flags -= gnu_visibility_flags;
         entity_table[scope].gnu_flags |= namespace_visibility;
     }
-    ScopedValue in_namespace(current_scope, scope);
+    ScopedValue in_namespace(walk_state.current_scope, scope);
     /* claims about the expressions of a declaration are placed after it,
        in its namespace */
     ScopedValue claims(claim_scope, scope);
     declaration_seq_in(n);
-    current_declaration = n;
+    walk_state.current_declaration = n;
     return AnalysisResult::WellFormed;
 }
 
@@ -300,7 +301,7 @@ AnalysisResult SemanticAnalysis::named_namespace(SyntaxRef at,
  */
 AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
 {
-    EntityIndex scope = current_scope;
+    EntityIndex scope = walk_state.current_scope;
     /* until the directive is analysed, what it makes visible is not
        known */
     auto unknown = [&](AnalysisResult r) {
@@ -308,7 +309,7 @@ AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
             note_unknown_scope(scope);
         return r;
     };
-    if (defining_class)
+    if (walk_state.defining_class)
         return unknown(not_supported_because(n, "namespace.udir",
                                              "a using-directive in a class"));
     SyntaxRef qualifier = 0;
@@ -359,7 +360,7 @@ AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
 AnalysisResult
 SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
 {
-    if (defining_class || n.size() < 4 ||
+    if (walk_state.defining_class || n.size() < 4 ||
         !first_element(n.elements(1)).is_identifier())
         return not_supported_because(
             n, "namespace.alias",
@@ -387,7 +388,7 @@ SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
     }
     EntityIndex nominated = 0;
     VTRY(r, named_namespace(n, qualifier, name, nominated));
-    EntityIndex scope = current_scope;
+    EntityIndex scope = walk_state.current_scope;
     uint32_t alias_name = tokens.identifier(alias);
     EntityIndex prior = entity_table.find(scope, alias_name);
     if (prior) {
