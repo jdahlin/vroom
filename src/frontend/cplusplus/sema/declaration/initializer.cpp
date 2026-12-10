@@ -1078,11 +1078,42 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         if (conversion_function_to_class(m, unqualified, found, cannot_tell)) {
             ScopedValue<bool> copying(copy_initializing_class, !direct);
             ConversionSequence s = class_sequence(m, unqualified, true);
-            /* before C++17 the result initializes the object by a copy
-               constructor, which may be elided but shall be viable
-               ([dcl.init]/17.6.3, [class.copy.elision]/1): not
+            /* before C++17 the result, a prvalue, initializes the object
+               by its copy constructor (the move one since C++11), which
+               may be elided but shall be usable ([dcl.init]/17.6.3,
+               [class.copy.elision]/1); the elided call is the C++17
+               initialization.  One analysis does not follow: not
                analysed */
-            if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 ||
+            bool temporary_copy_usable = true;
+            if (tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
+                bool non_throwing = true;
+                /* (a volatile result binds to no implicit copy
+                   constructor's const T&; a ref-qualified conversion
+                   function, [ext:clang_later_edition_features] before
+                   C++11, chosen for a returned local treated as an rvalue
+                   first) */
+                QualifiedType yielded =
+                    type_table[entity_table[found.function].type.unqualified()]
+                        .operand;
+                const struct Type &rt = type_table[yielded.unqualified()];
+                if (rt.kind == Type::Kind::LvalueReference ||
+                    rt.kind == Type::Kind::RvalueReference)
+                    yielded = rt.operand;
+                if (yielded.cv().has(cv_volatile) ||
+                    entity_table[found.function].member_ref !=
+                        RefQualifier::None)
+                    return not_supported_because(
+                        at, "over.match.copy",
+                        "a conversion function in this copy-initialization");
+                temporary_copy_usable =
+                    copies_bytes(target.entity) ||
+                    value_parameter_constructible(
+                        target.entity,
+                        tokens.files.behavior.has(
+                            LanguageFeature::RvalueReferences),
+                        non_throwing);
+            }
+            if (!temporary_copy_usable ||
                 s.kind != ConversionSequence::Form::UserDefined ||
                 s.ambiguous || s.function != found.function)
                 return not_supported_because(
