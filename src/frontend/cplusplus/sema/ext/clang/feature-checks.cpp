@@ -32,6 +32,7 @@
 #include "frontend/cplusplus/c-builtin-fold.h"
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/builtin-registry.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -123,9 +124,8 @@ int Preprocessor::clang_dynamic_macro(PreprocessingToken &name,
         if (scope.size()) {
             /* clang: a scoped name is asked as [[scope::name]] */
             OwnedBuffer full;
-            common::buffer_format_append(full.get(), "%.*s::%.*s",
-                                         static_cast<int>(scope.size()),
-                                         scope.data(), static_cast<int>(n), o);
+            print(full.get(), Text{scope.data(), scope.size()},
+                  "::", Text{o, n});
             value = clang_cpp_attribute_value(behavior, full.data(),
                                               full.size(), false) != 0;
         } else
@@ -134,9 +134,7 @@ int Preprocessor::clang_dynamic_macro(PreprocessingToken &name,
     case DynamicMacro::HasCAttribute: {
         OwnedBuffer full;
         if (scope.size())
-            common::buffer_format_append(
-                full.get(), "%.*s::", static_cast<int>(scope.size()),
-                scope.data());
+            print(full.get(), Text{scope.data(), scope.size()}, "::");
         common::buffer_append(full.get(), o, n);
         value =
             clang_cpp_attribute_value(behavior, full.data(), full.size(), true);
@@ -204,8 +202,7 @@ int Preprocessor::clang_dynamic_macro(PreprocessingToken &name,
     default:
         break;
     }
-    common::buffer_format_append(text.get(), "%lld",
-                                 static_cast<long long>(value));
+    print(text.get(), static_cast<long long>(value));
     return 1;
 }
 

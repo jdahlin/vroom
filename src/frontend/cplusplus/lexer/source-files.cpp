@@ -14,6 +14,7 @@
 #include "frontend/cplusplus/compile.h"
 #include "port/image-zone.h"
 #include "simd-search.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -320,7 +321,7 @@ const char *SourceFiles::on_disk(const char *path, OwnedBuffer &storage) const
     if (!directory || path[0] == '/')
         return path;
     storage.clear();
-    common::buffer_format_append(storage.get(), "%s/%s", directory, path);
+    print(storage.get(), directory, "/", path);
     common::buffer_append(storage.get(), "", 1);
     return storage.data();
 }

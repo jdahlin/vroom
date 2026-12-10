@@ -30,6 +30,7 @@
 
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus
 {
@@ -195,8 +196,7 @@ bool Preprocessor::find_embed(const char *name, size_t length, bool angled,
         return true;
     for (const char *d : options.embed_directories) {
         path.clear();
-        common::buffer_format_append(path.get(), "%s/%.*s", d,
-                                     static_cast<int>(length), name);
+        print(path.get(), d, "/", Text{name, length});
         common::buffer_append(path.get(), "", 1);
         struct stat st;
         if (stat_file(path.data(), &st) == 0)
@@ -338,7 +338,7 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
                     break;
                 if (i)
                     common::buffer_append(text.get(), ",", 1);
-                common::buffer_format_append(text.get(), "%d", c);
+                print(text.get(), c);
             }
         }
         if (f)

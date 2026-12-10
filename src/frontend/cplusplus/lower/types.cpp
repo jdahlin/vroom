@@ -3,6 +3,7 @@
 
 #include "lower-internal.h"
 #include "frontend/cplusplus/sema/enum.h"
+#include "frontend/cplusplus/print.h"
 
 namespace cplusplus::lowering
 {
@@ -331,7 +332,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         end = analysis.pointer_size();
     }
     auto padding = [&](uint64_t bytes) {
-        common::buffer_format_append(generated.get(), "__pad%u", fields.size());
+        print(generated.get(), "__pad", fields.size());
         common::buffer_append(generated.get(), "", 1);
         add(cc::ast_builder_type_array(c, byte, bytes, true), nullptr, 0, 0,
             false, -1);
@@ -399,7 +400,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         if (m.base_subobject || (!m.name && !m.bit_field)) {
             /* a base class subobject or an anonymous union's object: a
                field no C name can refer to */
-            common::buffer_format_append(generated.get(), "__base%u", i);
+            print(generated.get(), "__base", i);
             common::buffer_append(generated.get(), "", 1);
             add(t, nullptr, 0, field_align, m.gnu_flags.has(GnuFlag::Packed),
                 width);
@@ -453,7 +454,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
             continue;
         if (v.details().offset > end)
             padding(v.details().offset - end);
-        common::buffer_format_append(generated.get(), "__vbase%u", i);
+        print(generated.get(), "__vbase", i);
         common::buffer_append(generated.get(), "", 1);
         add(cc::ast_builder_type_array(c, byte, of.details().nv_size, true),
             nullptr, 0, of.details().nv_alignment, false, -1);

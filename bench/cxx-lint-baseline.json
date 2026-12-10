@@ -917,6 +917,9 @@
   "src/vir/verify.cpp": 10,
   "src/vir/vir.cpp": 6
  },
+ "custom-print-not-format": {
+  "src/frontend/cplusplus/lower/operators-and-calls.cpp": 1
+ },
  "modernize-avoid-c-arrays": {
   "src/arch/a64/as/enc.cpp": 7,
   "src/arch/a64/as/parse.cpp": 3,
