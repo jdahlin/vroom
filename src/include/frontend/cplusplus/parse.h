@@ -300,7 +300,7 @@ class SyntaxTree
         return child_lists.data();
     }
     /* the number of nodes, the unused node 0 included */
-    size_t size() const
+    uint32_t size() const
     {
         return nodes.size();
     }

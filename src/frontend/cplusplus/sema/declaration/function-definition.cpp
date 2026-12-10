@@ -439,9 +439,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
            out of a try block or handler" only: the compound-statement a region of its own, as a
            try-block's */
         jump_region_parents.append(function_state.jump_region);
-        ScopedValue<uint32_t> region(
-            function_state.jump_region,
-            static_cast<uint32_t>(jump_region_parents.size()));
+        ScopedValue<uint32_t> region(function_state.jump_region,
+                                     jump_region_parents.size());
         result = worse(result, block_items(compound, block));
     }
     /* [except.handle]/11: "The scope and lifetime of the parameters of a function or constructor extend

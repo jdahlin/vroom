@@ -1307,8 +1307,8 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
     if (section(r, DumpOutput::Stats, out)) {
         common::buffer_format_append(
             out,
-            "declarations %zu\nwell-formed %zu\nill-formed %zu\n"
-            "unsupported %zu\nnot-parsed %zu\ntypes %zu\nentities %zu\n",
+            "declarations %u\nwell-formed %zu\nill-formed %zu\n"
+            "unsupported %zu\nnot-parsed %zu\ntypes %u\nentities %u\n",
             analysis.declarations.size(), by_result[AnalysisResult::WellFormed],
             by_result[AnalysisResult::IllFormed],
             by_result[AnalysisResult::Unsupported],

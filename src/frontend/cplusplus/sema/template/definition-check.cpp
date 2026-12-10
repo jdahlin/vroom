@@ -519,8 +519,7 @@ bool SemanticAnalysis::names_current_instantiation(
         return false;
     if (end == first + 1)
         return true;
-    if (parameters.empty() ||
-        end != first + (2 * static_cast<uint32_t>(parameters.size()) + 2) ||
+    if (parameters.empty() || end != first + (2 * parameters.size() + 2) ||
         !is(first + 1, PreprocessingOpOrPunc::Less) ||
         !is(end - 1, PreprocessingOpOrPunc::Greater))
         return false;

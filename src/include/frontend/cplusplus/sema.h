@@ -274,7 +274,7 @@ class Types
         return {parameter_lists.data() + r.first_parameter, r.parameter_count};
     }
     /* the number of types, the unused type 0 included */
-    size_t size() const
+    uint32_t size() const
     {
         return records.size();
     }
@@ -1533,7 +1533,7 @@ class Entities
     {
         return declarations[d];
     }
-    size_t size() const
+    uint32_t size() const
     {
         return records.size();
     }
@@ -2271,7 +2271,7 @@ class SemanticTree
     {
         if (!items.empty())
             nodes[n].first = list(items);
-        nodes[n].count = static_cast<uint32_t>(items.size());
+        nodes[n].count = items.size();
     }
 
     const SemanticNode &operator[](uint32_t n) const
@@ -2287,7 +2287,7 @@ class SemanticTree
     {
         return {lists.data() + first, list_rest[first]};
     }
-    size_t size() const
+    uint32_t size() const
     {
         return nodes.size();
     }
@@ -2463,7 +2463,7 @@ class SemanticAnalysis
     void note_prefix_end(size_t token_count, bool lazy)
     {
         prefix_lazy = lazy;
-        prefix_entities = static_cast<uint32_t>(entity_table.size());
+        prefix_entities = entity_table.size();
         prefix_tokens = static_cast<uint32_t>(token_count);
     }
     /* all: the project's templates too, not only the system headers'
@@ -2584,8 +2584,7 @@ class SemanticAnalysis
             for (size_t i = was; i < grown; i++)
                 latest_expression_of_node[i] = UINT32_MAX;
         }
-        latest_expression_of_node[node] =
-            static_cast<uint32_t>(expressions.size());
+        latest_expression_of_node[node] = expressions.size();
     }
     /* the index of the last expression whose meaning's node is node, or
        expressions.size() if there is none */
@@ -3793,7 +3792,7 @@ class SemanticAnalysis
             for (size_t i = was; i < grown; i++)
                 latest_use_of_token[i] = UINT32_MAX;
         }
-        latest_use_of_token[t] = static_cast<uint32_t>(name_uses.size());
+        latest_use_of_token[t] = name_uses.size();
     }
     /* [basic.link]/7: a function declared in a block, or a variable
        declared there with extern: the member of the innermost enclosing

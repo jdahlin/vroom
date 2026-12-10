@@ -169,7 +169,7 @@ void Entities::add_declaration(EntityIndex e, SyntaxRef node)
 {
     EntityDeclaration d;
     d.node = node;
-    auto index = static_cast<uint32_t>(declarations.size());
+    auto index = declarations.size();
     declarations.append(d);
     Entity &record = records[e];
     if (record.last_declaration)

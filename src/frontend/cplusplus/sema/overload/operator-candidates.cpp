@@ -2294,8 +2294,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         if (r == AnalysisResult::WellFormed)
             VTRY_SET(r,
                      instantiate(n, function_templates[c.template_index].entity,
-                                 deduced.data(),
-                                 static_cast<uint32_t>(deduced.size()), f));
+                                 deduced.data(), deduced.size(), f));
     }
     const Entity &x = entity_table[f];
     const struct Type &type = type_table[x.type.unqualified()];

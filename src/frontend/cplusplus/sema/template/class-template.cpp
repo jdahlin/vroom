@@ -137,7 +137,7 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
     /* [temp.res]/6: the members' constructs that depend on no template
        parameter, checked here */
     class_template_definition_checks(n, specifier, name, outer, first,
-                                     static_cast<uint32_t>(parameters.size()));
+                                     parameters.size());
     /* the definition of a class template declared before
        (class_template_declaration): its record, defined now */
     /* [enum.udecl]/1: "The elaborated-enum-specifier shall not name a
@@ -236,8 +236,8 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
             n, "temp.inst",
             "an exception specification that needs itself through its own "
             "template");
-    FunctionTemplate record = new_template(
-        name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
+    FunctionTemplate record =
+        new_template(name, outer, n, index, first, parameters.size());
     EntityIndex t = record.entity;
     entity_table[t].defined = true;
     record.definition = specifier;
@@ -474,8 +474,8 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
         return not_supported_because(
             n, "temp.param",
             "a class template parameter with no default after a defaulted one");
-    FunctionTemplate record = new_template(
-        name, outer, n, index, first, static_cast<uint32_t>(parameters.size()));
+    FunctionTemplate record =
+        new_template(name, outer, n, index, first, parameters.size());
     record.is_class = true;
     record.alignas_declared = alignment_declared;
     bind_declared(elaborated[at].token(), record.entity);

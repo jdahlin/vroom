@@ -133,9 +133,8 @@ void CLowering::define_table(uint32_t s, const OwnedArray<TableEntry> &entries)
             bytes[i * 8 + k] =
                 static_cast<uint8_t>(static_cast<uint64_t>(e.value) >> (8 * k));
     }
-    cc::ast_builder_symbol_raw_data(
-        c, s, bytes.data(), static_cast<uint32_t>(bytes.size()),
-        relocations.data(), static_cast<uint32_t>(relocations.size()));
+    cc::ast_builder_symbol_raw_data(c, s, bytes.data(), bytes.size(),
+                                    relocations.data(), relocations.size());
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
 }
 
