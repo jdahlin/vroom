@@ -3001,6 +3001,8 @@ class SemanticAnalysis
     /* the type's size and alignment in bytes ([expr.sizeof],
        [expr.alignof]), 0 if not complete */
     uint64_t size_of_type(QualifiedType t) const;
+    /* the implementation-defined choices ([intro.defs]) */
+    const ImplementationDefinedBehavior &behavior() const;
     /* [ext:clang_vla] whether t is an array with a run-time bound (its
        size_of_type is 0) */
     bool variable_length_array(QualifiedType t) const;

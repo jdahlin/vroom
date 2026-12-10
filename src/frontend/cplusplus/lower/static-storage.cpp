@@ -22,12 +22,67 @@ bool CLowering::static_zero_initialization(const Entity &x, uint32_t s,
         return true;
     if (x.definition && constants.constant_initializer(x.definition))
         return true;
-    if (!x.definition && record(x.type).kind == Type::Kind::PointerToMember) {
-        cc::ast_builder_symbol_body(c, s, null_member_pointer(x.type, at));
-        return true;
+    /* (the zero value; a dynamic initializer overwrites it) */
+    uint32_t zero = zero_with_null_members(x.type, at);
+    if (!zero)
+        return false;
+    cc::ast_builder_symbol_body(c, s, zero);
+    return true;
+}
+
+/*
+ * The initializer of a zero-initialized object of type t whose pointers to
+ * data members are -1: all of a bound array's elements, and a class's
+ * members that hold one (the rest zero bits).  A union, a class with
+ * virtual bases or a base holding one is not lowered.
+ */
+uint32_t CLowering::zero_with_null_members(QualifiedType t, TokenIndex at)
+{
+    const struct Type &r = record(t);
+    if (r.kind == Type::Kind::PointerToMember)
+        return null_member_pointer(t, at);
+    OwnedArray<uint32_t> values;
+    cc::AstQualifiedType made = type(t, at);
+    if (r.kind == Type::Kind::Array && r.bound_known && r.bound) {
+        uint32_t element = zero_with_null_members(r.operand, at);
+        if (!element)
+            return 0;
+        values.append(0);
+        values.append(static_cast<uint32_t>(r.bound - 1));
+        values.append(element);
+        return make(cc::AstNodeInitializer, made, 0,
+                    cc::ast_builder_list(c, values.data(), values.size()), 1, 1,
+                    0);
     }
-    fail("a pointer to data member zero-initialized as part of an object", at);
-    return false;
+    /* (a virtual base is no member of members_of: its pointers would be
+       missed) */
+    if (r.kind != Type::Kind::ClassType ||
+        analysis.entity_table[r.entity].union_ ||
+        analysis.entity_table[r.entity].details().virtual_base_count) {
+        fail("a pointer to data member zero-initialized as part of an object",
+             at);
+        return 0;
+    }
+    for (EntityIndex member :
+         analysis.members_of(analysis.entity_table[r.entity])) {
+        const Entity &m = analysis.entity_table[member];
+        if (!analysis.initializer_member(member) ||
+            !analysis.holds_data_member_pointer(m.type))
+            continue;
+        if (m.base_subobject || tail_reused[member]) {
+            fail("a pointer to data member zero-initialized in a base", at);
+            return 0;
+        }
+        uint32_t value = zero_with_null_members(m.type, at);
+        if (!value)
+            return 0;
+        while (values.size() <= c_fields[member])
+            values.append(0);
+        values[c_fields[member]] = value;
+    }
+    return make(cc::AstNodeInitializer, made, 0,
+                cc::ast_builder_list(c, values.data(), values.size()),
+                values.size(), 0, 0);
 }
 
 /* a function void name(void) of internal linkage, named as written (its

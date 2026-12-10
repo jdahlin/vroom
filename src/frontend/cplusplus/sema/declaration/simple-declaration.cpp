@@ -1991,6 +1991,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                     declaration, "ext.gnu",
                     "a cleanup attribute on this variable or function");
             entity_table.set(x, &EntityDetails::gnu_cleanup, cleanup_function);
+            /* [basic.def.odr]: leaving the scope calls it (a header's
+               inline function is analysed only when used) */
+            mark_needed(cleanup_function);
         }
         x.gnu_flags |= gnu_flags;
         uint64_t nonnull_mask = s.nonnull_mask | m.nonnull_mask;

@@ -6,6 +6,48 @@
 namespace cplusplus
 {
 
+/* the bytes of a type written with simple-type-specifier keywords alone
+   ([tab:dcl.type.simple]; the sign does not change them), or 0: another
+   type, or a floating one */
+uint64_t ItaniumMangler::size_of_keyword_type(SyntaxElement type)
+{
+    uint32_t longs = 0;
+    FundamentalType named = FundamentalType::None;
+    if (!read_type_keywords(type, longs, named))
+        return 0;
+    if (longs && named == FundamentalType::Int)
+        named = FundamentalType::LongInt;
+    if (longs > 1 && named == FundamentalType::LongInt)
+        named = FundamentalType::LongLongInt;
+    return (fundamental_type_width(analysis.behavior(), named) + 7) / 8;
+}
+
+/* type's keywords: the longs counted, and what else names it, int when
+   only int, signed and unsigned do */
+bool ItaniumMangler::read_type_keywords(SyntaxElement type, uint32_t &longs,
+                                        FundamentalType &named) const
+{
+    if (!type.is_token()) {
+        for (SyntaxElement part : type.elements())
+            if (!read_type_keywords(part, longs, named))
+                return false;
+        return true;
+    }
+    FundamentalType t = simple_type_keyword_alone(type.keyword());
+    if (t == FundamentalType::None)
+        return false;
+    if (t == FundamentalType::LongInt) {
+        longs++;
+        t = FundamentalType::Int;
+    } else if (t == FundamentalType::UnsignedInt) {
+        t = FundamentalType::Int;
+    }
+    /* (int beside char or short adds nothing) */
+    if (named == FundamentalType::None || named == FundamentalType::Int)
+        named = t;
+    return true;
+}
+
 /*
  * [abi:expressions] of a requires-clause, as far as it is written
  * with concept-ids of the template's parameters (each an
@@ -74,7 +116,13 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
             while (a.is(SyntaxKind::TypeId, SyntaxKind::TypeSpecifierSeq) &&
                    only_child(a))
                 a = only_child(a);
-            if (!of.keyword().is(StandardKeyword::Sizeof) || !a.is_token())
+            if (!of.keyword().is(StandardKeyword::Sizeof))
+                return false;
+            /* of a built-in type (sizeof(unsigned long long)): its size */
+            if (uint64_t size = size_of_keyword_type(a))
+                return expr_primary_value(FundamentalType::UnsignedLongInt,
+                                          false, size);
+            if (!a.is_token())
                 return false;
             EntityIndex pe = analysis.constraint_parameter(t, a.token());
             if (pe) {
