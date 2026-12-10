@@ -219,16 +219,19 @@ bool load_operand_dead_after(CodegenContext *e, uint32_t j, uint64_t dead,
 
 /* A load of a frame slot into a general register whose only reader, later in the block, is
  * an add, sub, and, or, xor or imul of the slot's width: that reader reads the slot itself
- * (addl -8(%rbp), %eax), as clang's -O0 does.  Nothing between them may store, call, branch
- * or move rbp or rsp, and the register must be written again before anything else reads it.
- * A lea becomes an add, which writes the flags: those must be written again first too. */
+ * (addl -8(%rbp), %eax), as clang's -O0 does.  Only a load the VIR lowering marked
+ * (X64LoadDiesAtReader: not volatile, not atomic, its value read once); nothing between it
+ * and its reader may read or write memory, call, branch or move rbp or rsp, so memory is read
+ * in the same order, and the register must be dead after the reader.  A lea becomes an add,
+ * which writes the flags: those must be written again first too. */
 VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
 {
     X64LoweringContext *x = e->x64_context;
     const Record *load = &x->records[k];
     uint8_t r = load->registers[0];
 
-    if (r >= Xmm0 || r == R11 || load->reference ||
+    if (load->shift != X64LoadDiesAtReader || r >= Xmm0 || r == R11 ||
+        load->reference ||
         (load->registers[1] != Rbp && load->registers[1] != X64RegisterFrame) ||
         (load->size != 4 && load->size != 8))
         return false;
@@ -245,6 +248,9 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
                         RecordEffectCall | RecordEffectStore)) ||
             (f.defines & frame))
             return false;
+        /* (another read of memory before the reader: the slot would be read after it) */
+        if ((f.flags & RecordEffectLoad) && !(f.used & bit))
+            return false;
         if (!(f.used & bit)) {
             if (f.defines & bit)
                 return false;
@@ -257,9 +263,8 @@ VPRIV bool x64_load_operand_fold_at(CodegenContext *e, uint32_t k)
         /* (a lea's result elsewhere than its other operand needs a mov: no gain) */
         if (lea && reader->registers[0] != other)
             return false;
-        bool dies = load->shift == X64LoadDiesAtReader;
         if (reader->registers[0] != r &&
-            !load_operand_dead_after(e, j, bit, lea, dies))
+            !load_operand_dead_after(e, j, bit, lea, true))
             return false;
         if (reader->registers[0] == r && lea &&
             !load_operand_dead_after(e, j, 0, true, false))
