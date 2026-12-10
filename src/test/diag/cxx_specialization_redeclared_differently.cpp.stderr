@@ -1,0 +1,1 @@
+cxx_specialization_redeclared_differently.cpp:4:1: error: an explicit specialization redeclared differently ([temp.expl.spec])

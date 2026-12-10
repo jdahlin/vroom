@@ -2061,6 +2061,18 @@ AnalysisResult SemanticAnalysis::named_specialization(
         instantiations.at_index(prior - 1).probed = false;
         prior = 0;
     }
+    /* nor is a friend declaration's template-id: the explicit specialization
+       is its first declaration ([temp.expl.spec]/12: with its own inline) */
+    if (prior && specialization) {
+        const InstantiationRecord &x =
+            instantiations[InstantiationRef::from_number(prior)];
+        EntityIndex e = x.specialization;
+        if (e && !x.explicit_specialization && !x.wanted_by &&
+            !x.requested_by && !x.defined && !x.pending &&
+            entity_table[e].details().explicitly_instantiated ==
+                EntityDetails::InstantiationKind::None)
+            prior = 0;
+    }
     if (prior) {
         const InstantiationRecord &x =
             instantiations[InstantiationRef::from_number(prior)];
@@ -2082,12 +2094,13 @@ AnalysisResult SemanticAnalysis::named_specialization(
                     "first use of the specialization that would cause an "
                     "implicit instantiation",
                     "temp.expl.spec");
-            if (entity_table[e].inline_ != (s.inline_ || s.constexpr_) ||
-                entity_table[e].constexpr_ != s.constexpr_ ||
+            if (entity_table[e].constexpr_ != s.constexpr_ ||
                 !(entity_table[e].type == type))
-                return not_supported_because(
-                    n, rule,
-                    "an explicit specialization redeclared differently");
+                return ill_formed(
+                    n, "an explicit specialization redeclared differently",
+                    rule);
+            /* ([impl.clang] a later declaration may add inline) */
+            entity_table[e].inline_ |= s.inline_ || s.constexpr_;
             entity_table.add_declaration(e, declaration);
             index = prior - 1;
             return AnalysisResult::WellFormed;
