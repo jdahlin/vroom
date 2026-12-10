@@ -112,7 +112,11 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
     if (target.kind == Type::Kind::LvalueReference ||
         target.kind == Type::Kind::RvalueReference)
         return reference_cast(at, to, m, kinds);
-    if (kinds.any(CastKind::Static | CastKind::Reinterpret) &&
+    /* ([expr.static.cast]/6: to cv void, any operand, a vector's too:
+       the rules below are not for it) */
+    bool to_void = target.kind == Type::Kind::Fundamental &&
+                   target.fundamental == FundamentalType::Void;
+    if (kinds.any(CastKind::Static | CastKind::Reinterpret) && !to_void &&
         (is_vector_kind(target.kind) ||
          is_vector_kind(type_table[m.type.unqualified()].kind))) {
         /* [ext:gnu_vector_size] a vector to a vector or to a scalar of the
@@ -134,6 +138,17 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
             return not_supported_because(at, "ext.gnu",
                                          "a cast to a vector from an operand "
                                          "that is not vector or scalar");
+        /* [ext:clang_ext_vector_type] a static_cast between ext vectors
+           of different types is not allowed (a C-style or
+           reinterpret_cast reinterprets the bits) */
+        if (target.kind == Type::Kind::ExtVector &&
+            from_type.kind == Type::Kind::ExtVector &&
+            !kinds.has(CastKind::Reinterpret) &&
+            to.unqualified() != m.type.unqualified())
+            return ill_formed(at,
+                              "a static_cast between ext vector types of "
+                              "different types is not allowed",
+                              "ext.clang");
         if (is_vector_kind(from_type.kind) && !is_vector_kind(target.kind) &&
             !scalar_to)
             return not_supported_because(
