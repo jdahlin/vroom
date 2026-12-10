@@ -290,7 +290,8 @@ R1, dangling references (2026-12-10): a reference into an `OwnedArray` kept
 across an append reads freed memory once the array moves.  In the ASan
 build an array under 1024 elements now grows by exactly what it needs, so
 every append moves it (ASan's realloc never grows in place) and such a read
-is reported; larger arrays still double.  `OwnedArray`'s `operator[]`,
+is reported (in the system allocator's storage: under `-fpch-image` the image
+allocator grows within a size class in place); larger arrays still double.  `OwnedArray`'s `operator[]`,
 `back()` and `append` are `[[clang::lifetimebound]]`, so `-Wdangling` catches
 a reference into a temporary array.  The first ASan cxx-run found two
 (`vir-direct-constant-references`, `constexpr-reference-not-odr-used`): the

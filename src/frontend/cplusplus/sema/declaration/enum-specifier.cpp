@@ -78,10 +78,8 @@ AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
     if (r == AnalysisResult::Unsupported &&
         !n.is(SyntaxKind::OpaqueEnumDeclaration)) {
         bool scoped = false;
-        if (n.size() && n[0].is(SyntaxKind::EnumHead))
-            for (SyntaxElement c : n[0].elements())
-                if (c.is(SyntaxKind::EnumKey))
-                    scoped = true;
+        if (EnumHead head = EnumSpecifier(n).enum_head(); head.enum_key())
+            scoped = true;
         EntityIndex scope = current_scope;
         if (defining_class)
             scope = defining_class;
@@ -96,19 +94,34 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     OwnedArray<SyntaxElement> head;
-    uint32_t i = 0;
     /* [dcl.enum]/3: "An opaque-enum-declaration is either a redeclaration
        of an enumeration in the current scope or a declaration of a new
        enumeration": its head and no enumerator-list */
     bool opaque = n.is(SyntaxKind::OpaqueEnumDeclaration);
-    if (n.size() && n[0].is(SyntaxKind::EnumHead)) {
-        auto h = n[0];
-        for (uint32_t k = 0; k < h.size(); k++)
-            head.append(n[0][k]);
-        i = 1;
-    } else {
-        for (; i < n.size() && !n[i].is(PreprocessingOpOrPunc::LeftBrace); i++)
-            head.append(n[i]);
+    /* the enum-head's parts (an opaque-enum-declaration's are its own),
+       then what follows the enum-specifier's { */
+    OwnedArray<SyntaxElement> braced;
+    bool brace = false;
+    bool headed = false;
+    for (SyntaxElement c : n.elements()) {
+        if (brace) {
+            braced.append(c);
+            continue;
+        }
+        if (c.is(PreprocessingOpOrPunc::LeftBrace)) {
+            brace = true;
+            continue;
+        }
+        /* an enum-head not followed by its { */
+        if (headed)
+            break;
+        if (EnumHead h = c.enum_head()) {
+            for (SyntaxElement part : h.elements())
+                head.append(part);
+            headed = true;
+            continue;
+        }
+        head.append(c);
     }
     bool scoped = false;
     uint32_t name = 0;
@@ -135,17 +148,13 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             continue;
         }
         /* enum-head-name with a nested-name-specifier */
-        if (!opaque && c.is(SyntaxKind::EnumHeadName)) {
-            SyntaxElement parts = n[0][0];
-            for (SyntaxElement h : head)
-                if (h.is(SyntaxKind::EnumHeadName))
-                    parts = h;
-            if (parts.size() == 2 &&
-                parts[0].is(SyntaxKind::NestedNameSpecifier) &&
-                parts[1].is_identifier()) {
-                qualifier = parts[0];
-                name = tokens.identifier(parts[1].token());
-                name_at = parts[1].token();
+        if (EnumHeadName parts = c.enum_head_name(); !opaque && parts) {
+            SyntaxElement identifier = parts.identifier();
+            if (NestedNameSpecifier q = parts.nested_name_specifier();
+                q && identifier) {
+                qualifier = q;
+                name = tokens.identifier(identifier.token());
+                name_at = identifier.token();
                 continue;
             }
         }
@@ -161,19 +170,15 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         return not_supported_because(n, "dcl.enum",
                                      "an unexpected part in an enum-head");
     }
-    if (!opaque &&
-        (i >= n.size() || !n[i].is(PreprocessingOpOrPunc::LeftBrace)))
+    if (!opaque && !brace)
         return not_supported_because(
             n, "dcl.enum", "an enum-specifier with no enumerator braces");
     OwnedArray<SyntaxElement> enumerators;
-    for (i++; i < n.size(); i++) {
-        SyntaxElement c = n[i];
+    for (SyntaxElement c : braced) {
         if (c.is(SyntaxKind::EnumeratorList)) {
-            for (uint32_t k = 0; k < c.size(); k++) {
-                SyntaxElement item = c[k];
+            for (SyntaxElement item : c.elements())
                 if (!item.is(PreprocessingOpOrPunc::Comma))
                     enumerators.append(item);
-            }
             continue;
         }
         if (c.is(PreprocessingOpOrPunc::Comma,
@@ -189,12 +194,13 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (scoped)
         fixed = FundamentalType::Int;
     if (base) {
-        if (base.size() != 2 || !base[1].is(SyntaxKind::TypeSpecifierSeq))
+        TypeSpecifierSeq seq = EnumBase(base).type_specifier_seq();
+        if (base.size() != 2 || !seq)
             return not_supported_because(n, "dcl.enum",
                                          "an enum-base of an unexpected shape");
         Specified s;
         placeholder_forbidden = "in an enum-base";
-        VTRY(r, decl_specifier_seq(base[1], s, true));
+        VTRY(r, decl_specifier_seq(seq, s, true));
         /* [dcl.enum]/2: "The type-specifier-seq of an enum-base shall name
            an integral type; any cv-qualification is ignored." */
         if (!s.has_type)
@@ -417,25 +423,26 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         SyntaxElement init;
         bool has_init = false;
         if (c.is(SyntaxKind::EnumeratorDefinition)) {
-            if (c.size() != 3)
+            EnumeratorWithValueValued valued = EnumeratorWithValue(c).valued();
+            if (!valued)
                 return not_supported_because(
                     n, "dcl.enum",
                     "an enumerator-definition of an unexpected shape");
-            id = c[0];
-            init = c[2];
+            id = valued.enumerator();
+            init = valued.value();
             has_init = true;
         }
         /* [dcl.enum]/2: "The optional attribute-specifier-seq in an
            enumerator appertains to that enumerator": one without effect
            (Apple's availability) is passed over */
-        if (id.is(SyntaxKind::Enumerator)) {
-            auto attrs = id;
-            for (uint32_t i2 = 1; i2 < id.size(); i2++)
-                if (!class_head_attributes_without_effect(attrs[i2]))
+        if (Enumerator e = id.enumerator()) {
+            for (SyntaxElement attrs : e.elements())
+                if (attrs.is_node() &&
+                    !class_head_attributes_without_effect(attrs))
                     return not_supported_because(
                         n, "dcl.enum",
                         "an enumerator attribute that has an effect");
-            id = attrs[0];
+            id = e.identifier();
         }
         if (!id.is_token() || tokens[id.token()].kind != TokenKind::Identifier)
             return not_supported_because(n, "dcl.enum",
@@ -639,10 +646,19 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                             TypeIndex &type)
 {
     EntityIndex e = 0;
-    if (n.size() == 2 && n[1].is_identifier()) {
+    /* the parts an enum-head-name in a decl-specifier-seq, beside each
+       other in a using-enum-declaration */
+    SyntaxElement qualifier = n.nested_name_specifier();
+    SyntaxElement identifier = n.identifier();
+    for (SyntaxElement c : n.elements())
+        if (EnumHeadName h = c.enum_head_name()) {
+            qualifier = h.nested_name_specifier();
+            identifier = h.identifier();
+        }
+    if (identifier && !qualifier) {
         /* [basic.lookup.elab]/2: unqualified name lookup "ignoring any
            non-type names that have been declared". */
-        TokenIndex t = n[1].token();
+        TokenIndex t = identifier.token();
         LookupResult found =
             lookup_unqualified(tokens.identifier(t), LookupFilter::Types);
         if (found.ambiguous)
@@ -656,20 +672,9 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                 n, "basic.lookup.elab",
                 "an elaborated enum name whose lookup is unknown");
         e = found.entity;
-    } else if ((n.size() == 3 && n[1].nested_name_specifier() &&
-                n[2].is_identifier()) ||
-               (n.size() == 2 && n[1].is(SyntaxKind::EnumHeadName))) {
+    } else if (identifier) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
-           name lookup "ignoring any non-type names" (the parts an
-           enum-head-name in a decl-specifier-seq, beside each other in a
-           using-enum-declaration) */
-        SyntaxElement qualifier = n[1], identifier;
-        if (n.size() == 3)
-            identifier = n[2];
-        else {
-            qualifier = n[1][0];
-            identifier = n[1][1];
-        }
+           name lookup "ignoring any non-type names" */
         VTRY_VALUE(q, nested_name_specifier(qualifier));
         TokenIndex t = identifier.token();
         LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),

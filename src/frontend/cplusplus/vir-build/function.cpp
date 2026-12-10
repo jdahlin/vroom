@@ -962,6 +962,11 @@ class Emitter
     /* [class.cdtor]: a constructor's or destructor's object (its `this`)
        and the VTT a base object variant was given */
     EntityIndex structor_this;
+    /* a member function's this, loaded once from its slot after the parameters are
+       stored, as clang's -O0 (this1 = load this.addr): every read of this is that value
+       (it cannot change, [expr.prim.this]/2: a prvalue) */
+    EntityIndex this_entity;
+    Value this_value;
     Value vtt_parameter;
     bool at_this(uint32_t n) const;
     /* the VTT argument of the construction or destruction of the object at
@@ -3339,7 +3344,13 @@ bool Emitter::build(vir::Function *f)
         if (!add_local(e, a.entity_table[e].type, l))
             return false;
         b->store(l.place, v);
+        if (with_this && i == 0)
+            this_entity = e;
     }
+    if (this_entity)
+        for (const Local &l : locals)
+            if (l.entity == this_entity && !l.reference)
+                this_value = b->load(l.place);
     /* (always_inline too is left out, as by the C front end) */
     if (r.instruments && !x.gnu_flags.has(GnuFlag::NoInstrument) &&
         !x.gnu_flags.has(GnuFlag::AlwaysInline)) {
@@ -10482,6 +10493,9 @@ Value Emitter::conversion(const SemanticNode &n)
             read = node(read).b;
         }
         const SemanticNode &object = node(read);
+        if (this_value && object.kind == SemanticNode::Kind::Entity &&
+            object.entity_a() == this_entity)
+            return this_value;
         if (object.kind == SemanticNode::Kind::Subscript &&
             bool_vector(node(object.a).type))
             return bool_lane(object, to);

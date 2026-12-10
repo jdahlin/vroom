@@ -620,6 +620,56 @@ VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
            m < INT64_C(1) << (32 - *k);
 }
 
+namespace
+{
+constexpr uint32_t RMW_ADDRESS_INSNS =
+    6; /* address-sink's chains are no longer */
+
+/* x and y compute the same address: one value, or equal pure instructions of equal operands */
+bool vir_address_same(const X64VirContext *L, uint32_t x, uint32_t y,
+                      uint32_t depth)
+{
+    const vir::Function *f = L->function;
+    int64_t j, k;
+
+    if (x == y)
+        return true;
+    if (x64_vir_value_immediate(f, x, &j))
+        return x64_vir_value_immediate(f, y, &k) && j == k;
+    const vir::Insn *a = &f->insns[x], *c = &f->insns[y];
+    if (!depth || a->op != c->op || a->type != c->type || a->flags != c->flags)
+        return false;
+    switch (a->op) {
+    case vir::Op::I2p:
+        return vir_address_same(L, a->a, c->a, depth - 1);
+    case vir::Op::Add:
+    case vir::Op::Mul:
+    case vir::Op::Shl:
+    case vir::Op::Ptradd:
+        return vir_address_same(L, a->a, c->a, depth - 1) &&
+               vir_address_same(L, a->b, c->b, depth - 1);
+    default:
+        return false;
+    }
+}
+
+/* how many instructions from `first` on y's computation holds */
+uint32_t vir_address_clone_count(const X64VirContext *L, uint32_t first,
+                                 uint32_t y, uint32_t depth)
+{
+    const vir::Function *f = L->function;
+
+    if (y < first || y >= f->insn_count || !depth)
+        return 0;
+    const vir::Insn *c = &f->insns[y];
+    uint32_t n = 1 + vir_address_clone_count(L, first, c->a, depth - 1);
+
+    if (c->op != vir::Op::I2p)
+        n += vir_address_clone_count(L, first, c->b, depth - 1);
+    return n;
+}
+} // namespace
+
 /* The store, as an index, when v is a load whose only use is the add, sub, and, or or xor after it with a constant or register
  * (the load its first source for a sub), and whose only use is the store after that, of no more
  * bytes than the load read, to the same address: no volatile access, no edit of the allocator
@@ -646,30 +696,30 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
         L->allocation->slot[v + 1] != VIR_BLOCK_NONE ||
         !(op->a == v || (commutes && op->b == v)) || (op->b == v && !commutes))
         return 0;
-    uint32_t at = v + 2;
-    const vir::Insn *clone = store;
+    /* (address-sink and address cloning give the store a computation of its own, equal to
+       the load's: skip over it, each of its instructions read once) */
+    uint32_t at = v + 2, end = f->blocks[b].first + f->blocks[b].insn_count;
 
-    /* (the address cloning gave the store a pointer addition of its own, as the load's) */
-    if (clone->op == vir::Op::Ptradd &&
-        at + 1 < f->blocks[b].first + f->blocks[b].insn_count &&
-        clone->a == f->insns[load->a].a &&
-        f->insns[load->a].op == vir::Op::Ptradd && L->uses[v + 2] == 1 &&
-        L->allocation->slot[v + 2] == VIR_BLOCK_NONE) {
-        int64_t k1, k2;
-        const vir::Insn *first = &f->insns[load->a];
-
-        if (clone->b == first->b ||
-            (x64_vir_value_immediate(f, clone->b, &k1) &&
-             x64_vir_value_immediate(f, first->b, &k2) && k1 == k2)) {
-            at = v + 3;
-            store = &f->insns[at];
-        }
+    while (at < end && at - (v + 2) < RMW_ADDRESS_INSNS &&
+           f->insns[at].op != vir::Op::Store) {
+        if (L->uses[at] != 1 || L->allocation->slot[at] != VIR_BLOCK_NONE)
+            return 0;
+        at++;
     }
+    if (at >= end)
+        return 0;
+    store = &f->insns[at];
+    /* (the clones are the skipped instructions: one outside the store's address would be
+       dropped) */
+    if (at != v + 2 &&
+        (!vir_address_same(L, load->a, store->a, RMW_ADDRESS_INSNS) ||
+         vir_address_clone_count(L, v + 2, store->a, RMW_ADDRESS_INSNS) !=
+             at - (v + 2)))
+        return 0;
     /* (the width of the store selected, not of the address clone in front of it) */
     unsigned width = 1u << VIR_INSN_FLAG_WIDTH_LOG2(store->flags);
     if (store->op != vir::Op::Store || (store->flags & vir::VirInsnFlagVol) ||
-        (at == v + 2 && store->a != load->a) ||
-        (at == v + 3 && store->a != v + 2) || store->b != v + 1 ||
+        (at == v + 2 && store->a != load->a) || store->b != v + 1 ||
         vir::type_is_vector(f->insns[v + 1].type) ||
         width > (1u << VIR_INSN_FLAG_WIDTH_LOG2(load->flags)) ||
         width > static_cast<unsigned>(x64_vir_type_size(load->type)))

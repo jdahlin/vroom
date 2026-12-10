@@ -312,7 +312,9 @@ template <typename T, typename Index = size_t> class OwnedArray
         /* in the ASan build a small array grows by what it needs, so every
            append moves it (ASan's realloc never grows in place) and a
            reference kept across one reads freed memory, which ASan reports;
-           a large one doubles, so that a test does not copy quadratically */
+           a large one doubles, so that a test does not copy quadratically.
+           (Not under -fpch-image: the image allocator keeps a block in place
+           while it fits its size class.) */
         if constexpr (VCC_ASAN)
             if (n < asan_exact_growth_below)
                 grown = n;

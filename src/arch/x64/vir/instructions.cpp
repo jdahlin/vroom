@@ -573,7 +573,13 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         store = x64::vir_rmw_match(L, b, v);
     if (store) {
         x64_vir_load_address(L, i->a, a);
-        if (L->memory_base != Rip) {
+        /* (not a frame slot at -O0: a variable's slot is read again soon, and a plain store's
+           forward to that read is nearly free where an RMW's is not: matmul_f64_4x4's loop
+           counter, addl $1, -156(%rbp), 1.3x the cycles of a load, add and store) */
+        bool frame_slot =
+            L->memory_base == Rbp || L->memory_base == X64RegisterFrame;
+        if (L->memory_base != Rip &&
+            !(frame_slot && L->context->unit->options->opt == 0)) {
             L->rmw_value = v + 1;
             L->rmw_skip = v + 2;
             L->rmw_skip_store = store;
