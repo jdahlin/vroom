@@ -127,13 +127,11 @@ AnalysisResult SemanticAnalysis::allocation_functions(
             if (entity_table[found.entity].details().member_templates) {
                 /* [class.free]/1: its member function templates are
                    candidates too ([expr.new]/21), by deduction from the
-                   arguments of the new-expression; not for a delete */
-                if (!templates)
-                    return not_supported_because(
-                        n, "class.free",
-                        "a member allocation function template where templates "
-                        "are not handled");
-                templates.value() = member_templates_of(found.entity);
+                   arguments of the new-expression; not for a delete, where
+                   a template is never a usual deallocation function
+                   ([basic.stc.dynamic.deallocation]/3) */
+                if (templates)
+                    templates.value() = member_templates_of(found.entity);
             }
             overload_set(found.entity, set);
             in_class = true;
@@ -749,7 +747,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         with_alignment = false;
     }
     if (none_viable) {
-        if (allocation_names_spelled() != allocation_declarations_analysed ||
+        if (allocation_names_spelled(n.first_token()) !=
+                allocation_declarations_analysed ||
             tokens.files.behavior.microsoft_extensions)
             /* a declaration not analysed may be the one chosen; Microsoft's
                mode falls back from operator new[] to operator new (clang) */

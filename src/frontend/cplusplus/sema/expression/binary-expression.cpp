@@ -785,6 +785,14 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
             if (substituting && incomplete_class_pointer(left) &&
                 incomplete_class_pointer(right))
                 return AnalysisResult::IllFormed;
+            /* (a pointer to a function or to void is no pointer to an
+               object type: [impl.clang] "arithmetic on pointers to the
+               function type", "to void") */
+            if (type_table[x.unqualified()].kind == Type::Kind::Function ||
+                type_table[y.unqualified()].kind == Type::Kind::Function ||
+                fundamental_of(x) == FundamentalType::Void ||
+                fundamental_of(y) == FundamentalType::Void)
+                return ill_formed(n, rule, "expr.add");
             return not_supported_because(
                 n, "expr.add",
                 "pointer subtraction of pointees that have no rules");

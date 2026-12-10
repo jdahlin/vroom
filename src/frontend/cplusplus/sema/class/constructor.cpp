@@ -203,13 +203,40 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                                last_element(item.elements())
                                    .is(SyntaxKind::BraceOrEqualInitializer);
         bool declared_var = false;
-        /* (or a partial specialization's template-id, declared only) */
-        if (!initialized_var && ((item.is_token() && item.is_identifier()) ||
-                                 item.is(SyntaxKind::SimpleTemplateId))) {
+        /* (or a partial specialization's template-id, declared only, after
+           its ptr-operators) */
+        SyntaxElement declared_id = item;
+        while (declared_id.is(SyntaxKind::PtrDeclarator) &&
+               declared_id.size() == 2)
+            declared_id = last_element(declared_id.elements());
+        if (!initialized_var &&
+            ((item.is_token() && item.is_identifier()) ||
+             declared_id.is(SyntaxKind::SimpleTemplateId))) {
             for (auto sp : declared.first.elements())
                 if (sp.is(StandardKeyword::Static))
                     declared_var = true;
         }
+        /* [temp.pre]/3: "A variable template at class scope is a static
+           data member template": one without static is ill-formed (clang's
+           "non-static data member cannot be declared as a template") */
+        bool plain_declarator = (item.is_token() && item.is_identifier()) ||
+                                item.is(SyntaxKind::SimpleTemplateId);
+        if (item.is(SyntaxKind::MemberDeclarator) && item.size() == 2 &&
+            first_element(item.elements(1))
+                .is(SyntaxKind::BraceOrEqualInitializer))
+            plain_declarator =
+                (first_element(item.elements()).is_token() &&
+                 first_element(item.elements()).is_identifier()) ||
+                first_element(item.elements()).is(SyntaxKind::SimpleTemplateId);
+        bool is_static = false;
+        for (auto sp : first_element(inner.elements(at)).elements())
+            if (sp.is(StandardKeyword::Static))
+                is_static = true;
+        if (plain_declarator && !is_static)
+            return ill_formed(n,
+                              "a variable template at class scope is a static "
+                              "data member template",
+                              "temp.pre");
         if (initialized_var || declared_var) {
             ScopedValue saved(current_scope, c);
             /* [temp.class.spec]/1: a partial specialization of a member
@@ -2399,6 +2426,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 e = declared_in(c, name, LookupFilter::Any);
             }
             EntityIndex found_name = e;
+            EntityIndex named_base = {};
             if (e && entity_table[e].kind == Entity::Kind::TypedefName)
                 e = 0;
             if (!e) {
@@ -2430,6 +2458,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     if (alias.kind == Type::Kind::ClassType)
                         base = alias.entity;
                 }
+                named_base = base;
                 for (uint32_t i = 0;
                      base && i < entity_table[c].details().base_count; i++) {
                     EntityIndex b =
@@ -2473,6 +2502,19 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         item, "over",
                         "a mem-initializer naming a member whose declaration "
                         "was not analysed");
+                /* [class.base.init]/2: a complete class that is no base,
+                   in a class that is no template's */
+                /* (named by its own name: an alias is not judged) */
+                if (!e && named_base && entity_table[named_base].name == name &&
+                    entity_table[named_base].kind == Entity::Kind::ClassType &&
+                    entity_table[named_base].defined && !templated_class(c) &&
+                    !depends_on_template_parameter(
+                        entity_table[named_base].type))
+                    return ill_formed_at_token(
+                        id,
+                        "a mem-initializer-id shall name a direct or virtual "
+                        "base of the constructor's class",
+                        "class.base.init");
                 if (!e && (qualified_class || found_name))
                     /* a name of an enclosing scope */
                     return not_supported_because(
@@ -3435,19 +3477,18 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     subobject_classes(c, classes);
     /* [class.copy.assign]/12 before C++11: the implicit copy assignment
        operator is defined where it is used and calls each subobject's;
-       one it cannot call (inaccessible, deleted, ambiguous: deleted since
-       C++11, /7) is an error at the class [impl.clang], which is
-       not analysed.  One whose subobjects' are usable is as since C++11 */
+       one it cannot call is an error then, reported at the class
+       (cxx03_assignment_used).  One never used is no error */
     if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
         for (EntityIndex k : classes) {
             bool non_throwing = true, nonconst_form = false;
             if (!assigned_bitwise(k) &&
                 subobject_assignment(k, c, false, non_throwing,
-                                     nonconst_form) == AssignmentUse::Deleted)
-                return not_supported_because(
-                    n, "class.copy.assign",
-                    "an implicit copy assignment before C++11 that calls a "
-                    "subobject's assignment operator it cannot call");
+                                     nonconst_form) == AssignmentUse::Deleted) {
+                cxx03_ill_formed_assignments.append(
+                    {.entity = c, .specifier = n});
+                break;
+            }
         }
     bool construction = false, destruction = false, copy = false;
     /* [class.default.ctor]/3: not trivial when "no non-static data member
@@ -5120,6 +5161,17 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         e = overload_of_type(own_conversion_functions(c), type, function_cv,
                              function_ref);
     } else if (tokens.identifier(m.id) != entity_table[c].name) {
+        /* [class.ctor]/1, [class.dtor]/1: a constructor's declarator-id
+           and the name after a destructor's ~ is the injected-class-name:
+           a typedef-name of the class is ill-formed (cwg298's B::B() and
+           C::~C()) */
+        if (!entity_table[c].instantiation &&
+            !tokens.files.behavior.microsoft_extensions)
+            return ill_formed_at_token(m.id,
+                                       "a constructor or destructor is "
+                                       "declared with the injected-class-name, "
+                                       "not a typedef-name of the class",
+                                       "class.dtor");
         /* ~ with another name */
         return not_supported_because(
             n, "class.dtor",
@@ -5604,7 +5656,10 @@ bool SemanticAnalysis::cxx03_copy_used(EntityIndex c)
         return false;
     for (Cxx03IllFormedDefault &d : cxx03_ill_formed_copies)
         if (d.entity == c) {
-            /* [impl.clang] reported once, at the class */
+            /* [impl.clang] reported once, at the class; an unevaluated
+               operand or a constructibility trait defines nothing */
+            if (unevaluated || constructible_trait_depth)
+                return true;
             if (!d.reported)
                 static_cast<void>(
                     ill_formed(d.specifier,
@@ -5612,6 +5667,30 @@ bool SemanticAnalysis::cxx03_copy_used(EntityIndex c)
                                "ill-formed: a subobject's copy constructor is "
                                "inaccessible or cannot copy it",
                                "class.copy.ctor"));
+            d.reported = true;
+            use_ill_formed(d.specifier);
+            return true;
+        }
+    return false;
+}
+
+bool SemanticAnalysis::cxx03_assignment_used(EntityIndex c)
+{
+    if (quiet_member_bodies)
+        return false;
+    for (Cxx03IllFormedDefault &d : cxx03_ill_formed_assignments)
+        if (d.entity == c) {
+            /* [impl.clang] reported once, at the class; an unevaluated
+               operand defines nothing ([basic.def.odr]) */
+            if (unevaluated)
+                return true;
+            if (!d.reported)
+                static_cast<void>(ill_formed(
+                    d.specifier,
+                    "the implicit copy assignment operator's definition is "
+                    "ill-formed: a subobject's copy assignment operator is "
+                    "inaccessible, deleted or ambiguous",
+                    "class.copy.assign"));
             d.reported = true;
             use_ill_formed(d.specifier);
             return true;

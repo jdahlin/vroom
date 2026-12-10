@@ -1,0 +1,1 @@
+cxx_deallocation_first_parameter.cpp:6:3: error: the first parameter of a deallocation function shall be of type void* ([basic.stc.dynamic.deallocation])

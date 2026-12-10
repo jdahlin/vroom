@@ -1,0 +1,1 @@
+cxx-incomplete-class-pointer.cpp:5:39: error: a standard conversion sequence converts the initializer expression to the cv-unqualified destination type, else the initialization is ill-formed ([dcl.init])

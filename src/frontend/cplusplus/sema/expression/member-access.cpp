@@ -548,6 +548,18 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                 "class member access, to form a pointer to member, or in an "
                 "unevaluated operand",
                 "expr.prim.id");
+        /* (no this at all: a function that is no member's, evaluated:
+           with anonymous-union members, with_anon's S::c) */
+        if (!function_state.this_entity && !in_declarator_with_this() &&
+            function_state.active && !unevaluated && !cls &&
+            entity_table[e].kind == Entity::Kind::Variable &&
+            entity_table[e].nonstatic_member)
+            return ill_formed_at_token(
+                at,
+                "a non-static data member can be used only as part of a "
+                "class member access, to form a pointer to member, or in an "
+                "unevaluated operand",
+                "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",

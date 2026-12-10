@@ -1311,9 +1311,16 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
     bool scalar_source =
         type_table[m.type.unqualified()].kind == Type::Kind::Fundamental ||
         type_table[m.type.unqualified()].kind == Type::Kind::Pointer;
+    /* (one whose definition reported no error and that has no base: no
+       earlier error can have left it broken) */
+    bool plain = scalar_source &&
+                 !entity_table[target.entity].details().base_count &&
+                 entity_table[target.entity].details().size &&
+                 !class_defined_with_errors(target.entity);
     if (!same && !direct &&
         type_table[m.type.unqualified()].kind != Type::Kind::None &&
-        (substituting || (scalar_source && !diagnostics.error_count)) &&
+        (substituting ||
+         (scalar_source && (!diagnostics.error_count || plain))) &&
         (type_table[m.type.unqualified()].kind != Type::Kind::ClassType ||
          !entity_table[target.entity].details().base_count))
         return ill_formed(at,
@@ -2326,10 +2333,14 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
         bool trivial_empty_bases = true;
         for (EntityIndex base_index : bases_of(x)) {
             const Entity &b = entity_table[base_index];
-            if (b.field == UINT32_MAX &&
-                (b.virtual_base ||
-                 !trivial_special_members(
-                     type_table[b.type.unqualified()].entity)))
+            if (b.field != UINT32_MAX)
+                continue;
+            /* (value-initializing it does nothing: a user-declared
+               assignment operator, say, is no matter) */
+            EntityIndex base = type_table[b.type.unqualified()].entity;
+            bool known = true;
+            if (b.virtual_base || !trivial_default_constructor(base, known) ||
+                !known || destroys(base))
                 trivial_empty_bases = false;
         }
         if (clauses.empty() && !x.details().first_constructor &&
@@ -2974,11 +2985,27 @@ SemanticAnalysis::empty_base_element(SyntaxRef list,
                                      size_t &next, QualifiedType element)
 {
     EntityIndex base = type_table[element.unqualified()].entity;
-    if (!trivial_special_members(base))
+    /* (an omitted one is only default-constructed and destroyed) */
+    bool omitted = next >= clauses.size();
+    bool known = true;
+    /* [dcl.init.aggr]/5 (C++20): value-initialization, which a deleted
+       default constructor ill-forms */
+    if (omitted &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus20)
+        for (EntityIndex k : constructors_of(base))
+            if (entity_table[k].deleted &&
+                !type_table[entity_table[k].type.unqualified()].parameter_count)
+                return ill_formed_at_token(list.end_token() - 1,
+                                           "call to deleted constructor of an "
+                                           "omitted base",
+                                           "dcl.init.aggr");
+    bool trivial = omitted && trivial_default_constructor(base, known) &&
+                   known && !destroys(base);
+    if (!trivial && !trivial_special_members(base))
         return not_supported_because(
             list, "dcl.init.aggr",
             "an empty base with non-trivial special members");
-    if (next >= clauses.size()) {
+    if (omitted) {
         /* /5.2: from an empty initializer list */
         return omitted_element_checks(list, element, false);
     }
@@ -3465,8 +3492,14 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
                               "initializer clause",
                               "dcl.init.aggr");
         }
-        /* [impl.clang] (written in a program, the class may have lost a member
-           to an error clang reports alone: not claimed) */
+        /* [impl.clang] (written in a program, the class may have lost a
+           member to an error clang reports alone, and then no error here;
+           otherwise not claimed) */
+        if (record.kind == Type::Kind::ClassType &&
+            entity_table[record.entity].member_ill_formed) {
+            next++;
+            return AnalysisResult::WellFormed;
+        }
         return not_supported_because(list, "dcl.init.aggr",
                                      "a subaggregate with no elements");
     }

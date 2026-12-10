@@ -856,6 +856,17 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     return !d || (accessible(d, x.entity) && !entity_table[d].deleted);
 }
 
+/* a class whose bases are one chain */
+bool SemanticAnalysis::single_inheritance(QualifiedType t) const
+{
+    EntityIndex c = type_table[t.unqualified()].entity;
+    while (entity_table[c].details().base_count == 1) {
+        EntityIndex b = class_bases[entity_table[c].details().first_base];
+        c = type_table[entity_table[b].type.unqualified()].entity;
+    }
+    return !entity_table[c].details().base_count;
+}
+
 /*
  * [dcl.init]/17.7: "Otherwise, if the source type is a (possibly
  * cv-qualified) class type, conversion functions are considered.  The
@@ -876,11 +887,15 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
         return not_supported_because(at, "over.match.conv",
                                      "a conversion for which the choice of "
                                      "conversion function is not known");
+    /* [over.match.best]: arithmetic results that neither the object
+       argument nor the second standard conversion sequence tells apart */
+    /* (and no second base, where lookup of the conversion functions
+       through using-declarations is not known to be right) */
+    if (ambiguous && is_arithmetic(to) && single_inheritance(m.type) &&
+        !templated_class(type_table[m.type.unqualified()].entity))
+        return ill_formed(at, "an ambiguous conversion function",
+                          "over.match.conv");
     if (ambiguous)
-        /* two conversion functions whose second standard conversion
-           sequences [over.ics.rank]/3.2.1 may tell apart (a proper
-           subsequence to another type), which compare_conversions does
-           not: clang's ambiguity is not claimed */
         return not_supported_because(
             at, "over.ics.rank",
             "a conversion with ambiguous conversion functions (their second "

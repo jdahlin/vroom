@@ -1332,6 +1332,10 @@ struct Entity {
        were ill-formed for the class's arguments ([temp.inst]/3): a use of
        them is an error, not a construct without rules */
     bool defaults_ill_formed : 1 = false;
+    /* a class: one of its member declarations was ill-formed, so it lacks
+       that member (clang marks it invalid and judges no initialization
+       of it) */
+    bool member_ill_formed : 1 = false;
     /* a function: [over.oper]/1 an operator function, and the operator
        it implements (its name is operator_name's) */
     bool operator_function : 1 = false;
@@ -2130,8 +2134,12 @@ enum class ConversionKind : uint8_t {
     DynamicCast,          /* [expr.dynamic.cast]: run-time __dynamic_cast */
     DynamicCastReference, /* the same for a reference's address:
                                std::bad_cast where it finds no object */
-    PointerToIntegral,    /* [expr.reinterpret.cast]/4 */
-    IntegralToPointer,    /* [expr.reinterpret.cast]/5 */
+    /* [expr.typeid]/3: the std::type_info lvalue of the most derived
+       object of the polymorphic glvalue a; std::bad_typeid from a null
+       pointer's indirection.  No lowering yet */
+    TypeIdentification,
+    PointerToIntegral, /* [expr.reinterpret.cast]/4 */
+    IntegralToPointer, /* [expr.reinterpret.cast]/5 */
     /* [conv.ptr]/3: a pointer to a derived class to a pointer to its base
        class subobject: b: the base subobject (entity::base_subobject); a
        null pointer stays one */
@@ -2431,10 +2439,10 @@ struct DeclarationTail {
 
 /* what follows the class-key of an elaborated-type-specifier, but for the
    attributes passed over: nested-name-specifier_opt, then identifier or
-   simple-template-id.  Anything else, a `template` before it included, is
+   simple-template-id, a `template` keyword kept apart.  Anything else is
    in others and refused */
 struct ElaboratedParts {
-    SyntaxElement qualifier, template_id, identifier;
+    SyntaxElement qualifier, template_id, identifier, template_keyword;
     uint32_t count = 0, others = 0;
 
     explicit ElaboratedParts(SyntaxRef specifier,
@@ -2592,7 +2600,9 @@ class SemanticAnalysis
        all made, or none */
     uint32_t allocation_names_answered = UINT32_MAX;
     /* the operator new and delete tokens made so far */
-    uint32_t allocation_names_spelled();
+    /* (before: only the names spelled before that token, which are all
+       a lookup there can find) */
+    uint32_t allocation_names_spelled(TokenIndex before = {});
     /* one declaration of a declaration-seq */
     AnalysisResult declaration(SyntaxRef n);
     /* for -fcxx-dump=type-claims: the value of each analysed prvalue that
@@ -2859,6 +2869,10 @@ class SemanticAnalysis
         return type_table[t.unqualified()].kind == Type::Kind::ClassType;
     }
     bool abstract_class(QualifiedType t) const;
+    /* whether the function declarator whose parameters-and-qualifiers is
+       parameters is a function-definition's: its tokens after the
+       parameters reach { or : or try before ; , = or an unbalanced ) */
+    bool defines_function(SyntaxRef parameters) const;
     /* the keyword node n begins with, none when it begins with a node or
        a token that is not a keyword */
     StandardKeyword leading_keyword(SyntaxRef n) const
@@ -3009,6 +3023,8 @@ class SemanticAnalysis
     bool subobject_destructor_inaccessible(EntityIndex c, EntityIndex k) const;
     EntityIndex implicitly_movable(SyntaxElement operand);
     /* [class.copy.elision]/3, a returned entity of another class */
+    bool same_specifiers_but_extern(SyntaxRef a, SyntaxRef b);
+    bool takes_only_lvalue_of(QualifiedType result, QualifiedType from) const;
     AnalysisResult move_to_other_class(SyntaxRef n, ExpressionMeaning &m,
                                        QualifiedType returns);
     /* whether destroying an object of class c runs code */
@@ -3752,6 +3768,12 @@ class SemanticAnalysis
     void name_held_detail(TokenIndex t, EntityDetails::HeldCause by);
     const char *unknown_scope_subclause(EntityIndex s) const;
     LookupResult lookup_unqualified(uint32_t name, LookupFilter filter) const;
+    LookupResult lookup_unqualified_chain(uint32_t name,
+                                          LookupFilter filter) const;
+    /* [impl.clang] the class a friend declaration with a namespace-qualified
+       declarator-id is in: what follows the declarator-id and is not
+       found from the namespace is looked up there */
+    EntityIndex friend_lookup_class;
     /* a member definition of a class template that names the template's
        parameters otherwise than the class, instantiated for specialization
        member_of: within definition, names holds the definition's own
@@ -3972,6 +3994,8 @@ class SemanticAnalysis
     CopyKind copy_parameter(EntityIndex k, QualifiedType function) const;
     bool implicitly_declares(EntityIndex k, bool destructor, bool assignment,
                              QualifiedType type);
+    AnalysisResult friend_specialization(EntityIndex c, SyntaxRef n,
+                                         uint32_t lead);
     AnalysisResult friend_member_function(EntityIndex c, SyntaxRef n,
                                           const DeclaratorMeaning &m,
                                           QualifiedType type, bool no_type,
@@ -5866,6 +5890,7 @@ class SemanticAnalysis
     bool is_integral(QualifiedType t) const;
     bool is_floating(QualifiedType t) const;
     bool is_arithmetic(QualifiedType t) const;
+    bool single_inheritance(QualifiedType t) const;
     bool is_pointer(QualifiedType t) const;
     /* [conv.qual]/3: the cv-combined type of pointers to pointers */
     bool composite_multilevel(QualifiedType x, QualifiedType y,
@@ -6012,6 +6037,17 @@ class SemanticAnalysis
     ExceptionSpecification
     resolved_exceptions(ExceptionSpecification exceptions, QualifiedType type,
                         GnuFlags gnu_flags) const;
+    /* [except.spec]/5 of C++14: 1 when f's exception specification
+       allows no exception that overridden's does not, 0 when it allows
+       more, -1 when that is not known */
+    /* [except.spec]/5 of C++14: a pointer to function initialized or
+       assigned from the function the semantic node `node` names */
+    AnalysisResult pointer_exceptions_superset(SyntaxRef at,
+                                               ExceptionSpecification target,
+                                               uint32_t node);
+    int exceptions_no_laxer(ExceptionSpecification f,
+                            ExceptionSpecification overridden);
+    int exception_type_allowed(TypeIndex t, ExceptionSpecification list);
     bool same_exceptions(ExceptionSpecification a,
                          ExceptionSpecification b) const;
     void bind_guide_member_types(SyntaxRef definition, EntityIndex scope);
@@ -6909,6 +6945,11 @@ class SemanticAnalysis
     /* [class.pre]: a class-specifier, the class's type */
     AnalysisResult class_specifier(ClassSpecifier n, TypeIndex &type);
     AnalysisResult class_definition(SyntaxRef n, TypeIndex &type);
+    AnalysisResult class_definition_body(SyntaxRef n, TypeIndex &type);
+    /* the classes whose definition reported an error: clang marks them
+       invalid and reports nothing further of their initializations */
+    OwnedArray<EntityIndex> classes_defined_with_errors;
+    bool class_defined_with_errors(EntityIndex c) const;
     /* "class.nest" or "class.local" for a class declared in scope */
     const char *inner_class_rule(EntityIndex scope) const;
     const char *local_class_rule(EntityIndex c) const;
@@ -7038,6 +7079,7 @@ class SemanticAnalysis
     /* whether this names an object here: the function's own, or the
        enclosing function's of a lambda */
     bool has_this_object();
+    bool nonstatic_overload_set_alone(TokenIndex t, EntityIndex e);
     TemplateRef member_function_template_of(EntityIndex held) const
     {
         return function_template_of(held, true);
@@ -7178,8 +7220,8 @@ class SemanticAnalysis
        class subobjects that no other subobject declaring it hides, 0 when
        there are more; proven when they are declarations of different
        entities analysis knows (else they may be one) */
-    EntityIndex dominant_member(EntityIndex c, uint32_t name,
-                                bool &proven) const;
+    EntityIndex dominant_member(EntityIndex c, uint32_t name, bool &proven,
+                                LookupFilter filter = LookupFilter::Any) const;
     struct SubobjectNode {
         EntityIndex of;
         uint32_t first_base, base_count; /* in the graph's edges */
@@ -7813,6 +7855,8 @@ class SemanticAnalysis
         /* ... and one that failed with every construct analysed: the class
            is ill-formed */
         bool class_ill_formed = false;
+        /* ... the declaration whose analysis instantiated it then */
+        SyntaxRef failed_in;
         /* a class named only as a member function's return type
            ([temp.inst]/2: no completely-defined type is needed there):
            declared, defined by complete_instantiation when a use needs it */
@@ -8185,6 +8229,8 @@ class SemanticAnalysis
     /* the same of the implicit copy constructor ([class.copy]/7 there: a
        subobject's copy constructor inaccessible or deleted) */
     OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_copies;
+    /* ... and of the implicit copy assignment operator */
+    OwnedArray<Cxx03IllFormedDefault> cxx03_ill_formed_assignments;
     /* explicit instantiation definitions of a function template not
        defined yet where they are: ill-formed when it is not by the end of
        the unit ([temp.explicit]/(C++20 12), clang's "explicit
@@ -8201,6 +8247,7 @@ class SemanticAnalysis
        reported ill-formed at the class: its uses are not reported again */
     OwnedArray<EntityIndex> cxx03_ill_formed_destructors;
     bool cxx03_copy_used(EntityIndex c);
+    bool cxx03_assignment_used(EntityIndex c);
     const Cxx03IllFormedDefault *cxx03_ill_formed_default(EntityIndex c) const;
     /* the class's implicit default constructor used before C++11: its
        class-specifier ill-formed; false when c is none of those */
@@ -8606,6 +8653,9 @@ class SemanticAnalysis
     bool dependent_arguments(const OwnedArray<TemplateArgument> &a) const;
     bool same_token_spelling(TokenIndex a, TokenIndex b);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
+    /* whether two declarations of a variable template spell their type
+       (decl-specifiers but extern, declarator up to the name) alike */
+    bool declared_type_text_matches(SyntaxRef a, SyntaxRef b, uint32_t skip);
     size_t parameter_named_by(TokenIndex t,
                               const OwnedArray<SyntaxRef> &parameters) const;
     bool same_constraint_tokens(SyntaxRef a, SyntaxRef b,
@@ -9053,6 +9103,7 @@ class SemanticAnalysis
                                           uint32_t theirs,
                                           uint32_t count) const;
     AnalysisResult record_template_member(const TemplateMemberDefinition &m);
+    EntityIndex member_class_holder(SyntaxRef only, EntityIndex specialization);
     AnalysisResult define_member_of_member_class(uint32_t member,
                                                  uint32_t index, bool recorded);
     /* the simple-template-id before the declarator-id's :: of a

@@ -1,0 +1,4 @@
+cxx_elaborated_union_mismatch.cpp:4:9: error: the union class-key shall be used to refer to a union, and only to one ([dcl.type.elab])
+cxx_elaborated_union_mismatch.cpp:6:9: error: the union class-key shall be used to refer to a union, and only to one ([dcl.type.elab])
+cxx_elaborated_union_mismatch.cpp:7:9: error: the union class-key shall be used to refer to a union, and only to one ([dcl.type.elab])
+cxx_elaborated_union_mismatch.cpp:9:1: error: the union class-key shall be used to refer to a union, and only to one ([dcl.type.elab])

@@ -951,6 +951,33 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         m.category = ValueCategory::Lvalue;
         return AnalysisResult::WellFormed;
     }
+    /* [expr.static.cast]/3 (CWG 1295): a bit-field glvalue cast to an
+       rvalue reference to its own type (static_cast<unsigned &&>(x.b)) is
+       an xvalue that refers to the bit-field */
+    if (m.bit_field_width && !lvalue_reference && kinds == CastKind::Static &&
+        referenced.unqualified() == m.type.unqualified() &&
+        !m.type.cv().without(referenced.cv()) &&
+        (m.category == ValueCategory::Lvalue ||
+         m.category == ValueCategory::Xvalue)) {
+        m.type = referenced;
+        m.category = category;
+        return AnalysisResult::WellFormed;
+    }
+    /* [expr.reinterpret.cast]/11: a function lvalue to a reference to a
+       function of another type, as /6 converts their pointers (CWG2780):
+       an lvalue of that function type, the same function */
+    if (kinds == CastKind::Reinterpret && lvalue_reference &&
+        type_table[referenced.unqualified()].kind == Type::Kind::Function &&
+        type_table[m.type.unqualified()].kind == Type::Kind::Function &&
+        m.category == ValueCategory::Lvalue &&
+        /* (a constant evaluation would call a constexpr function through
+           the cast's node, which is still the function's) */
+        !(m.entity && entity_table[m.entity].constexpr_)) {
+        m.type = referenced;
+        m.entity = {};
+        m.evaluation = Constness::NotConstant;
+        return AnalysisResult::WellFormed;
+    }
     if (type_table[referenced.unqualified()].kind == Type::Kind::Function ||
         m.bit_field_width)
         return not_supported_because(

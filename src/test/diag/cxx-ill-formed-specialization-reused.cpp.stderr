@@ -1,0 +1,3 @@
+cxx-ill-formed-specialization-reused.cpp:3:82: error: if the identifier resolves to a typedef-name, the elaborated-type-specifier is ill-formed ([dcl.type.elab])
+cxx-ill-formed-specialization-reused.cpp:5:1: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])
+cxx-ill-formed-specialization-reused.cpp:5:1: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])

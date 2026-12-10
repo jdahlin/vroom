@@ -1111,17 +1111,16 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                type "pointer to cv B", where B is a base class of D": a
                complete class's pointer to that of a class that is none of
                its bases has no conversion (as the implicit conversion
-               sequence finds, implicit-conversion-sequence.cpp) */
+               sequence finds, implicit-conversion-sequence.cpp), and an
+               incomplete class's none either */
             if (fp.kind == Type::Kind::ClassType &&
                 tp.kind == Type::Kind::ClassType &&
                 entity_table[fp.entity].kind == Entity::Kind::ClassType &&
                 entity_table[tp.entity].kind == Entity::Kind::ClassType &&
-                entity_table[fp.entity].details().size &&
-                !base_step(fp.entity, tp.entity, ambiguous))
+                (!entity_table[fp.entity].details().size ||
+                 !base_step(fp.entity, tp.entity, ambiguous)))
                 return ill_formed(at, rule, "dcl.init");
-            /* a function pointer conversion, or between classes one of
-               which is not complete (whose bases are not known): not
-               analysed yet.  Between other object types (int* to a class
+            /* a function pointer conversion: not analysed yet.  Between other object types (int* to a class
                pointer, an enumeration's to an int's) [conv.ptr] has no
                conversion: libc++'s __has_destroy_v<allocator<node>, T*>
                asks it in a substitution ([temp.deduct]/8) */

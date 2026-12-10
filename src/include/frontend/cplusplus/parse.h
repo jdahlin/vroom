@@ -1597,6 +1597,10 @@ class Parser
     /* the scope a template-declaration's declaration declares its name in
        (or none); a declaration there declares a template */
     Optional<ScopeIndex> template_scope;
+    /* [temp.names]/2 before C++20: the operators (by their punctuator) an
+       operator function template was declared for; after another one a <
+       is the operator, not a template-argument-list */
+    std::array<bool, 256> operator_templates{};
     /* the kind a declaration that would declare plain declares: a
        template's ([temp.pre]/1) when it is the template-declaration's */
     NameKind declared_kind(NameKind plain);

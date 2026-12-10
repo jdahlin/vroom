@@ -25,8 +25,7 @@ NodeIndex Parser::jump_statement()
     if (k == StandardKeyword::Return && !at(PreprocessingOpOrPunc::Semicolon)) {
         /* expr-or-braced-init-list ([dcl.init]) */
         if (at(PreprocessingOpOrPunc::LeftBrace)) {
-            if (list_initialization_missing())
-                return 0;
+            /* ([ext.clang] before C++11 too, an extension) */
             braced_init_list();
         } else {
             expression();

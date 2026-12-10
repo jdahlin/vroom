@@ -1,0 +1,1 @@
+cxx_static_member_definition_instantiation.cpp:6:36: error: the initialization is ill-formed if the conversion cannot be done ([dcl.init])

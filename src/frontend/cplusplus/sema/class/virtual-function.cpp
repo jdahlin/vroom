@@ -376,6 +376,22 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
            marked with the virt-specifier final and in a class D derived
            from B a function D::f overrides B::f, the program is
            ill-formed." */
+        /* [except.spec]/5 of C++14: "If a virtual function has an
+           exception-specification, all declarations, including the
+           definition, of any function that overrides that virtual function
+           in any derived class shall only allow exceptions that are allowed
+           by the exception-specification of the base class virtual
+           function" (C++17's /8 asks only for non-throwing) */
+        if (!tokens.files.behavior.has(
+                LanguageFeature::ExceptionSpecificationInType) &&
+            entity_table[e].exceptions.written &&
+            exceptions_no_laxer(entity_table[e].exceptions, g.exceptions) == 0)
+            return ill_formed_at_token(id,
+                                       "an overriding function shall only "
+                                       "allow exceptions allowed by the "
+                                       "overridden function's "
+                                       "exception-specification",
+                                       "except.spec");
         if (g.final_function)
             return ill_formed_at_token(id,
                                        "a function shall not override a "
@@ -925,6 +941,17 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             dr = usual_deallocation(
                 n, c, {Deallocation::ClassComplete, Deallocation::AtDefinition},
                 d.deallocation, d.deallocation_sized);
+        }
+        /* (before C++11, no usual deallocation function, reported: clang
+           [impl.clang] goes on with the class, which stays declared and
+           usable; from C++11 the destructor is deleted, [class.dtor]/6) */
+        if (dr == AnalysisResult::IllFormed && dtor_defined &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            unsupported.size() == unsupported_before) {
+            record_recovered_error();
+            d.deallocation = {};
+            d.deallocation_sized = false;
+            dr = AnalysisResult::WellFormed;
         }
         if (dr != AnalysisResult::WellFormed) {
             if (dtor_defined)

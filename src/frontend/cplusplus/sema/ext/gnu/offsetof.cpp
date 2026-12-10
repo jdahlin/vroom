@@ -106,11 +106,23 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
         uint64_t base_offset = 0;
         if (!offsetof_member(record.entity, tokens.identifier(c.token()), 0,
                              found, base_offset) ||
-            found.size() != 1)
+            found.size() != 1) {
+            /* [impl.clang] a data member of a virtual base: "invalid
+               application of 'offsetof' to a field of a virtual base" */
+            LookupResult named = lookup_qualified(
+                record.entity, tokens.identifier(c.token()), LookupFilter::Any);
+            if (named.entity && !named.ambiguous && !named.unknown &&
+                entity_table[named.entity].kind == Entity::Kind::Variable &&
+                entity_table[named.entity].nonstatic_member &&
+                virtual_base_of(record.entity,
+                                entity_table[named.entity].enclosing))
+                return ill_formed(n, "offsetof of a field of a virtual base",
+                                  "ext.gnu");
             return not_supported_because(
                 n, "ext.gnu",
                 "offsetof of a member name not found once in the class and "
                 "its non-virtual bases");
+        }
         EntityIndex member = found[0];
         offset += base_offset;
         const Entity &e = entity_table[member];

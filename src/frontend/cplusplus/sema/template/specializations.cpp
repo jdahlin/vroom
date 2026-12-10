@@ -253,7 +253,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             if (SyntaxRef id =
                     qualified_variable_specialization_id(def, member_owner))
                 if (is_class_entity(member_owner) &&
-                    entity_table[member_owner].instantiation)
+                    entity_table[member_owner].instantiation &&
+                    (nested_explicit_specialization ||
+                     !explicitly_specialized_class(member_owner)))
                     return variable_partial_specialization(inner, def, id,
                                                            member_owner);
         uint32_t lead_attr = leading_gnu_attributes(def);
@@ -672,8 +674,14 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     EntityIndex e = instantiations.at_index(index).specialization;
     if (!defines)
         return AnalysisResult::WellFormed;
-    if (entity_table[e].defined)
+    /* (one of a deduced return type is not followed here) */
+    if (entity_table[e].defined && !contains_placeholder(entity_table[e].type))
         /* [basic.def.odr]/1: a second definition */
+        return ill_formed(n,
+                          "an explicit specialization shall not be defined "
+                          "twice",
+                          "basic.def.odr");
+    if (entity_table[e].defined)
         return not_supported_because(
             n, "basic.def.odr",
             "a second definition of an explicit specialization");
@@ -1025,6 +1033,19 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
 /* the simple-template-id a simple-declaration of one declarator with an
    initializer declares (the declarator-id of a variable template's
    explicit specialization), or 0 */
+/* [dcl.decl]: the declarator-id behind a declarator's * operators (the
+   template-id of template<class U> int *v<U*>); a reference's is left, its
+   specialization needing an initializer ([dcl.init.ref]/3) */
+static SyntaxRef declarator_id_under_pointers(SyntaxRef d)
+{
+    while (d.is(SyntaxKind::PtrDeclarator) && d.size() == 2 &&
+           first_element(d.elements()).size() &&
+           first_element(first_element(d.elements()).elements())
+               .is(PreprocessingOpOrPunc::Star))
+        d = first_element(d.elements(1));
+    return d;
+}
+
 SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d) const
 {
     /* [temp.static]/1: a member's declaration is a member-declaration whose
@@ -1043,6 +1064,7 @@ SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d) const
             return 0;
         id = first_element(item.elements());
     }
+    id = declarator_id_under_pointers(id);
     if (!id.is(SyntaxKind::SimpleTemplateId))
         return 0;
     LookupResult x;
@@ -1156,6 +1178,25 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
         x = lookup_unqualified(name, LookupFilter::Any);
     if (x.entity || !x.unknown_entity)
         return AnalysisResult::WellFormed;
+    /* [temp.expl.spec]/2, [temp.explicit]/3: a variable template's
+       explicit specialization, or (from C++11, clang's choice) explicit
+       instantiation, by a qualified name is declared in a namespace that
+       encloses the template's (clang's "not in a namespace enclosing") */
+    bool specialization = !strcmp(rule, "temp.expl.spec");
+    if (scope && is_namespace(scope) &&
+        names_variable_template(x.unknown_entity) &&
+        (specialization ||
+         tokens.files.behavior.has(LanguageFeature::RvalueReferences))) {
+        EntityIndex s = entity_table[x.unknown_entity].enclosing;
+        while (s && s != current_scope)
+            s = entity_table[s].enclosing;
+        if (s != current_scope)
+            return ill_formed(n,
+                              "a variable template is explicitly specialized "
+                              "or instantiated in a namespace that encloses "
+                              "it",
+                              rule);
+    }
     AnalysisResult refused = not_supported(n, rule);
     name_lookup_detail(first_element(id.elements()).token(), x);
     return refused;
@@ -1287,6 +1328,11 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
         return not_supported_because(
             n, "temp.explicit",
             "a variable template instantiation with an extra specifier");
+    for (SyntaxElement part : d.elements())
+        if (part.is(SyntaxKind::PtrDeclarator, SyntaxKind::Declarator))
+            return not_supported_because(
+                n, "temp.explicit",
+                "a variable template instantiation with a pointer declarator");
     /* [temp.explicit]/5 (CWG 1584 wording in [temp.expl.spec]): an
        explicit instantiation of an explicit specialization has no
        effect ([impl.clang] a warning) */
@@ -1759,6 +1805,8 @@ AnalysisResult SemanticAnalysis::named_specialization(
         declarator_template_id = true;
         ScopedValue<bool> of_specialization(specialization_declarator,
                                             specialization);
+        ScopedValue<bool> of_friend(friend_declarator,
+                                    friend_declarator || friend_of);
         r = declarator(declaration, tail[has_spec], type, m);
         declarator_template_id = false;
         cv = function_cv;
@@ -1786,8 +1834,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
        default arguments are [dcl.fct.default]/4's error */
     /* [dcl.meaning]/1: an explicit instantiation may name the template by
        a namespace-qualified declarator-id */
-    if (!m.has_id || (m.qualified_namespace && friend_of) ||
-        m.literal_operator ||
+    if (!m.has_id || m.literal_operator ||
         (!m.qualifier && (cv || ref != RefQualifier::None)) || defaults ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
@@ -1817,9 +1864,18 @@ AnalysisResult SemanticAnalysis::named_specialization(
        template ... shall not use the inline, constexpr, or consteval
        specifiers"; a friend declaration naming a specialization
        ([temp.friend]/1) is no explicit instantiation and may */
-    if (!specialization && !friend_of && (s.inline_ || s.constexpr_))
-        return not_supported_because(
-            n, rule, "an explicit instantiation with inline or constexpr");
+    if (!specialization && !friend_of && (s.inline_ || s.constexpr_)) {
+        /* (before C++11 [impl.clang] accepts and ignores inline: CWG 551
+           is applied from C++11) */
+        if (s.inline_ && !s.constexpr_ &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+            s.inline_ = false;
+        else
+            return ill_formed(n,
+                              "an explicit instantiation shall not use the "
+                              "inline, constexpr, or consteval specifiers",
+                              "temp.explicit");
+    }
     /* the template and the arguments given */
     TokenIndex name = 0;
     TemplateRef ft = 0;
@@ -1964,6 +2020,13 @@ AnalysisResult SemanticAnalysis::named_specialization(
        enclosing scope (friend void f2<>(int); in a namespace's class names
        ::f2) */
     if (friend_of && m.template_id && !m.qualifier && !m.qualified_namespace)
+        owner_scope = template_home;
+    /* C++03 14.7.2/5: an explicit instantiation in another namespace than
+       the template's is a warning before C++11 [impl.clang] (an error
+       after, [temp.explicit]/4) */
+    if (!specialization && !friend_of && !f.primary &&
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        is_namespace(owner_scope) && is_namespace(template_home))
         owner_scope = template_home;
     if (template_home != owner_scope || f.primary)
         return ill_formed(
@@ -2166,7 +2229,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
        instantiation is an unqualified name, the explicit instantiation
        shall appear in the namespace where its template is declared or, if
        that namespace is inline, any namespace from its enclosing namespace
-       set"; [impl.clang] C++98 is not analysed (clang accepts it there) */
+       set"; [impl.clang] before C++11 clang accepts it */
     EntityIndex home = entity_table[function_templates[ct].entity].enclosing;
     if (!qualifier &&
         !declared_in_scope_of(function_templates[ct].entity, current_scope) &&
@@ -2176,7 +2239,9 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
                           "an explicit instantiation of an unqualified name "
                           "shall appear in the namespace of its template",
                           "temp.explicit");
+    /* (before C++11 [impl.clang] warns and instantiates) */
     if (!qualifier &&
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus11 &&
         !declared_in_scope_of(function_templates[ct].entity, current_scope))
         return not_supported_because(
             n, "temp.explicit",

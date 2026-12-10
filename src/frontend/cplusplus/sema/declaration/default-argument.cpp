@@ -68,27 +68,34 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                     is_namespace(entity_table[f].enclosing);
     if (in_block)
         block_defaults_open(f);
-    else if (kind == Entity::Kind::Function && f && !specialization &&
-             !analysing_member_defaults &&
-             entity_table[f].enclosing != current_scope)
-        /* /4: a declaration in another scope has its own set (a friend
-           definition's, analysed at its class's }, is the function's) */
+    /* /4: a declaration in another scope has its own set: its arguments
+       analysed, the function's defaults then unknown */
+    bool own_set = !in_block && kind == Entity::Kind::Function && f &&
+                   !specialization &&
+                   entity_table[f].enclosing != current_scope &&
+                   is_namespace(current_scope) && !at_block_scope();
+    size_t earlier_defaults = 0;
+    if (f && kind == Entity::Kind::Function)
+        earlier_defaults = entity_table[f].details().default_arguments;
+    if (!in_block && !own_set && kind == Entity::Kind::Function && f &&
+        !specialization && !analysing_member_defaults &&
+        entity_table[f].enclosing != current_scope)
         entity_table[f].unknown_defaults = true;
     bool any = false;
     for (const ParameterMeaning &p : function_parameters)
         if (p.default_argument)
             any = true;
-    if (!any)
+    if (!any) {
+        if (own_set)
+            entity_table[f].unknown_defaults = true;
         return AnalysisResult::WellFormed;
+    }
     /* a default argument added after a using-declaration named the
        function (so by a redeclaration): the standard's using-declaration
-       sees it, clang's does not [impl.clang] */
-    if (kind == Entity::Kind::Function && f && !specialization &&
-        entity_table[f].named_by_using)
-        return not_supported_because(
-            n, "namespace.udecl",
-            "a default argument added after a using-declaration of the "
-            "function");
+       sees it, clang's does not [impl.clang]: the arguments are analysed,
+       and a call relying on the function's defaults is not judged */
+    bool after_using = kind == Entity::Kind::Function && f && !specialization &&
+                       entity_table[f].named_by_using;
     /* [temp.spec]/6: a default argument is checked */
     FlagSet checked(explicit_declaration_names, false);
     /* [temp.inst]/4: a function template specialization a default
@@ -143,7 +150,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     nodes.resize(count);
     for (size_t i = 0; i < count; i++) {
         nodes[i] = 0;
-        if (x.details().first_default)
+        /* (another scope's set starts empty) */
+        if (x.details().first_default && !own_set)
             nodes[i] = default_argument_nodes[x.details().first_default + i];
     }
     for (size_t i = 0; i < count; i++) {
@@ -434,6 +442,11 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             entity_table.set(entity_table[later.inherited],
                              &EntityDetails::default_arguments, trailing);
         }
+    /* [impl.clang] another scope's set with as many default arguments as
+       the earlier declarations': a call takes the latest declaration's
+       (CWG 1, open) */
+    if (after_using || (own_set && earlier_defaults != trailing))
+        entity_table[f].unknown_defaults = true;
     return AnalysisResult::WellFormed;
 }
 

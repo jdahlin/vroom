@@ -1,0 +1,1 @@
+cxx-member-definition-fails.cpp:7:39: error: the name found before :: shall designate a namespace or a class, enumeration, or dependent type ([basic.lookup.qual])

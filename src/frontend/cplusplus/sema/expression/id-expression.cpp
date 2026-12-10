@@ -122,6 +122,19 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
             address_parameter_type(ue.type))
             return address_parameter(t, found.unknown_entity, m);
     }
+    /* [temp.names]/1, [temp.variable]: a variable template's name is no
+       expression without its template arguments (clang's "use of variable
+       template ... requires template arguments") */
+    if (!e && found.unknown_entity && !found.ambiguous &&
+        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
+        names_variable_template(found.unknown_entity) &&
+        !(tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
+          preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc) ==
+              PreprocessingOpOrPunc::Less))
+        return ill_formed_at_token(t,
+                                   "a variable template is named with its "
+                                   "template arguments",
+                                   "temp.names");
     if (!e && !found.unknown)
         e = library_builtin(name);
     /* [lex.name]/3: a name spelled __builtin_ is the implementation's; a
@@ -176,7 +189,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "before the template definition",
                                    "temp.res");
     if (!e && !found.unknown && !found.ambiguous && !implementation_name &&
-        !adl_applies && !unparsed_may_declare(name) &&
+        (!adl_applies || !instantiation_depth) && !unparsed_may_declare(name) &&
         !non_call_in_instantiation && !may_name_unbound_declaration(t, name))
         return ill_formed_at_token(t, "use of an undeclared identifier",
                                    "basic.lookup.unqual");
@@ -263,6 +276,31 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     return AnalysisResult::WellFormed;
 }
 
+/* t names the overload set of e unqualified, inside a non-static member
+   function, and every function of the set is a non-static member */
+bool SemanticAnalysis::nonstatic_overload_set_alone(TokenIndex t, EntityIndex e)
+{
+    if (!has_this_object() || t == TokenIndex{})
+        return false;
+    const Token &before = tokens[t - 1];
+    if (before.kind == TokenKind::OperatorOrPunctuator) {
+        PreprocessingOpOrPunc p =
+            preprocessing_op_or_punc_primary(before.op_or_punc);
+        if (p == PreprocessingOpOrPunc::ColonColon ||
+            p == PreprocessingOpOrPunc::Dot ||
+            p == PreprocessingOpOrPunc::Arrow ||
+            p == PreprocessingOpOrPunc::Ampersand)
+            return false;
+    }
+    OwnedArray<EntityIndex> set;
+    overload_set(e, set);
+    for (EntityIndex f : set)
+        if (entity_table[f].kind != Entity::Kind::Function ||
+            !entity_table[f].nonstatic_member)
+            return false;
+    return !set.empty();
+}
+
 AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                                               ExpressionMeaning &m,
                                               bool record_use)
@@ -309,6 +347,18 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        a specific function that is chosen from a set of functions selected
        from S determined based on the target type required in the context":
        not analysed; the name of a function called is [over.call.func]'s */
+    if (x.kind == Entity::Kind::Function && x.details().next_overload &&
+        t != overloaded_callee && !chosen && t &&
+        nonstatic_overload_set_alone(t, e))
+        /* [expr.prim.id]/2 with [class.mfct.non-static]/2: an unqualified
+           name of member functions all non-static is this->name, which
+           [expr.ref]/6.3.2 allows only before a call */
+        return ill_formed_at_token(t,
+                                   "a non-static member function named by "
+                                   "a class member access can be used only "
+                                   "as the left-hand operand of a member "
+                                   "function call",
+                                   "expr.ref");
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
         t != overloaded_callee && !chosen)
         return not_supported_because(
@@ -1053,7 +1103,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_function(
     require_complete(c);
     OwnedArray<EntityIndex> functions, templates;
     if (!visible_conversion_functions(c, functions, templates) ||
-        templates.size())
+        !templates.empty())
         return not_supported_because(n, "class.conv.fct",
                                      "a qualified conversion function name "
                                      "in a class with conversion templates");

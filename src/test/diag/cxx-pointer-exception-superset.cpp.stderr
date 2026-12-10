@@ -1,0 +1,3 @@
+cxx-pointer-exception-superset.cpp:5:1: error: target exception specification is not superset of source ([except.spec])
+cxx-pointer-exception-superset.cpp:8:1: error: target exception specification is not superset of source ([except.spec])
+cxx-pointer-exception-superset.cpp:9:19: error: target exception specification is not superset of source ([except.spec])

@@ -441,11 +441,12 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     if (qualified) {
         /* a typedef-name is no member a qualified declarator-id declares
            again ([dcl.meaning]/1 has a function or variable in mind):
-           clang's error, by a rule C++20 does not word */
+           clang's error [impl.clang], by a rule C++20 does not word */
         if (kind == Entity::Kind::TypedefName)
-            return not_supported_because(
-                declaration, "dcl.meaning",
-                "a typedef declared with a qualified declarator-id");
+            return ill_formed_at_token(id,
+                                       "a typedef declarator cannot be "
+                                       "qualified",
+                                       "dcl.meaning");
         scope = qualified_scope;
         /* [namespace.memdef]/2: "Members of a named namespace can also be
            defined outside that namespace by explicit qualification of the
@@ -497,22 +498,42 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                does not find, [namespace.memdef]/3) is no previously
                declared member */
             bool unbound = false;
+            EntityIndex friend_declared = {};
             for (EntityIndex e : block_declared)
                 if (entity_table[e].enclosing == scope &&
-                    entity_table[e].name == name)
+                    entity_table[e].name == name) {
                     unbound = true;
-            if (!found.ambiguous && !found.unknown && !unbound)
-                return ill_formed_at_token(
-                    id,
-                    "a qualified declarator-id shall refer to a previously "
-                    "declared member of the namespace to which the "
-                    "qualifier refers",
-                    "dcl.meaning");
-            /* one not found may be a friend's, declared in a class
-               ([namespace.memdef]/3) */
-            return not_supported_because(
-                declaration, "dcl.meaning",
-                "a qualified declaration of a name not found unambiguously");
+                    if (kind == Entity::Kind::Function &&
+                        entity_table[e].kind == Entity::Kind::Function &&
+                        same_parameters(type_table,
+                                        entity_table[e].type.unqualified(),
+                                        type.unqualified()))
+                        for (const FriendRecord &f : friends)
+                            if (f.befriended == e)
+                                friend_declared = e;
+                }
+            /* [namespace.memdef]/3 and [dcl.meaning]/1 (CWG 1477): a
+               function a friend declaration made a member of the namespace
+               is nominable there: this declaration is of it, and binds its
+               name */
+            if (friend_declared && !found.ambiguous && !found.unknown) {
+                prior = friend_declared;
+                entity_table.bind(scope, name, prior);
+            } else {
+                if (!found.ambiguous && !found.unknown && !unbound)
+                    return ill_formed_at_token(
+                        id,
+                        "a qualified declarator-id shall refer to a "
+                        "previously declared member of the namespace to "
+                        "which the qualifier refers",
+                        "dcl.meaning");
+                /* one not found may be a friend's, declared in a class
+                   ([namespace.memdef]/3) */
+                return not_supported_because(
+                    declaration, "dcl.meaning",
+                    "a qualified declaration of a name not found "
+                    "unambiguously");
+            }
         } else {
             prior = found.entity;
             EntityIndex in = entity_table[prior].enclosing;
@@ -1114,6 +1135,17 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         Entity &e = entity_table[prior];
         /* declared by a declaration not analysed (hold_names): the
            detail names the reason, which --why follows to that declaration */
+        /* [basic.scope.declarative]/4: a variable template's name (held)
+           is no variable's or function's of the scope: clang's
+           "redefinition as different kind of symbol" */
+        if (e.kind == Entity::Kind::None && variable_template_of(prior) &&
+            e.enclosing == scope && !entity_table.bound_by_using(scope, name))
+            return ill_formed_at_token(id,
+                                       "declarations of the same name in a "
+                                       "declarative region shall refer to "
+                                       "the same entity: a variable "
+                                       "template's name",
+                                       "basic.scope.declarative");
         if (e.kind == Entity::Kind::None) {
             AnalysisResult refused =
                 not_supported(declaration, "basic.scope.declarative");

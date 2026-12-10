@@ -329,6 +329,9 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        attribute 'interrupt' ignored" (-Wunknown-attributes), accepted with
        no effect */
     {.name = "interrupt", .flag = {}},
+    /* [ext:gnu_attributes] transparent_union: in C++ clang's
+       "'transparent_union' attribute ignored" (-Wignored-attributes) */
+    {.name = "transparent_union", .flag = {}},
     {.name = "no_caller_saved_registers", .flag = {}},
     /* [ext:gnu_attributes] attributes clang accepts and that change no code
        vcc generates: optnone (no optimization), the consumed analysis

@@ -580,6 +580,16 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   before the template's definition.**  The `template int S::v<int>;` after
   that definition is refused: the specialization made by the declaration
   has to be completed.  Validate: a `cxx/run` case.
+- **C++: constant evaluation's pinned temporaries.**  Each loop iteration
+  rescans the ones earlier iterations pinned (quadratic); end each once.
+  Check: a constexpr loop binding `const int &r = 4;` 20000 times.
+- **C++: `typeid` of nested glvalues.**  An operand of a polymorphic class is
+  analysed twice, so nesting is exponential.  Check: 20 levels of
+  `typeid(*((void)typeid(...), &b))` in `noexcept` compiles at once.
+- **C++: an unused static const member's ill-formed initializer.**
+  `template<class T> const int A<T>::x = T::bad; A<int> a;` is rejected;
+  clang does not instantiate the unused member's definition
+  (`member-definition.cpp`, `judged`).  Validate: a `cxx/run` case.
 - **C++: friend access by a template's name alone.**  The types of a
   namespace-scope function template declaration get a friend's access by
   namespace and name (`class-specifier.cpp`, `friend_function_head`), so

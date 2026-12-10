@@ -1,0 +1,1 @@
+cxx-overloaded-member-without-call.cpp:6:19: error: a non-static member function named by a class member access can be used only as the left-hand operand of a member function call ([expr.ref])

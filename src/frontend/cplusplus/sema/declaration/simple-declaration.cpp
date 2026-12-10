@@ -2313,6 +2313,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     if (r != AnalysisResult::WellFormed)
         return r;
+    if (kind == Entity::Kind::Variable && m.exceptions.written) {
+        /* a pointer to function's own exception specification, before
+           C++17 not part of its type ([except.spec]/5 of C++14) */
+        entity_table[declared_entity].exceptions = m.exceptions;
+        VTRY(superset, pointer_exceptions_superset(declaration, m.exceptions,
+                                                   value.node));
+    }
     entity_table[declared_entity].bound_unknown = false;
     if (!(before == type)) {
         /* [dcl.array]/7: an array of unknown bound completed by its

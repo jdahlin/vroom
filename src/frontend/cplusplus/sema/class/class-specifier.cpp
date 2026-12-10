@@ -42,6 +42,8 @@ ElaboratedParts::ElaboratedParts(SyntaxRef specifier, SyntaxElement passed_over)
             template_id = part;
         else if (part.is_identifier())
             identifier = part;
+        else if (part.is(StandardKeyword::Template))
+            template_keyword = part;
         else
             others++;
     }
@@ -209,9 +211,10 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
        automatic storage duration */
     bool in_block = entity_table[c].kind == Entity::Kind::BlockScope;
     if (in_namespace && !s.static_ && !within_unnamed_namespace(c))
-        return not_supported_because(
-            n, "class.union.anon",
-            "a namespace-scope anonymous union that is not static");
+        return ill_formed(n,
+                          "an anonymous union declared in a namespace shall "
+                          "be declared static",
+                          "class.union.anon");
     if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
         s.inline_ || s.constexpr_ || s.type.cv().without(cv_const) ||
         s.aligned || s.gnu_flags.without(GnuFlag::DefaultVisibility) ||
@@ -222,7 +225,10 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
             "or attribute, or not of class type");
     EntityIndex u = record.entity;
     const Entity &x = entity_table[u];
-    if (x.details().base_count || !size_of_type(s.type))
+    /* (one of size 0, a union of only a [ext:gnu_zero_length_array]
+       flexible array member, is laid out: its alignment is known) */
+    if (x.details().base_count ||
+        (!size_of_type(s.type) && !alignment_of_type(s.type)))
         return not_supported_because(
             n, "class.union.anon",
             "an anonymous union with a base class or no size");
@@ -396,6 +402,24 @@ AnalysisResult SemanticAnalysis::bind_anonymous_members(EntityIndex c,
 
 /* (class_definition) */
 AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
+{
+    size_t errors = diagnostics.error_count;
+    AnalysisResult r = class_definition_body(n, type);
+    if (diagnostics.error_count != errors && type &&
+        type_table[type].kind == Type::Kind::ClassType &&
+        type_table[type].entity)
+        classes_defined_with_errors.append(type_table[type].entity);
+    return r;
+}
+
+bool SemanticAnalysis::class_defined_with_errors(EntityIndex c) const
+{
+    return std::ranges::find(classes_defined_with_errors, c) !=
+           classes_defined_with_errors.end();
+}
+
+AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
+                                                       TypeIndex &type)
 {
     /* a class template's specialization defined while another class is
        (postpone_member_bodies, define_class_instantiation) */
@@ -594,11 +618,25 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
             bool declared = y &&
                             entity_table[y].kind == Entity::Kind::ClassType &&
                             entity_table[y].enclosing == q.entity;
-            /* (X itself may be a nested class: X::Y::Z) */
+            /* [class.nest]/3 with [class.pre]/3: a complete class that
+               declares no member of the name (a base's does not count) is
+               clang's "no struct named 'X' in 'C'" */
+            if (!y && entity_table[q.entity].kind == Entity::Kind::ClassType &&
+                entity_table[q.entity].defined &&
+                !entity_table[q.entity].instantiation &&
+                !depends_on_template_parameter(entity_table[q.entity].type))
+                return ill_formed_at_token(head_name,
+                                           "a nested class defined outside "
+                                           "its class shall be declared in "
+                                           "that class",
+                                           "class.nest");
+            /* (X itself may be a nested class: X::Y::Z, a
+               specialization's where a template's member is being defined
+               for it) */
             EntityIndex around = entity_table[q.entity].enclosing;
             while (!is_namespace(around) &&
                    entity_table[around].kind == Entity::Kind::ClassType &&
-                   !entity_table[around].instantiation)
+                   (!entity_table[around].instantiation || instantiation_depth))
                 around = entity_table[around].enclosing;
             if (!declared ||
                 entity_table[q.entity].kind != Entity::Kind::ClassType ||
@@ -619,6 +657,29 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
         } else {
             LookupResult found = lookup_in_namespace(
                 q.entity, tokens.identifier(head_name), LookupFilter::Types);
+            /* [class.pre]/3: the class-head-name of a qualified class
+               definition names a class the namespace declared before:
+               none, or a typedef-name, is ill-formed */
+            bool definite =
+                !found.unknown && !found.ambiguous && !found.unknown_entity;
+            /* (a class a friend declaration introduced is invisible to
+               the lookup but declared: not judged) */
+            bool invisible =
+                !found.entity &&
+                entity_table.find(q.entity, tokens.identifier(head_name));
+            for (const FriendRecord &f : friends)
+                if (!found.entity && f.scope == q.entity &&
+                    f.name == tokens.identifier(head_name))
+                    invisible = true;
+            if (definite && !invisible &&
+                (!found.entity ||
+                 entity_table[found.entity].kind == Entity::Kind::TypedefName))
+                return ill_formed_at_token(head_name,
+                                           "the class-head-name of a "
+                                           "qualified class definition shall "
+                                           "name a class declared in the "
+                                           "nominated namespace",
+                                           "class.pre");
             if (!found.entity ||
                 entity_table[found.entity].kind != Entity::Kind::ClassType ||
                 entity_table[found.entity].enclosing != found.found_in)
@@ -634,6 +695,26 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                qualification warning, the class defined all the same */
             if (directly && current_scope == found.found_in) {
                 VTRY(r, extra_qualification(head_name));
+            } else if (directly &&
+                       !namespace_encloses(current_scope, found.found_in)) {
+                /* [class.pre]/3: "the class-specifier shall appear in a
+                   namespace enclosing the previous declaration" */
+                return ill_formed_at_token(head_name,
+                                           "a qualified class definition "
+                                           "shall appear in a namespace "
+                                           "enclosing its declaration",
+                                           "class.pre");
+            } else if (!directly && definite &&
+                       !entity_table.bound_by_using(
+                           q.entity, tokens.identifier(head_name))) {
+                /* (found by a using-directive: no member of the namespace,
+                   clang's "no struct named 'E' in namespace") */
+                return ill_formed_at_token(head_name,
+                                           "the class-head-name of a "
+                                           "qualified class definition shall "
+                                           "name a class declared in the "
+                                           "nominated namespace",
+                                           "class.pre");
             } else if (!directly ||
                        !namespace_encloses(current_scope, found.found_in)) {
                 entity_table[found.entity].kind = Entity::Kind::None;
@@ -768,7 +849,11 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
     if (c && entity_table[c].enclosing == scope &&
         (entity_table[c].kind == Entity::Kind::Variable ||
          entity_table[c].kind == Entity::Kind::Function ||
-         entity_table[c].kind == Entity::Kind::Enumerator)) {
+         entity_table[c].kind == Entity::Kind::Enumerator ||
+         /* (a function template's name: [temp.pre]/7 forbids only a
+            class template beside it, cwg110) */
+         (entity_table[c].kind == Entity::Kind::None &&
+          names_function_template(c)))) {
         hider = c;
         c = entity_table[c].details().hidden_type;
     }
@@ -829,10 +914,10 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
            refers ... the union class-key shall be used to refer to a
            union" (an earlier declaration with another class-key) */
         if (prior.union_ != (key == StandardKeyword::Union))
-            return not_supported_because(
-                n, "dcl.type.elab",
-                "a class definition whose class-key disagrees about union with "
-                "its declaration");
+            return ill_formed(n,
+                              "the union class-key shall be used to refer to "
+                              "a union, and only to one",
+                              "dcl.type.elab");
     } else {
         c = entity_table.make(Entity::Kind::ClassType, name, scope);
         /* [basic.link]/2.3: a local class's name has no linkage; a nested
@@ -1023,8 +1108,11 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                 continue;
             }
             EntityIndex before_member = EntityIndex{entity_table.size()};
+            size_t errors_before = diagnostics.error_count;
             AnalysisResult declared =
                 member_declaration(c, declaration, access, bodies);
+            if (diagnostics.error_count != errors_before)
+                entity_table[c].member_ill_formed = true;
             /* [temp.inst]/3: a specialization's member class is declared, not
            defined, until its definition is needed: a nested class whose
            definition is ill-formed does not make the specialization so */
@@ -1038,6 +1126,8 @@ AnalysisResult SemanticAnalysis::class_definition(SyntaxRef n, TypeIndex &type)
                             declaration, "temp.inst",
                             "an invalid nested class of a "
                             "class template specialization");
+            if (declared == AnalysisResult::IllFormed)
+                entity_table[c].member_ill_formed = true;
             result = worse(result, declared);
         }
     }
@@ -1598,11 +1688,11 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 n, "basic.lookup.elab",
                 "a qualified elaborated class name that was not found");
         if (entity_table[c].kind == Entity::Kind::TypedefName)
-            /* [dcl.type.elab]/2: "If the parts.identifier or simple-template-id
+            /* [dcl.type.elab]/2: "If the identifier or simple-template-id
                resolves to a typedef-name ..., the elaborated-type-specifier
                is ill-formed." */
             return ill_formed_at_token(t,
-                                       "if the parts.identifier resolves to a "
+                                       "if the identifier resolves to a "
                                        "typedef-name, the "
                                        "elaborated-type-specifier is "
                                        "ill-formed",
@@ -1612,9 +1702,10 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 n, "basic.lookup.elab",
                 "a qualified elaborated class name that is not a class");
         if (entity_table[c].union_ != is_union)
-            return not_supported_because(n, "dcl.type.elab",
-                                         "a qualified elaborated type whose "
-                                         "class-key disagrees about union");
+            return ill_formed(n,
+                              "the union class-key shall be used to refer to a "
+                              "union, and only to one",
+                              "dcl.type.elab");
         used(t, c);
         type = entity_table[c].type.unqualified();
         return AnalysisResult::WellFormed;
@@ -1622,11 +1713,22 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
     uint32_t expected = 1;
     if (parts.qualifier)
         expected++;
+    if (parts.qualifier && parts.template_keyword)
+        expected++;
     bool is_template_id = !parts.others && parts.template_id &&
                           !parts.identifier && parts.count == expected;
     if (is_template_id) {
         /* [dcl.type.elab]/1: class-key nested-name-specifier_opt template_opt
            simple-template-id */
+        /* [ext:clang_later_edition_features] the template keyword outside
+           a template before C++11 (CWG 468) */
+        if (parts.template_keyword && !instantiation_depth &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+            VTRY(r, extension_used(DiagnosticId::SemaCxx11Extension,
+                                   parts.template_keyword.token(),
+                                   "uses of the template keyword outside a "
+                                   "template"));
+        }
         EntityIndex scope = 0;
         bool qualified = false;
         if (parts.qualifier) {
@@ -1634,6 +1736,12 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
             scope = q.entity;
             qualified = true;
         }
+        /* (with the template keyword in an instantiation, which may name
+           an alias template: not analysed) */
+        if (parts.template_keyword && instantiation_depth)
+            return not_supported_because(
+                n, "dcl.type.elab",
+                "an elaborated-type-specifier of an unhandled form");
         TypeIndex t = 0;
         VTRY(r, template_type(parts.template_id, scope, qualified, t));
         if (type_table[t].kind == Type::Kind::Dependent)
@@ -1648,9 +1756,10 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                               "dcl.type.elab");
         EntityIndex c = type_table[t].entity;
         if (entity_table[c].union_ != is_union)
-            return not_supported_because(n, "dcl.type.elab",
-                                         "an elaborated type whose "
-                                         "class-key disagrees about union");
+            return ill_formed(n,
+                              "the union class-key shall be used to refer to a "
+                              "union, and only to one",
+                              "dcl.type.elab");
         type = t;
         return AnalysisResult::WellFormed;
     }
@@ -1685,7 +1794,10 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
     bool declarable = is_namespace(target) ||
                       (entity_table[target].kind == Entity::Kind::BlockScope &&
                        !entity_table[target].parameter_scope);
-    if (!declarable && sole)
+    /* (in a class-specifier the class declares it, wherever current_scope
+       is: a member class defined on demand is analysed in its
+       specialization's) */
+    if (!declarable && sole && !defining_class)
         return not_supported_because(n, "basic.scope.pdecl",
                                      "an elaborated class declaration in a "
                                      "scope that cannot declare it");
@@ -1775,6 +1887,8 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
            elaborated-type-specifier is a declaration that introduces the
            class-name as described in [basic.scope.pdecl]." */
         LookupResult found = lookup_unqualified(name, LookupFilter::Types);
+        if (found.ambiguous && found.naming_class)
+            return ambiguous_member_name(id);
         if (found.ambiguous)
             return ill_formed_at_token(id,
                                        "a name found in two different "
@@ -1850,9 +1964,10 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
        which the name in the elaborated-type-specifier refers ... the union
        class-key shall be used to refer to a union" */
     if (entity_table[c].union_ != is_union)
-        return not_supported_because(
-            n, "dcl.type.elab",
-            "an elaborated type whose class-key disagrees about union");
+        return ill_formed(n,
+                          "the union class-key shall be used to refer to a "
+                          "union, and only to one",
+                          "dcl.type.elab");
     used(id, c);
     type = entity_table[c].type.unqualified();
     return declared(c);
@@ -3951,6 +4066,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
                          static_cast<uint32_t>(m.aligned));
         if (named > entity_table[e].details().alignment)
             entity_table.set(entity_table[e], &EntityDetails::alignment, named);
+        /* (layout takes one flag, and clang unpacks a member of non-POD
+           class packed by its class only: both written is not told apart) */
+        if (m.gnu_flags.has(GnuFlag::Packed) &&
+            entity_table[c].gnu_flags.has(GnuFlag::Packed) &&
+            type_table[type.unqualified()].kind == Type::Kind::ClassType)
+            return not_supported_because(
+                declaration, "ext.gnu",
+                "a packed member of class type in a packed class");
         entity_table[e].gnu_flags =
             (m.gnu_flags | entity_table[c].gnu_flags) & GnuFlag::Packed;
         /* [dcl.attr.nouniqueaddr]/2: the declaration's or the
@@ -4392,11 +4515,18 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
         return not_supported_because(
             declaration, "class.static.data",
             "an out-of-class redeclaration that is not of function type");
-    if (!definition || s.static_ || s.typedef_ || s.extern_)
+    /* [class.static]/1 with [dcl.stc]: static is the in-class
+       declaration's alone */
+    if (s.static_)
+        return ill_formed(declaration,
+                          "'static' can only be specified inside the class "
+                          "definition",
+                          "class.static");
+    if (!definition || s.typedef_ || s.extern_)
         return not_supported_because(
             declaration, "class.mfct",
             "an out-of-class member function that is no definition or is "
-            "static, typedef or extern");
+            "typedef or extern");
     EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
     if (e && entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(declaration, "over",

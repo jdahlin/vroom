@@ -246,7 +246,11 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
     bool member_class = partial && nested.size() == 4 &&
                         first_element(nested.elements(2)).is_identifier() &&
                         class_name.is(SyntaxKind::SimpleTemplateId);
-    if (nested.size() != 2 && !member_class)
+    /* (or a member class of a member class, O<T>::C::D) */
+    bool deeper = nested.size() == 4 &&
+                  first_element(nested.elements(2)).is_identifier() &&
+                  class_name.is_identifier();
+    if (nested.size() != 2 && !member_class && !deeper)
         return {};
     /* ... or a partial specialization's simple-template-id, O<T>::X<U*>
        ([temp.class.spec]/5) */
@@ -371,6 +375,26 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
         plain.first.is(SyntaxKind::DeclSpecifierSeq) &&
         plain.second.is_identifier())
         return variable_template_definition(t, s);
+    /* ... of array type (template<class T> extern T v[];): an identifier
+       with array suffixes only, no function's */
+    if (s.size() == 3 && plain.first.is(SyntaxKind::DeclSpecifierSeq) &&
+        plain.second.is(SyntaxKind::NoptrDeclarator)) {
+        DeclaratorParts parts(plain.second);
+        bool array_only = parts.direct && parts.id &&
+                          parts.id.is_identifier() && parts.noptr &&
+                          parts.noptr.size() >= 2;
+        for (uint32_t k = 1;
+             array_only && parts.noptr && k < parts.noptr.size(); k++)
+            if (!first_element(parts.noptr.elements(k))
+                     .is(PreprocessingOpOrPunc::LeftBracket) &&
+                !first_element(parts.noptr.elements(k))
+                     .is(PreprocessingOpOrPunc::RightBracket) &&
+                first_element(parts.noptr.elements(k))
+                    .parameters_and_qualifiers())
+                array_only = false;
+        if (array_only)
+            return variable_template_definition(t, s);
+    }
     /* [temp.mem]/1: a static data member template of a class that is no
        template's, defined outside it without an initializer
        (template<class U> int D::c;) */
@@ -953,6 +977,27 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                      !structural_parameter_type(type)) ||
                     sp.typedef_ || sp.static_ || sp.extern_ || sp.constexpr_ ||
                     sp.inline_ || sp.gnu_flags) {
+                    /* [temp.param]/6: "A non-type template-parameter
+                       shall have one of the following (possibly
+                       cv-qualified) types: a structural type, a type that
+                       contains a placeholder type, a placeholder for a
+                       deduced class type"; a fundamental type that is not
+                       structural (floating-point before C++20, void) or an
+                       rvalue reference is none */
+                    Type::Kind k = type_table[type.unqualified()].kind;
+                    bool plain = !sp.typedef_ && !sp.static_ && !sp.extern_ &&
+                                 !sp.constexpr_ && !sp.inline_ && !sp.gnu_flags;
+                    if (plain && !own_parameter_type && !placeholder &&
+                        ((k == Type::Kind::Fundamental &&
+                          (!is_floating(type) ||
+                           tokens.files.behavior.edition <
+                               StandardEdition::Cplusplus20)) ||
+                         k == Type::Kind::RvalueReference ||
+                         k == Type::Kind::Complex))
+                        return ill_formed(node,
+                                          "a non-type template-parameter "
+                                          "shall have a structural type",
+                                          "temp.param");
                     AnalysisResult refused = not_supported(node, "temp.param");
                     const char *why = parameter_refusal_reason(type, sp);
                     last_unsupported_detail(why, strlen(why));

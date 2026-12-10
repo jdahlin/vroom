@@ -1,0 +1,2 @@
+cxx_cxx03_nontype_address_no_entity.cpp:6:1: error: a string literal object, or a subobject of one, as the argument of a pointer or reference parameter ([temp.arg.nontype])
+cxx_cxx03_nontype_address_no_entity.cpp:9:1: error: the argument of a pointer or reference parameter shall name an object or function ([temp.arg.nontype])

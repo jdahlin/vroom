@@ -144,6 +144,7 @@ AnalysisResult SemanticAnalysis::operator_function_id(OperatorFunctionId id,
         /* a declaration of a global one redeclares the implicit
            declaration ([basic.stc.dynamic]/2) */
         implicit_allocation_functions();
+        implicit_aligned_allocation_functions();
         operators_held = false;
         m.has_id = true;
         m.id = id.operator_keyword().token();

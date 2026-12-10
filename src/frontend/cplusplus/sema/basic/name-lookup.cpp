@@ -109,9 +109,16 @@ EntityIndex SemanticAnalysis::declared_in(EntityIndex scope, uint32_t name,
     if (e && expanding && entity_table[e].kind == Entity::Kind::Pack &&
         expansion_element < entity_table[e].member_count)
         e = pack_elements[entity_table[e].value + expansion_element];
-    if (!e || filter == LookupFilter::Any ||
-        entity_table[e].kind == Entity::Kind::None)
+    if (!e || filter == LookupFilter::Any)
         return e;
+    /* (a function template's held name hiding a class, cwg110: the
+       lookups that ignore non-type names find the class) */
+    if (entity_table[e].kind == Entity::Kind::None) {
+        if ((filter == LookupFilter::Types || filter == LookupFilter::Scopes) &&
+            entity_table[e].details().hidden_type && names_function_template(e))
+            return entity_table[e].details().hidden_type;
+        return e;
+    }
     Entity::Kind kind = entity_table[e].kind;
     bool is_type = kind == Entity::Kind::ClassType ||
                    kind == Entity::Kind::Enumeration ||
@@ -422,6 +429,16 @@ EntityIndex SemanticAnalysis::renamed_parameter(EntityIndex s, uint32_t name,
  */
 SemanticAnalysis::LookupResult
 SemanticAnalysis::lookup_unqualified(uint32_t name, LookupFilter filter) const
+{
+    LookupResult r = lookup_unqualified_chain(name, filter);
+    if (!r.entity && !r.unknown && !r.ambiguous && friend_lookup_class)
+        return lookup_qualified(friend_lookup_class, name, filter);
+    return r;
+}
+
+SemanticAnalysis::LookupResult
+SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
+                                           LookupFilter filter) const
 {
     LookupResult r;
     OwnedArray<VisibleNamespace> visible;
@@ -803,10 +820,10 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
 bool SemanticAnalysis::proven_member_ambiguity(EntityIndex c, uint32_t name,
                                                LookupFilter filter) const
 {
-    if (filter != LookupFilter::Any)
+    if (filter != LookupFilter::Any && filter != LookupFilter::Types)
         return false;
     bool proven = false;
-    if (dominant_member(c, name, proven))
+    if (dominant_member(c, name, proven, filter))
         return false;
     return proven;
 }
@@ -1421,6 +1438,16 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         TokenIndex t = part.name.token();
         uint32_t name = tokens.identifier(t);
         LookupResult r;
+        /* [expr.prim.id.qual]/2 with [basic.lookup.qual]/1: after an
+           enumeration's nested-name-specifier only its enumerators are
+           named, and an enumerator is no class, namespace or enumeration */
+        if (qualified && scope.entity &&
+            entity_table[scope.entity].kind == Entity::Kind::Enumeration)
+            return ill_formed_at_token(t,
+                                       "the name found before :: shall "
+                                       "designate a namespace or a class, "
+                                       "enumeration, or dependent type",
+                                       "basic.lookup.qual");
         if (qualified) {
             r = lookup_qualified(scope.entity, name, LookupFilter::Scopes);
         } else {

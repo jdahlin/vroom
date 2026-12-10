@@ -99,12 +99,12 @@ class/class.base.init.9.cpp:0	pass
 class/class.bit.1.cpp:0	pass
 class/class.cdtor.3.cpp:0	pass
 class/class.cdtor.4.cpp:0	pass
-class/class.cdtor.5.cpp:0	refused
+class/class.cdtor.5.cpp:0	pass
 class/class.compare.default.1.cpp:0	pass
 class/class.compare.secondary.1.cpp:8	refused
 class/class.conv.1.cpp:13	pass
 class/class.conv.1.cpp:14	pass
-class/class.conv.2.cpp:13	refused
+class/class.conv.2.cpp:13	pass
 class/class.conv.ctor.1.cpp:0	pass
 class/class.conv.ctor.2.cpp:10	pass
 class/class.conv.ctor.2.cpp:11	pass

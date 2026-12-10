@@ -24,8 +24,7 @@ namespace cplusplus
 /* at the '{' after ( type-id ), whose node begins at mark and first */
 NodeIndex Parser::gnu_compound_literal(size_t mark, TokenIndex first)
 {
-    if (list_initialization_missing())
-        return 0;
+    /* (before C++11 too: the extension is C99's) */
     braced_init_list();
     if (failed())
         return 0;

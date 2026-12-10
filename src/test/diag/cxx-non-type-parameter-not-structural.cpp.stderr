@@ -1,0 +1,2 @@
+cxx-non-type-parameter-not-structural.cpp:3:10: error: a non-type template-parameter shall have a structural type ([temp.param])
+cxx-non-type-parameter-not-structural.cpp:4:10: error: a non-type template-parameter shall have a structural type ([temp.param])

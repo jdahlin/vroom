@@ -1,0 +1,4 @@
+cxx_qualified_class_definition_scope.cpp:9:18: error: the class-head-name of a qualified class definition shall name a class declared in the nominated namespace ([class.pre])
+cxx_qualified_class_definition_scope.cpp:10:32: error: a qualified class definition shall appear in a namespace enclosing its declaration ([class.pre])
+cxx_qualified_class_definition_scope.cpp:11:13: error: the class-head-name of a qualified class definition shall name a class declared in the nominated namespace ([class.pre])
+cxx_qualified_class_definition_scope.cpp:12:13: error: the class-head-name of a qualified class definition shall name a class declared in the nominated namespace ([class.pre])

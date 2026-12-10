@@ -99,8 +99,24 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     function_ref = saved_ref;
     if (r != AnalysisResult::WellFormed)
         return r;
+    /* [basic.def]/2: extern without an initializer declares the template
+       without defining it */
+    if (s.extern_ && !has_init && !m.qualifier &&
+        declaration.is(SyntaxKind::SimpleDeclaration)) {
+        /* [dcl.constexpr]/9: "a constexpr specifier used in an object
+           declaration declares the object as const.  Such an object ...
+           shall be initialized": a definition */
+        if (s.constexpr_)
+            return ill_formed(n,
+                              "a constexpr variable declaration shall be a "
+                              "definition",
+                              "dcl.constexpr");
+        has_definition = false;
+    }
     if (!m.has_id || m.qualified_namespace || !s.has_type || s.typedef_ ||
-        s.extern_ || s.declares_enumeration ||
+        (s.extern_ && (has_init || m.qualifier ||
+                       !declaration.is(SyntaxKind::SimpleDeclaration))) ||
+        s.declares_enumeration ||
         (s.gnu_flags.without(GnuFlag::DefaultVisibility)) || s.aligned ||
         m.operator_function || m.literal_operator ||
         type_table[type.unqualified()].kind == Type::Kind::Function ||
@@ -177,6 +193,42 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             (has_init || has_definition))
             return ill_formed(n, "a variable template is defined again",
                               "basic.def.odr");
+        /* [temp.pre]/2: the definition of a variable template declared
+           before (extern, no initializer) with the same template-parameters
+           and type */
+        if (vt && !function_templates[vt].definition &&
+            (has_init || has_definition) &&
+            function_templates[vt].parameter_count == parameters.size() &&
+            same_template_parameters(first,
+                                     function_templates[vt].first_parameter,
+                                     function_templates[vt].parameter_count) &&
+            function_templates[vt].declarator &&
+            declared_type_text_matches(function_templates[vt].declarator,
+                                       declaration, skip)) {
+            FunctionTemplate &record = function_templates[vt];
+            VTRY(merged,
+                 merge_template_defaults(n, record.first_parameter, first,
+                                         record.parameter_count, false));
+            record.declaration = n;
+            record.declarator = declaration;
+            record.first_parameter = first;
+            record.definition = declaration;
+            entity_table[record.entity].defined = true;
+            return AnalysisResult::WellFormed;
+        }
+        /* [basic.scope.declarative]/4: a
+           variable template beside a variable, function, type or
+           namespace of its name declared in the scope itself
+           (clang's "redefinition as different kind of symbol") */
+        Entity::Kind k = entity_table[prior].kind;
+        if (!vt && k != Entity::Kind::None &&
+            entity_table[prior].enclosing == outer &&
+            !entity_table.bound_by_using(outer, name))
+            return ill_formed(n,
+                              "a variable template's name is already "
+                              "declared in the scope as another kind of "
+                              "entity",
+                              "basic.scope.declarative");
         return not_supported_because(
             n, "temp.pre",
             "a variable template whose name is already declared in the scope");
@@ -199,6 +251,62 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     record.is_variable = true;
     hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
+}
+
+bool SemanticAnalysis::declared_type_text_matches(SyntaxRef a, SyntaxRef b,
+                                                  uint32_t skip)
+{
+    auto next = [&](TokenIndex t, TokenIndex end) {
+        while (t < end && tokens[t].kind == TokenKind::Keyword &&
+               syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Extern)
+            t++;
+        return t;
+    };
+    TokenIndex x = first_element(a.elements(skip)).first_token(),
+               y = first_element(b.elements(skip)).first_token();
+    TokenIndex xe = a.end_token(), ye = b.end_token();
+    auto ends = [&](TokenIndex t) {
+        if (tokens[t].kind != TokenKind::OperatorOrPunctuator)
+            return false;
+        PreprocessingOpOrPunc p =
+            preprocessing_op_or_punc_primary(tokens[t].op_or_punc);
+        return p == PreprocessingOpOrPunc::Semicolon ||
+               p == PreprocessingOpOrPunc::Equal ||
+               p == PreprocessingOpOrPunc::LeftBrace;
+    };
+    /* (past the declarator-id, its array suffixes are the type's too) */
+    bool past_id = false;
+    for (;;) {
+        x = next(x, xe);
+        y = next(y, ye);
+        if (x >= xe || y >= ye)
+            return false;
+        if (past_id && ends(x) && ends(y))
+            return true;
+        bool xi = tokens[x].kind == TokenKind::Identifier;
+        bool yi = tokens[y].kind == TokenKind::Identifier;
+        if (!same_token_spelling(x, y))
+            return false;
+        /* (the declarator-id: the type is all before it) */
+        if (xi && yi && x + 1 < xe &&
+            tokens[x + 1].kind == TokenKind::OperatorOrPunctuator &&
+            (preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
+                 PreprocessingOpOrPunc::Semicolon ||
+             preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
+                 PreprocessingOpOrPunc::Equal ||
+             preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
+                 PreprocessingOpOrPunc::LeftBrace ||
+             preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
+                 PreprocessingOpOrPunc::LeftParenthesis))
+            return true;
+        if (xi && yi && x + 1 < xe &&
+            tokens[x + 1].kind == TokenKind::OperatorOrPunctuator &&
+            preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
+                PreprocessingOpOrPunc::LeftBracket)
+            past_id = true;
+        x++;
+        y++;
+    }
 }
 
 /*

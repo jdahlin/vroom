@@ -1,0 +1,1 @@
+cxx_cxx98_implicit_assignment_used.cpp:13:5: error: the implicitly-declared copy assignment operator is defined as deleted ([class.copy.assign])

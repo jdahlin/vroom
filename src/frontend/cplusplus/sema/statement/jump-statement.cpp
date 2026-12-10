@@ -151,6 +151,15 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                               "type is not cv void",
                               "stmt.return");
         QualifiedType type = returns;
+        /* [ext.clang] before C++11 a braced list initializes an aggregate
+           or a scalar only */
+        if (!tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
+            type_table[type.unqualified()].kind == Type::Kind::ClassType &&
+            !is_aggregate(type_table[type.unqualified()].entity))
+            return ill_formed(n,
+                              "a non-aggregate class cannot be initialized "
+                              "with an initializer list",
+                              "dcl.init.aggr");
         AnalysisResult r = list_initialization(operand, type, false, result);
         operand_node = result.node;
         return r;
@@ -342,8 +351,37 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
                 n, "class.copy.elision",
                 "an implicit move whose first overload resolution is unknown");
     }
+    /* [impl.clang] before C++11 the rvalue's choice stands where it takes
+       an rvalue reference; a copy by const reference does not displace a
+       constructor that takes the entity as a non-const lvalue */
+    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        takes_only_lvalue_of(returns, m.type))
+        return AnalysisResult::WellFormed;
     m = rvalue;
     return AnalysisResult::WellFormed;
+}
+
+bool SemanticAnalysis::takes_only_lvalue_of(QualifiedType result,
+                                            QualifiedType from) const
+{
+    EntityIndex c = type_table[result.unqualified()].entity;
+    bool lvalue = false;
+    for (EntityIndex k : constructors_of(c)) {
+        const struct Type &f = type_table[entity_table[k].type.unqualified()];
+        if (!f.parameter_count)
+            continue;
+        QualifiedType first =
+            type_table.parameters(entity_table[k].type.unqualified())[0];
+        const struct Type &p = type_table[first.unqualified()];
+        if (p.kind == Type::Kind::RvalueReference &&
+            p.operand.unqualified() == from.unqualified())
+            return false;
+        if (p.kind == Type::Kind::LvalueReference &&
+            p.operand.unqualified() == from.unqualified() &&
+            !p.operand.cv().has(cv_const))
+            lvalue = true;
+    }
+    return lvalue;
 }
 
 /*

@@ -206,6 +206,49 @@ SemanticAnalysis::misplaced_function_qualifiers(SyntaxRef n, QualifiedType type,
  * noexcept_opt function of parameter-type-list cv-qualifier-seq_opt
  * ref-qualifier_opt returning T".
  */
+bool SemanticAnalysis::defines_function(SyntaxRef parameters) const
+{
+    int depth = 0;
+    for (TokenIndex t = parameters.end_token();; t++) {
+        const Token &k = tokens[t];
+        if (k.kind == TokenKind::EndOfFile)
+            return false;
+        if (k.kind == TokenKind::Keyword) {
+            if (depth == 0 &&
+                syntax_parser.keyword_of(k) == StandardKeyword::Try)
+                return true;
+            continue;
+        }
+        if (k.kind != TokenKind::OperatorOrPunctuator)
+            continue;
+        switch (preprocessing_op_or_punc_primary(k.op_or_punc)) {
+        case PreprocessingOpOrPunc::LeftParenthesis:
+        case PreprocessingOpOrPunc::LeftBracket:
+            depth++;
+            break;
+        case PreprocessingOpOrPunc::RightParenthesis:
+        case PreprocessingOpOrPunc::RightBracket:
+            if (depth == 0)
+                return false;
+            depth--;
+            break;
+        case PreprocessingOpOrPunc::LeftBrace:
+        case PreprocessingOpOrPunc::Colon:
+            if (depth == 0)
+                return true;
+            break;
+        case PreprocessingOpOrPunc::Semicolon:
+        case PreprocessingOpOrPunc::Comma:
+        case PreprocessingOpOrPunc::Equal:
+            if (depth == 0)
+                return false;
+            break;
+        default:
+            break;
+        }
+    }
+}
+
 AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                           QualifiedType &type)
 {
@@ -600,6 +643,15 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                abstract class type fails */
             if (substituting)
                 return AnalysisResult::IllFormed;
+            /* [dcl.fct.def.general]/2: "The type of a parameter or the
+               return type for a function definition shall not be a (possibly
+               cv-qualified) class type that is ... abstract within the
+               function body" */
+            if (defines_function(parameters))
+                return ill_formed(declarations2[k],
+                                  "the type of a parameter of a function "
+                                  "definition shall not be an abstract class",
+                                  "dcl.fct.def.general");
             return not_supported_because(declarations2[k], "class.abstract",
                                          "a parameter of abstract class type");
         }
@@ -666,14 +718,31 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         }
         OwnedArray<uint32_t> types;
         size_t unsupported_before = unsupported.size();
+        SubstitutionMark listed_mark = mark_substitution();
         AnalysisResult listed =
             dynamic_exception_types(dynamic_exceptions, may_qualify, types);
-        /* [class.mem]/6: a member's exception specification is a
-           complete-class context: a type declared later in the class is
-           not found here yet; the specification is analysed at the class's
-           closing } (member_noexcept_specifiers), unknown until then */
-        if (listed == AnalysisResult::Unsupported && may_qualify &&
-            defining_class && !entity_table[defining_class].instantiation) {
+        /* [temp.inst]/15: a member of a class template specialization has
+           its exception specification instantiated only when needed (B<int>
+           with throw(typename U::type), cwg1330): one that fails for these
+           arguments is not an error of the class's instantiation
+           ([impl.clang] from C++11 on; before it the class's instantiation
+           fails, cwg1330's FIXME) */
+        bool lazy =
+            listed != AnalysisResult::WellFormed && may_qualify &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            defining_class && entity_table[defining_class].instantiation;
+        if (lazy) {
+            undo_substitution(listed_mark);
+            unsupported.resize(unsupported_before);
+            value.allows = ExceptionSpecification::Allowance::Unknown;
+        } else if (listed == AnalysisResult::Unsupported && may_qualify &&
+                   defining_class &&
+                   !entity_table[defining_class].instantiation) {
+            /* [class.mem]/6: a member's exception specification is a
+               complete-class context: a type declared later in the class
+               is not found here yet; the specification is analysed at the
+               class's closing } (member_noexcept_specifiers), unknown
+               until then */
             unsupported.resize(unsupported_before);
             value.allows = ExceptionSpecification::Allowance::Unknown;
             deferred_dynamic = dynamic_exceptions;
@@ -751,6 +820,11 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                               "deduction failure",
                               "temp.deduct");
         /* a return type of abstract class type: as a parameter's */
+        if (defines_function(parameters))
+            return ill_formed(parameters,
+                              "the return type of a function definition "
+                              "shall not be an abstract class",
+                              "dcl.fct.def.general");
         return not_supported_because(parameters, "class.abstract",
                                      "a return type that is an abstract class");
     }
@@ -803,6 +877,10 @@ SemanticAnalysis::dynamic_exception_types(SyntaxRef n, bool member,
         }
         if (t->kind == Type::Kind::Fundamental &&
             (t->fundamental != FundamentalType::Void || through))
+            continue;
+        /* (a reference to a pointer, or a pointer to one: a complete
+           type whatever it points to) */
+        if (through && t->kind == Type::Kind::Pointer)
             continue;
         if (t->kind == Type::Kind::Enumeration ||
             t->kind == Type::Kind::PointerToMember ||

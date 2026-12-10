@@ -1,0 +1,1 @@
+cxx-variable-template-spec-scope.cpp:5:1: error: a variable template is explicitly specialized or instantiated in a namespace that encloses it ([temp.expl.spec])

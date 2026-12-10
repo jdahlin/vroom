@@ -279,6 +279,12 @@ AnalysisResult SemanticAnalysis::assignment_of(
             VTRY_SET(r, implicit_conversion(n, result, target, false));
         }
     }
+    /* [except.spec]/5 of C++14: to a variable that is a pointer to
+       function */
+    if (r == AnalysisResult::WellFormed && op == PreprocessingOpOrPunc::Equal &&
+        left.entity && entity_table[left.entity].kind == Entity::Kind::Variable)
+        VTRY_SET(r, pointer_exceptions_superset(
+                        n, entity_table[left.entity].exceptions, right.node));
     uint32_t assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;
@@ -436,7 +442,10 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
        such a subobject, binds no const source */
     if (!assignment_source_binds(c, right))
         return ill_formed(n, "no viable overloaded '='", "over.match.oper");
-    if ((!by_move && copy_assignment_deleted(c)) || bytewise_const_member(c)) {
+    /* (C++03: the class's error, the assignment well-formed) */
+    bool reported_at_class = !by_move && cxx03_assignment_used(c);
+    if (!reported_at_class && ((!by_move && copy_assignment_deleted(c)) ||
+                               bytewise_const_member(c))) {
         /* [impl.clang] -fms-compatibility keeps the copy assignment
            operator beside a user-declared move constructor */
         if (tokens.files.behavior.microsoft_compatibility)

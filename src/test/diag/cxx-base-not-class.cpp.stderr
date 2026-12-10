@@ -1,0 +1,4 @@
+cxx-base-not-class.cpp:5:12: error: a class-or-decltype shall denote a class type ([class.derived])
+cxx-base-not-class.cpp:3:40: error: a class-or-decltype shall denote a class type ([class.derived])
+cxx-base-not-class.cpp:6:1: error: the implicit instantiation of this specialization is ill-formed ([temp.inst])
+cxx-base-not-class.cpp:6:1: error: the class specialization this declaration needs is ill-formed ([temp.inst])

@@ -160,8 +160,25 @@ NodeIndex Parser::operator_unqualified_id()
         return finish_node(SyntaxKind::ConversionFunctionId, mark, first);
     }
     NodeIndex n = finish_node(SyntaxKind::OperatorFunctionId, mark, first);
+    /* [temp.names]/2: before C++20 an operator-function-id refers to a
+       template only if lookup finds one: here, if an operator function
+       template of this operator was declared (punctuators only; the
+       keyword operators are always taken as templates).  (Only before
+       C++11 so far: a generic lambda's operator() relies on the
+       template-id) */
+    const Token &op = tokens[first + 1];
+    bool punct = op.kind == TokenKind::OperatorOrPunctuator;
+    uint32_t key = 0;
+    if (punct)
+        key = static_cast<uint32_t>(
+                  preprocessing_op_or_punc_primary(op.op_or_punc)) &
+              255;
+    if (punct && template_scope == names.declaring_scope())
+        operator_templates[key] = true;
     /* template-id: operator-function-id < template-argument-list_opt > */
-    if (at(PreprocessingOpOrPunc::Less))
+    if (at(PreprocessingOpOrPunc::Less) &&
+        (!punct || operator_templates[key] ||
+         tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
         return template_id_rest(mark, first, SyntaxKind::TemplateId);
     return n;
 }

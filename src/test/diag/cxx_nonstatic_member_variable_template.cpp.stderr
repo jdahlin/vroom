@@ -1,0 +1,2 @@
+cxx_nonstatic_member_variable_template.cpp:6:3: error: a variable template at class scope is a static data member template ([temp.pre])
+cxx_nonstatic_member_variable_template.cpp:7:3: error: a variable template at class scope is a static data member template ([temp.pre])

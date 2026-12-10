@@ -228,6 +228,8 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     SyntaxRef n = syntax.node;
     SyntaxElement written = syntax.operand();
     QualifiedType operand;
+    /* /3's evaluated polymorphic glvalue */
+    uint32_t dynamic_operand = 0;
     if (written.is(SyntaxKind::TypeId)) {
         placeholder_forbidden = "as the operand of typeid";
         variable_type_id = true;
@@ -238,6 +240,8 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                               "ext.clang");
     } else {
         ExpressionMeaning e;
+        SubstitutionMark before = mark_substitution();
+        size_t entities_before = entity_table.size();
         unevaluated++;
         unevaluated_operator++;
         AnalysisResult r = expression(written, e);
@@ -250,10 +254,25 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
             type_table[operand.unqualified()].kind == Type::Kind::ClassType &&
             entity_table[type_table[operand.unqualified()].entity]
                 .details()
-                .dynamic)
-            return not_supported_because(
-                n, "expr.typeid",
-                "typeid of a glvalue of polymorphic class type");
+                .dynamic) {
+            /* /3: "When typeid is applied to a glvalue whose type is a
+               polymorphic class type, the result refers to a
+               std::type_info object representing the type of the most
+               derived object": the operand is evaluated, so analysed
+               again as such (one that declared entities, a lambda's
+               closure, is not analysed twice) */
+            if (entity_table.size() != entities_before ||
+                !undo_substitution(before))
+                return not_supported_because(
+                    n, "expr.typeid",
+                    "typeid of a glvalue of polymorphic class type");
+            VTRY(evaluated, expression(written, e));
+            dynamic_operand = e.node;
+            if (!dynamic_operand)
+                return not_supported_because(
+                    n, "expr.typeid",
+                    "typeid of a glvalue of polymorphic class type");
+        }
     }
     if (depends_on_template_parameter(operand))
         return not_supported_because(n, "expr.typeid",
@@ -294,6 +313,15 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     m.evaluation = Constness::Constant;
     m.node = expression_node(SemanticNode::Kind::Entity, m, n.first_token(),
                              object.index());
+    if (dynamic_operand) {
+        /* the most derived object's type_info, found at run time: no
+           constant, and not the static type's object */
+        m.entity = {};
+        m.evaluation = Constness::NotConstant;
+        m.node = expression_node(
+            SemanticNode::Kind::Conversion, m, n.first_token(), dynamic_operand,
+            0, static_cast<uint8_t>(ConversionKind::TypeIdentification));
+    }
     return AnalysisResult::WellFormed;
 }
 
@@ -677,6 +705,14 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         /* an array typedef-name with a braced list: a prvalue array
            ([dcl.init.list]/3.9 gives it its bound) */
         bool array_value = braced && record.kind == Type::Kind::Array;
+        /* [expr.type.conv]/2: T() value-initializes a T, and a reference
+           is no object to value-initialize ([dcl.init]/8; clang's
+           "reference to type ... requires an initializer") */
+        if (parenthesized && !written.list &&
+            (record.kind == Type::Kind::LvalueReference ||
+             record.kind == Type::Kind::RvalueReference))
+            return ill_formed(n, "a reference cannot be value-initialized",
+                              "expr.type.conv");
         if (!as_cast && !vector_value && !zero_vector && !array_value &&
             record.kind != Type::Kind::Fundamental &&
             record.kind != Type::Kind::Pointer &&

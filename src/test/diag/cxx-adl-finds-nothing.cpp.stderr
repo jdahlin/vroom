@@ -1,0 +1,1 @@
+cxx-adl-finds-nothing.cpp:15:5: error: use of an undeclared identifier ([basic.lookup.unqual])

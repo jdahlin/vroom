@@ -1619,12 +1619,26 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
             return ill_formed(nested,
                               "a qualified declarator at block or class scope",
                               "dcl.meaning");
+        /* [dcl.meaning]/1: a member declaration qualified by its own class
+           is clang's "extra qualification on member", an error outside
+           Microsoft mode [impl.clang] */
+        if (defining_class && scope.entity == defining_class &&
+            !function_state.active &&
+            !tokens.files.behavior.microsoft_extensions)
+            return ill_formed(nested,
+                              "a member declaration shall not be qualified "
+                              "by its own class",
+                              "dcl.meaning");
         return not_supported_because(
             nested, "dcl.meaning",
             "a qualified declarator at block or class scope");
     }
     /* [basic.lookup.qual]/3: what follows the qualified-id is looked up in
-       its namespace, not in the class a friend declaration is in */
+       its namespace, not in the class a friend declaration is in
+       ([impl.clang] which clang still searches after the namespace's
+       scopes, friend_lookup_class) */
+    if (is_namespace(scope.entity) && friend_declarator && defining_class)
+        friend_lookup_class = defining_class;
     defining_class = 0;
     if (is_namespace(scope.entity)) {
         m.qualified_namespace = true;

@@ -1157,6 +1157,28 @@ void SemanticAnalysis::record_renamed_parameters(
                                        .parameter_count = of.parameter_count});
 }
 
+/* the class of a specialization that holds the member class a definition
+   outside the template defines: the specialization, or its member class Y
+   for X<T>::Y::Z, defined here if it was only declared */
+EntityIndex SemanticAnalysis::member_class_holder(SyntaxRef only,
+                                                  EntityIndex specialization)
+{
+    SyntaxRef nested = only.class_specifier()
+                           .class_head()
+                           .class_head_name()
+                           .qualified_class_head_name()
+                           .nested_name_specifier();
+    if (nested.size() != 4)
+        return specialization;
+    EntityIndex holder = entity_table.find(
+        specialization,
+        tokens.identifier(first_element(nested.elements(2)).token()));
+    if (!holder || entity_table[holder].kind != Entity::Kind::ClassType)
+        return {};
+    define_deferred_member_class(holder);
+    return holder;
+}
+
 /* [class.mfct]/1: the class whose member the definition o defines, for the
    specialization of the class template: the specialization itself, or for
    a member of a member class, X<T>::Y::f, Y of the specialization (0 when
@@ -1363,8 +1385,9 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                 return r;
             r = AnalysisResult::Unsupported;
         } else if (out_of_class_class_member(only, class_name)) {
-            EntityIndex mc = entity_table.find(x.specialization,
-                                               tokens.identifier(class_name));
+            EntityIndex mc =
+                entity_table.find(member_class_holder(only, x.specialization),
+                                  tokens.identifier(class_name));
             if (mc && entity_table[mc].kind == Entity::Kind::ClassType &&
                 entity_table[mc].defined)
                 return r;
@@ -1436,6 +1459,51 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         if (!entity_table[defined].inline_)
             entity_table[defined].inline_for_linkage = true;
         entity_table[defined].inline_ = true;
+        return r;
+    }
+    /* [temp.inst]/1: a definition ill-formed for this specialization, with
+       every construct analysed and the error reported: the template's
+       definition is the declaration clang reports it at [impl.clang] */
+    /* (a static data member of a class neither explicitly instantiated by
+       a declaration nor excluded from one, not an array: those cases
+       instantiate a definition clang does not [impl.clang], and stay
+       refused until that is fixed) */
+    /* (a member function's: [temp.inst]/4, defined where its definition
+       is needed, which this analysis asks for there) */
+    if (r == AnalysisResult::IllFormed && !variable &&
+        unsupported.size() == refusals_before &&
+        entity_table[x.specialization].details().explicitly_instantiated ==
+            EntityDetails::InstantiationKind::None) {
+        if (recorded)
+            for (AnalysedDeclaration &d : declarations)
+                if (d.node == o.declaration &&
+                    d.result == AnalysisResult::WellFormed)
+                    d.result = AnalysisResult::IllFormed;
+        return r;
+    }
+    bool judged =
+        r == AnalysisResult::IllFormed && variable &&
+        unsupported.size() == refusals_before &&
+        entity_table[x.specialization].details().explicitly_instantiated !=
+            EntityDetails::InstantiationKind::Declaration;
+    if (judged) {
+        TokenIndex name = {};
+        out_of_class_variable_member(o.definition, name);
+        EntityIndex v = {};
+        if (name)
+            v = entity_table.find(x.specialization, tokens.identifier(name));
+        judged = v && entity_table[v].kind == Entity::Kind::Variable &&
+                 !entity_table[v].gnu_flags.has(
+                     GnuFlag::ExcludeFromExplicitInstantiation) &&
+                 type_table[entity_table[v].type.unqualified()].kind !=
+                     Type::Kind::Array;
+    }
+    if (judged) {
+        if (recorded)
+            for (AnalysedDeclaration &d : declarations)
+                if (d.node == o.declaration &&
+                    d.result == AnalysisResult::WellFormed)
+                    d.result = AnalysisResult::IllFormed;
         return r;
     }
     return member_definition_unsupported(o.declaration, recorded,

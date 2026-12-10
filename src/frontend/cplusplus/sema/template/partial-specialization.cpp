@@ -22,6 +22,45 @@ namespace cplusplus
  * (matching_specialization) and whose declaration it analyses with the
  * deduced arguments.
  */
+/* [basic.def]/2: whether the declaration is extern, so none of the
+   variable's definition when it has no initializer */
+static bool declared_extern(SyntaxRef declaration)
+{
+    for (auto child : declaration.elements()) {
+        if (child.is(StandardKeyword::Extern))
+            return true;
+        if (child.is(SyntaxKind::DeclSpecifierSeq))
+            for (auto specifier : child.elements())
+                if (specifier.is(StandardKeyword::Extern))
+                    return true;
+    }
+    return false;
+}
+
+/* two decl-specifier-seqs of the same tokens, extern aside */
+bool SemanticAnalysis::same_specifiers_but_extern(SyntaxRef a, SyntaxRef b)
+{
+    auto next = [&](TokenIndex t, TokenIndex end) {
+        while (t < end && tokens[t].kind == TokenKind::Keyword &&
+               syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Extern)
+            t++;
+        return t;
+    };
+    TokenIndex x = next(a.first_token(), a.end_token());
+    TokenIndex y = next(b.first_token(), b.end_token());
+    while (x < a.end_token() && y < b.end_token()) {
+        OwnedBuffer first, second;
+        tokens.spelling(x, first.get());
+        tokens.spelling(y, second.get());
+        if (first.size() != second.size() ||
+            memcmp(first.data(), second.data(), first.size()))
+            return false;
+        x = next(x + 1, a.end_token());
+        y = next(y + 1, b.end_token());
+    }
+    return x == a.end_token() && y == b.end_token();
+}
+
 /* a variable's declaration (simple-declaration or member-declaration) whose
    one declarator has a brace-or-equal-initializer */
 bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
@@ -179,16 +218,31 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
            initializer or without; a class's gives a value only with one
            ([class.static.data]/4) */
         bool in_class = declaration.is(SyntaxKind::MemberDeclaration);
+        bool was_declared = declared_extern(earlier.declarator) &&
+                            !declares_initializer(earlier.declarator);
+        bool declares =
+            declared_extern(declaration) && !declares_initializer(declaration);
         bool defined_outside =
             earlier.definition ||
-            !earlier.declarator.is(SyntaxKind::MemberDeclaration);
-        if ((!in_class && defined_outside) ||
+            (!earlier.declarator.is(SyntaxKind::MemberDeclaration) &&
+             !was_declared);
+        if ((!in_class && !declares && defined_outside) ||
             (declares_initializer(declaration) &&
              declares_initializer(earlier.declarator)))
             return ill_formed(n,
                               "redefinition of a variable partial "
                               "specialization",
                               "basic.def.odr");
+        /* (the types compared as written) */
+        if (!in_class && earlier.declarator.is(SyntaxKind::SimpleDeclaration) &&
+            declaration.is(SyntaxKind::SimpleDeclaration) &&
+            !same_specifiers_but_extern(
+                first_element(earlier.declarator.elements()),
+                first_element(declaration.elements())))
+            return not_supported_because(
+                n, "temp.spec.partial",
+                "a variable partial specialization declared again with "
+                "another type");
         /* the definition of one declared only: that partial
            specialization, not a second one, and no redefinition that
            makes the template unusable */
@@ -196,10 +250,12 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
         if (!in_class) {
             /* (without an initializer the class's declaration stays the
                one instantiated) */
-            if (declares_initializer(declaration))
+            if (declares_initializer(declaration) ||
+                (was_declared && !declares))
                 earlier = function_templates[TemplateRef::from_number(
                     function_templates.size())];
-            earlier.definition = declaration;
+            if (!declares)
+                earlier.definition = declaration;
             function_templates.truncate(function_templates.size() - 1);
         }
     }
@@ -877,6 +933,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                         match = false;
                 }
             }
+            /* [impl.clang] an explicit specialization (no
+               template-parameters): clang's "explicit specialization of
+               ... after instantiation" */
+            if (match && parameters.empty())
+                return ill_formed(n,
+                                  "a specialization shall be declared "
+                                  "before the first use that would cause "
+                                  "an implicit instantiation",
+                                  "temp.expl.spec");
             if (match)
                 return not_supported_because(n, rule,
                                              "a specialization declared after "
@@ -919,8 +984,12 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         if (!defines)
             return AnalysisResult::WellFormed;
         if (o.definition)
-            return not_supported_because(
-                n, rule, "a redefinition of an explicit specialization");
+            /* [basic.def.odr]/1: "No translation unit shall contain more
+               than one definition of any ... class type ... or template" */
+            return ill_formed(specifier,
+                              "an explicit specialization shall not be "
+                              "defined twice",
+                              "basic.def.odr");
         o.declaration = n;
         o.definition = specifier;
         return AnalysisResult::WellFormed;

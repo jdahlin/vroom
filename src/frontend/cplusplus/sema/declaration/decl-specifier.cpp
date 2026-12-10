@@ -691,9 +691,11 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                function": analysed on a member-declaration
                (member_declarator) */
             if (!virtual_allowed)
-                return not_supported_because(
-                    seq, specifier_subclause(kw),
-                    "virtual outside a member function declaration");
+                return ill_formed(seq,
+                                  "the virtual specifier shall be used only "
+                                  "in the initial declaration of a "
+                                  "non-static member function",
+                                  specifier_subclause(kw));
             count(virtual_, t, "virtual");
             break;
         case StandardKeyword::Auto: {
@@ -739,6 +741,10 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                         is_simple_type_keyword(syntax_parser.keyword_of(o)))
                         other_type = true;
                 }
+                /* (C++03 [dcl.stc]/2: in a block it declares an object
+                   of automatic storage duration, which it has anyway) */
+                if (other_type && at_block_scope())
+                    break;
                 if (other_type)
                     return ill_formed(seq,
                                       "auto as a storage class before C++11",
@@ -1263,6 +1269,23 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
         id = qualified.second.token();
         found = lookup_qualified(scope.entity, tokens.identifier(id),
                                  LookupFilter::Types);
+        /* [class.derived]/2, [class.base.init]/2: a name a defined class
+           declares as no type denotes no class */
+        if (!found.entity && !found.unknown && !found.ambiguous &&
+            scope.entity &&
+            entity_table[scope.entity].kind == Entity::Kind::ClassType &&
+            entity_table[scope.entity].defined &&
+            !entity_table[scope.entity].held_by_template) {
+            LookupResult any = lookup_qualified(
+                scope.entity, tokens.identifier(id), LookupFilter::Any);
+            if (any.entity && !any.unknown && !any.ambiguous &&
+                (entity_table[any.entity].kind == Entity::Kind::Variable ||
+                 entity_table[any.entity].kind == Entity::Kind::Function))
+                return ill_formed_at_token(id,
+                                           "a class-or-decltype shall "
+                                           "denote a class type",
+                                           "class.derived");
+        }
     }
     if (found.ambiguous)
         return ill_formed_at_token(id,
@@ -1277,6 +1300,24 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
     EntityIndex named = e;
     if (entity_table[e].kind == Entity::Kind::TypedefName) {
         const struct Type &t = type_table[entity_table[e].type.unqualified()];
+        /* [class.derived]/2: "A class-or-decltype shall denote a
+           (possibly cv-qualified) class type" */
+        switch (t.kind) {
+        case Type::Kind::Fundamental:
+        case Type::Kind::Array:
+        case Type::Kind::Function:
+        case Type::Kind::Pointer:
+        case Type::Kind::LvalueReference:
+        case Type::Kind::RvalueReference:
+        case Type::Kind::Enumeration:
+        case Type::Kind::PointerToMember:
+            return ill_formed_at_token(id,
+                                       "a class-or-decltype shall denote a "
+                                       "class type",
+                                       "class.derived");
+        default:
+            break;
+        }
         if (t.kind != Type::Kind::ClassType)
             return not_supported_because(
                 at, "basic.lookup.qual",

@@ -38,8 +38,11 @@ bool SemanticAnalysis::structural_parameter_type(QualifiedType t) const
         return true;
     if (r.kind == Type::Kind::Fundamental)
         return r.fundamental == FundamentalType::StdNullptrT;
-    if (r.kind == Type::Kind::PointerToMember)
+    /* [ext:clang_bit_int], and [ext:gnu_complex] from C++20 */
+    if (r.kind == Type::Kind::PointerToMember || r.kind == Type::Kind::BitInt)
         return true;
+    if (r.kind == Type::Kind::Complex)
+        return tokens.files.behavior.edition >= StandardEdition::Cplusplus20;
     if (r.kind == Type::Kind::ClassType)
         return !class_parameter_before_cxx20(t) && structural_class(r.entity);
     /* [temp.param]/6: "a structural type is ... an lvalue reference type"
@@ -1911,6 +1914,26 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
                               "an arithmetic value as the argument of a "
                               "pointer parameter",
                               "temp.arg.nontype");
+        /* C++03 [temp.arg.nontype]/1: before C++11 the argument of a
+           pointer or reference parameter is an id-expression (with & for
+           a pointer) naming an object or function: a string literal, a
+           subobject or a member of an anonymous union names none (clang's
+           "non-type template argument does not refer to any declaration") */
+        /* (a parenthesized one is clang's extension before C++11, its
+           entity not followed here; from C++11 a null pointer value is
+           an argument too, also not followed here) */
+        bool parenthesized = !written.is_token() && written.size() &&
+                             first_element(written.elements())
+                                 .is(PreprocessingOpOrPunc::LeftParenthesis) &&
+                             !written.is(SyntaxKind::CastExpression);
+        if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            !parenthesized && !contains_placeholder(to) &&
+            !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(m.type))
+            return ill_formed(at,
+                              "the argument of a pointer or reference "
+                              "parameter shall name an object or function",
+                              "temp.arg.nontype");
         return not_supported_because(
             at, "temp.arg.nontype",
             "an address argument that does not name an entity");
@@ -2092,12 +2115,36 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
         written_address = value_node && semantics[value_node].kind ==
                                             SemanticNode::Kind::MemberPointer;
     }
+    /* C++03 [temp.arg.nontype]/1: before C++11 the argument is "a pointer
+       to member expressed as described in 5.3.1", &C::m (a parenthesized
+       one, clang's extension, not followed) */
+    bool parenthesized = !written.is_token() && written.size() &&
+                         first_element(written.elements())
+                             .is(PreprocessingOpOrPunc::LeftParenthesis) &&
+                         !written.is(SyntaxKind::CastExpression);
+    if (!written_address &&
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        !parenthesized && !contains_placeholder(to) &&
+        !depends_on_template_parameter(to) &&
+        !depends_on_template_parameter(m.type))
+        return ill_formed(at,
+                          "the argument of a pointer to member parameter "
+                          "shall be a pointer to member written as &C::m",
+                          "temp.arg.nontype");
     if (!written_address)
         return not_supported_because(at, "temp.arg.nontype",
                                      "pointer to member argument is not &C::m "
                                      "or nullptr");
     if (!(m.type.unqualified() == to.unqualified())) {
-        if (substituting && !contains_placeholder(to) &&
+        /* (before C++17 no conversion changes a member function's type:
+           noexcept is no part of it) */
+        const struct Type &given = type_table[m.type.unqualified()];
+        bool function_member =
+            tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
+            given.kind == Type::Kind::PointerToMember &&
+            type_table[given.operand.unqualified()].kind ==
+                Type::Kind::Function;
+        if ((substituting || function_member) && !contains_placeholder(to) &&
             !depends_on_template_parameter(to) &&
             !depends_on_template_parameter(m.type))
             return ill_formed(at,

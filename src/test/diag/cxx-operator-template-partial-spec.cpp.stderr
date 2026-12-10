@@ -1,0 +1,1 @@
+cxx-operator-template-partial-spec.cpp:5:27: error: a template-id shall not be the name of a primary function template's declaration ([temp.decls])

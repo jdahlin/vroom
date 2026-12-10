@@ -22,9 +22,8 @@
 namespace cplusplus
 {
 
-/* the vector or scalar type's object initialized by the braced list, an
-   lvalue in C and here too; the classes and arrays go with their rules of
-   [dcl.init.list] and are not analysed */
+/* the object of vector, scalar or aggregate type initialized by the braced
+   list; arrays and other classes are not analysed */
 AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
                                                       ExpressionMeaning &m)
 {
@@ -37,9 +36,25 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
        ((int (*)[n]){0}) */
     variable_type_id = true;
     VTRY_VALUE(to, type_id(first_element(n.elements(1))));
-    if (!is_vector_kind(type_table[to.unqualified()].kind))
+    const struct Type &t = type_table[to.unqualified()];
+    bool vector = is_vector_kind(t.kind);
+    /* (before C++11, which has no narrowing: from C++11 a narrowing is not
+       judged here as clang judges it) */
+    bool scalar =
+        !tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
+        (is_arithmetic(to) || t.kind == Type::Kind::Pointer);
+    /* (an aggregate whose temporary needs no destruction) */
+    bool aggregate = false;
+    if (t.kind == Type::Kind::ClassType) {
+        require_complete(t.entity);
+        aggregate = entity_table[t.entity].defined && is_aggregate(t.entity) &&
+                    !entity_table[t.entity].details().destructor;
+    }
+    if (!vector && !scalar && !aggregate)
         return not_supported_because(
-            n, "ext.gnu", "a compound literal of a type that is not a vector");
+            n, "ext.gnu",
+            "a compound literal of a type that is not a vector, scalar or "
+            "aggregate without a destructor");
     InitializedValue result;
     VTRY(r,
          list_initialization(first_element(n.elements(3)), to, true, result));

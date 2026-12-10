@@ -166,6 +166,7 @@ AnalysisResult
 SemanticAnalysis::friend_declaration(EntityIndex c, SyntaxRef n,
                                      OwnedArray<SyntaxRef> &bodies)
 {
+    ScopedValue<EntityIndex> fallback(friend_lookup_class, {});
     return n.member_declaration().visit(Overloaded{
         [&](FunctionDefinition f) { return friend_function(c, f, bodies); },
         [&](MemberSimpleDeclaration d) {
@@ -696,20 +697,11 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
        specialization of the function template f the declared type picks
        (as an explicit instantiation declaration names it): it is the
        friend */
-    if (!defines && !no_type &&
-        DeclaratorParts::of_declaration(n).id.is(
-            SyntaxKind::SimpleTemplateId)) {
-        uint32_t index = 0;
-        Specified named;
-        ScopedValue<bool> allowed(friend_allowed, true);
-        VTRY_SET(r, named_specialization(n, n, leading, false, true, named,
-                                         index, c));
-        FriendRecord f;
-        f.granting = c;
-        f.befriended = instantiations.at_index(index).specialization;
-        friends.append(f);
-        return AnalysisResult::WellFormed;
-    }
+    SyntaxElement declared = DeclaratorParts::of_declaration(n).id;
+    if (auto q = declared.qualified_id(); q && q.size() == 2)
+        declared = first_element(q.elements(1));
+    if (!defines && !no_type && declared.is(SyntaxKind::SimpleTemplateId))
+        return friend_specialization(c, n, leading);
     DeclaratorMeaning m;
     function_cv = cv_none;
     function_ref = RefQualifier::None;
@@ -728,6 +720,27 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                    "a function defined in a friend "
                                    "declaration has an unqualified name",
                                    "class.friend");
+    /* [temp.friend]/1: a qualified name that only function templates
+       declare names the specialization of one that the type picks */
+    if (!defines && !no_type && m.has_id &&
+        (m.qualifier || m.qualified_namespace)) {
+        EntityIndex in = m.qualifier;
+        if (!in)
+            in = m.namespace_qualifier;
+        EntityIndex named = entity_table.find(in, tokens.identifier(m.id));
+        if (named && entity_table[named].kind == Entity::Kind::None &&
+            entity_table[named].held_by_template) {
+            /* (a non-template function of the type comes first, /1.2) */
+            OwnedArray<EntityIndex> functions;
+            inline_set_functions(named, functions);
+            bool plain = false;
+            for (EntityIndex f : functions)
+                if (entity_table[f].type == type)
+                    plain = true;
+            if (!plain)
+                return friend_specialization(c, n, leading);
+        }
+    }
     if (m.qualified_namespace && !m.qualifier) {
         /* (an operator function names its operator as a plain function
            its name: LLVM's friend raw_ostream &llvm::operator<<) */
@@ -750,7 +763,6 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     /* an operator function ([over.oper]: its declaration's checks are
        operator_function_declaration's), not an allocation function */
     if (!m.has_id || m.qualifier || m.qualified_namespace ||
-        (m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
         function_qualified() || c_language ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
@@ -769,6 +781,15 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     if (default_argument)
         for (const ParameterMeaning &parameter : function_parameters)
             defaulted_parameters.append(parameter);
+    /* [basic.stc.dynamic.allocation]/1: an allocation function is a class
+       member or a function of the global scope */
+    if (m.allocation != AllocationFunction::None) {
+        if (enclosing_namespace(c) != EntityIndex{})
+            return ill_formed_at_token(m.id,
+                                       "an allocation function cannot be "
+                                       "declared inside a namespace",
+                                       "basic.stc.dynamic.allocation");
+    }
     uint32_t name = tokens.identifier(m.id);
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default) &&
         !defaulted_equality_declared(c, name, type))
@@ -1177,6 +1198,25 @@ bool SemanticAnalysis::implicitly_declares(EntityIndex k, bool destructor,
 }
 
 /*
+ * [temp.friend]/1, [temp.arg.explicit]: the friend is the specialization of
+ * a function template that the declared type picks.
+ */
+AnalysisResult SemanticAnalysis::friend_specialization(EntityIndex c,
+                                                       SyntaxRef n,
+                                                       uint32_t lead)
+{
+    uint32_t index = 0;
+    Specified named;
+    ScopedValue<bool> allowed(friend_allowed, true);
+    VTRY(r, named_specialization(n, n, lead, false, true, named, index, c));
+    FriendRecord f;
+    f.granting = c;
+    f.befriended = instantiations.at_index(index).specialization;
+    friends.append(f);
+    return AnalysisResult::WellFormed;
+}
+
+/*
  * [class.friend]/5: "A member function of a class X can be a friend of a
  * class Y": friend R A::f(P); friend A::A(P); friend A::~A();
  * friend R A::operator@(P);  The declaration "shall refer to a previously
@@ -1382,12 +1422,17 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
                                    "refer to a previously declared member "
                                    "of the namespace",
                                    "dcl.meaning");
-    if (!(entity_table[befriended].type == type) ||
-        entity_table[befriended].c_language_linkage)
+    if (!(entity_table[befriended].type == type))
         return not_supported_because(
             n, "class.friend",
-            "a qualified friend of another type than the function, or of an "
-            "extern \"C\" function");
+            "a qualified friend of another type than the function");
+    /* [dcl.fct.default]/4: it was declared before */
+    for (const ParameterMeaning &parameter : function_parameters)
+        if (parameter.default_argument)
+            return ill_formed(n,
+                              "a friend declaration specifying a default "
+                              "argument shall be the only declaration",
+                              "dcl.fct.default");
     entity_table.add_declaration(befriended, n);
     befriend(c, befriended);
     return AnalysisResult::WellFormed;
