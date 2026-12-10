@@ -39,8 +39,19 @@ VPRIV uint32_t virbuild_value_convert_in_block(CodegenContext *e, uint32_t b,
         return I(vir::Op::Trunc, vir::Type::I32, 0, v);
     case vir::type_pair(vir::Type::Ptr, vir::Type::I64):
         return I(vir::Op::P2i, vir::Type::I64, 0, v);
-    case vir::type_pair(vir::Type::I64, vir::Type::Ptr):
+    case vir::type_pair(vir::Type::I64, vir::Type::Ptr): {
+        /* (the same address again in its block, y[i] += x's load and store: the i2p made
+           for the first, so one register holds it, not a copy for each) */
+        if (V->insns[v].block == b) {
+            uint32_t k = V->insns[v].next;
+
+            for (int n = 0; k && n < 32; n++, k = V->insns[k].next)
+                if (V->insns[k].insn.op == vir::Op::I2p &&
+                    V->insns[k].insn.a == v)
+                    return k;
+        }
         return I(vir::Op::I2p, vir::Type::Ptr, 0, v);
+    }
     case vir::type_pair(vir::Type::I32, vir::Type::Ptr):
         return I(vir::Op::I2p, vir::Type::Ptr, 0,
                  I(vir::Op::Ext, vir::Type::I64, 2, v));
