@@ -1195,16 +1195,19 @@ def root_causes(test, opts, vpp, counted):
 
 def why_report(results, n):
     total, examples = collections.Counter(), collections.defaultdict(list)
+    every = collections.defaultdict(list)
     for r in results:
         for key, (count, example) in r.get('why', {}).items():
             total[key] += count
+            if example:
+                every[key].append(example)
             test = (example or '').split(':')[0]
             if example and len(examples[key]) < 3 and all(not e.startswith(test + ':') for e in examples[key]):
                 examples[key].append(example)
     path = os.path.join(R, 'work', 'cxx-sema-why.json')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w') as f:
-        json.dump([{'key': k, 'declarations': c, 'examples': examples[k]}
+        json.dump([{'key': k, 'declarations': c, 'examples': examples[k], 'runs': every[k]}
                    for k, c in total.most_common()], f, indent=1)
     print(f'root causes ({len(total)} keys, {sum(total.values())} declarations; {relative(path)}):')
     for k, c in total.most_common(n):
