@@ -269,11 +269,13 @@ int x64_vir_dwarf_register(uint8_t r)
         return 17 + n - Xmm0;
     return -1;
 }
-/* no inline asm, whose operands may name a callee-saved register */
+/* no inline asm, whose operands may name a callee-saved register, and no landing pad, whose
+   constraint clobbers them all */
 bool x64_vir_function_has_no_asm(const vir::Function *f)
 {
     for (const auto &insn : common::vspan(f->insns, f->insn_count))
-        if (insn.op == vir::Op::Asm || insn.op == vir::Op::Asmgoto)
+        if (insn.op == vir::Op::Asm || insn.op == vir::Op::Asmgoto ||
+            insn.op == vir::Op::Landingpad)
             return false;
     return true;
 }
