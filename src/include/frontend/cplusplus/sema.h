@@ -1396,35 +1396,6 @@ struct Entity {
     bool placeholder_return : 1 = false;
 };
 
-/*
- * An entity_index known to be an entity of kind K: the index of an
- * enumeration is an EnumIndex, which a function that needs an enumeration
- * takes.  Only semantic_analysis::as_enumeration (a check of the entity's
- * kind) makes one, so a function taking an EnumIndex checks nothing.
- */
-template <Entity::Kind K> class EntityIndexOf
-{
-  public:
-    EntityIndexOf() = default;
-    EntityIndex index() const
-    {
-        return value;
-    }
-    explicit operator bool() const
-    {
-        return static_cast<bool>(value);
-    }
-    friend bool operator==(EntityIndexOf, EntityIndexOf) = default;
-
-  private:
-    friend class SemanticAnalysis;
-    friend class sema::Enum;
-    explicit EntityIndexOf(EntityIndex checked) : value(checked)
-    {
-    }
-    EntityIndex value;
-};
-
 /* its copies share their details (entity_details_pointer); its bytes move */
 template <> inline constexpr bool relocatable_record<Entity> = true;
 

@@ -278,7 +278,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             prior.enumeration->redeclare();
             type = prior.enumeration->type().unqualified();
             if (opaque) {
-                bind_used(name_at, prior.enumeration->index().index());
+                bind_used(name_at, prior.enumeration->index());
                 return AnalysisResult::WellFormed;
             }
             redeclaration = prior.enumeration;
@@ -339,9 +339,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     type = enumeration.type().unqualified();
     if (name) {
         if (redeclared)
-            bind_used(name_at, enumeration.index().index());
+            bind_used(name_at, enumeration.index());
         else
-            bind_declared(name_at, enumeration.index().index());
+            bind_declared(name_at, enumeration.index());
     }
     /* [dcl.enum]/6: "An enumeration whose underlying type is fixed is an
        incomplete type from its point of declaration
@@ -355,7 +355,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     if (scoped && !redeclared && !defining_deferred_enum && defining_class &&
         scope == defining_class && implicitly_instantiated_class(scope)) {
         DeferredMemberEnum d;
-        d.enumeration = enumeration.as_scope();
+        d.enumeration = enumeration.index();
         d.scope = current_scope;
         d.defining_class = defining_class;
         d.specifier = n;
@@ -366,7 +366,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         return AnalysisResult::WellFormed;
     }
 
-    OwnedArray<EnumeratorIndex> enumerators_declared;
+    OwnedArray<EntityIndex> enumerators_declared;
     /* [dcl.enum]/5: "Following the closing brace of an enum-specifier, each
        enumerator has the type of its enumeration", so a claim placed after
        the declaration about an expression of the enumerator-list would be
@@ -411,7 +411,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
        enum-specifier", and clang 23 and GCC 15 find both namespaces'
        names (ambiguous) */
     if (scoped || qualifier)
-        current_scope = enumeration.as_scope();
+        current_scope = enumeration.index();
     EntityIndex context = access_class;
     if (qualifier && !is_namespace(scope))
         context = scope;
@@ -603,10 +603,10 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         any = true;
         previous = value;
         previous_type = value_type;
-        EnumeratorIndex enumerator;
+        EntityIndex enumerator;
         VTRY(added, enumeration.add_enumerator(n, at, value_type, value,
                                                value_unknown, enumerator));
-        bind_declared(at, enumerator.index());
+        bind_declared(at, enumerator);
         enumerators_declared.append(enumerator);
     }
     if (deferred != AnalysisResult::WellFormed) {

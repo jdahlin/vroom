@@ -310,7 +310,7 @@ Optional<sema::Enum> SemanticAnalysis::as_enumeration(EntityIndex e) const
     /* const_cast: an Enum is a handle that reads the analysis; only its
        declare, define and abandon write, called from analysis code that is
        not const */
-    return sema::Enum(const_cast<SemanticAnalysis &>(*this), EnumIndex(e));
+    return sema::Enum(const_cast<SemanticAnalysis &>(*this), e);
 }
 
 Optional<sema::Enum> SemanticAnalysis::as_enumeration(QualifiedType t) const
