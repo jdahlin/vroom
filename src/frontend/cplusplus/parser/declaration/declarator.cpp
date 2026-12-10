@@ -53,7 +53,7 @@ void Parser::declare_declarator(const DeclSpecifierFacts &specifiers,
 NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
                                   DeclaratorFacts &facts, bool first)
 {
-    size_t mark;
+    size_t mark = 0;
     TokenIndex first_token;
     if (first) {
         mark = pending.size() - 1;

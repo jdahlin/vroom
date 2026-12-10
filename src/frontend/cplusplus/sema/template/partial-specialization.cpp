@@ -229,9 +229,9 @@ bool SemanticAnalysis::primary_arguments(
 {
     if (arguments.size() != count)
         return false;
-    for (uint32_t i = 0; i < count; i++)
-        if (!argument_is_parameter(arguments[i],
-                                   template_parameter_entities[first + i]))
+    for (auto [i, parameter] :
+         enumerate(template_parameter_entities.run(first, count)))
+        if (!argument_is_parameter(arguments[i], parameter))
             return false;
     if (!template_head_constrained(n))
         return true;
@@ -930,9 +930,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
     EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[s.entity].enclosing);
     for (uint32_t i = 0; i < s.parameter_count; i++)
-        bind_template_argument(
-            scope, template_parameter_entities[s.first_parameter + i],
-            deduced[i]);
+        bind_template_argument(scope, template_parameters_of(s)[i], deduced[i]);
     SubstitutionMark mark = mark_substitution();
     OwnedArray<TemplateArgument> again;
     substituting++;
@@ -990,8 +988,9 @@ bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
                 return true;
             if (a.kind != TemplateArgument::KindT::Pack)
                 continue;
-            for (uint32_t k = 0; k < a.count; k++) {
-                const TemplateArgument &e = pack_arguments[a.value + k];
+            for (auto [k, argument] :
+                 enumerate(pack_arguments.run(a.value, a.count))) {
+                const TemplateArgument &e = argument;
                 if (e.kind == TemplateArgument::KindT::Pack &&
                     e.count == UINT32_MAX && k + 1 != a.count)
                     return true;
@@ -1179,14 +1178,12 @@ AnalysisResult SemanticAnalysis::matching_specialization(
            is no competing partial specialization, substitution alone can
            decide the non-deduced context ([temp.class.spec.match]/2). */
         for (uint32_t i = 0; i < s.parameter_count; i++) {
-            EntityIndex parameter =
-                template_parameter_entities[s.first_parameter + i];
+            EntityIndex parameter = template_parameters_of(s)[i];
             if (!template_template_parameter(parameter))
                 continue;
             bool direct = false;
-            for (uint32_t j = 0; j < s.pattern_count; j++) {
-                const TemplateArgument &a =
-                    template_arguments[s.first_pattern + j];
+            for (const TemplateArgument &a :
+                 template_arguments.run(s.first_pattern, s.pattern_count)) {
                 if (a.kind == TemplateArgument::KindT::TemplateName &&
                     a.template_entity == parameter)
                     direct = true;

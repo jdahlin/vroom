@@ -466,8 +466,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         bool renamed = false;
         for (uint32_t i = 0; i < f.parameter_count; i++)
             if (entity_table[template_parameter_entities[first + i]].name !=
-                entity_table[template_parameter_entities[f.first_parameter + i]]
-                    .name)
+                entity_table[template_parameters_of(f)[i]].name)
                 renamed = true;
         /* [dcl.inline]/5: an inline declaration after the definition is
            ill-formed; one before it makes the template inline */

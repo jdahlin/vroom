@@ -448,7 +448,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             return not_supported_because(n, "dcl.enum",
                                          "an enumerator that is no identifier");
         TokenIndex at = id.token();
-        __int128 value;
+        __int128 value = 0;
         FundamentalType value_type = previous_type;
         if (has_init) {
             /* a refused initializer leaves this enumerator's value unknown
@@ -457,8 +457,9 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             auto explicit_value = [&]() -> AnalysisResult {
                 ExpressionMeaning m;
                 AnalysisResult r = expression(init, m);
-                if (r == AnalysisResult::WellFormed)
-                    VTRY_SET(r, operand_value(node_of(init), m));
+                if (r != AnalysisResult::WellFormed)
+                    return r;
+                VTRY_SET(r, operand_value(node_of(init), m));
                 /* "If the expression has unscoped enumeration type, the
                    enumerator has the underlying type of that enumeration
                    type" */

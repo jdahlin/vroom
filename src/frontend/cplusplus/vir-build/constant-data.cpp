@@ -121,7 +121,7 @@ bool ConstantData::address_constant(uint32_t n) const
     case SemanticNode::Kind::Address:
         return static_lvalue(x.a);
     case SemanticNode::Kind::Conversion:
-        switch (static_cast<ConversionKind>(x.op)) {
+        switch (x.conversion()) {
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
             return static_lvalue(x.a);
@@ -175,7 +175,7 @@ bool ConstantData::wide_constant_arithmetic(uint32_t n) const
         x.evaluation == Constness::NotConstant)
         return false;
     if (x.kind == SemanticNode::Kind::Conversion)
-        return static_cast<ConversionKind>(x.op) == ConversionKind::Integral &&
+        return x.conversion() == ConversionKind::Integral &&
                (node(x.a).kind == SemanticNode::Kind::Constant ||
                 wide_constant_arithmetic(x.a));
     if (x.kind == SemanticNode::Kind::Unary)
@@ -230,17 +230,14 @@ bool ConstantData::constant_initializer(uint32_t n) const
            cast to a pointer, then to const) */
         if (record(x.type).kind == Type::Kind::Pointer && x.a &&
             record(node(x.a).type).kind == Type::Kind::Pointer &&
-            (static_cast<ConversionKind>(x.op) == ConversionKind::Pointer ||
-             static_cast<ConversionKind>(x.op) ==
-                 ConversionKind::QualificationCast ||
-             static_cast<ConversionKind>(x.op) ==
-                 ConversionKind::PointerCast) &&
+            (x.conversion() == ConversionKind::Pointer ||
+             x.conversion() == ConversionKind::QualificationCast ||
+             x.conversion() == ConversionKind::PointerCast) &&
             constant_initializer(x.a))
             return true;
         /* a read of a variable is code, unless read() folds it */
         return x.evaluation == Constness::Constant &&
-               (static_cast<ConversionKind>(x.op) !=
-                    ConversionKind::LvalueToRvalue ||
+               (x.conversion() != ConversionKind::LvalueToRvalue ||
                 folded_read(node(x.a)));
     }
     case SemanticNode::Kind::BindReference:
@@ -341,7 +338,7 @@ bool ConstantData::member_pointer_value(uint32_t n, EntityIndex &member,
         }
         if (x.kind != SemanticNode::Kind::Conversion)
             return false;
-        switch (static_cast<ConversionKind>(x.op)) {
+        switch (x.conversion()) {
         case ConversionKind::NullMemberPointer:
             member = {};
             return true;

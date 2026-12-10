@@ -435,7 +435,7 @@ Step insn_number(State *S, uint32_t q)
         /* ptradd (ptradd p, k1), k2 with the inner read once: ptradd p, k1 + k2 (a row, then
            an element: b[1][1], matmul_f64_4x4's 40(%rax) for leaq 32 then 8); the inner one
            left for dead_remove */
-        if (int64_t k1, k2;
+        if (int64_t k1 = 0, k2 = 0;
             f->insns[q].op == vir::Op::Ptradd &&
             value_integer_constant(S, S->resolve(f->insns[q].b), &k2)) {
             uint32_t inner = S->resolve(f->insns[q].a);

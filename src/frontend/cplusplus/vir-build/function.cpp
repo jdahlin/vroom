@@ -3510,7 +3510,7 @@ bool Emitter::at_this(uint32_t n) const
         if (x.kind == SemanticNode::Kind::Address ||
             x.kind == SemanticNode::Kind::Indirection ||
             (x.kind == SemanticNode::Kind::Conversion &&
-             x.op == static_cast<uint8_t>(ConversionKind::LvalueToRvalue)))
+             x.conversion() == ConversionKind::LvalueToRvalue))
             n = x.a;
         else
             return false;
@@ -3529,8 +3529,7 @@ Value Emitter::subobject_vtt(uint32_t index)
     else if (x.kind == SemanticNode::Kind::Indirection) {
         const SemanticNode &p = node(x.a);
         if (p.kind == SemanticNode::Kind::Conversion &&
-            p.op == static_cast<uint8_t>(ConversionKind::DerivedToBase) &&
-            at_this(p.a))
+            p.conversion() == ConversionKind::DerivedToBase && at_this(p.a))
             base = p.entity_b();
         else if (r.variant == 2 && at_this(index))
             /* [class.base.init]/6: a delegation */
@@ -5548,7 +5547,7 @@ bool Emitter::statement(uint32_t index)
             (n.a && node(n.a).kind == SemanticNode::Kind::ConditionDeclaration);
         if (wrapped)
             debug_event(::codegen::gen::DebugEvent::Enter, 0);
-        bool done;
+        bool done = false;
         if (!n.d) {
             done = selection(n);
         } else {
@@ -6788,7 +6787,7 @@ bool Emitter::discard(uint32_t index)
         if (n.kind == SemanticNode::Kind::Call)
             return call(n).id != 0 || !why;
         if (n.kind == SemanticNode::Kind::Conversion &&
-            static_cast<ConversionKind>(n.op) == ConversionKind::ToVoid)
+            n.conversion() == ConversionKind::ToVoid)
             return discard(n.a);
         if (n.kind == SemanticNode::Kind::StatementExpression)
             return statement_expression(n, [&] { return discard(n.b); });
@@ -6826,7 +6825,7 @@ bool Emitter::place(uint32_t index, Place &p)
     case SemanticNode::Kind::Assignment:
         return assignment(n, p);
     case SemanticNode::Kind::Increment: {
-        auto k = static_cast<IncrementKind>(n.op);
+        auto k = n.increment();
         if (k != IncrementKind::PreIncrement &&
             k != IncrementKind::PreDecrement)
             return refuse("a postfix increment as a glvalue");
@@ -8015,8 +8014,7 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t, uint32_t init,
         return wide_increment(n, object, &x);
     }
     case SemanticNode::Kind::Unary: {
-        auto o = preprocessing_op_or_punc_primary(
-            static_cast<PreprocessingOpOrPunc>(n.op));
+        auto o = preprocessing_op_or_punc_primary(n.operator_token());
         if (o == PreprocessingOpOrPunc::Plus)
             return initialize(x, t, n.a);
         Address from;
@@ -8054,8 +8052,7 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t, uint32_t init,
         return true;
     }
     case SemanticNode::Kind::Binary: {
-        auto o = preprocessing_op_or_punc_primary(
-            static_cast<PreprocessingOpOrPunc>(n.op));
+        auto o = preprocessing_op_or_punc_primary(n.operator_token());
         Address left, right;
         Value count;
         if (wide_kind(node(n.a).type) != w)
@@ -8075,7 +8072,7 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t, uint32_t init,
         return wide_apply(x, w, o, left, right, count);
     }
     case SemanticNode::Kind::Conversion: {
-        auto kind = static_cast<ConversionKind>(n.op);
+        auto kind = n.conversion();
         if (kind == ConversionKind::Integral ||
             kind == ConversionKind::Floating ||
             kind == ConversionKind::FloatingIntegral)
@@ -8130,7 +8127,7 @@ bool Emitter::wide_increment(const SemanticNode &n, Address &object,
     Wide w = wide_kind(t);
     if (w == Wide::None || !address_of(n.a, object))
         return refuse("an increment of this wide object");
-    auto k = static_cast<IncrementKind>(n.op);
+    auto k = n.increment();
     Address before = temporary_object(t);
     b->copy(before.at, before.align, object.at, object.align, copy_size(t));
     Address one = temporary_object(t);
@@ -8158,8 +8155,7 @@ bool Emitter::wide_compound(const SemanticNode &n, Place &p)
 {
     QualifiedType target = node(n.a).type;
     PreprocessingOpOrPunc o = PreprocessingOpOrPunc::Plus;
-    if (!compound_operator(preprocessing_op_or_punc_primary(
-                               static_cast<PreprocessingOpOrPunc>(n.op)),
+    if (!compound_operator(preprocessing_op_or_punc_primary(n.operator_token()),
                            o))
         return refuse("a compound assignment");
     bool shift = o == PreprocessingOpOrPunc::LessLess ||
@@ -8353,8 +8349,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
     case SemanticNode::Kind::Binary:
     case SemanticNode::Kind::LogicalAnd:
     case SemanticNode::Kind::LogicalOr: {
-        auto op = preprocessing_op_or_punc_primary(
-            static_cast<PreprocessingOpOrPunc>(n.op));
+        auto op = preprocessing_op_or_punc_primary(n.operator_token());
         if (n.kind == SemanticNode::Kind::LogicalAnd)
             op = PreprocessingOpOrPunc::AmpersandAmpersand;
         if (n.kind == SemanticNode::Kind::LogicalOr)
@@ -8365,10 +8360,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         return vector_binary(x, t, op, n.a, n.b);
     }
     case SemanticNode::Kind::Unary:
-        return vector_unary(x, t,
-                            preprocessing_op_or_punc_primary(
-                                static_cast<PreprocessingOpOrPunc>(n.op)),
-                            n.a);
+        return vector_unary(
+            x, t, preprocessing_op_or_punc_primary(n.operator_token()), n.a);
     case SemanticNode::Kind::VectorShuffle:
         return vector_builtin(x, t, n);
     case SemanticNode::Kind::Zero: {
@@ -8432,21 +8425,21 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         return true;
     }
     case SemanticNode::Kind::Conversion: {
-        if (static_cast<ConversionKind>(n.op) == ConversionKind::BitCast) {
+        if (n.conversion() == ConversionKind::BitCast) {
             Address source;
             if (!object_bytes(n.a, source))
                 return false;
             copy_object(x, source, t);
             return true;
         }
-        if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorCast) {
+        if (n.conversion() == ConversionKind::VectorCast) {
             Address source;
             if (!object_bytes(n.a, source))
                 return false;
             copy_object(x, source, t);
             return true;
         }
-        if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorSplat) {
+        if (n.conversion() == ConversionKind::VectorSplat) {
             /* [ext:clang_ext_vector_type] the scalar once, in every lane */
             Scalar element = Scalar::I64;
             if (!vector(t) || !scalar_of(record(t).operand, element))
@@ -8462,8 +8455,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
                          v);
             return true;
         }
-        if (static_cast<ConversionKind>(n.op) ==
-                ConversionKind::ArrayToPointer &&
+        if (n.conversion() == ConversionKind::ArrayToPointer &&
             record(t).kind == Type::Kind::Array) {
             /* [class.copy.assign]/13.2: an array of bytewise-assigned
                elements, from the source array */
@@ -8476,10 +8468,10 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
                 copy_object(x, source, t);
             return true;
         }
-        if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorConvert)
+        if (n.conversion() == ConversionKind::VectorConvert)
             return vector_convert(x, t, n);
         /* a trivially copyable class copied as its bytes */
-        if (static_cast<ConversionKind>(n.op) != ConversionKind::LvalueToRvalue)
+        if (n.conversion() != ConversionKind::LvalueToRvalue)
             return refuse("a conversion");
         bool is_volatile = node(n.a).type.cv().has(cv_volatile);
         if (is_vector_kind(record(t).kind) && is_volatile)
@@ -9847,8 +9839,7 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
     } else if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
                p.passing.size != 2 &&
                n.kind == SemanticNode::Kind::Conversion &&
-               static_cast<ConversionKind>(n.op) ==
-                   ConversionKind::LvalueToRvalue &&
+               n.conversion() == ConversionKind::LvalueToRvalue &&
                !node(n.a).type.cv().has(cv_volatile) && !folded_wide(n.a)) {
         if (!address_of(n.a, x))
             return false;
@@ -9921,8 +9912,7 @@ uint32_t Emitter::bound_temporary(uint32_t index) const
         const SemanticNode &operand = node(root.a);
         /* a base class subobject, *(Base *)&temporary */
         if (operand.kind == SemanticNode::Kind::Conversion &&
-            static_cast<ConversionKind>(operand.op) ==
-                ConversionKind::DerivedToBase &&
+            operand.conversion() == ConversionKind::DerivedToBase &&
             node(operand.a).kind == SemanticNode::Kind::Address) {
             index = node(operand.a).a;
             through_base = true;
@@ -10092,8 +10082,7 @@ Value Emitter::value(uint32_t index)
         Value v = value(n.a);
         if (!v)
             return {};
-        switch (preprocessing_op_or_punc_primary(
-            static_cast<PreprocessingOpOrPunc>(n.op))) {
+        switch (preprocessing_op_or_punc_primary(n.operator_token())) {
         case PreprocessingOpOrPunc::Plus:
             return v;
         case PreprocessingOpOrPunc::Minus:
@@ -10309,7 +10298,7 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
             return call(n, &x).id != 0;
         break;
     case SemanticNode::Kind::Conversion:
-        switch (static_cast<ConversionKind>(n.op)) {
+        switch (n.conversion()) {
         case ConversionKind::NullMemberPointer:
             return discard(n.a) && words(b->integer(vir::Type::Ptr, 0), 0);
         case ConversionKind::MemberPointerQualification:
@@ -10319,8 +10308,7 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
             if (!initialize_member_function(x, n.a))
                 return false;
             auto by = static_cast<int64_t>(n.value) * (1 + adj_shift());
-            if (static_cast<ConversionKind>(n.op) ==
-                ConversionKind::MemberPointerToBase)
+            if (n.conversion() == ConversionKind::MemberPointerToBase)
                 by = -by;
             Place adj = pair_word(x, 1);
             b->store(adj,
@@ -10379,8 +10367,7 @@ Value Emitter::member_function_test(uint32_t index)
    null */
 Value Emitter::member_function_equality(const SemanticNode &n)
 {
-    auto op = preprocessing_op_or_punc_primary(
-        static_cast<PreprocessingOpOrPunc>(n.op));
+    auto op = preprocessing_op_or_punc_primary(n.operator_token());
     if (op != PreprocessingOpOrPunc::EqualEqual &&
         op != PreprocessingOpOrPunc::ExclamationEqual)
         return refused("an operator on pointers to member functions");
@@ -10492,7 +10479,7 @@ Value Emitter::conversion(const SemanticNode &n)
     if (a.has_variable_bound(n.type) && !a.has_variable_bound(node(n.a).type) &&
         !evaluate_bounds(n.type))
         return {};
-    switch (static_cast<ConversionKind>(n.op)) {
+    switch (n.conversion()) {
     case ConversionKind::LvalueToRvalue: {
         /* [basic.def.odr]/4: a variable usable in constant expressions
            whose value is read is not odr-used: its value (a static data
@@ -10612,7 +10599,7 @@ Value Emitter::conversion(const SemanticNode &n)
            offset added or subtracted; a null pointer stays one */
         const Entity &base = a.entity_table[n.entity_b()];
         if (base.virtual_base &&
-            static_cast<ConversionKind>(n.op) == ConversionKind::DerivedToBase)
+            n.conversion() == ConversionKind::DerivedToBase)
             return virtual_base_pointer(n);
         if (base.virtual_base)
             return refused("a conversion to or from a virtual base");
@@ -10622,7 +10609,7 @@ Value Emitter::conversion(const SemanticNode &n)
         auto offset = static_cast<int64_t>(base.details().offset);
         if (!offset)
             return v;
-        if (static_cast<ConversionKind>(n.op) == ConversionKind::BaseToDerived)
+        if (n.conversion() == ConversionKind::BaseToDerived)
             offset = -offset;
         /* (the offset times whether the pointer is not null: no branch) */
         Value nonnull = b->convert(
@@ -10690,8 +10677,7 @@ Value Emitter::conversion(const SemanticNode &n)
         if (!data_member_pointer(n.type))
             return refused("a conversion");
         auto by = static_cast<int64_t>(n.value);
-        if (static_cast<ConversionKind>(n.op) ==
-            ConversionKind::MemberPointerToBase)
+        if (n.conversion() == ConversionKind::MemberPointerToBase)
             by = -by;
         Value v = value(n.a);
         if (!v)
@@ -10897,8 +10883,7 @@ Value Emitter::binary(const SemanticNode &n)
         return member_function_equality(n);
     Wide wl = wide_kind(node(n.a).type), wr = wide_kind(node(n.b).type);
     if (wl != Wide::None || wr != Wide::None) {
-        auto op = preprocessing_op_or_punc_primary(
-            static_cast<PreprocessingOpOrPunc>(n.op));
+        auto op = preprocessing_op_or_punc_primary(n.operator_token());
         bool shift = op == PreprocessingOpOrPunc::LessLess ||
                      op == PreprocessingOpOrPunc::GreaterGreater;
         if (shift && wl == Wide::None && scalar_of(node(n.a).type, left)) {
@@ -10922,8 +10907,7 @@ Value Emitter::binary(const SemanticNode &n)
     if (!scalar_of(node(n.a).type, left) || !scalar_of(node(n.b).type, right))
         return refused("an operand that is not a scalar");
     if (left == Scalar::Ptr || right == Scalar::Ptr) {
-        auto op = preprocessing_op_or_punc_primary(
-            static_cast<PreprocessingOpOrPunc>(n.op));
+        auto op = preprocessing_op_or_punc_primary(n.operator_token());
         if (op == PreprocessingOpOrPunc::Plus ||
             op == PreprocessingOpOrPunc::Minus)
             return pointer_arithmetic(n, left, right);
@@ -10934,8 +10918,7 @@ Value Emitter::binary(const SemanticNode &n)
     Value y = value(n.b);
     if (!y)
         return {};
-    auto op = preprocessing_op_or_punc_primary(
-        static_cast<PreprocessingOpOrPunc>(n.op));
+    auto op = preprocessing_op_or_punc_primary(n.operator_token());
     /* (pointers compare as addresses, unsigned) */
     bool is_signed = ::codegen::gen::scalar_is_signed(left);
     switch (op) {
@@ -10970,8 +10953,7 @@ Value Emitter::binary(const SemanticNode &n)
 Value Emitter::pointer_arithmetic(const SemanticNode &n, Scalar left,
                                   Scalar right)
 {
-    bool subtract = preprocessing_op_or_punc_primary(
-                        static_cast<PreprocessingOpOrPunc>(n.op)) ==
+    bool subtract = preprocessing_op_or_punc_primary(n.operator_token()) ==
                     PreprocessingOpOrPunc::Minus;
     Value x = value(n.a);
     if (!x)
@@ -11609,7 +11591,7 @@ Value Emitter::va_list_address(uint32_t index)
 {
     const SemanticNode &n = node(index);
     if (n.kind == SemanticNode::Kind::Conversion &&
-        static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue &&
+        n.conversion() == ConversionKind::LvalueToRvalue &&
         (va_list_record(n.type) || apple_va_list(n.type)))
         return va_list_address(n.a);
     if (n.category == ValueCategory::Prvalue)
@@ -12626,7 +12608,7 @@ bool Emitter::small_constant(uint32_t index, uint64_t &value) const
         return v;
     };
     if (n.kind == SemanticNode::Kind::Conversion &&
-        static_cast<ConversionKind>(n.op) == ConversionKind::Integral) {
+        n.conversion() == ConversionKind::Integral) {
         uint64_t from = 0;
         if (!small_constant(n.a, from))
             return false;
@@ -12652,8 +12634,7 @@ bool Emitter::small_constant(uint32_t index, uint64_t &value) const
             return l < r2;
         return left < right;
     };
-    switch (preprocessing_op_or_punc_primary(
-        static_cast<PreprocessingOpOrPunc>(n.op))) {
+    switch (preprocessing_op_or_punc_primary(n.operator_token())) {
     case PreprocessingOpOrPunc::Greater:
         value = less() == false && left != right;
         return true;
@@ -12691,7 +12672,7 @@ bool Emitter::object_remaining(uint32_t index, uint64_t &remaining) const
     case SemanticNode::Kind::Conversion:
         /* (array decay and pointer conversions: the same address) */
         if (record(n.type).kind != Type::Kind::Pointer ||
-            static_cast<ConversionKind>(n.op) == ConversionKind::LvalueToRvalue)
+            n.conversion() == ConversionKind::LvalueToRvalue)
             return false;
         return object_remaining(n.a, remaining);
     case SemanticNode::Kind::Address:
@@ -12714,8 +12695,7 @@ bool Emitter::object_remaining(uint32_t index, uint64_t &remaining) const
         return remaining != 0;
     }
     case SemanticNode::Kind::Binary: {
-        if (static_cast<PreprocessingOpOrPunc>(n.op) !=
-                PreprocessingOpOrPunc::Plus ||
+        if (n.operator_token() != PreprocessingOpOrPunc::Plus ||
             node(n.b).kind != SemanticNode::Kind::Constant ||
             record(n.type).kind != Type::Kind::Pointer)
             return false;
@@ -14001,7 +13981,7 @@ Value Emitter::atomic_increment(const SemanticNode &n, Place &p)
     Address x;
     if (!address_of(n.a, x))
         return {};
-    auto k = static_cast<IncrementKind>(n.op);
+    auto k = n.increment();
     auto by = static_cast<int64_t>(step);
     if (k == IncrementKind::PreDecrement || k == IncrementKind::PostDecrement)
         by = -by;
@@ -14019,8 +13999,7 @@ Value Emitter::atomic_increment(const SemanticNode &n, Place &p)
 bool Emitter::atomic_assignment(const SemanticNode &n, Place &p)
 {
     Scalar s = Scalar::I64, right = Scalar::I64;
-    auto assigned = preprocessing_op_or_punc_primary(
-        static_cast<PreprocessingOpOrPunc>(n.op));
+    auto assigned = preprocessing_op_or_punc_primary(n.operator_token());
     bool plain = assigned == PreprocessingOpOrPunc::Equal;
     /* (a narrow one is only stored: its read-modify-write is not built) */
     const Type &held = record(node(n.a).type);
@@ -14151,8 +14130,7 @@ bool Emitter::complex_initialize(const Address &x, QualifiedType t,
         handled = false;
         return false;
     case SemanticNode::Kind::Conversion:
-        if (static_cast<ConversionKind>(n.op) ==
-                ConversionKind::LvalueToRvalue &&
+        if (n.conversion() == ConversionKind::LvalueToRvalue &&
             !node(n.a).type.cv().has(cv_volatile)) {
             handled = false;
             return false;
@@ -14171,7 +14149,7 @@ Value Emitter::increment(const SemanticNode &n, Place &p)
         return {};
     if (p.scalar == Scalar::Bool)
         return refused("an increment of a bool");
-    auto k = static_cast<IncrementKind>(n.op);
+    auto k = n.increment();
     Value old = b->load(p);
     bool down =
         k == IncrementKind::PreDecrement || k == IncrementKind::PostDecrement;
@@ -14222,8 +14200,7 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
     /* a bit-field member's initialization is a store of its bits */
     bool bits = left.kind == SemanticNode::Kind::Member &&
                 a.entity_table[left.entity_b()].bit_field;
-    auto assigned = preprocessing_op_or_punc_primary(
-        static_cast<PreprocessingOpOrPunc>(n.op));
+    auto assigned = preprocessing_op_or_punc_primary(n.operator_token());
     if (is_vector_kind(k) && target.cv().has(cv_volatile))
         return refuse("a volatile vector");
     if (volatile_wide(target) && !(n.c || n.d) &&
@@ -14286,8 +14263,7 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         uint32_t source = n.b;
         const SemanticNode &right = node(source);
         bool read = right.kind == SemanticNode::Kind::Conversion &&
-                    static_cast<ConversionKind>(right.op) ==
-                        ConversionKind::LvalueToRvalue;
+                    right.conversion() == ConversionKind::LvalueToRvalue;
         if (read)
             source = right.a;
         /* [expr.ass]/1: the right operand first */
@@ -14325,8 +14301,7 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         return false;
     if (!place(n.a, p))
         return false;
-    auto op = preprocessing_op_or_punc_primary(
-        static_cast<PreprocessingOpOrPunc>(n.op));
+    auto op = preprocessing_op_or_punc_primary(n.operator_token());
     if (op == PreprocessingOpOrPunc::Equal) {
         b->store(p, v);
         return true;

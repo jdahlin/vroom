@@ -596,7 +596,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
                 at, "temp.dep.constexpr",
                 "an array bound parameter that is not integral");
         type = QualifiedType::make(
-            type_table.array_of_parameter_bound(type, named.index()), cv_none);
+            type_table.array_of_parameter_bound(type, named), cv_none);
         return AnalysisResult::WellFormed;
     }
     /* ... and an expression of one (T (&)[N + 1]) is value-dependent too
@@ -611,7 +611,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
         depended = dependent_entity_in(bound);
     if (depended) {
         type = QualifiedType::make(
-            type_table.array_of_parameter_bound(type, depended.index(),
+            type_table.array_of_parameter_bound(type, depended,
                                                 expression_structure(bound)),
             cv_none);
         return AnalysisResult::WellFormed;
@@ -787,7 +787,7 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
     case SemanticNode::Kind::Entity:
         return false;
     case SemanticNode::Kind::Conversion:
-        if (x.op == static_cast<uint8_t>(ConversionKind::LvalueToRvalue)) {
+        if (x.conversion() == ConversionKind::LvalueToRvalue) {
             /* [impl.clang] a fold reads a static const integral variable's
                initializer (one not a constant expression where it appeared) */
             const SemanticNode &read = semantics[x.a];
@@ -817,8 +817,7 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
            clang folds: its value is the run's */
         uint32_t callee = x.a;
         if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
-            static_cast<ConversionKind>(semantics[callee].op) ==
-                ConversionKind::FunctionToPointer)
+            semantics[callee].conversion() == ConversionKind::FunctionToPointer)
             callee = semantics[callee].a;
         if (semantics[callee].kind == SemanticNode::Kind::Entity &&
             semantics[callee].a) {
@@ -2051,7 +2050,9 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         } else if (x.has_bound)
             r = array(n, d[x.child], type);
         else
-            VTRY_SET(r, array(n, {}, type));
+            r = array(n, {}, type);
+        if (r != AnalysisResult::WellFormed)
+            return r;
         /* a reference the suffix's operand was is no longer the
            declarator's outermost type */
         m.reference_made = false;

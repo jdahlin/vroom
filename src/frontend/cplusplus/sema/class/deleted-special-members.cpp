@@ -243,8 +243,8 @@ bool SemanticAnalysis::inheriting_constructor_deleted(EntityIndex c,
             classes.append(
                 type_table[entity_table[b].type.unqualified()].entity);
     }
-    for (uint32_t i = 0; i < member_count; i++) {
-        const Entity &m = entity_table[class_members[first_member + i]];
+    for (auto &member : class_members.run(first_member, member_count)) {
+        const Entity &m = entity_table[member];
         if (m.kind != Entity::Kind::Variable || !m.nonstatic_member ||
             m.base_subobject || m.details().default_initializer ||
             (m.bit_field && !m.name) || entity_table[c].union_)

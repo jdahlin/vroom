@@ -33,6 +33,8 @@ template <class Target> WalkState *walk_state_get_t(CodegenContext *e)
 
     if (!W) {
         W = static_cast<WalkState *>(calloc(1, sizeof *W));
+        if (!W)
+            common::out_of_memory();
         W->cases = static_cast<WalkCase *>(
             codegen_memory_reserve(WALK_CASE_MAX * sizeof(WalkCase)));
         e->walk_state = W;
