@@ -1504,7 +1504,7 @@ static void parse_memory_suffix(vir::ParseState *p, vir::ParseToken *t,
     } else {
         selected = 3;
     }
-    in->flags |= static_cast<uint16_t>(selected);
+    in->flags |= selected;
     if (i < sl && (sfx[i] == 's' || sfx[i] == 'u')) {
         if (!sign_ok)
             VIR_PARSE_ERROR(p, t, "%s has no sign suffix",
@@ -1789,7 +1789,7 @@ static void parse_insn(vir::ParseState *p, vir::Type rty)
             } else if (vir::parse_token_is_identifier(t, "filter")) {
                 p->position++;
                 vir::parse_punctuation_expect(p, '(');
-                marker = static_cast<uint32_t>(w.n);
+                marker = w.n;
                 word = vir::LANDINGPAD_FILTER;
             } else if (vir::parse_token_is_identifier(t, "catchall"))
                 p->position++;
