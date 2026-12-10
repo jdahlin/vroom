@@ -1289,12 +1289,18 @@ AnalysisResult SemanticAnalysis::friend_member_function(
            C++20, which drops the rule that every member be initialized),
            its assignment operators from C++14, its destructor from C++20;
            all non-throwing (part of the type from C++17). */
-        if (!trivial_special_members(k))
+        StandardEdition edition = tokens.files.behavior.edition;
+        if (!trivial_special_members(k)) {
+            /* (before C++11 no constexpr and no exception specification
+               of the type to agree with) */
+            if (edition < StandardEdition::Cplusplus11 &&
+                !entity_table[k].instantiation)
+                return AnalysisResult::WellFormed;
             return not_supported_because(
                 n, "class.friend",
                 "a friend of an implicit special member in a class whose "
                 "special members are not all trivial");
-        StandardEdition edition = tokens.files.behavior.edition;
+        }
         bool constructor = !m.destructor && !assignment;
         bool constexpr_implicit = false;
         if (m.destructor)
