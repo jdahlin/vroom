@@ -493,27 +493,31 @@ AnalysisResult SemanticAnalysis::template_head_parameters(
                                      "template-head and a declaration");
     /* a member alias template of a class of namespace scope
        (member_template_declaration) is the one member template here */
-    EntityIndex top = current_scope;
+    EntityIndex top = walk_state.current_scope;
     while (top && entity_table[top].kind == Entity::Kind::ClassType)
         top = entity_table[top].enclosing;
-    bool member_alias =
-        entity_table[current_scope].kind == Entity::Kind::ClassType &&
-        is_namespace(top) && templated.second.is(SyntaxKind::AliasDeclaration);
+    bool member_alias = entity_table[walk_state.current_scope].kind ==
+                            Entity::Kind::ClassType &&
+                        is_namespace(top) &&
+                        templated.second.is(SyntaxKind::AliasDeclaration);
     /* ... and a member class template (member_template_declaration) */
-    bool member_class =
-        entity_table[current_scope].kind == Entity::Kind::ClassType &&
-        templated.second.is(SyntaxKind::MemberDeclaration);
+    bool member_class = entity_table[walk_state.current_scope].kind ==
+                            Entity::Kind::ClassType &&
+                        templated.second.is(SyntaxKind::MemberDeclaration);
     /* ... and a member deduction guide ([temp.deduct.guide]) */
-    bool member_guide =
-        entity_table[current_scope].kind == Entity::Kind::ClassType &&
-        is_namespace(top) && templated.second.is(SyntaxKind::DeductionGuide);
+    bool member_guide = entity_table[walk_state.current_scope].kind ==
+                            Entity::Kind::ClassType &&
+                        is_namespace(top) &&
+                        templated.second.is(SyntaxKind::DeductionGuide);
     /* ... and the template-head of a member variable template's definition
        outside its class (define_template_member), in the scope that binds
        the class's parameters */
     bool member_definition =
-        template_member_scope && current_scope == template_member_scope;
+        walk_state.template_member_scope &&
+        walk_state.current_scope == walk_state.template_member_scope;
     if (!member_alias && !member_class && !member_guide && !member_definition &&
-        (!is_namespace(current_scope) || (defining_class && !friend_allowed)))
+        (!is_namespace(walk_state.current_scope) ||
+         (walk_state.defining_class && !friend_allowed)))
         return not_supported_because(
             n, "temp.mem", "a member template of this kind or in this scope");
     /* template-head: template < template-parameter-list >; a
@@ -809,8 +813,8 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                 cv_none);
         } else {
             /* the parameter's type, in the scope of those before it */
-            EntityIndex saved = current_scope;
-            current_scope = scope;
+            EntityIndex saved = walk_state.current_scope;
+            walk_state.current_scope = scope;
             uint32_t pack_count = 0;
             bool expanded_pack =
                 form.pack &&
@@ -846,14 +850,14 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                                 "with an unhandled declarator");
                     }
                     if (r != AnalysisResult::WellFormed) {
-                        current_scope = saved;
+                        walk_state.current_scope = saved;
                         return r;
                     }
                     if (type_table[type.unqualified()].kind ==
                             Type::Kind::Fundamental &&
                         type_table[type.unqualified()].fundamental ==
                             FundamentalType::Void) {
-                        current_scope = saved;
+                        walk_state.current_scope = saved;
                         return ill_formed(
                             node,
                             "a non-type template-parameter cannot be "
@@ -865,7 +869,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                         !made_of_template_parameter(type_table, type) &&
                         tokens.files.behavior.edition <
                             StandardEdition::Cplusplus20) {
-                        current_scope = saved;
+                        walk_state.current_scope = saved;
                         return ill_formed(
                             node,
                             "a non-type template-parameter of class type "
@@ -873,7 +877,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                             "temp.param");
                     }
                 }
-                current_scope = saved;
+                walk_state.current_scope = saved;
                 e = entity_table.make(Entity::Kind::None, name, scope);
                 entity_table[e].type = QualifiedType::make(
                     type_table.of_entity(Type::Kind::Dependent, e), cv_none);
@@ -897,7 +901,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                             "a non-type template parameter "
                             "with an unhandled declarator");
                 }
-                current_scope = saved;
+                walk_state.current_scope = saved;
                 if (r != AnalysisResult::WellFormed)
                     return r;
                 /* [dcl.type]/3: a template-parameter's type-specifiers shall
@@ -1424,10 +1428,10 @@ AnalysisResult SemanticAnalysis::template_id_arguments_in(
 {
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
-    EntityIndex saved_scope = current_scope;
-    current_scope = scope;
+    EntityIndex saved_scope = walk_state.current_scope;
+    walk_state.current_scope = scope;
     AnalysisResult r = template_id_arguments(id, ct, arguments);
-    current_scope = saved_scope;
+    walk_state.current_scope = saved_scope;
     expressions.resize(expressions_before);
     drop_uses(uses_before);
     return r;
@@ -1824,8 +1828,9 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
                               "temp.names");
     }
     EntityIndex c = 0;
-    VTRY(r, instantiate_class(id, ct, &arguments[0], arguments.size(), c,
-                              !(qualified && explicit_instantiating)));
+    VTRY(r,
+         instantiate_class(id, ct, &arguments[0], arguments.size(), c,
+                           !(qualified && walk_state.explicit_instantiating)));
     type = entity_table[c].type.unqualified();
     return AnalysisResult::WellFormed;
 }
@@ -1938,7 +1943,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
        nested-name-specifier inside an argument raises require_complete_class
        for its own class */
     nested_template_id = false;
-    ScopedValue<uint32_t> complete(require_complete_class, 0);
+    ScopedValue<uint32_t> complete(walk_state.require_complete_class, 0);
     /* [temp.arg]/1: "When the parameter declared by the template is a
        template parameter pack, it will correspond to zero or more
        template-arguments": the last parameter's, the arguments from its
@@ -2188,7 +2193,8 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
    template_parameter_entities plus one; else 0 */
 uint32_t SemanticAnalysis::own_pack_parameter(uint32_t name) const
 {
-    for (EntityIndex s = current_scope;; s = entity_table[s].enclosing) {
+    for (EntityIndex s = walk_state.current_scope;;
+         s = entity_table[s].enclosing) {
         EntityIndex e = entity_table.find(s, name);
         if (e) {
             /* the last slot holding e that is a pack's */

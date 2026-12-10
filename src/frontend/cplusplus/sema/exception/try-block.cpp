@@ -105,7 +105,7 @@ AnalysisResult SemanticAnalysis::function_handlers(SyntaxElement handler_seq,
                                                    uint32_t &built)
 {
     SyntaxElement parts[1] = {handler_seq};
-    return handlers(handler_seq, {parts, 1}, built, current_scope);
+    return handlers(handler_seq, {parts, 1}, built, walk_state.current_scope);
 }
 
 /* a try_statement (its a 0) of the handlers in parts, a handler-seq or a handler each */
@@ -164,7 +164,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
         return not_supported_because(n, "except.pre",
                                      "a handler of unexpected shape");
     SyntaxElement declaration = first_element(n.elements(2));
-    ScopedValue in_handler(current_scope);
+    ScopedValue in_handler(walk_state.current_scope);
     open_scope(conflicts, false);
     AnalysisResult result = AnalysisResult::WellFormed;
     EntityIndex variable = 0;
@@ -191,7 +191,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
         result = decl_specifier_seq(part[spec - 1], s, false);
         if (result == AnalysisResult::WellFormed && name) {
             size_t first = block_variables.size();
-            ScopedValue claimable(declarations_claimable, false);
+            ScopedValue claimable(walk_state.declarations_claimable, false);
             DeclaratorMeaning probe;
             QualifiedType t = s.type;
             {
@@ -217,7 +217,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
                     declare_with_initializer(declaration, part[name - 1],
                                              part[name - 1], true, s, false, m);
                 if (result == AnalysisResult::WellFormed) {
-                    variable = last_declared;
+                    variable = walk_state.last_declared;
                     declared = declaration_statements(first, n.first_token());
                 } else {
                     block_variables.resize(first);
@@ -253,8 +253,8 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
     uint32_t body = 0;
     if (result == AnalysisResult::WellFormed) {
         /* [basic.scope.block]/2: the handler's outermost block shall not redeclare the exception-declaration's name */
-        EntityIndex handler_scope = current_scope;
-        current_scope = handler_scope;
+        EntityIndex handler_scope = walk_state.current_scope;
+        walk_state.current_scope = handler_scope;
         result = worse(
             result,
             compound_statement(CompoundStatement(last_element(n.elements())),

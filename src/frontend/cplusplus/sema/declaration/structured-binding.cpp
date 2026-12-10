@@ -75,10 +75,10 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
                                                   bool named, InitForm form,
                                                   EntityIndex &v)
 {
-    v = entity_table.make(Entity::Kind::Variable, 0, current_scope);
+    v = entity_table.make(Entity::Kind::Variable, 0, walk_state.current_scope);
     entity_table[v].defined = true;
     entity_table[v].automatic = binding_storage == Entity::Linkage::None;
-    if (is_namespace(current_scope))
+    if (is_namespace(walk_state.current_scope))
         entity_table[v].linkage_of_name = binding_storage;
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;
@@ -107,12 +107,12 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         /* of namespace scope: lowering defines it, the dump claims its
            symbol (no name to claim a type for) */
         DefinitionRecord d;
-        d.declaration = current_declaration;
+        d.declaration = walk_state.current_declaration;
         d.entity = v;
         definitions.append(d);
         DeclaredName name;
         name.declaration = n;
-        name.outermost = current_declaration;
+        name.outermost = walk_state.current_declaration;
         name.entity = v;
         name.kind = Entity::Kind::Variable;
         name.type = entity_table[v].type;
@@ -166,7 +166,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
     list.evaluation = Constness::NotConstant;
     list.node = expression_node(SemanticNode::Kind::InitializerList, list, at);
     semantics.set_list(list.node, {elements.data(), elements.size()});
-    e = make_automatic_variable(current_scope, 0, array);
+    e = make_automatic_variable(walk_state.current_scope, 0, array);
     entity_table[e].definition = list.node;
     block_variables.append(e);
     return AnalysisResult::WellFormed;
@@ -589,7 +589,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
        of non-volatile const-qualified type", unless extern or inline,
        which a structured binding declaration cannot have) */
     bool automatic = function_state.active && !s.static_;
-    if (c_language && !automatic)
+    if (walk_state.c_language && !automatic)
         return not_supported_because(
             declaration, "dcl.link",
             "a static or namespace-scope structured binding in C");
@@ -608,8 +608,9 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
         uint32_t name = tokens.identifier(t);
         /* a name the scope (or a block's conflicting scope) declares
            already ([basic.scope.declarative]): clang's redefinition */
-        EntityIndex conflicts = entity_table[current_scope].conflicts;
-        EntityIndex prior = entity_table.find(current_scope, name);
+        EntityIndex conflicts =
+            entity_table[walk_state.current_scope].conflicts;
+        EntityIndex prior = entity_table.find(walk_state.current_scope, name);
         /* [basic.scope.declarative]/4: "they shall all refer to the same
            entity, or all refer to functions and function templates": a
            name the identifier-list has twice (C++26's placeholder _,
@@ -627,8 +628,8 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                 declaration, "basic.scope.declarative",
                 "a binding name already declared in the scope");
         EntityIndex b = entity_table.make(Entity::Kind::StructuredBinding, name,
-                                          current_scope);
-        entity_table.bind(current_scope, name, b);
+                                          walk_state.current_scope);
+        entity_table.bind(walk_state.current_scope, name, b);
         if (!first_binding)
             first_binding = b;
     }
@@ -887,7 +888,8 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
            appears as a potentially-evaluated expression"; /9: in a
            member function of a local class of the function it is
            declared in it is not odr-usable, so such a use is ill-formed */
-        if (function_state.active && !current_lambda() && !unevaluated && s &&
+        if (function_state.active && !current_lambda() &&
+            !walk_state.unevaluated && s &&
             entity_table[s].kind == Entity::Kind::Function)
             return ill_formed_at_token(t,
                                        "if a local entity is odr-used in a "
@@ -897,7 +899,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
                                        "basic.def.odr");
         if (!function_state.active || !current_lambda())
             return not_supported_because(
-                current_declaration, "basic.def.odr",
+                walk_state.current_declaration, "basic.def.odr",
                 "a use of a binding from another function");
         bool deferred = false, plain = false;
         VTRY(captured, captured_entity(t, b, m, deferred, plain));
@@ -918,7 +920,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
         if (r == AnalysisResult::WellFormed && x.details().binding_target) {
             r = member_access(t, x.details().binding_target, m);
         } else if (r == AnalysisResult::WellFormed) {
-            r = array_element(current_declaration, t, m, x.field);
+            r = array_element(walk_state.current_declaration, t, m, x.field);
         }
     }
     if (r != AnalysisResult::WellFormed)

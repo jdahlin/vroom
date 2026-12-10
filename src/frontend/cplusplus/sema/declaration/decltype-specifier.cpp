@@ -167,7 +167,8 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
             inner.size() > 1 &&
             (first_element(inner.elements()).is(StandardKeyword::Sizeof) ||
              first_element(inner.elements()).is(StandardKeyword::Alignof)) &&
-            (instantiating || class_instantiating || substituting)) {
+            (walk_state.instantiating || walk_state.class_instantiating ||
+             substituting)) {
             type = QualifiedType::make(
                 type_table.fundamental(FundamentalType::UnsignedLongInt),
                 cv_none);
@@ -177,7 +178,8 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
            expression is type-dependent" a dependent type, in a template's
            own declaration (an instantiation's names are bound to
            arguments) */
-        if (instantiating || class_instantiating || substituting)
+        if (walk_state.instantiating || walk_state.class_instantiating ||
+            substituting)
             return not_supported_because(n, "temp.dep.expr",
                                          "a type-dependent decltype operand "
                                          "while instantiating or substituting");
@@ -185,12 +187,12 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
         return AnalysisResult::WellFormed;
     }
     ExpressionMeaning m;
-    unevaluated++;
-    unevaluated_operator++;
+    walk_state.unevaluated++;
+    walk_state.unevaluated_operator++;
     AnalysisResult r = with_value(atomic_object_operand, true,
                                   [&] { return expression(operand, m); });
-    unevaluated_operator--;
-    unevaluated--;
+    walk_state.unevaluated_operator--;
+    walk_state.unevaluated--;
     if (r != AnalysisResult::WellFormed)
         return r;
     if (m.bit_field_width && !names_entity(operand))
@@ -356,9 +358,9 @@ void SemanticAnalysis::collect_written_calls(SyntaxElement x, uint32_t element,
         {
             ExpansionScope expanding_pattern(*this, element != UINT32_MAX,
                                              element);
-            unevaluated++;
+            walk_state.unevaluated++;
             r = expression(x, m);
-            unevaluated--;
+            walk_state.unevaluated--;
         }
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed && m.node &&
@@ -533,9 +535,9 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         names_nothing_dependent(SyntaxRef(called.callee()))) {
         size_t unsupported_before = unsupported.size();
         ExpressionMeaning m;
-        unevaluated++;
+        walk_state.unevaluated++;
         AnalysisResult r = expression(x, m);
-        unevaluated--;
+        walk_state.unevaluated--;
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed && m.node &&
             semantics[m.node].kind == SemanticNode::Kind::Call) {
@@ -572,9 +574,9 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         bool ok = false;
         if (!dependent) {
             ExpressionMeaning m;
-            unevaluated++;
+            walk_state.unevaluated++;
             ok = expression(x, m) == AnalysisResult::WellFormed;
-            unevaluated--;
+            walk_state.unevaluated--;
             t = m.type;
         } else if (braced.size() == 2) {
             TypeIndex q = 0;

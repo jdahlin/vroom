@@ -182,7 +182,7 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     entity_table.add_declaration(e, declaration);
     if (name)
         entity_table.bind(c, name, e);
-    last_declared = e;
+    walk_state.last_declared = e;
     return AnalysisResult::WellFormed;
 }
 

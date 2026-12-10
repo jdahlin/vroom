@@ -104,7 +104,8 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
     /* [namespace.udir]/6: functions of several namespaces (nominated by
        using-directives) are one overload set; those declared after the
        template being instantiated are told apart only for a call */
-    if (!lookup_horizon && functions_of_several_namespaces(found, declared)) {
+    if (!walk_state.lookup_horizon &&
+        functions_of_several_namespaces(found, declared)) {
         for (EntityIndex d : declared)
             overload_set(d, out.functions);
         return true;
@@ -782,7 +783,7 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     }
     /* whether &f or f fits the target (&f initializes no reference) is
        the initialization's rules, of the function chosen */
-    SyntaxRef at = current_declaration;
+    SyntaxRef at = walk_state.current_declaration;
     if (without_parentheses(e).is_node())
         at = without_parentheses(e);
     SetSelection how = SetSelection::None;
@@ -793,7 +794,7 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     VTRY(r, select_for_target(at, set, ft, how, chosen, template_index, deduced,
                               why, member_class));
     if (how == SetSelection::Unknown)
-        return not_supported_because(current_declaration, why,
+        return not_supported_because(walk_state.current_declaration, why,
                                      "an overload set whose selection for the "
                                      "target type cannot be decided");
     if (how == SetSelection::None)
@@ -807,12 +808,13 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     }
     /* [basic.def.odr]/4: the function chosen is odr-used (its node, an
        overload set's name, is no use of its own: semantic_node) */
-    if (!unevaluated && entity_table[chosen].kind == Entity::Kind::Function) {
+    if (!walk_state.unevaluated &&
+        entity_table[chosen].kind == Entity::Kind::Function) {
         if (!instantiation_depth &&
             !entity_table[chosen].details().member_needed_by)
             entity_table.set(entity_table[chosen],
                              &EntityDetails::member_needed_by,
-                             current_declaration);
+                             walk_state.current_declaration);
         mark_needed(chosen);
     }
     /* the name is analysed as the function chosen (id_expression) */

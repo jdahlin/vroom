@@ -204,7 +204,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
                gotos' at the function's end */
             GotoRecord g;
             g.name = tokens.identifier(c.token());
-            g.point.scope = current_scope;
+            g.point.scope = walk_state.current_scope;
             g.point.at = c.token();
             g.point.region = function_state.jump_region;
             g.node = n;

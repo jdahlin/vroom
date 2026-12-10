@@ -85,7 +85,7 @@ bool SemanticAnalysis::declares_initializer(SyntaxRef declaration)
 AnalysisResult SemanticAnalysis::variable_partial_specialization(
     SyntaxRef n, SyntaxRef declaration, SyntaxRef id, EntityIndex qualifier)
 {
-    EntityIndex outer = current_scope;
+    EntityIndex outer = walk_state.current_scope;
     /* [basic.lookup.qual]/3: what follows the qualified-id is looked up in
        the template's namespace */
     if (qualifier)
@@ -488,7 +488,7 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
         deferred_member_classes.resize(deferred_member_classes.size() - 1);
         break;
     }
-    FlagSet exempt(explicit_declaration_names, true);
+    FlagSet exempt(walk_state.explicit_declaration_names, true);
     result = simple_declaration(first_element(n.elements(3)));
     return true;
 }
@@ -601,7 +601,7 @@ bool SemanticAnalysis::member_enumeration_specialization(SyntaxRef n,
         result = AnalysisResult::WellFormed;
         return true;
     }
-    FlagSet exempt(explicit_declaration_names, true);
+    FlagSet exempt(walk_state.explicit_declaration_names, true);
     result = simple_declaration(first_element(n.elements(3)));
     if (result == AnalysisResult::WellFormed)
         explicitly_specialized_enumerations.append(member);
@@ -636,15 +636,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        to non-dependent names used to specify template arguments of the
        simple-template-id of the partial specialization" (as an explicit
        specialization's, [temp.spec]/6; accessible()) */
-    FlagSet exempt(explicit_declaration_names, true);
-    EntityIndex outer = current_scope;
+    FlagSet exempt(walk_state.explicit_declaration_names, true);
+    EntityIndex outer = walk_state.current_scope;
     /* [temp.class.spec]/5: a partial specialization of a member class
        template is declared in the member's class (member_template_declaration
        leaves defining_class clear); [temp.expl.spec]'s are not analysed
        there ([temp.expl.spec]/2) */
     bool member = entity_table[outer].kind == Entity::Kind::ClassType;
     if ((!is_namespace(outer) && !(member && !parameters.empty())) ||
-        defining_class)
+        walk_state.defining_class)
         return not_supported_because(
             n, rule, "a class specialization in this scope or inside a class");
     /* [temp.expl.spec]/17: a member class of a class template
@@ -698,7 +698,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                 n, rule, "a specialization qualified by no class or namespace");
         /* [temp.expl.spec]/2: in a namespace enclosing the primary's */
         if (is_namespace(ns.entity) &&
-            !namespace_encloses(current_scope, ns.entity) &&
+            !namespace_encloses(walk_state.current_scope, ns.entity) &&
             !tokens.files.behavior.microsoft_extensions)
             return ill_formed(n,
                               "a specialization shall be declared in a "
@@ -1053,16 +1053,17 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
         /* [basic.lookup.unqual]/1: the template-id's name is looked up where
            the specialization was declared, a member variable template's in
            its class */
-        ScopedValue<EntityIndex> declared_in(current_scope,
+        ScopedValue<EntityIndex> declared_in(walk_state.current_scope,
                                              entity_table[s.entity].enclosing);
         /* ... not from the member-specification of a class being defined
            now (a use while a class is instantiated): lookup_unqualified
            would start in that class and not reach the namespace the
            template is in, and no partial specialization would match */
-        EntityIndex class_kept = defining_class;
+        EntityIndex class_kept = walk_state.defining_class;
         if (is_namespace(entity_table[s.entity].enclosing))
             class_kept = 0;
-        ScopedValue<EntityIndex> not_in_class(defining_class, class_kept);
+        ScopedValue<EntityIndex> not_in_class(walk_state.defining_class,
+                                              class_kept);
         id = variable_specialization_id(s.declarator);
         /* named by a qualified template-id, N::v<args> ([dcl.meaning]/1;
            it was checked where the specialization was declared) */
@@ -1099,7 +1100,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
     partial_arguments++;
     declaring_specializations++;
     AnalysisResult r =
-        with_value(lookup_horizon, horizon_of(s.declaration), [&] {
+        with_value(walk_state.lookup_horizon, horizon_of(s.declaration), [&] {
             return template_id_arguments_in(id, s.primary, scope, again);
         });
     partial_arguments--;

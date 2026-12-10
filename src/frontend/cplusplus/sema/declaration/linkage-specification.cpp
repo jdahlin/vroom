@@ -64,17 +64,17 @@ AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
         }
         inner.append(x);
     }
-    ScopedValue language(c_language, c);
-    ScopedValue without_braces(linkage_without_braces, !braces);
+    ScopedValue language(walk_state.c_language, c);
+    ScopedValue without_braces(walk_state.linkage_without_braces, !braces);
     AnalysisResult result = AnalysisResult::WellFormed;
     for (SyntaxRef d : inner) {
-        current_declaration = d;
+        walk_state.current_declaration = d;
         bool parsed = parsed_completely(d);
         AnalysisResult r = AnalysisResult::NotParsed;
         if (parsed) {
-            linkage_direct_specifiers = !braces;
+            walk_state.linkage_direct_specifiers = !braces;
             r = declaration_by_kind(d);
-            linkage_direct_specifiers = false;
+            walk_state.linkage_direct_specifiers = false;
         }
         /* only the names of the declarations that were not analysed are
            held: a namespace-definition beside them is still known, and so
@@ -85,7 +85,7 @@ AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
             hold_names(d);
         result = worse(result, r);
     }
-    current_declaration = n;
+    walk_state.current_declaration = n;
     return result;
 }
 

@@ -488,7 +488,7 @@ bool SemanticAnalysis::member_writes_name(SyntaxElement member, uint32_t name)
 AnalysisResult SemanticAnalysis::member_definition_of_template(
     SyntaxRef n, SyntaxRef definition, SyntaxRef inner)
 {
-    EntityIndex outer = current_scope;
+    EntityIndex outer = walk_state.current_scope;
     OwnedArray<SyntaxRef> parameters;
     /* [class.access]/6: the template-head of a member's definition has the
        member's access too; of C::T<...>::m, at least that of C */
@@ -1082,7 +1082,8 @@ AnalysisResult SemanticAnalysis::define_plain_member_template(
     SyntaxRef n, SyntaxRef definition, EntityIndex c)
 {
     /* [class.mfct]/2: in a namespace scope enclosing the class definition */
-    if (!namespace_encloses(current_scope, entity_table[c].enclosing))
+    if (!namespace_encloses(walk_state.current_scope,
+                            entity_table[c].enclosing))
         return not_supported_because(n, "class.mfct",
                                      "a member template definition outside the "
                                      "class's enclosing namespaces");
@@ -1316,10 +1317,10 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
     }
     InstantiationContext context;
     enter_instantiation(context, scope, o.declaration);
-    template_member_scope = scope;
-    declaration_access = Access::Public;
-    instantiating = 0;
-    class_instantiating = 0;
+    walk_state.template_member_scope = scope;
+    walk_state.declaration_access = Access::Public;
+    walk_state.instantiating = 0;
+    walk_state.class_instantiating = 0;
     /* [class.access]/6: the whole definition, its return type and
        qualified declarator-id too, has the access of the class whose member
        it defines (declarator_access_class does not follow a
@@ -1354,11 +1355,11 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             x.specialization &&
             entity_table[x.specialization].details().explicitly_instantiated !=
                 EntityDetails::InstantiationKind::Definition;
-        skip_unneeded_member_body = defer_unneeded;
+        walk_state.skip_unneeded_member_body = defer_unneeded;
         skipped_member_body = 0;
         r = function_definition(o.definition);
         defer_next_body_needs = false;
-        skip_unneeded_member_body = false;
+        walk_state.skip_unneeded_member_body = false;
     }
     leave_instantiation(context);
     if (skipped_member_body) {
@@ -1555,7 +1556,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     EntityIndex scope = 0;
     AnalysisResult r =
         template_head_parameters(o.inner, parameters, true, true, true, true);
-    current_scope = c;
+    walk_state.current_scope = c;
     if (r == AnalysisResult::WellFormed)
         r = template_parameter_scope(o.inner, parameters, c, 0, number, scope,
                                      first);
@@ -1797,8 +1798,8 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
     enter_instantiation(context, entity_table[c].enclosing, declaration);
     /* [temp.class.spec]/6: the head of a definition where a class encloses
        c (A<T>::C::B<U*>), as define_member_template_of's */
-    if (entity_table[current_scope].kind == Entity::Kind::ClassType)
-        template_member_scope = current_scope;
+    if (entity_table[walk_state.current_scope].kind == Entity::Kind::ClassType)
+        walk_state.template_member_scope = walk_state.current_scope;
     SyntaxRef only = sole_decl_specifier(definition);
     TokenIndex name_token = 0;
     AnalysisResult r = AnalysisResult::WellFormed;
@@ -1811,7 +1812,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
                                              refusals_before);
     }
     uint32_t name = tokens.identifier(name_token);
-    current_scope = c;
+    walk_state.current_scope = c;
     /* [temp.class.spec]/5: a partial specialization of the member class
        template, X<U*>: declared in the specialization as one written in
        its class is */
@@ -1820,7 +1821,7 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
     if (first_element(partial_name.elements(1))
             .is(SyntaxKind::SimpleTemplateId)) {
         member_partial_class = c;
-        r = with_value(defining_class, {}, [&] {
+        r = with_value(walk_state.defining_class, {}, [&] {
             return class_specialization_definition(inner, only, parameters);
         });
         member_partial_class = 0;
@@ -1925,7 +1926,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
     enter_instantiation(context, entity_table[c].enclosing, declaration);
     /* [temp.mem]/1: the head of an out-of-class definition, also where a
        class encloses c (A::B::f) */
-    template_member_scope = current_scope;
+    walk_state.template_member_scope = walk_state.current_scope;
     if (template_head_parameters(inner, parameters, true, true, true, true) !=
         AnalysisResult::WellFormed) {
         leave_instantiation(context);
@@ -1938,7 +1939,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
             return member_definition_unsupported(declaration, recorded,
                                                  refusals_before);
         }
-    current_scope = c;
+    walk_state.current_scope = c;
     uint32_t number = 0, first = 0;
     EntityIndex scope = 0;
     Specified s;
@@ -1949,7 +1950,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         template_parameter_scope(inner, parameters, c, 0, number, scope, first);
     /* (the parameters' scope stands for the namespace of the qualified
        declarator-id, as define_template_member's) */
-    template_member_scope = scope;
+    walk_state.template_member_scope = scope;
     /* [temp.local]/1, [basic.scope.temp]/1: the outer template-head's own
        parameter names, where they differ from the class's, name the
        specialization's arguments in the definition: bound in the member
@@ -1979,8 +1980,8 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
     if (r == AnalysisResult::WellFormed)
         r = function_template_declarator(definition, lead, c, scope, s, m,
                                          type);
-    Qualifiers cv = function_cv;
-    RefQualifier ref = function_ref;
+    Qualifiers cv = walk_state.function_cv;
+    RefQualifier ref = walk_state.function_ref;
     bool exceptions_specified = m.exceptions.written;
     bool adds_default_argument = false;
     for (const ParameterMeaning &p : function_parameters)

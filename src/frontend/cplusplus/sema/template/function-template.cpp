@@ -50,11 +50,11 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
             member_of, first_element(definition.elements(lead + specifiers)));
     size_t expressions_before = expressions.size();
     size_t uses_before = name_uses.size();
-    ScopedValue in_scope(current_scope, scope);
+    ScopedValue in_scope(walk_state.current_scope, scope);
     /* [class.access]/6: the types of a friend function template's
        declaration outside the class have the friend's access */
     ClassHeadContext head;
-    if (!member_of && !defining_class && !function_state.active) {
+    if (!member_of && !walk_state.defining_class && !function_state.active) {
         SyntaxElement id = DeclaratorParts::of_declaration(definition).id;
         EntityIndex around = scope;
         while (!is_namespace(around))
@@ -89,8 +89,8 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
     }
     if (r == AnalysisResult::WellFormed) {
         type = s.type;
-        function_cv = cv_none;
-        function_ref = RefQualifier::None;
+        walk_state.function_cv = cv_none;
+        walk_state.function_ref = RefQualifier::None;
         function_parameters.clear();
         /* [class.conv.fct]/1: a conversion function template's type is
            its conversion-type-id's, in the template-parameters' scope */
@@ -202,7 +202,7 @@ AnalysisResult
 SemanticAnalysis::function_template_definition(SyntaxRef n,
                                                SyntaxRef definition)
 {
-    EntityIndex outer = current_scope;
+    EntityIndex outer = walk_state.current_scope;
     OwnedArray<SyntaxRef> parameters;
     /* [temp.param]/14: a function template's pack may be followed by
        parameters that are deduced or have defaults */
@@ -234,8 +234,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     uint32_t index = 0, first = 0;
     EntityIndex scope = 0;
     EntityIndex lookup_outer = outer;
-    if (defining_class)
-        lookup_outer = defining_class;
+    if (walk_state.defining_class)
+        lookup_outer = walk_state.defining_class;
     VTRY(declared, template_parameter_scope(n, parameters, lookup_outer, 0,
                                             index, scope, first));
     Specified s;
@@ -253,7 +253,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             parts.noptr && parts.noptr.size() >= 2 &&
             first_element(parts.noptr.elements(1))
                 .parameters_and_qualifiers() &&
-            !defining_class && !instantiation_depth)
+            !walk_state.defining_class && !instantiation_depth)
             return recovered_error_at(parts.id.first_token(),
                                       "a template-id shall not be the name "
                                       "of a primary function template's "
@@ -296,12 +296,12 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                               "list is not allowed",
                               "over.literal");
     }
-    if (c_language)
+    if (walk_state.c_language)
         return ill_formed(n, "a function template with C language linkage",
                           "temp.fct");
     /* [temp.res]/6: the definition's constructs that depend on no
        template parameter, checked here */
-    if (defines && !defining_class && is_namespace(outer))
+    if (defines && !walk_state.defining_class && is_namespace(outer))
         definition_checks(n, tail[1], tail[2 + trailing], first,
                           parameters.size());
     GnuFlags gnu_flags;

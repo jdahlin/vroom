@@ -70,12 +70,12 @@ bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
     uint32_t independent = independent_errors;
     uint32_t dependent = dependent_errors;
     size_t unsupported_before = unsupported.size();
-    ScopedValue in_outer(current_scope);
+    ScopedValue in_outer(walk_state.current_scope);
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         DiagnosticsSuppressed hush(diagnostics);
         open_parameter_scope();
-        EntityIndex scope = current_scope;
+        EntityIndex scope = walk_state.current_scope;
         ExpressionMeaning m;
         r = expression(d.source, m);
         if (r == AnalysisResult::WellFormed)

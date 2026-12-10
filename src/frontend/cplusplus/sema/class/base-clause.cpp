@@ -138,7 +138,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
                                              StandardKeyword key)
 {
     /* [temp.spec]/6: a base-clause is checked */
-    FlagSet checked(explicit_declaration_names, false);
+    FlagSet checked(walk_state.explicit_declaration_names, false);
     /* [temp.variadic]/5.3: "In a base-specifier-list; the pattern is a
        base-specifier": a base-specifier followed by an ellipsis is one
        base per element of the packs it names (an instantiation's; in a
@@ -350,7 +350,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
         entity_table[e].defined = true;
         entity_table[e].access = access;
         entity_table[e].virtual_base = is_virtual;
-        entity_table.add_declaration(e, current_declaration);
+        entity_table.add_declaration(e, walk_state.current_declaration);
         if (is_virtual) {
             /* [class.mi]/4: no member of the class; its offset is in the
                complete object's layout */
@@ -908,11 +908,11 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
         EntityIndex step = base_step(c, base, ambiguous);
         if (!step)
             return not_supported_because(
-                current_declaration, "class.derived",
+                walk_state.current_declaration, "class.derived",
                 "a conversion to a class for which no base step is found");
         if (ambiguous && (implicit_member_object || !ambiguity_error))
             return not_supported_because(
-                current_declaration, "class.member.lookup",
+                walk_state.current_declaration, "class.member.lookup",
                 "a base subobject step, not a conversion, to a base reached "
                 "ambiguously");
         if (ambiguous)
@@ -926,7 +926,8 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
                with base among its non-virtual bases */
             EntityIndex v = virtual_route(c, base);
             if (!v)
-                return not_supported_because(current_declaration, "class.mi",
+                return not_supported_because(walk_state.current_declaration,
+                                             "class.mi",
                                              "a conversion to a base with no "
                                              "route through a virtual base");
             VTRY(r, to_virtual_base(at, c, v, m));
@@ -953,7 +954,7 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
             if (!accessible) {
                 if (cur)
                     return not_supported_because(
-                        current_declaration, "class.access.base",
+                        walk_state.current_declaration, "class.access.base",
                         "a conversion in a member of some "
                         "class to a non-public base");
                 return ill_formed_at_token(at,
@@ -1019,7 +1020,7 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
                 ExpressionMeaning bound = m;
                 VTRY(r,
                      reference_binding(
-                         current_declaration, bound,
+                         walk_state.current_declaration, bound,
                          QualifiedType::make(
                              type_table.rvalue_reference_to(m.type), cv_none)));
                 m.category = ValueCategory::Xvalue;
@@ -1065,7 +1066,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
     bool ambiguous = false;
     if (!base_step(from, to, ambiguous))
         return not_supported_because(
-            current_declaration, "class.derived",
+            walk_state.current_declaration, "class.derived",
             "a pointer conversion to a class for which no base step is found");
     if (ambiguous)
         if (EntityIndex step = direct_base_by_microsoft_extension(from, to)) {
@@ -1088,7 +1089,8 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
            constant offsets */
         EntityIndex v = virtual_route(from, to);
         if (!v)
-            return not_supported_because(current_declaration, "conv.ptr",
+            return not_supported_because(walk_state.current_declaration,
+                                         "conv.ptr",
                                          "a pointer conversion to a base with "
                                          "no route through a virtual base");
         if (!virtual_base_accessible(from, v))
@@ -1158,7 +1160,8 @@ AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
         in_friend_of(c))
         return AnalysisResult::WellFormed;
     if (current_class())
-        return not_supported_because(current_declaration, "class.access.base",
+        return not_supported_because(walk_state.current_declaration,
+                                     "class.access.base",
                                      "a pointer conversion in a member of some "
                                      "class to a non-public direct base");
     return ill_formed_at_token(at,
@@ -1281,7 +1284,7 @@ AnalysisResult SemanticAnalysis::accessible_path(TokenIndex at,
 {
     if (!nonvirtual_path(derived, base, steps))
         return not_supported_because(
-            current_declaration, label,
+            walk_state.current_declaration, label,
             "a path to a base for which no non-virtual route is found");
     for (size_t i = 0; access && i < steps.size(); i++) {
         VTRY(r, base_pointer_access(at, entity_table[steps[i]].enclosing,
@@ -1427,7 +1430,7 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
     if (m.category == ValueCategory::Prvalue) {
         ExpressionMeaning bound = m;
         VTRY(r, reference_binding(
-                    current_declaration, bound,
+                    walk_state.current_declaration, bound,
                     QualifiedType::make(type_table.rvalue_reference_to(m.type),
                                         cv_none)));
         m.category = ValueCategory::Xvalue;
@@ -1438,7 +1441,7 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
     ValueCategory category = m.category;
     if (category != ValueCategory::Lvalue && category != ValueCategory::Xvalue)
         return not_supported_because(
-            current_declaration, "class.temporary",
+            walk_state.current_declaration, "class.temporary",
             "a conversion of a non-glvalue to a virtual base");
     if (!virtual_base_accessible(c, v))
         return ill_formed_at_token(at,

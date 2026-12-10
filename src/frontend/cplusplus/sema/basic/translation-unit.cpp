@@ -426,16 +426,16 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     if (kind != Entity::Kind::TypedefName) {
         VTRY(r, misplaced_function_qualifiers(declaration, type, false));
     }
-    if (variable_instantiating && kind == Entity::Kind::Variable)
+    if (walk_state.variable_instantiating && kind == Entity::Kind::Variable)
         return declare_variable_specialization(declaration, type, s,
                                                declared_entity);
-    if (instantiating && kind == Entity::Kind::Function)
+    if (walk_state.instantiating && kind == Entity::Kind::Function)
         return declare_specialization(declaration, id, type, s, exceptions,
                                       declared_entity);
     if (kind == Entity::Kind::Function)
         exceptions = resolved_exceptions(exceptions, type, s.gnu_flags);
     uint32_t name = tokens.identifier(id);
-    EntityIndex scope = current_scope;
+    EntityIndex scope = walk_state.current_scope;
     EntityIndex prior = 0;
     bool qualified = qualified_declarator;
     if (qualified) {
@@ -454,7 +454,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            already declared in the namespace and the definition appears
            after the point of declaration in a namespace that encloses the
            declaration's namespace." */
-        if (!namespace_encloses(current_scope, scope))
+        if (!namespace_encloses(walk_state.current_scope, scope))
             return ill_formed_at_token(id,
                                        "a member of a namespace defined "
                                        "outside it shall be defined in a "
@@ -463,7 +463,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "namespace.memdef");
         /* [impl.clang] in its own namespace: clang's extra qualification
            warning, the declaration taken as qualified */
-        if (current_scope == scope) {
+        if (walk_state.current_scope == scope) {
             VTRY(r, extra_qualification(id));
         }
         /* [dcl.meaning]/1: "the declaration shall refer to a previously
@@ -591,7 +591,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            declared with the same name as a variable in global scope, unless
            both declarations denote the same entity" (a global variable of
            C language linkage is the variable this one redeclares) */
-        if (c_language && scope && is_namespace(scope) &&
+        if (walk_state.c_language && scope && is_namespace(scope) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
             if (EntityIndex g = entity_table.find(0, name))
                 if (entity_table[g].kind == Entity::Kind::Variable &&
@@ -603,7 +603,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         "declared with the same name as a variable in "
                         "global scope",
                         "dcl.link");
-        if (!prior && c_language && is_namespace(scope) &&
+        if (!prior && walk_state.c_language && is_namespace(scope) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
             if (EntityIndex e = entity_table.find_c_linkage(name, kind)) {
                 const Entity &x = entity_table[e];
@@ -640,7 +640,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
        rest conflicts or hides */
     bool joined_set = false;
     if (prior && !qualified && entity_table.bound_by_using(scope, name)) {
-        if (c_language && is_namespace(scope) &&
+        if (walk_state.c_language && is_namespace(scope) &&
             kind == Entity::Kind::Function &&
             entity_table[prior].kind == Entity::Kind::None &&
             entity_table[prior].held_by_template &&
@@ -824,7 +824,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            linkage-specification is treated as if it contains the extern
            specifier ([dcl.stc]) for the purpose of determining the linkage
            of the declared name and whether it is a definition." */
-        if (linkage_without_braces && !block)
+        if (walk_state.linkage_without_braces && !block)
             definition = initialized;
         /* [dcl.ref]/5: "The declaration of a reference shall contain an
            initializer except when the declaration contains an explicit
@@ -1003,7 +1003,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
        linkage */
     bool const_object = kind == Entity::Kind::Variable && cv.has(cv_const) &&
                         !cv.has(cv_volatile) && !s.extern_ && !s.inline_ &&
-                        !linkage_without_braces;
+                        !walk_state.linkage_without_braces;
     if (block)
         return declare_local(declaration, id, kind, type, s, declared_entity);
     /* [basic.link]/4: "An unnamed namespace or a namespace declared
@@ -1015,7 +1015,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     bool in_unnamed = within_unnamed_namespace(scope);
     /* [dcl.link]/1 [impl.clang]: a name of C language linkage keeps its
        external linkage there, its symbol the name */
-    if (in_unnamed && implied == Entity::Linkage::External && !c_language)
+    if (in_unnamed && implied == Entity::Linkage::External &&
+        !walk_state.c_language)
         implied = Entity::Linkage::Internal;
     /* [over.pre]/1: "When two or more different declarations are specified
        for a single name in the same scope, that name is said to be
@@ -1033,7 +1034,8 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     if (prior && kind == Entity::Kind::Function && !qualified &&
         entity_table[prior].kind == Entity::Kind::None &&
         entity_table[prior].held_by_template &&
-        entity_table[prior].enclosing == scope && (!c_language || joined_set)) {
+        entity_table[prior].enclosing == scope &&
+        (!walk_state.c_language || joined_set)) {
         /* (only while a usable template holds it) */
         bool usable = false;
         const RecordChains &chains = held_templates();
@@ -1117,7 +1119,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                external linkage have a language linkage": a function with
                internal linkage has none */
             for (EntityIndex o : overloads_of(prior))
-                if (c_language && !s.static_ && !in_unnamed &&
+                if (walk_state.c_language && !s.static_ && !in_unnamed &&
                     !s.gnu_flags.has(GnuFlag::Overloadable) &&
                     entity_table[o].c_language_linkage &&
                     entity_table[o].linkage_of_name !=
@@ -1344,7 +1346,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            another translation unit: its symbol is local */
         if ((kind == Entity::Kind::Variable ||
              kind == Entity::Kind::Function) &&
-            implied == Entity::Linkage::External && !c_language &&
+            implied == Entity::Linkage::External && !walk_state.c_language &&
             type_without_external_linkage(type)) {
             implied = Entity::Linkage::Internal;
             unnamed_type = true;
@@ -1413,14 +1415,14 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     }
     DeclaredName d;
     d.declaration = declaration;
-    d.outermost = current_declaration;
+    d.outermost = walk_state.current_declaration;
     d.entity = declared_entity;
     d.id = id;
     d.kind = kind;
     d.type = type;
     /* a qualified name's claim would be looked up where the declaration
        is, not in its namespace */
-    d.claimable = declarations_claimable && !qualified;
+    d.claimable = walk_state.declarations_claimable && !qualified;
     declared_names.append(d);
     return AnalysisResult::WellFormed;
 }
@@ -1490,8 +1492,8 @@ SemanticAnalysis::using_function_conflict(TokenIndex id, EntityIndex prior,
                                           EntityIndex scope, Entity::Kind kind,
                                           QualifiedType type)
 {
-    if (kind != Entity::Kind::Function || instantiating ||
-        class_instantiating || instantiation_depth ||
+    if (kind != Entity::Kind::Function || walk_state.instantiating ||
+        walk_state.class_instantiating || instantiation_depth ||
         entity_table[prior].kind != Entity::Kind::Function)
         return AnalysisResult::WellFormed;
     OwnedArray<EntityIndex> introduced;
@@ -1549,7 +1551,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     const Specified &s, bool initialized, EntityIndex &declared_entity)
 {
     uint32_t name = tokens.identifier(id);
-    EntityIndex block = current_scope;
+    EntityIndex block = walk_state.current_scope;
     EntityIndex space = enclosing_namespace(block);
     /* [dcl.stc]/4: "There can be no static function declarations within a
        block" */
@@ -1774,8 +1776,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
         if (within_unnamed_namespace(space))
             made.linkage_of_name = Entity::Linkage::Internal;
         /* [dcl.link]/5 */
-        if (c_language && !(kind == Entity::Kind::Function &&
-                            s.gnu_flags.has(GnuFlag::Overloadable)))
+        if (walk_state.c_language && !(kind == Entity::Kind::Function &&
+                                       s.gnu_flags.has(GnuFlag::Overloadable)))
             entity_table.give_c_linkage(target);
         block_declared.append(target);
     }
@@ -1806,12 +1808,12 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     declared_entity = target;
     DeclaredName d;
     d.declaration = declaration;
-    d.outermost = current_declaration;
+    d.outermost = walk_state.current_declaration;
     d.entity = target;
     d.id = id;
     d.kind = kind;
     d.type = type;
-    d.claimable = declarations_claimable;
+    d.claimable = walk_state.declarations_claimable;
     declared_names.append(d);
     return AnalysisResult::WellFormed;
 }
@@ -1825,7 +1827,8 @@ void SemanticAnalysis::no_claims_after_hiding(uint32_t name)
        analysed so far */
     for (size_t i = expressions.size(); i-- > 0;) {
         AnalysedExpression &x = expressions[i];
-        if (x.declaration != current_declaration || x.place != claim_place)
+        if (x.declaration != walk_state.current_declaration ||
+            x.place != claim_place)
             break;
         x.placeable = false;
     }
@@ -1843,7 +1846,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
                                                EntityIndex &declared_entity)
 {
     uint32_t name = tokens.identifier(id);
-    EntityIndex scope = current_scope;
+    EntityIndex scope = walk_state.current_scope;
     EntityIndex prior = entity_table.find(scope, name);
     /* the class or enumeration of the block the name hides (declare) */
     EntityIndex hides = declaration_hides;
@@ -1945,7 +1948,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
     entity_table.set(entity_table[e], &EntityDetails::hidden_type, hides);
     entity_table[e].type = type;
     entity_table[e].argument_bound =
-        argument_named && argument_bound_type(type);
+        walk_state.argument_named && argument_bound_type(type);
     entity_table[e].linkage_of_name = Entity::Linkage::None;
     entity_table[e].defined = kind == Entity::Kind::Variable;
     /* [basic.stc.auto]/1: "Variables that belong to a block or parameter
@@ -1958,23 +1961,23 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
     declared_entity = e;
     DeclaredName d;
     d.declaration = declaration;
-    d.outermost = current_declaration;
+    d.outermost = walk_state.current_declaration;
     d.entity = declared_entity;
     d.id = id;
     d.kind = kind;
     d.type = type;
-    d.claimable = declarations_claimable;
+    d.claimable = walk_state.declarations_claimable;
     declared_names.append(d);
     return AnalysisResult::WellFormed;
 }
 
 EntityIndex SemanticAnalysis::open_scope(EntityIndex conflicts, bool parameters)
 {
-    EntityIndex s =
-        entity_table.make(Entity::Kind::BlockScope, 0, current_scope);
+    EntityIndex s = entity_table.make(Entity::Kind::BlockScope, 0,
+                                      walk_state.current_scope);
     entity_table[s].conflicts = conflicts;
     entity_table[s].parameter_scope = parameters;
-    current_scope = s;
+    walk_state.current_scope = s;
     return s;
 }
 

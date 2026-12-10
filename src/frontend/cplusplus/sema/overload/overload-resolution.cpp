@@ -465,7 +465,8 @@ bool SemanticAnalysis::declared_past_horizon(EntityIndex e,
 {
     uint32_t d = entity_table[e].first_declaration;
     return entity_table[e].enclosing == space && d &&
-           entity_table.declaration(d).node.first_token() > lookup_horizon;
+           entity_table.declaration(d).node.first_token() >
+               walk_state.lookup_horizon;
 }
 
 void SemanticAnalysis::overload_set(EntityIndex e,
@@ -675,11 +676,11 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                one a candidate not chosen would call is not
                                instantiated: its body may be ill-formed) */
                             substituting++;
-                            unevaluated++;
+                            walk_state.unevaluated++;
                             r = list_initialization(
                                 written_arguments.value()[k], list_target,
                                 false, value);
-                            unevaluated--;
+                            walk_state.unevaluated--;
                             substituting--;
                             rolled_back = undo_substitution(mark);
                         }

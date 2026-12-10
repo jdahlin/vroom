@@ -130,11 +130,12 @@ bool SemanticAnalysis::grants(EntityIndex k, EntityIndex e) const
    [class.local]/1 gives a local class its function's access. */
 bool SemanticAnalysis::in_friend_of(EntityIndex k) const
 {
-    std::array<EntityIndex, 4> starts = {0, defining_class, 0, access_class};
+    std::array<EntityIndex, 4> starts = {0, walk_state.defining_class, 0,
+                                         access_class};
     if (function_state.active)
         starts[0] = function_state.function;
-    if (!is_namespace(current_scope))
-        starts[2] = current_scope;
+    if (!is_namespace(walk_state.current_scope))
+        starts[2] = walk_state.current_scope;
     for (EntityIndex start : starts)
         for (EntityIndex here = start; !is_namespace(here);
              here = entity_table[here].enclosing)
@@ -703,14 +704,14 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     if (!defines && !no_type && declared.is(SyntaxKind::SimpleTemplateId))
         return friend_specialization(c, n, leading);
     DeclaratorMeaning m;
-    function_cv = cv_none;
-    function_ref = RefQualifier::None;
+    walk_state.function_cv = cv_none;
+    walk_state.function_ref = RefQualifier::None;
     function_parameters.clear();
-    EntityIndex class_before = defining_class;
+    EntityIndex class_before = walk_state.defining_class;
     friend_declarator = true;
     r = declarator(n, tail[1], type, m);
     friend_declarator = false;
-    defining_class = class_before;
+    walk_state.defining_class = class_before;
     if (r != AnalysisResult::WellFormed)
         return r;
     VTRY_SET(r, misplaced_function_qualifiers(n, type, false));
@@ -747,7 +748,8 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         if (!m.has_id ||
             (m.operator_function && m.allocation != AllocationFunction::None) ||
             m.destructor || m.conversion_function || m.literal_operator ||
-            m.aligned || m.gnu_flags || function_qualified() || c_language ||
+            m.aligned || m.gnu_flags || function_qualified() ||
+            walk_state.c_language ||
             type_table[type.unqualified()].kind != Type::Kind::Function)
             return not_supported_because(n, "class.friend",
                                          "a namespace-qualified friend that is "
@@ -764,7 +766,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
        operator_function_declaration's), not an allocation function */
     if (!m.has_id || m.qualifier || m.qualified_namespace ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
-        function_qualified() || c_language ||
+        function_qualified() || walk_state.c_language ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
             n, "class.friend",
@@ -983,7 +985,8 @@ AnalysisResult SemanticAnalysis::constrained_friend_function(
                                      "not the keyword and one expression");
     bool satisfied = true;
     VTRY(r, constraint_satisfied(first_element(requires_clause.elements(1)),
-                                 current_scope, lookup_horizon, satisfied));
+                                 walk_state.current_scope,
+                                 walk_state.lookup_horizon, satisfied));
     EntityIndex space = enclosing_namespace(c);
     EntityIndex f = entity_table.make(Entity::Kind::Function,
                                       tokens.identifier(m.id), space);
@@ -1234,7 +1237,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
     uint32_t name = tokens.identifier(m.id);
     if ((m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator || m.conversion_function || m.aligned ||
-        m.gnu_flags || c_language ||
+        m.gnu_flags || walk_state.c_language ||
         entity_table[k].kind != Entity::Kind::ClassType ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
@@ -1273,7 +1276,8 @@ AnalysisResult SemanticAnalysis::friend_member_function(
              o = entity_table[o].details().next_overload)
             if (same_parameters(type_table, entity_table[o].type.unqualified(),
                                 type.unqualified()) &&
-                entity_table[o].has_qualifiers(function_cv, function_ref))
+                entity_table[o].has_qualifiers(walk_state.function_cv,
+                                               walk_state.function_ref))
                 befriended = o;
         /* [over.load]/2: "Function declarations that differ only in the
            return type ... cannot be overloaded": the member of these
@@ -1597,7 +1601,7 @@ SemanticAnalysis::implicit_friend_equality(EntityIndex c,
     EntityIndex eq = declare_friend_equality(c, definition, f);
     if (!eq)
         return AnalysisResult::WellFormed;
-    last_declared = eq;
+    walk_state.last_declared = eq;
     return analyse_function_body(definition, body);
 }
 
@@ -1606,9 +1610,9 @@ SemanticAnalysis::implicit_friend_equality(EntityIndex c,
 AnalysisResult SemanticAnalysis::friend_function_body(
     EntityIndex c, FunctionDefinition definition, EntityIndex f)
 {
-    current_declaration = definition;
-    ScopedValue in_class(current_scope, c);
-    ScopedValue<EntityIndex> grant_class(defining_class, c);
+    walk_state.current_declaration = definition;
+    ScopedValue in_class(walk_state.current_scope, c);
+    ScopedValue<EntityIndex> grant_class(walk_state.defining_class, c);
     Specified s;
     placeholder_allowed = true;
     AnalysisResult r = with_value(friend_allowed, true, [&] {
@@ -1617,15 +1621,15 @@ AnalysisResult SemanticAnalysis::friend_function_body(
     QualifiedType type = s.type;
     DeclaratorMeaning m;
     if (r == AnalysisResult::WellFormed) {
-        function_cv = cv_none;
-        function_ref = RefQualifier::None;
+        walk_state.function_cv = cv_none;
+        walk_state.function_ref = RefQualifier::None;
         function_parameters.clear();
         r = declarator(definition, definition.declarator(), type, m);
         if (r == AnalysisResult::WellFormed)
             r = misplaced_function_qualifiers(definition, type, false);
     }
     if (r == AnalysisResult::WellFormed) {
-        last_declared = f;
+        walk_state.last_declared = f;
         auto body = definition.function_body();
         if (body.defaulted()) {
             ScopedValue<EntityIndex> compared(defaulted_comparison, c);

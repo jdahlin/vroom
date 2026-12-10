@@ -38,7 +38,7 @@ AnalysisResult SemanticAnalysis::gnu_label_address(SyntaxRef n,
             "a label address outside a function body or without a label name");
     GotoRecord g;
     g.name = tokens.identifier(first_element(n.elements(1)).token());
-    g.point.scope = current_scope;
+    g.point.scope = walk_state.current_scope;
     g.point.at = first_element(n.elements()).token();
     g.node = n;
     function_state.label_addresses.append(g);
@@ -76,7 +76,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
         GotoRecord direct;
         direct.name =
             static_cast<decltype(direct.name)>(semantics[m.node].value);
-        direct.point.scope = current_scope;
+        direct.point.scope = walk_state.current_scope;
         direct.point.at = first_element(n.elements()).token();
         direct.point.region = function_state.jump_region;
         direct.node = n;
@@ -95,7 +95,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
         QualifiedType::make(type_table.pointer_to(pointee), cv_none);
     VTRY_SET(r, implicit_conversion(n, m, target, false));
     GotoRecord g;
-    g.point.scope = current_scope;
+    g.point.scope = walk_state.current_scope;
     g.point.at = first_element(n.elements()).token();
     g.point.region = function_state.jump_region;
     g.node = n;

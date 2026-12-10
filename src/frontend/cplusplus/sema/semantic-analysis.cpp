@@ -56,7 +56,7 @@ AnalysisResult SemanticAnalysis::not_supported(SyntaxRef n,
     u.file = where.file;
     u.line = where.line;
     u.function = where.function;
-    u.argument_dependent = argument_named;
+    u.argument_dependent = walk_state.argument_named;
     /* an extension's construct is named by its source text (the first
        tokens), so the error says what it is */
     if (!strncmp(subclause, "ext.", 4) && n.index()) {
@@ -320,7 +320,7 @@ void SemanticAnalysis::count_error()
 {
     if (substituting)
         return;
-    if (argument_named)
+    if (walk_state.argument_named)
         dependent_errors++;
     else
         independent_errors++;
@@ -460,7 +460,7 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
 {
     AnalysedDeclaration d;
     d.node = n;
-    current_declaration = n;
+    walk_state.current_declaration = n;
     size_t unsupported_before = unsupported.size();
     ScopedValue refusals(declaration_refusals, unsupported_before);
     size_t held_before = held_pending.size();
@@ -617,16 +617,16 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
             /* [namespace.udecl]/8: in the body of a function defined in a
                class (a friend's: LLVM's CachedHashString swap with using
                std::swap) a block-scope using-declaration, not a member's */
-            if (!defining_class || !at_block_scope())
+            if (!walk_state.defining_class || !at_block_scope())
                 return using_declaration(u);
-            EntityIndex saved = defining_class;
-            defining_class = EntityIndex();
+            EntityIndex saved = walk_state.defining_class;
+            walk_state.defining_class = EntityIndex();
             AnalysisResult r = using_declaration(u);
-            defining_class = saved;
+            walk_state.defining_class = saved;
             return r;
         },
         [&](UsingEnumDeclaration u) {
-            return using_enum_declaration(u, current_scope);
+            return using_enum_declaration(u, walk_state.current_scope);
         },
         [&](OpaqueEnumDeclaration e) {
             TypeIndex type = 0;
@@ -829,7 +829,7 @@ EntityIndex SemanticAnalysis::pattern_class(SyntaxRef template_id,
     own_arguments(ft, arguments);
     ScopedValue<unsigned> quiet(diagnostics.suppressed,
                                 diagnostics.suppressed + 1);
-    ScopedValue<uint32_t> complete(require_complete_class, 1);
+    ScopedValue<uint32_t> complete(walk_state.require_complete_class, 1);
     EntityIndex c{};
     (void)instantiate_class(ft.declaration, t, arguments.data(),
                             ft.parameter_count, c);
@@ -863,7 +863,8 @@ void SemanticAnalysis::analyse_unused_templates()
             ScopedValue<unsigned> quiet(diagnostics.suppressed,
                                         diagnostics.suppressed + 1);
             EntityIndex sc{};
-            ScopedValue<uint32_t> complete(require_complete_class, 1);
+            ScopedValue<uint32_t> complete(walk_state.require_complete_class,
+                                           1);
             /* (a copy: instantiating appends to template_arguments) */
             OwnedArray<TemplateArgument> pattern;
             for (const auto &argument :
@@ -902,7 +903,7 @@ void SemanticAnalysis::analyse_unused_templates()
     /* the member classes of the specializations: each is defined where a
        use needs it complete ([temp.inst]/2), and a refactoring needs them
        all (what defining one declares or instantiates is done in turn) */
-    ScopedValue<uint32_t> complete(require_complete_class, 1);
+    ScopedValue<uint32_t> complete(walk_state.require_complete_class, 1);
     for (size_t k = 0; k < deferred_member_classes.size();) {
         const DeferredMemberClass d = deferred_member_classes[k];
         const SourceFiles::Entry *file =

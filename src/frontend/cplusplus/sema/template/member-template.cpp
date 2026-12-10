@@ -84,8 +84,8 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
     /* (the template-head's rules are a namespace-scope template's) */
     AnalysisResult head;
     {
-        ScopedValue no_class(defining_class, {});
-        ScopedValue in_scope(current_scope, enclosing_namespace(c));
+        ScopedValue no_class(walk_state.defining_class, {});
+        ScopedValue in_scope(walk_state.current_scope, enclosing_namespace(c));
         head = template_head_parameters(n, parameters, true, true, true, true);
     }
     if (head != AnalysisResult::WellFormed)
@@ -228,7 +228,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
        is not a constructor is const (C++14 dropped it) */
     if (s.constexpr_ && !s.static_ && !constructor &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus14)
-        function_cv |= cv_const;
+        walk_state.function_cv |= cv_const;
     GnuFlags gnu_flags;
     TokenIndex abi_tag = 0;
     VTRY_SET(r, function_template_attributes(
@@ -367,8 +367,8 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
         VTRY(body, explicit_object_body(
                        n, c, last_element(definition.elements()), true, name));
     }
-    entity_table[t].member_cv = function_cv;
-    entity_table[t].member_ref = function_ref;
+    entity_table[t].member_cv = walk_state.function_cv;
+    entity_table[t].member_ref = walk_state.function_ref;
     entity_table[t].access = access;
     /* [class.mfct]/1: defined in its class, inline; (declared only, it is
        inline for its specializations' vague linkage alone) */
@@ -819,7 +819,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
         ScopedValue<EntityIndex> callee_scope(explicit_object_callee, callee);
         return static_member_call(n, f, object, arguments, early, m, through);
     }
-    if (!object && !current_class() && !defining_class)
+    if (!object && !current_class() && !walk_state.defining_class)
         /* [expr.prim.id]/2: "An id-expression that denotes a non-static
            data member or non-static member function of a class can only
            be used: as part of a class member access [...], or to form a

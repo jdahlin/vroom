@@ -145,11 +145,11 @@ SemanticAnalysis::conversion_function_member(EntityIndex c, SyntaxRef n,
         first++;
         bool outer_virtual = virtual_allowed, outer_explicit = explicit_allowed;
         virtual_allowed = explicit_allowed = true;
-        declaration_access = access;
+        walk_state.declaration_access = access;
         AnalysisResult r = decl_specifier_seq(seq, s, false);
         virtual_allowed = outer_virtual;
         explicit_allowed = outer_explicit;
-        declaration_access = Access::Public;
+        walk_state.declaration_access = Access::Public;
         if (r != AnalysisResult::WellFormed)
             return r;
         if (s.has_type)
@@ -229,7 +229,7 @@ AnalysisResult SemanticAnalysis::qualified_conversion_type(
     if (!is_class_entity(ns.entity))
         return r;
     unsupported.resize(unsupported_before);
-    ScopedValue saved(current_scope, ns.entity);
+    ScopedValue saved(walk_state.current_scope, ns.entity);
     r = conversion_type(conversion, type);
     return r;
 }
@@ -576,7 +576,7 @@ bool SemanticAnalysis::deduce_conversion_templates(
             EntityIndex spec = 0;
             SubstitutionMark mark = mark_substitution();
             substituting++;
-            unevaluated++;
+            walk_state.unevaluated++;
             /* a default template-argument that needs this same conversion
                (json's `get<T>()` detection converts to T again) is
                being substituted: no candidate, as the recursion cannot
@@ -588,16 +588,16 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 if (a == key)
                     busy = true;
             if (busy) {
-                unevaluated--;
+                walk_state.unevaluated--;
                 substituting--;
                 continue;
             }
             defaulting_conversions.append(key);
-            AnalysisResult dr =
-                default_template_arguments(current_declaration, g, values, set);
+            AnalysisResult dr = default_template_arguments(
+                walk_state.current_declaration, g, values, set);
             defaulting_conversions.resize(defaulting_conversions.size() - 1);
             if (dr != AnalysisResult::WellFormed) {
-                unevaluated--;
+                walk_state.unevaluated--;
                 substituting--;
                 if (dr == AnalysisResult::IllFormed && undo_substitution(mark))
                     continue;
@@ -613,21 +613,21 @@ bool SemanticAnalysis::deduce_conversion_templates(
             AnalysisResult cr =
                 template_constraints_satisfied(g, values, satisfied);
             if (cr != AnalysisResult::WellFormed) {
-                unevaluated--;
+                walk_state.unevaluated--;
                 substituting--;
                 if (cr == AnalysisResult::IllFormed && undo_substitution(mark))
                     continue;
                 return false;
             }
             if (!satisfied) {
-                unevaluated--;
+                walk_state.unevaluated--;
                 substituting--;
                 continue;
             }
             AnalysisResult r =
-                instantiate(current_declaration, ft.entity, values.data(),
-                            ft.parameter_count, spec);
-            unevaluated--;
+                instantiate(walk_state.current_declaration, ft.entity,
+                            values.data(), ft.parameter_count, spec);
+            walk_state.unevaluated--;
             substituting--;
             if (r == AnalysisResult::IllFormed && undo_substitution(mark))
                 continue;
@@ -919,7 +919,7 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
        the address of a consteval function, is no constant expression
        ([expr.const]/13) */
     if (entity_table[f].immediate && entity_table[c].details().lambda &&
-        !unevaluated && !immediate_function_context()) {
+        !walk_state.unevaluated && !immediate_function_context()) {
         /* ([impl.clang] reports it at the lambda-expression, whose declaration is
            the ill-formed one) */
         SyntaxRef lambda = entity_table[c].details().lambda;
@@ -933,7 +933,7 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
     }
     /* (a captureless lambda's closure object has no members: its
        temporary is the call's object argument, as for its call operator) */
-    if (aggregate_prvalue(m) && !unevaluated &&
+    if (aggregate_prvalue(m) && !walk_state.unevaluated &&
         temporary_destructor_unusable(c))
         return ill_formed(at,
                           "the destructor of a temporary object is "
@@ -1018,7 +1018,7 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
     callee.evaluation = Constness::Constant;
     callee.entity = f;
     used(t, f);
-    if (!unevaluated)
+    if (!walk_state.unevaluated)
         mark_needed(f);
     OwnedArray<SyntaxElement> syntax;
     OwnedArray<ExpressionMeaning> arguments;

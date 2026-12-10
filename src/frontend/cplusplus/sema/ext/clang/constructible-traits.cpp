@@ -235,9 +235,9 @@ SemanticAnalysis::try_initialization(SyntaxRef n, ExpressionMeaning &a,
     ok = false;
     SubstitutionMark mark = mark_substitution();
     substituting++;
-    unevaluated++;
+    walk_state.unevaluated++;
     AnalysisResult r = initialize_with(n, a, type, form).into(made);
-    unevaluated--;
+    walk_state.unevaluated--;
     substituting--;
     if (r == AnalysisResult::IllFormed && undo_substitution(mark))
         return AnalysisResult::WellFormed;
@@ -533,7 +533,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     if (is_class) {
         SubstitutionMark mark = mark_substitution();
         substituting++;
-        unevaluated++;
+        walk_state.unevaluated++;
         /* (__is_constructible asks only whether the copy can be made, a
            memberwise one included: not what it throws) */
         if (!nothrow)
@@ -541,7 +541,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
         r = class_direct_initialization(n, c, arguments, m);
         if (!nothrow)
             constructible_trait_depth--;
-        unevaluated--;
+        walk_state.unevaluated--;
         substituting--;
         if (r == AnalysisResult::IllFormed && undo_substitution(mark))
             return AnalysisResult::WellFormed;

@@ -43,10 +43,10 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s, uint32_t &built)
 {
     /* [temp.res]/6: whether a statement's construct names a template
        argument is its own, not its enclosing statement's */
-    ScopedValue<bool> named(argument_named, false);
+    ScopedValue<bool> named(walk_state.argument_named, false);
     built = 0;
     if (s.is_token())
-        return not_supported_because(current_declaration, "stmt.pre",
+        return not_supported_because(walk_state.current_declaration, "stmt.pre",
                                      "a statement that is a single token");
     /* [stmt.dcl]/1: a block-declaration that declares no object: no code */
     auto declares_nothing = [&](SyntaxRef d) {
@@ -92,7 +92,7 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s, uint32_t &built)
             AnalysisResult r = simple_declaration(d);
             /* (a variable whose initializer named a template argument,
                auto x = t: its uses are dependent) */
-            if (argument_named)
+            if (walk_state.argument_named)
                 for (size_t i = first; i < block_variables.size(); i++)
                     entity_table[block_variables[i]].argument_bound =
                         argument_bound_type(
@@ -499,7 +499,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t built)
                           "expression are trivially destructible",
                           "stmt.return");
     JumpPoint here;
-    here.scope = current_scope;
+    here.scope = walk_state.current_scope;
     here.at = n.first_token();
     for (const JumpPoint &v : function_state.destroyed)
         if (in_scope(v, here))
@@ -538,11 +538,11 @@ AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
     uint32_t declaration = 0;
     AnalysisResult r = AnalysisResult::WellFormed;
     {
-        ScopedValue in_block(current_scope);
-        ScopedValue claimable(declarations_claimable);
+        ScopedValue in_block(walk_state.current_scope);
+        ScopedValue claimable(walk_state.declarations_claimable);
         open_scope(conflicts, false);
         /* a claim just after it would be outside the implied block */
-        declarations_claimable = false;
+        walk_state.declarations_claimable = false;
         r = statement(s, declaration);
     }
     /* the compound-statement it is as if it were rewritten to */
@@ -580,7 +580,7 @@ uint32_t SemanticAnalysis::declaration_statements(size_t first, TokenIndex at)
 SyntaxRef SemanticAnalysis::node_of(SyntaxElement c) const
 {
     if (c.is_token())
-        return current_declaration;
+        return walk_state.current_declaration;
     return c;
 }
 
@@ -641,11 +641,11 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
                            "stmt.pre");
         size_t first = block_variables.size();
         if (r == AnalysisResult::WellFormed) {
-            ScopedValue unclaimable(declarations_claimable, false);
-            in_condition = true;
+            ScopedValue unclaimable(walk_state.declarations_claimable, false);
+            walk_state.in_condition = true;
             r = declare_with_initializer(at, declared.second, declared.third,
                                          true, s, false);
-            in_condition = false;
+            walk_state.in_condition = false;
         }
         if (r != AnalysisResult::WellFormed) {
             block_variables.resize(first);
@@ -655,7 +655,7 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         /* [stmt.pre]/4: the condition's variable.  Not last_declared: the
            initializer may have instantiated a class (a deduced one,
            ArrayRef(a, n)) whose members were declared after it */
-        EntityIndex variable = last_declared;
+        EntityIndex variable = walk_state.last_declared;
         if (block_variables.size() > first)
             variable = block_variables[first];
         declaration = declaration_statements(first, first_token(c));

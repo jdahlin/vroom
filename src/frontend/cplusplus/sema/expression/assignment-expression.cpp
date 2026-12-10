@@ -486,7 +486,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     bool copied = (right.category == ValueCategory::Lvalue ||
                    right.type.cv().has(cv_const)) &&
                   copied_bitwise(c);
-    if (!unevaluated && !assigned_bitwise(c) && !copied &&
+    if (!walk_state.unevaluated && !assigned_bitwise(c) && !copied &&
         !(right.category != ValueCategory::Lvalue && moved_bitwise(c)))
         return not_supported_because(
             n, "class.copy.assign",

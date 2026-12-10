@@ -859,12 +859,12 @@ AnalysisResult SemanticAnalysis::clang_synthesizes_from_spaceship(
         bool handled = false;
         SubstitutionMark mark = mark_substitution();
         substituting++;
-        unevaluated++;
+        walk_state.unevaluated++;
         operator_from_three_way = false;
         AnalysisResult r = binary_operator_function(
             n, n.first_token(), op, SyntaxElement{}, left, SyntaxElement{},
             right, handled, result);
-        unevaluated--;
+        walk_state.unevaluated--;
         substituting--;
         if (r == AnalysisResult::IllFormed) {
             if (!undo_substitution(mark))
@@ -1015,9 +1015,9 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                                          "__is_lvalue_expr or __is_rvalue_expr "
                                          "of a dependent expression");
         ExpressionMeaning operand;
-        unevaluated++;
+        walk_state.unevaluated++;
         AnalysisResult r = expression(first_element(n.elements(2)), operand);
-        unevaluated--;
+        walk_state.unevaluated--;
         if (r != AnalysisResult::WellFormed)
             return r;
         bool answer = operand.category == ValueCategory::Prvalue;
@@ -1825,9 +1825,9 @@ AnalysisResult SemanticAnalysis::common_conditional(SyntaxRef id,
     ExpressionMeaning m;
     SubstitutionMark mark = mark_substitution();
     substituting++;
-    unevaluated++;
+    walk_state.unevaluated++;
     AnalysisResult r = conditional_operands(id, condition, e[0], e[1], m);
-    unevaluated--;
+    walk_state.unevaluated--;
     substituting--;
     if (r == AnalysisResult::IllFormed && undo_substitution(mark))
         return AnalysisResult::WellFormed;

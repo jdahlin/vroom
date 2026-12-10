@@ -27,7 +27,7 @@ AnalysisResult SemanticAnalysis::compound_statement(CompoundStatement n,
                                                     EntityIndex conflicts,
                                                     uint32_t &built)
 {
-    ScopedValue outer(current_scope);
+    ScopedValue outer(walk_state.current_scope);
     open_scope(conflicts, false);
     AnalysisResult r = block_items(n, built);
     return r;
@@ -51,7 +51,7 @@ AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, uint32_t &built)
     }
     AnalysisResult result = AnalysisResult::WellFormed;
     ScopedValue<EntityIndex> defaults_scope(block_defaults_scope,
-                                            current_scope);
+                                            walk_state.current_scope);
     ScopedValue place(claim_place);
     ScopedValue place_scope(claim_scope);
     OwnedArray<uint32_t> statements;
@@ -60,7 +60,7 @@ AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, uint32_t &built)
         claim_place = s.token();
         if (!s.is_token())
             claim_place = s.end_token() - 1;
-        claim_scope = current_scope;
+        claim_scope = walk_state.current_scope;
         uint32_t one = 0;
         /* [dcl.attr.fallthrough]/1: "The next statement that would be
            executed after a fallthrough statement shall be a labeled
@@ -87,7 +87,7 @@ AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, uint32_t &built)
         result = worse(result, statement(s, one));
         statements.append(one);
     }
-    block_defaults_restore(current_scope);
+    block_defaults_restore(walk_state.current_scope);
     built = block_statement(n.first_token(), statements);
     return result;
 }

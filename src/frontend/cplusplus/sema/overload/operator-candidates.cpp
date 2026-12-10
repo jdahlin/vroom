@@ -1016,7 +1016,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            late, which overload resolution takes only where no other
            function is viable */
         OwnedArray<EntityIndex> late;
-        if (lookup_horizon && source_order.horizon == lookup_horizon) {
+        if (walk_state.lookup_horizon &&
+            source_order.horizon == walk_state.lookup_horizon) {
             /* [basic.lookup.argdep]/4: not templated, so nothing declared
                after the function is found, by either lookup */
             size_t kept = 0;
@@ -1049,7 +1050,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 uint32_t d = entity_table[e].first_declaration;
                 if (entity_table[e].enclosing != found.found_in || !d ||
                     entity_table.declaration(d).node.first_token() <=
-                        lookup_horizon) {
+                        walk_state.lookup_horizon) {
                     others[kept++] = e;
                     continue;
                 }
@@ -1079,7 +1080,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                             entity_table[t.entity].first_declaration;
                         if (first &&
                             entity_table.declaration(first).node.first_token() >
-                                lookup_horizon)
+                                walk_state.lookup_horizon)
                             dependent = true;
                     }
                     if (dependent)

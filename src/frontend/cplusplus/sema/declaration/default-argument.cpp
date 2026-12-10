@@ -29,10 +29,10 @@ namespace cplusplus
 void SemanticAnalysis::block_defaults_open(EntityIndex f)
 {
     for (const BlockDefaultSave &b : block_default_saves)
-        if (b.scope == current_scope && b.function == f)
+        if (b.scope == walk_state.current_scope && b.function == f)
             return;
     BlockDefaultSave b;
-    b.scope = current_scope;
+    b.scope = walk_state.current_scope;
     b.function = f;
     b.first = entity_table[f].details().first_default;
     b.count = entity_table[f].details().default_arguments;
@@ -64,7 +64,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
 {
     bool in_block = kind == Entity::Kind::Function && f && !specialization &&
                     !analysing_member_defaults && at_block_scope() &&
-                    current_scope == block_defaults_scope &&
+                    walk_state.current_scope == block_defaults_scope &&
                     is_namespace(entity_table[f].enclosing);
     if (in_block)
         block_defaults_open(f);
@@ -72,14 +72,14 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
        analysed, the function's defaults then unknown */
     bool own_set = !in_block && kind == Entity::Kind::Function && f &&
                    !specialization &&
-                   entity_table[f].enclosing != current_scope &&
-                   is_namespace(current_scope) && !at_block_scope();
+                   entity_table[f].enclosing != walk_state.current_scope &&
+                   is_namespace(walk_state.current_scope) && !at_block_scope();
     size_t earlier_defaults = 0;
     if (f && kind == Entity::Kind::Function)
         earlier_defaults = entity_table[f].details().default_arguments;
     if (!in_block && !own_set && kind == Entity::Kind::Function && f &&
         !specialization && !analysing_member_defaults &&
-        entity_table[f].enclosing != current_scope)
+        entity_table[f].enclosing != walk_state.current_scope)
         entity_table[f].unknown_defaults = true;
     bool any = false;
     for (const ParameterMeaning &p : function_parameters)
@@ -97,7 +97,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     bool after_using = kind == Entity::Kind::Function && f && !specialization &&
                        entity_table[f].named_by_using;
     /* [temp.spec]/6: a default argument is checked */
-    FlagSet checked(explicit_declaration_names, false);
+    FlagSet checked(walk_state.explicit_declaration_names, false);
     /* [temp.inst]/4: a function template specialization a default
        argument names is not "referenced in a context that requires a
        function definition to exist" until the argument is used in a
@@ -108,7 +108,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         {
             depth--;
         }
-    } in_default = {++unevaluated};
+    } in_default = {++walk_state.unevaluated};
     /* /3: "A default argument shall be specified only in the
        parameter-declaration-clause of a function declaration or
        lambda-declarator or in a template-parameter" */
@@ -323,8 +323,9 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             if (!member)
                 continue;
             /* (the class: a friend's is not its enclosing scope) */
-            LookupResult found = lookup_qualified(
-                current_scope, tokens.identifier(t), LookupFilter::Any);
+            LookupResult found =
+                lookup_qualified(walk_state.current_scope, tokens.identifier(t),
+                                 LookupFilter::Any);
             if (found.unknown || found.ambiguous)
                 return not_supported_because(
                     p.declaration, "dcl.fct.default",
@@ -365,10 +366,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             static_cast<uint32_t>(
                 type_table[entity_table[f].type.unqualified()].parameter_count -
                 i));
-        ScopedValue<unsigned> recording(default_argument_unevaluated,
-                                        unevaluated);
+        ScopedValue<unsigned> recording(walk_state.default_argument_unevaluated,
+                                        walk_state.unevaluated);
         ScopedValue<unsigned> recording_substitution(
-            default_argument_substituting, substituting);
+            walk_state.default_argument_substituting, substituting);
         size_t needs_before = default_argument_needed.size();
         AnalysisResult r = with_value(default_argument_function, f, [&] {
             /* (a function declarator analysed meanwhile, in a partial
@@ -453,15 +454,16 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
 AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
 {
     /* [temp.spec]/6: a default argument is checked */
-    FlagSet checked(explicit_declaration_names, false);
+    FlagSet checked(walk_state.explicit_declaration_names, false);
     AnalysisResult result = AnalysisResult::WellFormed;
     /* [class.mem]/6: "A complete-class context of a nested class is also a
        complete-class context of any enclosing class": the default
        arguments of a class nested in a class being defined wait for the
        enclosing class's closing } */
-    if (defining_class && defining_class != c &&
-        entity_table[defining_class].kind == Entity::Kind::ClassType &&
-        entity_table[c].enclosing == defining_class)
+    if (walk_state.defining_class && walk_state.defining_class != c &&
+        entity_table[walk_state.defining_class].kind ==
+            Entity::Kind::ClassType &&
+        entity_table[c].enclosing == walk_state.defining_class)
         return AnalysisResult::WellFormed;
     /* (an argument's analysis may complete a specialization, which defers
        its own and drains them here again: the entries are copied, claimed
@@ -495,7 +497,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
         for (const auto &default_parameter :
              member_default_parameters.run(p.first, p.count))
             function_parameters.append(default_parameter);
-        ScopedValue in_owner(current_scope, owner);
+        ScopedValue in_owner(walk_state.current_scope, owner);
         analysing_member_defaults = true;
         AnalysisResult r;
         if (entity_table[owner].instantiation) {

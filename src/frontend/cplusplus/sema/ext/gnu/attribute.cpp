@@ -1260,9 +1260,9 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
     }
     if (valued) {
         ExpressionMeaning m;
-        unevaluated++;
+        walk_state.unevaluated++;
         AnalysisResult r = expression(e, m);
-        unevaluated--;
+        walk_state.unevaluated--;
         if (r != AnalysisResult::WellFormed)
             return r;
         const struct Type record = type_table[m.type.unqualified()];
@@ -1316,9 +1316,9 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
 AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
 {
     ExpressionMeaning m;
-    unevaluated++;
+    walk_state.unevaluated++;
     AnalysisResult r = expression(e, m);
-    unevaluated--;
+    walk_state.unevaluated--;
     if (r != AnalysisResult::WellFormed)
         return r;
     EnableIfTerm term, callee;

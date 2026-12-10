@@ -8803,7 +8803,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
     bool on_demand = !entity_table[f].nonstatic_member &&
                      entity_table[of].kind == Entity::Kind::ClassType &&
                      entity_table[of].instantiation;
-    for (EntityIndex d = defining_class; d && !on_demand;
+    for (EntityIndex d = walk_state.defining_class; d && !on_demand;
          d = entity_table[d].enclosing)
         if (d == entity_table[f].enclosing)
             return;
@@ -8919,7 +8919,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
             continue;
         }
         bool still_defining = false;
-        for (EntityIndex d = defining_class; d && !on_demand;
+        for (EntityIndex d = walk_state.defining_class; d && !on_demand;
              d = entity_table[d].enclosing)
             if (d == b.c)
                 still_defining = true;
@@ -9487,7 +9487,7 @@ Constness SemanticAnalysis::evaluate_invocation(
            still being defined has its body postponed, so it is undefined here */
         if (!body && !state.potential && !entity_table[f].definition &&
             !entity_table[f].details().held_because) {
-            for (EntityIndex d = defining_class; d;
+            for (EntityIndex d = walk_state.defining_class; d;
                  d = entity_table[d].enclosing)
                 if (d == entity_table[f].enclosing)
                     return CONST_NOT_CONSTANT_NOTE(
@@ -9748,12 +9748,12 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                     !entity_table[x.entity_b()].details().held_because) {
                     EntityIndex ctor_class =
                         entity_table[x.entity_b()].enclosing;
-                    if (initialized_member &&
-                        entity_table[initialized_member].enclosing ==
+                    if (walk_state.initialized_member &&
+                        entity_table[walk_state.initialized_member].enclosing ==
                             ctor_class)
                         return CONST_NOT_CONSTANT_NOTE(
                             rule_note::undefined_function);
-                    for (EntityIndex d = defining_class; d;
+                    for (EntityIndex d = walk_state.defining_class; d;
                          d = entity_table[d].enclosing)
                         if (d == ctor_class)
                             return CONST_NOT_CONSTANT_NOTE(

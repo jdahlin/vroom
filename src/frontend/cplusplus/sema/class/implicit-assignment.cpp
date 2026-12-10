@@ -558,8 +558,8 @@ bool SemanticAnalysis::template_moves_assignment(EntityIndex k,
     size_t unsupported_before = unsupported.size();
     {
         DiagnosticsSuppressed hush(diagnostics);
-        r = member_template_candidates(current_declaration, held, true,
-                                       {&from, 1}, found);
+        r = member_template_candidates(walk_state.current_declaration, held,
+                                       true, {&from, 1}, found);
     }
     unsupported.resize(unsupported_before);
     if (r != AnalysisResult::WellFormed)
@@ -915,8 +915,8 @@ AnalysisResult SemanticAnalysis::named_assignment_operators(EntityIndex c,
     OwnedArray<EntityIndex> enclosing_block_variables =
         static_cast<OwnedArray<EntityIndex> &&>(block_variables);
     block_variables = OwnedArray<EntityIndex>();
-    ScopedValue in_scope(current_scope);
-    ScopedValue in_declaration(current_declaration);
+    ScopedValue in_scope(walk_state.current_scope);
+    ScopedValue in_declaration(walk_state.current_declaration);
     AnalysisResult r = implicit_assignment_definitions(c, at);
     function_state = std::move(enclosing_function);
     block_variables =

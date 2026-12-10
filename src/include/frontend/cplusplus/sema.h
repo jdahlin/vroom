@@ -3429,15 +3429,6 @@ class SemanticAnalysis
     AnalysisResult linkage_specification(LinkageSpecification n);
     /* a declaration of the kinds analysis has (declaration's switch) */
     AnalysisResult declaration_by_kind(SyntaxRef n);
-    /* [dcl.link]/5: the language linkage of the declarations analysed
-       now: "C" (true) or "C++"; and whether the linkage-specification is
-       the declaration's own, without braces ([dcl.link]/7) */
-    bool c_language = false;
-    bool linkage_without_braces = false;
-    /* [dcl.link]/7: the next decl-specifier-seq analysed is that of a
-       declaration directly contained in a linkage-specification without
-       braces (decl_specifier_seq checks it and clears this) */
-    bool linkage_direct_specifiers = false;
     AnalysisResult init_declarators(SyntaxRef declaration, SyntaxRef specifiers,
                                     bool definition);
 
@@ -3855,12 +3846,9 @@ class SemanticAnalysis
        parameters) */
     bool at_block_scope() const
     {
-        return !is_namespace(current_scope) &&
-               current_scope != template_member_scope;
+        return !is_namespace(walk_state.current_scope) &&
+               walk_state.current_scope != walk_state.template_member_scope;
     }
-    /* define_template_member's scope of the template-parameters' names,
-       which stands for the class template's namespace */
-    EntityIndex template_member_scope = 0;
     /* whether namespace inner is n or is enclosed by it */
     bool namespace_encloses(EntityIndex n, EntityIndex inner) const;
     /* [namespace.memdef]/3: whether the entity e, a member of namespace n or
@@ -3876,7 +3864,7 @@ class SemanticAnalysis
         NameUse u;
         u.at = at;
         u.entity = e;
-        u.declaration = current_declaration;
+        u.declaration = walk_state.current_declaration;
         note_use_of(at);
         name_uses.append(u);
     }
@@ -3910,7 +3898,7 @@ class SemanticAnalysis
         NameUse u;
         u.at = at;
         u.entity = e;
-        u.declaration = current_declaration;
+        u.declaration = walk_state.current_declaration;
         u.declares = true;
         note_use_of(at);
         name_uses.append(u);
@@ -4732,24 +4720,15 @@ class SemanticAnalysis
     /* inside __is_constructible's initialization of a class (not
        __is_nothrow_constructible's): a memberwise copy is no refusal */
     unsigned constructible_trait_depth = 0;
-    /* the unevaluated depth of the default argument analysed (0: none) */
-    unsigned default_argument_unevaluated = 0;
-    /* ... and the substitution depth there: a template's declaration
-       substituted inside the argument (a constructor's constraints in its
-       overload resolution) uses nothing the argument does */
-    unsigned default_argument_substituting = 0;
     void default_argument_used(uint32_t node);
     OwnedArray<ParameterMeaning> function_parameters;
     /* [temp.variadic]/2: the name of the function parameter pack of no
        parameters function_parameters has, 0 if none */
     uint32_t function_empty_pack = 0;
-    /* the cv-qualifier-seq of the function declarator analysed last
-       ([dcl.fct]/6: only a member function's) and its ref-qualifier */
-    Qualifiers function_cv;
-    RefQualifier function_ref = RefQualifier::None;
     bool function_qualified() const
     {
-        return function_cv || function_ref != RefQualifier::None;
+        return walk_state.function_cv ||
+               walk_state.function_ref != RefQualifier::None;
     }
     /* ... and whether its first parameter is an explicit object parameter */
     bool function_explicit_object = false;
@@ -4928,10 +4907,6 @@ class SemanticAnalysis
        restored around the deduction) */
     EntityIndex deducing_variable = 0;
     EntityIndex initializing_variable;
-    /* the non-static data member whose default member initializer is
-       analysed (in a constructor), 0 elsewhere */
-    EntityIndex initialized_member = 0;
-    EntityIndex dmi_enclosing_function;
     /* [dcl.spec.auto]/11: a use of e, whose type may have an undeduced
        placeholder */
     AnalysisResult undeduced_use(TokenIndex t, EntityIndex e);
@@ -5196,21 +5171,13 @@ class SemanticAnalysis
     };
     OwnedArray<MemberClosure> member_closures;
     OwnedArray<CaptureRecord> member_closure_captures;
-    /* [over.match.class.deduct]: the arguments of a class template
-       argument deduction are analysed to deduce the class and again to
-       initialize it: a lambda-expression among them is one closure type,
-       the one the deduction found (its closure is kept in member_closures,
-       under this key (a node's index with the top bit set: no
-       entity's), while the expression is
-       analysed); 0 when none */
-    EntityIndex closure_reuse = 0;
     /* while one lives, the lambda-expressions analysed are those of the
        deduction at `node`; the closures kept are forgotten after it */
     struct DeductionClosures {
         SemanticAnalysis &analysis;
         EntityIndex saved;
         explicit DeductionClosures(SemanticAnalysis &a)
-            : analysis(a), saved(a.closure_reuse)
+            : analysis(a), saved(a.walk_state.closure_reuse)
         {
         }
         DeductionClosures(const DeductionClosures &) = delete;
@@ -5219,21 +5186,21 @@ class SemanticAnalysis
            under the outer one, which analyses it again */
         void keep(NodeIndex node)
         {
-            if (!analysis.closure_reuse)
-                analysis.closure_reuse =
+            if (!analysis.walk_state.closure_reuse)
+                analysis.walk_state.closure_reuse =
                     EntityIndex{node.index() | 0x80000000u};
         }
         ~DeductionClosures()
         {
-            if (analysis.closure_reuse == saved)
+            if (analysis.walk_state.closure_reuse == saved)
                 return;
             OwnedArray<MemberClosure> &kept = analysis.member_closures;
             size_t count = 0;
             for (size_t i = 0; i < kept.size(); i++)
-                if (kept[i].member != analysis.closure_reuse)
+                if (kept[i].member != analysis.walk_state.closure_reuse)
                     kept[count++] = kept[i];
             kept.resize(count);
-            analysis.closure_reuse = saved;
+            analysis.walk_state.closure_reuse = saved;
         }
     };
     /* a generic lambda's closure: what its specializations' bodies need of
@@ -5260,7 +5227,7 @@ class SemanticAnalysis
        declarator */
     bool in_declarator_with_this() const
     {
-        return unevaluated && declarator_this.unqualified() &&
+        return walk_state.unevaluated && declarator_this.unqualified() &&
                !function_state.this_entity;
     }
     /* the class whose non-static member function the declarator analysed
@@ -5746,7 +5713,6 @@ class SemanticAnalysis
     /* the next function body analysed is one of an instantiation not known
        to be used: its needs wait for its function's (analyse_function_body) */
     bool defer_next_body_needs = false;
-    bool skip_unneeded_member_body = false;
     EntityIndex skipped_member_body = 0;
     void defer_needs_of_instantiated_body(EntityIndex f);
     bool virtual_table_needed(EntityIndex c) const;
@@ -7174,13 +7140,6 @@ class SemanticAnalysis
     EntityIndex qualified_naming_class(SyntaxRef n);
     AnalysisResult base_member_type_access(TokenIndex t, EntityIndex e,
                                            const LookupResult &found);
-    /* [temp.spec]/6: set while the names of the declaration of an explicit
-       instantiation or explicit specialization are analysed (accessible()
-       ignores access then); the parts the paragraph checks clear it:
-       a base-clause, member-specification,
-       default argument, enumerator-list and initializer, an instantiation
-       the declaration causes; a function body is function_state.active */
-    bool explicit_declaration_names = false;
     /* [over.match.copy]: class_sequence is asked for the copy-initialization
        of a class by user-defined conversion (class_initialization), where a
        conversion function and a converting constructor compete in one
@@ -7561,8 +7520,6 @@ class SemanticAnalysis
     AnalysisResult expression_list_meanings(
         SyntaxElement list, OwnedArray<ExpressionMeaning> &out,
         Optional<OwnedArray<SyntaxElement> &> written = {});
-    /* the class whose member-specification is analysed, 0 if none */
-    EntityIndex defining_class = 0;
     /* [class.access]/6: the class a member's qualified declarator-id
        nominates while its declaration is analysed, 0 otherwise (declarator_access_class) */
     EntityIndex access_class = 0;
@@ -7621,9 +7578,6 @@ class SemanticAnalysis
     uint32_t trailing_class_alignment = 0;
     /* ... and its other attributes (gnu_packed) */
     GnuFlags trailing_class_flags;
-    /* the access of the member-declaration analysed (an enumeration's and
-       its enumerators' in a class) */
-    Access declaration_access = Access::Public;
     /* [dcl.typedef] in a class: a member typedef-name */
     AnalysisResult member_typedef(EntityIndex c, SyntaxRef declaration,
                                   const TypedefMeaning &t, Access access);
@@ -7631,13 +7585,106 @@ class SemanticAnalysis
                                     SyntaxElement d, const Specified &s,
                                     Access access);
 
-    /* the declaration analysed now, for the expressions' records */
-    SyntaxRef current_declaration = 0;
-    /* the scope analysis is in: 0 the global namespace, else a
-       block_scope entity */
-    EntityIndex current_scope = 0;
-    /* the entity the last declarator declared */
-    EntityIndex last_declared = 0;
+    /* where the analysis is: what one function body's walk changes and an
+       instantiation inside it saves (doc/RESEARCH-cxx-frontend-arch.md, A1) */
+    struct WalkState {
+        /* [dcl.link]/5: the language linkage of the declarations analysed
+           now: "C" (true) or "C++"; and whether the linkage-specification is
+           the declaration's own, without braces ([dcl.link]/7) */
+        bool c_language = false;
+        bool linkage_without_braces = false;
+        /* [dcl.link]/7: the next decl-specifier-seq analysed is that of a
+           declaration directly contained in a linkage-specification without
+           braces (decl_specifier_seq checks it and clears this) */
+        bool linkage_direct_specifiers = false;
+        /* define_template_member's scope of the template-parameters' names,
+           which stands for the class template's namespace */
+        EntityIndex template_member_scope = 0;
+        /* the unevaluated depth of the default argument analysed (0: none) */
+        unsigned default_argument_unevaluated = 0;
+        /* ... and the substitution depth there: a template's declaration
+           substituted inside the argument (a constructor's constraints in its
+           overload resolution) uses nothing the argument does */
+        unsigned default_argument_substituting = 0;
+        /* the cv-qualifier-seq of the function declarator analysed last
+           ([dcl.fct]/6: only a member function's) and its ref-qualifier */
+        Qualifiers function_cv;
+        RefQualifier function_ref = RefQualifier::None;
+        /* the non-static data member whose default member initializer is
+           analysed (in a constructor), 0 elsewhere */
+        EntityIndex initialized_member = 0;
+        EntityIndex dmi_enclosing_function;
+        /* [over.match.class.deduct]: the arguments of a class template
+           argument deduction are analysed to deduce the class and again to
+           initialize it: a lambda-expression among them is one closure type,
+           the one the deduction found (its closure is kept in member_closures,
+           under this key (a node's index with the top bit set: no
+           entity's), while the expression is
+           analysed); 0 when none */
+        EntityIndex closure_reuse = 0;
+        bool skip_unneeded_member_body = false;
+        /* [temp.spec]/6: set while the names of the declaration of an explicit
+           instantiation or explicit specialization are analysed (accessible()
+           ignores access then); the parts the paragraph checks clear it:
+           a base-clause, member-specification,
+           default argument, enumerator-list and initializer, an instantiation
+           the declaration causes; a function body is function_state.active */
+        bool explicit_declaration_names = false;
+        /* the class whose member-specification is analysed, 0 if none */
+        EntityIndex defining_class = 0;
+        /* the access of the member-declaration analysed (an enumeration's and
+           its enumerators' in a class) */
+        Access declaration_access = Access::Public;
+        /* the declaration analysed now, for the expressions' records */
+        SyntaxRef current_declaration = 0;
+        /* the scope analysis is in: 0 the global namespace, else a
+           block_scope entity */
+        EntityIndex current_scope = 0;
+        /* the entity the last declarator declared */
+        EntityIndex last_declared = 0;
+        bool declarations_claimable = true;
+        /* the instantiation whose specialization the declaration analysed
+           now declares (its record's index plus one), and how deep
+           instantiations nest ([temp.inst]/16) */
+        uint32_t instantiating = 0;
+        /* an unevaluated operand ([expr.prop]/1) or a default argument is
+           analysed: a specialization named there needs no definition
+           ([temp.inst]/5) */
+        unsigned unevaluated = 0;
+        /* an operand of sizeof, decltype or typeid is analysed: before C++20 no
+           lambda-expression appears there */
+        unsigned unevaluated_operator = 0;
+        /* [temp.res]/6, /8: the statement (or parameter) analysed in an
+           instantiation has named a template argument (entity::argument_bound,
+           a member of a class specialization found from its scope, this): an
+           error there is argument-dependent, the instantiation's; one in a
+           construct that names none is the template's own, which clang
+           reports at the definition, with no note at the use.  The errors
+           issued (not in a substitution, [temp.deduct]/8) of each kind */
+        mutable bool argument_named = false;
+        /* in an instantiation, the template's first token: a namespace's
+           name declared after it is not the template's to find
+           (lookup_unqualified) */
+        TokenIndex lookup_horizon = 0;
+        /* the instantiation whose variable the declaration analysed now
+           declares (its record's index plus one) */
+        uint32_t variable_instantiating = 0;
+        /* the instantiation whose class the class-specifier analysed now
+           defines (its record's index plus one) */
+        uint32_t class_instantiating = 0;
+        bool expanding = false;
+        /* a condition's declarator is analysed ([stmt.pre]/4) */
+        bool in_condition = false;
+        uint32_t require_complete_class = 0;
+        /* an explicit instantiation directive is being analysed: the
+           specialization it names is defined ([temp.explicit]/10), not named */
+        bool explicit_instantiating = false;
+        /* the token of the name of a function being called whose overload set
+           overload resolution chooses from ([over.call.func]); 0 elsewhere,
+           where a name of an overload set is [over.over]'s */
+        TokenIndex overloaded_callee = 0;
+    };
+    WalkState walk_state;
     /* [except.throw]: the first entity made inside the innermost try-block being analysed (an implicitly movable
        operand of a throw-expression is one declared since), 0: none */
     size_t try_entities = 0;
@@ -7646,7 +7693,6 @@ class SemanticAnalysis
        declarations analysed now can have claims after them */
     TokenIndex claim_place = 0;
     EntityIndex claim_scope = 0;
-    bool declarations_claimable = true;
 
     /* ---- statements ([stmt]) ---- */
     /* a point of a function body: the innermost scope there, and a token
@@ -8110,10 +8156,6 @@ class SemanticAnalysis
     OwnedArray<BoundTemplateTemplate> bound_template_templates;
     /* ... by name; function_templates by primary (partial specializations) */
     mutable RecordChains bound_templates_by_name, templates_by_primary;
-    /* the instantiation whose specialization the declaration analysed
-       now declares (its record's index plus one), and how deep
-       instantiations nest ([temp.inst]/16) */
-    uint32_t instantiating = 0;
     unsigned instantiation_depth = 0;
     /* [temp.inst]/17, [implimits]/2: instantiations nest at most 1024
        deep (clang's -ftemplate-depth), and not past the stack guard */
@@ -8132,50 +8174,15 @@ class SemanticAnalysis
     /* the state enter_instantiation saves and leave_instantiation puts
        back */
     struct InstantiationContext {
-        EntityIndex scope = 0, defining_class = 0, last_declared = 0,
-                    member_scope = 0;
-        bool explicit_declaration_names = false;
-        SyntaxRef declaration = 0;
-        TokenIndex horizon = 0, callee = 0;
-        Qualifiers function_cv;
-        RefQualifier function_ref = RefQualifier::None;
-        uint32_t instantiating = 0, class_instantiating = 0,
-                 variable_instantiating = 0;
-        unsigned unevaluated = 0, unevaluated_operator = 0;
-        /* (an instantiation inside a default argument records nothing
-           for it: its uses are the specialization's) */
-        unsigned default_argument_unevaluated = 0,
-                 default_argument_substituting = 0;
-        Access access = Access::Public;
-        bool in_condition = false, claimable = false, expanding = false;
+        WalkState walk_state;
         FunctionContext function;
         OwnedArray<ParameterMeaning> parameters;
         size_t expressions_before = 0, uses_before = 0;
-        bool argument_named = false;
-        bool explicit_instantiating = false;
-        /* the use's require_complete_class: not the instantiated body's */
-        uint32_t require_complete = 0;
-        /* the data member whose default initializer is analysed */
-        EntityIndex initialized_member;
-        EntityIndex dmi_enclosing_function;
-        /* the declaration or deduction whose closures are kept */
-        EntityIndex closure_reuse;
-        bool skip_unneeded_member_body = false;
         uint32_t dependent_errors = 0, independent_errors = 0;
-        /* the linkage-specification around the point of instantiation */
-        bool c_language = false, linkage_without_braces = false,
-             linkage_direct_specifiers = false;
     };
     void enter_instantiation(InstantiationContext &c, EntityIndex scope,
                              SyntaxRef declaration);
     void leave_instantiation(InstantiationContext &c);
-    /* an unevaluated operand ([expr.prop]/1) or a default argument is
-       analysed: a specialization named there needs no definition
-       ([temp.inst]/5) */
-    unsigned unevaluated = 0;
-    /* an operand of sizeof, decltype or typeid is analysed: before C++20 no
-       lambda-expression appears there */
-    unsigned unevaluated_operator = 0;
     /* the conversion function templates (index << 32 | destination type)
        whose default template-arguments are being substituted for a
        conversion: deduce_conversion_templates */
@@ -8196,14 +8203,6 @@ class SemanticAnalysis
        context, their failures counted */
     unsigned substituting = 0;
     bool collecting_candidates = false;
-    /* [temp.res]/6, /8: the statement (or parameter) analysed in an
-       instantiation has named a template argument (entity::argument_bound,
-       a member of a class specialization found from its scope, this): an
-       error there is argument-dependent, the instantiation's; one in a
-       construct that names none is the template's own, which clang
-       reports at the definition, with no note at the use.  The errors
-       issued (not in a substitution, [temp.deduct]/8) of each kind */
-    mutable bool argument_named = false;
     /* the simple-template-id analysed is a destructor's type-name, where
        the injected-class-name of the nominated class is a type
        ([class.dtor]/1), not a constructor name ([class.qual]/2) */
@@ -8349,10 +8348,6 @@ class SemanticAnalysis
     /* a class, or an array of one, that takes no bytes (entity::no_bytes),
        whose size_of_type of 0 does not say it is incomplete */
     bool no_bytes_type(QualifiedType t) const;
-    /* in an instantiation, the template's first token: a namespace's
-       name declared after it is not the template's to find
-       (lookup_unqualified) */
-    TokenIndex lookup_horizon = 0;
     /* A function that is not templated, analysed only when used
        (postponed_bodies): no instantiation context sees what is declared
        after it.  Holds only while lookup_horizon is the one it was set for,
@@ -8364,8 +8359,8 @@ class SemanticAnalysis
     SourceOrder source_order;
     SourceOrder source_order_here() const
     {
-        return {.horizon = lookup_horizon,
-                .end = current_declaration.end_token()};
+        return {.horizon = walk_state.lookup_horizon,
+                .end = walk_state.current_declaration.end_token()};
     }
     bool declared_after_source_order(EntityIndex e) const;
     /* the lookup_horizon of a template's declaration: its first token,
@@ -8572,9 +8567,6 @@ class SemanticAnalysis
     AnalysisResult instantiate_variable(SyntaxRef at, TemplateRef vt,
                                         const TemplateArgument *arguments,
                                         uint32_t count, EntityIndex &e);
-    /* the instantiation whose variable the declaration analysed now
-       declares (its record's index plus one) */
-    uint32_t variable_instantiating = 0;
     /* the declaration analysed now is an explicit specialization of a static
        data member without an initializer, a declaration ([temp.expl.spec]/14) */
     bool specialization_declares_member = false;
@@ -9175,9 +9167,6 @@ class SemanticAnalysis
                                      const TemplateArgument *arguments,
                                      uint32_t count, EntityIndex &c,
                                      bool named_only = false);
-    /* the instantiation whose class the class-specifier analysed now
-       defines (its record's index plus one) */
-    uint32_t class_instantiating = 0;
     /* a call whose name is a function template's (postfix-expression.cpp) */
     AnalysisResult
     template_call(SyntaxRef n, TokenIndex name, TemplateRef function_template,
@@ -9391,7 +9380,6 @@ class SemanticAnalysis
        their names denote while a pack expansion's pattern is analysed
        for it (expanding) */
     OwnedArray<EntityIndex> pack_elements;
-    bool expanding = false;
     uint32_t expansion_element = 0;
     struct ExpansionScope {
         SemanticAnalysis &self;
@@ -9400,12 +9388,12 @@ class SemanticAnalysis
         bool saved_type_id;
         ExpansionScope(SemanticAnalysis &s, bool active, uint32_t element,
                        bool in_type_id = false)
-            : self(s), saved_expanding(s.expanding),
+            : self(s), saved_expanding(s.walk_state.expanding),
               saved_element(s.expansion_element),
               saved_type_id(s.type_id_expansion)
         {
             if (active) {
-                s.expanding = true;
+                s.walk_state.expanding = true;
                 s.expansion_element = element;
                 if (in_type_id)
                     s.type_id_expansion = true;
@@ -9413,7 +9401,7 @@ class SemanticAnalysis
         }
         ~ExpansionScope()
         {
-            self.expanding = saved_expanding;
+            self.walk_state.expanding = saved_expanding;
             self.expansion_element = saved_element;
             self.type_id_expansion = saved_type_id;
         }
@@ -9723,7 +9711,7 @@ class SemanticAnalysis
         explicit FunctionParameterGuard(SemanticAnalysis &s)
             : self(s), parameters(static_cast<OwnedArray<ParameterMeaning> &&>(
                            s.function_parameters)),
-              cv(s.function_cv), ref(s.function_ref),
+              cv(s.walk_state.function_cv), ref(s.walk_state.function_ref),
               empty_pack(s.function_empty_pack),
               exceptions(s.function_exceptions),
               member_declarator(s.in_member_declarator)
@@ -9732,8 +9720,8 @@ class SemanticAnalysis
         }
         ~FunctionParameterGuard()
         {
-            self.function_cv = cv;
-            self.function_ref = ref;
+            self.walk_state.function_cv = cv;
+            self.walk_state.function_ref = ref;
             self.function_empty_pack = empty_pack;
             self.function_exceptions = exceptions;
             self.in_member_declarator = member_declarator;
@@ -9749,8 +9737,6 @@ class SemanticAnalysis
     /* the declaration statement of block_variables[first ..] */
     uint32_t declaration_statements(size_t first, TokenIndex at);
     SyntaxRef node_of(SyntaxElement c) const;
-    /* a condition's declarator is analysed ([stmt.pre]/4) */
-    bool in_condition = false;
     /* [stmt.pre]: a condition, its value converted to bool (or, for a
        switch, the condition's value promoted: m) */
     AnalysisResult condition(SyntaxElement c, bool for_switch,
@@ -10444,10 +10430,6 @@ class SemanticAnalysis
             list.resize(list.size() - 1);
         }
     };
-    uint32_t require_complete_class = 0;
-    /* an explicit instantiation directive is being analysed: the
-       specialization it names is defined ([temp.explicit]/10), not named */
-    bool explicit_instantiating = false;
     /* a nested-name-specifier's simple-template-id is being analysed: its
        template-arguments are only named (template_id_arguments) */
     bool nested_template_id = false;
@@ -10696,10 +10678,6 @@ class SemanticAnalysis
                                 OwnedArray<ExpressionMeaning> &early,
                                 const OwnedArray<EntityIndex> &set,
                                 uint32_t object, ExpressionMeaning &f);
-    /* the token of the name of a function being called whose overload set
-       overload resolution chooses from ([over.call.func]); 0 elsewhere,
-       where a name of an overload set is [over.over]'s */
-    TokenIndex overloaded_callee = 0;
     /* the call overloaded_callee names has arguments: argument-dependent
        lookup ([basic.lookup.argdep]/1) applies to its name */
     bool callee_has_arguments = false;

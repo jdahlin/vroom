@@ -691,7 +691,7 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t, EntityIndex e,
         if (lambda_captures[i].variable == e)
             return closure_member(t, lambda_captures[i].member, m);
     /* [basic.def.odr]/4: an unevaluated operand odr-uses nothing */
-    if (unevaluated) {
+    if (walk_state.unevaluated) {
         plain = true;
         return AnalysisResult::WellFormed;
     }
@@ -701,7 +701,7 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t, EntityIndex e,
         /* of a function enclosing a local class whose member function
            the lambda is in */
         return not_supported_because(
-            current_declaration, "basic.def.odr",
+            walk_state.current_declaration, "basic.def.odr",
             "a use of a local that is not reachable from this lambda");
     /* a variable usable in constant expressions is odr-used unless its
        value is read (/4): decided when the body is analysed
@@ -717,7 +717,8 @@ AnalysisResult SemanticAnalysis::captured_entity(TokenIndex t, EntityIndex e,
             /* (a pointer's or class object's reads, and a variable whose
                value is not known, are not tracked: whether it is odr-used
                is not analysed) */
-            return not_supported_because(current_declaration, "basic.def.odr",
+            return not_supported_because(walk_state.current_declaration,
+                                         "basic.def.odr",
                                          "a possible odr-use of a constant "
                                          "variable that is not tracked");
         }
@@ -780,7 +781,7 @@ AnalysisResult SemanticAnalysis::capture_variable(LambdaContext &l,
                                    "expr.prim.lambda.capture");
     if (l.sealed && l.default_capture != CaptureDefault::None)
         return not_supported_because(
-            current_declaration, "expr.prim.lambda.capture",
+            walk_state.current_declaration, "expr.prim.lambda.capture",
             "a new implicit capture after the lambda's captures were fixed");
     if (l.default_capture == CaptureDefault::None)
         return ill_formed_at_token(t,
@@ -801,8 +802,8 @@ AnalysisResult SemanticAnalysis::capture_variable(LambdaContext &l,
     if (record.by_reference)
         captured =
             enclosing_capture_type(e, lambdas.size() - 1, l.first_capture);
-    VTRY(r, capture_type(current_declaration, captured, record.by_reference,
-                         type));
+    VTRY(r, capture_type(walk_state.current_declaration, captured,
+                         record.by_reference, type));
     record.member = make_data_member(l.closure, 0, type);
     entity_table[record.member].captures_object =
         record.by_reference && !reference_entity(e);
@@ -1155,7 +1156,7 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
         /* [expr.prim.lambda.capture]/7: a use of this that is no odr-use
            (an unevaluated operand, or the trial of a conversion sequence)
            captures nothing: only its type matters */
-        if (unevaluated) {
+        if (walk_state.unevaluated) {
             m = ExpressionMeaning();
             m.category = ValueCategory::Prvalue;
             m.type = l.enclosing_this;
@@ -1165,7 +1166,7 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
         }
         if (l.sealed)
             return not_supported_because(
-                current_declaration, "expr.prim.lambda.capture",
+                walk_state.current_declaration, "expr.prim.lambda.capture",
                 "a use of this in an unevaluated or already analysed lambda");
         if (l.default_capture == CaptureDefault::None)
             return ill_formed_at_token(t,
@@ -1183,7 +1184,7 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
     }
     VTRY(r, closure_member(t, member, m));
     if (!star)
-        return operand_value(current_declaration, m);
+        return operand_value(walk_state.current_declaration, m);
     m.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
     m.category = ValueCategory::Prvalue;
     m.node = expression_node(SemanticNode::Kind::Address, m, t, m.node);
