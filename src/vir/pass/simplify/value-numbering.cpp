@@ -408,6 +408,26 @@ Step insn_number(State *S, uint32_t q)
                 value_forward(S, q, x);
                 return Step::Next;
             }
+            /* trunc to i32 of a 4-byte load whose one use it is: an i32 load (an int slot
+               read for a compare, ackermann's M == 0, which x86 then does on the slot) */
+            if (x < S->value_count && f->insns[x].op == vir::Op::Load &&
+                f->insns[x].type == vir::Type::I64 &&
+                VIR_INSN_FLAG_WIDTH_LOG2(f->insns[x].flags) == 2 &&
+                !(f->insns[x].flags & vir::VirInsnFlagVol) &&
+                S->use_counts[x] == 1) {
+                f->insns[x].type = vir::Type::I32;
+                f->insns[x].flags &= ~vir::VirInsnFlagMs;
+                value_forward(S, q, x);
+                return Step::Next;
+            }
+            /* ... of an i64: the trunc of that i64, whose low half is the same (a call's int
+               result, ext.4s by the walker, then truncated for the return) */
+            if (uint32_t a = S->resolve(f->insns[q].a);
+                x != a && f->insns[x].type == vir::Type::I64) {
+                use_count_decrement(S, a);
+                use_count_increment(S, x);
+                f->insns[q].a = x;
+            }
         }
         /* an extension with sign from N bytes of a value already so from N or fewer: that
            value (a char loaded as load.1s, then ext.1s by the walker) */
