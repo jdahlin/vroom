@@ -597,6 +597,29 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         } else {
             LookupResult found = lookup_in_namespace(
                 q.entity, tokens.identifier(head_name), LookupFilter::Types);
+            /* [class.pre]/3: the class-head-name of a qualified class
+               definition names a class the namespace declared before:
+               none, or a typedef-name, is ill-formed */
+            bool definite =
+                !found.unknown && !found.ambiguous && !found.unknown_entity;
+            /* (a class a friend declaration introduced is invisible to
+               the lookup but declared: not judged) */
+            bool invisible =
+                !found.entity &&
+                entity_table.find(q.entity, tokens.identifier(head_name));
+            for (const FriendRecord &f : friends)
+                if (!found.entity && f.scope == q.entity &&
+                    f.name == tokens.identifier(head_name))
+                    invisible = true;
+            if (definite && !invisible &&
+                (!found.entity ||
+                 entity_table[found.entity].kind == Entity::Kind::TypedefName))
+                return ill_formed_at_token(head_name,
+                                           "the class-head-name of a "
+                                           "qualified class definition shall "
+                                           "name a class declared in the "
+                                           "nominated namespace",
+                                           "class.pre");
             if (!found.entity ||
                 entity_table[found.entity].kind != Entity::Kind::ClassType ||
                 entity_table[found.entity].enclosing != found.found_in)
@@ -612,6 +635,26 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                qualification warning, the class defined all the same */
             if (directly && current_scope == found.found_in) {
                 VTRY(r, extra_qualification(head_name));
+            } else if (directly &&
+                       !namespace_encloses(current_scope, found.found_in)) {
+                /* [class.pre]/3: "the class-specifier shall appear in a
+                   namespace enclosing the previous declaration" */
+                return ill_formed_at_token(head_name,
+                                           "a qualified class definition "
+                                           "shall appear in a namespace "
+                                           "enclosing its declaration",
+                                           "class.pre");
+            } else if (!directly && definite &&
+                       !entity_table.bound_by_using(
+                           q.entity, tokens.identifier(head_name))) {
+                /* (found by a using-directive: no member of the namespace,
+                   clang's "no struct named 'E' in namespace") */
+                return ill_formed_at_token(head_name,
+                                           "the class-head-name of a "
+                                           "qualified class definition shall "
+                                           "name a class declared in the "
+                                           "nominated namespace",
+                                           "class.pre");
             } else if (!directly ||
                        !namespace_encloses(current_scope, found.found_in)) {
                 entity_table[found.entity].kind = Entity::Kind::None;
