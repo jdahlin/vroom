@@ -4485,6 +4485,16 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         x.defined = true;
         return AnalysisResult::WellFormed;
     }
+    /* [class.static.data]/4 with [class.static.data]/3: only a const
+       member (or an inline one, above) of integral or enumeration type has
+       an in-class initializer (clang's "non-const static data member must
+       be initialized out of line") */
+    if (!constexpr_reference && !s.constexpr_ && !s.inline_ &&
+        !cv.has(cv_const))
+        return ill_formed(declarator,
+                          "a non-const static data member shall be "
+                          "initialized out of line",
+                          "class.static.data");
     if (!constexpr_reference &&
         (!cv.has(cv_const) || cv.has(cv_volatile) ||
          (!integral_or_enumeration && !constexpr_floating && !constexpr_class &&
