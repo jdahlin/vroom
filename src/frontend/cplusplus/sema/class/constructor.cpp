@@ -1478,6 +1478,9 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
             n, "class.mem",
             "a defaulted assignment beside another declaration of that "
             "assignment, or with unknown lookup");
+    if (m.exceptions.written &&
+        m.exceptions.allows != ExceptionSpecification::Allowance::None)
+        entity_table[c].defaulted_member_throws = true;
     if (function_ref == RefQualifier::Lvalue)
         entity_table[c].defaulted_assignment_ref_qualified = true;
     if (move) {

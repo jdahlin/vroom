@@ -20,6 +20,7 @@
  *     unary-operator: one of
  *         * & + - ! ~
  */
+#include <algorithm>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -1011,16 +1012,23 @@ bool SemanticAnalysis::temporary_destructor_throws(uint32_t x)
 bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
 {
     const struct Type &k = type_table[t.unqualified()];
-    if (k.kind != Type::Kind::ClassType ||
-        entity_table[k.entity].kind != Entity::Kind::ClassType)
+    if (k.kind != Type::Kind::ClassType)
         return false;
-    if (entity_table[k.entity].defaulted_member_throws)
-        return true;
+    /* each class once: a hierarchy repeats them exponentially often */
     OwnedArray<EntityIndex> classes;
-    subobject_classes(k.entity, classes);
-    for (EntityIndex c : classes)
-        if (defaulted_member_throws(entity_table[c].type))
+    classes.append(k.entity);
+    for (size_t i = 0; i < classes.size(); i++) {
+        const Entity &x = entity_table[classes[i]];
+        if (x.kind != Entity::Kind::ClassType)
+            continue;
+        if (x.defaulted_member_throws)
             return true;
+        OwnedArray<EntityIndex> subobjects;
+        subobject_classes(classes[i], subobjects);
+        for (EntityIndex c : subobjects)
+            if (std::find(classes.begin(), classes.end(), c) == classes.end())
+                classes.append(c);
+    }
     return false;
 }
 
