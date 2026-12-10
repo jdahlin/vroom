@@ -85,7 +85,7 @@ def scenario(name,steps,prefix=False,**genkw):
             res[t]=build(t,d,*own,*args)
         a,b=res['ninja'],res['vbuild']
         same=all((a[k]!=0)==(b[k]!=0) if k=='rc' else a[k]==b[k] for k in ('rc','changed','app'))
-        prefix=' [prefix]' if os.path.exists(dirs['vbuild']) and any(x.startswith('.vbuild-prefix') for x in os.listdir(dirs['vbuild'])) else ''
+        tag=' [prefix]' if os.path.exists(dirs['vbuild']) and any(x.startswith('.vbuild-prefix') for x in os.listdir(dirs['vbuild'])) else ''
         retried=[l for l in b['out'].splitlines() if 'shared prefix' in l]
         key = f'{name}/{label}'
         verdict = 'ok' if same else 'XFAIL' if key in XFAIL else 'FAIL'
@@ -257,7 +257,7 @@ def command_forms():
     w(d, 'build.ninja', f'''rule x
   command = cd a && cd b && {CXX} -stdlib=libc++ @flags.rsp -c x.cpp -o ../../x.o
 rule check
-  command = {CXX} -stdlib=libc++ -fsyntax-only $in && touch $out
+  command = /nonexistent/clang++ -stdlib=libc++ -fsyntax-only $in
 rule cxx
   command = {CXX} -stdlib=libc++ -c $in -o $out
 rule ar
@@ -286,6 +286,36 @@ default app checked
 
 
 command_forms()
+
+
+def refusals():
+    # a mode only a response file names; a response file naming itself; a
+    # depfile that cannot be written
+    d = tempfile.mkdtemp(prefix='qa-refuse-', dir=S)
+    w(d, 'x.cpp', 'int main(){}\n')
+    w(d, 'mode.rsp', '-c x.cpp -o x.o\n')
+    w(d, 'loop.rsp', '@loop.rsp\n')
+    w(d, 'build.ninja', '''rule mode
+  command = /nonexistent/clang++ -stdlib=libc++ @mode.rsp
+rule loop
+  command = /nonexistent/clang++ x.o -o $out @loop.rsp
+rule nodep
+  command = /nonexistent/clang++ x.o -o $out -Wl,--dependency-file=missing/x.d
+build x.o: mode x.cpp
+build looped: loop x.o
+build nodep: nodep x.o
+''')
+    mode = build('vbuild', d, 'x.o')
+    loop = build('vbuild', d, 'looped')
+    nodep = build('vbuild', d, 'nodep')
+    ok = mode['rc'] == 0 and loop['rc'] != 0 and nodep['rc'] != 0
+    print(f"{'ok' if ok else 'FAIL':5} refusals: mode rc={mode['rc']} loop rc={loop['rc']} depfile rc={nodep['rc']}")
+    if not ok:
+        fails.append('refusals')
+        print('      ' + '\n      '.join((mode['out'] + loop['out'] + nodep['out']).splitlines()[-8:]))
+
+
+refusals()
 shutil.rmtree(S, ignore_errors=True)
 print(f'vbuild-test: {len(fails)} failed')
 sys.exit(1 if fails else 0)

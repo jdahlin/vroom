@@ -215,6 +215,17 @@ static bool is_driver(const std::string &t)
     return false;
 }
 
+// whether a driver's arguments ask for something other than a link
+static bool compile_mode(const std::vector<std::string> &w, size_t from)
+{
+    for (size_t i = from; i < w.size(); i++) {
+        if (w[i] == "-c" || w[i] == "-S" || w[i] == "-E" ||
+            w[i] == "-fsyntax-only" || w[i] == "-M" || w[i] == "-MM")
+            return true;
+    }
+    return false;
+}
+
 static EdgeKind classify_words(const std::vector<std::string> &w)
 {
     size_t first = 0;
@@ -232,11 +243,8 @@ static EdgeKind classify_words(const std::vector<std::string> &w)
         return EdgeKind::Shell;
     std::string t = tool_name(w[first]);
     if (is_driver(t)) {
-        for (size_t i = first + 1; i < w.size(); i++) {
-            if (w[i] == "-c" || w[i] == "-S" || w[i] == "-E" ||
-                w[i] == "-fsyntax-only" || w[i] == "-M" || w[i] == "-MM")
-                return EdgeKind::Compile;
-        }
+        if (compile_mode(w, first + 1))
+            return EdgeKind::Compile;
         return EdgeKind::Link;
     }
     if (t == "ld" || t == "ld.lld" || t == "lld" || t == "vlink" ||
@@ -291,6 +299,34 @@ EdgeKind Edge::kind() const
     return classify_words(*real[0]);
 }
 
+// path with its "name/.." and "." removed, by name alone
+static std::string logical_path(const std::string &path)
+{
+    std::vector<std::string> parts;
+    for (size_t from = 0; from <= path.size();) {
+        size_t to = std::min(path.find('/', from), path.size());
+        std::string part = path.substr(from, to - from);
+        from = to + 1;
+        if (part.empty() || part == ".")
+            continue;
+        if (part == ".." && !parts.empty() && parts.back() != "..")
+            parts.pop_back();
+        else
+            parts.push_back(part);
+    }
+    std::string out;
+    if (!path.empty() && path[0] == '/')
+        out = "/";
+    for (size_t i = 0; i < parts.size(); i++) {
+        if (i)
+            out += '/';
+        out += parts[i];
+    }
+    if (out.empty())
+        out = ".";
+    return out;
+}
+
 // The argv and directory of a compile or link edge that runs a compiler
 // driver: its one real command, after CMake's `cd DIR &&` and `:`.  False when
 // it is not one.
@@ -310,11 +346,15 @@ static bool driver_argv(const Edge *e, std::vector<std::string> *argv,
         if (c.size() == 2 && c[0] == "cd") {
             if (real)
                 return false;
-            // `cd a && cd b` is a/b
+            // composed as the shell's logical cd does; where one would
+            // fail, the command is left to the shell, which stops there
             if (cwd->empty() || c[1].rfind('/', 0) == 0)
-                *cwd = c[1];
+                *cwd = logical_path(c[1]);
             else
-                *cwd += "/" + c[1];
+                *cwd = logical_path(*cwd + "/" + c[1]);
+            struct stat st;
+            if (stat(cwd->c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+                return false;
             continue;
         }
         if (real)
@@ -333,13 +373,9 @@ static bool driver_argv(const Edge *e, std::vector<std::string> *argv,
     return true;
 }
 
-// The argv and directory of a compile edge.
-static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
-                         std::string *cwd)
+// clang++ compiles a .c file as C++; the driver ignores argv[0]
+static void language_of_driver(std::vector<std::string> *argv)
 {
-    if (e->kind() != EdgeKind::Compile || !driver_argv(e, argv, cwd))
-        return false;
-    // clang++ compiles a .c file as C++; the driver ignores argv[0]
     std::string t = tool_name((*argv)[0]);
     if (t.size() > 2 && t.compare(t.size() - 2, 2, "++") == 0) {
         bool has_x = false;
@@ -348,6 +384,15 @@ static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
         if (!has_x)
             argv->insert(argv->begin() + 1, {"-x", "c++"});
     }
+}
+
+// The argv and directory of a compile edge.
+static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
+                         std::string *cwd)
+{
+    if (e->kind() != EdgeKind::Compile || !driver_argv(e, argv, cwd))
+        return false;
+    language_of_driver(argv);
     return true;
 }
 
@@ -648,7 +693,16 @@ struct Runner {
             program = "/proc/self/exe";
         } else if (edge->kind() == EdgeKind::Link &&
                    driver_argv(edge, &words, &cwd)) {
-            words.insert(words.begin(), {"vbuild", "--link"});
+            // the mode may be in a response file, written by now
+            std::vector<std::string> expanded;
+            bool compiles = expand_response_files(words, &expanded, cwd) &&
+                            compile_mode(expanded, 1);
+            if (compiles)
+                language_of_driver(&words);
+            const char *mode = "--link";
+            if (compiles)
+                mode = "--compile";
+            words.insert(words.begin(), {"vbuild", mode});
             program = "/proc/self/exe";
         } else {
             words = {"/bin/sh", "-c", cmd};

@@ -65,6 +65,20 @@ int refuse(const std::string &what)
     return 1;
 }
 
+// a path as a depfile spells it (make's escapes)
+std::string depfile_escape(const std::string &path)
+{
+    std::string out;
+    for (char c : path) {
+        if (c == ' ' || c == '#')
+            out += '\\';
+        if (c == '$')
+            out += '$';
+        out += c;
+    }
+    return out;
+}
+
 // the file a -lNAME in one of the command's own -L directories names, for the
 // depfile; empty for a system library
 std::string user_library(const std::string &name,
@@ -89,15 +103,19 @@ std::string user_library(const std::string &name,
 // A response file's words, as the drivers read it: split at white space, with
 // quotes and backslashes; every other character is itself
 bool expand_response_files(const std::vector<std::string> &in,
-                           std::vector<std::string> *out)
+                           std::vector<std::string> *out,
+                           const std::string &dir, int depth)
 {
     for (const std::string &a : in) {
         if (a.size() < 2 || a[0] != '@') {
             out->push_back(a);
             continue;
         }
-        std::ifstream f(a.substr(1));
-        if (!f)
+        std::string path = a.substr(1);
+        if (!dir.empty() && path[0] != '/')
+            path = dir + "/" + path;
+        std::ifstream f(path);
+        if (!f || depth >= 64)
             return false;
         std::string text{std::istreambuf_iterator<char>(f), {}};
         std::vector<std::string> words;
@@ -130,7 +148,7 @@ bool expand_response_files(const std::vector<std::string> &in,
         if (have)
             words.push_back(word);
         // a response file may name others
-        if (!expand_response_files(words, out))
+        if (!expand_response_files(words, out, dir, depth + 1))
             return false;
     }
     return true;
@@ -154,10 +172,32 @@ int link_driver(int argc, char **argv)
     // the command's own -L, searched before the system's, and what -l names
     std::vector<std::string> directories, libraries;
     bool pie = true, threads = false;
+    // a -L or -l from -Wl, or -Xlinker takes the next such argument
+    char operand_of = 0;
     // one argument meant for the linker (-Wl, and -Xlinker)
     auto pass = [&](const std::string &a) {
         if (starts_with(a, "--dependency-file=")) {
             depfile = a.substr(std::strlen("--dependency-file="));
+            return;
+        }
+        if (operand_of == 'L') {
+            directories.push_back(a);
+            operand_of = 0;
+            return;
+        }
+        if (operand_of == 'l') {
+            operand_of = 0;
+            libraries.push_back(a);
+            inputs.push_back("-l" + a);
+            return;
+        }
+        if (a == "-L" || a == "-l") {
+            operand_of = a[1];
+            return;
+        }
+        // (the -L go before the system's, below)
+        if (starts_with(a, "-L")) {
+            directories.push_back(a.substr(2));
             return;
         }
         inputs.push_back(a);
@@ -167,9 +207,7 @@ int link_driver(int argc, char **argv)
             if (starts_with(a, p))
                 objects.push_back(a.substr(std::strlen(p)));
         }
-        if (starts_with(a, "-L"))
-            directories.push_back(a.substr(2));
-        else if (starts_with(a, "-l"))
+        if (starts_with(a, "-l"))
             libraries.push_back(a.substr(2));
         else if (!a.empty() && a[0] != '-')
             objects.push_back(a);
@@ -223,6 +261,9 @@ int link_driver(int argc, char **argv)
         }
     }
 
+    if (operand_of)
+        return refuse("a -L or -l without its operand");
+
     std::string gcc = gcc_directory();
     if (gcc.empty())
         return refuse("no GCC installation under /usr/lib/gcc");
@@ -275,15 +316,22 @@ int link_driver(int argc, char **argv)
     // CMake reads the link's dependencies back; without them it links again
     if (!status && !depfile.empty()) {
         std::ofstream d(depfile, std::ios::trunc);
-        d << out << ':';
+        d << depfile_escape(out) << ':';
         for (const std::string &o : objects)
-            d << ' ' << o;
+            d << ' ' << depfile_escape(o);
         for (const std::string &name : libraries) {
             std::string file = user_library(name, directories);
             if (!file.empty())
-                d << ' ' << file;
+                d << ' ' << depfile_escape(file);
         }
         d << '\n';
+        d.close();
+        // without it the next build records no dependencies
+        if (!d) {
+            std::fprintf(stderr, "vbuild: error: cannot write %s\n",
+                         depfile.c_str());
+            return 1;
+        }
     }
     return status;
 #else

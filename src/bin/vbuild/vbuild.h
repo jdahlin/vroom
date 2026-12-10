@@ -197,9 +197,12 @@ std::vector<std::vector<std::string>> split_commands(const std::string &cmd,
 // ARGS` (link.cpp): a compile and a link, whatever compiler the command names.
 int compile_driver(int argc, char **argv);
 int link_driver(int argc, char **argv);
-// @FILE arguments replaced by FILE's words; false when one cannot be read
+// @FILE arguments replaced by FILE's words, FILE relative to dir (empty: here);
+// false when one cannot be read or they nest too deeply (a cycle)
 bool expand_response_files(const std::vector<std::string> &in,
-                           std::vector<std::string> *out);
+                           std::vector<std::string> *out,
+                           const std::string &dir = std::string(),
+                           int depth = 0);
 
 // `vbuild --prefix-server` (server.cpp).
 int prefix_server(int argc, char **argv);
