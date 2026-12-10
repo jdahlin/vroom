@@ -375,6 +375,42 @@ void float_conversion_fold(State *S, const vir::Insn &in, uint32_t *r)
     }
 }
 
+/* f2s, f2u of a constant the result type holds (the others are left to the
+   instruction) */
+static void float_to_integer_fold(State *S, const vir::Insn &in, uint32_t *r)
+{
+    const vir::Insn &x = S->f->insns[in.a];
+
+    if (x.op != vir::Op::Fconst || !S->is_constant(in.a) ||
+        (in.type != vir::Type::I32 && in.type != vir::Type::I64))
+        return;
+    uint64_t bits = static_cast<uint64_t>(x.b) | static_cast<uint64_t>(x.c)
+                                                     << 32;
+    double d;
+    float fl;
+
+    if (x.type == vir::Type::F32) {
+        auto fb = static_cast<uint32_t>(bits);
+        memcpy(&fl, &fb, 4);
+        d = fl;
+    } else if (x.type == vir::Type::F64) {
+        memcpy(&d, &bits, 8);
+    } else {
+        return;
+    }
+    /* 2^(width - 1); a NaN fails every comparison below */
+    double half = 2147483648.0;
+    if (in.type == vir::Type::I64)
+        half = 9223372036854775808.0;
+    if (in.op == vir::Op::F2s) {
+        if (d >= -half && d < half)
+            *r = constant_integer(S, in.type, static_cast<int64_t>(d));
+    } else if (d > -1.0 && d < 2 * half) {
+        *r = constant_integer(S, in.type,
+                              static_cast<int64_t>(static_cast<uint64_t>(d)));
+    }
+}
+
 bool ext_simplify(State *S, uint32_t q, uint32_t *r)
 {
     vir::Function *f = S->f;
@@ -559,6 +595,12 @@ bool icmp_simplify(State *S, const vir::Insn &in, uint32_t *r)
         *r =
             constant_integer(S, vir::Type::I32,
                              compare_constants(cc, f->insns[in.a].type, k, k2));
+        return false;
+    }
+    /* a value against itself compares as two equal numbers do */
+    if (in.a == in.b) {
+        *r = constant_integer(S, vir::Type::I32,
+                              compare_constants(cc, vir::Type::I32, 0, 0));
         return false;
     }
     /* a stack slot's address is never null (an address inside it, up to one past its end:
@@ -918,6 +960,22 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
         rewritten = true;
         break;
     }
+    case vir::Op::ConstantP:
+        /* (a constant that is not an integer waits for the constant-p pass,
+           which answers the others too) */
+        if (value_integer_constant(S, in.a, &k))
+            *r = constant_integer(S, vir::Type::I32, 1);
+        break;
+    case vir::Op::Neg:
+        if (value_integer_constant(S, in.a, &k))
+            *r = constant_integer(
+                S, in.type, static_cast<int64_t>(0 - static_cast<uint64_t>(k)));
+        break;
+    case vir::Op::F2s:
+    case vir::Op::F2u:
+        if (!(f->flags & vir::VirFunctionFlagFenv))
+            float_to_integer_fold(S, in, r);
+        break;
     case vir::Op::Ext:
         rewritten = ext_simplify(S, q, r);
         break;
@@ -949,11 +1007,18 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
     case vir::Op::Ashr:
         if (value_integer_constant(S, in.b, &k) && !k)
             *r = in.a;
+        else if (in.op == vir::Op::Ashr &&
+                 value_integer_constant(S, in.a, &k) && (!k || k == -1))
+            *r = in.a; /* every bit is the sign's */
         else if (in.op == vir::Op::Add)
             rewritten = add_chain_simplify(S, q, in);
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:
+        if (value_integer_constant(S, in.a, &k) && !k) {
+            *r = in.a;
+            break;
+        }
         rewritten = shift_simplify(S, q, r);
         break;
     case vir::Op::Mul:

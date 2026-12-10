@@ -841,6 +841,7 @@ static void job_init(driver::Job *job, port::JobRegion *br,
 #if defined(__x86_64__) && !defined(__APPLE__)
         .target_x64 = 1,
 #endif
+        .vir_aid = {.cxx_vir = 2}, /* -fvir-cxx=only */
         .ms_bitfields = -1,
         .hosted = 1,
         .raw_assembler = -1,

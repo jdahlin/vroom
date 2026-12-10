@@ -423,6 +423,12 @@ Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
     return {insn(op, a.type, flags, a.id, 0, 0), a.type};
 }
 
+Value FunctionBuilder::constant_p(Value a)
+{
+    return {insn(vir::Op::ConstantP, vir::Type::I32, 0, a.id, 0, 0),
+            vir::Type::I32};
+}
+
 Value FunctionBuilder::atomic_load(const Place &p)
 {
     vir::Type t = scalar_type(p.scalar);
@@ -573,8 +579,35 @@ void FunctionBuilder::describe(Value slot, uint32_t symbol, bool keep,
     f->debug_values[f->debug_value_count - 1].constant = address;
 }
 
+/* only a slot of this many bytes is reused: smaller ones are promoted or coloured */
+static constexpr uint64_t SlotReuseMinimum = 256;
+
+void FunctionBuilder::slot_release(Value a)
+{
+    const vir::Insn &in = f->insns[a.id];
+
+    if (in.op != vir::Op::Slotaddr || f->slot[in.a].size < SlotReuseMinimum)
+        return;
+    for (uint32_t i = 0; i < released_slots.size(); i++)
+        if (released_slots[i] == in.a)
+            return;
+    released_slots.push(in.a);
+}
+
 Value FunctionBuilder::slot(uint64_t size, uint32_t align)
 {
+    for (uint32_t i = 0; size >= SlotReuseMinimum && i < released_slots.size();
+         i++) {
+        uint32_t s = released_slots[i];
+
+        if (f->slot[s].size < size || f->slot[s].align < align)
+            continue;
+        released_slots[i] = released_slots[released_slots.size() - 1];
+        released_slots.pop();
+        return {
+            vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
+            vir::Type::Ptr};
+    }
     /* (no proposed frame offset: a hint would overlay slots, SPEC-vir.md 6.8) */
     uint32_t s = vir::slot_add(f, size, align, 0, INT64_MIN);
     return {vir::constant_add(f, vir::Op::Slotaddr, vir::Type::Ptr, s, 0, 0),
@@ -629,6 +662,11 @@ Value FunctionBuilder::stack_save()
 {
     return {insn(vir::Op::Stacksave, vir::Type::Ptr, 0, 0, 0, 0),
             vir::Type::Ptr};
+}
+
+void FunctionBuilder::drop(Value v)
+{
+    f->insns[v.id] = vir::Insn{.op = vir::Op::Nop, .type = vir::Type::Void};
 }
 
 void FunctionBuilder::stack_restore(Value saved)
@@ -709,6 +747,34 @@ Place FunctionBuilder::unit_piece(const Place &p, uint32_t done)
 
 Value FunctionBuilder::load(const Place &p)
 {
+    if (p.width && p.unit == 9) {
+        /* a field of up to 64 bits that spans 9 bytes: the low 8 bytes
+           shifted down, the last byte shifted up above them */
+        Place low = p;
+        low.scalar = Scalar::U64;
+        low.width = 0;
+        low.unit = 0;
+        Place high = low;
+        high.address = offset(p.address, 8);
+        high.scalar = Scalar::U8;
+        Value joined = binary(
+            Binary::Or,
+            binary(Binary::Shr, load(low), integer(vir::Type::I64, p.shift),
+                   false, false),
+            binary(Binary::Shl, convert(load(high), Scalar::U8, Scalar::U64),
+                   integer(vir::Type::I64, 64 - p.shift), false, false),
+            false, false);
+        bool is_signed = scalar_is_signed(p.scalar);
+        Value top = binary(Binary::Shl, joined,
+                           integer(vir::Type::I64, 64 - p.width), false, false);
+        Value down =
+            binary(Binary::Shr, top, integer(vir::Type::I64, 64 - p.width),
+                   is_signed, false);
+        Scalar wide = Scalar::U64;
+        if (is_signed)
+            wide = Scalar::I64;
+        return convert(down, wide, p.scalar);
+    }
     if (p.width) {
         /* the bits shifted to the top, then down, extended as the
            field's type says */
@@ -813,6 +879,43 @@ Value FunctionBuilder::low_lane(Value v)
 
 void FunctionBuilder::store(const Place &p, Value v)
 {
+    if (p.width && p.unit == 9) {
+        /* the low 8 bytes take the field's low bits, the last byte the
+           rest (shift + width - 64 of them) */
+        uint64_t ones = ~uint64_t{0} >> (64 - p.width);
+        uint64_t low_mask = ones << p.shift;
+        uint32_t rest = p.shift + p.width - 64;
+        uint64_t high_mask = (uint64_t{1} << rest) - 1;
+        Value bits = binary(Binary::And, convert(v, p.scalar, Scalar::U64),
+                            integer(vir::Type::I64, static_cast<int64_t>(ones)),
+                            false, false);
+        Place low = p;
+        low.scalar = Scalar::U64;
+        low.width = 0;
+        low.unit = 0;
+        Place high = low;
+        high.address = offset(p.address, 8);
+        high.scalar = Scalar::U8;
+        Value new_low = binary(
+            Binary::Or,
+            binary(Binary::And, load(low),
+                   integer(vir::Type::I64, static_cast<int64_t>(~low_mask)),
+                   false, false),
+            binary(Binary::Shl, bits, integer(vir::Type::I64, p.shift), false,
+                   false),
+            false, false);
+        Value new_high = binary(
+            Binary::Or,
+            binary(Binary::And, convert(load(high), Scalar::U8, Scalar::U64),
+                   integer(vir::Type::I64, static_cast<int64_t>(~high_mask)),
+                   false, false),
+            binary(Binary::Shr, bits, integer(vir::Type::I64, 64 - p.shift),
+                   false, false),
+            false, false);
+        store(low, new_low);
+        store(high, convert(new_high, Scalar::U64, Scalar::U8));
+        return;
+    }
     if (p.width) {
         uint64_t ones = ~uint64_t{0} >> (64 - p.width);
         uint64_t mask = ones << p.shift;
@@ -1433,6 +1536,17 @@ static uint64_t piece_bytes(const Passing &p, uint32_t i)
 void FunctionBuilder::load_pieces(const Passing &p, Value address,
                                   uint32_t align, Value *pieces)
 {
+    if (p.lane) {
+        Value held = slot(8, 8);
+        store({.address = held, .scalar = Scalar::I64, .align = 8},
+              integer(vir::Type::I64, 0));
+        uint64_t lanes = p.size / p.lane;
+        for (uint64_t i = 0; i < lanes; i++)
+            copy(offset(held, static_cast<int64_t>(i * (8 / lanes))), 1,
+                 offset(address, static_cast<int64_t>(i * p.lane)), 1, p.lane);
+        pieces[0] = load({.address = held, .scalar = Scalar::F64, .align = 8});
+        return;
+    }
     for (uint32_t i = 0; i < p.pieces; i++) {
         Value at = offset(address, static_cast<int64_t>(p.offsets[i]));
         uint32_t a = align;
@@ -1504,6 +1618,16 @@ void FunctionBuilder::load_pieces(const Passing &p, Value address,
 void FunctionBuilder::store_pieces(const Passing &p, Value address,
                                    uint32_t align, const Value *pieces)
 {
+    if (p.lane) {
+        Value held = slot(8, 8);
+        store({.address = held, .scalar = Scalar::F64, .align = 8}, pieces[0]);
+        uint64_t lanes = p.size / p.lane;
+        for (uint64_t i = 0; i < lanes; i++)
+            copy(offset(address, static_cast<int64_t>(i * p.lane)), 1,
+                 offset(held, static_cast<int64_t>(i * (8 / lanes))), 1,
+                 p.lane);
+        return;
+    }
     for (uint32_t i = 0; i < p.pieces; i++) {
         Value at = offset(address, static_cast<int64_t>(p.offsets[i]));
         uint32_t a = align;

@@ -36,6 +36,10 @@ template <class T> class Array
     {
         count = 0;
     }
+    void pop()
+    {
+        count--;
+    }
     uint32_t size() const
     {
         return count;
@@ -101,7 +105,7 @@ struct Place {
     uint32_t align = 1;
     bool is_volatile = false;
     /* a bit-field: width bits from bit shift of the bytes at address,
-       which are unit bytes (at most 8); width 0: none */
+       which are unit bytes (at most 9: 64 bits not byte-aligned); width 0: none */
     uint8_t shift = 0, width = 0, unit = 0;
 };
 
@@ -170,6 +174,9 @@ struct Passing {
     /* a scalar passed as a record's pieces (a half): on the stack it takes
        its size, not whole words (Apple's arm64 packs scalars) */
     bool scalar = false;
+    /* a vector returned with each lane (of this many bytes; 0: not so) in
+       an equal part of the one 8-byte piece */
+    uint8_t lane = 0;
 };
 
 /* [ext:gnu_asm_statements] the register a clobber or a register variable
@@ -334,6 +341,9 @@ class FunctionBuilder
     void describe(Value slot, uint32_t symbol, bool keep,
                   bool indirect = false);
     Value slot(uint64_t size, uint32_t align);
+    /* the object of slot address a (a slot() value) is dead: a later large
+       slot() takes its bytes (a block's locals, sibling blocks in turn) */
+    void slot_release(Value a);
     Value integer(vir::Type t, int64_t value);
     Value floating(vir::Type t, double value);
     Value symbol_address(uint32_t symbol);
@@ -342,6 +352,8 @@ class FunctionBuilder
        (SPEC-vir.md alloca) */
     Value stack_allocate(Value bytes);
     Value stack_save();
+    /* the instruction that made v, unused, never was */
+    void drop(Value v);
     void stack_restore(Value saved);
     /* SPEC-vir.md 8.6: the asm statement the back end knows as statement,
        words its descriptor list (the output count, the input count, the
@@ -485,6 +497,9 @@ class FunctionBuilder
 
     /* clz, ctz, popcnt or bswap of an i32 or i64, of its type */
     Value bits(vir::Op op, Value a, uint16_t flags = 0);
+    /* __builtin_constant_p of a: an i32 that VIR's constant-p pass answers
+       once the passes have folded what they can */
+    Value constant_p(Value a);
     /* sequentially consistent atomics on a place of 4 or 8 bytes (aload,
        astore, axchg, axadd: the old value) and the full barrier */
     Value atomic_load(const Place &p);
@@ -546,6 +561,7 @@ class FunctionBuilder
                               const Value *arguments, uint32_t count);
 
     vir::Function *f;
+    Array<uint32_t> released_slots; /* slot_release's, for slot() to take */
     Array<uint32_t> label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */
     uint32_t unshared_block =
         0; /* block_count while that block takes no other label */

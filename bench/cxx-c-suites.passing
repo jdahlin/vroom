@@ -832,6 +832,8 @@ gcc/call-trap-1 -O0
 gcc/call-trap-1 -O2
 gcc/compare-2 -O0
 gcc/compare-2 -O2
+gcc/compare-3 -O0
+gcc/compare-3 -O2
 gcc/complex-3 -O0
 gcc/complex-3 -O2
 gcc/cvt-1 -O0
@@ -2045,6 +2047,8 @@ vcc/float128 -O0
 vcc/float128 -O2
 vcc/flt_eval_method -O0
 vcc/flt_eval_method -O2
+vcc/frame_size_bounds -O0
+vcc/frame_size_bounds -O2
 vcc/goto_into -O0
 vcc/goto_into -O2
 vcc/i128_shift_all -O0
@@ -2089,6 +2093,8 @@ vcc/once -O0
 vcc/once -O2
 vcc/once_tri -O0
 vcc/once_tri -O2
+vcc/optimized_conditions -O0
+vcc/optimized_conditions -O2
 vcc/pow_no_fast -O0
 vcc/pow_no_fast -O2
 vcc/prepass_threaded -O0

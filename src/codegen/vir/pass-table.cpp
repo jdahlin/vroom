@@ -342,6 +342,33 @@ static const VirbuildPass virbuild_passes[] = {
      .keeps = O | P | D,
      .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* a compare that the branches dominating it decide (x == y && x != y, x < y && y < x,
+       var <= 0 || (unsigned)(var - 1) < UINT_MAX) is a constant, for the threading and
+       folding below */
+    {.name = "dominating-conditions",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("dominating-conditions", 21),
+     .option =
+         &cc::Optimizations::
+             dominating_conditions}, /* vir/pass/dominating-conditions.cpp */
+    {.name = "trivial-dominating",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("trivial", 7)},
+    {.name = "simplify-dominating",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
     /* two branches to a common destination become one (and before that, brifs on constants and
@@ -384,6 +411,22 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("unroll", 6)}, /* vir/pass/unroll.cpp */
     /* the simplifier again, when unroll-converted unrolled */
     {.name = "simplify-unrolled",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
+    /* required: __builtin_constant_p answered, once everything that makes a value constant
+       has run (vir/pass/constant-p.cpp), then the simplifier on the branches it decided */
+    {.name = "constant-p",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagRequired | VirbuildPassFlagOnVir,
+     .vir = vir::pass_find("constant-p", 10)}, /* vir/pass/constant-p.cpp */
+    {.name = "simplify-resolved",
      .run = nullptr,
      .needs = 0,
      .makes = 0,

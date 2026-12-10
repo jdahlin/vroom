@@ -228,6 +228,8 @@ const vir::OpcodeInfo opcode_table[vir::op_count] = {
     R(vir::Op::X87, "x87", vir::VirFormStd,
       vir::VirTypeMaskV | vir::VirTypeMaskI | vir::VirTypeMaskF, Ptr, Any, Imm,
       0, vir::VirEffectR | vir::VirEffectW),
+    R(vir::Op::ConstantP, "constant_p", vir::VirFormStd, vir::VirTypeMaskI32,
+      Any, None, None, 0, vir::VirEffectP),
     R(vir::Op::Hint, "hint", vir::VirFormStd, vir::VirTypeMaskV, Imm, None,
       None, 0, vir::VirEffectR | vir::VirEffectW),
     R(vir::Op::Fpcontrol, "fpcontrol", vir::VirFormNone, vir::VirTypeMaskI64,

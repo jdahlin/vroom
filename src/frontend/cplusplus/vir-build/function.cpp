@@ -40,6 +40,9 @@ struct Local {
     bool reference = false;
     /* a class or array object: the slot is the object */
     bool object = false;
+    /* the slot address made for the object (0: none): a block's end gives
+       it back unless the object lives elsewhere (a named return object) */
+    uint32_t owned = 0;
     QualifiedType referee;
 };
 
@@ -176,6 +179,10 @@ struct Inlined {
     /* [class.copy.elision]/1.1: the body's variable that is the result */
     EntityIndex named;
     uint32_t cleanups = 0;
+    /* the stack pointer at the entry, given back at the exit when the body
+       took stack with alloca (else the instruction is dropped) */
+    Value saved;
+    bool stack_used = false;
 };
 
 /* what a classification builtin asks of a long double */
@@ -781,6 +788,15 @@ class Emitter
     /* a GNU or extended vector kept as an object (not volatile, whose
        copies would not be one access) */
     bool vector(QualifiedType t) const;
+    /* a vector of __int128, long double or __float128: its lanes are wide
+       objects, operated on one at a time */
+    bool lane_vector(QualifiedType t) const;
+    bool vector_wide_lanes(const Address &x, QualifiedType t,
+                           PreprocessingOpOrPunc op, const Address &first,
+                           QualifiedType first_type, const Address &second);
+    bool lane_vector_unary(const Address &x, QualifiedType t,
+                           PreprocessingOpOrPunc op, uint32_t operand);
+    bool lane_vector_splat(const Address &x, QualifiedType t, uint32_t scalar);
     /* the VIR type of a vector of that many bytes held in one register,
        else Void */
     vir::Type whole_vector(uint64_t bytes) const;
@@ -853,6 +869,7 @@ class Emitter
     /* node index (wide or scalar) converted to the wide type at out */
     bool wide_converted(const Address &out, Wide to, uint32_t index);
     bool wide_operand(uint32_t index, Address &x);
+    Address wide_case(Wide w, uint64_t value);
     /* a shift count, of a scalar or an __int128 operand, as an i32 */
     Value shift_count(uint32_t index);
     /* out = x op y; a shift's count is count, not y */
@@ -870,6 +887,18 @@ class Emitter
     bool wide_increment(const SemanticNode &n, Address &object,
                         const Address *old);
     bool wide_compound(const SemanticNode &n, Place &p);
+    /* [class.bit] a bit-field of __int128 type: its bytes, read and written
+       as 128-bit values, only the bytes the field spans (up to 17) */
+    struct WideBits {
+        Address base;
+        uint32_t shift = 0, width = 0, bytes = 0;
+        bool is_signed = false;
+    };
+    bool wide_bit_field(const SemanticNode &n) const;
+    bool wide_bit_field_of(const SemanticNode &n, WideBits &f);
+    WideBits wide_bits_for(EntityIndex m, const Address &at) const;
+    void wide_bits_load(const Address &out, const WideBits &f);
+    void wide_bits_store(const WideBits &f, const Address &from);
     bool three_way(const Address &x, QualifiedType t, const SemanticNode &n);
     bool wide_passing(QualifiedType t, bool result, Passing &out) const;
     /* the pair at x initialized by node init */
@@ -1070,6 +1099,8 @@ class Emitter
     Value binary(const SemanticNode &n);
     Value logical(const SemanticNode &n);
     Value conditional(const SemanticNode &n);
+    bool names_bit_field(uint32_t index) const;
+    Value bit_field_choice(uint32_t index);
     Value virtual_call(const SemanticNode &n, const Address *into);
     Value call(const SemanticNode &n, const Address *into = nullptr);
     Value builtin(const SemanticNode &n, TokenIndex name, const Address *into,
@@ -1130,6 +1161,11 @@ class Emitter
     /* a condition on such a read that the C lowering folds, as clang does,
        dropping an internal object (elsewhere the object is kept) */
     bool folded_comparison(uint32_t index, uint64_t &folded) const;
+    bool constant_query(const SemanticNode &call) const;
+    /* whether an operand of __builtin_constant_p may be built to be asked
+       about: no effect and no volatile access (clang does not evaluate it) */
+    bool query_operand(uint32_t index) const;
+    bool known_condition(uint32_t index, bool &holds);
     /* [ext:gnu_complex] _Complex float or double */
     bool complex(QualifiedType t) const;
     bool complex_initialize(const Address &x, QualifiedType t, uint32_t init,
@@ -1267,7 +1303,7 @@ bool Emitter::in_memory(QualifiedType t) const
     return record(t).kind == Type::Kind::ClassType ||
            member_function_pointer(t) || vector(t) || wide(t) ||
            va_list_record(t) || complex(t) || bool_vector(t) ||
-           half_vector(t) || volatile_wide(t);
+           half_vector(t) || volatile_wide(t) || lane_vector(t);
 }
 
 /* [ext:clang_ext_vector_type] packed bits, here up to 64 lanes */
@@ -1427,6 +1463,107 @@ bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
            inert(n.a) && inert(n.b) && r.unit->integer_value(index, &folded);
 }
 
+bool Emitter::query_operand(uint32_t index) const
+{
+    const SemanticNode &x = node(index);
+    if (x.type.cv().has(cv_volatile))
+        return false;
+    switch (x.kind) {
+    case SemanticNode::Kind::Conversion:
+    case SemanticNode::Kind::Unary:
+    case SemanticNode::Kind::Address:
+    case SemanticNode::Kind::Indirection:
+    case SemanticNode::Kind::Member:
+        return query_operand(x.a);
+    case SemanticNode::Kind::Binary:
+    case SemanticNode::Kind::Subscript:
+    case SemanticNode::Kind::LogicalAnd:
+    case SemanticNode::Kind::LogicalOr:
+    case SemanticNode::Kind::Comma:
+        return query_operand(x.a) && query_operand(x.b);
+    case SemanticNode::Kind::Conditional:
+        return query_operand(x.a) && query_operand(x.b) && query_operand(x.c);
+    case SemanticNode::Kind::Constant:
+    case SemanticNode::Kind::StringLiteral:
+    case SemanticNode::Kind::Entity:
+    case SemanticNode::Kind::Zero:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool Emitter::constant_query(const SemanticNode &call) const
+{
+    if (call.b || call.c)
+        return false;
+    uint32_t named = call.a;
+    if (node(named).kind == SemanticNode::Kind::Conversion)
+        named = node(named).a;
+    if (node(named).kind != SemanticNode::Kind::Entity)
+        return false;
+    OwnedBuffer spelled;
+    a.token_spelling(node(named).at, spelled.get());
+    Name whole = {.text = spelled.data(), .length = spelled.size()};
+    return whole.starts_with("__builtin_constant_p");
+}
+
+/* whether a condition is decided without evaluating anything, as clang
+   decides it even at -O0: the arm not taken may name what no one defines */
+bool Emitter::known_condition(uint32_t index, bool &holds)
+{
+    const SemanticNode &n = node(index);
+    Scalar s = Scalar::I64;
+    if (!scalar_of(n.type, s) || ::codegen::gen::scalar_is_float(s) ||
+        s == Scalar::Ptr)
+        return false;
+    if (n.evaluation == Constness::Constant) {
+        holds = n.value != 0;
+        return true;
+    }
+    switch (n.kind) {
+    case SemanticNode::Kind::Conversion: {
+        auto k = static_cast<ConversionKind>(n.op);
+        return (k == ConversionKind::Integral ||
+                k == ConversionKind::Boolean) &&
+               known_condition(n.a, holds);
+    }
+    case SemanticNode::Kind::Unary:
+        if (preprocessing_op_or_punc_primary(static_cast<PreprocessingOpOrPunc>(
+                n.op)) != PreprocessingOpOrPunc::Exclamation ||
+            !known_condition(n.a, holds))
+            return false;
+        holds = !holds;
+        return true;
+    case SemanticNode::Kind::LogicalAnd:
+    case SemanticNode::Kind::LogicalOr: {
+        /* [expr.log.and]/1: the left operand alone decides it, or the
+           right one after a left one that does not */
+        bool decides = n.kind == SemanticNode::Kind::LogicalOr;
+        if (!known_condition(n.a, holds))
+            return false;
+        if (holds == decides)
+            return true;
+        return known_condition(n.b, holds);
+    }
+    case SemanticNode::Kind::Call:
+        /* a __builtin_constant_p the analysis did not decide is no, as
+           builtin() answers it: nothing it guards is built */
+        if (r.keep_variables && inlined.empty() && constant_query(n)) {
+            holds = false;
+            return true;
+        }
+        break;
+    default:
+        break;
+    }
+    uint64_t folded = 0;
+    if (!folded_comparison(index, folded))
+        return false;
+    holds = folded != 0;
+    return true;
+}
+
 bool Emitter::complex(QualifiedType t) const
 {
     const Type &k = record(t);
@@ -1541,6 +1678,15 @@ void Emitter::copy_object(const Address &to, const Address &from,
         }
     }
     b->copy(to.at, to.align, from.at, from.align, copy_size(t));
+}
+
+bool Emitter::lane_vector(QualifiedType t) const
+{
+    const Type &k = record(t);
+    if (!is_vector_kind(k.kind) || t.cv().has(cv_volatile))
+        return false;
+    Wide w = wide_kind(k.operand);
+    return w != Wide::None && w != Wide::Half && w != Wide::Bfloat;
 }
 
 bool Emitter::vector(QualifiedType t) const
@@ -1910,9 +2056,16 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
     if (r.target != vir::Target::X8664linux && align == 16 && size <= 16 &&
         !needs_even_pair(t))
         align = 8;
-    return ::codegen::gen::classify(r.target, fields.data(),
-                                    static_cast<uint32_t>(fields.size()), size,
-                                    align, result, out.passing, r.vector_bytes);
+    if (!::codegen::gen::classify(r.target, fields.data(),
+                                  static_cast<uint32_t>(fields.size()), size,
+                                  align, result, out.passing, r.vector_bytes))
+        return false;
+    /* (nor is a homogeneous aggregate's of more than 16 bytes, which goes
+       to the stack after the last register) */
+    if (r.target != vir::Target::X8664linux && align > 8 &&
+        out.passing.kind == Passing::Kind::Registers && !needs_even_pair(t))
+        out.passing.align = 8;
+    return true;
 }
 
 /* AAPCS64 C.3-C.4 and B.4, SysV 3.2.3, as the C lowering's
@@ -1948,8 +2101,7 @@ bool Emitter::vector_passing(QualifiedType t, bool result, Passing &out) const
             return true;
         }
         if (size > 16) {
-            /* (a vector of __int128: not yet) */
-            if (element > 8 || out.align > 256 || !std::has_single_bit(size))
+            if (out.align > 256 || !std::has_single_bit(size))
                 return false;
             /* one AVX or AVX-512 register holds it */
             uint8_t whole = vir::VirClassV256;
@@ -1990,6 +2142,25 @@ bool Emitter::vector_passing(QualifiedType t, bool result, Passing &out) const
             out.classes[0] = vir::VirClassV128;
         return true;
     }
+    /* [impl.clang] AAPCS64: a vector of 2 or 4 bytes, which is no short
+       vector, is an argument as the integer of its bytes; a result in a
+       vector register, one lane as it is, more widened to fill 8 bytes */
+    if (a64 && (size == 2 || size == 4)) {
+        out.kind = Passing::Kind::Registers;
+        out.pieces = 1;
+        out.classes[0] = vir::VirClassInt;
+        if (!result)
+            return true;
+        if (element == 4) {
+            out.classes[0] = vir::VirClassF32;
+            return true;
+        }
+        if (element == size)
+            return false;
+        out.classes[0] = vir::VirClassF64;
+        out.lane = static_cast<uint8_t>(element);
+        return true;
+    }
     if (!a64 || size <= 16 || out.align > 16)
         return false;
     out.kind = Passing::Kind::Memory;
@@ -2014,7 +2185,7 @@ bool Emitter::vector_binary(const Address &x, QualifiedType t,
 {
     if (op == PreprocessingOpOrPunc::Spaceship)
         return refuse("a three-way comparison");
-    if (!vector(t))
+    if (!vector(t) && !lane_vector(t))
         return refuse("an operator on this vector");
     Address first, second;
     QualifiedType first_type, second_type;
@@ -2031,8 +2202,13 @@ bool Emitter::vector_side(uint32_t index, QualifiedType other, Address &x,
                           QualifiedType &type)
 {
     type = node(index).type;
-    if (vector(type))
+    if (vector(type) || lane_vector(type))
         return vector_operand(index, x);
+    if (lane_vector(other)) {
+        type = other;
+        x = temporary_object(other);
+        return lane_vector_splat(x, other, index);
+    }
     Scalar element = Scalar::I64, scalar = Scalar::I64;
     if (!vector(other) || !scalar_of(record(other).operand, element) ||
         !scalar_of(type, scalar) || scalar == Scalar::Ptr)
@@ -2137,6 +2313,8 @@ bool Emitter::vector_apply(const Address &x, QualifiedType t,
                            QualifiedType second_type)
 {
     Scalar element = Scalar::I64;
+    if (lane_vector(t))
+        return vector_wide_lanes(x, t, op, first, first_type, second);
     if (!vector(t) || !vector(first_type) || !vector(second_type) ||
         !scalar_of(record(t).operand, element))
         return refuse("an operator on this vector");
@@ -2335,6 +2513,144 @@ bool Emitter::vector_lanes(const Address &x, QualifiedType t,
                   .scalar = to,
                   .align = align_at(x.align, i * step)},
                  made);
+    }
+    return true;
+}
+
+/* [ext:gnu_vector_size] scalar, converted to the lanes' type, in every lane
+   of x */
+bool Emitter::lane_vector_splat(const Address &x, QualifiedType t,
+                                uint32_t scalar)
+{
+    QualifiedType element = record(t).operand;
+    Address one = temporary_object(element);
+    if (!wide_converted(one, wide_kind(element), scalar))
+        return false;
+    uint64_t step = a.size_of_type(element);
+    for (uint64_t i = 0; i < record(t).bound; i++)
+        b->copy(b->offset(x.at, static_cast<int64_t>(i * step)),
+                align_at(x.align, i * step), one.at, one.align, step);
+    return true;
+}
+
+/* x = first op second, lane by lane, each lane a wide object: a comparison
+   is an all-ones or zero integer lane */
+bool Emitter::vector_wide_lanes(const Address &x, QualifiedType t,
+                                PreprocessingOpOrPunc op, const Address &first,
+                                QualifiedType first_type, const Address &second)
+{
+    QualifiedType element = record(first_type).operand;
+    Wide w = wide_kind(element);
+    uint64_t step = a.size_of_type(element);
+    Compare c = Compare::Eq;
+    bool comparison = true, logical = false;
+    Binary o = Binary::And;
+    switch (op) {
+    case PreprocessingOpOrPunc::EqualEqual:
+        break;
+    case PreprocessingOpOrPunc::ExclamationEqual:
+        c = Compare::Ne;
+        break;
+    case PreprocessingOpOrPunc::Less:
+        c = Compare::Lt;
+        break;
+    case PreprocessingOpOrPunc::LessEqual:
+        c = Compare::Le;
+        break;
+    case PreprocessingOpOrPunc::Greater:
+        c = Compare::Gt;
+        break;
+    case PreprocessingOpOrPunc::GreaterEqual:
+        c = Compare::Ge;
+        break;
+    case PreprocessingOpOrPunc::AmpersandAmpersand:
+        logical = true;
+        break;
+    case PreprocessingOpOrPunc::BarBar:
+        logical = true;
+        o = Binary::Or;
+        break;
+    default:
+        comparison = false;
+        break;
+    }
+    for (uint64_t i = 0; i < record(t).bound; i++) {
+        auto at = [&](const Address &v) {
+            return Address{.at =
+                               b->offset(v.at, static_cast<int64_t>(i * step)),
+                           .align = align_at(v.align, i * step)};
+        };
+        Address out = at(x), l = at(first), m = at(second);
+        if (comparison || logical) {
+            Value truth;
+            if (logical) {
+                Value p =
+                    b->convert(wide_truth(l, w), Scalar::I32, Scalar::U64);
+                Value q =
+                    b->convert(wide_truth(m, w), Scalar::I32, Scalar::U64);
+                truth = b->convert(this->op(o, p, q), Scalar::U64, Scalar::I32);
+            } else {
+                truth = wide_compare(c, w, l, m);
+            }
+            Value mask = lane_mask(truth, Scalar::U64);
+            store_words(out, mask, mask);
+            continue;
+        }
+        Value count;
+        if (op == PreprocessingOpOrPunc::LessLess ||
+            op == PreprocessingOpOrPunc::GreaterGreater)
+            count = b->convert(word_at(m, 0), Scalar::U64, Scalar::I32);
+        if (!wide_apply(out, w, op, l, m, count))
+            return false;
+    }
+    return true;
+}
+
+/* [expr.unary.op] on a vector of wide lanes, lane by lane */
+bool Emitter::lane_vector_unary(const Address &x, QualifiedType t,
+                                PreprocessingOpOrPunc op, uint32_t operand)
+{
+    QualifiedType element = record(t).operand;
+    Wide w = wide_kind(element);
+    if (!lane_vector(node(operand).type) ||
+        record(node(operand).type).bound != record(t).bound)
+        return refuse("an operator on this vector");
+    Address held;
+    if (!vector_operand(operand, held))
+        return false;
+    uint64_t step = a.size_of_type(element);
+    for (uint64_t i = 0; i < record(t).bound; i++) {
+        Address out = {.at = b->offset(x.at, static_cast<int64_t>(i * step)),
+                       .align = align_at(x.align, i * step)};
+        Address from = {.at =
+                            b->offset(held.at, static_cast<int64_t>(i * step)),
+                        .align = align_at(held.align, i * step)};
+        if (op == PreprocessingOpOrPunc::Plus) {
+            b->copy(out.at, out.align, from.at, from.align, step);
+        } else if (op == PreprocessingOpOrPunc::Exclamation) {
+            Value mask =
+                lane_mask(b->compare(Compare::Eq, wide_truth(from, w),
+                                     b->integer(vir::Type::I32, 0), false),
+                          Scalar::U64);
+            store_words(out, mask, mask);
+        } else if (op == PreprocessingOpOrPunc::Tilde && is_int128(w)) {
+            Value ones = word(~uint64_t{0});
+            store_words(out, this->op(Binary::Xor, word_at(from, 0), ones),
+                        this->op(Binary::Xor, word_at(from, 1), ones));
+        } else if (op == PreprocessingOpOrPunc::Minus && is_int128(w)) {
+            Address zero = temporary_object(element);
+            store_words(zero, word(0), word(0));
+            wide_apply(out, w, PreprocessingOpOrPunc::Minus, zero, from, {});
+        } else if (op == PreprocessingOpOrPunc::Minus && w == Wide::X87) {
+            b->x87(vir::Type::Void, out.at, from.at,
+                   vir::x87_operand(vir::X87Op::Negate));
+        } else if (op == PreprocessingOpOrPunc::Minus && w == Wide::Quad) {
+            store_words(out, word_at(from, 0),
+                        this->op(Binary::Xor, word_at(from, 1),
+                                 word(uint64_t{1} << 63)));
+        } else {
+            return refuse("an operator on this vector");
+        }
     }
     return true;
 }
@@ -3071,15 +3387,22 @@ bool Emitter::switch_statement(const SemanticNode &n)
     if (n.c)
         selector = n.c;
     Scalar s = Scalar::I64;
-    if (!scalar_of(node(selector).type, s) ||
-        ::codegen::gen::scalar_is_float(s))
+    Wide w = wide_kind(node(selector).type);
+    if (!is_int128(w) && (!scalar_of(node(selector).type, s) ||
+                          ::codegen::gen::scalar_is_float(s)))
         return refuse("a switch condition that is not an integer");
     Value v;
+    Address held;
     {
         FullExpression whole(*this);
-        v = value(selector);
-        if (!v || !whole.end())
-            return false;
+        if (is_int128(w)) {
+            if (!wide_operand(selector, held) || !whole.end())
+                return false;
+        } else {
+            v = value(selector);
+            if (!v || !whole.end())
+                return false;
+        }
     }
     vir::Type t = ::codegen::gen::scalar_type(s);
     auto first = static_cast<uint32_t>(case_targets.size());
@@ -3089,13 +3412,35 @@ bool Emitter::switch_statement(const SemanticNode &n)
     for (uint32_t i = first; i < last; i++)
         if (node(case_targets[i].node).kind == SemanticNode::Kind::DefaultLabel)
             fallback = case_targets[i].label;
-    bool dispatched = last - first >= SWITCH_ARMS_MIN &&
+    /* a constant selector jumps to its case, so that at -O0 too nothing
+       else of the switch is built unless a case falls into it */
+    const SemanticNode &selected = node(selector);
+    bool decided = selected.evaluation == Constness::Constant;
+    bool taken = false;
+    uint64_t mask = ~uint64_t{0} >> (64 - 8 * ::codegen::gen::scalar_size(s));
+    bool dispatched = !decided && !is_int128(w) &&
+                      last - first >= SWITCH_ARMS_MIN &&
                       switch_dispatch(v, s, fallback, first, last);
     for (uint32_t i = first; i < last && !dispatched; i++) {
         const SemanticNode &c = node(case_targets[i].node);
         if (c.kind == SemanticNode::Kind::DefaultLabel)
             continue;
         auto lo = static_cast<int64_t>(c.value);
+        if (is_int128(w)) {
+            Label next = b->label();
+            Value hit;
+            if (c.b)
+                hit = op(
+                    Binary::And,
+                    wide_compare(Compare::Ge, w, held, wide_case(w, c.value)),
+                    wide_compare(Compare::Le, w, held,
+                                 wide_case(w, node(c.b).value)));
+            else
+                hit = wide_compare(Compare::Eq, w, held, wide_case(w, c.value));
+            b->branch_if(hit, case_targets[i].label, next);
+            b->place(next);
+            continue;
+        }
         /* an empty GNU range lo ... hi matches nothing */
         if (c.b) {
             auto top = node(c.b).value;
@@ -3104,6 +3449,16 @@ bool Emitter::switch_statement(const SemanticNode &n)
                 empty_range = static_cast<int64_t>(top) < lo;
             if (empty_range)
                 continue;
+        }
+        if (decided) {
+            uint64_t width = 0;
+            if (c.b)
+                width = (node(c.b).value - c.value) & mask;
+            if (!taken && ((selected.value - c.value) & mask) <= width) {
+                b->branch(case_targets[i].label);
+                taken = true;
+            }
+            continue;
         }
         Label next = b->label();
         Value hit;
@@ -3124,7 +3479,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
         b->branch_if(hit, case_targets[i].label, next);
         b->place(next);
     }
-    if (!dispatched)
+    if (!dispatched && !taken)
         b->branch(fallback);
     /* (statements before the first label are reached by no path) */
     Label unreachable = b->label();
@@ -3158,6 +3513,22 @@ bool Emitter::declares(uint32_t block, EntityIndex e) const
             return true;
     }
     return false;
+}
+
+/* an __int128 case value, which the analysis holds in 64 bits: the signed
+   type's sign-extended ([dcl.init.list]/7 leaves an unsigned one no negative
+   value) */
+Address Emitter::wide_case(Wide w, uint64_t value)
+{
+    Address x = {.at = b->slot(16, 16), .align = 16};
+    uint64_t high = 0;
+    if (w == Wide::Signed128 && static_cast<int64_t>(value) < 0)
+        high = ~uint64_t{0};
+    b->store({.address = x.at, .scalar = Scalar::I64, .align = 16},
+             word(value));
+    b->store({.address = b->offset(x.at, 8), .scalar = Scalar::I64, .align = 8},
+             word(high));
+    return x;
 }
 
 const char *Emitter::passing_reason(QualifiedType t) const
@@ -4863,7 +5234,10 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
     bool in_vector = made.kind == AsmKind::VectorRegister;
     bool read = !made.output || made.in_out;
     Scalar s = Scalar::I64;
-    if (vector(t)) {
+    /* a vector of 8 bytes: a double's bytes in its register, or a general
+       one's */
+    bool short_vector = vector(t) && a.size_of_type(t) == 8;
+    if (vector(t) && !short_vector) {
         if (!in_vector || a.size_of_type(t) != 16 ||
             !scalar_of(record(t).operand, s))
             return refuse("an asm register operand of this type");
@@ -4882,12 +5256,12 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
         return true;
     }
     uint64_t size = a.size_of_type(t);
-    bool bytes = record(t).kind == Type::Kind::ClassType;
+    bool bytes = record(t).kind == Type::Kind::ClassType || short_vector;
     bool floating =
         !bytes && scalar_of(t, s) && ::codegen::gen::scalar_is_float(s);
-    if (in_vector && !floating)
+    if (in_vector && !floating && !short_vector)
         return refuse("an asm vector register operand of this type");
-    if (!in_vector && (bytes || floating)) {
+    if (short_vector || (!in_vector && (bytes || floating))) {
         /* (a small class or a float in a general register: its bytes) */
         Address x;
         if (size == 1)
@@ -4896,6 +5270,8 @@ bool Emitter::asm_register_operand(uint32_t index, AsmOperand &made)
             s = Scalar::U16;
         else if (size == 4)
             s = Scalar::U32;
+        else if (size == 8 && in_vector)
+            s = Scalar::F64;
         else if (size == 8)
             s = Scalar::U64;
         else
@@ -5131,8 +5507,11 @@ bool Emitter::asm_statement(const SemanticNode &n)
             if (!asm_register_operand(o.a, made))
                 return false;
             if (made.tied >= 0) {
-                if (operands[static_cast<uint32_t>(made.tied)].type !=
-                    made.type)
+                /* (an input may be narrower or wider than the general
+                   register's output it matches) */
+                if (made.kind == AsmKind::VectorRegister &&
+                    operands[static_cast<uint32_t>(made.tied)].type !=
+                        made.type)
                     return refuse("a matching asm operand of another type");
                 continue;
             }
@@ -5399,6 +5778,7 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
         auto mark = static_cast<uint32_t>(cleanups.size());
+        size_t first_local = locals.size();
         CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
         for (uint32_t i = 0; i < n.count; i++)
             if (!statement(items[i]))
@@ -5408,7 +5788,17 @@ bool Emitter::statement(uint32_t index)
             return true;
         if (scoped)
             debug_event(::codegen::gen::DebugEvent::Leave, 0);
-        return leave(mark, true);
+        if (!leave(mark, true))
+            return false;
+        /* the block's objects are dead: sibling blocks and later large
+           locals share their bytes (clang's lifetime markers; -O0 keeps
+           every named local's own) */
+        if (!r.keep_variables && inlined.empty())
+            for (size_t i = first_local; i < locals.size(); i++)
+                if (locals[i].object && locals[i].owned &&
+                    locals[i].place.address.id == locals[i].owned)
+                    b->slot_release(locals[i].place.address);
+        return true;
     }
     case SemanticNode::Kind::NullStatement:
         return true;
@@ -5721,9 +6111,6 @@ bool Emitter::statement(uint32_t index)
    until its scope is left */
 bool Emitter::variable_array(EntityIndex e, QualifiedType t)
 {
-    if (!inlined.empty())
-        return refuse("an asm or variable length array in an always_inline "
-                      "function");
     const Type &k = record(t);
     QualifiedType destructible;
     if ((!a.has_variable_bound(k.operand) && !a.size_of_type(k.operand)) ||
@@ -5938,6 +6325,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         l.place = {.address = b->slot(size, align),
                    .scalar = Scalar::I8,
                    .align = align};
+        l.owned = l.place.address.id;
         locals.append(l);
         describe(l);
         return true;
@@ -6303,11 +6691,11 @@ bool Emitter::guarded_static(const SemanticNode &n)
 }
 
 /* [ext:gnu_attributes] cleanup: the function is called with the variable's
-   address when its scope is left, before its destructor */
+   address when its scope is left, before its destructor ([impl.clang]: on a
+   named return object too, so what it leaves there is returned) */
 bool Emitter::attribute_cleanup(EntityIndex variable, EntityIndex function)
 {
-    if ((variable == named_return && named_return) ||
-        (!inlined.empty() && inlined.back().named == variable))
+    if (!inlined.empty() && inlined.back().named == variable)
         return refuse("a cleanup attribute on a named return object");
     const Entity &f = a.entity_table[function];
     if (!tries.empty() && !record(f.type).non_throwing)
@@ -6512,9 +6900,9 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
     Scalar s = Scalar::I64;
     if (!scalar_of(n.type, s))
         return refuse("a condition that is not a scalar");
-    uint64_t folded = 0;
-    if (folded_comparison(index, folded)) {
-        if (folded)
+    bool holds = false;
+    if (known_condition(index, holds)) {
+        if (holds)
             b->branch(if_true);
         else
             b->branch(if_false);
@@ -6666,7 +7054,7 @@ bool Emitter::discard(uint32_t index)
         Value vtt = subobject_vtt(n.a);
         return !why && destroy(x.at, n.entity_b(), vtt);
     }
-    if ((vector(n.type) || wide(n.type)) &&
+    if ((vector(n.type) || wide(n.type) || lane_vector(n.type)) &&
         n.kind != SemanticNode::Kind::Assignment &&
         n.kind != SemanticNode::Kind::Comma) {
         Address x;
@@ -6789,7 +7177,7 @@ bool Emitter::bit_field_place(EntityIndex m, const Address &x, Scalar s,
     uint64_t start = at / 8;
     /* (only the field's own bytes are accessed, [intro.memory]/3) */
     uint64_t bytes = (at % 8 + bits + 7) / 8;
-    if (!bits || bits > ::codegen::gen::scalar_size(s) * 8 || bytes > 8)
+    if (!bits || bits > ::codegen::gen::scalar_size(s) * 8 || bytes > 9)
         return false;
     uint32_t align = 1;
     if (is_volatile) {
@@ -7176,7 +7564,9 @@ bool Emitter::address_of(uint32_t index, Address &x)
 bool Emitter::member(const SemanticNode &n, Address &x)
 {
     const Entity &m = a.entity_table[n.entity_b()];
-    if (m.bit_field && !bits_wanted)
+    /* (a wide bit-field read is a copy of its value) */
+    bool snapshot = m.bit_field && !bits_wanted && wide_bit_field(n);
+    if (m.bit_field && !bits_wanted && !snapshot)
         return refuse("a bit-field");
     bits_wanted = false;
     Address object;
@@ -7189,6 +7579,12 @@ bool Emitter::member(const SemanticNode &n, Address &x)
     /* [class.mem]/19: the member's offset in its class */
     x = {.at = b->offset(object.at, static_cast<int64_t>(m.details().offset)),
          .align = align_at(object.align, m.details().offset)};
+    if (snapshot) {
+        Address held = temporary_object(unqualified(n.type));
+        wide_bits_load(held, wide_bits_for(n.entity_b(), x));
+        x = held;
+        return true;
+    }
     QualifiedType to;
     if (referee_of(m.type, to)) {
         /* (a reference member being initialized is the pointer itself) */
@@ -7207,7 +7603,7 @@ bool Emitter::subscript(const SemanticNode &n, Address &x)
     Scalar index = Scalar::I64;
     if (!scalar_of(node(n.b).type, index))
         return refuse("a subscript that is not an integer");
-    if (vector(node(n.a).type)) {
+    if (vector(node(n.a).type) || lane_vector(node(n.a).type)) {
         /* [ext:gnu_vector_size] a lane of the vector object */
         Address object;
         if (node(n.a).category == ValueCategory::Prvalue) {
@@ -8039,8 +8435,16 @@ bool Emitter::wide_increment(const SemanticNode &n, Address &object,
 {
     QualifiedType t = node(n.a).type;
     Wide w = wide_kind(t);
-    if (w == Wide::None || !address_of(n.a, object))
+    WideBits field;
+    bool in_field = w != Wide::None && wide_bit_field(node(n.a));
+    if (in_field) {
+        if (!wide_bit_field_of(node(n.a), field))
+            return false;
+        object = temporary_object(unqualified(t));
+        wide_bits_load(object, field);
+    } else if (w == Wide::None || !address_of(n.a, object)) {
         return refuse("an increment of this wide object");
+    }
     auto k = static_cast<IncrementKind>(n.op);
     Address before = temporary_object(t);
     b->copy(before.at, before.align, object.at, object.align, copy_size(t));
@@ -8055,6 +8459,10 @@ bool Emitter::wide_increment(const SemanticNode &n, Address &object,
         o = PreprocessingOpOrPunc::Minus;
     if (!wide_apply(object, w, o, before, one, {}))
         return false;
+    if (in_field) {
+        wide_bits_store(field, object);
+        wide_bits_load(object, field);
+    }
     if (!old)
         return true;
     const Address *result = &object;
@@ -8100,7 +8508,15 @@ bool Emitter::wide_compound(const SemanticNode &n, Place &p)
             return false;
     }
     Address x;
-    if (to != Wide::None) {
+    WideBits field;
+    bool in_field = to != Wide::None && wide_bit_field(node(n.a));
+    if (in_field) {
+        if (!wide_bit_field_of(node(n.a), field))
+            return false;
+        x = temporary_object(unqualified(target));
+        wide_bits_load(x, field);
+        p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
+    } else if (to != Wide::None) {
         if (!address_of(n.a, x))
             return false;
         p = {.address = x.at, .scalar = Scalar::I8, .align = x.align};
@@ -8108,6 +8524,15 @@ bool Emitter::wide_compound(const SemanticNode &n, Place &p)
         if (!place(n.a, p))
             return false;
     }
+    /* (a bit-field holds the result truncated, which is the assignment's
+       value) */
+    auto finish = [&](bool ok) {
+        if (ok && in_field) {
+            wide_bits_store(field, x);
+            wide_bits_load(x, field);
+        }
+        return ok;
+    };
     if (in == Wide::None) {
         Value held;
         if (to != Wide::None)
@@ -8122,7 +8547,7 @@ bool Emitter::wide_compound(const SemanticNode &n, Place &p)
         if (!result)
             return false;
         if (to != Wide::None)
-            return wide_from_scalar(x, to, result, computation);
+            return finish(wide_from_scalar(x, to, result, computation));
         if (scalar == Scalar::Bool)
             b->store(p, truth(result, computation));
         else
@@ -8140,7 +8565,7 @@ bool Emitter::wide_compound(const SemanticNode &n, Place &p)
     if (!wide_apply(result, in, o, held, right, count))
         return false;
     if (to != Wide::None)
-        return wide_convert(x, to, result, in);
+        return finish(wide_convert(x, to, result, in));
     Value narrowed = wide_to_scalar(result, in, scalar);
     if (!narrowed)
         return false;
@@ -8276,12 +8701,26 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         return vector_binary(x, t, op, n.a, n.b);
     }
     case SemanticNode::Kind::Unary:
+        if (lane_vector(t))
+            return lane_vector_unary(
+                x, t,
+                preprocessing_op_or_punc_primary(
+                    static_cast<PreprocessingOpOrPunc>(n.op)),
+                n.a);
         return vector_unary(x, t,
                             preprocessing_op_or_punc_primary(
                                 static_cast<PreprocessingOpOrPunc>(n.op)),
                             n.a);
     case SemanticNode::Kind::VectorShuffle:
         return vector_builtin(x, t, n);
+    case SemanticNode::Kind::Subscript: {
+        /* [ext:gnu_vector_size] a wide lane of a prvalue vector */
+        Address lane;
+        if (!lane_vector(node(n.a).type) || !subscript(n, lane))
+            return refuse("an object initialized from what is not built yet");
+        copy_object(x, lane, t);
+        return true;
+    }
     case SemanticNode::Kind::Zero: {
         /* [dcl.init]/6: zero-initialization (a null pointer to data
            member is not all zero bytes; an empty class has no bytes of
@@ -8360,6 +8799,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         if (static_cast<ConversionKind>(n.op) == ConversionKind::VectorSplat) {
             /* [ext:clang_ext_vector_type] the scalar once, in every lane */
             Scalar element = Scalar::I64;
+            if (lane_vector(t))
+                return lane_vector_splat(x, t, n.a);
             if (!vector(t) || !scalar_of(record(t).operand, element))
                 return refuse("a conversion");
             Value v = value(n.a);
@@ -8619,16 +9060,18 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
                     size - n.count * element);
         return true;
     }
-    if (vector(t)) {
+    if (vector(t) || lane_vector(t)) {
         /* [ext:gnu_vector_size] the lanes in order, the rest zero; or one
            vector, the whole value */
-        if (n.count == 1 && vector(node(items[0]).type))
+        if (n.count == 1 &&
+            (vector(node(items[0]).type) || lane_vector(node(items[0]).type)))
             return initialize(x, t, items[0]);
         uint64_t element = a.size_of_type(k.operand);
         b->fill(x.at, x.align, 0, size);
         for (uint32_t i = 0; i < n.count; i++) {
             Scalar lane = Scalar::I64;
-            if (!scalar_of(node(items[i]).type, lane))
+            if (!scalar_of(node(items[i]).type, lane) &&
+                !wide(node(items[i]).type))
                 return refuse("a vector list of vectors");
             Address at = {
                 .at = b->offset(x.at, static_cast<int64_t>(i * element)),
@@ -8688,6 +9131,13 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             bool is_volatile =
                 t.cv().has(cv_volatile) || member.type.cv().has(cv_volatile);
             Place p;
+            if (is_int128(wide_kind(member.type))) {
+                Address held = temporary_object(unqualified(member.type));
+                if (!initialize(held, unqualified(member.type), items[i++]))
+                    return false;
+                wide_bits_store(wide_bits_for(m, at), held);
+                continue;
+            }
             if (!scalar_of(member.type, field) ||
                 !bit_field_place(m, at, field, is_volatile, p))
                 return refuse("a bit-field of an odd shape");
@@ -9759,7 +10209,7 @@ bool Emitter::class_argument(const Argument &p, uint32_t item,
                 c.handed_on = true;
         /* (a half's piece is 4 bytes: only from a temporary's whole word) */
     } else if (!p.indirect && p.passing.kind == Passing::Kind::Registers &&
-               p.passing.size != 2 &&
+               p.passing.size >= 4 &&
                n.kind == SemanticNode::Kind::Conversion &&
                static_cast<ConversionKind>(n.op) ==
                    ConversionKind::LvalueToRvalue &&
@@ -10420,13 +10870,15 @@ Value Emitter::conversion(const SemanticNode &n)
             read = node(read).b;
         }
         const SemanticNode &object = node(read);
+        if (object.kind == SemanticNode::Kind::Conditional &&
+            names_bit_field(read))
+            return bit_field_choice(read);
         if (object.kind == SemanticNode::Kind::Subscript &&
             bool_vector(node(object.a).type))
             return bool_lane(object, to);
         if (record(object.type).kind == Type::Kind::Atomic) {
             Scalar held = Scalar::I64;
-            if (!scalar_of(record(object.type).operand, held) || held != to ||
-                held == Scalar::Bool)
+            if (!scalar_of(record(object.type).operand, held) || held != to)
                 return refused("a read of this atomic");
             /* (a constexpr one is folded by the C lowering: not here) */
             if (object.kind == SemanticNode::Kind::Entity &&
@@ -10435,7 +10887,10 @@ Value Emitter::conversion(const SemanticNode &n)
             Address x;
             if (!address_of(read, x))
                 return {};
-            Value loaded = b->atomic_load(atomic_place(x.at, held));
+            Scalar bits = held;
+            if (held == Scalar::Bool)
+                bits = Scalar::U8;
+            Value loaded = b->atomic_load(atomic_place(x.at, bits));
             /* (SPEC-vir.md: a narrow atomic gives its bytes zero-extended) */
             if (::codegen::gen::scalar_size(held) < 4)
                 return b->convert(loaded, Scalar::I32, held);
@@ -10951,6 +11406,191 @@ Value Emitter::logical(const SemanticNode &n)
     if (!v)
         return {};
     b->store(slot, truth(v, s));
+    b->place(done);
+    return b->load(slot);
+}
+
+bool Emitter::wide_bit_field(const SemanticNode &n) const
+{
+    return n.kind == SemanticNode::Kind::Member &&
+           a.entity_table[n.entity_b()].bit_field &&
+           is_int128(wide_kind(n.type));
+}
+
+/* the first byte of the field at is the one its bit offset is in */
+Emitter::WideBits Emitter::wide_bits_for(EntityIndex m, const Address &at) const
+{
+    const Entity &f = a.entity_table[m];
+    WideBits w;
+    w.base = at;
+    w.shift = static_cast<uint32_t>(f.details().bit_offset % 8);
+    w.width = static_cast<uint32_t>(f.details().bit_width);
+    w.bytes = (w.shift + w.width + 7) / 8;
+    w.is_signed = wide_kind(f.type) == Wide::Signed128;
+    return w;
+}
+
+/* the place of the wide bit-field member n names, not its value */
+bool Emitter::wide_bit_field_of(const SemanticNode &n, WideBits &f)
+{
+    Address x;
+    bits_wanted = true;
+    if (!member(n, x))
+        return false;
+    f = wide_bits_for(n.entity_b(), x);
+    return true;
+}
+
+namespace
+{
+
+/* a 128-bit integer as two words */
+struct Words {
+    Value low, high;
+};
+
+} // namespace
+
+/* out = the field's value, extended as its type says */
+void Emitter::wide_bits_load(const Address &out, const WideBits &f)
+{
+    Address raw = {.at = b->slot(32, 16), .align = 16};
+    b->fill(raw.at, 16, 0, 32);
+    b->copy(raw.at, 16, f.base.at, f.base.align, f.bytes);
+    auto shift_right = [&](Words v, uint32_t n, bool is_signed) {
+        auto arithmetic = [&](Value x, uint32_t by) {
+            return b->binary(Binary::Shr, x, word(by), is_signed, false);
+        };
+        if (!n)
+            return v;
+        if (n < 64)
+            return Words{.low = op(Binary::Or, op(Binary::Shr, v.low, word(n)),
+                                   op(Binary::Shl, v.high, word(64 - n))),
+                         .high = arithmetic(v.high, n)};
+        Value filled = word(0);
+        if (is_signed)
+            filled = arithmetic(v.high, 63);
+        if (n == 64)
+            return Words{.low = v.high, .high = filled};
+        return Words{.low = arithmetic(v.high, n - 64), .high = filled};
+    };
+    auto shift_left = [&](Words v, uint32_t n) {
+        if (!n)
+            return v;
+        if (n < 64)
+            return Words{.low = op(Binary::Shl, v.low, word(n)),
+                         .high =
+                             op(Binary::Or, op(Binary::Shl, v.high, word(n)),
+                                op(Binary::Shr, v.low, word(64 - n)))};
+        if (n == 64)
+            return Words{.low = word(0), .high = v.low};
+        return Words{.low = word(0),
+                     .high = op(Binary::Shl, v.low, word(n - 64))};
+    };
+    Words v = shift_right({.low = word_at(raw, 0), .high = word_at(raw, 1)},
+                          f.shift, false);
+    if (f.bytes == 17) {
+        /* the bits past the 16th byte: above 128 - shift */
+        Value last = b->convert(b->load({.address = b->offset(raw.at, 16),
+                                         .scalar = Scalar::U8,
+                                         .align = 16}),
+                                Scalar::U8, Scalar::U64);
+        v.high =
+            op(Binary::Or, v.high, op(Binary::Shl, last, word(64 - f.shift)));
+    }
+    if (f.width < 128) {
+        v = shift_left(v, 128 - f.width);
+        v = shift_right(v, 128 - f.width, f.is_signed);
+    }
+    store_words(out, v.low, v.high);
+}
+
+/* the bits of the value at from (16 bytes) in the field, the rest of its
+   bytes kept */
+void Emitter::wide_bits_store(const WideBits &f, const Address &from)
+{
+    unsigned __int128 ones = ~static_cast<unsigned __int128>(0);
+    if (f.width < 128)
+        ones = (static_cast<unsigned __int128>(1) << f.width) - 1;
+    unsigned __int128 mask = ones << f.shift;
+    auto low_of = [](unsigned __int128 v) { return static_cast<uint64_t>(v); };
+    auto high_of = [](unsigned __int128 v) {
+        return static_cast<uint64_t>(v >> 64);
+    };
+    Value low = op(Binary::And, word_at(from, 0), word(low_of(ones)));
+    Value high = op(Binary::And, word_at(from, 1), word(high_of(ones)));
+    Address raw = {.at = b->slot(32, 16), .align = 16};
+    b->fill(raw.at, 16, 0, 32);
+    b->copy(raw.at, 16, f.base.at, f.base.align, f.bytes);
+    Value shifted_low = low, shifted_high = high;
+    if (f.shift) {
+        shifted_low = op(Binary::Shl, low, word(f.shift));
+        shifted_high = op(Binary::Or, op(Binary::Shl, high, word(f.shift)),
+                          op(Binary::Shr, low, word(64 - f.shift)));
+    }
+    Value new_low =
+        op(Binary::Or, op(Binary::And, word_at(raw, 0), word(~low_of(mask))),
+           shifted_low);
+    Value new_high =
+        op(Binary::Or, op(Binary::And, word_at(raw, 1), word(~high_of(mask))),
+           shifted_high);
+    store_words(raw, new_low, new_high);
+    if (f.bytes == 17) {
+        /* the bits shifted out of the 128: the field's top shift + width -
+           128 bits, in the 17th byte */
+        uint64_t last_mask = (uint64_t{1} << (f.shift + f.width - 128)) - 1;
+        Place last = {.address = b->offset(raw.at, 16),
+                      .scalar = Scalar::U8,
+                      .align = 16};
+        Value old = b->convert(b->load(last), Scalar::U8, Scalar::U64);
+        Value top = op(Binary::Shr, high, word(64 - f.shift));
+        Value merged = op(Binary::Or, op(Binary::And, old, word(~last_mask)),
+                          op(Binary::And, top, word(last_mask)));
+        b->store(last, b->convert(merged, Scalar::U64, Scalar::U8));
+    }
+    b->copy(f.base.at, f.base.align, raw.at, 16, f.bytes);
+}
+
+bool Emitter::names_bit_field(uint32_t index) const
+{
+    const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::Member)
+        return a.entity_table[n.entity_b()].bit_field;
+    return n.kind == SemanticNode::Kind::Conditional && n.b &&
+           (names_bit_field(n.b) || names_bit_field(n.c));
+}
+
+/* [expr.cond]/4 the value of a conditional that is a glvalue and may be a
+   bit-field: each operand is read in its own way, for their places differ */
+Value Emitter::bit_field_choice(uint32_t index)
+{
+    const SemanticNode &n = node(index);
+    if (n.kind != SemanticNode::Kind::Conditional) {
+        Place p;
+        if (!place(index, p))
+            return {};
+        return b->load(p);
+    }
+    Counted conditionally(branches);
+    Scalar s = Scalar::I64;
+    scalar_of(n.type, s);
+    Label done;
+    Place slot;
+    temporary(s, done, slot);
+    Label then = b->label(), otherwise = b->label();
+    if (!condition(n.a, then, otherwise))
+        return {};
+    b->place(then);
+    Value x = bit_field_choice(n.b);
+    if (!x)
+        return {};
+    b->store(slot, x);
+    b->branch(done);
+    b->place(otherwise);
+    Value y = bit_field_choice(n.c);
+    if (!y)
+        return {};
+    b->store(slot, y);
     b->place(done);
     return b->load(slot);
 }
@@ -12641,18 +13281,6 @@ bool Emitter::object_remaining(uint32_t index, uint64_t &remaining) const
 Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                        const Address *into, bool &handled)
 {
-    if (!inlined.empty()) {
-        /* the stack given back at the return: not built yet.
-           (__builtin_constant_p and object_size of a parameter answer as
-           in a function called: unknown) */
-        OwnedBuffer spelled;
-        a.token_spelling(name, spelled.get());
-        Name whole = {.text = spelled.data(), .length = spelled.size()};
-        if (whole.contains("alloca")) {
-            handled = true;
-            return refused("alloca in an always_inline function");
-        }
-    }
     OwnedBuffer spelled;
     a.token_spelling(name, spelled.get());
     auto is = [&](const char *text) {
@@ -12931,8 +13559,20 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     /* [ext:gnu_library_builtins] a query the analysis did not decide: its
        operand is not evaluated and the answer is no, as clang's at -O0 */
     if (is("__builtin_constant_p") && n.evaluation != Constness::Constant &&
-        scalar_of(n.type, s))
+        scalar_of(n.type, s)) {
+        /* optimizing: VIR's constant_p, answered after the passes (a
+           constant local, an inlined argument) as clang's optimizer does */
+        Scalar of = Scalar::I64;
+        if (!r.keep_variables && n.count == 1 && query_operand(items[0]) &&
+            scalar_of(node(items[0]).type, of) &&
+            ::codegen::gen::scalar_size(of) <= 8) {
+            Value v = value(items[0]);
+            if (!v)
+                return {};
+            return b->convert(b->constant_p(v), Scalar::I32, s);
+        }
         return constant(s, 0);
+    }
     if ((is("__builtin_inff") || is("__builtin_huge_valf")) && !n.count)
         return b->floating(vir::Type::F32, __builtin_huge_val());
     /* (infl and huge_vall where long double is double) */
@@ -12984,6 +13624,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             Value size = value(items[0]);
             if (!size)
                 return {};
+            /* (an inlined body's: freed at its exit, as the inliner's
+               stacksave and stackrestore) */
+            if (!inlined.empty())
+                inlined.back().stack_used = true;
             return b->stack_allocate(b->convert(size, from, Scalar::I64));
         }
     }
@@ -13433,6 +14077,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     full_expression = false;
     initializing_members = false;
     branches = 0;
+    frame.saved = b->stack_save();
     inlined.append(frame);
     /* (the body's named return object is its own to its gotos) */
     bool outer_destroyed = named_destroyed;
@@ -13459,6 +14104,7 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
         else if (leave(frame.cleanups, false))
             b->branch(frame.exit);
     }
+    bool stack_used = inlined.back().stack_used;
     inlined.resize(inlined.size() - 1);
     named_destroyed = outer_destroyed;
     named_inner = outer_inner;
@@ -13477,6 +14123,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     if (!ok || why)
         return true;
     b->place(frame.exit);
+    if (stack_used)
+        b->stack_restore(frame.saved);
+    else
+        b->drop(frame.saved);
     /* (the rest of the calling statement is at its line again) */
     nodebug_inline = outer_nodebug;
     location = call_location;
@@ -14131,6 +14781,19 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         static_cast<PreprocessingOpOrPunc>(n.op));
     if (is_vector_kind(k) && target.cv().has(cv_volatile))
         return refuse("a volatile vector");
+    if (wide_bit_field(left) && assigned == PreprocessingOpOrPunc::Equal) {
+        /* [expr.ass]/1: the right operand first; the value of the
+           assignment is the field read back */
+        Address held = temporary_object(unqualified(target));
+        WideBits f;
+        if (!initialize(held, unqualified(target), n.b) ||
+            !wide_bit_field_of(left, f))
+            return false;
+        wide_bits_store(f, held);
+        wide_bits_load(held, f);
+        p = {.address = held.at, .scalar = Scalar::I8, .align = held.align};
+        return true;
+    }
     if (volatile_wide(target) && !(n.c || n.d) &&
         assigned == PreprocessingOpOrPunc::Equal) {
         /* [expr.ass]/1: the right operand first, then each word stored once
@@ -14154,7 +14817,7 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         return refuse("a compound assignment to a complex");
     if (!(n.c || n.d) && assigned != PreprocessingOpOrPunc::Equal &&
         (wide(target) || wide(n.computation) || wide(node(n.b).type))) {
-        if (bits)
+        if (bits && !wide_bit_field(left))
             return refuse("a bit-field of an odd shape");
         return wide_compound(n, p);
     }
@@ -14162,7 +14825,8 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         assigned != PreprocessingOpOrPunc::Equal) {
         /* [expr.ass]/6: E1 op= E2, the right operand first (/1) */
         PreprocessingOpOrPunc base = assigned;
-        if (!vector(target) || !compound_operator(assigned, base))
+        if (!(vector(target) || lane_vector(target)) ||
+            !compound_operator(assigned, base))
             return refuse("a compound assignment to a vector");
         Address from, x;
         QualifiedType from_type;
