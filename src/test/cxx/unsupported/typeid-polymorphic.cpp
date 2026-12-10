@@ -1,5 +1,6 @@
 /* [expr.typeid]/2: typeid of a glvalue of polymorphic class type refers to
-   the dynamic type: not analysed. */
+   the dynamic type: analysed, not lowered. */
+/* cxx-unsupported: lowering */
 namespace std {
 class type_info {
 public:

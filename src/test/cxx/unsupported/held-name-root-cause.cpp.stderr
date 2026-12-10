@@ -1,3 +1,3 @@
 held-name-root-cause.cpp:4:45: error: the rules of [over.match.oper] are not implemented yet: an operator function may be declared by the declaration at held-name-root-cause.cpp:11:10, not analysed
 held-name-root-cause.cpp:4:45: note: refused by vcc's frontend/cplusplus/sema/overload/operator-candidates.cpp:N (overloaded_operator)
-held-name-root-cause.cpp:10:18: note: caused by [ext.gnu], refused by vcc's frontend/cplusplus/sema/ext/gnu/compound-literal.cpp:N: a compound literal of a type that is not a vector: ( _Complex double ) { }
+held-name-root-cause.cpp:10:18: note: caused by [ext.gnu], refused by vcc's frontend/cplusplus/sema/ext/gnu/compound-literal.cpp:N: a compound literal of a type that is not a vector, scalar or aggregate without a destructor: ( _Complex double ) { }

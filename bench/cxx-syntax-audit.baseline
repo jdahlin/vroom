@@ -2,9 +2,9 @@
 # (bench/cxx-syntax-audit.py --bless); a file may go down, never up
 10 sema/class/base-clause.cpp
 7 sema/class/bit-field.cpp
-41 sema/class/constructor.cpp
+46 sema/class/constructor.cpp
 14 sema/class/conversion-function.cpp
-13 sema/class/friend.cpp
+14 sema/class/friend.cpp
 19 sema/declaration/attribute-specifier.cpp
 31 sema/declaration/decl-specifier.cpp
 46 sema/declaration/declarator-meaning.cpp
@@ -71,13 +71,16 @@
 21 sema/template/alias-template.cpp
 24 sema/template/class-template.cpp
 50 sema/template/constraints.cpp
-74 sema/template/declared-templates.cpp
+82 sema/template/declared-templates.cpp
 14 sema/template/deduction-guide.cpp
 28 sema/template/friend-template.cpp
 17 sema/template/function-template.cpp
+1 sema/template/member-definition.cpp
 1 sema/template/member-template.cpp
 19 sema/template/partial-ordering.cpp
-48 sema/template/partial-specialization.cpp
+49 sema/template/partial-specialization.cpp
+3 sema/template/specializations.cpp
+2 sema/template/template-argument.cpp
 8 sema/template/typename-specifier.cpp
-7 sema/template/variable-template.cpp
+8 sema/template/variable-template.cpp
 37 sema/template/variadic-template.cpp

@@ -246,7 +246,6 @@ bool SemanticAnalysis::defines_function(SyntaxRef parameters) const
             break;
         }
     }
-    return false;
 }
 
 AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
