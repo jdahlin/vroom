@@ -913,8 +913,12 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         if (!defines)
             return AnalysisResult::WellFormed;
         if (o.definition)
-            return not_supported_because(
-                n, rule, "a redefinition of an explicit specialization");
+            /* [basic.def.odr]/1: "No translation unit shall contain more
+               than one definition of any ... class type ... or template" */
+            return ill_formed(specifier,
+                              "an explicit specialization shall not be "
+                              "defined twice",
+                              "basic.def.odr");
         o.declaration = n;
         o.definition = specifier;
         return AnalysisResult::WellFormed;

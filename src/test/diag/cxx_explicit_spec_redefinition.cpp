@@ -7,3 +7,6 @@ template <> int f() { return 0; }
 template <> int f<int>() { return 1; }
 template <typename T> void g() {}
 template inline void g<int>();
+template <typename T> struct A;
+template <> struct A<int> {};
+template <> struct A<int> {};
