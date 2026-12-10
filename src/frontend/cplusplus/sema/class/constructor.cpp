@@ -4532,6 +4532,14 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
             return not_supported_because(
                 n, "class.default.ctor",
                 "an inheriting constructor that would be deleted");
+        /* C++03 has no deleted functions: an implicit copy constructor
+           whose definition is ill-formed is an error where it is used,
+           reported at the class (cxx03_copy_used) */
+        if (source && entity_table[f].implicit &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+            cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
+            return AnalysisResult::WellFormed;
+        }
         if (source)
             return not_supported_because(
                 n, "class.default.ctor",
