@@ -11,10 +11,10 @@
 #include "port/memory.h"
 #include "common/attributes.h"
 #include "common/startup.h"
-#include "port/fd.h"
 #include "port/x86native.h"
 #endif
 #include <errno.h>
+#include "port/fd.h"
 #include "common/fail.h"
 #include "port/reserve.h"
 #include <pthread.h>
