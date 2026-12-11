@@ -856,6 +856,21 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
             class_template_of(of) == class_template_of(one) &&
             class_template_of(found_of) == class_template_of(found))
             continue;
+        /* [impl.clang] declarations of types in different bases that
+           denote the same type (a class, its injected-class-name, a
+           typedef-name of it: CWG306) are not ambiguous */
+        auto denoted = [&](EntityIndex e) {
+            Entity::Kind k = entity_table[e].kind;
+            if (k != Entity::Kind::ClassType &&
+                k != Entity::Kind::Enumeration &&
+                k != Entity::Kind::TypedefName)
+                return TypeIndex{};
+            return entity_table[e].type.unqualified();
+        };
+        if (one && found && one != found && denoted(one) &&
+            denoted(one) == denoted(found) && !entity_table[one].type.cv() &&
+            !entity_table[found].type.cv())
+            continue;
         if (one && found && one != found) {
             /* [class.member.lookup]/6.1: a declaration in a virtual base
                is hidden by one of a class derived from that base */
@@ -909,6 +924,19 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
             return AnalysisResult::WellFormed;
         bool ambiguous = false;
         EntityIndex step = base_step(c, base, ambiguous);
+        /* [expr.ref]/6, [class.member.lookup]: a member of a complete
+           class that c (complete) does not derive from is no member of c
+           (a.bad::x() for an A a) */
+        if (!step && !ambiguous &&
+            entity_table[c].kind == Entity::Kind::ClassType &&
+            entity_table[base].kind == Entity::Kind::ClassType &&
+            entity_table[c].defined && entity_table[c].details().size &&
+            entity_table[base].defined && entity_table[base].details().size &&
+            !base_subobjects(c, base))
+            return ill_formed_at_token(at,
+                                       "the member named is a member of "
+                                       "neither the class nor a base of it",
+                                       "expr.ref");
         if (!step)
             return not_supported_because(
                 current_declaration, "class.derived",
@@ -959,10 +987,13 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
                         current_declaration, "class.access.base",
                         "a conversion in a member of some "
                         "class to a non-public base");
-                return ill_formed_at_token(at,
-                                           "a base class is accessible only if "
-                                           "an invented public member of it is",
-                                           "class.access.base");
+                {
+                    VTRY(denied,
+                         access_error(at,
+                                      "a base class is accessible only if "
+                                      "an invented public member of it is",
+                                      "class.access.base"));
+                }
             }
         }
         VTRY(r, nonvirtual_base_subobject(at, c, step, m));
@@ -980,9 +1011,12 @@ AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, EntityIndex e,
                                                    ExpressionMeaning &m)
 {
     EntityIndex c = type_table[m.type.unqualified()].entity;
+    /* (the class's own virtual base, which its constructors and implicit
+       members initialize and destroy whatever the path's access) */
     if (entity_table[e].virtual_base)
         return to_virtual_base(
-            at, c, type_table[entity_table[e].type.unqualified()].entity, m);
+            at, c, type_table[entity_table[e].type.unqualified()].entity, m,
+            false);
     return nonvirtual_base_subobject(at, c, e, m);
 }
 
@@ -1154,10 +1188,14 @@ AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
     if (entity_table[step].access == Access::Public || current_class() == c ||
         in_friend_of(c))
         return AnalysisResult::WellFormed;
-    if (current_class())
-        return not_supported_because(current_declaration, "class.access.base",
-                                     "a pointer conversion in a member of some "
-                                     "class to a non-public direct base");
+    /* [class.access.base]/5: "an invented public member of B" accessible
+       as a member of c here (a member or friend of c, a class nested in
+       it, or of a class derived from it for a protected base) */
+    if (current_class() &&
+        accessible_named_in(
+            c, type_table[entity_table[step].type.unqualified()].entity,
+            Access::Public))
+        return AnalysisResult::WellFormed;
     return ill_formed_at_token(at,
                                "if B is an inaccessible base class of D, a "
                                "program that necessitates this conversion is "
@@ -1409,7 +1447,8 @@ bool SemanticAnalysis::public_path_to(EntityIndex c, EntityIndex v) const
  */
 AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
                                                  EntityIndex v,
-                                                 ExpressionMeaning &m)
+                                                 ExpressionMeaning &m,
+                                                 bool check_access)
 {
     /* (an xvalue is an object with an address as an lvalue is: libc++'s
        operator<<(basic_ostream&&, ...) on std::move(stream); a prvalue
@@ -1433,11 +1472,12 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
         return not_supported_because(
             current_declaration, "class.temporary",
             "a conversion of a non-glvalue to a virtual base");
-    if (!virtual_base_accessible(c, v))
-        return ill_formed_at_token(at,
-                                   "a base class is accessible only if an "
-                                   "invented public member of it is",
-                                   "class.access.base");
+    if (check_access && !virtual_base_accessible(c, v)) {
+        VTRY(denied, access_error(at,
+                                  "a base class is accessible only if an "
+                                  "invented public member of it is",
+                                  "class.access.base"));
+    }
     ExpressionMeaning result;
     result.type =
         QualifiedType::make(entity_table[v].type.unqualified(), m.type.cv());

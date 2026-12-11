@@ -135,6 +135,27 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "a variable template is named with its "
                                    "template arguments",
                                    "temp.names");
+    /* [over.over]/1: a function template's name without template
+       arguments, no call's and with no target type that chose one of its
+       specializations (overload_target_token, above): clang's "address of
+       overloaded function cannot be cast", "reference to overloaded
+       function could not be resolved" */
+    if (!e && found.unknown_entity && !found.ambiguous &&
+        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
+        names_function_template(found.unknown_entity) &&
+        t != overloaded_callee && !instantiation_depth &&
+        /* ((f)(17): a parenthesized callee) */
+        !(t &&
+          is_operator(tokens[t - 1], PreprocessingOpOrPunc::LeftParenthesis) &&
+          is_operator(tokens[t + 1],
+                      PreprocessingOpOrPunc::RightParenthesis)) &&
+        !(tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
+          preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc) ==
+              PreprocessingOpOrPunc::Less))
+        return ill_formed_at_token(t,
+                                   "a function template's name with no "
+                                   "target type chooses no specialization",
+                                   "over.over");
     if (!e && !found.unknown)
         e = library_builtin(name);
     /* [lex.name]/3: a name spelled __builtin_ is the implementation's; a
@@ -392,12 +413,13 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        is checked (call_function) */
     if (x.enclosing &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
-        !overload_set_called(t, e) && !accessible(e))
-        return ill_formed_at_token(t,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+        !overload_set_called(t, e) && !accessible(e)) {
+        VTRY(denied, access_error(t,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     if (x.bound_unknown)
         /* (the initializer analysis has no rules for yet) */
         return not_supported_because(
@@ -762,13 +784,14 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         EntityIndex through = 0;
         if (entity_table.bound_by_using(c, name))
             through = c;
-        if (!accessible(e, through))
-            return ill_formed_at_token(t,
-                                       "a private or protected member's name "
-                                       "can be used only by members and "
-                                       "friends of the class in which it is "
-                                       "declared",
-                                       "class.access");
+        if (!accessible(e, through)) {
+            VTRY(denied, access_error(t,
+                                      "a private or protected member's name "
+                                      "can be used only by members and "
+                                      "friends of the class in which it is "
+                                      "declared",
+                                      "class.access"));
+        }
         m = ExpressionMeaning();
         return enumerator_value(t, e, m);
     }
@@ -877,7 +900,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
  */
 AnalysisResult SemanticAnalysis::member_template_specialization(
     SyntaxRef n, SyntaxElement id, TokenIndex t, OwnedArray<TemplateRef> &group,
-    EntityIndex &e)
+    EntityIndex &e, bool class_member_access)
 {
     AnalysisResult r = AnalysisResult::WellFormed;
     /* [temp.arg.explicit]/3, [over.over]/2: of several templates, those
@@ -919,6 +942,15 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
             group.append(fitting[0]);
         }
     }
+    /* [impl.clang] a class member access naming several templates (or
+       none the arguments fit) without a call is resolved by no target:
+       clang's "cannot create a non-constant pointer to member function",
+       even where [over.over]/1 has a target */
+    if (group.size() != 1 && class_member_access)
+        return ill_formed(n,
+                          "an overloaded member function named by a class "
+                          "member access without a call",
+                          "over.over");
     if (group.size() != 1)
         return not_supported_because(
             n, "over.over",
@@ -1055,12 +1087,13 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
             n, "expr.prim.id.qual",
             "a qualified-id naming neither a function nor a variable");
     /* [class.access]/4, as named_entity */
-    if (!overload_set_called(t, e) && !accessible(e, using_naming_class(t)))
-        return ill_formed_at_token(t,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+    if (!overload_set_called(t, e) && !accessible(e, using_naming_class(t))) {
+        VTRY(denied, access_error(t,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     /* [class.access.base]/5.3: a protected member named in class N is
        accessible "in a member or friend of class N, or in a member of a
        class P derived from N": not in a friend of P, unless P is the class
@@ -1070,13 +1103,14 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         !overload_set_called(t, e) && x.enclosing &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType)
         naming = qualified_naming_class(n);
-    if (naming && !accessible_named_in(naming, x.enclosing, x.access))
-        return ill_formed_at_token(t,
-                                   "a protected member named in a class is "
-                                   "accessible only in a member or friend of "
-                                   "that class or in a member of a class "
-                                   "derived from it",
-                                   "class.access.base");
+    if (naming && !accessible_named_in(naming, x.enclosing, x.access)) {
+        VTRY(denied, access_error(t,
+                                  "a protected member named in a class is "
+                                  "accessible only in a member or friend of "
+                                  "that class or in a member of a class "
+                                  "derived from it",
+                                  "class.access.base"));
+    }
     /* [basic.def.odr]/5: a reference usable in constant expressions is not
        odr-used: the name designates the entity it is bound to */
     if (x.details().constant_referent && !forced_odr_use)

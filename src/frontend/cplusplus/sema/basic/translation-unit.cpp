@@ -639,7 +639,11 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
        to using-declarations"): a function beside functions is an overload, the
        rest conflicts or hides */
     bool joined_set = false;
-    if (prior && !qualified && entity_table.bound_by_using(scope, name)) {
+    /* a using-declaration's functions the declared function precedes */
+    EntityIndex using_tail{};
+    bool joined_using_set =
+        prior && !qualified && entity_table.bound_by_using(scope, name);
+    if (joined_using_set) {
         if (c_language && is_namespace(scope) &&
             kind == Entity::Kind::Function &&
             entity_table[prior].kind == Entity::Kind::None &&
@@ -718,10 +722,24 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                     entity_table[x.function].type.unqualified(),
                                     type.unqualified()))
                     join = false;
-        if (!join)
+        /* [namespace.udecl]/1, [over.load]/1: a function of other parameters
+           beside the functions a using-declaration introduced into the
+           namespace is another overload of the name here: the first of
+           the scope's chain, the introduced ones after it (as
+           void f(int); using M::f; makes it) */
+        if (!join && kind == Entity::Kind::Function && is_namespace(scope) &&
+            !c_language && !qualified &&
+            entity_table[prior].kind == Entity::Kind::Function &&
+            entity_table[prior].enclosing != scope) {
+            using_tail = prior;
+            prior = {};
+        } else if (!join) {
             return not_supported_because(
                 declaration, "namespace.udecl",
                 "a declaration conflicting with a name introduced elsewhere");
+        }
+    }
+    if (prior && joined_using_set) {
         if (entity_table[prior].enclosing != scope) {
             EntityIndex held =
                 entity_table.make(Entity::Kind::None, name, scope);
@@ -1391,6 +1409,9 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             x.function = e;
             template_name_functions.append(x);
         } else {
+            if (using_tail)
+                entity_table.set(entity_table[e], &EntityDetails::next_overload,
+                                 using_tail);
             entity_table.bind(scope, name, e);
         }
         declared_entity = e;
@@ -1729,7 +1750,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             } else {
                 overloading = true;
             }
-        } else if (!is_namespace(visible.found_in) ||
+        } else if ((!is_namespace(visible.found_in) &&
+                    entity_table[visible.found_in].kind !=
+                        Entity::Kind::ClassType) ||
                    visible.found_in == space) {
             /* a local name that hides the namespace's, a using-declaration
                in a block, or a name of the namespace that is no function
@@ -1739,7 +1762,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 declaration, "basic.link",
                 "a block extern of a name hidden or of another kind");
         }
-        /* else: an entity of an outer namespace, which is ignored */
+        /* else: an entity of an outer namespace or a class's member,
+           which is ignored ([basic.link]/6: "ignoring entities declared
+           outside the innermost enclosing namespace scope") */
     }
     if (!target && !overloading) {
         /* the name is not visible: one a block declared before, or (a

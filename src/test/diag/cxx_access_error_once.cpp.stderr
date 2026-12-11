@@ -1,0 +1,3 @@
+cxx_access_error_once.cpp:12:15: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_access_error_once.cpp:13:43: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])
+cxx_access_error_once.cpp:15:12: error: a private or protected member's name can be used only by members and friends of the class in which it is declared ([class.access])

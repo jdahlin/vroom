@@ -68,6 +68,14 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
         if (c.gnu_attribute_specifier()) {
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
+            /* (require_constant_initialization applies to global
+               variables alone, clang's error elsewhere) */
+            if (g.flags.has(GnuFlag::RequireConstantInitialization))
+                return ill_formed(n,
+                                  "require_constant_initialization only "
+                                  "applies to variables with static or "
+                                  "thread storage duration",
+                                  "ext.gnu");
             if ((g.flags.without(GnuFlag::DefaultVisibility)) || g.aligned ||
                 g.section || g.abi_tag)
                 break;
@@ -360,6 +368,12 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                         added |= cv_const;
                     else if (k == StandardKeyword::Volatile)
                         added |= cv_volatile;
+                    /* [ext:gnu_restrict] __restrict: the member function's
+                       this is a restrict pointer (part of its type) */
+                    else if (q.is_token() && syntax_parser.extension_keyword_of(
+                                                 tokens[q.token()]) ==
+                                                 ExtensionKeyword::Restrict)
+                        added |= cv_restrict;
                     else
                         all = false;
                 }
@@ -381,6 +395,13 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             if (kw == StandardKeyword::Volatile &&
                 !qualified->has(cv_volatile)) {
                 *qualified |= cv_volatile;
+                continue;
+            }
+            if (c.is_token() &&
+                syntax_parser.extension_keyword_of(tokens[c.token()]) ==
+                    ExtensionKeyword::Restrict &&
+                !qualified->has(cv_restrict)) {
+                *qualified |= cv_restrict;
                 continue;
             }
             /* [dcl.fct]/1 ref-qualifier: a member function's own is kept

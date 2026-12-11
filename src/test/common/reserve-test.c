@@ -72,9 +72,10 @@ int main(void)
 {
 	/* under ulimit -v 256 MiB a 64 GiB reservation works as far as touched
 	   (first: the child inherits what the tests below map) */
+	int st = 0;
 #ifndef __APPLE__
 	/* (Darwin does not enforce RLIMIT_AS: TODO.md T-darwin-reserve) */
-	int st = child_status(low_limit);
+	st = child_status(low_limit);
 	CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0);
 #endif
 

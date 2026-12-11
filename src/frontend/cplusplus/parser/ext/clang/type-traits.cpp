@@ -26,9 +26,9 @@
  *
  * The keywords are extension-keywords.inc's type_trait and
  * type_transformation rows.  Most traits take type-ids; __array_extent's
- * second argument, __is_lvalue_expr's and __is_rvalue_expr's are
- * expressions: an argument is a type-id when the tokens can be one
- * ([dcl.ambig.res]/2's rule).  How many arguments each takes is not
+ * second argument is an expression: an argument is a type-id when the
+ * tokens can be one ([dcl.ambig.res]/2's rule).  __is_lvalue_expr and
+ * __is_rvalue_expr take one expression, never a type-id.  How many arguments each takes is not
  * grammar.  With clang_type_trait_names the keyword is an identifier when
  * no '(' follows (parse/token-stream.cpp).
  */
@@ -45,7 +45,18 @@ NodeIndex Parser::clang_type_trait_expression()
     if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after the type trait", "ext.clang");
     FlagSet greater(greater_is_operator, true);
-    if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
+    /* __is_lvalue_expr and __is_rvalue_expr take one expression, which
+       may have commas, and never a type-id (clang parses
+       __is_rvalue_expr(int(C())) as a cast) */
+    OwnedBuffer written;
+    tokens.spelling(first, written.get());
+    if (written.size() == 16 &&
+        (!memcmp(written.data(), "__is_lvalue_expr", 16) ||
+         !memcmp(written.data(), "__is_rvalue_expr", 16))) {
+        expression();
+        if (failed())
+            return {};
+    } else if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
         for (;;) {
             bool type = false;
             {

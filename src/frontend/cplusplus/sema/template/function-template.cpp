@@ -484,11 +484,22 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     if (prior && earlier) {
         const FunctionTemplate f = function_templates[earlier];
         const Entity old = entity_table[f.entity];
-        if (f.definition && defines)
-            /* [basic.def.odr]/1: a second definition */
+        if (f.definition && defines) {
+            /* [basic.def.odr]/1: "No translation unit shall contain more
+               than one definition of any ... template": claimed when the
+               two are written alike but for their template parameters'
+               names ([temp.over.link]/5, CWG116); an enable_if condition,
+               a lambda or an alias template found equivalent otherwise
+               is not */
+            if (template_parameters_renamed(f.declaration, n))
+                return ill_formed(n,
+                                  "a second definition of a function "
+                                  "template",
+                                  "basic.def.odr");
             return not_supported_because(
                 n, "basic.def.odr",
                 "a second definition of a function template");
+        }
         /* (default arguments of one declaration, which the other's
            declarator the specializations are made from has not; one that
            adds none and defines nothing leaves that declarator) */
@@ -861,6 +872,67 @@ uint32_t SemanticAnalysis::hold_template_defaults(uint32_t template_index)
         if (d.template_index == template_index)
             count++;
     return count;
+}
+
+/*
+ * [temp.over.link]/5: whether two function template definitions a and b
+ * (template-declarations) are written token for token alike up to their
+ * function bodies, an identifier first written in a's template-head
+ * standing for the one at its place in b's throughout; none with [ ]
+ * (a lambda-expression, distinct in each)
+ */
+bool SemanticAnalysis::template_parameters_renamed(SyntaxRef a, SyntaxRef b)
+{
+    auto body = [](SyntaxRef d) -> TokenIndex {
+        SyntaxElement declaration = last_element(d.elements());
+        if (!declaration.is(SyntaxKind::FunctionDefinition))
+            return {};
+        return last_element(declaration.elements()).first_token();
+    };
+    TokenIndex a_end = body(a), b_end = body(b);
+    TokenIndex a_head = last_element(a.elements()).first_token();
+    TokenIndex b_head = last_element(b.elements()).first_token();
+    if (!a_end || !b_end ||
+        a_end - a.first_token() != b_end - b.first_token() ||
+        a_head - a.first_token() != b_head - b.first_token())
+        return false;
+    OwnedArray<uint32_t> from, to;
+    for (uint32_t i = 0; a.first_token() + i < a_end; i++) {
+        TokenIndex x = a.first_token() + i, y = b.first_token() + i;
+        if (tokens[x].kind == TokenKind::OperatorOrPunctuator &&
+            preprocessing_op_or_punc_primary(tokens[x].op_or_punc) ==
+                PreprocessingOpOrPunc::LeftBracket &&
+            x + 1 < a_end &&
+            tokens[x + 1].kind == TokenKind::OperatorOrPunctuator &&
+            preprocessing_op_or_punc_primary(tokens[x + 1].op_or_punc) ==
+                PreprocessingOpOrPunc::RightBracket)
+            return false;
+        if (tokens[x].kind == TokenKind::Identifier &&
+            tokens[y].kind == TokenKind::Identifier) {
+            uint32_t xi = tokens.identifier(x), yi = tokens.identifier(y);
+            bool mapped = false;
+            for (size_t k = 0; k < from.size(); k++) {
+                if (from[k] == xi || to[k] == yi) {
+                    if (from[k] != xi || to[k] != yi)
+                        return false;
+                    mapped = true;
+                }
+            }
+            if (mapped)
+                continue;
+            /* a new name pair only in the template-head */
+            if (xi != yi && x >= a_head)
+                return false;
+            if (xi != yi) {
+                from.append(xi);
+                to.append(yi);
+            }
+            continue;
+        }
+        if (!same_token_spelling(x, y))
+            return false;
+    }
+    return true;
 }
 
 } // namespace cplusplus

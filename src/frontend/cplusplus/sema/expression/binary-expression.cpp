@@ -819,6 +819,16 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
     const ExpressionMeaning &pointer = *pointer_operand;
     const ExpressionMeaning &integer = *integer_operand;
     if (!is_integral(integer.type)) {
+        /* (a complete class with no conversion function has no
+           conversion to an integral type: no built-in candidate takes it,
+           [over.built]/14) */
+        const struct Type &it = type_table[integer.type.unqualified()];
+        if (it.kind == Type::Kind::ClassType &&
+            entity_table[it.entity].kind == Entity::Kind::ClassType &&
+            entity_table[it.entity].defined &&
+            entity_table[it.entity].details().size &&
+            !has_conversion_functions(it.entity))
+            return ill_formed(n, rule, "expr.add");
         if (fundamental_of(integer.type) == FundamentalType::None)
             return not_supported_because(
                 n, "expr.add",

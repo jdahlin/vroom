@@ -194,7 +194,12 @@ NodeIndex Parser::opaque_enum_declaration()
             return {};
         base = true;
     }
-    if (!scoped && !base)
+    /* [ext.gnu] enum E; after E's declaration in this scope: GCC's and
+       clang's redeclaration of the enumeration (-Wgnu-redeclared-enum) */
+    bool redeclared = !scoped && !base && name && !qualified &&
+                      names.declares_here(name) &&
+                      at(PreprocessingOpOrPunc::Semicolon);
+    if (!scoped && !base && !redeclared)
         return violates("an enum-base in the opaque-enum-declaration of an "
                         "unscoped enumeration",
                         "dcl.enum", position);

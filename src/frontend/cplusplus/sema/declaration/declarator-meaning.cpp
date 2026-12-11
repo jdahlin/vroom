@@ -1060,6 +1060,23 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
     }
 }
 
+/* [dcl.meaning]/1: the operator keyword at t, from first on, is
+   qualified (A::operator X, T::template operator+): it names an operator
+   function or conversion function declared elsewhere, and declares none */
+bool SemanticAnalysis::qualified_operator(TokenIndex first, TokenIndex t) const
+{
+    if (t == first)
+        return false;
+    TokenIndex before = t - 1;
+    if (tokens[before].kind == TokenKind::Keyword &&
+        syntax_parser.keyword_of(tokens[before]) == StandardKeyword::Template) {
+        if (before == first)
+            return false;
+        before--;
+    }
+    return is_operator(tokens[before], PreprocessingOpOrPunc::ColonColon);
+}
+
 /*
  * A declaration not analysed (unsupported or not parsed) still declares
  * its names, and a later declaration of one of them is a redeclaration whose
@@ -1081,8 +1098,11 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                 end = c.first_token();
     for (TokenIndex t = declaration.first_token(); t < end; t++)
         if (tokens[t].kind == TokenKind::Keyword &&
-            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator) {
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator &&
+            !qualified_operator(declaration.first_token(), t)) {
             operators_held = true;
+            if (!hold_ill_formed && !only_erroneous(declaration))
+                operators_held_unknown = true;
             if (!operators_held_at) {
                 operators_held_at = t;
                 operators_holder = declaration;
@@ -1399,10 +1419,43 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             bool qualified =
                 (t + 1 < declaration.end_token() && is_scope_operator(t + 1)) ||
                 (t > declaration.first_token() && is_scope_operator(t - 1));
+            /* ... and so is a simple-template-id's name before :: (X<T>::f,
+               a member of a specialization declared again) */
+            if (tok.kind == TokenKind::Identifier && !qualified &&
+                t + 1 < declaration.end_token() &&
+                is_punctuator_at(t + 1, PreprocessingOpOrPunc::Less)) {
+                int angles = 0, nested = 0;
+                for (TokenIndex k = t + 1; k < declaration.end_token(); k++) {
+                    if (is_punctuator_at(
+                            k, PreprocessingOpOrPunc::LeftParenthesis) ||
+                        is_punctuator_at(k, PreprocessingOpOrPunc::LeftBracket))
+                        nested++;
+                    else if (is_punctuator_at(
+                                 k, PreprocessingOpOrPunc::RightParenthesis) ||
+                             is_punctuator_at(
+                                 k, PreprocessingOpOrPunc::RightBracket))
+                        nested--;
+                    else if (!nested &&
+                             is_punctuator_at(k, PreprocessingOpOrPunc::Less))
+                        angles++;
+                    else if (!nested && is_punctuator_at(
+                                            k, PreprocessingOpOrPunc::Greater))
+                        angles--;
+                    if (nested < 0 ||
+                        is_punctuator_at(k, PreprocessingOpOrPunc::LeftBrace) ||
+                        is_punctuator_at(k, PreprocessingOpOrPunc::Semicolon))
+                        break;
+                    if (!nested && !angles) {
+                        qualified = k + 1 < declaration.end_token() &&
+                                    is_scope_operator(k + 1);
+                        break;
+                    }
+                }
+            }
             /* a typename-specifier's simple-template-id before ::
                (typename only_int<T>::type) names a type, never what the
                declaration declares; its template-arguments neither */
-            if (tok.kind == TokenKind::Identifier && !depth && !qualified &&
+            if (tok.kind == TokenKind::Identifier && !depth &&
                 t > declaration.first_token() &&
                 syntax_parser.keyword_of(tokens[t - 1]) ==
                     StandardKeyword::Typename &&
@@ -1613,7 +1666,26 @@ bool SemanticAnalysis::declared_by(EntityIndex e, SyntaxRef node) const
 AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
                                                       DeclaratorMeaning &m)
 {
-    VTRY_VALUE(scope, nested_name_specifier(nested));
+    /* [dcl.meaning]/1: a qualified member declaration that is no friend
+       is ill-formed whatever its qualifier names (another class or its
+       own), so one the analysis cannot resolve (a dependent B<T>::f) is
+       judged all the same */
+    bool class_member = defining_class && !friend_declarator &&
+                        !function_state.active &&
+                        !substituting_function_declarator && !instantiating &&
+                        !tokens.files.behavior.microsoft_extensions;
+    size_t unsupported_before = unsupported.size();
+    auto scope_analysed = nested_name_specifier(nested);
+    if (scope_analysed.result() == AnalysisResult::Unsupported &&
+        class_member) {
+        unsupported.resize(unsupported_before);
+        return ill_formed(nested,
+                          "a qualified declarator at block or class scope",
+                          "dcl.meaning");
+    }
+    if (scope_analysed.result() != AnalysisResult::WellFormed)
+        return scope_analysed.result();
+    auto scope = scope_analysed.value();
     /* ([temp.fct]/1: a function template's parameters make a scope of
        their own at namespace scope, which a namespace-qualified
        declarator-id there is in: template<class T> void N::f(T) {})

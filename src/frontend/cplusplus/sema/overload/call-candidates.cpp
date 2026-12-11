@@ -266,6 +266,14 @@ AnalysisResult SemanticAnalysis::resolve_call(
         contains_placeholder(
             type_table[entity_table[c].type.unqualified()].operand))
         deduce_member_body_now(c);
+    /* [class.mfct.non-static]/1: with
+       no object and no this, a non-static member function chosen is
+       called without an object */
+    if (entity_table[c].nonstatic_member && !object && !has_this_object())
+        return ill_formed(n,
+                          "a call to a non-static member function without "
+                          "an object argument",
+                          "class.mfct.non-static");
     if (entity_table[c].nonstatic_member && !object)
         /* a non-static member function chosen for a call without an object
            ([class.mfct.non-static]/3, ill-formed): not analysed */
@@ -315,13 +323,16 @@ AnalysisResult SemanticAnalysis::resolve_call(
     if (x.enclosing &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
         !accessible(c, access_class_of))
-        /* [class.access]/4: "access control is applied to the function
+    /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
-        return ill_formed(n,
+    {
+        VTRY(denied,
+             access_error(n,
                           "a private or protected member's name can be used "
                           "only by members and friends of the class in which "
                           "it is declared",
-                          "class.access");
+                          "class.access"));
+    }
     /* [dcl.fct.def.delete]/2: "If a function is overloaded, it is
        referenced only if the function is selected by overload
        resolution." */

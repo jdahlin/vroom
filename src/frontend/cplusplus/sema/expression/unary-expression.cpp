@@ -717,12 +717,17 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
            qualified-id. ... if the type of the expression is T, the result
            has type "pointer to T" and is a prvalue" */
         if (m.category != ValueCategory::Lvalue &&
-            type_table[m.type.unqualified()].kind == Type::Kind::ClassType)
+            type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
             /* [impl.clang] the address of a class temporary: an error
-               clang makes a warning (-Waddress-of-temporary) */
+               clang makes a warning (-Waddress-of-temporary); as a
+               warning, the pointer to the temporary is not analysed */
+            DiagnosticId id = DiagnosticId::SemaAddressOfTemporary;
+            if (diagnostics.severity_now(id) == DiagnosticSeverity::Error)
+                return extension_used(id, at, "");
             return not_supported_because(
                 n, "expr.unary.op",
                 "taking the address of a prvalue that is not of class type");
+        }
         /* (/3.1, a pointer to member, is member_pointer_constant's) */
         if (m.category != ValueCategory::Lvalue)
             return ill_formed(n,
@@ -731,13 +736,7 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
                               "expr.unary.op");
         if (m.bit_field_width)
             return address_of_bit_field(n.first_token());
-        if (m.node && semantics[m.node].kind == SemanticNode::Kind::Subscript &&
-            is_vector_kind(
-                type_table[semantics[semantics[m.node]
-                                         .as<SemanticNode::Kind::Subscript>()
-                                         .base()]
-                               .type.unqualified()]
-                    .kind))
+        if (vector_element(m))
             /* [ext:gnu_vector_size] clang: "address of vector element
                requested" */
             return ill_formed(n, "the address of a vector element", "ext.gnu");
@@ -926,12 +925,13 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
     /* [class.protected]/1: "When forming a pointer to member, the
        nested-name-specifier shall denote C or a class derived from C": the
        class the nested-name-specifier names stands for the object's */
-    if (!accessible(e, naming))
-        return ill_formed_at_token(t,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+    if (!accessible(e, naming)) {
+        VTRY(denied, access_error(t,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     if (x.bit_field)
         return address_of_bit_field(t);
     const struct Type &member = type_table[x.type.unqualified()];
@@ -945,13 +945,13 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
                                    "dcl.mptr");
     /* [dcl.fct]/1: the function type of a member function with a
        cv-qualifier-seq or ref-qualifier has them (the entity keeps them
-       as member_cv and member_ref) */
+       as member_cv and member_ref), [ext:gnu_restrict]'s __restrict too */
     QualifiedType pointee = x.type;
     if (x.kind == Entity::Kind::Function &&
         (x.member_cv || x.member_ref != RefQualifier::None)) {
         pointee = QualifiedType::make(
-            type_table.function_qualified(x.type.unqualified(),
-                                          object_cv(x.member_cv), x.member_ref),
+            type_table.function_qualified(x.type.unqualified(), x.member_cv,
+                                          x.member_ref),
             cv_none);
     }
     m = ExpressionMeaning();

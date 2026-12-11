@@ -1478,8 +1478,17 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             /* [basic.lookup.unqual]: nothing declares the first name */
             /* (not in a class being defined, whose later members its
                exception specifications see) */
-            if (!qualified && !r.unknown && !instantiation_depth &&
-                !defining_class && !unparsed_may_declare(name))
+            /* (in an instantiation too, a class member access's first
+               name that the complete object's class does not declare
+               either, [basic.lookup.classref]/4) */
+            bool object_complete =
+                object_class &&
+                entity_table[object_class].kind == Entity::Kind::ClassType &&
+                entity_table[object_class].defined &&
+                entity_table[object_class].details().size;
+            if (!qualified && !r.unknown &&
+                (!instantiation_depth || object_complete) && !defining_class &&
+                !unparsed_may_declare(name))
                 return ill_formed_at_token(t, "use of an undeclared identifier",
                                            "basic.lookup.unqual");
             AnalysisResult refused = not_supported(n, "basic.lookup.qual");
@@ -1603,13 +1612,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         if (used_name.kind != Entity::Kind::NamespaceEntity &&
             used_name.enclosing &&
             entity_table[used_name.enclosing].kind == Entity::Kind::ClassType &&
-            !accessible(r.entity))
-            return ill_formed_at_token(t,
-                                       "a private or protected member's name "
-                                       "can be used only by members and "
-                                       "friends of the class in which it is "
-                                       "declared",
-                                       "class.access");
+            !accessible(r.entity)) {
+            VTRY(denied, access_error(t,
+                                      "a private or protected member's name "
+                                      "can be used only by members and "
+                                      "friends of the class in which it is "
+                                      "declared",
+                                      "class.access"));
+        }
         VTRY(defined, define_member_enumeration(e));
         scope.entity = e;
         scope.global = false;

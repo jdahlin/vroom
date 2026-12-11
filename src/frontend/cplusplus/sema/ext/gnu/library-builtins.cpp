@@ -805,7 +805,14 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
         return align_result(n, called, nodes, result);
     case BuiltinForm::VtablePointer:
         return vtable_pointer_result(n, called, nodes, result);
-    case BuiltinForm::WithinLifetime:
+    case BuiltinForm::WithinLifetime: {
+        /* (clang declares it from C++20 only, by its __has_builtin
+           answers: before, the name is undeclared) */
+        const char *within = "__builtin_is_within_lifetime";
+        if (!clang_has_builtin(tokens.files.behavior, within, strlen(within)))
+            return ill_formed(n, "use of an undeclared identifier",
+                              "basic.lookup.unqual");
+    }
         /* [basic.life] needs the object a pointer designates, which for a
            union's members (one offset) a pointer value does not say */
         return not_supported_builtin(n, "ext.clang", called,
