@@ -24,6 +24,7 @@
  * A row with a `vir` entry runs that pass of the registry (vir/pass.h) on V->f.
  * An unknown pass or item fails the job with the list of passes.
  */
+#include "common/attributes.h"
 #include "port/sync.h"
 #include <array>
 #include "common/literal.h"
@@ -558,8 +559,8 @@ static thread_local uint64_t
 static port::Once virbuild_pass_read_cost_once = PORT_ONCE_INIT;
 
 /* the job ends: a message and, where it helps, the passes there are */
-static __attribute__((noreturn)) void
-virbuild_pass_switch_error(const char *what, const char *s, size_t n)
+static VNORETURN void virbuild_pass_switch_error(const char *what,
+                                                 const char *s, size_t n)
 {
     char msg[1024];
     auto k = static_cast<size_t>(

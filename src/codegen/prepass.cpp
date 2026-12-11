@@ -959,7 +959,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
             break;
         }
         P->indexed = x->a;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::AstNodeCallInto:
     case cc::AstNodeBinary:
     case cc::AstNodeLogicalAnd:
@@ -1026,7 +1026,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
         }
         lab = codegen_prepass_node_walk(P, x->a);
     }
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::AstNodeBuiltin:
         if (x->op == cc::AstNodeBuiltin &&
             (x->aux == cc::CcBuiltinAlloca ||

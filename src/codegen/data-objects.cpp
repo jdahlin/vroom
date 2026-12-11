@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "codegen-internal.h"
 #include "common/softfloat.h"
@@ -76,7 +77,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
     const cc::Node *x;
     /* A node the front end made without a place (the C++ lowering keeps
        places for -g only) reports at the top of the file: name the object. */
-    auto not_constant = [&]() __attribute__((noreturn)) {
+    auto not_constant = [&]() VNORETURN {
         if (x->loc)
             codegen_fatal_report(
                 e, x->loc,

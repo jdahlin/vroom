@@ -1,4 +1,5 @@
 /* The pre-IR: instructions and blocks, constants, terminators (PLAN-vir.md V2). */
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -15,8 +16,7 @@ VPRIV VirbuildContext *virbuild_context_get(CodegenContext *e)
     return e->vir_builder;
 }
 
-VPRIV __attribute__((noreturn, cold)) void virbuild_fail(CodegenContext *e,
-                                                         const char *why)
+VPRIV VNORETURN VCOLD void virbuild_fail(CodegenContext *e, const char *why)
 {
     if (!e->vir_failure_reason)
         e->vir_failure_reason = why;

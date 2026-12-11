@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
@@ -536,8 +537,8 @@ static inline void alloc_fix_get(const vir::Allocator *a, uint32_t i,
         a->registers->fixed(a->function, i, x, a->registers->context);
 }
 
-static __attribute__((format(printf, 2, 3))) bool
-alloc_failure_set(vir::Allocator *a, const char *fmt, ...)
+static VFORMAT(2, 3) bool alloc_failure_set(vir::Allocator *a, const char *fmt,
+                                            ...)
 {
     if (!a->failed) {
         va_list ap;

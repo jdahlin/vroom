@@ -17,6 +17,7 @@
 #endif
 
 #include <errno.h>
+#include "common/attributes.h"
 #include "port/sync.h"
 #include <signal.h>
 #include <spawn.h>
@@ -149,8 +150,7 @@ VPRIV int compile_delegate(const struct vccd::Request *r, const char *prog,
 VPRIV bool request_is_delegated_compile(const struct vccd::Request *r,
                                         const char *skip);
 VPRIV void generation_restart();
-VPRIV __attribute__((noreturn)) void server_drain_exit(int ls,
-                                                       const char *sock);
+VPRIV VNORETURN void server_drain_exit(int ls, const char *sock);
 VPRIV int compile_fixdep_after(const struct vccd::Request *r, int status);
 VPRIV int generation_enter(uint32_t pgrp);
 VPRIV int generation_mismatch_enter();

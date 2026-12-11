@@ -63,6 +63,7 @@
  * record buffer, text buffer and binding tables (mmap'd, indexed by 32-bit
  * sym/label/node numbers); chunks are stitched in a fixed order at the end.
  */
+#include "common/attributes.h"
 #include "codegen/x86-stencil.h"
 #include "port/sync.h"
 #include <stdarg.h>
@@ -1262,8 +1263,8 @@ VPRIV unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
    the error saying what keeps this one from it */
 VPRIV void codegen_musttail_check(CodegenContext *e, uint32_t call,
                                   uint32_t function);
-VPRIV __attribute__((noreturn)) void codegen_musttail_refuse(CodegenContext *e,
-                                                             const char *why);
+VPRIV VNORETURN void codegen_musttail_refuse(CodegenContext *e,
+                                             const char *why);
 VPRIV bool codegen_prepass_lvalue_is_outside_frame(cc::Context *c, uint32_t n);
 VPRIV bool em_tail_caller_ok(CodegenContext *e, uint32_t fn);
 VPRIV bool em_tail_target_ok(CodegenContext *e, uint32_t s);
@@ -1331,13 +1332,14 @@ static inline int codegen_temporary_index(int r)
     }
     return -1;
 }
-VPRIV __attribute__((format(printf, 3, 4))) void
-codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
-                          ...);
-VPRIV __attribute__((format(printf, 3, 4))) void
-codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...);
-VPRIV __attribute__((format(printf, 3, 4), noreturn)) void
-codegen_fatal_report(CodegenContext *e, uint32_t loc, const char *fmt, ...);
+VPRIV VFORMAT(3, 4) void codegen_diagnostic_report(CodegenContext *e,
+                                                   uint32_t loc,
+                                                   const char *fmt, ...);
+VPRIV VFORMAT(3, 4) void codegen_error_report(CodegenContext *e, uint32_t loc,
+                                              const char *fmt, ...);
+VPRIV VFORMAT(3, 4) VNORETURN
+    void codegen_fatal_report(CodegenContext *e, uint32_t loc, const char *fmt,
+                              ...);
 /* type.c */
 /*
  * What the back end reads of a symbol, in one place (doc/PLAN-cxx-emit.md,

@@ -2,6 +2,8 @@
 #include <atomic>
 #include <array>
 #include <bit>
+#include "common/attributes.h"
+#include "common/startup.h"
 #include "port/reserve.h"
 
 #include <errno.h>
@@ -25,7 +27,11 @@
    unmaps it (peak RSS of 40 LLVM TUs -2.8%, CPU unchanged) */
 namespace port
 {
-__attribute__((constructor)) static void vaddress_malloc_threshold()
+static void vaddress_malloc_threshold();
+static common::AtStartup vaddress_malloc_threshold_startup{
+    vaddress_malloc_threshold};
+
+static void vaddress_malloc_threshold()
 {
     mallopt(M_MMAP_THRESHOLD, 128 * 1024);
 }
@@ -266,7 +272,7 @@ static void vaddress_fault(int sig, siginfo_t *info, void *context)
    ulimit -v: once reservations have used the space up, a deeper call (the
    error report itself, a first call through the PLT) would be an unreportable
    SIGSEGV.  Touch what a job needs while there is still room. */
-__attribute__((noinline)) static void vaddress_stack_prefault()
+VNOINLINE static void vaddress_stack_prefault()
 {
     std::array<volatile char, 128 * 1024> probe;
     for (size_t i = probe.size(); i; i -= vaddress_page)

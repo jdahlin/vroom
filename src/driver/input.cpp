@@ -9,6 +9,7 @@
  * the job's error fd) on a read error or input of 2 GB or more; assembler input from stdin is a usage
  * error (status 2).
  */
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "driver-internal.h"
 
@@ -16,8 +17,8 @@ namespace driver
 {
 
 /* the input `-`, whole (the lexer wants it padded in one piece); nonzero after an error (reported) */
-static __attribute__((noinline, cold)) int
-input_stdin_read(int fd, int errfd, const char **src, size_t *len)
+static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
+                                            size_t *len)
 {
     static thread_local char *ib;
     static thread_local size_t icap;

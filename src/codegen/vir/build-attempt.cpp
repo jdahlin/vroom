@@ -240,7 +240,7 @@ static bool virbuild_address_taken(const vir::Function *f)
             return true;
     if (!f->slot_count)
         return false;
-    VAUTOFREE auto *escaped = static_cast<uint8_t *>(malloc(f->slot_count));
+    common::AutoFree escaped = static_cast<uint8_t *>(malloc(f->slot_count));
     if (!escaped)
         return true;
     vir::alias::slots_escaping(f, escaped);

@@ -11,6 +11,7 @@
  */
 #include <bit>
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "vir-internal.h"
 #include "common/span.h"
@@ -30,8 +31,7 @@ struct VerifyState {
 };
 
 static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
-                        uint32_t ins, const char *fmt, ...)
-    __attribute__((format(printf, 5, 6)));
+                        uint32_t ins, const char *fmt, ...) VFORMAT(5, 6);
 static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
                         uint32_t ins, const char *fmt, ...)
 {

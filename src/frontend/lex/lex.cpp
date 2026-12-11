@@ -8,6 +8,8 @@
 #endif
 #if defined(__x86_64__) && !defined(VLEX_SCALAR)
 #define LEX_X86_SIMD 1
+#include "common/attributes.h"
+#include "common/startup.h"
 #include "port/fd.h"
 #include "port/x86native.h"
 #endif
@@ -1001,8 +1003,9 @@ static inline uint64_t mask_window(const uint64_t *m, size_t p)
  * a quote (perhaps after splices) follows.  Returns the end of the literal
  * and sets *kind, or 0 if st..p is not a prefix (it is an identifier).
  */
-static __attribute__((noinline)) size_t literal_prefixed_end(
-    const char *s, size_t n, size_t st, size_t p, unsigned *fl, unsigned *kind)
+static VNOINLINE size_t literal_prefixed_end(const char *s, size_t n, size_t st,
+                                             size_t p, unsigned *fl,
+                                             unsigned *kind)
 {
     static const struct {
         char s[4];
@@ -1080,9 +1083,8 @@ static __attribute__((noinline)) size_t literal_prefixed_end(
 }
 
 /* an identifier with a splice in it: intern its cleaned spelling */
-static __attribute__((noinline)) uint32_t identifier_dirty_intern(const char *s,
-                                                                  size_t st,
-                                                                  size_t p)
+static VNOINLINE uint32_t identifier_dirty_intern(const char *s, size_t st,
+                                                  size_t p)
 {
     char tmp[4096];
     lex::Token tt = {.off = static_cast<uint32_t>(st),
@@ -1102,9 +1104,9 @@ static __attribute__((noinline)) uint32_t identifier_dirty_intern(const char *s,
  * intern the identifiers il[0..ni): their token addresses truncated to 32
  * bits, taken relative to out (a loop of its own: registers)
  */
-static __attribute__((noinline)) void
-identifiers_intern(common::InternCache *ic, const char *s, lex::Token *out,
-                   const uint32_t *il, uint32_t ni)
+static VNOINLINE void identifiers_intern(common::InternCache *ic, const char *s,
+                                         lex::Token *out, const uint32_t *il,
+                                         uint32_t ni)
 {
     for (uint32_t i = 0; i < ni; i++) {
         auto *k = reinterpret_cast<lex::Token *>(
@@ -1151,7 +1153,10 @@ unsigned long vlex_stat[512];
 #define STAT(i) (vlex_stat[i]++)
 #define STAT_T0() uint64_t t0_ = port::cycle_counter()
 #define STAT_T1(i) (vlex_stat[i] += port::cycle_counter() - t0_)
-__attribute__((destructor)) static void lex_statistics_dump(void)
+static void lex_statistics_dump();
+static common::AtExit lex_statistics_dump_exit{lex_statistics_dump};
+
+static void lex_statistics_dump()
 {
     fprintf(stderr,
             "intern: lookups %lu local-miss %lu long %lu global-ticks %lu\n",

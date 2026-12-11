@@ -1,6 +1,7 @@
 /* vcc front end: -Wreturn-type, can control reach the end of a body, and the path that explains it */
 #include <algorithm>
 #include <array>
+#include "common/attributes.h"
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -714,9 +715,9 @@ static void return_path_report(cc::Context *c, uint32_t body,
 /* clang's -Wreturn-type at the body's closing brace (flow.c decides: k 1 "in all control
    paths", 2 no return reached); with returns on some paths, one path that has none is
    shown as numbered steps */
-CC_PRIVATE __attribute__((noinline)) void
-return_type_check(cc::Context *c, uint32_t s, uint32_t body, uint32_t rbrace,
-                  uint32_t lab0, int k)
+CC_PRIVATE VNOINLINE void return_type_check(cc::Context *c, uint32_t s,
+                                            uint32_t body, uint32_t rbrace,
+                                            uint32_t lab0, int k)
 {
     const cc::Sym *y = &c->syms[s];
     uint8_t small[64];

@@ -1,6 +1,8 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
 #include <array>
 #include <bit>
+#include "common/attributes.h"
+#include "common/startup.h"
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
@@ -188,8 +190,7 @@ static std::array<uint8_t, 256>
 static std::array<RecordRegisterMask, 256> RBT;
 
 static int brkind_sw(const A64Record *i);
-__attribute__((constructor)) static void opt_tables()
-{
+static common::AtStartup opt_tables_startup{[] {
     for (unsigned op = 0; op < 256; op++) {
         A64Record x = {.opcode = static_cast<uint8_t>(op)};
 
@@ -200,7 +201,7 @@ __attribute__((constructor)) static void opt_tables()
     XT[A64OpUbfm] = XT[A64OpSbfm] = XT[A64OpMov] = XT[A64OpAndi] = 1;
     for (unsigned r = 0; r < 64; r++)
         RBT[r] = RB(r);
-}
+}};
 
 static inline unsigned roles(const A64Record *i)
 {
@@ -248,8 +249,7 @@ static inline RecordRegisterMask m(int r)
 }
 
 /* reads(), writes() of calls, asm, ret and unknown records */
-__attribute__((noinline)) static RecordRegisterMask
-reads_slow(const A64Record *i, unsigned ro)
+VNOINLINE static RecordRegisterMask reads_slow(const A64Record *i, unsigned ro)
 {
     RecordRegisterMask s = 0;
 
@@ -284,8 +284,7 @@ reads_slow(const A64Record *i, unsigned ro)
     return s;
 }
 
-__attribute__((noinline)) static RecordRegisterMask
-writes_slow(const A64Record *i, unsigned ro)
+VNOINLINE static RecordRegisterMask writes_slow(const A64Record *i, unsigned ro)
 {
     RecordRegisterMask s = 0;
 

@@ -4,6 +4,7 @@
    each, with the bytes a rename has to edit (doc/quality/DESIGN-field-uses.md). */
 #include <algorithm>
 #include <array>
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -75,8 +76,7 @@ static void *fu_grow(void *p, size_t n, size_t *cap, size_t sz)
     return p;
 }
 
-static __attribute__((format(printf, 2, 3))) void fu_printf(Fu *u,
-                                                            const char *f, ...)
+static VFORMAT(2, 3) void fu_printf(Fu *u, const char *f, ...)
 {
     va_list ap;
     int n;

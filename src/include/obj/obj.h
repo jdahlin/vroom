@@ -34,6 +34,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "common/attributes.h"
 #include "port/job-regions.h"
 #include "common/region.h"
 
@@ -230,8 +231,7 @@ static inline void set_format(obj::ElfObj *o, int f)
 namespace obj
 {
 void elf_free(obj::ElfObj *o);
-__attribute__((format(printf, 2, 3))) void elf_error(obj::ElfObj *o,
-                                                     const char *fmt, ...);
+VFORMAT(2, 3) void elf_error(obj::ElfObj *o, const char *fmt, ...);
 
 /* Sections.  elf_section() returns the existing section for (name, group)
  * or creates it; returns its id (== its subsection-0 frag). */

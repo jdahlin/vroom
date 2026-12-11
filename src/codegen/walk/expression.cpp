@@ -13,6 +13,7 @@
  */
 #include <bit>
 
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "walk.h"
 #include "templates.h"
@@ -52,7 +53,7 @@ static int walk_operation_width_t(cc::Context *c, cc::AstQualifiedType t)
     return 4;
 }
 
-static __attribute__((noinline, cold, noreturn)) void
+static VNOINLINE VCOLD VNORETURN void
 walk_unsupported_fail(CodegenContext *e, uint32_t n, const char *what)
 {
     cc::Context *c = e->compile_context;
@@ -3489,8 +3490,7 @@ static CodegenValue walk_alloca_t(CodegenContext *e, uint32_t an)
 /* (not inlined: its argbuf, 3 KB, would be in the frame of every level of
    the expression recursion, walk_value_emit_inner_t's) */
 template <class Target>
-__attribute__((noinline)) static CodegenValue
-walk_call_emit_t(CodegenContext *e, uint32_t n)
+VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::Node *x = N(n);
@@ -6004,7 +6004,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
             !codegen_type_is_record(c, x->ty) &&
             !codegen_type_is_array(c, x->ty))
             return walk_value_constant_t<Target>(c, 0, x->ty);
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::AstNodeInitializer: {
         /* a braced initializer used as a value (a temporary, an argument, an
            assignment's source): built in a temporary object of its type,

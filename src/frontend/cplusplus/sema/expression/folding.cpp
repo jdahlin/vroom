@@ -17,6 +17,7 @@
 #include <fenv.h>
 #include <math.h>
 
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "common/softfloat.h"
 #include "frontend/cplusplus/sema.h"
@@ -184,9 +185,9 @@ namespace
 /* an operation in a directed rounding mode ([cfenv.syn] FE_DOWNWARD, FE_UPWARD,
    FE_TOWARDZERO) on the host's floating point: common/constant-arithmetic.h
    rounds to nearest only */
-__attribute__((noinline)) double
-floating_operation_rounded(FundamentalType t, PreprocessingOpOrPunc op,
-                           double a, double b, int fe_mode)
+VNOINLINE double floating_operation_rounded(FundamentalType t,
+                                            PreprocessingOpOrPunc op, double a,
+                                            double b, int fe_mode)
 {
     int saved = fegetround();
     fesetround(fe_mode);

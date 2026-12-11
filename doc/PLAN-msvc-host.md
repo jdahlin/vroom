@@ -51,6 +51,7 @@ Baseline (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after 
 | H2a | File descriptors, paths, stat, directories, read-only file mappings: `port/fd.h`, `host/file.h` (a `Dir` is a descriptor on POSIX, an index into a path table on Windows; `FileStat` has the names of `struct stat`); POSIX calls renamed to `port::fd_*`, `port::path_*`; `<unistd.h>`, `<fcntl.h>`, `<sys/stat.h>` left out of the tree | done |
 | H2b | Processes, sockets, poll, signals (`spawn.h`, `poll.h`, vccd, vbuild, the shim) | |
 | H3 | Address space (`reserve`, `mmap` flags in `job-regions.h`), stack bounds, perf counters | |
-| H4 | Language: GNU `__attribute__` placement (C4430), `__builtin_*`, `__int128` | |
+| H4a | Attributes and scoped resources: `host/attributes.h` (`VNOINLINE`, `VALWAYS_INLINE`, `VCOLD`, `VNORETURN`, `VUNUSED`, `VFORMAT`, `VUSE`, ...), `common/startup.h` (`AtStartup`/`AtExit` for `constructor`/`destructor`), `common/scoped-cleanup.h` as RAII (`AutoFree`, `AutoFd`, `Lock`, `ScopeExit`, `port::MappedFile`) instead of `__attribute__((cleanup))` | done |
+| H4b | Language: `__builtin_*`, `__int128`, statement expressions, GNU designators | |
 | H5 | Build: CMake with `cl`/clang-cl, link, run the unit tests | |
 | H6 | The suites that run on Windows: `bench/*-test.py`, `vcc-ctests.py` | |

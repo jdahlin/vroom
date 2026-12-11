@@ -85,7 +85,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     }
     snprintf(path.data(), sizeof(path), "%s%s%s", selected, selected_2,
              job->main_file);
-    VAUTOCLOSE int fd = port::fd_open(path.data(), port::OPEN_READ);
+    common::AutoFd fd = port::fd_open(path.data(), port::OPEN_READ);
     port::FileStat st;
 
     if (fd < 0 || port::fd_stat(fd, &st)) {
@@ -95,7 +95,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
         return;
     }
     /* padded: the lexer reads 16 bytes past the end */
-    VAUTOFREE char *t =
+    common::AutoFree t =
         static_cast<char *>(calloc(1, static_cast<size_t>(st.st_size) + 64));
     ptrdiff_t got;
     if (t) {
@@ -104,7 +104,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
         got = -1;
     }
 
-    VCLOSE(fd);
+    fd.close();
     if (got != st.st_size) {
         dprintf(job->errfd, "vcc: error: cannot read '%s'\n", job->main_file);
         job->status = 1;
@@ -789,8 +789,8 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
     }
 }
 
-static __attribute__((noinline)) int
-job_run_one(int argc, char **argv, const driver::Environment *env);
+static VNOINLINE int job_run_one(int argc, char **argv,
+                                 const driver::Environment *env);
 
 /* (--explain apart: a call at the top of driver_job_run_one costs its token loop registers) */
 /* a unit of a precompiled header, here: the prefix path with the unit's
@@ -867,8 +867,8 @@ static void job_init(driver::Job *job, port::JobRegion *br,
     };
 }
 
-static __attribute__((noinline)) int job_run_one(int argc, char **argv,
-                                                 const driver::Environment *env)
+static VNOINLINE int job_run_one(int argc, char **argv,
+                                 const driver::Environment *env)
 {
     port::JobRegion *br = driver::buffer_region =
         port::job_region_pool_take(&driver::buffer_pool);

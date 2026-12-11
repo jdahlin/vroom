@@ -2075,7 +2075,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             x64_record_emit_three_registers(e, X64OpFadd, 8, d, d, x);
             return;
         }
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case vir::Op::S2f: {
         int from = x64_vir_type_size(L->function->insns[i->a].type);
         if (i->op == vir::Op::U2f) {

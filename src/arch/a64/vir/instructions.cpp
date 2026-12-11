@@ -213,7 +213,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
     case vir::Op::Ptradd:
         if (a64_vir_pointer_fold(L, b, i))
             return;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case vir::Op::Add:
     case vir::Op::Sub:
     case vir::Op::And:

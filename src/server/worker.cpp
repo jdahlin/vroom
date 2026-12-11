@@ -14,6 +14,7 @@
  *     (doc/quality/WORK-scheduler.md 1.4).
  * Either way a connection is served start to end on one thread: its context
  * (driver_client_connection, the request buffers) is in thread-locals. */
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "vccd-internal.h"
 
@@ -144,7 +145,7 @@ VPRIV void worker_pool_job(void *arg)
 }
 
 /* SIGTERM: no new connections; the queued and running jobs finish, then exit */
-VPRIV __attribute__((noreturn)) void server_drain_exit(int ls, const char *sock)
+VPRIV VNORETURN void server_drain_exit(int ls, const char *sock)
 {
     port::fd_close(ls);
     port::path_remove(sock);

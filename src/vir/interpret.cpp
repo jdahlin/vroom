@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/attributes.h"
 #include "common/fail.h"
 #include "common/hash.h"
 #include "common/vector.h"
@@ -242,8 +243,7 @@ class Machine
     uint32_t allocas_high_ =
         0; /* the most ever live: their areas are the frame's */
 
-    void fail(vir::RunStatus s, const char *fmt, ...)
-        __attribute__((format(printf, 3, 4)));
+    void fail(vir::RunStatus s, const char *fmt, ...) VFORMAT(3, 4);
     Page *page(uint64_t base, bool create);
     bool check(uint64_t addr, uint64_t n);
     uint32_t based_on(uint32_t v) const;

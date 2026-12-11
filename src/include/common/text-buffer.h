@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/mman.h>
 
+#include "common/attributes.h"
 #include "port/job-regions.h"
 
 namespace common
@@ -150,8 +151,8 @@ static inline void vtext_name_append(common::Tbuf *b, const char s[8])
     }
 }
 
-__attribute__((format(printf, 2, 3))) static inline void
-vtext_format_append(common::Tbuf *b, const char *fmt, ...)
+VFORMAT(2, 3)
+static inline void vtext_format_append(common::Tbuf *b, const char *fmt, ...)
 {
     va_list ap;
     int n;

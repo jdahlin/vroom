@@ -12,6 +12,7 @@
  * option value (job->bad_value_option).
  */
 #include <array>
+#include "common/attributes.h"
 #include "common/cmdlib.h"
 #include "driver-internal.h"
 
@@ -66,12 +67,11 @@ static bool cxx_argument(const char *a)
 
 /* 0 to go on; 1: the job ends (status and message set); 2: return 1 at once, as the loop did on
    an invalid -ftls-model= (without the job's cleanup) */
-VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
-                                                  char **argv)
+VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 {
     /* -Xclang X: clang's -cc1 option X, here the same as the driver's
        (CMake's precompiled headers: -Xclang -include -Xclang F.hxx) */
-    VAUTOFREE char **unwrapped = static_cast<char **>(
+    common::AutoFree unwrapped = static_cast<char **>(
         calloc(static_cast<size_t>(argc) + 1, sizeof(char *)));
     if (!unwrapped)
         common::out_of_memory();

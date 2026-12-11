@@ -1,5 +1,6 @@
 /* vcc front end: expression semantic actions (operators, members) and primary and postfix parsing */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include <ctype.h>
 
@@ -624,10 +625,8 @@ CC_PRIVATE int member_find(cc::Context *c, uint32_t ti, uint32_t name,
     return -1;
 }
 
-static __attribute__((noinline)) uint32_t member_build_slow(cc::Context *c,
-                                                            uint32_t base,
-                                                            uint32_t name,
-                                                            uint32_t loc)
+static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
+                                            uint32_t name, uint32_t loc)
 {
     cc::AstQualifiedType bt = AST_NODE(base)->ty;
     std::array<uint32_t, CC_MEMBER_FIND_DEPTH_MAX> path;
@@ -891,15 +890,17 @@ static uint32_t function_name_build(cc::Context *c, uint32_t loc)
     return n;
 }
 
-static __attribute__((noinline, cold, noreturn)) void
-primary_invalid_report(cc::Context *c, const pp::Ptok *t)
+static VNOINLINE VCOLD VNORETURN void primary_invalid_report(cc::Context *c,
+                                                             const pp::Ptok *t)
 {
     cc::report_fatal(c, t->loc, "expected expression");
 }
 
 /* a name bound to s (already consumed) */
-static inline __attribute__((always_inline)) uint32_t
-primary_symbol_build(cc::Context *c, uint32_t s, uint32_t id, uint32_t loc)
+static inline VALWAYS_INLINE uint32_t primary_symbol_build(cc::Context *c,
+                                                           uint32_t s,
+                                                           uint32_t id,
+                                                           uint32_t loc)
 {
     cc::Sym *y = &c->syms[s];
 
@@ -966,9 +967,8 @@ primary_symbol_build(cc::Context *c, uint32_t s, uint32_t id, uint32_t loc)
 }
 
 /* keywords that start a primary expression (the current token) */
-static __attribute__((noinline)) uint32_t primary_keyword_parse(cc::Context *c,
-                                                                int kw,
-                                                                uint32_t loc)
+static VNOINLINE uint32_t primary_keyword_parse(cc::Context *c, int kw,
+                                                uint32_t loc)
 {
     if (kw == cc::KW___builtin_bit_cast) {
         cc::next(c);
@@ -1032,7 +1032,7 @@ static __attribute__((noinline)) uint32_t primary_keyword_parse(cc::Context *c,
 
 /* C99: a call to an undeclared function; for one a standard header declares (POSIX's write,
    open, ...) vcc adds where it is, as help with the #include fix-it */
-static __attribute__((cold, noinline)) void
+static VCOLD VNOINLINE void
 primary_implicit_call_report(cc::Context *c, uint32_t id, uint32_t loc)
 {
     const char *h = cc::library_header(c, id);
@@ -1056,9 +1056,8 @@ primary_implicit_call_report(cc::Context *c, uint32_t id, uint32_t loc)
 }
 
 /* an identifier without a binding (already consumed): builtins, __func__, errors */
-static __attribute__((noinline)) uint32_t primary_unbound_parse(cc::Context *c,
-                                                                uint32_t id,
-                                                                uint32_t loc)
+static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
+                                                uint32_t loc)
 {
     {
         const cc::Builtin *b = cc::builtin_lookup(id);
@@ -1181,8 +1180,8 @@ static __attribute__((noinline)) uint32_t primary_unbound_parse(cc::Context *c,
     }
 }
 
-static __attribute__((noinline)) uint32_t
-statement_expression_parse(cc::Context *c, uint32_t loc)
+static VNOINLINE uint32_t statement_expression_parse(cc::Context *c,
+                                                     uint32_t loc)
 {
     cc::AstQualifiedType last = cc::type_basic(cc::AstTypeVoid);
     uint32_t b, n;
@@ -1380,8 +1379,9 @@ static int overload_rank(cc::Context *c, uint32_t n, cc::AstQualifiedType p)
 }
 
 /* the member of fn's overload set that a call with args selects */
-CC_PRIVATE __attribute__((noinline)) uint32_t overload_pick(
-    cc::Context *c, uint32_t head, const cc::IdList *args, uint32_t loc)
+CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
+                                            const cc::IdList *args,
+                                            uint32_t loc)
 {
     uint32_t best = 0, nbest = 0;
     std::array<int, 64> br;
@@ -1430,8 +1430,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t overload_pick(
 }
 
 /* the postfix operators after an error node: parsed, nothing more said */
-static __attribute__((noinline, cold)) uint32_t
-postfix_error_parse(cc::Context *c, uint32_t n)
+static VNOINLINE VCOLD uint32_t postfix_error_parse(cc::Context *c, uint32_t n)
 {
     for (;;) {
         switch (cc::tok(c)->kind) {
@@ -1463,8 +1462,8 @@ postfix_error_parse(cc::Context *c, uint32_t n)
     }
 }
 
-CC_PRIVATE __attribute__((noinline)) uint32_t
-postfix_operators_parse(cc::Context *c, uint32_t n)
+CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
+                                                      uint32_t n)
 {
     uint32_t b0;
     if (c->span[n].e) {

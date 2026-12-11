@@ -12,7 +12,7 @@ namespace ld
 
 VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
 {
-    VAUTOCLOSE int fd =
+    common::AutoFd fd =
         port::fd_open_at(ctx->options.directory_fd, path, port::OPEN_READ);
     if (fd < 0) {
         ld::error_report(ctx, "cannot open %s: %s", path, strerror(errno));

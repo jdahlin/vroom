@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/attributes.h"
 #include "common/fail.h"
 #include "common/span.h"
 
@@ -23,7 +24,7 @@ namespace common
 
 using F128I = __int128; // NOLINT(readability-identifier-naming)
 using F128U = unsigned __int128;
-#define F128_UNUSED __attribute__((unused))
+#define F128_UNUSED VUNUSED
 #define Q_M112 (((common::F128U)1 << 112) - 1)
 #define Q_SIGN ((common::F128U)1 << 127)
 

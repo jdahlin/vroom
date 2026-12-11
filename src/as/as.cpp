@@ -4,6 +4,7 @@
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
 #include <array>
 #include <bit>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "as-internal.h"
 #include <ctype.h>
@@ -120,8 +121,7 @@ static inline const char *statement_stop_find_x64(const char *p, const char *e)
 }
 
 /* The general case: copy the statement into a->statement_buffer without comments. */
-static __attribute__((noinline)) size_t statement_next_copy(as::Context *a,
-                                                            as::Frame *f)
+static VNOINLINE size_t statement_next_copy(as::Context *a, as::Frame *f)
 {
     const char *p = f->cursor, *e = f->end;
     char *o = reinterpret_cast<char *>(a->statement_buffer.base);
@@ -257,10 +257,8 @@ static __attribute__((noinline)) size_t statement_next_copy(as::Context *a,
  * the frame text (no comment or string in it, the common case) or in
  * a->statement_buffer.  Returns its length; sets *raw to where it started in the frame
  * text.  The text is not NUL-terminated. */
-VPRIV __attribute__((always_inline)) size_t statement_next(as::Context *a,
-                                                           as::Frame *f,
-                                                           const char **raw,
-                                                           const char **s)
+VPRIV VALWAYS_INLINE size_t statement_next(as::Context *a, as::Frame *f,
+                                           const char **raw, const char **s)
 {
     const char *p = f->cursor, *e = f->end;
     *raw = p;
@@ -445,8 +443,8 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
 }
 
 /* Keep the directive handlers out of the per-instruction statement loop. */
-static __attribute__((noinline)) int
-directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
+static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
+                                        const char *p, const char *e)
 {
     const char *d = w.text + 1;
     size_t n = w.length - 1;

@@ -252,7 +252,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                     }
                 }
             }
-            __attribute__((fallthrough));
+            [[fallthrough]];
         case ld::RAarch64Ld64GotLo12Nc: {
             uint64_t selected;
             if (symi < o->first_global_index) {

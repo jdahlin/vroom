@@ -1,5 +1,6 @@
 /* vcc front end: -Wformat, printf format strings against their arguments (clang's CheckFormatHandler) */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include <ctype.h>
@@ -256,8 +257,7 @@ struct FormatSpecification {
 static bool format_check_report(cc::FormatCheckState *x, const char *flag,
                                 uint32_t loc, const pp::DiagSpan *r, int nr,
                                 const pp::DiagFixit *fx, int nfx,
-                                const char *fmt, ...)
-    __attribute__((format(printf, 8, 9)));
+                                const char *fmt, ...) VFORMAT(8, 9);
 static bool format_check_report(cc::FormatCheckState *x, const char *flag,
                                 uint32_t loc, const pp::DiagSpan *r, int nr,
                                 const pp::DiagFixit *fx, int nfx,

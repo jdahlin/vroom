@@ -1,6 +1,7 @@
 /* vcc front end: literals: numbers, characters, strings */
 #include <array>
 #include <bit>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -38,8 +39,8 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
                                           const char *s, size_t n);
 
 /* a constant; the GNU suffix i (or j) makes it imaginary: 0 + v i */
-static __attribute__((noinline)) uint32_t
-literal_number_parse_slow(cc::Context *c, const pp::Ptok *t)
+static VNOINLINE uint32_t literal_number_parse_slow(cc::Context *c,
+                                                    const pp::Ptok *t)
 {
     char tmp[t->len + 1];
     size_t n;
@@ -62,7 +63,7 @@ literal_number_parse_slow(cc::Context *c, const pp::Ptok *t)
 }
 
 /* -Wliteral-range: a constant that rounds to infinity, or to zero although a digit is not 0 */
-static __attribute__((noinline, cold)) void
+static VNOINLINE VCOLD void
 literal_range_warn(cc::Context *c, const pp::Ptok *t, const char *s, size_t k,
                    cc::AstQualifiedType ty, bool big)
 {

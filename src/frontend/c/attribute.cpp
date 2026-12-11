@@ -2,6 +2,7 @@
 #include <atomic>
 #include <bit>
 #include <array>
+#include "common/attributes.h"
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 
@@ -460,8 +461,7 @@ static const char *attribute_name_correction(cc::Context *c, int scope,
 }
 
 /* GNU __attribute__((...)) and C23 [[...]] (gnu::name is the GNU attribute) */
-__attribute__((noinline)) CC_PRIVATE void
-attribute_list_parse_slow(cc::Context *c, Attrs *a)
+VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
 {
     for (;;) {
         bool std = cc::token_at_standard_attribute(c);
@@ -618,7 +618,7 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeIfunc:
                 a->ifunc = 1;
                 an = cc::CcAttributeAlias;
-                __attribute__((fallthrough));
+                [[fallthrough]];
             case cc::CcAttributeSection:
             case cc::CcAttributeAlias:
             case cc::CcAttributeVisibility:

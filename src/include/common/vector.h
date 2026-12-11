@@ -10,7 +10,7 @@
  * The heap forms grow with realloc: the capacity starts at 8 and doubles,
  * and a request that does not fit the type of `cap` (or in memory) fails the
  * job through vout_of_memory (common/fail.h), so they never return on failure.
- * They must not run in a scope that holds a VAUTO* or VLOCK resource
+ * They must not run in a scope that holds a scoped resource (common/scoped-cleanup.h)
  * (scoped-cleanup.h).  `v` is NULL while `cap` is 0.
  *
  *   VVECTOR_NEED_IN(alloc, v, n, cap, k), VVECTOR_APPEND_IN(alloc, v, n, cap, x)

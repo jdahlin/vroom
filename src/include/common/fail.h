@@ -25,12 +25,13 @@
  *                        every build
  *
  * Nothing in the library calls abort(), and only fail.cpp exit(), or prints an error.
- * A scope that holds a VAUTO* or VLOCK resource must not call anything that
+ * A scope that holds a scoped resource (common/scoped-cleanup.h) must not call anything that
  * can vjob_fail (scoped-cleanup.h).
  */
 #ifndef VCC_COMMON_FAIL_H
 #define VCC_COMMON_FAIL_H
 
+#include "common/attributes.h"
 #include <setjmp.h>
 #include <atomic>
 
@@ -50,12 +51,11 @@ int job_failure_status();
 extern std::atomic<int>
     tables_full; /* set once a server-wide table was found full (vccd restarts) */
 
-__attribute__((noreturn, cold)) void job_fail(const char *message);
-__attribute__((noreturn, cold)) void job_fail_errno(const char *what);
-__attribute__((noreturn, cold)) void job_fail_table_full(const char *message);
-__attribute__((noreturn, cold)) void out_of_memory();
-__attribute__((noreturn, cold)) void vbug(const char *file, int line,
-                                          const char *message);
+VNORETURN VCOLD void job_fail(const char *message);
+VNORETURN VCOLD void job_fail_errno(const char *what);
+VNORETURN VCOLD void job_fail_table_full(const char *message);
+VNORETURN VCOLD void out_of_memory();
+VNORETURN VCOLD void vbug(const char *file, int line, const char *message);
 #define VBUG(message) common::vbug(__FILE__, __LINE__, (message))
 #define VCHECK(condition)                                                      \
     do {                                                                       \

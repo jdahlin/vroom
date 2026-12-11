@@ -20,6 +20,7 @@
  * made at the closing } (abi/itanium/layout.cpp).
  */
 #include <bit>
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -3009,11 +3010,9 @@ AnalysisResult SemanticAnalysis::unordered_constraints(EntityIndex c,
  * specialization.  Out of member_declarators, whose frame every nested
  * instantiation pays.
  */
-__attribute__((noinline)) AnalysisResult
-SemanticAnalysis::member_declarator_constraint(EntityIndex c, SyntaxRef n,
-                                               SyntaxElement d,
-                                               SyntaxElement clause,
-                                               bool &satisfied)
+VNOINLINE AnalysisResult SemanticAnalysis::member_declarator_constraint(
+    EntityIndex c, SyntaxRef n, SyntaxElement d, SyntaxElement clause,
+    bool &satisfied)
 {
     if (!templated_class(c))
         return untemplated_requires_clause(
@@ -3196,11 +3195,9 @@ AnalysisResult SemanticAnalysis::member_declarators(
  * uses `this`).  Out of member_declarator, whose frame every nested
  * instantiation pays.
  */
-__attribute__((noinline)) AnalysisResult
-SemanticAnalysis::explicit_object_member(EntityIndex c, SyntaxRef declaration,
-                                         const DeclaratorMeaning &m,
-                                         bool declared_static,
-                                         bool declared_virtual)
+VNOINLINE AnalysisResult SemanticAnalysis::explicit_object_member(
+    EntityIndex c, SyntaxRef declaration, const DeclaratorMeaning &m,
+    bool declared_static, bool declared_virtual)
 {
     if (m.conversion_function || m.destructor)
         return not_supported_because(

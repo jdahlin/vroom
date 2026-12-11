@@ -15,6 +15,7 @@
  * outlive a job; the hash is CRC32C over 8-byte words (port/crc32c.h).
  */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "port/crc32c.h"
 #include <atomic>
@@ -115,7 +116,7 @@ static inline int same(const char *a, const char *b, size_t len)
     return tail(a + i, len - i) == tail(b + i, len - i);
 }
 
-static __attribute__((noreturn, noinline)) void intern_full()
+static VNORETURN VNOINLINE void intern_full()
 {
     std::array<char, 96> m;
 
@@ -192,9 +193,8 @@ static void grow(common::InternTable *t)
 }
 
 /* a miss: under the lock, looked up again and inserted */
-static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
-                                                 uint32_t hash, uint64_t w0,
-                                                 uint64_t w1)
+static VNOINLINE uint32_t insert(const char *s, size_t len, uint32_t hash,
+                                 uint64_t w0, uint64_t w1)
 {
     uint32_t empty, id;
 

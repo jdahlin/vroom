@@ -251,8 +251,7 @@ VPRIV void diag_json_record_flush(pp::Context *p)
 
 /* ---------------- SARIF ---------------- */
 
-VPRIV __attribute__((noinline, cold)) void
-diag_sink_records_send(pp::Context *p)
+VPRIV VNOINLINE VCOLD void diag_sink_records_send(pp::Context *p)
 {
     for (const pp::DiagRecord *d = p->diagnostic_head; d; d = d->next) {
         pp::DiagSinkRecord r = {.level = d->level, .flag = d->flag};

@@ -1,6 +1,7 @@
 /* vcc preprocessor: header cache: recording what a region reads and writes while it runs */
 #include <algorithm>
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -31,8 +32,8 @@ VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
 }
 
 /* a read of id (entry e) while recording; def: only definedness matters */
-VPRIV __attribute__((noinline)) void
-header_cache_read_record(pp::Context *p, uint32_t id, uintptr_t e, int def)
+VPRIV VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
+                                              uintptr_t e, int def)
 {
     e &= ~static_cast<uintptr_t>(1);
     uintptr_t selected;
@@ -88,7 +89,7 @@ VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
 }
 
 /* a read of an identifier with __COUNTER__ digits: at replay its name differs */
-VPRIV __attribute__((noinline)) void
+VPRIV VNOINLINE void
 header_cache_counter_read_record(pp::Context *p, const pp::Ptok *t, uintptr_t e)
 {
     const pp::HeaderCacheCounterProvenance *c =

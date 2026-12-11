@@ -9,7 +9,7 @@ VPRIV void walk_array_elements_clear(CodegenContext *e,
                                      uint32_t s); /* UINT32_MAX: every array */
 /* inline asm's immediates, the direct emitter's and the VIR builder's (it
    reads only e->walk_state, so the x86-64 copy serves both) */
-__attribute__((unused)) VPRIV bool walk_parameter_constant_get(
+VUNUSED VPRIV bool walk_parameter_constant_get(
     CodegenContext *e, uint32_t s,
     CodegenValue *v); /* a provisional constant of parameter s (wkst.pk) */
 VPRIV int64_t walk_slot_permanent(CodegenContext *e, uint64_t size,

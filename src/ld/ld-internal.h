@@ -29,6 +29,7 @@
 #define VPRIV
 #endif
 
+#include "common/attributes.h"
 #include "ld/ld.h"
 #include "arch/x64/reloc.h"
 #include "common/archive-reader.h"
@@ -1144,8 +1145,8 @@ static inline uint64_t merge_piece_length(ld::Context *ctx,
     return end - m->input_offsets[p];
 }
 
-static inline __attribute__((always_inline)) bool
-script_word_consume(ld::Context *ctx, const char *w)
+static inline VALWAYS_INLINE bool script_word_consume(ld::Context *ctx,
+                                                      const char *w)
 {
     ld::script_whitespace_skip(ctx);
     size_t n = strlen(w);

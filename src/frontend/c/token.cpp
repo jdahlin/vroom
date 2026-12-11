@@ -1,5 +1,6 @@
 /* vcc front end: the parser's token window over pp_token_next, and the diagnostics of a missing token */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 
@@ -91,8 +92,7 @@ CC_PRIVATE void keyword_table_init()
     cc::keyword_map_iso[cc::KW_typeof] = cc::keyword_map_iso[cc::KW_asm] = 0;
 }
 
-CC_PRIVATE __attribute__((noinline)) void token_fetch_directive(cc::Context *c,
-                                                                pp::Ptok *t)
+CC_PRIVATE VNOINLINE void token_fetch_directive(cc::Context *c, pp::Ptok *t)
 {
     do {
         if (driver::declaration_cache_is_stale(c)) [[unlikely]]
@@ -107,8 +107,7 @@ CC_PRIVATE __attribute__((noinline)) void token_fetch_directive(cc::Context *c,
 }
 
 /* a lazy body's next token (lazy.c), LEX_TOKEN_EOF after its '}' */
-CC_PRIVATE __attribute__((noinline)) void token_fetch_lazy(cc::Context *c,
-                                                           pp::Ptok *t)
+CC_PRIVATE VNOINLINE void token_fetch_lazy(cc::Context *c, pp::Ptok *t)
 {
     const cc::LazyToken *z;
 
@@ -168,7 +167,7 @@ CC_PRIVATE pp::Ptok *token_peek(cc::Context *c, int k)
 }
 
 /* drop tk[0] with lookahead queued: fixed-size copies (a libc memmove costs more) */
-CC_PRIVATE __attribute__((noinline)) void token_next_shift(cc::Context *c)
+CC_PRIVATE VNOINLINE void token_next_shift(cc::Context *c)
 {
     c->tk[0] = c->tk[1];
     if (c->ntk > 2) {
@@ -199,8 +198,8 @@ CC_PRIVATE const char *token_spelling(const pp::Ptok *t, char *buf, size_t cap)
 /* clang's ExpectAndConsume: a missing punctuator is reported at the end of the
    previous token, with the insertion as a fix-it (the closers of a delimiter pair
    are cc_token_expect_match: at the token, as clang's BalancedDelimiterTracker) */
-CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
-token_expect_fail(cc::Context *c, const char *what)
+CC_PRIVATE VNOINLINE VCOLD VNORETURN void token_expect_fail(cc::Context *c,
+                                                            const char *what)
 {
     size_t n = strlen(what);
 
@@ -218,7 +217,7 @@ token_expect_fail(cc::Context *c, const char *what)
     cc::report_fatal(c, c->tk[0].loc, "expected %s", what);
 }
 
-CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
+CC_PRIVATE VNOINLINE VCOLD VNORETURN void
 token_expect_here_fail(cc::Context *c, const char *what)
 {
     cc::report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0, "expected %s",
@@ -227,7 +226,7 @@ token_expect_here_fail(cc::Context *c, const char *what)
 }
 
 /* clang's "expected '(' after 'if'": at the token, for the statements' conditions */
-CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
+CC_PRIVATE VNOINLINE VCOLD VNORETURN void
 token_expect_left_paren_fail(cc::Context *c, const char *kw)
 {
     cc::report(c, "error", c->tk[0].loc, nullptr, 0, nullptr, 0,

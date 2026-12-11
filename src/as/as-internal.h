@@ -12,6 +12,7 @@
 #ifndef VCC_AS_INTERNAL_H
 #define VCC_AS_INTERNAL_H
 
+#include "common/attributes.h"
 #include "as/as.h"
 #include "port/job-regions.h"
 #include "common/hash.h"
@@ -398,8 +399,7 @@ static inline uint32_t alias_hash(const char *s, size_t n)
 /* as.c */
 VPRIV as::Text text_duplicate(as::Context *a, const char *s, size_t n);
 VPRIV uint32_t line_current(as::Context *a);
-VPRIV __attribute__((format(printf, 2, 3))) int
-error_report(as::Context *a, const char *fmt, ...);
+VPRIV VFORMAT(2, 3) int error_report(as::Context *a, const char *fmt, ...);
 /* symbol.c */
 VPRIV uint32_t symbol_temporary(as::Context *a);
 VPRIV const char *register_alias_find(as::Context *a, uint32_t y);

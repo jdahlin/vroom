@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <setjmp.h>
 
+#include "common/attributes.h"
 #include "vir-internal.h"
 #include "common/span.h"
 #include "common/fail.h"
@@ -256,8 +257,7 @@ struct ParseState {
 };
 
 static void parse_error_at(vir::ParseState *p, uint32_t line, uint32_t col,
-                           const char *fmt, ...)
-    __attribute__((noreturn, format(printf, 4, 5)));
+                           const char *fmt, ...) VNORETURN VFORMAT(4, 5);
 static void parse_error_at(vir::ParseState *p, uint32_t line, uint32_t col,
                            const char *fmt, ...)
 {

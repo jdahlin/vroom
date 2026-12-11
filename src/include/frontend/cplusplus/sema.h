@@ -17,6 +17,7 @@
 #ifndef VCC_CPLUSPLUS_SEMA_H
 #define VCC_CPLUSPLUS_SEMA_H
 
+#include "common/attributes.h"
 #include "common/bytes.h"
 #include "common/constant-arithmetic.h"
 #include "frontend/cplusplus/parse.h"
@@ -2580,7 +2581,7 @@ class SemanticTree
        node, n itself when edit changes nothing */
     /* (out of line: the copy stays out of the recursive callers' frames) */
     template <typename Edit>
-    __attribute__((noinline)) SemanticIndex with(SemanticIndex n, Edit edit)
+    VNOINLINE SemanticIndex with(SemanticIndex n, Edit edit)
     {
         SemanticNode changed = records[n];
         edit(changed);
@@ -3521,20 +3522,19 @@ class SemanticAnalysis
                                        const char *what, size_t refusals_before,
                                        CallSite where = CallSite());
     /* the last refusal recorded gets this text as its detail (a copy) */
-    __attribute__((noinline, cold)) void
-    last_unsupported_detail(const char *text, size_t size);
+    VNOINLINE VCOLD void last_unsupported_detail(const char *text, size_t size);
     /* the last refusal recorded was of a use of e, a name held by a
        declaration not analysed: it names that declaration */
     void last_unsupported_held_by(EntityIndex e);
     /* the last refusal of an instantiation: the failure of the
        specialization's own analysis, "instantiation refused: [SUBCLAUSE]
        FILE:LINE DETAIL" */
-    __attribute__((noinline, cold)) void
+    VNOINLINE VCOLD void
     instantiation_detail(const UnsupportedConstruct &inner);
     /* the last refusal of a constant evaluation: where the evaluator gave
        up, "evaluator met LINE (KIND)" */
     /* the evaluator's last "no rules" line as the last refusal's detail */
-    __attribute__((noinline, cold)) void evaluator_stop_detail();
+    VNOINLINE VCOLD void evaluator_stop_detail();
     /* why constant_expression answered no (1: analysis folded it as not
        constant, 2: no node, 3: the evaluator applied a rule of [expr.const]/5), for evaluator_stop_detail */
     uint8_t constant_stop = 0;
@@ -3565,8 +3565,8 @@ class SemanticAnalysis
     /* whether the last certain "not a constant expression" was a read of a
        variable that is not usable in constant expressions ([expr.const]/5.9) */
     bool not_constant_by_variable_read() const;
-    __attribute__((noinline, cold)) void
-    evaluation_detail(SemanticIndex node, bool gave_up, const ConstantValue &v);
+    VNOINLINE VCOLD void evaluation_detail(SemanticIndex node, bool gave_up,
+                                           const ConstantValue &v);
     AnalysisResult not_supported(SyntaxRef n, const char *subclause,
                                  CallSite where = CallSite());
     /* whether the parser gave up on a part of the declaration */

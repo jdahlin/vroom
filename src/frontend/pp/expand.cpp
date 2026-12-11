@@ -1,5 +1,6 @@
 /* vcc preprocessor: macro expansion: arguments, stringizing, token pasting, substitution */
 #include <array>
+#include "common/attributes.h"
 #include "pp-internal.h"
 #include <ctype.h>
 
@@ -298,8 +299,8 @@ done:
 }
 
 /* collect failed: the name stays, as clang's; at the end of the file it is dropped */
-static __attribute__((noinline, cold)) int
-macro_arguments_collect_fail(pp::Ptok *t, const pp::Ptok *rp)
+static VNOINLINE VCOLD int macro_arguments_collect_fail(pp::Ptok *t,
+                                                        const pp::Ptok *rp)
 {
     if (rp->kind == lex::LexTokenEof)
         *t = *rp;
@@ -335,7 +336,7 @@ static bool macro_argument_needs_preexpansion(pp::Context *p, const pp::Ptok *t,
  * keep: the result stays in sv[base, svn) (it is only read, and only until
  * pp_macro_expand() resets svn); else it is copied to tmp (pp_va_opt_expand: sv is in use above)
  */
-static __attribute__((noinline)) void
+static VNOINLINE void
 macro_argument_preexpand_run(pp::Context *p, pp::MacroArguments *a, uint32_t k,
                              bool keep, const pp::Ptok *at, uint32_t n)
 {
@@ -618,8 +619,7 @@ const uint8_t identifier_character_table[256] = {
 #undef PP_IDENTIFIER_CHARACTER_ROW
 
 /* a UCN (\\uXXXX, \\UXXXXXXXX) at s[i]: its length, else 0 */
-static __attribute__((noinline, cold)) size_t ucn_length(const char *s,
-                                                         size_t n, size_t i)
+static VNOINLINE VCOLD size_t ucn_length(const char *s, size_t n, size_t i)
 {
     size_t d;
     if (i + 1 < n && s[i] == '\\') {
@@ -1233,8 +1233,8 @@ static void macro_single_token_expand(pp::Context *p, const pp::Macro *m,
 }
 
 /* -E text: before a macro name read from a file is expanded (its column, -C's comments) */
-static __attribute__((noinline, cold)) void
-macro_text_position_note(pp::Context *p, pp::Ptok *t)
+static VNOINLINE VCOLD void macro_text_position_note(pp::Context *p,
+                                                     pp::Ptok *t)
 {
     pp::PpContext *fc = &p->contexts[p->context_depth - 1];
 

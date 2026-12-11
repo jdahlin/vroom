@@ -1,5 +1,6 @@
 /* vcc front end: -Warray-bounds and its text art */
 #include <array>
+#include "common/attributes.h"
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -35,7 +36,7 @@ static void array_bounds_art_repeat(cc::ArrayBoundsArt *a, const char *s, int k)
         cc::array_bounds_art_append(a, s);
 }
 
-static __attribute__((cold, noinline)) void
+static VCOLD VNOINLINE void
 array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
                       int nml, long long n, long long i, long long esz,
                       const char *ety)

@@ -174,7 +174,7 @@ static void vl_target_after_blocks(void *ctx)
         }
 }
 
-static __attribute__((noreturn)) void vl_target_fail(void *ctx, const char *why)
+static VNORETURN void vl_target_fail(void *ctx, const char *why)
 {
     a64_vir_fail(static_cast<A64VirContext *>(ctx), why);
 }

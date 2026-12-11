@@ -1,4 +1,5 @@
 /* vcc preprocessor: token contexts: the stack of token sources pp_token_next reads from */
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -149,7 +150,7 @@ VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
 }
 
 /* the next token, no macro expansion; runs directives in file contexts */
-VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::Ptok *t)
+VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t)
 {
     for (;;) {
         pp::PpContext *c = &p->contexts[p->context_depth - 1];
@@ -248,7 +249,7 @@ VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p, pp::Ptok *t)
 }
 
 /* pp_token_raw_fast_next's fallback: pops exhausted macro contexts (as pp_token_raw_next() does) without pp_token_raw_next()'s frame */
-VPRIV __attribute__((noinline)) void token_raw_pop(pp::Context *p, pp::Ptok *t)
+VPRIV VNOINLINE void token_raw_pop(pp::Context *p, pp::Ptok *t)
 {
     pp::PpContext *c = &p->contexts[p->context_depth - 1];
 
@@ -298,8 +299,8 @@ static bool next_is_left_paren(const pp::Context *p)
 }
 
 /* pp_token_expanded_next() from an identifier t whose entry e is a macro (or disabled) */
-VPRIV __attribute__((noinline)) void
-token_expanded_next_slow(pp::Context *p, pp::Ptok *t, uintptr_t e)
+VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
+                                              uintptr_t e)
 {
     for (;;) {
         const pp::Macro *m;
@@ -334,8 +335,7 @@ token_expanded_next_slow(pp::Context *p, pp::Ptok *t, uintptr_t e)
  * the macro APIC_ID expands: t becomes the '$' and the name is read next.
  * (vcc's lexer is shared with C, where '$' is one: the split is made here.)
  */
-VPRIV __attribute__((noinline, cold)) void dollar_split(pp::Context *p,
-                                                        pp::Ptok *t)
+VPRIV VNOINLINE VCOLD void dollar_split(pp::Context *p, pp::Ptok *t)
 {
     uint32_t id;
 

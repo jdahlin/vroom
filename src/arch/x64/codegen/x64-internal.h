@@ -16,6 +16,7 @@
 #ifndef VCC_X64_INTERNAL_H
 #define VCC_X64_INTERNAL_H
 #include <array>
+#include "common/attributes.h"
 #include "../../../codegen/walk/walk.h"
 
 enum {
@@ -301,8 +302,8 @@ x64_dead_budget(CodegenContext *e,
 /* effects.c: logical records before or after two-address expansion. */
 VPRIV const uint8_t *x64_flow_table();
 /* Prepared for shared copy/liveness passes; also exercised by contract tests. */
-VPRIV __attribute__((unused)) RecordEffects
-x64_record_effects(const CodegenContext *e, const Record *i);
+VPRIV VUNUSED RecordEffects x64_record_effects(const CodegenContext *e,
+                                               const Record *i);
 VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s);
 /* a raw record's shift field: its text is the user's inline asm */
 enum { X64RawUser = 1 };

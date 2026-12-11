@@ -1,4 +1,5 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "port/sync.h"
 #include <array>
@@ -82,8 +83,8 @@ static port::JobRegionPool translation_unit_pool = VJOB_REGION_POOL_INIT(8);
 static thread_local port::JobRegion *translation_unit_regions;
 
 /* the main file from stdin (pp_opts.main_src): lexed here as <built-in> is, its bytes immortal like a cached file's */
-static __attribute__((noinline, cold)) const lex::File *
-stdin_file_lex(pp::Context *p, const pp::Opts *o)
+static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
+                                                       const pp::Opts *o)
 {
     size_t ml = o->main_len;
     char *ms = static_cast<char *>(pp::shared_allocate(ml + 129));

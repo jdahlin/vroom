@@ -14,6 +14,7 @@
  */
 #ifndef VCC_LD_H
 #define VCC_LD_H
+#include "common/attributes.h"
 #include <stdarg.h>
 #include <atomic>
 #include <stdbool.h>
@@ -54,13 +55,13 @@ struct Diagnostics {
         last_was_multiline = false;
     }
 };
-__attribute__((format(printf, 3, 0))) void
-diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,
-                  const char *fmt, va_list ap);
+VFORMAT(3, 0)
+void diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,
+                       const char *fmt, va_list ap);
 void diagnostic_error(ld::Diagnostics *diagnostics, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
+    VFORMAT(2, 3);
 void diagnostic_warning(ld::Diagnostics *diagnostics, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
+    VFORMAT(2, 3);
 
 int ld_main(int argc, char **argv, int dirfd, FILE *err);
 

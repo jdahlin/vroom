@@ -30,6 +30,7 @@
  * VCC_DR_MAX_MB caps the entries' memory (default 512).
  */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "port/sync.h"
 #include <atomic>
@@ -1272,8 +1273,8 @@ static bool dr_pays(uint64_t tok, uint64_t lzt, uint64_t nw, uint64_t own);
 static uint64_t w_count(const struct Drrec *r);
 
 /* a name lookup (ns 0: ordinary, 1: tag) gave s */
-CC_PRIVATE __attribute__((noinline)) void
-replay_symbol_read(cc::Context *c, int ns, uint32_t id, uint32_t s)
+CC_PRIVATE VNOINLINE void replay_symbol_read(cc::Context *c, int ns,
+                                             uint32_t id, uint32_t s)
 {
     Drrec *r = c->dr;
 
@@ -1344,8 +1345,8 @@ static void rt_insert(Drrec *r, cc::Context *c, uint32_t idx)
  * the region interns: its type log.  The TU's tables stay complete.  cc_type_pointer's
  * cache ignores pointer types from before the region (ptr_lo).
  */
-CC_PRIVATE __attribute__((noinline)) uint32_t
-replay_type_intern(cc::Context *c, const cc::Ctype *t)
+CC_PRIVATE VNOINLINE uint32_t replay_type_intern(cc::Context *c,
+                                                 const cc::Ctype *t)
 {
     Drrec *r = c->dr;
     uint32_t i;
@@ -1401,7 +1402,7 @@ static void rf_insert(Drrec *r, cc::Context *c, uint32_t idx)
     }
 }
 
-CC_PRIVATE __attribute__((noinline)) cc::AstQualifiedType
+CC_PRIVATE VNOINLINE cc::AstQualifiedType
 replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
                      const cc::AstQualifiedType *par, uint32_t n, int flags)
 {
@@ -1430,14 +1431,12 @@ replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
     return q;
 }
 
-CC_PRIVATE __attribute__((noinline)) void replay_type_new_log(cc::Context *c,
-                                                              uint32_t idx)
+CC_PRIVATE VNOINLINE void replay_type_new_log(cc::Context *c, uint32_t idx)
 {
     VPUSH(c->dr->ops, (VCC_LITERAL(Drop, cc::OpNew, idx, 0, c->ty[idx])));
 }
 
-CC_PRIVATE __attribute__((noinline)) void replay_pragma_log(cc::Context *c,
-                                                            int kind)
+CC_PRIVATE VNOINLINE void replay_pragma_log(cc::Context *c, int kind)
 {
     Drrec *r = c->dr;
 
@@ -1447,8 +1446,7 @@ CC_PRIVATE __attribute__((noinline)) void replay_pragma_log(cc::Context *c,
 }
 
 /* CC_REPLAY_TAG_WRITE_LOG: tag ti is written by the code being parsed */
-CC_PRIVATE __attribute__((noinline)) void replay_tag_write_log(cc::Context *c,
-                                                               uint32_t ti)
+CC_PRIVATE VNOINLINE void replay_tag_write_log(cc::Context *c, uint32_t ti)
 {
     Drrec *r = c->dr;
 
@@ -1863,8 +1861,8 @@ struct Relset {
 };
 
 /* the relocation of field f (value v64) of an own record at byte offset off; false: unmapped */
-static inline __attribute__((always_inline)) bool
-rel_one(const Drent *e, Relset *rl, uint32_t off, Fd f, uint64_t v64)
+static inline VALWAYS_INLINE bool rel_one(const Drent *e, Relset *rl,
+                                          uint32_t off, Fd f, uint64_t v64)
 {
     uint32_t v = static_cast<uint32_t>(v64), ix;
     int64_t p;
@@ -3184,7 +3182,7 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
             AST_QUALIFIED_TYPE_QUALIFIERS(b))
             return false;
         a = AST_QUALIFIED_TYPE_INDEX(a), b = AST_QUALIFIED_TYPE_INDEX(b);
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::KTidx:
         if (a < e->nty_bi || b < e->nty_bi)
             return a == b;
@@ -3199,7 +3197,7 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
         if (!a || !b)
             return a == b;
         a--, b--;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::KStr:
         if (!a || !b)
             return a == b;
@@ -3218,7 +3216,7 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
         if (!a || !b)
             return a == b;
         a--, b--;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::KList:
         return pair_w(u, cc::WList, a, b, &found) && found;
     default:

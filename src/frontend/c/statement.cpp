@@ -1,6 +1,7 @@
 /* vcc front end: statements (asm statements and switch checks included) */
 #include <algorithm>
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include <ctype.h>
@@ -578,7 +579,7 @@ static bool statement_keyword_typo(cc::Context *c, bool decls)
    undeclared identifier and then each declarator's uses; vcc parses a declaration of an
    invalid type, so the uses say nothing more.  Only where an expression cannot go on
    (a name after a name), or "AST_TYPE *p" with AST_TYPE a standard type (frontend/c/libnames.inc) */
-static __attribute__((cold, noinline)) bool
+static VCOLD VNOINLINE bool
 statement_undeclared_type_declaration(cc::Context *c, cc::IdList *items)
 {
     const pp::Ptok *t = cc::tok(c);
@@ -650,7 +651,7 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
         cc::attribute_list_parse(c, &a);
         cc::musttail_attribute_note(c, &a);
         if (cc::token_accept(c, lex::LexTokenSemicolon))
-            return; /* __attribute__((fallthrough)); */
+            return; /* [[fallthrough]]; */
         if (cc::token_is_declaration_start(c, cc::tok(c))) {
             c->pend = a;
             c->has_pend = true;
@@ -800,8 +801,7 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
                                      0); /* fallthrough; */
         if (!cc::token_is_declaration_start(c, cc::tok(c)))
             return cc::statement_parse(c);
-        c->pend = a, c->has_pend = true,
-        pend = true; /* __attribute__((unused)) int x; */
+        c->pend = a, c->has_pend = true, pend = true; /* VUNUSED int x; */
     }
     if (pend || (cc::token_is_declaration_start(c, cc::tok(c)) &&
                  !(cc::token_is(c, lex::LexTokenIdentifier) &&

@@ -1,5 +1,6 @@
 /* vcc preprocessor: the -E printer: spacing, line markers, comments and the output buffer */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
 #include <ctype.h>
@@ -42,8 +43,7 @@ VPRIV void output_reserve(pp::Context *p, size_t n)
     p->output_capacity = nc;
 }
 /* an identifier's \\u/\\U escapes as UTF-8, in place (never longer), as clang -E */
-static __attribute__((noinline, cold)) size_t identifier_ucn_to_utf8(char *s,
-                                                                     size_t n)
+static VNOINLINE VCOLD size_t identifier_ucn_to_utf8(char *s, size_t n)
 {
     size_t o = 0;
 
@@ -106,8 +106,8 @@ VPRIV void output_newline(pp::Context *p)
 }
 
 /* clang's WriteLineInfo: "# N "file" flags" on a line of its own */
-static __attribute__((cold, noinline)) void
-line_marker_write(pp::Context *p, uint32_t line, const char *extra)
+static VCOLD VNOINLINE void line_marker_write(pp::Context *p, uint32_t line,
+                                              const char *extra)
 {
     std::array<char, 16> b;
     int n = snprintf(b.data(), sizeof(b), "# %u \"", line);
@@ -178,8 +178,7 @@ VPRIV void line_marker_builtin_count(pp::Context *p)
 }
 
 /* <built-in>'s command line, after the predefined macros */
-static __attribute__((cold, noinline)) void
-line_marker_builtin_block_write(pp::Context *p)
+static VCOLD VNOINLINE void line_marker_builtin_block_write(pp::Context *p)
 {
     pp::line_marker_builtin_count(p);
     p->marker_builtin_printed = 1;
@@ -523,8 +522,7 @@ static bool output_avoids_concatenation(const pp::Context *p, const pp::Ptok *t,
 }
 
 /* the expansion column of t (1-based, bytes) */
-VPRIV __attribute__((noinline)) unsigned token_column(const pp::Context *p,
-                                                      uint32_t loc)
+VPRIV VNOINLINE unsigned token_column(const pp::Context *p, uint32_t loc)
 {
     const char *s, *b;
 
@@ -561,8 +559,8 @@ VPRIV __attribute__((noinline)) unsigned token_column(const pp::Context *p,
  * directive's text after '#'; the line in out (at most cap bytes), its length; 0: not such a pragma
  * or not plain string literals (printed as it is).
  */
-static __attribute__((noinline, cold)) size_t
-pragma_message_render(const char *s, size_t n, char *out, size_t cap)
+static VNOINLINE VCOLD size_t pragma_message_render(const char *s, size_t n,
+                                                    char *out, size_t cap)
 {
     const char *e = s + n, *kind;
     size_t o;

@@ -628,7 +628,7 @@ VPRIV void a64_record_print(cc::Context *c, common::Tbuf *b, const A64Record *i,
         if (!i->condition)
             return;
         /* symbol quoting is identical for bl and b. */
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case A64OpBl: {
         const char *selected_10;
         if (i->opcode == A64OpTail) {

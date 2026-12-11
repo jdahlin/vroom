@@ -1,4 +1,5 @@
 /* vcc arm64 code generator: labels and branches */
+#include "common/attributes.h"
 #include "../../../codegen/codegen-internal.h"
 
 VPRIV uint32_t a64_label_new(CodegenContext *e)
@@ -12,8 +13,7 @@ VPRIV uint32_t a64_label_new(CodegenContext *e)
     return e->label_count++;
 }
 
-static __attribute__((noreturn)) void
-a64_label_back_edge_fail(CodegenContext *e, uint32_t l)
+static VNORETURN void a64_label_back_edge_fail(CodegenContext *e, uint32_t l)
 {
     codegen_fatal_report(
         e, e->current_location,

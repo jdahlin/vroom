@@ -25,6 +25,7 @@
  */
 #include <algorithm>
 #include <array>
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "common/literal.h"
 #include "ld/ld.h"
@@ -182,7 +183,7 @@ struct MachoContext {
 };
 
 static void macho_error_report(MachoContext *ctx, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
+    VFORMAT(2, 3);
 static void macho_error_report(MachoContext *ctx, const char *fmt, ...)
 {
     va_list ap;

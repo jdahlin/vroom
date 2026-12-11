@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <bit>
 #include <array>
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "common/literal.h"
 #include "ld/ld.h"
@@ -82,7 +83,7 @@ struct PeArenaBlock {
 };
 static PeArenaBlock *pe_arena;
 
-static __attribute__((noreturn)) void pe_oom()
+static VNORETURN void pe_oom()
 {
     fputs("vlink: out of memory\n", stderr);
     exit(1);
@@ -135,8 +136,7 @@ static char *pe_strdup(const char *s)
     return pe_strndup(s, strlen(s));
 }
 
-static char *pe_format(const char *fmt, ...)
-    __attribute__((format(printf, 1, 2)));
+static char *pe_format(const char *fmt, ...) VFORMAT(1, 2);
 static char *pe_format(const char *fmt, ...)
 {
     va_list ap, aq;
@@ -155,8 +155,7 @@ static char *pe_format(const char *fmt, ...)
 
 /* ---------------- diagnostics ---------------- */
 
-static void pe_error(const char *fmt, ...)
-    __attribute__((format(printf, 1, 2)));
+static void pe_error(const char *fmt, ...) VFORMAT(1, 2);
 static void pe_error(const char *fmt, ...)
 {
     va_list ap;
@@ -171,7 +170,7 @@ static void pe_error(const char *fmt, ...)
     va_end(ap);
 }
 
-static void pe_warn(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void pe_warn(const char *fmt, ...) VFORMAT(1, 2);
 static void pe_warn(const char *fmt, ...)
 {
     va_list ap;
@@ -187,7 +186,7 @@ static void pe_warn(const char *fmt, ...)
     va_end(ap);
 }
 
-static void pe_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void pe_log(const char *fmt, ...) VFORMAT(1, 2);
 static void pe_log(const char *fmt, ...)
 {
     if (!cfg.verbose)

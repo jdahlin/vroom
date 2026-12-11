@@ -16,6 +16,7 @@
  * not pure ones; no virtual operator functions, no virtual functions in
  * unions.
  */
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -24,8 +25,8 @@ namespace cplusplus
 
 /* (CWG2553, C++23) whether explicit object member function e has the
    name and the parameters but the object's of virtual function g */
-__attribute__((noinline)) bool
-SemanticAnalysis::overrides_but_for_object(EntityIndex e, EntityIndex g) const
+VNOINLINE bool SemanticAnalysis::overrides_but_for_object(EntityIndex e,
+                                                          EntityIndex g) const
 {
     const Entity &gx = entity_table[g];
     const struct Type &gt = type_table[gx.type.unqualified()];

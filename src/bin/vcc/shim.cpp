@@ -52,7 +52,7 @@ static char
 static char **shim_argv;
 
 /* the real shell, in this process: nothing has been written or run yet */
-static __attribute__((noreturn)) void shim_real_shell_exec()
+static VNORETURN void shim_real_shell_exec()
 {
     const char *sh = getenv("VSH_REAL");
 
@@ -65,7 +65,7 @@ static __attribute__((noreturn)) void shim_real_shell_exec()
 }
 #endif
 
-static __attribute__((noreturn)) void shim_die(const char *msg)
+static VNORETURN void shim_die(const char *msg)
 {
     (void)!port::fd_write(2, msg, strlen(msg));
     _exit(127);

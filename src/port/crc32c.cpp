@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/startup.h"
 #include "port/crc32c.h"
 
 namespace port
@@ -65,7 +66,10 @@ uint32_t (*crc32cb)(uint32_t, uint8_t) = crc_byte_soft;
 uint32_t (*crc32cd)(uint32_t, uint64_t) = crc_word_soft;
 uint32_t (*crc32c_pair)(uint32_t, uint64_t, uint64_t) = crc_pair_soft;
 
-__attribute__((constructor)) static void init_host_crc()
+static void init_host_crc();
+static common::AtStartup init_host_crc_startup{init_host_crc};
+
+static void init_host_crc()
 {
     const char *cap = getenv("VCC_CRC");
     unsigned eax, ebx, ecx, edx;

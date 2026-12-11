@@ -1,4 +1,5 @@
 /* vcc preprocessor: pp_token_next, the pull interface that returns one expanded token */
+#include "common/attributes.h"
 #include "port/sync.h"
 #include "pp-internal.h"
 
@@ -37,8 +38,7 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode)
     p->output_mode = mode;
 }
 
-static __attribute__((noinline)) void token_next_slow(pp::Context *p,
-                                                      pp::Ptok *t)
+static VNOINLINE void token_next_slow(pp::Context *p, pp::Ptok *t)
 {
     if (!p->output_mode) [[unlikely]]
         pp::header_cache_mode_set(p, 2);
@@ -50,8 +50,7 @@ static __attribute__((noinline)) void token_next_slow(pp::Context *p,
 }
 
 /* t names a macro (entry e): pp_token_next's expansion path (not recording) */
-static __attribute__((noinline)) void token_next_macro(pp::Context *p,
-                                                       pp::Ptok *t, uintptr_t e)
+static VNOINLINE void token_next_macro(pp::Context *p, pp::Ptok *t, uintptr_t e)
 {
     pp::token_expanded_next_slow(p, t, e);
     p->tokens_delivered++;

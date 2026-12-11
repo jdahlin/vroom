@@ -12,6 +12,7 @@
  * Darwin this also finds SDKSettings.json, which clang lists first among the dependencies.  Windows
  * (MinGW-w64) takes its system directories from --sysroot, as clang's MinGW toolchain does.
  */
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "driver-internal.h"
 #include "common/span.h"
@@ -21,8 +22,7 @@ namespace driver
 
 /* CPATH-style lists (kept out of driver_job_run: its size decides how clang
    compiles the argument loop; vbench pp +3.7 % instructions inline) */
-static __attribute__((noinline)) size_t
-searchpath_environment_count(const char *v)
+static VNOINLINE size_t searchpath_environment_count(const char *v)
 {
     size_t k;
     if (v && *v) {
@@ -38,9 +38,9 @@ searchpath_environment_count(const char *v)
 
 /* the elements of v appended to all[n..] (not repeating one from nquote on); an
    empty element is the current directory.  slot: which per-thread copy holds them */
-static __attribute__((noinline)) int
-searchpath_environment_split(const char *v, const char **all, int n, int nquote,
-                             int slot)
+static VNOINLINE int searchpath_environment_split(const char *v,
+                                                  const char **all, int n,
+                                                  int nquote, int slot)
 {
     static thread_local char *copy[2];
     char *s, *t;

@@ -1,5 +1,6 @@
 /* vcc preprocessor: builtin macros and the __has_* queries */
 #include <array>
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "pp-internal.h"
 #include "frontend/builtin-fold.h"
@@ -340,8 +341,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
 int (*builtin_known)(const char *name);
 
 /* -Wc2y-extensions (-pedantic): __COUNTER__; out of line, pp_builtin_macro_expand() is hot */
-static __attribute__((noinline, cold)) void
-counter_extension_warn(pp::Context *p, uint32_t loc)
+static VNOINLINE VCOLD void counter_extension_warn(pp::Context *p, uint32_t loc)
 {
     static const auto g =
         std::to_array<const char *const>({"pedantic", nullptr});

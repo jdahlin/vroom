@@ -18,6 +18,7 @@
  */
 #include <algorithm>
 #include <array>
+#include "common/startup.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "vir-internal.h"
@@ -457,7 +458,10 @@ void debug_values_sort(vir::Function *f)
 std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
     operand_field_masks;
 
-__attribute__((constructor)) static void field_masks_init()
+static void field_masks_init();
+static common::AtStartup field_masks_init_startup{field_masks_init};
+
+static void field_masks_init()
 {
     for (uint32_t op = 0; op < std::to_underlying(vir::Op::TargetFirst); op++)
         for (int k = 0; k < 3; k++)

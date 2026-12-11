@@ -12,6 +12,7 @@
  * never taken take part.  -O1 and up.  Called by the shared walker and by arm64's emitter.
  */
 #include <array>
+#include "common/attributes.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
 
@@ -115,8 +116,7 @@ static uint32_t em_sibling_value(cc::Context *c, EmSiblingState *s, uint32_t n)
     return s->next++;
 }
 
-static __attribute__((noinline)) bool em_sibling_match(cc::Context *c,
-                                                       uint32_t a, uint32_t b)
+static VNOINLINE bool em_sibling_match(cc::Context *c, uint32_t a, uint32_t b)
 {
     EmSiblingState s = {.table.entries[0].key.operation = 0};
     uint32_t left, right;
@@ -153,10 +153,11 @@ VPRIV bool em_sibling_values(CodegenContext *e, uint32_t n)
 /* Reuse an ordinary initialized local in a later pure expression. The
  * consumer must already reference that local, so unused-init elimination
  * cannot remove its definition. The value-numbering scan fails closed. */
-static __attribute__((noinline)) bool
-em_decl_reuse_match(cc::Context *c, uint32_t init, uint32_t ret,
-                    uint32_t symbol, const uint32_t *killed, uint32_t nkilled,
-                    uint32_t *from, uint32_t *to)
+static VNOINLINE bool em_decl_reuse_match(cc::Context *c, uint32_t init,
+                                          uint32_t ret, uint32_t symbol,
+                                          const uint32_t *killed,
+                                          uint32_t nkilled, uint32_t *from,
+                                          uint32_t *to)
 {
     EmSiblingState s = {.table.entries[0].key.operation = 0};
     uint32_t result;
@@ -275,8 +276,7 @@ VPRIV bool em_decl_reuse_values(CodegenContext *e, uint32_t decl,
 
 /* A declaration of a new, nonobservable scalar with a pure initializer cannot
  * change an earlier local value. Used only while scanning a short block suffix. */
-static __attribute__((noinline)) bool em_value_pure_decl(CodegenContext *e,
-                                                         uint32_t n)
+static VNOINLINE bool em_value_pure_decl(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::Node *d = N(n);
@@ -357,8 +357,7 @@ static bool em_value_local_write(CodegenContext *e, uint32_t n,
 }
 
 /* Only a surviving candidate pays for the bounded purity proof. */
-static __attribute__((noinline)) bool
-em_value_local_assignment(CodegenContext *e, uint32_t n)
+static VNOINLINE bool em_value_local_assignment(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::Node *a = N(N(n)->a);

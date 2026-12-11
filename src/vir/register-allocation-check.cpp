@@ -24,6 +24,7 @@
  */
 #include <array>
 #include <bit>
+#include "common/attributes.h"
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
 #include "common/span.h"
@@ -82,9 +83,9 @@ static void alloc_check_location_name(char *o, uint32_t l)
         vir::alloc_register_name(o, l);
 }
 
-__attribute__((format(printf, 4, 5))) static void
-alloc_check_failure_add(vir::AllocChecker *c, uint32_t b, uint32_t i,
-                        const char *fmt, ...)
+VFORMAT(4, 5)
+static void alloc_check_failure_add(vir::AllocChecker *c, uint32_t b,
+                                    uint32_t i, const char *fmt, ...)
 {
     std::array<char, 300> t;
     va_list ap;

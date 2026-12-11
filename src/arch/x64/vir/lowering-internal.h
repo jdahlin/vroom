@@ -3,6 +3,7 @@
 #ifndef VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 #define VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 
+#include "common/attributes.h"
 #include "../codegen/x64-internal.h"
 #include "../../../codegen/walk/proto.h"
 #include "../../../codegen/vir/preir.h"
@@ -83,8 +84,8 @@ struct X64VirContext {
 VPRIV void x64_vir_landing_pad_enter(X64VirContext *L, uint32_t b);
 
 /* the function cannot be lowered: back to x64_vir_function_lower's _setjmp with the reason */
-static inline __attribute__((noreturn, cold)) void
-x64_vir_fail(X64VirContext *L, const char *why)
+static inline VNORETURN VCOLD void x64_vir_fail(X64VirContext *L,
+                                                const char *why)
 {
     L->context->vir_failure_reason =
         why; /* (in ecx: L is not volatile across the jump) */

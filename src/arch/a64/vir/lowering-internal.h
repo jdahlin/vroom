@@ -4,6 +4,7 @@
 #define VCC_ARCH_A64_VIR_LOWERING_INTERNAL_H
 #include <bit>
 
+#include "common/attributes.h"
 #include "../../../codegen/codegen-internal.h"
 #include "../../../codegen/vir/preir.h"
 #include "../../../codegen/vir/lowering-driver.h"
@@ -267,8 +268,7 @@ extern const uint8_t a64_vir_integer_condition_codes[10];
 extern const int8_t a64_vir_float_condition_codes[8];
 extern const uint8_t a64_vir_condition_swapped[10];
 
-VPRIV __attribute__((noreturn, cold)) void a64_vir_fail(A64VirContext *L,
-                                                        const char *why);
+VPRIV VNORETURN VCOLD void a64_vir_fail(A64VirContext *L, const char *why);
 #include "common/vector.h"
 namespace a64
 {

@@ -1,5 +1,6 @@
 /* vcc front end: struct, union and enum bodies */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -32,8 +33,7 @@ static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
 
 /* clang: a member declaration not ended by ';': a warning before the '}' (on as if it
    were there), else an error and the rest of the member skipped */
-static __attribute__((noinline, cold)) void
-record_member_semicolon_expect(cc::Context *c)
+static VNOINLINE VCOLD void record_member_semicolon_expect(cc::Context *c)
 {
     uint32_t e = pp::token_end_find(c->p, c->prevloc);
     pp::DiagFixit fx = {
@@ -55,8 +55,7 @@ record_member_semicolon_expect(cc::Context *c)
         cc::recovery_skip_semicolon(c);
 }
 
-__attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
-                                                            uint32_t ti)
+VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
 {
     cc::RecordScratch *x = &cc::record_scratch_thread;
     uint32_t base = x->n, nf = 0;

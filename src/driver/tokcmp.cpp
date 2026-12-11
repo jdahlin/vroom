@@ -145,12 +145,12 @@ static int tokens_hash_cache_read(const char *refpath, const port::FileStat *st,
     ptrdiff_t r;
 
     snprintf(path, sizeof(path), "%s.th", refpath);
-    VAUTOCLOSE int fd =
+    common::AutoFd fd =
         port::fd_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0)
         return 0;
     r = port::fd_read(fd, b, sizeof(b) - 1);
-    VCLOSE(fd);
+    fd.close();
     if (r <= 0)
         return 0;
     b[r] = 0;
@@ -191,7 +191,7 @@ static void tokens_hash_cache_write(const char *refpath,
 int tokens_compare(const char *ours, size_t on, const char *refpath)
 {
     common::intern_init();
-    VAUTOCLOSE int fd = port::fd_open(refpath, port::OPEN_READ);
+    common::AutoFd fd = port::fd_open(refpath, port::OPEN_READ);
     port::FileStat st;
     lex::File A, B;
     static thread_local char *ba, *bb;
@@ -223,7 +223,7 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
                                            static_cast<size_t>(st.st_size) + 1,
                                            PROT_READ, MAP_PRIVATE, fd, 0));
 
-        VCLOSE(fd);
+        fd.close();
         B = driver::tokens_lex_string(m, static_cast<size_t>(st.st_size));
         lex::identifiers_not_interned = 0;
         munmap(m, static_cast<size_t>(st.st_size) + 1);

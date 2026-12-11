@@ -1,5 +1,6 @@
 /* The walker's lowering interface for builtins and control: atomics, varargs, labels, jumps; what the builder does not handle. */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -645,8 +646,8 @@ VPRIV void virbuild_va_start(CodegenContext *e, int rap)
  * 8 bytes each (16-aligned ones aligned first, records over 16 bytes by reference) */
 /* (not inlined: its walk_argument, 3 KB, would be in the frame of every
    level of the walker's expression recursion) */
-__attribute__((noinline)) VPRIV int virbuild_va_arg(CodegenContext *e, int rap,
-                                                    cc::AstQualifiedType t)
+VNOINLINE VPRIV int virbuild_va_arg(CodegenContext *e, int rap,
+                                    cc::AstQualifiedType t)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);

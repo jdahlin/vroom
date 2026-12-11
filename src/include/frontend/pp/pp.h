@@ -19,6 +19,7 @@
 #include <stdarg.h>
 #include <atomic>
 
+#include "common/attributes.h"
 #include "frontend/lex/lex.h"
 
 namespace pp
@@ -240,9 +241,9 @@ struct DiagInfo {
 };
 void diag_report_extended_va(pp::Context *p, const pp::DiagInfo *d,
                              const char *fmt, va_list ap);
-__attribute__((format(printf, 3, 4))) void
-diag_report_extended(pp::Context *p, const pp::DiagInfo *d, const char *fmt,
-                     ...);
+VFORMAT(3, 4)
+void diag_report_extended(pp::Context *p, const pp::DiagInfo *d,
+                          const char *fmt, ...);
 /* a warning's state after the -W options: 0 off, 1 warning, 2 error; on: its default
    (flag without "-W"; groups: the warning's groups, NULL-terminated, e.g. "all") */
 int diag_warning_state(const pp::Context *p, const char *flag, bool on,
@@ -251,10 +252,10 @@ int diag_warning_state(const pp::Context *p, const char *flag, bool on,
 int diag_warning_error_named(const pp::Context *p, const char *flag,
                              const char *const *groups);
 /* report a warning of flag (clang's " [-Wflag]" / " [-Werror,-Wflag]" suffix); false if off */
-__attribute__((format(printf, 6, 7))) bool
-diag_warning_report(pp::Context *p, const char *flag, bool on,
-                    const char *const *groups, pp::DiagInfo *d, const char *fmt,
-                    ...);
+VFORMAT(6, 7)
+bool diag_warning_report(pp::Context *p, const char *flag, bool on,
+                         const char *const *groups, pp::DiagInfo *d,
+                         const char *fmt, ...);
 /*
  * Diagnostic records (PLAN-diag.md D1.1).  Every diagnostic is built as a
  * record in the TU's arena and rendered from it (text, JSON, SARIF); the
@@ -321,26 +322,27 @@ struct DiagRecord {
     uint8_t
         dup; /* a header warning another TU of this build printed: not rendered */
 };
-__attribute__((format(printf, 4, 5))) pp::DiagRecord *
-diag_record_begin(pp::Context *p, int level, uint32_t loc, const char *fmt,
-                  ...);
-__attribute__((format(printf, 4, 0))) pp::DiagRecord *
-diag_record_begin_va(pp::Context *p, int level, uint32_t loc, const char *fmt,
-                     va_list ap);
+VFORMAT(4, 5)
+pp::DiagRecord *diag_record_begin(pp::Context *p, int level, uint32_t loc,
+                                  const char *fmt, ...);
+VFORMAT(4, 0)
+pp::DiagRecord *diag_record_begin_va(pp::Context *p, int level, uint32_t loc,
+                                     const char *fmt, va_list ap);
 void diag_record_label_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
                            uint32_t e, const char *label);
 void diag_record_fixit_add(pp::Context *p, pp::DiagRecord *d, uint32_t b,
                            uint32_t e, const char *s, int app);
-__attribute__((format(printf, 3, 4))) void
-diag_record_help_set(pp::Context *p, pp::DiagRecord *d, const char *fmt, ...);
+VFORMAT(3, 4)
+void diag_record_help_set(pp::Context *p, pp::DiagRecord *d, const char *fmt,
+                          ...);
 /* a diagram shown under the source lines in the vcc style (GCC's text art) */
 void diag_record_art_set(pp::Context *p, pp::DiagRecord *d, const char *s,
                          size_t n);
 /* 0: the style shows no diagram; 1: ASCII; 2: Unicode box drawing */
 int diag_art_style(const pp::Context *p);
-__attribute__((format(printf, 4, 5))) pp::DiagRecord *
-diag_record_note_add(pp::Context *p, pp::DiagRecord *d, uint32_t loc,
-                     const char *fmt, ...);
+VFORMAT(4, 5)
+pp::DiagRecord *diag_record_note_add(pp::Context *p, pp::DiagRecord *d,
+                                     uint32_t loc, const char *fmt, ...);
 /* the token spelling when loc is a macro expansion's (clang's caret at the invocation) */
 void diag_record_macro_set(pp::DiagRecord *d, const char *ms, uint32_t mlen);
 /* a warning's flag (" [-Wflag]"; werror: " [-Werror,-Wflag]") */

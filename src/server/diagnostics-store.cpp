@@ -442,7 +442,7 @@ int diagnostics_query(const char *what, int fd, int errfd)
                 what);
         return 1;
     }
-    VLOCK_AS(dg, vccd::diagnostics_lock);
+    common::Lock dg{vccd::diagnostics_lock};
     for (vccd::DiagnosticsUnit *head : vccd::diagnostics_unit_buckets)
         for (vccd::DiagnosticsUnit *t = head; t; t = t->next) {
             if (n == c)
@@ -538,7 +538,7 @@ int diagnostics_query(const char *what, int fd, int errfd)
         free(fl);
         free(fi);
     }
-    VUNLOCK(dg);
+    dg.unlock();
     free(all);
     return 0;
 }

@@ -7,7 +7,7 @@
  *   vfile_map_at(dirfd, path, &m)    the same relative to a directory (CURRENT_DIR for the
  *                                    process's); no stat result
  *   vfile_map_fd(fd, &m, &st)        the same for a file the caller opened (it closes fd)
- *   vfile_unmap(&m)                  and VAUTOUNMAP, which does it at the end of a block
+ *   vfile_unmap(&m)                  and port::MappedFile, which does it at the end of a block
  *   file_read(dir, path, &n)        the whole file in malloc'ed memory with a NUL after
  *                                    its n bytes (free() it), or NULL with errno set
  *   vfile_write_all(fd, p, n)        write all n bytes, continuing after a short write and
@@ -99,15 +99,18 @@ static inline VNONNULL_ALL void file_unmap(port::FileMapping *m)
         port::file_unmap_read(m->p, m->n);
 }
 
-static inline void vdefer_unmap(port::FileMapping *m)
-{
-    port::file_unmap(m);
-    m->p = nullptr;
-    m->n = 0;
-}
-#define VAUTOUNMAP                                                             \
-    VCLEANUP(                                                                  \
-        vdefer_unmap) /* VAUTOUNMAP vfile_mapping m; unmaps at the end of the block */
+/* a mapping that is unmapped at the end of its block */
+struct MappedFile : FileMapping {
+    MappedFile() : FileMapping{.p = nullptr, .n = 0}
+    {
+    }
+    MappedFile(const MappedFile &) = delete;
+    MappedFile &operator=(const MappedFile &) = delete;
+    ~MappedFile()
+    {
+        file_unmap(this);
+    }
+};
 
 static inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
                                                 size_t *n)
@@ -200,5 +203,4 @@ static inline VNONNULL_ALL bool vpath_join(const char *dir, const char *path,
 }
 
 } // namespace port
-using port::vdefer_unmap; // cleanup() takes a plain identifier
 #endif

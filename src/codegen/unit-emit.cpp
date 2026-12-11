@@ -14,6 +14,7 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "port/sync.h"
 #include <algorithm>
@@ -43,8 +44,9 @@ VPRIV double codegen_clock_seconds()
 const uint8_t codegen_temporary_registers[CODEGEN_TEMPORARY_COUNT] = {
     9, 10, 11, 12, 13, 14, 15, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28};
 
-__attribute__((format(printf, 3, 4))) VPRIV void
-codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
+VFORMAT(3, 4)
+VPRIV void codegen_diagnostic_report(CodegenContext *e, uint32_t loc,
+                                     const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -55,8 +57,9 @@ codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
     va_end(ap);
 }
 
-__attribute__((format(printf, 3, 4))) VPRIV void
-codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
+VFORMAT(3, 4)
+VPRIV void codegen_error_report(CodegenContext *e, uint32_t loc,
+                                const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -72,8 +75,9 @@ codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
     e->unit->errors++;
 }
 
-__attribute__((format(printf, 3, 4), noreturn)) VPRIV void
-codegen_fatal_report(CodegenContext *e, uint32_t loc, const char *fmt, ...)
+VFORMAT(3, 4)
+VNORETURN VPRIV void codegen_fatal_report(CodegenContext *e, uint32_t loc,
+                                          const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -454,8 +458,8 @@ VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
     return false;
 }
 
-__attribute__((format(printf, 2, 3))) static void
-codegen_assembler_error_report(cc::Context *c, const char *fmt, ...)
+VFORMAT(2, 3)
+static void codegen_assembler_error_report(cc::Context *c, const char *fmt, ...)
 {
     va_list ap;
 

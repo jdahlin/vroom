@@ -22,6 +22,7 @@
  * read), the paint flag, GNU ", ## __VA_ARGS__", and the leading-space
  * propagation that stringification makes visible.
  */
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "port/stack-guard.h"
 #include <setjmp.h>
@@ -517,8 +518,7 @@ VPRIV const void *header_cache_blob_get(pp::Context *p, const void *s,
 VPRIV bool output_line_move(pp::Context *p, uint32_t line, bool req);
 VPRIV void output_newline(pp::Context *p);
 VPRIV void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto);
-VPRIV __attribute__((cold)) void comments_skip_to(pp::Context *p,
-                                                  const pp::Ptok *rp);
+VPRIV VCOLD void comments_skip_to(pp::Context *p, const pp::Ptok *rp);
 VPRIV const char *comment_line_end(const char *s);
 VPRIV unsigned token_column(const pp::Context *p, uint32_t loc);
 VPRIV void output_file_change(pp::Context *p, const pp::PpContext *from,
@@ -536,9 +536,8 @@ static inline void output_append_character(pp::Context *p, char ch);
 VPRIV uint32_t location_line(const pp::Context *p, uint32_t loc);
 VPRIV const char *location_presumed_name(const pp::Context *p, uint32_t fe,
                                          uint32_t loc, uint32_t *len);
-VPRIV __attribute__((format(printf, 4, 5))) void
-diag_report(pp::Context *p, uint32_t loc, const char *what, const char *fmt,
-            ...);
+VPRIV VFORMAT(4, 5) void diag_report(pp::Context *p, uint32_t loc,
+                                     const char *what, const char *fmt, ...);
 void diag_report_extended(pp::Context *p, const pp::DiagInfo *d,
                           const char *fmt, ...);
 bool diag_warning_report(pp::Context *p, const char *flag, bool on,
@@ -585,8 +584,7 @@ VPRIV void diag_record_render_color(pp::Context *p, common::Buffer *b,
 VPRIV void diag_type_diff_render(common::Buffer *b, const pp::DiagRecord *d,
                                  const char *plain);
 /* moved apart by the split of the diagnostics engine, still one unity TU */
-VPRIV __attribute__((noinline, cold)) void
-diag_sink_records_send(pp::Context *p);
+VPRIV VNOINLINE VCOLD void diag_sink_records_send(pp::Context *p);
 VPRIV void diag_json_string_append(common::Buffer *b, const char *s, size_t n);
 VPRIV void diag_json_cstring_append(common::Buffer *b, const char *s);
 VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b);
@@ -631,16 +629,16 @@ header_cache_touch(pp::Context *p, uint32_t id, bool *isnew);
 static inline void header_cache_touch_read(pp::Context *p, uint32_t id,
                                            uintptr_t v, uint32_t g);
 static inline void header_cache_touch_write(pp::Context *p, uint32_t id);
-VPRIV __attribute__((noinline)) void
-header_cache_read_record(pp::Context *p, uint32_t id, uintptr_t e, int def);
+VPRIV VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
+                                              uintptr_t e, int def);
 VPRIV uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
                                                    uint32_t off, uint32_t len,
                                                    uint16_t next);
 VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
                                                      uint32_t d, uint16_t tail);
-VPRIV __attribute__((noinline)) void
-header_cache_counter_read_record(pp::Context *p, const pp::Ptok *t,
-                                 uintptr_t e);
+VPRIV VNOINLINE void header_cache_counter_read_record(pp::Context *p,
+                                                      const pp::Ptok *t,
+                                                      uintptr_t e);
 static inline uintptr_t macro_read_token(pp::Context *p, const pp::Ptok *t,
                                          int def);
 static inline uintptr_t macro_read(pp::Context *p, uint32_t id);
@@ -680,17 +678,16 @@ VPRIV void coverage_hit_end(pp::Context *p);
 VPRIV void top_event_record(pp::Context *p, const void *e, uint32_t base,
                             unsigned ctr, uint8_t end, uint8_t hit);
 /* token.c */
-VPRIV __attribute__((noinline)) void token_raw_next(pp::Context *p,
-                                                    pp::Ptok *t);
-static inline __attribute__((always_inline)) bool
+VPRIV VNOINLINE void token_raw_next(pp::Context *p, pp::Ptok *t);
+static inline VALWAYS_INLINE bool
 token_raw_plain_next(pp::Context *p, pp::PpContext *c, pp::Ptok *t);
-VPRIV __attribute__((noinline)) void token_raw_pop(pp::Context *p, pp::Ptok *t);
-static inline __attribute__((always_inline)) void
-token_raw_fast_next(pp::Context *p, pp::Ptok *t);
-VPRIV __attribute__((noinline)) void
-token_expanded_next_slow(pp::Context *p, pp::Ptok *t, uintptr_t e);
-static inline __attribute__((always_inline)) void
-token_expanded_next(pp::Context *p, pp::Ptok *t);
+VPRIV VNOINLINE void token_raw_pop(pp::Context *p, pp::Ptok *t);
+static inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
+                                                      pp::Ptok *t);
+VPRIV VNOINLINE void token_expanded_next_slow(pp::Context *p, pp::Ptok *t,
+                                              uintptr_t e);
+static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
+                                                      pp::Ptok *t);
 /* expand.c */
 VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
                          const char *msg);
@@ -990,7 +987,7 @@ static inline pp::PpContext *context_push(pp::Context *p)
 }
 
 /* the next token of the top context if it is plain (nothing owed, no directive) */
-static inline __attribute__((always_inline)) bool
+static inline VALWAYS_INLINE bool
 token_raw_plain_next(pp::Context *p, pp::PpContext *c, pp::Ptok *t)
 {
     if (c->index < c->count && !(c->first_flags | p->owed_spacing)) [[likely]] {
@@ -1026,8 +1023,8 @@ token_raw_plain_next(pp::Context *p, pp::PpContext *c, pp::Ptok *t)
 }
 
 /* pp_token_raw_next(), inline: a macro context's next token with nothing owed (most tokens) */
-static inline __attribute__((always_inline)) void
-token_raw_fast_next(pp::Context *p, pp::Ptok *t)
+static inline VALWAYS_INLINE void token_raw_fast_next(pp::Context *p,
+                                                      pp::Ptok *t)
 {
     if (pp::token_raw_plain_next(p, &p->contexts[p->context_depth - 1], t))
         [[likely]]
@@ -1036,11 +1033,10 @@ token_raw_fast_next(pp::Context *p, pp::Ptok *t)
 }
 
 /* the next fully expanded token */
-VPRIV __attribute__((noinline, cold)) void dollar_split(pp::Context *p,
-                                                        pp::Ptok *t);
+VPRIV VNOINLINE VCOLD void dollar_split(pp::Context *p, pp::Ptok *t);
 
-static inline __attribute__((always_inline)) void
-token_expanded_next(pp::Context *p, pp::Ptok *t)
+static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
+                                                      pp::Ptok *t)
 {
     uintptr_t e;
 
@@ -1057,8 +1053,8 @@ token_expanded_next(pp::Context *p, pp::Ptok *t)
     pp::token_expanded_next_slow(p, t, e);
 }
 
-static inline __attribute__((always_inline)) void
-token_next_resetting_temporary(pp::Context *p, pp::Ptok *t)
+static inline VALWAYS_INLINE void token_next_resetting_temporary(pp::Context *p,
+                                                                 pp::Ptok *t)
 {
     if (p->context_depth == p->file_context_count && !p->scratch_token_count &&
         !p->temporary_held)

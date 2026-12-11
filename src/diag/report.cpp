@@ -1,5 +1,6 @@
 /* Reporting: the queue, de-duplication, counting, fatal errors and the end of a run. */
 #include <array>
+#include "common/attributes.h"
 #include "port/fd.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
@@ -14,9 +15,9 @@ namespace pp
 void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
                     const char *fmt, va_list ap);
 
-__attribute__((format(printf, 4, 5))) VPRIV void
-diag_report(pp::Context *p, uint32_t loc, const char *what, const char *fmt,
-            ...)
+VFORMAT(4, 5)
+VPRIV void diag_report(pp::Context *p, uint32_t loc, const char *what,
+                       const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -40,8 +41,8 @@ void diag_report_extended(pp::Context *p, const pp::DiagInfo *d,
 /* ---------------- exported for the parser ---------------- */
 
 /* vccd's dedup: a warning in an included file, printed by another TU of this build */
-static __attribute__((noinline, cold)) bool
-diag_sink_is_duplicate(pp::Context *p, const pp::DiagRecord *d)
+static VNOINLINE VCOLD bool diag_sink_is_duplicate(pp::Context *p,
+                                                   const pp::DiagRecord *d)
 {
     const pp::FileEntry *e;
     const char *name;

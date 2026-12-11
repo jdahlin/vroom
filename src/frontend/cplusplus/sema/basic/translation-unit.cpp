@@ -8,6 +8,7 @@
  * [basic.link]/1: "A translation unit consists of a sequence of
  * declarations."
  */
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -1485,10 +1486,9 @@ AnalysisResult SemanticAnalysis::mismatched_exceptions(TokenIndex id)
  * same function, the program is ill-formed."  (Not in a template's
  * instantiation: [impl.clang] clang does not diagnose those either.)
  */
-__attribute__((noinline)) AnalysisResult
-SemanticAnalysis::using_function_conflict(TokenIndex id, EntityIndex prior,
-                                          EntityIndex scope, Entity::Kind kind,
-                                          QualifiedType type)
+VNOINLINE AnalysisResult SemanticAnalysis::using_function_conflict(
+    TokenIndex id, EntityIndex prior, EntityIndex scope, Entity::Kind kind,
+    QualifiedType type)
 {
     if (kind != Entity::Kind::Function || instantiating ||
         class_instantiating || instantiation_depth ||

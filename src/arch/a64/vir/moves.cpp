@@ -1,11 +1,11 @@
 /* arm64 lowering of VIR: failing out, registers and constants, the allocator's moves, spills and reloads, labels and the edges of branches. */
 
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "lowering-internal.h"
 
-VPRIV __attribute__((noreturn, cold)) void a64_vir_fail(A64VirContext *L,
-                                                        const char *why)
+VPRIV VNORETURN VCOLD void a64_vir_fail(A64VirContext *L, const char *why)
 {
     L->context->vir_failure_reason =
         why; /* (in ecx: L is not volatile across the jump) */
