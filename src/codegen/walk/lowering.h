@@ -160,8 +160,8 @@ VPRIV void WALK_LOWER(debugtrap)(
 VPRIV void WALK_LOWER(asm)(CodegenContext *e, uint32_t n);
 VPRIV void WALK_LOWER(barrier)(
     CodegenContext *e); /* compiler barrier: no machine instruction */
-VPRIV CodegenValue WALK_LOWER(setjmp)(CodegenContext *e, int rbuf);
-VPRIV void WALK_LOWER(longjmp)(CodegenContext *e, int rbuf);
+VPRIV CodegenValue WALK_LOWER(set_jump)(CodegenContext *e, int rbuf);
+VPRIV void WALK_LOWER(long_jump)(CodegenContext *e, int rbuf);
 VPRIV CodegenValue WALK_LOWER(frame)(
     CodegenContext *e, bool ret,
     uint32_t level); /* the return address (ret) or the frame address */

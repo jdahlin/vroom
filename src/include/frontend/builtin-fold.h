@@ -440,7 +440,7 @@ static inline int vfold_align_integer(int kind, common::UInt128 value,
 {
     common::UInt128 bits, mask;
 
-    if (!std::has_single_bit(alignment) || width > 128 ||
+    if (!alignment || (alignment & (alignment - 1)) || width > 128 ||
         alignment > ((static_cast<common::UInt128>(1)) << (width - 1)))
         return 0;
     bits = vfold_mask(value, width);

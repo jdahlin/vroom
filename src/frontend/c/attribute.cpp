@@ -823,7 +823,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
 
                     cc::constant_expression_parse(c, &v, nullptr);
                     if (v >= 1 && v <= 31)
-                        a->nonnull |= 1u << v;
+                        a->nonnull |= 1u << static_cast<int>(v);
                     if (!cc::token_accept(c, lex::LexTokenComma))
                         break;
                 }

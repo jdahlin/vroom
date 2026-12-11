@@ -27,8 +27,26 @@ template <bool Signed> struct Wide { /* Int128 and UInt128 below */
           hi(std::is_signed_v<T> && v < 0 ? ~uint64_t{0} : 0)
     {
     }
-    template <bool S2> constexpr explicit Wide(Wide<S2> o) : lo(o.lo), hi(o.hi)
+    template <bool S2> constexpr Wide(Wide<S2> o) : lo(o.lo), hi(o.hi)
     {
+    }
+    /* a floating value truncates toward zero (the caller keeps it in range) */
+    template <class T, class = std::enable_if_t<std::is_floating_point_v<T>>,
+              class = void>
+    constexpr explicit Wide(T v)
+    {
+        const bool negative_value = v < 0;
+        long double m = negative_value ? -static_cast<long double>(v)
+                                       : static_cast<long double>(v);
+        constexpr long double two64 = 18446744073709551616.0L;
+        const long double high = m / two64;
+        hi = static_cast<uint64_t>(high);
+        lo = static_cast<uint64_t>(m - static_cast<long double>(hi) * two64);
+        if (negative_value) {
+            Wide r = -*this;
+            lo = r.lo;
+            hi = r.hi;
+        }
     }
     constexpr Wide(uint64_t high, uint64_t low) : lo(low), hi(high)
     {

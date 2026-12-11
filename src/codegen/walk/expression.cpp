@@ -4799,7 +4799,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         int r = walk_value_to_register_t<Target>(e, &p);
 
         if (x->aux == cc::CcBuiltinSetjmp) {
-            return Target::op_setjmp(e, r);
+            return Target::op_set_jump(e, r);
         }
         {
             CodegenValue k =
@@ -4807,7 +4807,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
 
             walk_value_free_t<Target>(e, &k);
         }
-        Target::op_longjmp(e, r);
+        Target::op_long_jump(e, r);
         return codegen_value_constant(0);
     }
     case cc::CcBuiltinResultAddress: {

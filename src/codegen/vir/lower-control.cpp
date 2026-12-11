@@ -165,7 +165,7 @@ VPRIV void virbuild_spset(CodegenContext *e, int r)
     virbuild_tfree(e, r);
 }
 /* __builtin_setjmp, __builtin_longjmp: setjmp and longjmp */
-VPRIV CodegenValue virbuild_setjmp(CodegenContext *e, int rbuf)
+VPRIV CodegenValue virbuild_set_jump(CodegenContext *e, int rbuf)
 {
     uint32_t p = virbuild_register_read(e, rbuf, vir::Type::Ptr);
     int r;
@@ -178,7 +178,7 @@ VPRIV CodegenValue virbuild_setjmp(CodegenContext *e, int rbuf)
     return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                        .register_number = (uint8_t)r);
 }
-VPRIV void virbuild_longjmp(CodegenContext *e, int rbuf)
+VPRIV void virbuild_long_jump(CodegenContext *e, int rbuf)
 {
     uint32_t p = virbuild_register_read(e, rbuf, vir::Type::Ptr);
 
