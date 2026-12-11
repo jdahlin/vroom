@@ -937,7 +937,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     "not be repeated in the class: a double member "
                     "declaration",
                     "namespace.udecl");
-            /* [basic.scope.scope]/4, [namespace.udecl]/1: the base's
+            /* [basic.scope.declarative]/4, [namespace.udecl]/1: the base's
                variable and a variable of the class of the name (its own, or
                another base's a using-declaration introduced) are
                declarations of the name in one scope that correspond and

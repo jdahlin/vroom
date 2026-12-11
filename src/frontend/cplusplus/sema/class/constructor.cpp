@@ -1942,7 +1942,7 @@ AnalysisResult SemanticAnalysis::construct(
        binds no volatile glvalue of the class, so for one it is no candidate
        and a user-declared constructor taking a volatile reference is chosen
        by overload resolution below (cwg535: B(volatile A &) for a volatile
-       B); an aggregate's other initializations ([dcl.init.general]/16.6.2.2:
+       B); an aggregate's other initializations ([dcl.init]/17.6.2.2:
        its elements from a parenthesized list) are not followed here */
     bool volatile_source = arguments.size() == 1 && !is_aggregate(c) &&
                            arguments[0].category != ValueCategory::Prvalue &&
