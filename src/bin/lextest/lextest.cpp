@@ -340,7 +340,7 @@ static int lextest_identifier_check(const char *list)
 }
 
 enum { OptDump = 1, OptBench, OptIdcheck, OptCore, OptJ, OptR, OptP };
-static const common::CmdlibOption lextest_options[] = {
+static constexpr common::CmdlibOption lextest_options[] = {
     {.id = OptDump,
      .spelling = "dump",
      .metavar = "FILE...",

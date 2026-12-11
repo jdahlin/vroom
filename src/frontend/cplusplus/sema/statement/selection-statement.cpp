@@ -45,7 +45,7 @@ struct StatementParts {
  * that one and c the one run at run time (op 2).
  */
 AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
-                                                        uint32_t &built)
+                                                        SemanticIndex &built)
 {
     bool negated =
         first_element(n.elements(1)).is(PreprocessingOpOrPunc::Exclamation);
@@ -56,12 +56,12 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         return not_supported_because(n, "stmt.if",
                                      "an if consteval with too few parts");
     TokenIndex at = first_element(n.elements()).token();
-    uint32_t evaluated = 0, run = 0;
+    SemanticIndex evaluated = {}, run = {};
     AnalysisResult result = AnalysisResult::WellFormed;
     {
         ScopedValue<bool> immediate(consteval_branch,
                                     consteval_branch || !negated);
-        uint32_t made = 0;
+        SemanticIndex made = {};
         result = worse(result,
                        substatement(first_element(n.elements(first)), 0, made));
         if (negated)
@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
     if (first + 2 < n.size()) {
         ScopedValue<bool> immediate(consteval_branch,
                                     consteval_branch || negated);
-        uint32_t made = 0;
+        SemanticIndex made = {};
         result =
             worse(result,
                   substatement(first_element(n.elements(first + 2)), 0, made));
@@ -99,7 +99,7 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
  * the statement, as the condition's are ([basic.scope.block]/3).
  */
 AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
-                                                     uint32_t &built)
+                                                     SemanticIndex &built)
 {
     if (n.size() >= 3 && first_element(n.elements()).is_token() &&
         (first_element(n.elements(1)).is(PreprocessingOpOrPunc::Exclamation) ||
@@ -150,7 +150,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         parts.condition.is(SyntaxKind::Condition))
         statement_scope = open_scope(0, false);
     AnalysisResult result = AnalysisResult::WellFormed;
-    uint32_t init = 0, body = 0, otherwise = 0;
+    SemanticIndex init = {}, body = {}, otherwise = {};
     if (parts.has_init)
         result = with_value(declarations_claimable, false,
                             [&] { return statement(parts.init, init); });
@@ -201,7 +201,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         if (constant && result == AnalysisResult::WellFormed &&
             parts.condition.is(SyntaxKind::Condition)) {
             value.evaluation = Constness::Constant;
-            const uint32_t folded = expression_node(
+            const SemanticIndex folded = expression_node(
                 SemanticNode::Kind::Constant, value, semantics[m.node].at);
             m.node = semantics.with(m.node, [&](SemanticNode &changed) {
                 changed.edit<SemanticNode::Kind::ConditionDeclaration>()
@@ -215,7 +215,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
            (here: as an unevaluated operand). */
         bool templated = instantiation_depth != 0;
         auto substatement_of = [&](SyntaxElement s, bool discarded,
-                                   uint32_t &node) {
+                                   SemanticIndex &node) {
             if (!discarded)
                 return substatement(s, statement_scope, node);
             /* (a statement of the tree that does nothing, not an absent
@@ -226,7 +226,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
                 return AnalysisResult::WellFormed;
             ScopedValue<unsigned> unused(unevaluated, unevaluated + 1);
             ScopedValue<bool> skipped(function_state.discarded, true);
-            uint32_t dropped = 0;
+            SemanticIndex dropped = {};
             return substatement(s, statement_scope, dropped);
         };
         bool known = constant;
@@ -305,7 +305,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
        ([expr.const]/5), where std::is_constant_evaluated() differs */
     if (c == AnalysisResult::WellFormed &&
         result == AnalysisResult::WellFormed) {
-        uint32_t condition_value = m.node;
+        SemanticIndex condition_value = m.node;
         if (parts.condition.is(SyntaxKind::Condition))
             condition_value =
                 semantics[m.node]
@@ -319,7 +319,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             value.entity = 0;
             value.value = static_cast<uint64_t>(v.integer);
             value.evaluation = Constness::Constant;
-            const uint32_t folded = expression_node(
+            const SemanticIndex folded = expression_node(
                 SemanticNode::Kind::Constant, value, semantics[m.node].at);
             built = semantics.with(built, [&](SemanticNode &changed) {
                 changed.edit<SemanticNode::Kind::SwitchStatement>()

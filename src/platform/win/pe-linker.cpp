@@ -26,6 +26,9 @@
  *   pe-layout.c     partial/output sections, synthetic chunks, addresses
  *   pe-write.c      relocations, headers, symbol table, build id, -Map
  */
+#include <algorithm>
+#include <bit>
+#include <array>
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/digest.h"

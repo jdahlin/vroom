@@ -20,7 +20,7 @@ VPRIV bool em_divpow2(cc::Context *c, cc::AstQualifiedType ty, int *op,
         codegen_type_size(c, ty) > 8)
         return false;
     d = static_cast<uint64_t>(codegen_integer_truncate(c, *rhs, ty));
-    if (!d || (d & (d - 1)))
+    if (!std::has_single_bit(d))
         return false;
     if (*op == lex::LexTokenSlash) {
         *op = lex::LexTokenGreaterGreater;

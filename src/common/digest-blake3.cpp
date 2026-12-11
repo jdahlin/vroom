@@ -134,7 +134,7 @@ namespace common
 /* Four BLAKE3 compressions side by side, one lane per input (as BLAKE3's
  * blake3_neon.c hash_many): each input is nblocks 64-byte blocks, lane i's
  * counter is ctr + i * inc.  Writes the four 32-byte chaining values. */
-static const uint8_t B3SCHED[7][16] = {
+static constexpr uint8_t B3SCHED[7][16] = {
     {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
     {2, 6, 3, 10, 7, 0, 4, 13, 1, 11, 12, 5, 9, 14, 15, 8},
     {3, 4, 10, 12, 13, 2, 7, 14, 6, 5, 9, 0, 11, 15, 8, 1},
@@ -189,8 +189,8 @@ static void b3hash4(const uint8_t *const in[4], size_t nblocks, uint64_t ctr,
                     int inc, uint32_t flags, uint32_t fstart, uint32_t fend,
                     uint8_t *out)
 {
-    static const uint8_t r8[16] = {1, 2,  3,  0, 5,  6,  7,  4,
-                                   9, 10, 11, 8, 13, 14, 15, 12};
+    static constexpr uint8_t r8[16] = {1, 2,  3,  0, 5,  6,  7,  4,
+                                       9, 10, 11, 8, 13, 14, 15, 12};
     const uint8x16_t rot8 = vld1q_u8(r8);
     uint32x4_t h[8], m[16], v[16];
     for (int i = 0; i < 8; i++)

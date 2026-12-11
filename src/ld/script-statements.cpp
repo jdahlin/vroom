@@ -400,7 +400,7 @@ static void script_program_headers_parse(ld::Context *ctx)
         ld::ScriptSegment h = {.name = ld::script_name_parse(ctx)};
         char *t = ld::script_name_parse(ctx);
         bool ok = false;
-        for (size_t i = 0; i < sizeof pt / sizeof pt[0] && !ok; i++)
+        for (size_t i = 0; i < std::size(pt) && !ok; i++)
             if (!strcmp(t, pt[i].n))
                 h.type = pt[i].t, ok = true;
         if (!ok && *t >= '0' && *t <= '9')

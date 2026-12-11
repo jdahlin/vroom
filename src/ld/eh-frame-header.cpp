@@ -1,5 +1,6 @@
 /* Writing .eh_frame_hdr (lld's EhFrameHeader::write). */
 
+#include <algorithm>
 #include "ld-internal.h"
 #include "common/span.h"
 
@@ -10,22 +11,6 @@ namespace ld
  * sdata4, fde_count udata4, a table datarel sdata4 of (initial location,
  * FDE) sorted by location, duplicate locations dropped; read from the
  * relocated FDEs */
-static int eh_frame_header_pair_cmp(const void *a, const void *b)
-{
-    const auto *x = static_cast<const uint64_t *>(a),
-               *y = static_cast<const uint64_t *>(b);
-    if (x[0] != y[0]) {
-        if (x[0] < y[0]) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x[1] < y[1]) {
-        return -1;
-    }
-    return static_cast<int>(x[1] > y[1]);
-    /* lld stable_sort: output order */
-}
 VPRIV void eh_frame_header_write(ld::Context *ctx)
 {
     if (ctx->output.eh_frame_header_section == LD_NONE)
@@ -40,8 +25,11 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
     uint8_t *h =
         ctx->output.image + ctx->script.sections.v[ho].offset +
         ctx->inputs.sections.v[ctx->output.eh_frame_header_section].offset;
-    auto *t = static_cast<uint64_t (*)[2]>(ld::region_alloc(
-        (ctx->layout.eh_frame_fdes.n + 1) * sizeof(uint64_t[2])));
+    struct Entry {
+        uint64_t pc, fde; /* the function's start and its FDE */
+    };
+    auto *t = static_cast<Entry *>(
+        ld::region_alloc((ctx->layout.eh_frame_fdes.n + 1) * sizeof(Entry)));
     uint32_t n = 0;
     uint64_t ehva = 0;
 
@@ -55,11 +43,11 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
 
         if (!k)
             ehva = ctx->script.sections.v[fo].address;
-        t[n][0] = fva + 8 +
+        t[n].pc = fva + 8 +
                   static_cast<uint64_t>(
                       static_cast<int64_t>(static_cast<int32_t>(ld::u32_load(
                           b + 8)))); /* pc_begin: pcrel sdata4 (vcc, clang) */
-        t[n][1] = fva;
+        t[n].fde = fva;
         n++;
     }
     if (!ctx->layout.eh_frame_fdes.n && ctx->inputs.sections.n)
@@ -73,13 +61,16 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
                            .address;
                 break;
             }
-    qsort(t, n, sizeof *t, ld::eh_frame_header_pair_cmp);
+    /* by start, then FDE: lld's stable_sort gives the same order */
+    std::sort(t, t + n, [](const Entry &x, const Entry &y) {
+        if (x.pc != y.pc)
+            return x.pc < y.pc;
+        return x.fde < y.fde;
+    });
     uint32_t m = 0;
     for (const auto &entry : common::vspan(t, n))
-        if (!m || entry[0] != t[m - 1][0]) {
-            t[m][0] = entry[0];
-            t[m][1] = entry[1];
-            m++;
+        if (!m || entry.pc != t[m - 1].pc) {
+            t[m++] = entry;
         }
     h[0] = 1;
     h[1] = 0x1b; /* DW_EH_PE_pcrel | sdata4 */
@@ -88,8 +79,8 @@ VPRIV void eh_frame_header_write(ld::Context *ctx)
     ld::u32_store(h + 4, static_cast<uint32_t>(ehva - (hva + 4)));
     ld::u32_store(h + 8, m);
     for (uint32_t k = 0; k < m; k++) {
-        ld::u32_store(h + 12 + 8 * k, static_cast<uint32_t>(t[k][0] - hva));
-        ld::u32_store(h + 16 + 8 * k, static_cast<uint32_t>(t[k][1] - hva));
+        ld::u32_store(h + 12 + 8 * k, static_cast<uint32_t>(t[k].pc - hva));
+        ld::u32_store(h + 16 + 8 * k, static_cast<uint32_t>(t[k].fde - hva));
     }
 }
 

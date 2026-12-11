@@ -67,6 +67,7 @@ Checks: >
   modernize-redundant-void-arg,
   custom-no-conditional-operator,
   custom-print-not-format,
+  custom-sort-has-comparator,
   cppcoreguidelines-macro-usage,
   readability-identifier-naming,
   readability-redundant-casting,
@@ -165,4 +166,18 @@ CustomChecks:
     Diagnostic:
       - BindName: x
         Message: print(buffer, pieces...) (frontend/cplusplus/print.h) instead of a format string; a width, padding or base keeps the format
+        Level: Warning
+  - Name: sort-has-comparator
+    # libc++ keeps std::sort with the default less on arithmetic types in its
+    # library (extern templates of __sort), and routes std::less and
+    # std::ranges::less there too, so such a sort links against the C++
+    # library (doc/RESEARCH-std-freestanding.md).  std::ranges::sort without a
+    # comparator is the same sort: its call lists the default comparator
+    # (a CXXDefaultArgExpr of std::ranges::less) among its arguments, which
+    # is what the second branch matches
+    Query: |
+      match expr(anyOf(callExpr(callee(functionDecl(hasName("::std::sort"))), anyOf(argumentCountIs(2), hasArgument(2, hasType(hasUnqualifiedDesugaredType(recordType(hasDeclaration(namedDecl(hasAnyName("::std::less", "::std::ranges::less"))))))))), cxxOperatorCallExpr(hasOverloadedOperatorName("()"), hasArgument(0, hasType(hasUnqualifiedDesugaredType(recordType(hasDeclaration(namedDecl(anyOf(hasName("::std::ranges::__sort"), hasName("::std::ranges::__sort_fn"), hasName("::std::ranges::__sort::__fn")))))))), hasAnyArgument(hasType(hasUnqualifiedDesugaredType(recordType(hasDeclaration(namedDecl(hasAnyName("::std::less", "::std::ranges::less")))))))))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: std::sort without a comparator of its own (or with std::less) links against the C++ library; pass a lambda or a named "before" function
         Level: Warning

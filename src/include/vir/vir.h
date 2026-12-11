@@ -244,6 +244,8 @@ enum class Op : uint8_t {
         106, /* the floating-point control register (arm64 FPCR), read (__builtin_flt_rounds) */
     Debugtrap =
         105, /* a breakpoint execution may resume after (a: its immediate; arm64 brk #a, x86 int3) */
+    Rotl =
+        109, /* a rotated left by b, a constant in 1 .. width - 1 (the rotate-form pass) */
     X87 =
         108, /* x86-64's x87 long double, in 16-byte objects at addresses (SPEC-vir.md 7.6.3); c: VIR_X87_* */
     TargetFirst = 128, /* 128-255: target instructions introduced by lowering */

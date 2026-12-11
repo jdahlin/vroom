@@ -552,30 +552,15 @@ struct DebugPlace {
     uint32_t file, line, column, scope;
 };
 
-static int debug_place_compare(const void *a, const void *b)
+/* whether x is before y by file, line and column (the scope is not part of
+   the place) */
+static bool debug_place_before(const DebugPlace &x, const DebugPlace &y)
 {
-    const auto *x = static_cast<const DebugPlace *>(a);
-    const auto *y = static_cast<const DebugPlace *>(b);
-
-    if (x->file != y->file) {
-        if (x->file < y->file) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->line != y->line) {
-        if (x->line < y->line) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->column != y->column) {
-        if (x->column < y->column) {
-            return -1;
-        }
-        return 1;
-    }
-    return 0;
+    if (x.file != y.file)
+        return x.file < y.file;
+    if (x.line != y.line)
+        return x.line < y.line;
+    return x.column < y.column;
 }
 
 /* a ranged block as the sibling check orders them */
@@ -583,27 +568,14 @@ struct DebugSpan {
     uint32_t parent, first_row, scope;
 };
 
-static int debug_span_compare(const void *a, const void *b)
+/* whether x sorts before y: by parent, first row, then scope */
+static bool debug_span_before(const DebugSpan &x, const DebugSpan &y)
 {
-    const auto *x = static_cast<const DebugSpan *>(a);
-    const auto *y = static_cast<const DebugSpan *>(b);
-
-    if (x->parent != y->parent) {
-        if (x->parent < y->parent) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->first_row != y->first_row) {
-        if (x->first_row < y->first_row) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->scope < y->scope) {
-        return -1;
-    }
-    return static_cast<int>(x->scope > y->scope);
+    if (x.parent != y.parent)
+        return x.parent < y.parent;
+    if (x.first_row != y.first_row)
+        return x.first_row < y.first_row;
+    return x.scope < y.scope;
 }
 
 /* a block whose span meets a sibling's (code moved, or one place on two
@@ -626,7 +598,7 @@ static bool debug_scopes_separate_once(CodegenDebugScope *scopes, uint32_t n)
                 in = scopes[in].parent;
             spans[count++] = VCC_LITERAL(DebugSpan, in, scopes[i].first_row, i);
         }
-    qsort(spans, count, sizeof *spans, debug_span_compare);
+    std::sort(spans, spans + count, debug_span_before);
     /* reaching: the sibling so far whose span ends last */
     for (uint32_t i = 1; i < count; i++) {
         if (spans[i].parent != spans[reaching].parent) {
@@ -764,13 +736,13 @@ VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
             count++;
         }
     }
-    qsort(places, count, sizeof *places, debug_place_compare);
+    std::sort(places, places + count, debug_place_before);
     for (uint32_t r = 0; r < e->debug_row_count; r++) {
         DebugPlace key = {.file = e->debug_rows[r].file,
                           .line = e->debug_rows[r].line,
                           .column = e->debug_rows[r].column,
                           .scope = 0};
-        uint32_t low = 0, high = count, next = r + 1;
+        uint32_t next = r + 1;
 
         if (!codegen::debug_row_is_printed(e, r))
             continue;
@@ -779,16 +751,10 @@ VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
             next++;
         if (next == e->debug_row_count)
             next = UINT32_MAX;
-        while (low < high) {
-            uint32_t middle = low + (high - low) / 2;
-
-            if (debug_place_compare(&places[middle], &key) < 0)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        for (; low < count && !debug_place_compare(&places[low], &key); low++)
-            for (uint32_t k = places[low].scope; k; k = scopes[k].parent) {
+        auto [first, last] =
+            std::equal_range(places, places + count, key, debug_place_before);
+        for (const DebugPlace &place : common::vspan(first, last - first))
+            for (uint32_t k = place.scope; k; k = scopes[k].parent) {
                 if (!scopes[k].is_ranged) {
                     scopes[k].is_ranged = true;
                     scopes[k].first_row = r;

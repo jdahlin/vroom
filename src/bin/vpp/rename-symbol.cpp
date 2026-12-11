@@ -37,6 +37,7 @@
  * so the overlay is all the second pass needs.  Exit status 0 with the patch,
  * 1 with a reason on stderr.
  */
+#include <algorithm>
 #include <array>
 #include <errno.h>
 #include <fcntl.h>
@@ -665,10 +666,8 @@ template <typename T> int order_of(T x, T y)
     return 0;
 }
 
-int record_order(const void *a, const void *b)
+int record_order(const Record &x, const Record &y)
 {
-    const Record &x = *static_cast<const Record *>(a);
-    const Record &y = *static_cast<const Record *>(b);
     if (int c = order_of(x.file, y.file))
         return c;
     if (int c = order_of(x.offset, y.offset))
@@ -690,10 +689,12 @@ void records_sort(Array<Record> &r)
 {
     if (!r.count)
         return;
-    qsort(r.items, r.count, sizeof(Record), record_order);
+    std::sort(r.items, r.items + r.count, [](const Record &x, const Record &y) {
+        return record_order(x, y) < 0;
+    });
     size_t kept = 1;
     for (size_t i = 1; i < r.count; i++)
-        if (record_order(&r[i], &r[kept - 1]))
+        if (record_order(r[i], r[kept - 1]))
             r[kept++] = r[i];
     r.count = kept;
 }
@@ -1276,15 +1277,6 @@ uint64_t key_of(const Record &r)
     return (static_cast<uint64_t>(r.key_file) << 32) | r.key_offset;
 }
 
-int key_order(const void *a, const void *b)
-{
-    uint64_t x = *static_cast<const uint64_t *>(a);
-    uint64_t y = *static_cast<const uint64_t *>(b);
-    if (x < y)
-        return -1;
-    return x > y;
-}
-
 size_t stop_of(const Array<Record> &all, size_t i);
 
 /* the merged keys and each one's parent in the merge */
@@ -1316,7 +1308,8 @@ void keys_merge(Array<Record> &all)
     for (size_t i = 0; i < all.count; i++)
         if (all[i].key_file != UINT32_MAX)
             keys.append(key_of(all[i]));
-    qsort(keys.items, keys.count, sizeof(uint64_t), key_order);
+    std::sort(keys.items, keys.items + keys.count,
+              [](uint64_t x, uint64_t y) { return x < y; });
     size_t unique = 0;
     for (size_t i = 0; i < keys.count; i++)
         if (!unique || keys[i] != keys[unique - 1])
@@ -1518,7 +1511,7 @@ void second_pass_check(Job &j)
     if (j.second.count < n)
         n = j.second.count;
     size_t i = 0;
-    while (i < n && !record_order(&expected[i], &j.second[i]))
+    while (i < n && !record_order(expected[i], j.second[i]))
         i++;
     if (i == n && expected.count == j.second.count) {
         free(expected.items);
@@ -2060,7 +2053,7 @@ bool types_second_check(Job &j, const Array<uint8_t> &old_of_renamed,
         else if (b == j.second.count)
             c = -1;
         else
-            c = record_order(&expected[a], &j.second[b]);
+            c = record_order(expected[a], j.second[b]);
         if (!c) {
             a++;
             b++;

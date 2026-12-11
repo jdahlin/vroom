@@ -525,7 +525,7 @@ bool ItaniumMangler::va_list_type(QualifiedType t)
    later than the version fetched) */
 bool ItaniumMangler::placeholder_type(const struct Type &r)
 {
-    static const Terminal codes[2][2] = {
+    static constexpr Terminal codes[2][2] = {
         {Terminal::DaAutoType, Terminal::DcDecltypeAutoType},
         {Terminal::DkConstrainedAutoType,
          Terminal::DKConstrainedDecltypeAutoType}};

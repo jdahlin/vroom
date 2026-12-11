@@ -1023,7 +1023,7 @@ VPRIV int x64_raw(as::Context *a, const uint8_t *b, int n)
 
 /* ---------------------------------------------------------------- mnemonics */
 
-static const char *const ccn[16][3] = {
+static constexpr const char *const ccn[16][3] = {
     {"o"},        {"no"},       {"b", "c", "nae"}, {"ae", "nb", "nc"},
     {"e", "z"},   {"ne", "nz"}, {"be", "na"},      {"a", "nbe"},
     {"s"},        {"ns"},       {"p", "pe"},       {"np", "po"},

@@ -171,8 +171,9 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
 
 /* [dcl.fct.default]/5: a default argument that made source_location nodes
    from `nodes_before` on is wrapped, so that each call may bind them */
-uint32_t SemanticAnalysis::wrap_call_site(uint32_t node, TokenIndex at,
-                                          uint32_t nodes_before)
+SemanticIndex SemanticAnalysis::wrap_call_site(SemanticIndex node,
+                                               TokenIndex at,
+                                               uint32_t nodes_before)
 {
     if (call_site_nodes == nodes_before)
         return node;
@@ -190,7 +191,8 @@ uint32_t SemanticAnalysis::wrap_call_site(uint32_t node, TokenIndex at,
 
 /* a call's use of a default argument: the argument bound to the call (the
    function the call is in, and where) */
-uint32_t SemanticAnalysis::bind_call_site(uint32_t node, TokenIndex call)
+SemanticIndex SemanticAnalysis::bind_call_site(SemanticIndex node,
+                                               TokenIndex call)
 {
     if (semantics[node].kind != SemanticNode::Kind::DefaultArgument)
         return node;

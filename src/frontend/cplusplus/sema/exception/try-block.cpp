@@ -71,7 +71,7 @@ bool SemanticAnalysis::entry_label(SyntaxElement n, bool switched) const
     return false;
 }
 
-AnalysisResult SemanticAnalysis::try_block(TryBlock n, uint32_t &built)
+AnalysisResult SemanticAnalysis::try_block(TryBlock n, SemanticIndex &built)
 {
     if (entry_label(n, false))
         return not_supported_because(n, "except.handle", "a labeled try block");
@@ -80,7 +80,7 @@ AnalysisResult SemanticAnalysis::try_block(TryBlock n, uint32_t &built)
         !first_element(n.elements(1)).is(SyntaxKind::CompoundStatement))
         return not_supported_because(n, "except.pre",
                                      "a try block of unexpected shape");
-    uint32_t body = 0;
+    SemanticIndex body = {};
     AnalysisResult result;
     {
         ScopedValue<size_t> inside(try_entities, entity_table.size());
@@ -89,7 +89,7 @@ AnalysisResult SemanticAnalysis::try_block(TryBlock n, uint32_t &built)
                                      jump_region_parents.size());
         result = statement(first_element(n.elements(1)), body);
     }
-    uint32_t handled = 0;
+    SemanticIndex handled = {};
     OwnedArray<SyntaxElement> parts;
     for (SyntaxElement part : n.elements(2))
         parts.append(part);
@@ -104,7 +104,7 @@ AnalysisResult SemanticAnalysis::try_block(TryBlock n, uint32_t &built)
 /* [except.pre]/1: function-try-block: try ctor-initializer_opt compound-statement handler-seq: the
    handlers of a function_body's d, in the scope of the parameters ([except.handle]/11) */
 AnalysisResult SemanticAnalysis::function_handlers(SyntaxElement handler_seq,
-                                                   uint32_t &built)
+                                                   SemanticIndex &built)
 {
     SyntaxElement parts[1] = {handler_seq};
     return handlers(handler_seq, {parts, 1}, built, current_scope);
@@ -114,10 +114,10 @@ AnalysisResult SemanticAnalysis::function_handlers(SyntaxElement handler_seq,
 AnalysisResult
 SemanticAnalysis::handlers(SyntaxElement n,
                            CheckedSpan<const SyntaxElement> parts,
-                           uint32_t &built, EntityIndex conflicts)
+                           SemanticIndex &built, EntityIndex conflicts)
 {
     AnalysisResult result = AnalysisResult::WellFormed;
-    OwnedArray<uint32_t> handled;
+    OwnedArray<SemanticIndex> handled;
     OwnedArray<SyntaxElement> items;
     for (SyntaxElement part : parts) {
         if (part.is(SyntaxKind::HandlerSeq)) {
@@ -133,7 +133,7 @@ SemanticAnalysis::handlers(SyntaxElement n,
                          not_supported_because(
                              n, "except.pre",
                              "something other than a handler after try"));
-        uint32_t one = 0;
+        SemanticIndex one = {};
         /* [except.handle]/5: "A handler for a ... catch (...) ... shall be the last handler" */
         jump_region_parents.append(function_state.jump_region);
         ScopedValue<uint32_t> region(function_state.jump_region,
@@ -157,7 +157,7 @@ SemanticAnalysis::handlers(SyntaxElement n,
  * of type cv T or cv T&, is initialized from the exception object, of type
  * E, as follows" (copy-initialization from an lvalue of the object's type).
  */
-AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
+AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                                          EntityIndex conflicts)
 {
     if (n.size() != 5 ||
@@ -170,7 +170,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
     open_scope(conflicts, false);
     AnalysisResult result = AnalysisResult::WellFormed;
     EntityIndex variable = 0;
-    uint32_t declared = 0;
+    SemanticIndex declared = {};
     QualifiedType caught;
     bool catch_all = declaration.size() == 1 &&
                      first_element(declaration.elements()).is_token();
@@ -252,7 +252,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
                                 "except.handle");
         caught = decayed(caught);
     }
-    uint32_t body = 0;
+    SemanticIndex body = {};
     if (result == AnalysisResult::WellFormed) {
         /* [basic.scope.block]/2: the handler's outermost block shall not redeclare the exception-declaration's name */
         EntityIndex handler_scope = current_scope;

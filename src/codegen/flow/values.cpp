@@ -1,8 +1,9 @@
 /* A fixed-size direct-mapped table; collisions discard opportunities only. */
+#include <bit>
 #include "common/literal.h"
 #include "../codegen-internal.h"
 
-_Static_assert((EM_VALUES_SLOTS & (EM_VALUES_SLOTS - 1)) == 0,
+_Static_assert(std::has_single_bit(static_cast<unsigned>(EM_VALUES_SLOTS)),
                "value table size must be a power of two");
 
 static uint32_t em_values_hash(EmValueKey k)

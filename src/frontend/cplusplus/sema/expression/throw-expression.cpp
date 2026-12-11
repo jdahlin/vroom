@@ -29,7 +29,7 @@ namespace cplusplus
 AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
                                                   ExpressionMeaning &m)
 {
-    uint32_t initialization = 0;
+    SemanticIndex initialization = {};
     QualifiedType object;
     if (n.size() > 1) {
         ExpressionMeaning operand;

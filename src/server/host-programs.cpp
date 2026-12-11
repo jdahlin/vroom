@@ -9,7 +9,7 @@ namespace vccd
 /* options that take the next argv entry */
 static bool host_option_takes_value(const char *a)
 {
-    static const char *const w[] = {
+    static constexpr const char *const w[] = {
         "-o",      "-include",  "-isystem", "-iquote", "-idirafter", "-x",
         "-MF",     "-MT",       "-MQ",      "-I",      "-D",         "-U",
         "-L",      "-l",        "-imacros", "-mllvm",  "--param",    "-arch",

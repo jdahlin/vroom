@@ -189,7 +189,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     deleted.category = ValueCategory::Prvalue;
     deleted.evaluation = Constness::NotConstant;
     deleted.node = expression_node(SemanticNode::Kind::Allocated, deleted, at);
-    uint32_t destroyed = 0;
+    SemanticIndex destroyed = {};
     /* [abi:array-cookies]: an array of a class with a non-trivial
        destructor has its count before its elements */
     uint64_t cookie = 0;
@@ -304,7 +304,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             held.category = ValueCategory::Prvalue;
             held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
-            const uint32_t counted =
+            const SemanticIndex counted =
                 expression_node(SemanticNode::Kind::ArrayCount, held, at);
             const NodeOperands counts = {.d = static_cast<uint32_t>(cookie),
                                          .value = size};

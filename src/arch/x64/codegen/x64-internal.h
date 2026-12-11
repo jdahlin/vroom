@@ -91,6 +91,7 @@ enum {
     X64OpShli,
     X64OpShri,
     X64OpSari, /* r0 = r1 op imm */
+    X64OpRoli, /* r0 = r1 rotated left by imm */
     X64OpShl,
     X64OpShr,
     X64OpSar, /* r0 = r1 op cl (r2 is rcx) */
@@ -266,7 +267,7 @@ struct X64LoweringContext {
 /* the integer argument registers, in order */
 static inline int x64_argument_register(int i)
 {
-    static const uint8_t r[6] = {Rdi, Rsi, Rdx, Rcx, R8, R9};
+    static constexpr uint8_t r[6] = {Rdi, Rsi, Rdx, Rcx, R8, R9};
     return r[i];
 }
 VPRIV X64LoweringContext *x64_context_get(CodegenContext *e);

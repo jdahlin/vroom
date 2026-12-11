@@ -237,7 +237,7 @@ int diag_warning_state(const pp::Context *p, const char *flag, bool on,
 
 VPRIV void diag_warning_cache_fill(pp::Context *p)
 {
-    static const char *const g[] = {"pedantic", nullptr};
+    static constexpr const char *const g[] = {"pedantic", nullptr};
 
     p->warning_cache_options = p->options;
     p->warning_cache[pp::PpWarningC2y] =

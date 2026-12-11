@@ -80,7 +80,7 @@ static bool peer_is_us(int c)
 }
 
 enum { OptSock = 1, OptListenFd, OptLd, OptLld, OptJ, OptSharedPool };
-static const common::CmdlibOption options[] = {
+static constexpr common::CmdlibOption options[] = {
     {.id = vccd::OptSock,
      .spelling = "--sock",
      .metavar = "PATH",

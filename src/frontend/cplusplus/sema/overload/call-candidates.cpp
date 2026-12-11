@@ -68,11 +68,11 @@ TokenIndex SemanticAnalysis::callee_name(SyntaxElement c) const
     /* [basic.lookup.argdep]/1: (f)(x) has no argument-dependent lookup, so
        a parenthesized plain name is no callee name */
     if (parenthesized && c.is_token())
-        return 0;
+        return {};
     if (c.is_token()) {
         if (c.is_identifier())
             return c.token();
-        return 0;
+        return {};
     }
     if (c.is(SyntaxKind::OperatorFunctionId))
         return c.first_token();
@@ -121,7 +121,7 @@ TokenIndex SemanticAnalysis::callee_name(SyntaxElement c) const
             .operator_function_id()
             .operator_keyword()
             .token();
-    return 0;
+    return {};
 }
 
 /*
@@ -144,7 +144,7 @@ TokenIndex SemanticAnalysis::callee_name(SyntaxElement c) const
 AnalysisResult SemanticAnalysis::resolve_call(
     SyntaxRef n, const OwnedArray<SyntaxElement> &arguments,
     OwnedArray<ExpressionMeaning> &early, const OwnedArray<EntityIndex> &set,
-    uint32_t object, ExpressionMeaning &f)
+    SemanticIndex object, ExpressionMeaning &f)
 {
     /* the use of the name lookup resolved: it is claimed to find the
        function chosen (what clang's referencedDecl is), none until then */
@@ -158,7 +158,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     if (use < use_count)
         for (EntityIndex e : set)
             if (uses[use].entity == e) {
-                name_uses[use].entity = 0;
+                name_uses[use].entity = {};
                 break;
             }
     /* [over.ics.list]/10: scalar parameters convert through the sole list
@@ -213,7 +213,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     /* [over.call.func]/3: an unqualified call in a non-static member
        function whose set has a non-static member of its class or a base
        (a static one found first): the implied object argument is (*this) */
-    uint32_t implicit_this = 0;
+    SemanticIndex implicit_this = {};
     if (!object && semantics[f.node].kind == SemanticNode::Kind::Entity &&
         has_this_object()) {
         EntityIndex from = current_class();
@@ -274,11 +274,11 @@ AnalysisResult SemanticAnalysis::resolve_call(
                                      "does not match the object argument");
     bool static_with_object = !entity_table[c].nonstatic_member && object;
     if (static_with_object)
-        object = 0;
+        object = {};
     /* a copy: deleted_use may define an implicit member, adding entities
        that may move entity_table's */
     const Entity x = entity_table[c];
-    EntityIndex object_class = 0;
+    EntityIndex object_class = {};
     if (object)
         object_class = type_table[implied.type.unqualified()].entity;
     /* [namespace.udecl]/16, [class.member.lookup]: the function chosen may
@@ -331,7 +331,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
     const bool bound = callee().kind == SemanticNode::Kind::BoundMemberFunction;
-    const uint32_t named = f.node;
+    const SemanticIndex named = f.node;
     f.node = semantics.with(named, [&](SemanticNode &selected) {
         selected.type = x.type;
         if (implicit_this && !static_with_object) {

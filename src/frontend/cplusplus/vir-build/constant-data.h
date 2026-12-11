@@ -15,12 +15,12 @@ class ConstantData
     {
     }
     /* whether a static variable's initializer (0: none) is data */
-    bool static_initialized(uint32_t n) const
+    bool static_initialized(SemanticIndex n) const
     {
         return !n || constant_initializer(n);
     }
     /* whether the initializer n is constant data */
-    bool constant_initializer(uint32_t n) const;
+    bool constant_initializer(SemanticIndex n) const;
     /* [basic.start.dynamic], [dcl.constinit]/1: whether the thread-local
        variable e needs the _ZTW wrapper and _ZTH function (it is destroyed
        or its initializer is not constant data) */
@@ -29,16 +29,17 @@ class ConstantData
        translation units may name through _ZTW (its wrapper only returns the
        object); not an inline variable's, nor on Darwin */
     bool exports_thread_wrapper(EntityIndex e, bool darwin) const;
-    bool wide_constant_arithmetic(uint32_t n) const;
-    bool address_constant(uint32_t n) const;
-    bool static_lvalue(uint32_t n) const;
-    bool constant_offset(uint32_t n) const;
+    bool wide_constant_arithmetic(SemanticIndex n) const;
+    bool address_constant(SemanticIndex n) const;
+    bool static_lvalue(SemanticIndex n) const;
+    bool constant_offset(SemanticIndex n) const;
     bool folded_read(const SemanticNode &x) const;
-    uint32_t constant_reference_referent(EntityIndex e) const;
-    bool constant_extended_temporary(uint32_t binding) const;
-    uint32_t cast_temporary(uint32_t glvalue, uint32_t &materialized) const;
-    uint32_t temporary_of_member(uint32_t glvalue) const;
-    bool member_pointer_value(uint32_t n, EntityIndex &member,
+    SemanticIndex constant_reference_referent(EntityIndex e) const;
+    bool constant_extended_temporary(SemanticIndex binding) const;
+    SemanticIndex cast_temporary(SemanticIndex glvalue,
+                                 SemanticIndex &materialized) const;
+    SemanticIndex temporary_of_member(SemanticIndex glvalue) const;
+    bool member_pointer_value(SemanticIndex n, EntityIndex &member,
                               int64_t &adjustment,
                               bool *variable = nullptr) const;
 
@@ -48,7 +49,7 @@ class ConstantData
     {
         return analysis.type_table[t.unqualified()];
     }
-    const SemanticNode &node(uint32_t n) const
+    const SemanticNode &node(SemanticIndex n) const
     {
         return analysis.semantics[n];
     }

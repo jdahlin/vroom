@@ -162,10 +162,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             "parameters that do not match the function type's count");
     /* the default arguments the function has so far, and this
        declaration's */
-    OwnedArray<uint32_t> nodes;
+    OwnedArray<SemanticIndex> nodes;
     nodes.resize(count);
     for (size_t i = 0; i < count; i++) {
-        nodes[i] = 0;
+        nodes[i] = {};
         /* (another scope's set starts empty) */
         if (x.details().first_default && !new_set)
             nodes[i] = default_argument_nodes[x.details().first_default + i];
@@ -443,13 +443,13 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                               "dcl.fct.default");
     }
     if (default_argument_nodes.empty())
-        default_argument_nodes.append(0);
+        default_argument_nodes.append({});
     /* (another namespace's set of the same constants: a call passes the
        same values whichever it sees) */
     bool same_constants = own_set && new_set && earlier_defaults == trailing &&
                           entity_table[f].details().first_default;
     for (size_t i = 0; same_constants && i < count; i++) {
-        const uint32_t earlier =
+        const SemanticIndex earlier =
             default_argument_nodes[entity_table[f].details().first_default + i];
         if (!earlier && !nodes[i])
             continue;
@@ -648,7 +648,7 @@ SemanticAnalysis::default_argument_literal(EntityIndex f, uint32_t i) const
     uint32_t first = entity_table[f].details().first_default;
     if (!first)
         return w;
-    uint32_t node = default_argument_nodes[first + i];
+    SemanticIndex node = default_argument_nodes[first + i];
     if (!node)
         return w;
     uint32_t at = semantics[node].at.index();

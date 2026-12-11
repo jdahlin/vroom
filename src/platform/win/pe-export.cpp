@@ -10,7 +10,7 @@ namespace ld
 
 static bool pe_auto_export_excluded_lib(const char *lib)
 {
-    static const char *const libs[] = {
+    static constexpr const char *const libs[] = {
         "libgcc",
         "libgcc_s",
         "libstdc++",
@@ -63,7 +63,7 @@ static bool pe_should_export(ld::PeSymbol *s)
     if ((s->kind != ld::PeSymRegular && s->kind != ld::PeSymCommon) ||
         !s->chunk || !s->file)
         return false;
-    static const char *const syms[] = {
+    static constexpr const char *const syms[] = {
         "__NULL_IMPORT_DESCRIPTOR",
         "_pei386_runtime_relocator",
         "do_pseudo_reloc",
@@ -80,7 +80,7 @@ static bool pe_should_export(ld::PeSymbol *s)
     for (uint32_t i = 0; i < cfg.nexclude_symbols; i++)
         if (!strcmp(s->name, cfg.exclude_symbols[i]))
             return false;
-    static const char *const prefixes[] = {
+    static constexpr const char *const prefixes[] = {
         "__imp_",     "__IMPORT_DESCRIPTOR_",
         "__nm_",      "__rtti_",
         "__builtin_", ".",
@@ -114,7 +114,7 @@ static bool pe_should_export(ld::PeSymbol *s)
                 return true;
         return !pe_auto_export_excluded_lib(base);
     }
-    static const char *const objs[] = {
+    static constexpr const char *const objs[] = {
         "crt0.o",     "crt1.o",    "crt1u.o", "crt2.o",  "crt2u.o",
         "dllcrt1.o",  "dllcrt2.o", "gcrt0.o", "gcrt1.o", "gcrt2.o",
         "crtbegin.o", "crtend.o",  nullptr,
@@ -148,14 +148,6 @@ static void pe_auto_export()
     }
 }
 
-static int pe_export_cmp(const void *a, const void *b)
-{
-    const auto *x = static_cast<const ld::PeExport *>(a),
-               *y = static_cast<const ld::PeExport *>(b);
-    int c = strcmp(x->name, y->name);
-    return c;
-}
-
 /* lld fixupExports + assignExportOrdinals */
 static void pe_exports_fixup()
 {
@@ -182,8 +174,11 @@ static void pe_exports_fixup()
             cfg.exports[n++] = *e;
     }
     cfg.nexports = n;
-    /* (a stable sort: names are unique now) */
-    qsort(cfg.exports, cfg.nexports, sizeof *cfg.exports, pe_export_cmp);
+    /* (names are unique now: any sort gives one order) */
+    std::sort(cfg.exports, cfg.exports + cfg.nexports,
+              [](const ld::PeExport &x, const ld::PeExport &y) {
+                  return strcmp(x.name, y.name) < 0;
+              });
     uint32_t max = 0;
     for (uint32_t i = 0; i < cfg.nexports; i++)
         cfg.exports[i].given_ordinal = cfg.exports[i].ordinal;
@@ -365,10 +360,13 @@ struct PeArSym {
     const char *name;
     uint32_t member;
 };
-static int pe_ar_sym_cmp(const void *a, const void *b)
+/* whether x sorts before y: by name, then member (the order they were
+   added in, as a stable sort by name keeps it) */
+static bool pe_ar_sym_before(const PeArSym &x, const PeArSym &y)
 {
-    return strcmp((static_cast<const PeArSym *>(a))->name,
-                  (static_cast<const PeArSym *>(b))->name);
+    if (int c = strcmp(x.name, y.name))
+        return c < 0;
+    return x.member < y.member;
 }
 
 /* the import library for the DLL being linked: descriptor objects + one short record per export */
@@ -396,7 +394,7 @@ static bool pe_implib_write(const char *path)
         size_t dn = strlen(dll) + 1;
         auto *name = static_cast<uint8_t *>(pe_alloc(dn + (dn & 1)));
         memcpy(name, dll, dn);
-        static const uint8_t dir[20] = {0};
+        static constexpr uint8_t dir[20] = {0};
         PeMiniSection secs[2] = {
             {.name = ".idata$2",
              .chars = ImageScnAlign4bytes | ImageScnCntInitializedData |
@@ -455,7 +453,7 @@ static bool pe_implib_write(const char *path)
     {
         memset(&mem, 0, sizeof mem);
         mem.name = dll;
-        static const uint8_t z[20] = {0};
+        static constexpr uint8_t z[20] = {0};
         PeMiniSection secs[1] = {{.name = ".idata$3",
                                   .chars = ImageScnAlign4bytes |
                                            ImageScnCntInitializedData |
@@ -478,7 +476,7 @@ static bool pe_implib_write(const char *path)
     {
         memset(&mem, 0, sizeof mem);
         mem.name = dll;
-        static const uint8_t z[8] = {0};
+        static constexpr uint8_t z[8] = {0};
         PeMiniSection secs[2] = {
             {.name = ".idata$5",
              .chars = ImageScnAlign8bytes | ImageScnCntInitializedData |
@@ -602,7 +600,7 @@ static bool pe_implib_write(const char *path)
         pe_bytes_put(&out, as[i].name, strlen(as[i].name) + 1);
     if (first_size & 1)
         pe_bytes_put(&out, "\n", 1);
-    qsort(as, nsym, sizeof *as, pe_ar_sym_cmp);
+    std::sort(as, as + nsym, pe_ar_sym_before);
     pe_ar_header(&out, "/", second_size);
     pe_bytes_u32(&out, nm);
     for (uint32_t i = 0; i < nm; i++)
