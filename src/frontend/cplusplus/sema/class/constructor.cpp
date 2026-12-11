@@ -4871,7 +4871,13 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
     OwnedArray<SemanticIndex> statements;
+    Optional<const DynamicClass &> dynamic = dynamic_of(c);
     for (EntityIndex e : order) {
+        /* [special]/7 (cwg1658): "For an abstract class, the virtual base
+           classes are not copied or moved": the abstract class is never a
+           most derived class */
+        if (entity_table[e].virtual_base && dynamic && dynamic->abstract)
+            continue;
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         from.type = type_table[entity_table[source].type.unqualified()].operand;
