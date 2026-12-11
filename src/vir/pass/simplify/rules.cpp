@@ -403,10 +403,10 @@ void float_to_integer_fold(State *S, const vir::Insn &in, uint32_t *r)
         return;
     uint64_t bits = static_cast<uint64_t>(x.b) | static_cast<uint64_t>(x.c)
                                                      << 32;
-    double d;
+    double d = 0;
     if (x.type == vir::Type::F32) {
         auto fb = static_cast<uint32_t>(bits);
-        float fl;
+        float fl = 0;
         memcpy(&fl, &fb, 4);
         d = fl;
     } else if (x.type == vir::Type::F64) {
@@ -424,7 +424,7 @@ void float_to_integer_fold(State *S, const vir::Insn &in, uint32_t *r)
         in_range = t >= 0 && t < 2 * half;
     if (!in_range) /* (a NaN too) */
         return;
-    int64_t k;
+    int64_t k = 0;
     if (in.op == vir::Op::F2u && t >= half)
         k = static_cast<int64_t>(static_cast<uint64_t>(t));
     else
@@ -436,7 +436,7 @@ void float_to_integer_fold(State *S, const vir::Insn &in, uint32_t *r)
    for ashr -1 (all ones) */
 bool shifted_unchanged(const State *S, const vir::Insn &in, bool arithmetic)
 {
-    int64_t k;
+    int64_t k = 0;
     if (!value_integer_constant(S, in.a, &k))
         return false;
     if (!k)
@@ -623,8 +623,8 @@ bool slot_address_inside(const vir::Function *f, uint32_t v)
 /* the values x of type ty (signed or unsigned, by the domain) for which
    `icmp cc x, k` holds, as [lo, hi]; false for ne, which is not one range */
 struct ValueRange {
-    __int128 lo, hi;
-    bool is_signed;
+    __int128 lo = 0, hi = 0;
+    bool is_signed = false;
 };
 
 __int128 domain_value(vir::Type ty, bool is_signed, int64_t k)
@@ -704,7 +704,7 @@ int dominating_comparison(const State *S, uint32_t q, uint32_t x, uint32_t cc,
             f->insns[t].b == f->insns[t].c)
             continue;
         const vir::Insn &c = f->insns[S->resolve(f->insns[t].a)];
-        int64_t fk;
+        int64_t fk = 0;
         if (c.op != vir::Op::Icmp || S->resolve(c.a) != x ||
             !value_integer_constant(S, S->resolve(c.b), &fk))
             continue;
@@ -815,7 +815,7 @@ bool icmp_simplify(State *S, uint32_t q, uint32_t *r)
         return true;
     }
     /* x + c eq k is x eq k - c (modulo the width, so nsw or not) */
-    int64_t c;
+    int64_t c = 0;
     if (cc <= 1 && (xi.op == vir::Op::Add || xi.op == vir::Op::Sub) &&
         xi.type == ty && (ty == vir::Type::I32 || ty == vir::Type::I64) &&
         value_integer_constant(S, S->resolve(xi.b), &c)) {
@@ -1232,12 +1232,11 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
     case vir::Op::Or:
     case vir::Op::Xor:
     case vir::Op::Ashr:
-        if (value_integer_constant(S, in.b, &k) && !k)
+        if ((value_integer_constant(S, in.b, &k) && !k) ||
+            (in.op == vir::Op::Ashr && shifted_unchanged(S, in, true)))
             *r = in.a;
         else if (in.op == vir::Op::Add)
             rewritten = add_chain_simplify(S, q, in);
-        else if (in.op == vir::Op::Ashr && shifted_unchanged(S, in, true))
-            *r = in.a;
         break;
     case vir::Op::Shl:
     case vir::Op::Lshr:
