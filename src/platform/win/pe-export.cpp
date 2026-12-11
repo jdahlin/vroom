@@ -629,14 +629,17 @@ static bool pe_implib_write(const char *path)
     free(as);
     free(longnames.p);
     bool ok = true;
-    int fd =
-        openat(pe_dirfd, path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0 || write(fd, out.p, out.n) != static_cast<ssize_t>(out.n)) {
+    int fd = port::fd_open_at(pe_dirfd, path,
+                              port::OPEN_WRITE | port::OPEN_CREATE |
+                                  port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                              0644);
+    if (fd < 0 ||
+        port::fd_write(fd, out.p, out.n) != static_cast<ptrdiff_t>(out.n)) {
         pe_error("cannot write %s: %s", path, strerror(errno));
         ok = false;
     }
     if (fd >= 0)
-        close(fd);
+        port::fd_close(fd);
     free(out.p);
     return ok;
 }

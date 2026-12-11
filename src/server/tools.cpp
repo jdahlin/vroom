@@ -7,6 +7,7 @@
  * (under a task-aware mutex: a waiting job gives its core away).  Ownership: the fds and FILEs made
  * here are closed here on every path; the request's own fds are not (the worker closes them).
  */
+#include "port/fd.h"
 #include "port/sync.h"
 #include "common/attributes.h"
 #include "vccd-internal.h"
@@ -36,8 +37,9 @@ static char **argv_with_extra(const struct vccd::Request *r, const char *extra)
 VPRIV int linker_run_in_process(const struct vccd::Request *r, int argc,
                                 char **argv)
 {
-    int dfd = open(r->cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC),
-        efd = dup(r->fds[2]), status = 1;
+    int dfd = port::fd_open(r->cwd,
+                            port::OPEN_READ | O_DIRECTORY | port::OPEN_CLOEXEC),
+        efd = port::fd_dup(r->fds[2]), status = 1;
     FILE *err;
     if (efd >= 0) {
         err = fdopen(efd, "w");
@@ -49,14 +51,14 @@ VPRIV int linker_run_in_process(const struct vccd::Request *r, int argc,
         vccd::request_message_write(r, "%s: error: %s\n",
                                     "cannot set up the link");
         if (efd >= 0 && !err)
-            close(efd);
+            port::fd_close(efd);
     } else {
         status = ld::ld_main(argc, argv, dfd, err);
     }
     if (err)
         fclose(err);
     if (dfd >= 0)
-        close(dfd);
+        port::fd_close(dfd);
     return status;
 }
 
@@ -103,8 +105,9 @@ VPRIV int linker_run(const struct vccd::Request *r)
 VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
 {
     static port::Mutex lock = PORT_MUTEX_INIT;
-    int dfd = open(r->cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC),
-        efd = dup(r->fds[2]), ofd = nm ? dup(r->fds[1]) : -1;
+    int dfd = port::fd_open(r->cwd,
+                            port::OPEN_READ | O_DIRECTORY | port::OPEN_CLOEXEC),
+        efd = port::fd_dup(r->fds[2]), ofd = nm ? port::fd_dup(r->fds[1]) : -1;
     FILE *err = efd >= 0 ? fdopen(efd, "w") : nullptr,
          *out = ofd >= 0 ? fdopen(ofd, "w") : nullptr;
     int status = 1;
@@ -113,9 +116,9 @@ VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
         vccd::request_message_write(r, "%s: error: %s\n",
                                     "cannot set up nm/objcopy");
         if (efd >= 0 && !err)
-            close(efd);
+            port::fd_close(efd);
         if (ofd >= 0 && !out)
-            close(ofd);
+            port::fd_close(ofd);
     } else {
         port::task_mutex_lock(&lock);
         if (nm) {
@@ -133,7 +136,7 @@ VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
     if (err)
         fclose(err);
     if (dfd >= 0)
-        close(dfd);
+        port::fd_close(dfd);
     return status;
 }
 

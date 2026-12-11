@@ -26,8 +26,8 @@
  */
 #include <array>
 #include <stdio.h>
-#include <sys/stat.h>
 
+#include "port/fd.h"
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/print.h"
@@ -198,7 +198,7 @@ bool Preprocessor::find_embed(const char *name, size_t length, bool angled,
         path.clear();
         print(path.get(), d, "/", Text{.data = name, .length = length});
         common::buffer_append(path.get(), "", 1);
-        struct stat st;
+        port::FileStat st;
         if (stat_file(path.data(), &st) == 0)
             return true;
     }
@@ -209,7 +209,7 @@ bool Preprocessor::find_embed(const char *name, size_t length, bool angled,
 bool Preprocessor::embedded_size(const char *path, const EmbedParameters &p,
                                  uint64_t *size)
 {
-    struct stat st;
+    port::FileStat st;
     if (stat_file(path, &st) != 0)
         return false;
     auto n = static_cast<uint64_t>(st.st_size);
@@ -302,8 +302,9 @@ void Preprocessor::clang_embed_directive(const PreprocessingToken &name)
             .text(header.data() + 1, header.size() - 2);
         return;
     }
-    struct stat st;
-    if (stat_file(path.data(), &st) == 0 && !S_ISREG(st.st_mode)) {
+    port::FileStat st;
+    if (stat_file(path.data(), &st) == 0 &&
+        !port::mode_is_regular(st.st_mode)) {
         diagnostics.issue(DiagnosticId::ErrPpEmbedDeviceFile, first.location);
         return;
     }

@@ -13,6 +13,7 @@
  * flags, location, spelling and the file names (VPP_TOKCOUNT=1 only counts).
  */
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "driver-internal.h"
 #include "common/span.h"
@@ -96,8 +97,7 @@ static void tokens_context_print(const char *what, const lex::File *f,
         } else {
             selected = static_cast<int>(n);
         }
-        fprintf(stderr, k == i ? " >>>%.*s<<<" : " %.*s",
-                static_cast<int>(selected), b);
+        fprintf(stderr, k == i ? " >>>%.*s<<<" : " %.*s", selected, b);
     }
     fputc('\n', stderr);
 }
@@ -137,18 +137,19 @@ static uint64_t tokens_hash(const lex::File *f)
 
 /* REF.i.th: "size mtime_ns ntok hash" of REF.i's token stream, so a run that
  * matches lexes only our side; written on the first compare of a REF.i */
-static int tokens_hash_cache_read(const char *refpath, const struct stat *st,
+static int tokens_hash_cache_read(const char *refpath, const port::FileStat *st,
                                   uint64_t *h)
 {
     char path[4096], b[128];
     unsigned long long sz, mt, nt, hv;
-    ssize_t r;
+    ptrdiff_t r;
 
     snprintf(path, sizeof(path), "%s.th", refpath);
-    VAUTOCLOSE int fd = open(path, O_RDONLY | O_CLOEXEC);
+    VAUTOCLOSE int fd =
+        port::fd_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0)
         return 0;
-    r = read(fd, b, sizeof(b) - 1);
+    r = port::fd_read(fd, b, sizeof(b) - 1);
     VCLOSE(fd);
     if (r <= 0)
         return 0;
@@ -161,38 +162,43 @@ static int tokens_hash_cache_read(const char *refpath, const struct stat *st,
     return 1;
 }
 
-static void tokens_hash_cache_write(const char *refpath, const struct stat *st,
-                                    uint32_t ntok, uint64_t h)
+static void tokens_hash_cache_write(const char *refpath,
+                                    const port::FileStat *st, uint32_t ntok,
+                                    uint64_t h)
 {
     char path[4096], tmp[4200], b[128];
     int fd, n;
 
     snprintf(path, sizeof(path), "%s.th", refpath);
-    snprintf(tmp, sizeof(tmp), "%s.%d.%p", path, static_cast<int>(getpid()),
+    snprintf(tmp, sizeof(tmp), "%s.%d.%p", path, port::process_id(),
              static_cast<void *>(&fd));
     n = snprintf(b, sizeof(b), "%llu %llu %u %016llx\n",
                  static_cast<unsigned long long>(st->st_size), ST_MTIME_NS(st),
                  ntok, static_cast<unsigned long long>(h));
-    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+    fd = port::fd_open(tmp,
+                       port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC |
+                           port::OPEN_CLOEXEC,
+                       0666);
     if (fd < 0)
         return;
-    if (write(fd, b, static_cast<size_t>(n)) == n && !close(fd))
+    if (port::fd_write(fd, b, static_cast<size_t>(n)) == n &&
+        !port::fd_close(fd))
         rename(tmp, path);
     else
-        unlink(tmp);
+        port::path_remove(tmp);
 }
 
 int tokens_compare(const char *ours, size_t on, const char *refpath)
 {
     common::intern_init();
-    VAUTOCLOSE int fd = open(refpath, O_RDONLY);
-    struct stat st;
+    VAUTOCLOSE int fd = port::fd_open(refpath, port::OPEN_READ);
+    port::FileStat st;
     lex::File A, B;
     static thread_local char *ba, *bb;
     uint64_t rh = 0;
     int r, cached;
 
-    if (fd < 0 || fstat(fd, &st)) {
+    if (fd < 0 || port::fd_stat(fd, &st)) {
         perror(refpath);
         return 2;
     }

@@ -12,6 +12,7 @@
  * Darwin this also finds SDKSettings.json, which clang lists first among the dependencies.  Windows
  * (MinGW-w64) takes its system directories from --sysroot, as clang's MinGW toolchain does.
  */
+#include "port/fd.h"
 #include "driver-internal.h"
 #include "common/span.h"
 
@@ -179,7 +180,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
                 snprintf(sdk, sizeof(sdk), "%.*s/SDKSettings.json",
                          static_cast<int>(u + 4 - d),
                          d) < static_cast<int>(sizeof(sdk)) &&
-                !access(sdk, F_OK))
+                !port::path_access(sdk, port::ACCESS_EXISTS))
                 job->depfile_first_input = sdk;
         }
         if (job->depfile_first_input && job->show_includes)
@@ -214,7 +215,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
                      "%s/x86_64-w64-mingw32/usr/include", job->sysroot);
             snprintf(win[2], sizeof(win[2]), "%s/include", job->sysroot);
             ADD(win[0]);
-            if (!access(win[1], F_OK))
+            if (!port::path_access(win[1], port::ACCESS_EXISTS))
                 ADD(win[1]);
             ADD(win[2]);
         }

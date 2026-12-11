@@ -14,6 +14,7 @@
  *     (doc/quality/WORK-scheduler.md 1.4).
  * Either way a connection is served start to end on one thread: its context
  * (driver_client_connection, the request buffers) is in thread-locals. */
+#include "port/fd.h"
 #include "vccd-internal.h"
 
 namespace vccd
@@ -90,13 +91,14 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
                     (void)vccd::fd_write_full(conn,
                                               reinterpret_cast<char *>(&status),
                                               sizeof(status));
-                    close(conn);
+                    port::fd_close(conn);
                     for (i = 0; i < 3; i++)
                         if (r.fds[i] >= 0)
-                            close(r.fds[i]), r.fds[i] = -1;
+                            port::fd_close(r.fds[i]), r.fds[i] = -1;
                     vccd::generation_restart();
-                    conn = open("/dev/null",
-                                O_RDWR); /* (exec failed: the close below) */
+                    conn = port::fd_open(
+                        "/dev/null",
+                        port::OPEN_RDWR); /* (exec failed: the close below) */
                 }
             } else {
                 driver::client_connection = conn;
@@ -109,10 +111,10 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
     port::task_blocking_begin();
     (void)vccd::fd_write_full(conn, reinterpret_cast<char *>(&status),
                               sizeof(status));
-    close(conn);
+    port::fd_close(conn);
     for (i = 0; i < 3; i++)
         if (r.fds[i] >= 0)
-            close(r.fds[i]);
+            port::fd_close(r.fds[i]);
     port::task_blocking_end();
     vccd::request_log(&r, kind, status, t0);
     std::atomic_fetch_sub(&vccd::active_count, 1);
@@ -144,8 +146,8 @@ VPRIV void worker_pool_job(void *arg)
 /* SIGTERM: no new connections; the queued and running jobs finish, then exit */
 VPRIV __attribute__((noreturn)) void server_drain_exit(int ls, const char *sock)
 {
-    close(ls);
-    unlink(sock);
+    port::fd_close(ls);
+    port::path_remove(sock);
     for (;;) {
         bool idle;
 
@@ -156,7 +158,7 @@ VPRIV __attribute__((noreturn)) void server_drain_exit(int ls, const char *sock)
         }
         if (idle)
             exit(0);
-        usleep(5000);
+        port::sleep_microseconds(5000);
     }
 }
 

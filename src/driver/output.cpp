@@ -10,6 +10,7 @@
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
+#include "port/fd.h"
 #include "port/sync.h"
 #include <array>
 #include "driver-internal.h"
@@ -32,7 +33,7 @@ VPRIV int output_write_all(int fd, const char *p, size_t n)
 {
     port::vaddress_touch(p, n);
     while (n) {
-        ssize_t w = write(fd, p, n);
+        ptrdiff_t w = port::fd_write(fd, p, n);
 
         if (w < 0 && errno == EINTR)
             continue;
@@ -71,14 +72,14 @@ VPRIV void output_mode_set(int fd)
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
 {
     static std::atomic<unsigned> seq;
-    struct stat st;
+    port::FileStat st;
 
     /* /dev/null, a fifo, ...: written where it is, a rename would replace it */
-    if (!stat(f, &st) && !S_ISREG(st.st_mode)) {
+    if (!port::path_stat(f, &st) && !port::mode_is_regular(st.st_mode)) {
         snprintf(t, cap, "%s", f);
         return false;
     }
-    snprintf(t, cap, "%s.vcc%d.%u.tmp", f, static_cast<int>(getpid()),
+    snprintf(t, cap, "%s.vcc%d.%u.tmp", f, port::process_id(),
              std::atomic_fetch_add(&seq, 1));
     return true;
 }
@@ -98,16 +99,19 @@ VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
         return 1;
     }
 
-    fd = open(t.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+    fd = port::fd_open(t.data(),
+                       port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC |
+                           port::OPEN_CLOEXEC,
+                       0666);
     if (fd >= 0 && tmp)
         driver::output_mode_set(fd);
-    if (fd < 0 || driver::output_write_all(fd, s, n) || close(fd) ||
+    if (fd < 0 || driver::output_write_all(fd, s, n) || port::fd_close(fd) ||
         (tmp && rename(t.data(), f))) {
         int e = errno;
 
         dprintf(errfd, "vcc: error: cannot write %s: %s\n", path, strerror(e));
         if (fd >= 0 && tmp)
-            unlink(t.data());
+            port::path_remove(t.data());
         return 1;
     }
     return 0;
@@ -256,7 +260,7 @@ VPRIV const char *object_name(const char *main_file, char *buf, size_t cap)
     } else {
         selected = static_cast<int>(static_cast<long>(strlen(b)));
     }
-    snprintf(buf, cap, "%.*s.o", static_cast<int>(selected), b);
+    snprintf(buf, cap, "%.*s.o", selected, b);
     return buf;
 }
 

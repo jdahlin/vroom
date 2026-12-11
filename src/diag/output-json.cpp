@@ -1,14 +1,12 @@
 /* JSON lines, and the record sink vccd reads. */
 #include <array>
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace pp
 {
@@ -246,7 +244,7 @@ VPRIV void diag_json_record_flush(pp::Context *p)
         return;
     diag_json_record_append(p, &b, p->diagnostic_pending_structured, true);
     common::buffer_string_append(&b, "\n");
-    (void)!write(fd, b.p, b.n);
+    (void)!port::fd_write(fd, b.p, b.n);
     free(b.p);
     p->diagnostic_pending_structured = nullptr;
 }

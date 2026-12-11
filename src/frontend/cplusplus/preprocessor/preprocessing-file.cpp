@@ -22,9 +22,9 @@
  */
 #include <array>
 #include <stdio.h>
-#include <sys/stat.h>
 #include <time.h>
 
+#include "port/fd.h"
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -285,10 +285,9 @@ bool Preprocessor::enter_main(const char *path)
     if (!main_file)
         return false;
     main_file->main = true;
-    struct stat st;
+    port::FileStat st;
     if (stat_file(path, &st) == 0)
-        entered_files.append({.device = static_cast<uint64_t>(st.st_dev),
-                              .inode = static_cast<uint64_t>(st.st_ino)});
+        entered_files.append({.device = st.st_dev, .inode = st.st_ino});
     inclusions[0] = {.file = main_file,
                      .directory = -1,
                      .conditional_depth = 0,

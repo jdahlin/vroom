@@ -40,16 +40,14 @@
 #include <algorithm>
 #include <array>
 #include <errno.h>
-#include <fcntl.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
+#include "port/fd.h"
 #include "rename-symbol.h"
 #include "common/buffer.h"
 #include "common/vector.h"
@@ -102,9 +100,9 @@ char *copy_of(const char *s, size_t n)
 /* a whole file, NUL-terminated (length without it) */
 char *file_read(const char *path, size_t *length)
 {
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    struct stat st;
-    if (fd < 0 || fstat(fd, &st))
+    int fd = port::fd_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    port::FileStat st;
+    if (fd < 0 || port::fd_stat(fd, &st))
         refuse("cannot read %s: %s", path, strerror(errno));
     auto n = static_cast<size_t>(st.st_size);
     char *p = static_cast<char *>(malloc(n + 1));
@@ -112,12 +110,12 @@ char *file_read(const char *path, size_t *length)
         refuse("out of memory");
     size_t got = 0;
     while (got < n) {
-        ssize_t r = read(fd, p + got, n - got);
+        ptrdiff_t r = port::fd_read(fd, p + got, n - got);
         if (r <= 0)
             refuse("cannot read %s", path);
         got += static_cast<size_t>(r);
     }
-    close(fd);
+    port::fd_close(fd);
     p[n] = 0;
     *length = n;
     return p;
@@ -422,7 +420,7 @@ struct Paths {
         else
             snprintf(given, sizeof given, "%s/%.*s", directory,
                      static_cast<int>(n), path);
-        if (!realpath(given, real))
+        if (!port::path_real(given, real))
             snprintf(real, sizeof real, "%s", given);
         for (size_t i = 0; i < names.count; i++)
             if (!strcmp(names[i], real))
@@ -776,7 +774,7 @@ const char *overlay(void *, const char *path, size_t *length)
     if (!state.edits.count)
         return nullptr;
     std::array<char, PATH_MAX> real;
-    if (!realpath(path, real.data()))
+    if (!port::path_real(path, real.data()))
         return nullptr;
     for (size_t i = 0; i < state.edits.count; i++)
         if (!strcmp(state.edits[i].real, real.data())) {
@@ -904,14 +902,14 @@ bool file_holds(const char *path, const char *name, size_t n)
         if (!strcmp(holds_seen.paths[i], path))
             return holds_seen.holds[i];
     bool holds = true; /* (a file that cannot be read: run the job) */
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    struct stat st;
-    if (fd >= 0 && !fstat(fd, &st)) {
+    int fd = port::fd_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    port::FileStat st;
+    if (fd >= 0 && !port::fd_stat(fd, &st)) {
         auto length = static_cast<size_t>(st.st_size);
         char *text = static_cast<char *>(malloc(length + 1));
         size_t got = 0;
         while (text && got < length) {
-            ssize_t r = read(fd, text + got, length - got);
+            ptrdiff_t r = port::fd_read(fd, text + got, length - got);
             if (r <= 0)
                 break;
             got += static_cast<size_t>(r);
@@ -921,7 +919,7 @@ bool file_holds(const char *path, const char *name, size_t n)
         free(text);
     }
     if (fd >= 0)
-        close(fd);
+        port::fd_close(fd);
     holds_seen.paths.append(copy_of(path, strlen(path)));
     holds_seen.holds.append(holds);
     return holds;
@@ -940,10 +938,10 @@ bool dependencies_hold(const Job &j, const char *name, size_t n)
     else
         snprintf(path.data(), sizeof path, "%s/%s", j.c->directory,
                  j.dependencies);
-    int fd = open(path.data(), O_RDONLY | O_CLOEXEC);
+    int fd = port::fd_open(path.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0)
         return true;
-    close(fd);
+    port::fd_close(fd);
     size_t length;
     char *text = file_read(path.data(), &length);
     if (file_holds(j.c->file, name, n)) {
@@ -1011,7 +1009,7 @@ size_t unity_split(const Command &c, size_t target)
             const char *name = q + 10;
             const char *close = static_cast<const char *>(
                 memchr(name, '"', static_cast<size_t>(nl - name)));
-            struct stat st;
+            port::FileStat st;
             size_t bytes = 4096;
             if (close) {
                 if (name[0] == '/')
@@ -1020,7 +1018,7 @@ size_t unity_split(const Command &c, size_t target)
                 else
                     snprintf(path.data(), sizeof path, "%s/%.*s", c.directory,
                              static_cast<int>(close - name), name);
-                if (!stat(path.data(), &st))
+                if (!port::path_stat(path.data(), &st))
                     bytes = static_cast<size_t>(st.st_size);
             }
             sizes.append(bytes);
@@ -1184,7 +1182,7 @@ void jobs_make()
         j.c = &state.commands[i];
         j.argv.append("vpp");
         std::array<char, PATH_MAX> real_file;
-        if (!realpath(c.file, real_file.data()))
+        if (!port::path_real(c.file, real_file.data()))
             snprintf(real_file.data(), sizeof real_file, "%s", c.file);
         for (size_t k = 1; k < c.arguments.count; k++) {
             const char *a = c.arguments[k];
@@ -1198,8 +1196,8 @@ void jobs_make()
             char resolved[PATH_MAX * 2], real[PATH_MAX];
             snprintf(resolved, sizeof resolved, "%s/%s", c.directory, a);
             if (a[0] != '-' &&
-                (!strcmp(a, c.file) ||
-                 (realpath(resolved, real) && !strcmp(real, real_file.data()))))
+                (!strcmp(a, c.file) || (port::path_real(resolved, real) &&
+                                        !strcmp(real, real_file.data()))))
                 continue;
             j.argv.append(a);
         }
@@ -2113,7 +2111,7 @@ int types_main(const Options &o)
         if (!under.count)
             under.append(".");
         for (size_t i = 0; i < under.count; i++) {
-            if (!realpath(under[i], cwd_real.data()))
+            if (!port::path_real(under[i], cwd_real.data()))
                 refuse("--under %s: %s", under[i], strerror(errno));
             std::array<char, PATH_MAX + 2> with_slash;
             snprintf(with_slash.data(), sizeof with_slash, "%s/",
@@ -2126,7 +2124,7 @@ int types_main(const Options &o)
     state.old_length = 0;
     state.new_length = SIZE_MAX;
     std::array<char, PATH_MAX> cwd;
-    if (!getcwd(cwd.data(), sizeof cwd))
+    if (!port::path_current_directory(cwd.data(), sizeof cwd))
         refuse("no current directory");
     state.commands = commands_read(o.commands);
     jobs_make();
@@ -2249,7 +2247,7 @@ int rename_symbol_main(int argc, char **argv)
     if (o.types)
         return types_main(o);
     std::array<char, PATH_MAX> cwd;
-    if (!getcwd(cwd.data(), sizeof cwd))
+    if (!port::path_current_directory(cwd.data(), sizeof cwd))
         refuse("no current directory");
     uint32_t selected_file, selected;
     selection_read(o, cwd.data(), &selected_file, &selected);

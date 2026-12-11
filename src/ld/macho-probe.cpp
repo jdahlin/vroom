@@ -1,5 +1,6 @@
 /* The test for a Mach-O first input. */
 
+#include "port/fd.h"
 #include "ld-internal.h"
 
 namespace ld
@@ -16,12 +17,13 @@ VPRIV bool first_input_is_macho(int argc, char **argv, int dirfd)
                 i++;
             continue;
         }
-        int fd = openat(dirfd, a, O_RDONLY | O_CLOEXEC);
+        int fd =
+            port::fd_open_at(dirfd, a, port::OPEN_READ | port::OPEN_CLOEXEC);
         if (fd < 0)
             return false;
         uint32_t m = 0;
-        bool r = read(fd, &m, 4) == 4 && m == 0xfeedfacfu;
-        close(fd);
+        bool r = port::fd_read(fd, &m, 4) == 4 && m == 0xfeedfacfu;
+        port::fd_close(fd);
         return r;
     }
     return false;

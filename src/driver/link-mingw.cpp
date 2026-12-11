@@ -20,6 +20,7 @@
  * beside it, vccd calls ld_main in its own process.
  */
 #include <array>
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "driver-internal.h"
 
@@ -131,7 +132,7 @@ static bool mingw_runtime_find(const driver::Environment *env, char *path,
         return true;
     }
     std::array<char, PATH_MAX> self;
-    ssize_t n = readlink("/proc/self/exe", self.data(), sizeof self - 1);
+    ptrdiff_t n = readlink("/proc/self/exe", self.data(), sizeof self - 1);
 
     if (n <= 0)
         return false;
@@ -142,7 +143,7 @@ static bool mingw_runtime_find(const driver::Environment *env, char *path,
         return false;
     *slash = 0;
     snprintf(path, cap, "%s/vccrt/libvccrt.a", self.data());
-    return access(path, R_OK) == 0;
+    return port::path_access(path, port::ACCESS_READ) == 0;
 }
 
 int mingw_link_run(int argc, char **argv, const driver::Environment *env,
@@ -406,7 +407,8 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     for (auto &entry : common::vspan(tmp, ntmp)) {
         std::array<char, PATH_MAX + 64> path;
 
-        unlink(driver::path_resolve(env->cwd, entry, path.data(), sizeof path));
+        port::path_remove(
+            driver::path_resolve(env->cwd, entry, path.data(), sizeof path));
     }
 done:
     for (auto *entry : common::vspan(wl, nwl))

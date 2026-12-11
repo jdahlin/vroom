@@ -17,14 +17,11 @@
 #include "common/hash.h"
 #include "common/region.h"
 #include "arch/a64/a64.h"
-#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #ifdef __aarch64__
 #include <arm_neon.h>
 #endif

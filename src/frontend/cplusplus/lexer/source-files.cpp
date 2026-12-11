@@ -7,9 +7,8 @@
  */
 #include <stdio.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
+#include "port/fd.h"
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/compile.h"
 #include "port/image-zone.h"
@@ -72,8 +71,9 @@ bool SourceFile::open(const char *path)
     /* a regular file of 16 KB or more is mapped, as clang's MemoryBuffer
        does: its pages are the page cache's, shared by the build's
        compilers, not copied into each */
-    struct stat mapped_st;
-    if (fstat(fileno(f), &mapped_st) == 0 && S_ISREG(mapped_st.st_mode) &&
+    port::FileStat mapped_st;
+    if (port::fd_stat(fileno(f), &mapped_st) == 0 &&
+        port::mode_is_regular(mapped_st.st_mode) &&
         mapped_st.st_size >= 16384 &&
         static_cast<uint64_t>(mapped_st.st_size) <
             UINT32_MAX - source_file_padding &&
@@ -87,8 +87,9 @@ bool SourceFile::open(const char *path)
        padding (most headers are far smaller than a chunk); anything else,
        and a file that grew meanwhile, chunk by chunk */
     size_t chunk = 65536;
-    struct stat st;
-    if (fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode)) {
+    port::FileStat st;
+    if (port::fd_stat(fileno(f), &st) == 0 &&
+        port::mode_is_regular(st.st_mode)) {
         /* too big for the 32-bit offsets: refused here, with f closed (the
            array's own limit check would leave it open) */
         if (static_cast<uint64_t>(st.st_size) >=

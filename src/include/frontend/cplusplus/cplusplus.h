@@ -29,7 +29,10 @@
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/optional.h"
 
-struct stat;
+namespace port
+{
+struct FileStat;
+} // namespace port
 
 namespace cplusplus
 {
@@ -1177,7 +1180,7 @@ struct Preprocessor {
     /* __DATE__ and __TIME__ of now */
     void set_translation_time();
     /* stat of a path as spelled (source_files::directory) */
-    int stat_file(const char *path, struct stat *st) const;
+    int stat_file(const char *path, port::FileStat *st) const;
     bool find_header(const char *name, size_t length, bool angled,
                      int32_t after_directory, OwnedBuffer &path,
                      int32_t *directory, bool *system);

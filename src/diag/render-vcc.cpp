@@ -1,15 +1,13 @@
 /* Vcc's own text style and its flush. */
 #include <algorithm>
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 /*
  * vcc's text diagnostics (PLAN-diag.md D4): the default look.  The first line of
@@ -625,7 +623,7 @@ VPRIV void diag_vcc_flush(pp::Context *p)
         return;
     p->diagnostic_pending_text = nullptr;
     diag_vcc_record_render(p, &b, d);
-    (void)!write(fd, b.p, b.n);
+    (void)!port::fd_write(fd, b.p, b.n);
     free(b.p);
 }
 

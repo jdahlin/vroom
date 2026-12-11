@@ -3,8 +3,6 @@
 // `vbuild --link ARGS`.  What it has no rule for fails the edge: vbuild never
 // runs another compiler.
 #include <dirent.h>
-#include <fcntl.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -15,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "port/fd.h"
 #include "ld/ld.h"
 #include "vbuild.h"
 
@@ -91,7 +90,7 @@ std::string user_library(const std::string &name,
     for (const std::string &d : directories) {
         for (const std::string &f : files) {
             std::string path = d + "/" + f;
-            if (!access(path.c_str(), R_OK))
+            if (!port::path_access(path.c_str(), port::ACCESS_READ))
                 return path;
         }
     }
@@ -312,7 +311,8 @@ int link_driver(int argc, char **argv)
     for (std::string &s : linker)
         a.push_back(s.data());
     a.push_back(nullptr);
-    int status = ld::ld_main(int(linker.size()), a.data(), AT_FDCWD, stderr);
+    int status =
+        ld::ld_main(int(linker.size()), a.data(), port::CURRENT_DIR, stderr);
     // CMake reads the link's dependencies back; without them it links again
     if (!status && !depfile.empty()) {
         std::ofstream d(depfile, std::ios::trunc);

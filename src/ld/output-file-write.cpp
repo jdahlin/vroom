@@ -1,5 +1,6 @@
 /* Writing the output file, and the parallel build-id hash chunk. */
 
+#include "port/fd.h"
 #include "ld-internal.h"
 
 namespace ld
@@ -20,13 +21,14 @@ VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
         size_t n = strlen(ctx->options.output_path) + 64;
         char *temporary = static_cast<char *>(ld::region_alloc(n));
         snprintf(temporary, n, "%s.vlink-tmp-%ld-%u", ctx->options.output_path,
-                 static_cast<long>(getpid()),
+                 static_cast<long>(port::process_id()),
                  std::atomic_fetch_add(&serial, 1) + 1);
-        int fd = openat(ctx->options.directory_fd, temporary,
-                        O_RDWR | O_CREAT | O_EXCL, 0777);
+        int fd = port::fd_open_at(
+            ctx->options.directory_fd, temporary,
+            port::OPEN_RDWR | port::OPEN_CREATE | port::OPEN_EXCL, 0777);
         if (fd >= 0) {
             void *p = MAP_FAILED;
-            if (!ftruncate(fd, static_cast<off_t>(size)))
+            if (!port::fd_truncate(fd, static_cast<off_t>(size)))
                 p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
                          0);
             if (p != MAP_FAILED) {
@@ -36,7 +38,7 @@ VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
                 ctx->output.image_temporary = temporary;
                 return static_cast<uint8_t *>(p);
             }
-            close(fd);
+            port::fd_close(fd);
             unlinkat(ctx->options.directory_fd, temporary, 0);
         }
     }
@@ -49,7 +51,7 @@ VPRIV void output_image_discard(ld::Context *ctx)
     if (!ctx->output.image_mapped)
         return;
     munmap(ctx->output.image, ctx->output.image_size);
-    close(ctx->output.image_fd);
+    port::fd_close(ctx->output.image_fd);
     unlinkat(ctx->options.directory_fd, ctx->output.image_temporary, 0);
     ctx->output.image_mapped = false;
     ctx->output.image = nullptr;
@@ -60,7 +62,7 @@ VPRIV int output_file_write(ld::Context *ctx)
     if (ctx->output.image_mapped) {
         ctx->output.image_mapped = false;
         bool failed = munmap(ctx->output.image, ctx->output.image_size) != 0;
-        failed = close(ctx->output.image_fd) != 0 || failed;
+        failed = port::fd_close(ctx->output.image_fd) != 0 || failed;
         ctx->output.image = nullptr;
         /* (rename replaces the old file as a new inode: a reader's mapping stays) */
         if (failed ||
@@ -81,8 +83,9 @@ VPRIV int output_file_write(ld::Context *ctx)
     } else {
         selected = 0777;
     }
-    int fd = openat(ctx->options.directory_fd, ctx->options.output_path,
-                    O_WRONLY | O_CREAT | O_TRUNC, selected);
+    int fd = port::fd_open_at(
+        ctx->options.directory_fd, ctx->options.output_path,
+        port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC, selected);
     if (fd < 0) {
         ld::error_report(ctx, "cannot open output file %s: %s",
                          ctx->options.output_path, strerror(errno));
@@ -96,16 +99,16 @@ VPRIV int output_file_write(ld::Context *ctx)
         } else {
             selected_2 = ctx->layout.file_size - off;
         }
-        ssize_t w = write(fd, ctx->output.image + off, selected_2);
+        ptrdiff_t w = port::fd_write(fd, ctx->output.image + off, selected_2);
         if (w <= 0) {
             ld::error_report(ctx, "write %s: %s", ctx->options.output_path,
                              strerror(errno));
-            close(fd);
+            port::fd_close(fd);
             return 1;
         }
         off += static_cast<uint64_t>(w);
     }
-    close(fd);
+    port::fd_close(fd);
     return 0;
 }
 

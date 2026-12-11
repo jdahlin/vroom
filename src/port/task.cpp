@@ -29,7 +29,6 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <time.h>
-#include <unistd.h>
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif

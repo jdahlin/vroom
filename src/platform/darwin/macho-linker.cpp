@@ -25,21 +25,19 @@
  */
 #include <algorithm>
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/digest.h"
 #include "common/string-index.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include "port/sync.h"
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #include "common/span.h"
 
 constexpr auto MACHO_NONE = 0xffffffffu;
@@ -341,24 +339,25 @@ static uint32_t macho_sdk_version; /* SDKSettings "Version", xxxx.yy.zz */
 
 static char *macho_file_read(MachoContext *ctx, const char *path, size_t *n)
 {
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    int fd = port::fd_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0)
         return nullptr;
-    struct stat st;
-    if (fstat(fd, &st)) {
-        close(fd);
+    port::FileStat st;
+    if (port::fd_stat(fd, &st)) {
+        port::fd_close(fd);
         return nullptr;
     }
     char *b = static_cast<char *>(
         macho_alloc(ctx, static_cast<size_t>(st.st_size) + 1));
     size_t got = 0;
     while (got < static_cast<size_t>(st.st_size)) {
-        ssize_t r = read(fd, b + got, static_cast<size_t>(st.st_size) - got);
+        ptrdiff_t r =
+            port::fd_read(fd, b + got, static_cast<size_t>(st.st_size) - got);
         if (r <= 0)
             break;
         got += static_cast<size_t>(r);
     }
-    close(fd);
+    port::fd_close(fd);
     b[got] = 0;
     if (n)
         *n = got;
@@ -1072,25 +1071,26 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     for (const auto *input : common::vspan(inputs, ninputs)) {
         MachoObject *o = &ctx->objects[ctx->object_count++];
         o->path = input;
-        int fd = openat(dirfd, input, O_RDONLY | O_CLOEXEC);
-        struct stat st;
-        if (fd < 0 || fstat(fd, &st)) {
+        int fd = port::fd_open_at(dirfd, input,
+                                  port::OPEN_READ | port::OPEN_CLOEXEC);
+        port::FileStat st;
+        if (fd < 0 || port::fd_stat(fd, &st)) {
             macho_error_report(ctx, "cannot open %s: %s", input,
                                strerror(errno));
             if (fd >= 0)
-                close(fd);
+                port::fd_close(fd);
             continue;
         }
         o->size = static_cast<size_t>(st.st_size);
         o->file_bytes = static_cast<uint8_t *>(macho_alloc(ctx, o->size + 8));
         size_t got = 0;
         while (got < o->size) {
-            ssize_t r = read(fd, o->file_bytes + got, o->size - got);
+            ptrdiff_t r = port::fd_read(fd, o->file_bytes + got, o->size - got);
             if (r <= 0)
                 break;
             got += static_cast<size_t>(r);
         }
-        close(fd);
+        port::fd_close(fd);
         if (got != o->size || !macho_object_read(ctx, o))
             macho_error_report(ctx, "%s: cannot read", input);
     }
@@ -1980,9 +1980,11 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     {
         std::array<char, 4096> tmp;
         snprintf(tmp.data(), sizeof tmp, "%s.vld-tmp.%d", out,
-                 static_cast<int>(getpid()));
-        int fd = openat(dirfd, tmp.data(),
-                        O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0777);
+                 port::process_id());
+        int fd = port::fd_open_at(dirfd, tmp.data(),
+                                  port::OPEN_WRITE | port::OPEN_CREATE |
+                                      port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                                  0777);
         if (fd < 0) {
             macho_error_report(ctx, "cannot create %s: %s", tmp.data(),
                                strerror(errno));
@@ -1991,7 +1993,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         }
         size_t done = 0;
         while (done < filesize) {
-            ssize_t w = write(fd, img + done, filesize - done);
+            ptrdiff_t w = port::fd_write(fd, img + done, filesize - done);
             if (w <= 0) {
                 macho_error_report(ctx, "cannot write %s: %s", tmp.data(),
                                    strerror(errno));
@@ -1999,7 +2001,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
             }
             done += static_cast<size_t>(w);
         }
-        close(fd);
+        port::fd_close(fd);
         free(img);
         if (done != filesize || renameat(dirfd, tmp.data(), dirfd, out)) {
             if (done == filesize)

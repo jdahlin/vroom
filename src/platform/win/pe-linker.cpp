@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <bit>
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/digest.h"
@@ -42,7 +43,6 @@
 
 #include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
 #include "port/sync.h"
 #include <stdarg.h>
 #include <stdbool.h>
@@ -51,9 +51,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 namespace ld
 {
@@ -64,7 +62,7 @@ static ld::PeConfig cfg;
 static FILE *pe_err_stream;
 static const char *pe_prog = "vlink";
 static int pe_error_count, pe_warning_count;
-static int pe_dirfd = AT_FDCWD;
+static int pe_dirfd = port::CURRENT_DIR;
 
 static ld::PeFile **pe_objects; /* lld's objFileInstances */
 static uint32_t pe_object_count, pe_object_capacity;
@@ -347,12 +345,13 @@ bool pe_link_wanted(int argc, char **argv, int dirfd)
                 i++;
             continue;
         }
-        int fd = openat(dirfd, a, O_RDONLY | O_CLOEXEC);
+        int fd =
+            port::fd_open_at(dirfd, a, port::OPEN_READ | port::OPEN_CLOEXEC);
         if (fd < 0)
             return false;
         uint8_t m[4] = {0};
-        bool r = read(fd, m, 4) == 4 && m[0] == 0x64 && m[1] == 0x86;
-        close(fd);
+        bool r = port::fd_read(fd, m, 4) == 4 && m[0] == 0x64 && m[1] == 0x86;
+        port::fd_close(fd);
         return r;
     }
     return false;

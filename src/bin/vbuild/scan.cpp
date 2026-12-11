@@ -1,3 +1,4 @@
+#include "port/fd.h"
 #include "scan.h"
 
 #include <cctype>
@@ -5,14 +6,12 @@
 #include <fstream>
 #include <sstream>
 
-#include <sys/stat.h>
-
 namespace vbuild
 {
 
 std::string absolute_path(const std::string &path)
 {
-    char *p = realpath(path.c_str(), nullptr);
+    char *p = port::path_real(path.c_str(), nullptr);
     if (!p)
         return std::string();
     std::string out = p;
@@ -261,8 +260,9 @@ std::string Scanner::resolve_on_disk(const Line &line,
 {
     auto in = [&](const std::string &dir) {
         std::string path = dir + "/" + line.name;
-        struct stat st;
-        if (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode))
+        port::FileStat st;
+        if (port::path_stat(path.c_str(), &st) == 0 &&
+            port::mode_is_regular(st.st_mode))
             return absolute_path(path);
         return std::string();
     };
@@ -301,14 +301,14 @@ void Scanner::read_system(const std::vector<std::string> &files,
     for (const std::string &f : files)
         list += f + ' ';
     // the cache: the list, then each set on a line
-    struct stat kept, now;
+    port::FileStat kept, now;
     std::ifstream in(cache);
     std::string line;
-    bool fresh = stat(cache.c_str(), &kept) == 0 && std::getline(in, line) &&
-                 line == list;
+    bool fresh = port::path_stat(cache.c_str(), &kept) == 0 &&
+                 std::getline(in, line) && line == list;
     for (size_t i = 0; fresh && i < files.size(); i++)
-        fresh =
-            stat(files[i].c_str(), &now) == 0 && now.st_mtime <= kept.st_mtime;
+        fresh = port::path_stat(files[i].c_str(), &now) == 0 &&
+                now.st_mtim.tv_sec <= kept.st_mtim.tv_sec;
     if (fresh) {
         for (auto *set : sets) {
             fresh = fresh && std::getline(in, line);

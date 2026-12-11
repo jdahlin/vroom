@@ -13,6 +13,7 @@
  * Everything here is called from worker threads (or shared-pool jobs) and the accept loop
  * (vccd_accept_park); the group table and vccd_generation_running_count are under vccd_generation_lock, the queue under vccd_queue_lock.
  */
+#include "port/fd.h"
 #include "port/sync.h"
 #include "vccd-internal.h"
 
@@ -108,14 +109,14 @@ VPRIV void accept_park()
     while (std::atomic_load(
         &vccd::
             generation_restart_pending)) /* (until the exec, or its failure) */
-        usleep(1000);
+        port::sleep_microseconds(1000);
     std::atomic_store(&vccd::accept_parked, 0);
 }
 
 VPRIV void generation_restart()
 {
     while (!std::atomic_load(&vccd::accept_parked))
-        usleep(1000);
+        port::sleep_microseconds(1000);
     for (
         ;
         ;) { /* the other workers answer what they took (vccd_active_count counts us too) */
@@ -126,13 +127,13 @@ VPRIV void generation_restart()
                 int c = vccd::queue_fds[vccd::queue_head++ % VCCD_QUEUE_SIZE];
                 auto st = static_cast<int32_t>(VCCD_STATUS_RETRY);
 
-                (void)!write(c, &st, sizeof(st));
-                close(c);
+                (void)!port::fd_write(c, &st, sizeof(st));
+                port::fd_close(c);
             }
             break; /* (vccd_queue_lock stays held: nobody takes another) */
         }
         port::mutex_unlock(&vccd::queue_lock);
-        usleep(1000);
+        port::sleep_microseconds(1000);
     }
     {
         char fd[16],
@@ -161,7 +162,7 @@ VPRIV void generation_restart()
         execv(vccd::self_executable, av);
         perror("vccd: restart"); /* go on with the old process */
         fcntl(vccd::listen_fd, F_SETFD, FD_CLOEXEC);
-        fcntl(vccd::listen_fd, F_SETFL, O_NONBLOCK);
+        fcntl(vccd::listen_fd, F_SETFL, port::OPEN_NONBLOCK);
         std::atomic_store(&vccd::generation_restart_pending, 0);
         port::mutex_unlock(&vccd::queue_lock);
     }

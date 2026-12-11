@@ -29,11 +29,11 @@
  *                  (tab separated, last column the main file); vbench.py
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
+#include "port/fd.h"
 #include "driver/options-help.h"
 #include "rename-symbol.h"
 #include "common/cmdlib.h"
 #include <array>
-#include <fcntl.h>
 #include <algorithm>
 #include <atomic>
 #include <stdio.h>
@@ -41,11 +41,9 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
-#include <sys/stat.h>
 #include <time.h>
 #include <spawn.h>
 #include <sys/wait.h>
-#include <unistd.h>
 #include "common/span.h"
 
 extern char **environ;
@@ -116,23 +114,23 @@ static void vpp_pass_run(int nthr)
 
 static int vpp_batch_run(const char *file, int nthr, const char *statsf)
 {
-    int fd = open(file, O_RDONLY);
-    struct stat st;
+    int fd = port::fd_open(file, port::OPEN_READ);
+    port::FileStat st;
     char *s, *e;
     double t0, wall, sum = 0;
     port::Perf tot = {.ins = 0, .cyc = 0},
                ph[driver::DriverPhaseCount] = {{.ins = 0, .cyc = 0}};
     int bad = 0;
 
-    if (fd < 0 || fstat(fd, &st)) {
+    if (fd < 0 || port::fd_stat(fd, &st)) {
         perror(file);
         return 2;
     }
     s = static_cast<char *>(malloc(static_cast<size_t>(st.st_size) + 1));
-    if (read(fd, s, static_cast<size_t>(st.st_size)) != st.st_size)
+    if (port::fd_read(fd, s, static_cast<size_t>(st.st_size)) != st.st_size)
         return 2;
     s[st.st_size] = 0;
-    close(fd);
+    port::fd_close(fd);
     for (char *c = s; *c; c++)
         vpp_job_count += *c == '\n';
     vpp_jobs = static_cast<VppJob *>(
@@ -169,7 +167,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     if (nthr < 1)
         nthr = 1;
     port::task_budget_set(nthr);
-    vpp_null_fd = open("/dev/null", O_WRONLY);
+    vpp_null_fd = port::fd_open("/dev/null", port::OPEN_WRITE);
     for (int w = 0; w < vpp_warmup; w++)
         vpp_pass_run(nthr);
     t0 = vpp_clock_seconds();
@@ -279,7 +277,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
 static int vpp_vlink_spawn(int argc, char **argv, void *ctx)
 {
     char self[4096], path[4200];
-    ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+    ptrdiff_t n = readlink("/proc/self/exe", self, sizeof self - 1);
     pid_t pid;
     int st;
 
@@ -410,7 +408,9 @@ int main(int argc, char **argv)
         static std::array<char, 4096> image_path;
         std::array<char, 4096> here;
         bool found = false;
-        for (int i = 1; i + 1 < argc && getcwd(here.data(), here.size()); i++) {
+        for (int i = 1; i + 1 < argc &&
+                        port::path_current_directory(here.data(), here.size());
+             i++) {
             if (strcmp(argv[i], "-include-pch"))
                 continue;
             unsigned long long recipe =
@@ -432,7 +432,7 @@ int main(int argc, char **argv)
 #if !defined(__x86_64__) || !defined(__linux__)
         found = false;
 #endif
-        if (found && !access(image_path.data(), R_OK)) {
+        if (found && !port::path_access(image_path.data(), port::ACCESS_READ)) {
             if (port::image_load(image_path.data(), port::image_binary_id())) {
                 port::image_zone_create(); /* stale: made again */
                 port::image_set_output(image_path.data());
@@ -459,10 +459,10 @@ int main(int argc, char **argv)
     int command =
         common::cmdlib_match(vpp_options, argc - 1, argv + 1, nullptr);
     if (argc == 4 && command == OptCmpFiles) {
-        int fd = open(argv[2], O_RDONLY);
-        struct stat st;
+        int fd = port::fd_open(argv[2], port::OPEN_READ);
+        port::FileStat st;
 
-        if (fd < 0 || fstat(fd, &st))
+        if (fd < 0 || port::fd_stat(fd, &st))
             return 2;
         return driver::tokens_compare(
             static_cast<const char *>(mmap(nullptr,

@@ -1,5 +1,6 @@
 /* vcc preprocessor: header cache: building a region's entry when it ends and publishing it */
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -270,7 +271,7 @@ static void header_cache_bytes_account(const pp::HeaderCacheEntry *e,
             snprintf(b.data(), sizeof(b), "hc-pub %s %zu %zu %zu %zu %zu %zu\n",
                      k->spath, rd, dl, on, fe, tx, sg);
 
-        (void)!write(2, b.data(), static_cast<size_t>(n));
+        (void)!port::fd_write(2, b.data(), static_cast<size_t>(n));
     }
 }
 
@@ -549,7 +550,7 @@ VPRIV void header_cache_region_end(pp::Context *p)
                              p->warning_count - L->warnings_at_start,
                              p->line_mark_count - L->line_marks_at_start);
 
-            (void)!write(2, b.data(), static_cast<size_t>(n));
+            (void)!port::fd_write(2, b.data(), static_cast<size_t>(n));
         }
     } else {
         sz = (r->touch_count - L->touches_at_start) * 16 +

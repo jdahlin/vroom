@@ -2,6 +2,7 @@
 // fork from one process that has analysed the headers they share
 // (server.cpp).  Which headers: those enough of their sources reach by their
 // #include lines (scan.h).
+#include "port/fd.h"
 #include "vbuild.h"
 
 #include "scan.h"
@@ -18,11 +19,8 @@
 #include <unordered_set>
 
 #include <elf.h>
-#include <fcntl.h>
 #include <spawn.h>
-#include <sys/stat.h>
 #include <sys/wait.h>
-#include <unistd.h>
 
 extern char **environ;
 
@@ -53,7 +51,7 @@ bool is_header(const std::string &path)
 
 std::string absolute(const std::string &path)
 {
-    char *p = realpath(path.c_str(), nullptr);
+    char *p = port::path_real(path.c_str(), nullptr);
     if (!p)
         return std::string();
     std::string out = p;
@@ -141,9 +139,11 @@ bool compiles(const PrefixGroup &g, const std::string &header,
     std::vector<std::string> argv = g.common;
     std::string object = stem + ".check.o";
     argv.insert(argv.end(), {"-c", main, "-o", object});
-    int fd = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int fd = port::fd_open(
+        log.c_str(), port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC,
+        0666);
     pid_t pid = spawn(argv, fd, fd);
-    close(fd);
+    port::fd_close(fd);
     int status = 1;
     if (pid < 0 || waitpid(pid, &status, 0) < 0)
         return false;
@@ -151,7 +151,7 @@ bool compiles(const PrefixGroup &g, const std::string &header,
     return status == 0 && emits_nothing(object);
 }
 
-bool newer(const struct stat &a, const struct stat &b)
+bool newer(const port::FileStat &a, const port::FileStat &b)
 {
     return a.st_mtim.tv_sec > b.st_mtim.tv_sec ||
            (a.st_mtim.tv_sec == b.st_mtim.tv_sec &&
@@ -161,9 +161,9 @@ bool newer(const struct stat &a, const struct stat &b)
 // whether every header PREFIX includes is no newer than STAMP
 bool unchanged_since(const std::string &prefix, const std::string &stamp)
 {
-    struct stat checked, now;
+    port::FileStat checked, now;
     std::ifstream f(prefix);
-    if (!f || stat(stamp.c_str(), &checked) != 0)
+    if (!f || port::path_stat(stamp.c_str(), &checked) != 0)
         return false;
     std::string line;
     while (std::getline(f, line)) {
@@ -171,7 +171,7 @@ bool unchanged_since(const std::string &prefix, const std::string &stamp)
         if (from == std::string::npos || to <= from)
             return false;
         std::string header = line.substr(from + 1, to - from - 1);
-        if (stat(header.c_str(), &now) != 0 || newer(now, checked))
+        if (port::path_stat(header.c_str(), &now) != 0 || newer(now, checked))
             return false;
     }
     return true;
@@ -359,10 +359,12 @@ std::vector<std::string> system_headers(const PrefixGroup &g,
                     << list[i] << "\n#endif\n";
                 std::vector<std::string> argv = g.common, found;
                 argv.insert(argv.end(), {"-M", "-MF", deps, probe});
-                int fd = open((stem + ".log").c_str(),
-                              O_WRONLY | O_CREAT | O_TRUNC, 0666);
+                int fd = port::fd_open((stem + ".log").c_str(),
+                                       port::OPEN_WRITE | port::OPEN_CREATE |
+                                           port::OPEN_TRUNC,
+                                       0666);
                 pid_t pid = spawn(argv, fd, fd);
-                close(fd);
+                port::fd_close(fd);
                 int status = 1;
                 if (pid >= 0 && waitpid(pid, &status, 0) >= 0 && status == 0 &&
                     read_depfile(deps, &found)) {
@@ -390,14 +392,15 @@ cached_system_headers(const PrefixGroup &g, const std::set<std::string> &names,
     for (const std::string &n : names)
         asked += n + ' ';
     std::vector<std::string> files;
-    struct stat kept, now;
+    port::FileStat kept, now;
     std::ifstream in(path);
     std::string line;
-    if (stat(path.c_str(), &kept) == 0 && std::getline(in, line) &&
+    if (port::path_stat(path.c_str(), &kept) == 0 && std::getline(in, line) &&
         line == asked) {
         bool fresh = true;
         while (std::getline(in, line)) {
-            fresh = fresh && stat(line.c_str(), &now) == 0 && !newer(now, kept);
+            fresh = fresh && port::path_stat(line.c_str(), &now) == 0 &&
+                    !newer(now, kept);
             files.push_back(line);
         }
         if (fresh && !files.empty())
@@ -517,10 +520,10 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
                 {"-MD", "-MF", g.header + ".d", "-fcxx-prefix=" + g.header,
                  "-c", first.source, "-o", g.header + ".o"});
     int fds[2];
-    if (pipe2(fds, O_CLOEXEC) != 0)
+    if (pipe2(fds, port::OPEN_CLOEXEC) != 0)
         return;
     pid_t pid = spawn(argv, fds[1], 2);
-    close(fds[1]);
+    port::fd_close(fds[1]);
     FILE *from = fdopen(fds[0], "r");
     char line[128];
     while (pid >= 0 && from && std::fgets(line, sizeof line, from)) {

@@ -4,9 +4,6 @@
 #include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 #define DIAG_COLOR_TYPE_OLD                                                    \
     "\033[0;1;32m" /* type diff: the part only the first type has */

@@ -4,6 +4,7 @@
    each, with the bytes a rename has to edit (doc/quality/DESIGN-field-uses.md). */
 #include <algorithm>
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include <errno.h>
@@ -491,7 +492,7 @@ out:
         size_t done = 0;
 
         while (done < u->nout) {
-            ssize_t w = write(fd, u->out + done, u->nout - done);
+            ptrdiff_t w = port::fd_write(fd, u->out + done, u->nout - done);
 
             if (w <= 0)
                 break;

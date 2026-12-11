@@ -34,6 +34,7 @@
 #include <array>
 #include <utility>
 
+#include "port/fd.h"
 #include "common/buffer.h"
 #include "common/span.h"
 
@@ -241,7 +242,7 @@ enum class Op : uint8_t {
         107, /* arm64: the hint or barrier instruction word a (nop, yield, wfe, wfi, sev, sevl,
                 clrex, isb, dmb, dsb); memory as a barrier */
     Fpcontrol =
-        106, /* the floating-point control register (arm64 FPCR), read (__builtin_flt_rounds) */
+        106, /* the floating-point control register (arm64 FPCR), port::fd_read(__builtin_flt_rounds) */
     Debugtrap =
         105, /* a breakpoint execution may resume after (a: its immediate; arm64 brk #a, x86 int3) */
     Rotl =

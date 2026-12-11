@@ -1,7 +1,7 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
+#include "port/fd.h"
 #include "port/sync.h"
 #include <array>
-#include <sys/stat.h>
 #include "pp-internal.h"
 #include "port/reserve.h"
 #include "common/fail.h"
@@ -135,7 +135,7 @@ pp::Context *pp_open(const pp::Opts *o)
     }
     p->diagnostic_color =
         o->diag_color > 0 ||
-        (o->diag_color == 0 && isatty(o->errfd ? o->errfd : 2));
+        (o->diag_color == 0 && port::fd_is_terminal(o->errfd ? o->errfd : 2));
     p->contexts = static_cast<pp::PpContext *>(port::job_region_acquire(
         &pp::translation_unit_regions[1],
         PP_CONTEXT_MAX * sizeof(pp::PpContext), "pp.cx"));
@@ -210,7 +210,7 @@ pp::Context *pp_open(const pp::Opts *o)
     if (!mf) {
         std::array<char, 4200> m;
         std::array<char, 4200> fp;
-        struct stat st;
+        port::FileStat st;
         bool big;
 
         /* the lexer takes files below 2 GB (32-bit offsets): say so rather than "cannot read" */
@@ -228,7 +228,7 @@ pp::Context *pp_open(const pp::Opts *o)
         }
         snprintf(fp.data(), sizeof(fp), "%s%s%s", selected_2, selected_3,
                  o->main);
-        big = !stat(fp.data(), &st) && st.st_size >= (1ll << 31);
+        big = !port::path_stat(fp.data(), &st) && st.st_size >= (1ll << 31);
         int l = snprintf(m.data(), sizeof(m),
                          big ? "vcc: error: %s: file too large (2 GB or more)\n"
                              : "vcc: error: %s: cannot read\n",
@@ -246,7 +246,7 @@ pp::Context *pp_open(const pp::Opts *o)
         } else {
             selected_4 = static_cast<size_t>(static_cast<int>(sizeof(m)) - 1);
         }
-        (void)!write(__fd, m.data(), static_cast<size_t>(selected_4));
+        (void)!port::fd_write(__fd, m.data(), static_cast<size_t>(selected_4));
         pp::pp_close(p);
         return nullptr;
     }

@@ -1,7 +1,7 @@
 /* vcc preprocessor: builtin macros and the __has_* queries */
 #include <array>
+#include "port/fd.h"
 #include "pp-internal.h"
-#include <sys/stat.h>
 #include "frontend/builtin-fold.h"
 #include "ppdata.inc"
 #include "ppdata-cxx-has.inc"
@@ -444,16 +444,17 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 
         PP_HEADER_CACHE_REGION_REJECT(p);
         struct tm tm;
-        struct stat st;
+        port::FileStat st;
 
         /* clang: __TIMESTAMP__ is the current file's mtime */
         if (m->builtin == pp::PpBuiltinTimestamp && !p->options->has_epoch &&
             fc) {
-            if (stat(p->files[fc->file_index].lex_file->path, &st) != 0) {
+            if (port::path_stat(p->files[fc->file_index].lex_file->path, &st) !=
+                0) {
                 pp::token_string_make(p, t, "??? ??? ?? ??:??:?? ????", 24);
                 break;
             }
-            now = st.st_mtime;
+            now = st.st_mtim.tv_sec;
         }
 
         if (p->options->has_epoch) /* reproducible builds: UTC, as clang */

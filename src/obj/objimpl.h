@@ -11,13 +11,11 @@
 #define VCC_OBJIMPL_H
 
 #include <errno.h>
-#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <unistd.h>
 
 #include "obj/obj.h"
 #include "common/hash.h"

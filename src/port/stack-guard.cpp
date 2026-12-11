@@ -1,14 +1,15 @@
 /*
  * The per-thread stack limit behind vstack_guard_low() (stack-guard.h).
  */
+#include <stddef.h>
 #include <pthread.h>
+#include "port/fd.h"
 #include "port/stack-guard.h"
 
 namespace port
 {
 #ifndef __APPLE__
 } // namespace port
-#include <fcntl.h>
 namespace port
 {
 } // namespace port
@@ -24,7 +25,6 @@ namespace port
 namespace port
 {
 } // namespace port
-#include <unistd.h>
 namespace port
 {
 
@@ -37,7 +37,8 @@ static uintptr_t stack_main_low()
     rlimit rl;
     if (getrlimit(RLIMIT_STACK, &rl) || rl.rlim_cur == RLIM_INFINITY)
         return 0;
-    int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+    int fd =
+        port::fd_open("/proc/self/maps", port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0)
         return 0;
     /* lines may straddle reads: keep the last partial line */
@@ -45,7 +46,7 @@ static uintptr_t stack_main_low()
     size_t have = 0;
     uintptr_t end = 0;
     for (;;) {
-        ssize_t r = read(fd, b + have, sizeof b - 1 - have);
+        ptrdiff_t r = port::fd_read(fd, b + have, sizeof b - 1 - have);
         if (r <= 0)
             break;
         have += static_cast<size_t>(r);
@@ -69,7 +70,7 @@ static uintptr_t stack_main_low()
         memmove(b, last + 1, keep);
         have = keep;
     }
-    close(fd);
+    port::fd_close(fd);
     if (!end || end < rl.rlim_cur)
         return 0;
     return end - rl.rlim_cur;
@@ -89,7 +90,7 @@ void stack_guard_init()
     void *addr;
     size_t sz;
 
-    if (getpid() == gettid()) {
+    if (port::process_id() == gettid()) {
         lo = port::stack_main_low();
         if (lo) {
             port::stack_guard_limit = lo + VSTACK_GUARD_RESERVE;

@@ -35,7 +35,7 @@
 
 #include "port/sync.h"
 #include <stdlib.h>
-#include <unistd.h>
+#include "port/fd.h"
 
 #define VCLEANUP(f) __attribute__((cleanup(f)))
 
@@ -51,7 +51,7 @@ static inline void vdefer_free(void *pp)
 static inline void vdefer_close(int *fd)
 {
     if (*fd >= 0)
-        close(*fd);
+        port::fd_close(*fd);
     *fd = -1;
 }
 #define VAUTOCLOSE VCLEANUP(vdefer_close)

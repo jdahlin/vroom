@@ -17,7 +17,6 @@
 #endif
 
 #include <errno.h>
-#include <fcntl.h>
 #include "port/sync.h"
 #include <signal.h>
 #include <spawn.h>
@@ -39,11 +38,9 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
-#include <sys/stat.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
-#include <unistd.h>
 
 #include <poll.h>
 #ifdef __APPLE__

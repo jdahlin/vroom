@@ -249,7 +249,7 @@ static bool embed_file_map(const pp::Context *p, const char *path,
                            port::FileMapping *m)
 {
     std::array<char, 8192> abs;
-    struct stat st;
+    port::FileStat st;
     size_t cl, l = strlen(path);
 
     if (p->options->cwd && path[0] != '/') {

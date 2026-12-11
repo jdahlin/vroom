@@ -7,15 +7,14 @@
  * lets `printf ... | xargs TOOL` become one TOOL call with the words
  * appended.
  */
+#include <stddef.h>
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include <errno.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 #include "utils/shell.h"
 #include "common/buffer.h"
@@ -461,7 +460,7 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
     } else if (ops->fixdep && strlen(name) >= 20 &&
                !strcmp(name + strlen(name) - 20, "scripts/basic/fixdep") &&
                (strlen(name) == 20 || name[strlen(name) - 21] == '/') &&
-               !access(name, X_OK)) {
+               !port::path_access(name, port::ACCESS_EXEC)) {
         /* fixdep D T CMD > FILE */
         if (nw != 4 || !redir)
             return false;
@@ -526,7 +525,7 @@ static bool script_parse(utils::TokenList *v, utils::Script *sc,
 static bool shell_fd_write_all(int fd, const char *p, size_t n)
 {
     while (n) {
-        ssize_t r = write(fd, p, n);
+        ptrdiff_t r = port::fd_write(fd, p, n);
 
         if (r < 0 && errno == EINTR)
             continue;
@@ -565,9 +564,10 @@ static void rm_error_report(int fd, const char *a, const char *b, int e)
 
 static bool path_is_directory(int dir, const char *p)
 {
-    struct stat st;
+    port::FileStat st;
 
-    return fstatat(dir, p, &st, 0) == 0 && S_ISDIR(st.st_mode);
+    return port::path_stat_at(dir, p, &st) == 0 &&
+           port::mode_is_directory(st.st_mode);
 }
 
 /* mkdir -p: the whole path, then each missing parent from the top (mode 0777 & ~umask) */
@@ -608,7 +608,8 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
              c->kind == utils::ShellCommandMkdir ||
              (c->redir && c->kind != utils::ShellCommandFixdep)) &&
             dir < 0 &&
-            (dir = open(cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0) {
+            (dir = port::fd_open(cwd, port::OPEN_READ | O_DIRECTORY |
+                                          port::OPEN_CLOEXEC)) < 0) {
             utils::shell_error_report(fds[2], "sh: cannot open ", cwd, "");
             return 2;
         }
@@ -622,8 +623,11 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
             break;
         case utils::ShellCommandText:
             if (c->redir) {
-                int fd = openat(dir, c->redir,
-                                O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+                int fd =
+                    port::fd_open_at(dir, c->redir,
+                                     port::OPEN_WRITE | port::OPEN_CREATE |
+                                         port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                                     0666);
 
                 if (fd < 0) {
                     utils::shell_error_report(
@@ -638,7 +642,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
                 } else {
                     st = 1;
                 }
-                if (close(fd) < 0)
+                if (port::fd_close(fd) < 0)
                     st = 1;
             } else {
                 if (utils::shell_fd_write_all(fds[1], c->text,
@@ -693,7 +697,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
             break;
     }
     if (dir >= 0)
-        close(dir);
+        port::fd_close(dir);
     return st;
 }
 

@@ -44,25 +44,26 @@ static void pe_input_reset()
 /* the whole file, mapped read-only; NULL (with an error) when it cannot be read */
 static const uint8_t *pe_file_map(const char *path, size_t *size)
 {
-    int fd = openat(pe_dirfd, path, O_RDONLY | O_CLOEXEC);
+    int fd =
+        port::fd_open_at(pe_dirfd, path, port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0) {
         pe_error("could not open '%s': %s", path, strerror(errno));
         return nullptr;
     }
-    struct stat st;
-    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode)) {
+    port::FileStat st;
+    if (port::fd_stat(fd, &st) < 0 || !port::mode_is_regular(st.st_mode)) {
         pe_error("cannot open %s: not a regular file", path);
-        close(fd);
+        port::fd_close(fd);
         return nullptr;
     }
     *size = static_cast<size_t>(st.st_size);
     if (!*size) {
-        close(fd);
+        port::fd_close(fd);
         static constexpr uint8_t empty[1] = {0};
         return empty;
     }
     void *p = mmap(nullptr, *size, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
+    port::fd_close(fd);
     if (p == MAP_FAILED) {
         pe_error("cannot map %s: %s", path, strerror(errno));
         return nullptr;

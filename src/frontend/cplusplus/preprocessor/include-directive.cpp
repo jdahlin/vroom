@@ -10,8 +10,8 @@
  * slash and the q-char-sequence or h-char-sequence.
  */
 #include <stdio.h>
-#include <sys/stat.h>
 
+#include "port/fd.h"
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -29,13 +29,13 @@ unsigned search_rank(IncludeSearch s)
 
 } // namespace
 
-int Preprocessor::stat_file(const char *path, struct stat *st) const
+int Preprocessor::stat_file(const char *path, port::FileStat *st) const
 {
     OwnedBuffer storage;
     const char *real = files.on_disk(path, storage);
     if (options.probe)
         options.probe(options.probe_context, real);
-    return stat(real, st);
+    return port::path_stat(real, st);
 }
 
 void Preprocessor::note_dependency(const char *path, bool system)
@@ -55,14 +55,15 @@ bool Preprocessor::find_header(const char *name, size_t length, bool angled,
                                int32_t after_directory, OwnedBuffer &path,
                                int32_t *directory, bool *system)
 {
-    struct stat st;
+    port::FileStat st;
     *directory = -1;
     *system = false;
     path.clear();
     if (length && name[0] == '/') {
         common::buffer_append(path.get(), name, length);
         common::buffer_append(path.get(), "", 1);
-        return stat_file(path.data(), &st) == 0 && S_ISREG(st.st_mode);
+        return stat_file(path.data(), &st) == 0 &&
+               port::mode_is_regular(st.st_mode);
     }
     if (!angled && after_directory < 0 && !inclusions.empty()) {
         /* the directory of the file containing the directive */
@@ -76,7 +77,8 @@ bool Preprocessor::find_header(const char *name, size_t length, bool angled,
         common::buffer_append(path.get(), "/", 1);
         common::buffer_append(path.get(), name, length);
         common::buffer_append(path.get(), "", 1);
-        if (stat_file(path.data(), &st) == 0 && S_ISREG(st.st_mode)) {
+        if (stat_file(path.data(), &st) == 0 &&
+            port::mode_is_regular(st.st_mode)) {
             *system = inclusions.back().system_header;
             return true;
         }
@@ -99,7 +101,8 @@ bool Preprocessor::find_header(const char *name, size_t length, bool angled,
                 common::buffer_append(path.get(), "/", 1);
             common::buffer_append(path.get(), name, length);
             common::buffer_append(path.get(), "", 1);
-            if (stat_file(path.data(), &st) == 0 && S_ISREG(st.st_mode)) {
+            if (stat_file(path.data(), &st) == 0 &&
+                port::mode_is_regular(st.st_mode)) {
                 *directory = here;
                 *system = dirs[i].search == IncludeSearch::System ||
                           dirs[i].search == IncludeSearch::After;
@@ -239,30 +242,25 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
         include_limit_reached = true;
         return;
     }
-    struct stat st;
+    port::FileStat st;
     /* OPTIMIZATION: the guard only for a file stat identifies */
     bool identified = stat_file(path.data(), &st) == 0;
     /* before a skip below: a file included again is still depended on */
     note_dependency(path.data(), system);
     for (const IncludedOnce &o : once_files)
-        if (o.device == static_cast<uint64_t>(st.st_dev) &&
-            o.inode == static_cast<uint64_t>(st.st_ino))
+        if (o.device == st.st_dev && o.inode == st.st_ino)
             return;
     /* [ext.clang] #import: not a file entered before, the main file too */
     if (kind == DirectiveKind::Import)
         for (const IncludedOnce &o : entered_files)
-            if (o.device == static_cast<uint64_t>(st.st_dev) &&
-                o.inode == static_cast<uint64_t>(st.st_ino))
+            if (o.device == st.st_dev && o.inode == st.st_ino)
                 return;
-    entered_files.append({.device = static_cast<uint64_t>(st.st_dev),
-                          .inode = static_cast<uint64_t>(st.st_ino)});
+    entered_files.append({.device = st.st_dev, .inode = st.st_ino});
     /* OPTIMIZATION: the multiple-include guard; a file it skips was opened
        before, so an #import of it is recorded as if entered */
-    if (identified && guard_skips(static_cast<uint64_t>(st.st_dev),
-                                  static_cast<uint64_t>(st.st_ino))) {
+    if (identified && guard_skips(st.st_dev, st.st_ino)) {
         if (kind == DirectiveKind::Import)
-            once_files.append({.device = static_cast<uint64_t>(st.st_dev),
-                               .inode = static_cast<uint64_t>(st.st_ino)});
+            once_files.append({.device = st.st_dev, .inode = st.st_ino});
         return;
     }
     SourceFiles::Entry *file = files.open(path.data());
@@ -272,8 +270,7 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
         return;
     }
     if (kind == DirectiveKind::Import) /* [ext.clang]: included once */
-        once_files.append({.device = static_cast<uint64_t>(st.st_dev),
-                           .inode = static_cast<uint64_t>(st.st_ino)});
+        once_files.append({.device = st.st_dev, .inode = st.st_ino});
     file->system_header = system;
     inclusions.append({.file = file,
                        .directory = directory,
@@ -285,8 +282,8 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
     Inclusion &entered = inclusions.back();
     if (identified)
         entered.guard_state = 1;
-    entered.device = static_cast<uint64_t>(st.st_dev);
-    entered.inode = static_cast<uint64_t>(st.st_ino);
+    entered.device = st.st_dev;
+    entered.inode = st.st_ino;
 }
 
 /*
@@ -340,10 +337,9 @@ bool Preprocessor::guard_skips(uint64_t device, uint64_t inode)
 /* #pragma once: the current file is not included again */
 void Preprocessor::include_once()
 {
-    struct stat st;
+    port::FileStat st;
     if (stat_file(inclusions.back().file->name.c_str(), &st) == 0)
-        once_files.append({.device = static_cast<uint64_t>(st.st_dev),
-                           .inode = static_cast<uint64_t>(st.st_ino)});
+        once_files.append({.device = st.st_dev, .inode = st.st_ino});
 }
 
 } // namespace cplusplus

@@ -1,14 +1,12 @@
 /* Reporting: the queue, de-duplication, counting, fatal errors and the end of a run. */
 #include <array>
+#include "port/fd.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include "port/cpu.h"
 #include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace pp
 {
@@ -131,7 +129,7 @@ void diag_record_emit(pp::Context *p, pp::DiagRecord *d)
         for (pp::DiagRecord *k = top->kids; k; k = k->next)
             if (!k->emitted)
                 r(p, &b, k), k->emitted = 1;
-        (void)!write(fd, b.p, b.n);
+        (void)!port::fd_write(fd, b.p, b.n);
         free(b.p);
     }
     if (d->level >= pp::DiagLevelError)
@@ -210,7 +208,7 @@ void diag_summary_print(pp::Context *p)
                       p->options->dsink->ndup,
                       p->options->dsink->ndup > 1 ? "s" : "");
     if (n)
-        (void)!write(
+        (void)!port::fd_write(
             fd, b.data(),
             static_cast<size_t>(n < static_cast<int>(sizeof(b))
                                     ? n
@@ -227,9 +225,11 @@ static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
     if (f[0] != '/' && p->options->cwd)
         snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, f),
             f = path.data();
-    if ((out = open(f, O_WRONLY | O_CREAT | O_TRUNC, 0644)) >= 0) {
-        (void)!write(out, b->p, b->n);
-        close(out);
+    if ((out = port::fd_open(
+             f, port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC,
+             0644)) >= 0) {
+        (void)!port::fd_write(out, b->p, b->n);
+        port::fd_close(out);
     } else {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", f, strerror(errno));
     }
@@ -260,7 +260,7 @@ void diag_finish(pp::Context *p)
 
         pp::diag_sarif_log_write(p, &b);
         if (p->options->diag_format == pp::DiagFormatSarif)
-            (void)!write(fd, b.p, b.n);
+            (void)!port::fd_write(fd, b.p, b.n);
         if (p->options->sarif_file)
             write_file(p, p->options->sarif_file, &b);
         free(b.p);

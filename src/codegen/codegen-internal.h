@@ -74,7 +74,6 @@
 #include <sys/mman.h>
 #include <sys/uio.h>
 #include <time.h>
-#include <unistd.h>
 #include "common/span.h"
 
 #include "frontend/c/ccint.h"

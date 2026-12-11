@@ -8,12 +8,12 @@
 #endif
 #if defined(__x86_64__) && !defined(VLEX_SCALAR)
 #define LEX_X86_SIMD 1
+#include "port/fd.h"
 #include "port/x86native.h"
 #endif
 #include <errno.h>
 #include "common/fail.h"
 #include "port/reserve.h"
-#include <fcntl.h>
 #include <pthread.h>
 #include "port/sync.h"
 #ifdef __APPLE__
@@ -26,9 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "common/intern.h"
 #include "frontend/lex/lex.h"
@@ -1111,9 +1109,7 @@ identifiers_intern(common::InternCache *ic, const char *s, lex::Token *out,
     for (uint32_t i = 0; i < ni; i++) {
         auto *k = reinterpret_cast<lex::Token *>(
             reinterpret_cast<char *>(out) +
-            static_cast<uint32_t>(
-                il[i] -
-                static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
+            (il[i] - static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
 
         k->id = common::intern_fast(ic, s + k->off, k->len);
     }
@@ -1903,7 +1899,7 @@ static char *file_read(int fd, size_t size, size_t *got)
 
     port::vaddress_touch(b, size);
     while (n < size) {
-        ssize_t r = read(fd, b + n, size - n);
+        ptrdiff_t r = port::fd_read(fd, b + n, size - n);
 
         if (r < 0 && errno == EINTR)
             continue;
@@ -1925,7 +1921,7 @@ static char *file_read(int fd, size_t size, size_t *got)
 static bool source_read(const char *path, const char **src, size_t *size,
                         uint64_t id[4])
 {
-    struct stat st;
+    port::FileStat st;
     int fd;
 
 #ifdef VCC_REFACTOR
@@ -1936,17 +1932,18 @@ static bool source_read(const char *path, const char **src, size_t *size,
         path = overlay;
 #endif
     do
-        fd = open(path, O_RDONLY | O_CLOEXEC);
+        fd = port::fd_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
     while (fd < 0 && errno == EINTR);
     if (fd < 0)
         return false;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size >= (1ll << 31)) {
-        close(fd);
+    if (port::fd_stat(fd, &st) || !port::mode_is_regular(st.st_mode) ||
+        st.st_size >= (1ll << 31)) {
+        port::fd_close(fd);
         return false;
     }
     *src = lex::file_read(fd, static_cast<size_t>(st.st_size), size);
-    id[0] = static_cast<uint64_t>(st.st_dev);
-    id[1] = static_cast<uint64_t>(st.st_ino);
+    id[0] = st.st_dev;
+    id[1] = st.st_ino;
     id[2] = static_cast<uint64_t>(st.st_size);
 #ifdef __APPLE__
     id[3] = (uint64_t)st.st_mtimespec.tv_sec * 1000000000u +
@@ -1955,7 +1952,7 @@ static bool source_read(const char *path, const char **src, size_t *size,
     id[3] = static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000u +
             static_cast<uint64_t>(st.st_mtim.tv_nsec);
 #endif
-    close(fd);
+    port::fd_close(fd);
     return true;
 }
 
@@ -2091,14 +2088,14 @@ void vcache_new_epoch()
 
 static bool entry_fresh(const lex::CacheEntry *e, int st)
 {
-    struct stat s;
+    port::FileStat s;
 
-    if (stat(lex::cache_path(e), &s))
+    if (port::path_stat(lex::cache_path(e), &s))
         return st == lex::LexCacheMissing;
     if (st != lex::LexCacheOk)
         return false; /* it exists now */
-    return S_ISREG(s.st_mode) && static_cast<uint64_t>(s.st_dev) == e->f.dev &&
-           static_cast<uint64_t>(s.st_ino) == e->f.ino &&
+    return port::mode_is_regular(s.st_mode) && s.st_dev == e->f.dev &&
+           s.st_ino == e->f.ino &&
            static_cast<uint64_t>(s.st_size) == e->sm[0] &&
 #ifdef __APPLE__
            (uint64_t)s.st_mtimespec.tv_sec * 1000000000u +

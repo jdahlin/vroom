@@ -1,5 +1,6 @@
 /* vcc preprocessor: header cache: serving a valid entry, as tokens to pp_token_next or as text to pp_text_render */
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -347,7 +348,7 @@ static void header_cache_miss_explain(const pp::Context *p,
     if (!n)
         n = snprintf(b.data(), sizeof(b),
                      "hc-miss %s: counter name or a child entry\n", k->spath);
-    (void)!write(2, b.data(), static_cast<size_t>(n));
+    (void)!port::fd_write(2, b.data(), static_cast<size_t>(n));
 }
 
 /* replay a matching entry for this #include; true if done */

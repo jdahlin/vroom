@@ -27,6 +27,7 @@
  * the job is not eligible) leaves the job to the caller, which compiles it
  * without the worker: every error a user sees is that path's.
  */
+#include "port/fd.h"
 #include "port/sync.h"
 #include <array>
 #include "vccd-internal.h"
@@ -103,9 +104,9 @@ struct CxxPrefixServer {
 
 static void cxx_prefix_stat(CxxPrefixFile *f)
 {
-    struct stat st;
+    port::FileStat st;
 
-    f->found = stat(f->path, &st) == 0;
+    f->found = port::path_stat(f->path, &st) == 0;
     if (!f->found)
         return;
     f->device = st.st_dev;
@@ -161,7 +162,7 @@ static bool cxx_prefix_receive(int fd, CxxPrefixMessage *m, int *descriptors,
     char control[CMSG_SPACE(3 * sizeof(int))];
     iovec v = {.iov_base = m->data, .iov_len = sizeof m->data};
     msghdr h = {};
-    ssize_t n;
+    ptrdiff_t n;
 
     h.msg_iov = &v;
     h.msg_iovlen = 1;
@@ -185,7 +186,7 @@ static bool cxx_prefix_receive(int fd, CxxPrefixMessage *m, int *descriptors,
 
 static void cxx_prefix_answer(int fd, char status)
 {
-    while (write(fd, &status, 1) < 0 && errno == EINTR)
+    while (port::fd_write(fd, &status, 1) < 0 && errno == EINTR)
         ;
 }
 
@@ -210,7 +211,7 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
             do {
                 cxx_prefix_answer(fd[2], vccd::CxxPrefixStale);
                 for (int entry : fd)
-                    close(entry);
+                    port::fd_close(entry);
             } while (cxx_prefix_receive(s->control, &s->message, fd.data(), 3));
             _exit(0);
         }
@@ -220,9 +221,9 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
             size_t at = 0;
             const char *mask;
 
-            close(s->control);
-            dup2(fd[0], 1);
-            dup2(fd[1], 2);
+            port::fd_close(s->control);
+            port::fd_dup_to(fd[0], 1);
+            port::fd_dup_to(fd[1], 2);
             s->reply = fd[2];
             files->main_file = cxx_prefix_get(&s->message, &at);
             files->output_file = cxx_prefix_get(&s->message, &at);
@@ -253,7 +254,7 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
         if (child < 0)
             cxx_prefix_answer(fd[2], vccd::CxxPrefixFailed);
         for (int entry : fd)
-            close(entry);
+            port::fd_close(entry);
     }
 }
 
@@ -301,7 +302,7 @@ VPRIV int cxx_prefix_worker_main(int control)
     e.cxx_boundary_context = &s;
     e.cxx_probe = cxx_prefix_probe;
     e.cxx_probe_context = &s;
-    if (chdir(cwd))
+    if (port::path_change_directory(cwd))
         return 1;
     int status = driver::job_run(argc, argv, &e);
 
@@ -445,7 +446,7 @@ static void cxx_prefix_describe(int argc, char **argv,
     const char *cwd = env->cwd;
 
     if (!cwd) {
-        if (getcwd(here.data(), sizeof here)) {
+        if (port::path_current_directory(here.data(), sizeof here)) {
             cwd = here.data();
         } else {
             cwd = ".";
@@ -482,7 +483,7 @@ static void cxx_prefix_drop(CxxPrefixWorker *w)
         /* the worker ends at its next read, also while jobs still hold
            their copies of the socket */
         shutdown(w->control, SHUT_RDWR);
-        close(w->control);
+        port::fd_close(w->control);
         if (w->process)
             waitpid(w->process, nullptr, 0);
         w->control = -1;
@@ -505,9 +506,12 @@ static bool cxx_prefix_start(CxxPrefixWorker *w,
         return false;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_adddup2(&actions, pair[1], 3);
-    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
-    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", port::OPEN_READ,
+                                     0);
+    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", port::OPEN_WRITE,
+                                     0);
+    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", port::OPEN_WRITE,
+                                     0);
     /* other requests' descriptors are open: none of them */
     posix_spawn_file_actions_addclosefrom_np(&actions, 4);
     posix_spawnattr_init(&attributes);
@@ -518,9 +522,9 @@ static bool cxx_prefix_start(CxxPrefixWorker *w,
                         argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
     posix_spawnattr_destroy(&attributes);
-    close(pair[1]);
+    port::fd_close(pair[1]);
     if (error || send(pair[0], start->data, start->length, MSG_NOSIGNAL) < 0) {
-        close(pair[0]);
+        port::fd_close(pair[0]);
         return false;
     }
     w->control = pair[0];
@@ -604,7 +608,7 @@ static char cxx_prefix_run(int control_socket, const struct CxxPrefixJob *j,
     char status = 0;
     std::array<char, 16> mask;
 
-    if (!m || pipe2(reply.data(), O_CLOEXEC)) {
+    if (!m || pipe2(reply.data(), port::OPEN_CLOEXEC)) {
         free(m);
         return 0;
     }
@@ -663,17 +667,17 @@ static char cxx_prefix_run(int control_socket, const struct CxxPrefixJob *j,
     if (!sent && errno == EPIPE) /* it stopped reading: stale, or gone */
         status = vccd::CxxPrefixStale;
 
-    close(reply[1]);
+    port::fd_close(reply[1]);
     if (sent) {
-        ssize_t n;
+        ptrdiff_t n;
 
         do
-            n = read(reply[0], &status, 1);
+            n = port::fd_read(reply[0], &status, 1);
         while (n < 0 && errno == EINTR);
         if (n != 1)
             status = 0;
     }
-    close(reply[0]);
+    port::fd_close(reply[0]);
     free(m);
     return status;
 }
@@ -694,7 +698,7 @@ static bool cxx_prefix_release(CxxPrefixHold *hold, char status)
         w->key = nullptr;
     } else if (w->control >= 0 && !status) {
         char byte;
-        ssize_t n = recv(w->control, &byte, 1, MSG_DONTWAIT | MSG_PEEK);
+        ptrdiff_t n = recv(w->control, &byte, 1, MSG_DONTWAIT | MSG_PEEK);
 
         if (n == 0) {
             /* ended without reaching the stop: the key stays, broken */
@@ -710,7 +714,7 @@ static bool cxx_prefix_release(CxxPrefixHold *hold, char status)
         }
     }
     port::mutex_unlock(&cxx_prefix_mutex);
-    close(hold->control);
+    port::fd_close(hold->control);
     return again;
 }
 
@@ -749,7 +753,7 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
         const char *cwd = env->cwd;
         std::array<char, 4096> here;
 
-        if (!cwd && getcwd(here.data(), here.size()))
+        if (!cwd && port::path_current_directory(here.data(), here.size()))
             cwd = here.data();
         if (!cwd || !driver::pch_prefix_open(cwd, argc, argv, &recipe)) {
             free(unwrapped);
@@ -785,11 +789,11 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
 
         if (status == vccd::CxxPrefixOk) {
             std::array<char, 1 << 14> buffer;
-            ssize_t k;
+            ptrdiff_t k;
             off_t at = 0;
 
-            while ((k = pread(fileno(diagnostics), buffer.data(), sizeof buffer,
-                              at)) > 0) {
+            while ((k = port::fd_pread(fileno(diagnostics), buffer.data(),
+                                       sizeof buffer, at)) > 0) {
                 if (!vccd::fd_write_full(env->errfd, buffer.data(),
                                          static_cast<size_t>(k)))
                     break;
@@ -801,8 +805,8 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
             /* what the child said before it failed (the job is compiled
                again the normal way, which says it to the user) */
             std::array<char, 2048> buffer;
-            ssize_t k =
-                pread(fileno(diagnostics), buffer.data(), buffer.size() - 1, 0);
+            ptrdiff_t k = port::fd_pread(fileno(diagnostics), buffer.data(),
+                                         buffer.size() - 1, 0);
 
             if (k > 0) {
                 buffer[static_cast<size_t>(k)] = 0;

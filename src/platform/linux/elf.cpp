@@ -19,6 +19,7 @@
  * descending; a string that ends the previous one shares its bytes).
  */
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "../../obj/objimpl.h"
 #include "common/string-table.h"
@@ -558,22 +559,25 @@ int elf_write_file(obj::ElfObj *o, const char *path)
         return -1;
     auto *b = static_cast<uint8_t *>(obj::rpush(&o->arena, n, 16));
     obj::elf_emit(o, b);
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    int fd = port::fd_open(path,
+                           port::OPEN_WRITE | port::OPEN_CREATE |
+                               port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                           0644);
     if (fd < 0) {
         obj::elf_error(o, "%s: %s", path, strerror(errno));
         return -1;
     }
     size_t done = 0;
     while (done < n) {
-        ssize_t k = write(fd, b + done, n - done);
+        ptrdiff_t k = port::fd_write(fd, b + done, n - done);
         if (k <= 0) {
             obj::elf_error(o, "%s: %s", path, strerror(errno));
-            close(fd);
+            port::fd_close(fd);
             return -1;
         }
         done += static_cast<size_t>(k);
     }
-    close(fd);
+    port::fd_close(fd);
     return 0;
 }
 

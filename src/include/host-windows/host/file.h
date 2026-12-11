@@ -1,0 +1,259 @@
+#ifndef VCC_HOST_FILE_H
+#define VCC_HOST_FILE_H
+/*
+ * The host's file descriptors, paths and file mappings, Windows: port/fd.h is
+ * the interface, this is one of its two implementations
+ * (include/host-posix/host/file.h is the other).  Descriptors are the C
+ * runtime's (_open, _read, ...), always in binary mode and not inherited by
+ * child processes.  Paths are UTF-8 (the executables' manifest sets the
+ * process code page).  Windows has no directory descriptors: a Dir is an
+ * index into a table of directory paths (port/windows/directory.cpp), and a
+ * path relative to it is joined onto that path.
+ */
+#include <direct.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <io.h>
+#include <limits.h>
+#include <process.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <windows.h>
+
+namespace port
+{
+
+inline constexpr int OPEN_READ = _O_RDONLY;
+inline constexpr int OPEN_WRITE = _O_WRONLY;
+inline constexpr int OPEN_RDWR = _O_RDWR;
+inline constexpr int OPEN_CREATE = _O_CREAT;
+inline constexpr int OPEN_TRUNC = _O_TRUNC;
+inline constexpr int OPEN_EXCL = _O_EXCL;
+inline constexpr int OPEN_APPEND = _O_APPEND;
+inline constexpr int OPEN_NONBLOCK = 0; // no such flag on a file
+inline constexpr int OPEN_CLOEXEC = _O_NOINHERIT;
+
+inline constexpr int ACCESS_EXISTS = 0;
+inline constexpr int ACCESS_READ = 4;
+inline constexpr int ACCESS_WRITE = 2;
+inline constexpr int ACCESS_EXEC = 0; // Windows has no execute bit: existence
+
+using Dir = int;
+inline constexpr Dir CURRENT_DIR = -100;
+
+struct FileStat {
+    int64_t st_size;
+    uint32_t st_mode;
+    uint64_t st_ino;
+    uint64_t st_dev;
+    uint32_t st_uid;
+    uint32_t st_gid;
+    timespec st_mtim;
+};
+
+inline bool mode_is_regular(uint32_t m)
+{
+    return (m & _S_IFMT) == _S_IFREG;
+}
+inline bool mode_is_directory(uint32_t m)
+{
+    return (m & _S_IFMT) == _S_IFDIR;
+}
+
+/* the directory table: dir_open registers a path, dir_path gives it back
+   (nullptr for CURRENT_DIR or an unknown Dir) */
+int dir_open(const char *path);
+void dir_close(Dir dir);
+const char *dir_path(Dir dir);
+
+namespace detail
+{
+inline FileStat file_stat_of(const struct _stat64 &s)
+{
+    return {s.st_size,
+            static_cast<uint32_t>(s.st_mode),
+            0,
+            static_cast<uint64_t>(s.st_dev),
+            0,
+            0,
+            {s.st_mtime, 0}};
+}
+/* dir/path in out; false when it does not fit */
+inline bool join_in_dir(Dir dir, const char *path, char *out, size_t cap)
+{
+    const char *base = dir_path(dir);
+    int n;
+    if (!base || path[0] == '/' || path[0] == '\\' ||
+        (path[0] && path[1] == ':'))
+        n = snprintf(out, cap, "%s", path);
+    else
+        n = snprintf(out, cap, "%s/%s", base, path);
+    return n >= 0 && static_cast<size_t>(n) < cap;
+}
+} // namespace detail
+
+inline int fd_open(const char *path, int flags, int mode = 0666)
+{
+    int fd;
+    errno_t e = _sopen_s(&fd, path, flags | _O_BINARY, _SH_DENYNO,
+                         _S_IREAD | _S_IWRITE);
+    if (e) {
+        errno = e;
+        return -1;
+    }
+    return fd;
+}
+inline int fd_open_at(Dir dir, const char *path, int flags, int mode = 0666)
+{
+    char full[MAX_PATH * 4];
+    if (!detail::join_in_dir(dir, path, full, sizeof full)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    return fd_open(full, flags, mode);
+}
+inline intptr_t fd_read(int fd, void *p, size_t n)
+{
+    return _read(fd, p, static_cast<unsigned>(n > INT_MAX ? INT_MAX : n));
+}
+inline intptr_t fd_pread(int fd, void *p, size_t n, int64_t at)
+{
+    int64_t here = _lseeki64(fd, 0, SEEK_CUR);
+    if (here < 0 || _lseeki64(fd, at, SEEK_SET) < 0)
+        return -1;
+    intptr_t r = fd_read(fd, p, n);
+    _lseeki64(fd, here, SEEK_SET);
+    return r;
+}
+inline intptr_t fd_write(int fd, const void *p, size_t n)
+{
+    return _write(fd, p, static_cast<unsigned>(n > INT_MAX ? INT_MAX : n));
+}
+inline int fd_close(int fd)
+{
+    return _close(fd);
+}
+inline int64_t fd_seek(int fd, int64_t off, int whence)
+{
+    return _lseeki64(fd, off, whence);
+}
+inline int fd_truncate(int fd, int64_t size)
+{
+    return _chsize_s(fd, size) ? -1 : 0;
+}
+inline int fd_dup(int fd)
+{
+    return _dup(fd);
+}
+inline int fd_dup_to(int fd, int to)
+{
+    return _dup2(fd, to);
+}
+inline bool fd_is_terminal(int fd)
+{
+    return _isatty(fd) != 0;
+}
+inline int fd_stat(int fd, FileStat *out)
+{
+    struct _stat64 s{};
+    if (_fstat64(fd, &s))
+        return -1;
+    *out = detail::file_stat_of(s);
+    return 0;
+}
+inline int path_stat(const char *path, FileStat *out)
+{
+    struct _stat64 s{};
+    if (_stat64(path, &s))
+        return -1;
+    *out = detail::file_stat_of(s);
+    return 0;
+}
+inline int path_stat_link(const char *path, FileStat *out)
+{
+    return path_stat(path, out); // no symbolic links to tell apart
+}
+inline uint32_t user_id()
+{
+    return 0; // no owners: every file is the caller's
+}
+inline int path_stat_at(Dir dir, const char *path, FileStat *out)
+{
+    char full[MAX_PATH * 4];
+    if (!detail::join_in_dir(dir, path, full, sizeof full)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    return path_stat(full, out);
+}
+inline int path_access(const char *path, int mode)
+{
+    return _access(path, mode);
+}
+inline int path_remove(const char *path)
+{
+    return _unlink(path);
+}
+inline int path_rename(const char *from, const char *to)
+{
+    /* rename() fails when `to` exists; POSIX replaces it */
+    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+}
+inline int path_make_directory(const char *path, int = 0777)
+{
+    return _mkdir(path);
+}
+inline char *path_real(const char *path, char *out)
+{
+    if (!_fullpath(out, path, MAX_PATH) || _access(out, 0))
+        return nullptr;
+    return out;
+}
+inline char *path_current_directory(char *out, size_t cap)
+{
+    return _getcwd(out, static_cast<int>(cap));
+}
+inline int path_change_directory(const char *path)
+{
+    return _chdir(path);
+}
+inline bool path_is_separator(char c)
+{
+    return c == '/' || c == '\\';
+}
+inline int process_id()
+{
+    return _getpid();
+}
+inline void sleep_microseconds(unsigned us)
+{
+    Sleep((us + 999) / 1000);
+}
+
+inline bool fd_map_read(int fd, size_t, const void **p)
+{
+    HANDLE f = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+    HANDLE m = CreateFileMappingA(f, nullptr, PAGE_READONLY, 0, 0, nullptr);
+    if (!m) {
+        errno = EINVAL;
+        return false;
+    }
+    void *v = MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0);
+    CloseHandle(m); // the view keeps the mapping alive
+    if (!v) {
+        errno = ENOMEM;
+        return false;
+    }
+    *p = v;
+    return true;
+}
+inline void file_unmap_read(const void *p, size_t)
+{
+    UnmapViewOfFile(p);
+}
+
+} // namespace port
+#endif

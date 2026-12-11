@@ -1,4 +1,5 @@
 /* Build native host programs with the compiler and linker in this process. */
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "vccd-internal.h"
 #include "common/span.h"
@@ -225,7 +226,7 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
             status = 1;
             break;
         }
-        close(fd);
+        port::fd_close(fd);
         int k = nc;
         cav[k++] = "-c";
         cav[k++] = VUNCONST(char *, a);
@@ -249,7 +250,7 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
         status = vccd::host_link(r, nl, lav);
 done:
     for (auto &path : common::vspan(tmp, ntmp))
-        unlink(path);
+        port::path_remove(path);
     free(cav);
     free(lav);
     free(tmp);

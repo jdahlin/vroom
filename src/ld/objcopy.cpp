@@ -39,7 +39,6 @@
 
 #include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <fnmatch.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -47,8 +46,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 constexpr auto OBJCOPY_NONE = 0xffffffffu;
 
@@ -215,13 +212,13 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
 static int objcopy_elf_open(ObjcopyElf *e, int dirfd, const char *path)
 {
     memset(e, 0, sizeof *e);
-    VAUTOCLOSE int fd = openat(dirfd, path, O_RDONLY);
+    VAUTOCLOSE int fd = port::fd_open_at(dirfd, path, port::OPEN_READ);
     if (fd < 0) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return -1;
     }
     port::FileMapping m;
-    struct stat st;
+    port::FileStat st;
     bool mapped = port::file_map_fd(fd, &m, &st);
     e->size = m.n;
     e->file_bytes = m.p;
@@ -642,8 +639,9 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
         return 0;
     std::array<char, 4096> tmp;
     snprintf(tmp.data(), sizeof tmp, "%s.vobjcopy-tmp", path);
-    VAUTOCLOSE int fd =
-        openat(dirfd, tmp.data(), O_WRONLY | O_CREAT | O_TRUNC, mode);
+    VAUTOCLOSE int fd = port::fd_open_at(
+        dirfd, tmp.data(),
+        port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC, mode);
     if (fd < 0) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return 1;
@@ -656,7 +654,7 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
         } else {
             selected = n - off;
         }
-        ssize_t w = write(fd, b + off, selected);
+        ptrdiff_t w = port::fd_write(fd, b + off, selected);
         if (w <= 0) {
             objcopy_error_report("write '%s': %s", path, strerror(errno));
             return 1;
@@ -683,10 +681,11 @@ static int objcopy_output_write(int dirfd, const uint8_t *b, uint64_t n,
 /* -I binary: the file as .data with _binary_<name>_start/_end/_size, laid out as llvm-objcopy */
 static int objcopy_binary_input(int dirfd)
 {
-    VAUTOCLOSE int fd = openat(dirfd, objcopy_options.input_path, O_RDONLY);
-    struct stat st;
+    VAUTOCLOSE int fd =
+        port::fd_open_at(dirfd, objcopy_options.input_path, port::OPEN_READ);
+    port::FileStat st;
 
-    if (fd < 0 || fstat(fd, &st) < 0) {
+    if (fd < 0 || port::fd_stat(fd, &st) < 0) {
         objcopy_error_report("'%s': %s", objcopy_options.input_path,
                              strerror(errno));
         return 1;
@@ -694,7 +693,7 @@ static int objcopy_binary_input(int dirfd)
     auto dsz = static_cast<size_t>(st.st_size);
     VAUTOFREE auto *data =
         static_cast<uint8_t *>(objcopy_zeroed_alloc(dsz + 1, 1));
-    if (dsz && read(fd, data, dsz) != static_cast<ssize_t>(dsz))
+    if (dsz && port::fd_read(fd, data, dsz) != static_cast<ptrdiff_t>(dsz))
         objcopy_error_report("'%s': short read", objcopy_options.input_path);
     char base[4096], nm[3][4200];
     size_t bl = 0;
@@ -883,10 +882,10 @@ static int objcopy_run(int dirfd)
     for (uint32_t a = 0; a < objcopy_options.add_count; a++) {
         const char *eq = strchr(objcopy_options.add_sections[a], '=');
         ObjcopySection *s = &sec[ns];
-        struct stat st;
-        VAUTOCLOSE int fd = openat(dirfd, eq + 1, O_RDONLY);
+        port::FileStat st;
+        VAUTOCLOSE int fd = port::fd_open_at(dirfd, eq + 1, port::OPEN_READ);
 
-        if (fd < 0 || fstat(fd, &st) < 0) {
+        if (fd < 0 || port::fd_stat(fd, &st) < 0) {
             objcopy_error_report("'%s': %s", eq + 1, strerror(errno));
             continue;
         }
@@ -906,8 +905,8 @@ static int objcopy_run(int dirfd)
         s->parent_segment = -1;
         s->generated_contents =
             static_cast<uint8_t *>(objcopy_zeroed_alloc(s->size + 1, 1));
-        if (s->size && read(fd, s->generated_contents, s->size) !=
-                           static_cast<ssize_t>(s->size))
+        if (s->size && port::fd_read(fd, s->generated_contents, s->size) !=
+                           static_cast<ptrdiff_t>(s->size))
             objcopy_error_report("'%s': short read", eq + 1);
         if (s->type == ld::ShtNote && s->size && s->size < 12)
             objcopy_error_report(
@@ -918,8 +917,9 @@ static int objcopy_run(int dirfd)
     /* --add-gnu-debuglink (after --add-section): .gnu_debuglink = basename, NUL, padding to 4, CRC-32 of the file */
     if (objcopy_options.debuglink) {
         ObjcopySection *s = &sec[ns];
-        VAUTOCLOSE int fd = openat(dirfd, objcopy_options.debuglink, O_RDONLY);
-        struct stat st;
+        VAUTOCLOSE int fd =
+            port::fd_open_at(dirfd, objcopy_options.debuglink, port::OPEN_READ);
+        port::FileStat st;
         const char *base;
         if (strrchr(objcopy_options.debuglink, '/')) {
             base = strrchr(objcopy_options.debuglink, '/') + 1;
@@ -929,14 +929,14 @@ static int objcopy_run(int dirfd)
         size_t bl = strlen(base), sz = (bl + 4) / 4 * 4 + 4;
         uint32_t crc = 0xffffffff;
 
-        if (fd < 0 || fstat(fd, &st) < 0) {
+        if (fd < 0 || port::fd_stat(fd, &st) < 0) {
             objcopy_error_report("'%s': %s", objcopy_options.debuglink,
                                  strerror(errno));
         } else {
             std::array<uint8_t, 65536> buf;
-            ssize_t r;
+            ptrdiff_t r;
 
-            while ((r = read(fd, buf.data(), sizeof buf)) > 0)
+            while ((r = port::fd_read(fd, buf.data(), sizeof buf)) > 0)
                 for (auto entry : common::vspan(buf.data(), r)) {
                     crc ^= entry;
                     for (int b = 0; b < 8; b++)
@@ -1973,12 +1973,12 @@ static void nm_input_append(NmInput **v, int *n, NmInput x)
 
 static void nm_inputs_collect(int dirfd, const char *path, NmInput **v, int *n)
 {
-    VAUTOCLOSE int fd = openat(dirfd, path, O_RDONLY);
-    struct stat st;
+    VAUTOCLOSE int fd = port::fd_open_at(dirfd, path, port::OPEN_READ);
+    port::FileStat st;
     std::array<char, 8> magic;
 
-    if (fd < 0 || fstat(fd, &st) < 0 || st.st_size < 8 ||
-        pread(fd, magic.data(), 8, 0) != 8 ||
+    if (fd < 0 || port::fd_stat(fd, &st) < 0 || st.st_size < 8 ||
+        port::fd_pread(fd, magic.data(), 8, 0) != 8 ||
         common::archive_format_detect(magic.data(), 8) ==
             common::VarchiveFormatNone) {
         nm_input_append(
@@ -2162,8 +2162,9 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
         size_t cn = input.size;
         VAUTOUNMAP port::FileMapping cm = {.p = nullptr};
         if (!cp) {
-            VAUTOCLOSE int cfd = openat(dirfd, input.path, O_RDONLY);
-            struct stat cst;
+            VAUTOCLOSE int cfd =
+                port::fd_open_at(dirfd, input.path, port::OPEN_READ);
+            port::FileStat cst;
             if (cfd >= 0 && port::file_map_fd(cfd, &cm, &cst))
                 cp = cm.p, cn = cm.n;
         }

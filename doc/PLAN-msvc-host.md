@@ -48,8 +48,9 @@ Baseline (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after 
 |---|---|---|
 | H0 | The harness | done |
 | H1 | Locks, condition variables, once, threads: `port/sync.h`, `host/threads.h`; `pthread_*` calls renamed (stack-guard, performance counters, lextest and `pthread_sigmask` stay for H3) | done |
-| H2 | Files and I/O: `unistd.h`, `sys/mman.h`, `poll.h`, `dirent.h`, `realpath` | |
-| H3 | Address space (`reserve`), stack bounds, signals, perf counters | |
+| H2a | File descriptors, paths, stat, directories, read-only file mappings: `port/fd.h`, `host/file.h` (a `Dir` is a descriptor on POSIX, an index into a path table on Windows; `FileStat` has the names of `struct stat`); POSIX calls renamed to `port::fd_*`, `port::path_*`; `<unistd.h>`, `<fcntl.h>`, `<sys/stat.h>` left out of the tree | done |
+| H2b | Processes, sockets, poll, signals (`spawn.h`, `poll.h`, vccd, vbuild, the shim) | |
+| H3 | Address space (`reserve`, `mmap` flags in `job-regions.h`), stack bounds, perf counters | |
 | H4 | Language: GNU `__attribute__` placement (C4430), `__builtin_*`, `__int128` | |
 | H5 | Build: CMake with `cl`/clang-cl, link, run the unit tests | |
 | H6 | The suites that run on Windows: `bench/*-test.py`, `vcc-ctests.py` | |

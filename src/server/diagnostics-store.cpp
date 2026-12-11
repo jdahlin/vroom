@@ -15,6 +15,7 @@
  */
 #include <algorithm>
 #include <array>
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "diagnostics-store.h"
@@ -23,7 +24,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include "common/span.h"
 #include "common/fail.h"
 
@@ -385,7 +385,7 @@ static bool diagnostics_key_before(const vccd::DiagnosticsKeyCount &x,
 static bool diagnostics_write(int fd, const char *s, size_t n)
 {
     while (n) {
-        ssize_t w = write(fd, s, n);
+        ptrdiff_t w = port::fd_write(fd, s, n);
 
         if (w <= 0)
             return false;

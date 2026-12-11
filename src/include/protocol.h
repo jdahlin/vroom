@@ -7,11 +7,10 @@
  */
 #ifndef VROOM_PROTOCOL_H
 #define VROOM_PROTOCOL_H
+#include "port/fd.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
-#include <sys/stat.h>
 
 #define VCCD_PROTOCOL_MAGIC                                                    \
     0x326f6f72u /* "roo2": the header carries a build id */
@@ -40,9 +39,9 @@ struct VccdRequestHeader {
 /* a build id: size and mtime of the vccd binary at path (0 when it cannot be read) */
 static inline uint64_t vccd_build_id(const char *path)
 {
-    struct stat st;
+    port::FileStat st;
 
-    if (stat(path, &st))
+    if (port::path_stat(path, &st))
         return 0;
 #ifdef __APPLE__
     uint64_t t = (uint64_t)st.st_mtimespec.tv_sec * 1000000000u +
@@ -63,17 +62,18 @@ static inline int vccd_socket_default(char *dir,
                                       char *sock, size_t scap, int make)
 {
     const char *x = getenv("XDG_RUNTIME_DIR"), *t = getenv("TMPDIR");
-    struct stat st;
+    port::FileStat st;
 
     if (x && *x)
         snprintf(dir, vccd_diagnostics_dedup_capacity, "%s/vccd", x);
     else
         snprintf(dir, vccd_diagnostics_dedup_capacity, "%s/vccd-%u",
-                 t && *t ? t : "/tmp", static_cast<unsigned>(getuid()));
+                 t && *t ? t : "/tmp", static_cast<unsigned>(port::user_id()));
     snprintf(sock, scap, "%s/vccd.sock", dir);
     if (make)
-        mkdir(dir, 0700);
-    if (lstat(dir, &st) || !S_ISDIR(st.st_mode) || st.st_uid != getuid() ||
+        port::path_make_directory(dir, 0700);
+    if (port::path_stat_link(dir, &st) ||
+        !port::mode_is_directory(st.st_mode) || st.st_uid != port::user_id() ||
         (st.st_mode & 077))
         return -1;
     return 0;

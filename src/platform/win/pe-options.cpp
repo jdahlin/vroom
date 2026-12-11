@@ -135,8 +135,9 @@ static void pe_parse_version(const char *opt, const char *s, uint16_t *major,
 
 static bool pe_file_exists(const char *p)
 {
-    struct stat st;
-    return fstatat(pe_dirfd, p, &st, 0) == 0 && S_ISREG(st.st_mode);
+    port::FileStat st;
+    return port::path_stat_at(pe_dirfd, p, &st) == 0 &&
+           port::mode_is_regular(st.st_mode);
 }
 
 static const char *pe_path_join(const char *dir, const char *name)
@@ -256,18 +257,19 @@ static void pe_export_parse(const char *spec, bool from_directive)
 /* a module-definition file named as an input (lld's -def:): LIBRARY and EXPORTS */
 static void pe_def_file_read(const char *path)
 {
-    int fd = openat(pe_dirfd, path, O_RDONLY | O_CLOEXEC);
-    struct stat st;
-    if (fd < 0 || fstat(fd, &st) < 0) {
+    int fd =
+        port::fd_open_at(pe_dirfd, path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    port::FileStat st;
+    if (fd < 0 || port::fd_stat(fd, &st) < 0) {
         pe_error("could not open '%s': %s", path, strerror(errno));
         if (fd >= 0)
-            close(fd);
+            port::fd_close(fd);
         return;
     }
     char *text =
         static_cast<char *>(pe_alloc(static_cast<size_t>(st.st_size) + 1));
-    ssize_t got = read(fd, text, static_cast<size_t>(st.st_size));
-    close(fd);
+    ptrdiff_t got = port::fd_read(fd, text, static_cast<size_t>(st.st_size));
+    port::fd_close(fd);
     if (got < 0)
         got = 0;
     text[got] = 0;

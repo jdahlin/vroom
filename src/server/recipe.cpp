@@ -10,6 +10,7 @@
  * too large for VCCD_PROTOCOL_PAYLOAD_MAX fails the recipe with 127.
  */
 #include <array>
+#include "port/fd.h"
 #include "vccd-internal.h"
 
 namespace vccd
@@ -37,7 +38,7 @@ static bool recipe_is_tool(void *ctx, const char *argv0)
         return false;
     memcpy(dir.data(), argv0, n);
     dir[n] = 0;
-    return realpath(dir.data(), real.data()) &&
+    return port::path_real(dir.data(), real.data()) &&
            !strcmp(real.data(), vccd::tool_directory);
 }
 

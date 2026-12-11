@@ -8,6 +8,7 @@
  * reach zero or one) never see a socket in neither place.  A full queue closes the connection: the
  * shim reports an error.
  */
+#include "port/fd.h"
 #include "port/sync.h"
 #include "vccd-internal.h"
 
@@ -30,7 +31,7 @@ VPRIV bool queue_push(int fd)
             return true;
         }
     }
-    close(fd);
+    port::fd_close(fd);
     return false;
 }
 std::atomic<int> active_count;

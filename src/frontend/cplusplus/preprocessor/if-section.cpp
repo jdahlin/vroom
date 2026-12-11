@@ -35,7 +35,6 @@
 #include <array>
 #include <stdio.h>
 #include <strings.h>
-#include <sys/stat.h>
 
 #include "../cplusplus-internal.h"
 #include "common/checked-arithmetic.h"

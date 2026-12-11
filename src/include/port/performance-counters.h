@@ -10,6 +10,7 @@
 #ifndef VCC_PORT_PERFORMANCE_COUNTERS_H
 #define VCC_PORT_PERFORMANCE_COUNTERS_H
 
+#include "port/fd.h"
 #include "common/literal.h"
 #include <stdint.h>
 
@@ -26,7 +27,6 @@ struct Perf {
 namespace port
 {
 } // namespace port
-#include <unistd.h>
 namespace port
 {
 
@@ -60,7 +60,6 @@ namespace port
 namespace port
 {
 } // namespace port
-#include <unistd.h>
 namespace port
 {
 
@@ -79,9 +78,9 @@ static void performance_linux_close(void *p)
     auto *g = static_cast<port::PerformanceLinuxGroup *>(p);
 
     if (g->cycles >= 0)
-        close(g->cycles);
+        port::fd_close(g->cycles);
     if (g->leader >= 0)
-        close(g->leader);
+        port::fd_close(g->leader);
 }
 
 static void performance_linux_key_init()
@@ -118,15 +117,15 @@ static inline port::Perf performance_now()
                 static_cast<int>(syscall(SYS_perf_event_open, &a, 0, -1,
                                          g.leader, PERF_FLAG_FD_CLOEXEC));
             if (g.cycles < 0) {
-                close(g.leader);
+                port::fd_close(g.leader);
                 g.leader = -1;
             }
         }
     }
     uint64_t v[3] = {0, 0, 0}; /* nr, instructions, cycles */
 
-    if (g.leader < 0 ||
-        read(g.leader, v, sizeof v) != static_cast<ssize_t>(sizeof v))
+    if (g.leader < 0 || port::fd_read(g.leader, v, sizeof v) !=
+                            static_cast<ptrdiff_t>(sizeof v))
         return VCC_LITERAL(port::Perf, 0, 0);
     return VCC_LITERAL(port::Perf, v[1], v[2]);
 }

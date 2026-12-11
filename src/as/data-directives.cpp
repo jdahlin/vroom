@@ -10,6 +10,7 @@
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
 #include <array>
 #include <bit>
+#include "port/fd.h"
 #include "as-internal.h"
 #include "port/reserve.h"
 #include <ctype.h>
@@ -968,14 +969,14 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
         std::array<char, 2048> full;
         snprintf(full.data(), sizeof full, "%s/%s", a->incbin_directory,
                  path.data());
-        fd = open(full.data(), O_RDONLY | O_CLOEXEC);
+        fd = port::fd_open(full.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
     } else
-        fd = open(path.data(), O_RDONLY | O_CLOEXEC);
+        fd = port::fd_open(path.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0)
         return as::error_report(a, "Could not find incbin file '%s'",
                                 path.data());
-    struct stat st;
-    fstat(fd, &st);
+    port::FileStat st;
+    port::fd_stat(fd, &st);
     auto sz = static_cast<size_t>(st.st_size);
     if (static_cast<uint64_t>(skip) > sz)
         skip = static_cast<int64_t>(sz);
@@ -990,19 +991,19 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
            fail with EFAULT on a new page (port/reserve.h) */
         port::vaddress_touch(dst, len);
         while (got < len) {
-            ssize_t k =
-                pread(fd, dst + got, len - got, skip + static_cast<off_t>(got));
+            ptrdiff_t k = port::fd_pread(fd, dst + got, len - got,
+                                         skip + static_cast<off_t>(got));
             if (k <= 0)
                 break;
             got += static_cast<size_t>(k);
         }
         if (got < len) {
-            close(fd);
+            port::fd_close(fd);
             return as::error_report(a, "Could not read incbin file '%s'",
                                     path.data());
         }
     }
-    close(fd);
+    port::fd_close(fd);
     return 0;
 }
 

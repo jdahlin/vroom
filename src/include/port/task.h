@@ -87,7 +87,7 @@ void task_blocking_end();
    time): a wait for it is a blocking region */
 static inline void task_mutex_lock(port::Mutex *m)
 {
-    if (port::mutex_trylock(m)) {
+    if (!port::mutex_trylock(m)) {
         port::task_blocking_begin();
         port::mutex_lock(m);
         port::task_blocking_end();

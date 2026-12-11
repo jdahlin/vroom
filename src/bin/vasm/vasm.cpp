@@ -6,32 +6,30 @@
  *       vasm --bench N in.s...  (assemble each file N times, report MB/s)
  */
 #include <array>
+#include "port/fd.h"
 #include "as/as.h"
 #include "common/cmdlib.h"
 #include "obj/obj.h"
 #include "port/performance-counters.h"
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 static const char *vasm_file_map(const char *path, size_t *n)
 {
-    int fd = open(path, O_RDONLY);
+    int fd = port::fd_open(path, port::OPEN_READ);
     if (fd < 0) {
         perror(path);
         exit(1);
     }
-    struct stat st;
-    fstat(fd, &st);
+    port::FileStat st;
+    port::fd_stat(fd, &st);
     *n = static_cast<size_t>(st.st_size);
     const char *p = static_cast<const char *>(
         *n ? mmap(nullptr, *n, PROT_READ, MAP_PRIVATE, fd, 0) : "");
-    close(fd);
+    port::fd_close(fd);
     return p;
 }
 
@@ -210,7 +208,8 @@ int main(int argc, char **argv)
             out = argv[++i];
         else if (option == OptDebug)
             as::debug_directory_set(
-                a, getcwd(debug_directory.data(), sizeof debug_directory));
+                a, port::path_current_directory(debug_directory.data(),
+                                                sizeof debug_directory));
         else if (option == OptProducer)
             as::dwarf_producer_set(a, argv[++i]);
         else if (option == OptDwarf && value[0] >= '2' && value[0] <= '5' &&

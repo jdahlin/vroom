@@ -14,6 +14,7 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include "port/fd.h"
 #include "port/sync.h"
 #include <algorithm>
 #include <array>
@@ -1118,7 +1119,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 } else {
                     m = k - i;
                 }
-                ssize_t w = writev(o->outfd, iov + i, m);
+                ptrdiff_t w = writev(o->outfd, iov + i, m);
 
                 if (w < 0) {
                     perror("vcc: write");
@@ -1141,10 +1142,10 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                                 done -= l;
                                 continue;
                             }
-                            if (write(o->outfd,
-                                      static_cast<char *>(iov[j].iov_base) +
-                                          done,
-                                      l - done) < 0)
+                            if (port::fd_write(
+                                    o->outfd,
+                                    static_cast<char *>(iov[j].iov_base) + done,
+                                    l - done) < 0)
                                 break;
                             done = 0;
                         }

@@ -36,14 +36,15 @@
 #ifndef VCC_COMMON_BUFFER_H
 #define VCC_COMMON_BUFFER_H
 
+#include <stddef.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "common/fail.h"
 
@@ -121,7 +122,7 @@ static inline void buffer_flush(common::Buffer *b)
     if (b->failed || !(b->flags & common::VbufferFd))
         return;
     while (off < b->n) {
-        ssize_t w = write(b->fd, b->p + off, b->n - off);
+        ptrdiff_t w = port::fd_write(b->fd, b->p + off, b->n - off);
 
         if (w < 0 && errno == EINTR)
             continue;

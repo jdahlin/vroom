@@ -6,7 +6,6 @@
 #ifndef DRIVER_INTERNAL_H
 #define DRIVER_INTERNAL_H
 #include <errno.h>
-#include <fcntl.h>
 #include <setjmp.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -16,9 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "common/intern.h"
 #include "common/fail.h"

@@ -34,7 +34,6 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "frontend/pp/dircache.h"
 #include "common/intern.h"

@@ -13,6 +13,7 @@
  *     (absolute paths or -lNAME), as glibc's libc.so does.
  */
 
+#include "port/fd.h"
 #include "common/literal.h"
 #include "ld-internal.h"
 
@@ -353,7 +354,7 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
         const char *file = word;
 
         if (word[0] != '/' && strncmp(word, "-l", 2) &&
-            faccessat(ctx->options.directory_fd, word, R_OK, 0)) {
+            faccessat(ctx->options.directory_fd, word, port::ACCESS_READ, 0)) {
             /* a relative name: the script's directory, then the library path (as lld) */
             const char *sl = strrchr(path, '/');
             char *c = static_cast<char *>(
@@ -373,9 +374,9 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
             }
             sprintf(c, "%.*s/%s", selected, selected_2, word);
             file = c;
-            for (uint32_t k = 0;
-                 faccessat(ctx->options.directory_fd, file, R_OK, 0) &&
-                 k < ctx->options.library_directories.n;
+            for (uint32_t k = 0; faccessat(ctx->options.directory_fd, file,
+                                           port::ACCESS_READ, 0) &&
+                                 k < ctx->options.library_directories.n;
                  k++) {
                 c = static_cast<char *>(ld::region_alloc(
                     strlen(ctx->options.library_directories.v[k]) +
