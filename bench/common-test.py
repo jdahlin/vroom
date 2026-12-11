@@ -10,6 +10,7 @@ that compiler has them (unless the test says "common-test: no-sanitize"),
 with warnings as errors, and run.  Needs only the
 checkout (no build of vcc), so it is part of ci/premerge.sh.
 """
+import platform
 import shutil
 import concurrent.futures, os, subprocess, sys, tempfile
 
@@ -32,6 +33,11 @@ def run_one(name, flags):
     # a test that says so runs without the sanitizers (port/reserve.h: their shadow memory is where it maps)
     if 'common-test: no-sanitize' in open(f'{T}/{name}.c').read():
         flags = []
+    # low_limit's RLIMIT_AS assumption only holds where the kernel charges
+    # on-demand mappings against it (Linux); Darwin does not enforce
+    # RLIMIT_AS at all (TODO.md T-darwin-reserve)
+    if name == 'reserve-test' and platform.system() == 'Darwin':
+        return name, True, 'skip (Darwin does not enforce RLIMIT_AS; TODO.md T-darwin-reserve)'
     cmd = [CC, '-x', 'c++', '-std=gnu++23', '-fno-exceptions', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
            # the tests initialize aggregates C's way
            '-Wno-missing-field-initializers', '-Wno-missing-designated-field-initializers', '-Wno-c99-designator',
@@ -63,7 +69,7 @@ def main():
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         for name, ok, msg in ex.map(lambda n: run_one(n, flags), names):
-            print(f'{"pass" if ok else "FAIL"}  {name}')
+            print(f'{"pass" if ok else "FAIL"}  {name}' + (f'  ({msg})' if ok and msg else ''))
             if not ok:
                 bad += 1
                 print(msg)

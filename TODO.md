@@ -17,6 +17,17 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
+- [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
+  `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB
+  then expects a later 64 GiB `port::vaddress_reserve` to still succeed
+  (Linux: the kernel only charges touched pages against `RLIMIT_AS` with
+  `port/reserve.h`'s on-demand mapping).  On macOS `RLIMIT_AS` is not
+  enforced by the kernel at all, so the test's assumption does not hold
+  there; `bench/common-test.py` skips `reserve-test` on Darwin (`ci/macos.yml`)
+  until the test either checks Darwin's actual (non-)enforcement or is
+  rewritten to assert something that holds on both.  Validated by: the skip
+  reason naming this item; done when the test instead passes for a reason
+  verified against Darwin's actual `RLIMIT_AS` behaviour, not a skip.
 - [ ] **T2 `abi` suite: cross-compiler calls.** (partial: `bench/vcc-abi.py`, Linux/qemu, `--host` Darwin half, xfail markers; no generator yet.)  `src/test/abi/NAME/{caller.c,callee.c}`;
   the runner builds the 4 combinations (clang/vcc × caller/callee) and runs
   each, on Linux (qemu, `test/rt`) and on the Darwin host (native, system

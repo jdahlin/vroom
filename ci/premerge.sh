@@ -11,14 +11,17 @@
 #   ci/premerge.sh asan     ASan+UBSan build: vcc suite, diag, stress, vccd, vlink-bad, fuzz-regress
 #   ci/premerge.sh tsan     TSan build: vcc suite (threaded emitter), VIR x86
 #   ci/premerge.sh tsan-vccd  TSan build: vccd service and stress
+#   ci/premerge.sh macos    macOS/arm64 host (ci/setup-macos.sh, no container):
+#                           normal/ASan/TSan builds, vcc suite under each, self-host smoke
 #   ci/premerge.sh win64    Windows x64 (MinGW-w64) under Wine: suites, vlink PE, libvccrt, var COFF;
 #                           exports the programs for the native Windows job (doc/PLAN-win64.md WIN9)
 #
 # Locally (Debian arm64 container, as CI):  env/linux/run.sh ci/premerge.sh arm64
-# Each step's output goes to build/linux/ci-logs/STEP.log (CI uploads it on
-# failure); the script runs every step and fails at the end if any failed.
+# Locally on macOS: ci/premerge.sh macos (no container; ci/setup-macos.sh installs Homebrew llvm)
+# Each step's output goes to build/linux/ci-logs/STEP.log (macOS: build/ci-logs/STEP.log;
+# CI uploads it on failure); the script runs every step and fails at the end if any failed.
 set -u
-JOB=${1:?usage: ci/premerge.sh arm64|x86|asan|tsan|tsan-vccd|win64}
+JOB=${1:?usage: ci/premerge.sh arm64|x86|asan|tsan|tsan-vccd|macos|win64}
 cd "$(dirname "$0")/.."
 J=${CI_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}
 # cxx-run's -O levels: -O0 (its symbols are compared with clang's) and -O2
@@ -316,6 +319,42 @@ tsan-vccd)
 	B=$(dirname "$BUILD")/src-tsan
 	step vccd         python3 bench/vccd-test.py --bin-dir "$B"
 	step stress-vccd  python3 bench/vcc-stress.py --vccd --bin-dir "$B"
+	;;
+macos)
+	# macOS/arm64 (ci/setup-macos.sh, macos-14 runner, no container): the
+	# normal, ASan and TSan builds, vcc's own suite under each, and a
+	# self-host smoke test (vcc compiling and linking itself, including a
+	# thread_local program: doc/review/vroom PR #1297's Mach-O TLS work).
+	step common-test python3 bench/common-test.py -j "$J"
+	build vcc
+	step task-test "$BUILD/task-test"
+	step ctests python3 bench/vcc-ctests.py -j "$J" --suite vcc
+	build vcc-asan
+	step ctests-asan env VCC_BIN="$(dirname "$BUILD")/src-asan" python3 bench/vcc-ctests.py -j "$J" --suite vcc
+	build vcc-tsan
+	step ctests-tsan env VCC_BIN="$(dirname "$BUILD")/src-tsan" python3 bench/vcc-ctests.py -j "$J" --suite vcc
+	step vlink-macho python3 bench/vlink-macho.py --base "$BUILD"
+	SEED=$(dirname "$BUILD")/self-seed
+	step self-host python3 bench/vccbuild.py -j "$J" --out "$SEED" \
+		-D CMAKE_CXX_COMPILER="$BUILD/vcc" -D CMAKE_C_COMPILER="$BUILD/vcc" \
+		-D CMAKE_C_COMPILER_WORKS=1 -D CMAKE_CXX_COMPILER_WORKS=1 \
+		-D VCC_BUILTIN_READER_CXX=clang++ vcc
+	# the shim's vcc/vccd pair is keyed on $UID only (protocol.h
+	# vccd_socket_default): a vccd left running from an earlier build (the
+	# just-built host vcc, above) would otherwise silently mismatch the
+	# self-hosted client's protocol, so stop it first and let the
+	# self-hosted vcc start its own
+	pkill -f /vccd 2>/dev/null; sleep 1
+	step self-host-run sh -c '
+		for b in vcc vpp vasm vlink virtest viralloc task-test; do
+			"$1/$b" --version >/dev/null 2>&1 || "$1/$b" >/dev/null 2>&1 || true
+		done
+		"$1/task-test" || exit 1
+		printf "#include <cstdio>\nstatic thread_local int x = 42;\nint main() { x++; return x == 43 ? 0 : 1; }\n" > "$2/tls-smoke.cpp"
+		"$1/vcc" -c "$2/tls-smoke.cpp" -o "$2/tls-smoke.o" || exit 1
+		"$1/vlink" "$2/tls-smoke.o" -o "$2/tls-smoke" -lSystem \
+			-syslibroot "$(xcrun --sdk macosx --show-sdk-path)" || exit 1
+		"$2/tls-smoke"' sh "$SEED" "$LOGS"
 	;;
 win64)
 	# switched off since 2026-12-03: VIR, the only code generator, has no
