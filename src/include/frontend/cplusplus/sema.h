@@ -9640,6 +9640,8 @@ class SemanticAnalysis
        for its next call alone) */
     EntityIndex specialized_member_owner;
     bool recorded_as(SyntaxRef node, SyntaxRef declaration) const;
+    EntityIndex specialized_member_class_owner(SyntaxRef def);
+    bool missing_template_headers(SyntaxElement n);
     AnalysisResult define_member_template(uint32_t member, uint32_t index,
                                           bool recorded);
     EntityIndex defined_special_member(EntityIndex specialization,

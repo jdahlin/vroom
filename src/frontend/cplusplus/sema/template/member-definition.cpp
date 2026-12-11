@@ -767,6 +767,16 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         return not_supported_because(n, "temp.mem.func",
                                      "a member definition whose parameters do "
                                      "not match the class template's");
+    /* [temp.expl.spec]/17: the class the template-id names
+       (template<class U> void A<int>::B<U>::g(), A<int> an implicit
+       instantiation) is no template: its template-head would be
+       template<> (clang: "template parameter list matching the
+       non-templated nested type ... should be empty") */
+    if (!pattern && !dependent_arguments(arguments))
+        return ill_formed(n,
+                          "a template parameter list matching a "
+                          "non-templated nested type shall be empty",
+                          "temp.expl.spec");
     for (uint32_t i = 0; i < mine_count; i++)
         if (!argument_is_parameter(mine[i],
                                    template_parameter_entities[first + i]))
@@ -970,13 +980,15 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
                 n, "temp.mem",
                 "a constrained or undeclared out-of-class member template");
     }
+    /* (C<A...>::B<U>::f of a specialized owner: a member of B<U>, as
+       C::B<U>::f) */
+    bool member_of_named = specialized_owner || out_of_class_member(definition);
     bool nested_member_template = false;
-    if (!variable && inner && !out_of_class_member(definition)) {
+    if (!variable && inner && !member_of_named) {
         Qualification path(out_of_class_nested(definition));
         nested_member_template = path.names == 2 && path.inner.is_identifier();
     }
-    if (!variable && inner && !out_of_class_member(definition) &&
-        !nested_member_template &&
+    if (!variable && inner && !member_of_named && !nested_member_template &&
         of.definition.is(SyntaxKind::ClassSpecifier)) {
         /* [temp.mem]/1, [basic.lookup.qual]/3: the member class template
            the second template-head and Y<U> name, declared in the class
@@ -1064,9 +1076,8 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     record.inner = inner;
     record.template_entity = function_templates[ct].entity;
     record.pattern = pattern;
-    record.member_class = !variable && inner &&
-                          !out_of_class_member(definition) &&
-                          !nested_member_template;
+    record.member_class =
+        !variable && inner && !member_of_named && !nested_member_template;
     return record_template_member(record);
 }
 

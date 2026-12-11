@@ -64,6 +64,62 @@ bool SemanticAnalysis::extraneous_template_headers(SyntaxElement n) const
     return headers > ids;
 }
 
+/* [temp.expl.spec]/17: "a member or a member template ... may be
+   explicitly specialized for a given implicit instantiation of the class
+   template" with template<> for each enclosing class template specialized:
+   a member function of A<int>::B<char> (both implicit instantiations) with
+   one template<> has too few (clang's "template specialization requires
+   'template<>'"); whether n has, where that is sure */
+bool SemanticAnalysis::missing_template_headers(SyntaxElement n)
+{
+    unsigned headers = 1;
+    SyntaxElement declared = last_element(n.elements());
+    while (n.size() == 4 && declared.is(SyntaxKind::ExplicitSpecialization)) {
+        headers++;
+        n = declared;
+        declared = last_element(n.elements());
+    }
+    if (n.size() != 4 || !declared.is(SyntaxKind::FunctionDefinition))
+        return false;
+    SyntaxRef def = declared;
+    DeclarationTail tail(def, leading_gnu_attributes(def));
+    if (tail.count < 2 || tail.second.is_token())
+        return false;
+    DeclaratorParts d(tail.second);
+    if (!d.noptr || !d.qualifier() || !d.id.is(SyntaxKind::QualifiedId))
+        return false;
+    SyntaxElement name = d.id.back();
+    if (!name.is_identifier())
+        return false;
+    QualifierSegments path{SyntaxRef(d.qualifier())};
+    for (SyntaxElement part : path.names)
+        if (!part.is_identifier() && !part.is(SyntaxKind::SimpleTemplateId))
+            return false;
+    /* (specialization_namespace has resolved it once already) */
+    NominatedScope q;
+    if (nested_name_specifier(d.qualifier()).into(q) !=
+        AnalysisResult::WellFormed)
+        return false;
+    EntityIndex c = q.entity;
+    if (!is_class_entity(c))
+        return false;
+    /* a member function, no member template of the name */
+    EntityIndex f = entity_table.find(c, tokens.identifier(name.token()));
+    if (!f || entity_table[f].kind != Entity::Kind::Function ||
+        member_templates_of(f) || entity_table[f].held_by_template)
+        return false;
+    unsigned needed = 0;
+    for (EntityIndex k = c; is_class_entity(k); k = entity_table[k].enclosing) {
+        if (!entity_table[k].instantiation || explicitly_specialized_class(k))
+            continue;
+        if (entity_table[k].details().explicitly_instantiated ==
+            EntityDetails::InstantiationKind::Specialization)
+            continue;
+        needed++;
+    }
+    return headers < needed;
+}
+
 /* [temp.expl.spec]/2: "An explicit specialization may be declared in any
    scope in which the corresponding primary template may be defined": a
    member of a class template's specialization named by a qualified name
@@ -154,6 +210,34 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
     return AnalysisResult::WellFormed;
 }
 
+/* [temp.expl.spec]/16: the implicit instantiation C<A...> of a function
+   definition's declarator-id C<A...>::B<U>::f (B a member class template
+   of C), else 0 */
+EntityIndex SemanticAnalysis::specialized_member_class_owner(SyntaxRef def)
+{
+    DeclarationTail tail(def, leading_gnu_attributes(def));
+    if (tail.count < 2 || tail.second.is_token())
+        return {};
+    DeclaratorParts d(tail.second);
+    if (!d.noptr || !d.qualifier())
+        return {};
+    QualifierSegments path{SyntaxRef(d.qualifier())};
+    if (path.global || path.names.size() != 2 ||
+        !path.names[0].is(SyntaxKind::SimpleTemplateId) ||
+        !path.names[1].is(SyntaxKind::SimpleTemplateId))
+        return {};
+    TypeIndex owner{};
+    if (template_type(path.names[0], {}, false, owner) !=
+        AnalysisResult::WellFormed)
+        return {};
+    const struct Type &ot = type_table[owner];
+    if (ot.kind != Type::Kind::ClassType ||
+        !entity_table[ot.entity].instantiation ||
+        explicitly_specialized_class(ot.entity))
+        return {};
+    return ot.entity;
+}
+
 /* [temp.expl.spec]/1: "An explicit specialization of any of the following
    ... can be declared by a declaration introduced by template<>" */
 AnalysisResult
@@ -168,6 +252,9 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     if (!nested_explicit_specialization) {
         VTRY(scope, specialization_namespace(n));
     }
+    if (!nested_explicit_specialization && missing_template_headers(n))
+        return ill_formed(n, "template specialization requires 'template<>'",
+                          "temp.expl.spec");
     /* template < > declaration: a class's definition, its class-head
        a simple-template-id */
     SyntaxElement inner;
@@ -223,6 +310,19 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     SyntaxElement templated;
     if (inner.is(SyntaxKind::TemplateDeclaration) && inner.size() == 2)
         templated = last_element(inner.elements());
+    /* template<> template<class U> template<class V> R A<int>::B<U>::h()
+       {...}: a member template of the member class template B explicitly
+       specialized for the implicit instantiation A<int> */
+    if (templated && templated.is(SyntaxKind::TemplateDeclaration) &&
+        templated.size() == 2 && !nested_explicit_specialization &&
+        last_element(templated.elements()).is(SyntaxKind::FunctionDefinition)) {
+        SyntaxRef member_head = templated;
+        SyntaxRef def = last_element(templated.elements());
+        if (EntityIndex owner = specialized_member_class_owner(def)) {
+            specialized_member_owner = owner;
+            return member_definition_of_template(inner, def, member_head);
+        }
+    }
     if (templated && templated.is(SyntaxKind::FunctionDefinition,
                                   SyntaxKind::SimpleDeclaration)) {
         SyntaxRef def = templated;
@@ -297,22 +397,11 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                template B of the implicit instantiation A<int>, whose
                template-head is the inner one */
             if (d.noptr && d.qualifier() && !nested_explicit_specialization &&
-                def.is(SyntaxKind::FunctionDefinition)) {
-                QualifierSegments path{SyntaxRef(d.qualifier())};
-                if (!path.global && path.names.size() == 2 &&
-                    path.names[0].is(SyntaxKind::SimpleTemplateId) &&
-                    path.names[1].is(SyntaxKind::SimpleTemplateId)) {
-                    TypeIndex owner{};
-                    VTRY(tr, template_type(path.names[0], {}, false, owner));
-                    const struct Type &ot = type_table[owner];
-                    if (ot.kind == Type::Kind::ClassType &&
-                        entity_table[ot.entity].instantiation &&
-                        !explicitly_specialized_class(ot.entity)) {
-                        specialized_member_owner = ot.entity;
-                        return member_definition_of_template(inner, def);
-                    }
+                def.is(SyntaxKind::FunctionDefinition))
+                if (EntityIndex owner = specialized_member_class_owner(def)) {
+                    specialized_member_owner = owner;
+                    return member_definition_of_template(inner, def);
                 }
-            }
             if (d.noptr && d.qualifier()) {
                 VTRY_VALUE(ns, nested_name_specifier(d.qualifier()));
                 /* [temp.expl.spec]/5: "Members of an explicitly
