@@ -9910,6 +9910,9 @@ class SemanticAnalysis
                                  bool g_object = false);
     /* [temp.class.order]: whether partial specialization s (index plus
        one) is at least as specialized as t */
+    bool deduced_to_same_position(const TemplateArgument &a, uint32_t k) const;
+    bool structure_parameter_positions(uint32_t s,
+                                       OwnedArray<uint32_t> &positions) const;
     bool dependent_member_type(QualifiedType t) const;
     bool class_at_least_as_specialized(uint32_t s, uint32_t t, bool &unknown,
                                        OrderingDeduction &found);

@@ -1550,6 +1550,25 @@ AnalysisResult SemanticAnalysis::matching_specialization(
         if (best)
             chosen = i;
     }
+    /* (known for specializations without constraints whose arguments
+       are all non-type ones, CWG1315's B<I, I * 2, K> and B<I, I + 1, K>;
+       ambiguity of others is not told from an order not analysed) */
+    bool values_only = chosen == found.size();
+    for (size_t i = 0; values_only && i < found.size(); i++) {
+        const FunctionTemplate &f =
+            function_templates[TemplateRef::from_number(found[i])];
+        if (head_constraint(f.declaration))
+            values_only = false;
+        for (uint32_t k = 0; values_only && k < f.pattern_count; k++)
+            if (template_arguments[f.first_pattern + k].kind !=
+                TemplateArgument::KindT::Value)
+                values_only = false;
+    }
+    if (values_only)
+        return ill_formed(at,
+                          "ambiguous partial specializations: none is more "
+                          "specialized than the other matching ones",
+                          "temp.class.spec.match");
     if (chosen == found.size())
         return not_supported_because(
             at, "temp.class.order",

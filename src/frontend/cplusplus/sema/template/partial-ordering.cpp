@@ -1301,6 +1301,7 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
        enable_if_t<!is_simple_type<From>::value>> against a specialization
        for one From) */
     bool non_deduced = false;
+    OwnedArray<uint32_t> expression_positions;
     OwnedArray<TemplateArgument> d;
     OwnedArray<bool> set;
     for (uint32_t i = 0; i < tt.parameter_count; i++) {
@@ -1337,6 +1338,13 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                 return false;
             continue;
         }
+        /* [temp.deduct.type]/5.3: an expression of parameters (I * 2)
+           is a non-deduced context, compared once the rest is deduced */
+        if (entity_table[x.template_entity].kind ==
+            Entity::Kind::DependentValue) {
+            expression_positions.append(i);
+            continue;
+        }
         if (x.value >= d.size()) {
             unknown = true;
             return false;
@@ -1357,7 +1365,103 @@ bool SemanticAnalysis::class_at_least_as_specialized(uint32_t s, uint32_t t,
                 unknown = true;
                 return false;
             }
+    if (expression_positions.empty())
+        return true;
+    /* [temp.over.link]/5, [temp.class.order] (CWG1315): the deduced
+       arguments substituted, an expression is the other's where the two
+       are equivalent, one structure of parameters by position
+       (dependent_value_entity): known where each parameter of t is
+       deduced to s's of its position */
+    for (uint32_t i : expression_positions) {
+        const TemplateArgument x = template_arguments[tt.first_pattern + i];
+        const TemplateArgument y = template_arguments[ss.first_pattern + i];
+        /* (one of no form, whose structure is its name) */
+        OwnedArray<uint32_t> named;
+        if (entity_table[x.template_entity].value ||
+            !structure_parameter_positions(entity_table[x.template_entity].name,
+                                           named)) {
+            unknown = true;
+            return false;
+        }
+        for (uint32_t k : named)
+            if (k >= tt.parameter_count || !set[k] ||
+                !deduced_to_same_position(d[k], k)) {
+                unknown = true;
+                return false;
+            }
+        if (!y.template_entity || entity_table[y.template_entity].kind !=
+                                      Entity::Kind::DependentValue) {
+            unknown = true;
+            return false;
+        }
+        if (x.template_entity != y.template_entity &&
+            !same_dependent_structure(x.template_entity, y.template_entity))
+            return false;
+    }
     return true;
+}
+
+/* [temp.over.link]/5: the positions of the template parameters
+   expression structure s names (expression_structure), which equivalence
+   of two such expressions maps one to the other; false where it has a
+   part not known here */
+bool SemanticAnalysis::structure_parameter_positions(
+    uint32_t s, OwnedArray<uint32_t> &positions) const
+{
+    OwnedArray<uint32_t> pending;
+    pending.append(s);
+    while (!pending.empty()) {
+        uint32_t part = pending.back();
+        pending.resize(pending.size() - 1);
+        if (!part)
+            continue;
+        uint32_t tag = 0, a = 0, b = 0;
+        uint64_t word = 0;
+        expression_structure_parts(part, tag, word, a, b);
+        /* (a literal: TagLiteral plus its kind) */
+        if (tag >= TagLiteral)
+            continue;
+        switch (tag) {
+        case TagParameter:
+        case TagSizeofParameter:
+        case TagAlignofParameter:
+        case TagTypeParameter:
+            positions.append(static_cast<uint32_t>(word));
+            break;
+        case TagNode:
+            pending.append(a);
+            break;
+        case TagChildren:
+            pending.append(a);
+            pending.append(b);
+            break;
+        case TagNone:
+        case TagToken:
+        case TagEntity:
+        case TagIdentifier:
+        case TagFloating:
+            break;
+        default:
+            return false;
+        }
+    }
+    return true;
+}
+
+/* whether a deduced argument is the other specialization's own parameter
+   at position k (a non-type one's name, or a type parameter) */
+bool SemanticAnalysis::deduced_to_same_position(const TemplateArgument &a,
+                                                uint32_t k) const
+{
+    if (a.kind == TemplateArgument::KindT::Value)
+        return a.template_entity &&
+               entity_table[a.template_entity].kind == Entity::Kind::None &&
+               entity_table[a.template_entity].template_record && a.value == k;
+    if (a.kind != TemplateArgument::KindT::Type || a.type.cv())
+        return false;
+    const struct Type &r = type_table[a.type.unqualified()];
+    return r.kind == Type::Kind::TemplateParameter && r.entity &&
+           entity_table[r.entity].value == k;
 }
 
 /* a typename-specifier's type: T::type, enable_if_t<C>'s */
