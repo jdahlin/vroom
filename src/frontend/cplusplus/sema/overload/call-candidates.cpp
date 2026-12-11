@@ -266,7 +266,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
         contains_placeholder(
             type_table[entity_table[c].type.unqualified()].operand))
         deduce_member_body_now(c);
-    /* [class.mfct.non-static]/2: with
+    /* [class.mfct.non-static]/1: with
        no object and no this, a non-static member function chosen is
        called without an object */
     if (entity_table[c].nonstatic_member && !object && !has_this_object())
