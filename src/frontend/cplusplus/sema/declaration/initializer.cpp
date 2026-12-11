@@ -1874,6 +1874,29 @@ AnalysisResult SemanticAnalysis::list_initialization_of(
     case Type::Kind::RvalueReference:
         return reference_list_initialization(list, clauses, type, direct,
                                              result);
+    case Type::Kind::Atomic: {
+        /* [ext:clang_atomic] an atomic of class type from a braced list:
+           its one clause an expression of that class, which initializes
+           the object as the class's ({X(0)}); any other list is clang's
+           "illegal initializer type" */
+        QualifiedType value = type_table[type.unqualified()].operand;
+        if (type_table[value.unqualified()].kind != Type::Kind::ClassType)
+            return scalar_list_initialization(list, clauses, type, direct,
+                                              result);
+        if (clauses.size() == 1 && !clause_packs &&
+            !clauses[0].is(SyntaxKind::BracedInitList)) {
+            ExpressionMeaning e;
+            VTRY(r, expression(clauses[0], e));
+            if (e.type.unqualified() == value.unqualified()) {
+                InitForm form = InitForm::Copy;
+                if (direct)
+                    form = InitForm::Direct;
+                return initialize_with(clauses[0], e, type, form).into(result);
+            }
+        }
+        return ill_formed(list, "illegal initializer type for an _Atomic",
+                          "dcl.init.list");
+    }
     default:
         return scalar_list_initialization(list, clauses, type, direct, result);
     }
