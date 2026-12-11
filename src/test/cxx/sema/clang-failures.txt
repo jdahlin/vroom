@@ -48,10 +48,6 @@ tree SemaCXX/lambda-expressions.cpp -std=c++14 -Wno-unused-value: lambda-express
 tree SemaCXX/lambda-expressions.cpp -std=c++17 -Wno-unused-value: lambda-expressions.cpp:426:12: initializer_list: no element
 types SemaCXX/GH213854.cpp -std=gnu++17: 28:46: `! __is_polymorphic ( Struct )` is not the constant 1ULL
 types SemaCXX/GH213854.cpp -std=gnu++17: 28:46: `__is_polymorphic ( Struct )` is not the constant 0ULL
-types SemaCXX/bitfield.cpp -std=gnu++17 -Wms-bitfield-padding: 31:41: `+ ( t . n ++ )` is no `int`
-types SemaCXX/bitfield.cpp -std=gnu++17 -Wms-bitfield-padding: 32:41: `+ ( t . n -- )` is no `int`
-types SemaCXX/bitfield.cpp -std=gnu++17: 31:41: `+ ( t . n ++ )` is no `int`
-types SemaCXX/bitfield.cpp -std=gnu++17: 32:41: `+ ( t . n -- )` is no `int`
 types SemaCXX/decltype.cpp -std=c++17 -Wno-c99-designator: 260:36: `C :: XBitMask < 0 >` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<int>>`
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 105:41: `returned ( ) . size == 2` is not the constant 1ULL
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 84:40: `copy_list . size == 2` is not the constant 1ULL

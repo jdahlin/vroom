@@ -611,6 +611,8 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
         kind = IncrementKind::PreDecrement;
     if (postfix) {
         m.category = ValueCategory::Prvalue;
+        /* [expr.post.incr]/1: the value is a prvalue, not a bit-field */
+        m.bit_field_width = 0;
         m.type = QualifiedType::make(m.type.unqualified(), cv_none);
         kind = IncrementKind::PostIncrement;
         if (decrement)
