@@ -2474,7 +2474,15 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     if (c.member) {
         /* [over.binary]/1: "If a member function is selected, the expression
            is interpreted as x . operator @ ( y )" */
-        ExpressionMeaning &e = ordered[0];
+        ExpressionMeaning e = ordered[0];
+        /* [class.access.base]/6: a member a using-declaration of the
+           object's class names: the object converts to the naming class,
+           and from it to the member's class regardless of the bases'
+           access (the using-declaration's own was checked) */
+        bool by_using = x.nonstatic_member && x.enclosing != object_class &&
+                        entity_table.bound_by_using(object_class, x.name);
+        if (by_using)
+            VTRY_SET(r, to_base(at, x.enclosing, e, false, true));
         ExpressionMeaning address;
         address.type =
             QualifiedType::make(type_table.pointer_to(e.type), cv_none);
@@ -2482,7 +2490,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         address.evaluation = Constness::NotConstant;
         address.node =
             expression_node(SemanticNode::Kind::Address, address, at, e.node);
-        if (x.nonstatic_member && x.enclosing != object_class) {
+        if (x.nonstatic_member && x.enclosing != object_class && !by_using) {
             /* [over.match.funcs]/4: the implicit object argument
                designates the selected function's base class subobject. */
             QualifiedType base = QualifiedType::make(
