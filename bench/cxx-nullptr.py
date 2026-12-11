@@ -1,28 +1,20 @@
 #!/usr/bin/env python3
-"""nullptr in the C++ front end, counted per file against a baseline.
+"""No nullptr in the C++ front end.
 
-Absence is optional<T> or optional<T &> (optional.h), an empty run is
-checked_span (owned.h).  nullptr stays in the containers themselves, in
-lower/ (the C AST builder's interface), in codegen/ (the VIR builder's,
-include/codegen/gen.h, which replaces it), in driver/ (the C driver's), and
-where it names the null pointer type (std_nullptr_t, decltype(nullptr)).
-Elsewhere a file may not gain one.
+Absence is Optional<T> or Optional<T &> (optional.h), an empty run is
+CheckedSpan (owned.h), an absent string is "".  nullptr stays only in the
+containers themselves and where it names the null pointer type
+(std_nullptr_t, decltype(nullptr)).  Generated .inc files count too.
 
-  bench/cxx-nullptr.py            counts per file
-  bench/cxx-nullptr.py --check    exit 1 when a file is above the baseline,
-                                  or below it (then --bless, with the fix)
-  bench/cxx-nullptr.py --bless    rewrite bench/cxx-nullptr.baseline
+  bench/cxx-nullptr.py            list every nullptr
+  bench/cxx-nullptr.py --check    the same, exit 1 if there is one
 """
 import os
 import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BASELINE = os.path.join(ROOT, "bench", "cxx-nullptr.baseline")
 ALLOWED = (
-    "src/frontend/cplusplus/lower/",
-    "src/frontend/cplusplus/vir-build/",
-    "src/frontend/cplusplus/driver/",
     "src/include/frontend/cplusplus/owned.h",
     "src/include/frontend/cplusplus/stable-array.h",
     "src/include/frontend/cplusplus/optional.h",
@@ -31,7 +23,7 @@ TYPE_USE = re.compile(r"decltype\(nullptr\)|nullptr_t")
 COMMENT = re.compile(r"^\s*(/\*|\*|//)")
 
 
-def counts():
+def uses():
     # (walked, not git ls-files: CI's container checkout is not a git
     # repository it may read)
     files = []
@@ -40,57 +32,31 @@ def counts():
             files += [os.path.relpath(os.path.join(d, n), ROOT) for n in names
                       if n.endswith((".cpp", ".h", ".inc"))]
     files.sort()
-    result = {}
+    found = []
     for f in files:
-        if f.endswith(".inc") or f.startswith(ALLOWED):
+        if f.startswith(ALLOWED):
             continue
-        n = 0
         with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
-            for line in fh:
+            for number, line in enumerate(fh, 1):
                 if "nullptr" not in line or COMMENT.match(line):
                     continue
-                n += len(re.findall(r"\bnullptr\b", TYPE_USE.sub("", line)))
-        if n:
-            result[f] = n
-    return result
-
-
-def read_baseline():
-    base = {}
-    if os.path.exists(BASELINE):
-        for line in open(BASELINE, encoding="utf-8"):
-            if line.strip() and not line.startswith("#"):
-                n, f = line.split()
-                base[f] = int(n)
-    return base
+                if re.search(r"\bnullptr\b", TYPE_USE.sub("", line)):
+                    found.append(f"{f}:{number}: {line.strip()}")
+    return found
 
 
 def main():
-    now = counts()
-    if "--bless" in sys.argv:
-        with open(BASELINE, "w", encoding="utf-8") as out:
-            out.write("# bench/cxx-nullptr.py --bless: nullptr per file\n")
-            for f in sorted(now):
-                out.write(f"{now[f]} {f}\n")
-        print(f"cxx-nullptr: {sum(now.values())} in {len(now)} files blessed")
+    found = uses()
+    for line in found:
+        print(line)
+    if not found:
+        print("cxx-nullptr: 0")
         return 0
-    if "--check" not in sys.argv:
-        for f, n in sorted(now.items(), key=lambda x: -x[1]):
-            print(f"{n:5} {f}")
-        print(f"cxx-nullptr: {sum(now.values())}")
-        return 0
-    base = read_baseline()
-    bad = 0
-    for f in sorted(set(now) | set(base)):
-        a, b = now.get(f, 0), base.get(f, 0)
-        if a > b:
-            print(f"{f}: {a} nullptr, baseline {b}: use optional or checked_span")
-            bad = 1
-        elif a < b:
-            print(f"{f}: {a} nullptr, baseline {b}: run --bless with the fix")
-            bad = 1
-    print(f"cxx-nullptr: {sum(now.values())}, baseline {sum(base.values())}")
-    return bad
+    print(f"cxx-nullptr: {len(found)} lines with nullptr: "
+          "use Optional, CheckedSpan or \"\"")
+    if "--check" in sys.argv:
+        return 1
+    return 0
 
 
 sys.exit(main())
