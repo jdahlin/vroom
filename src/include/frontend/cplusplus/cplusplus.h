@@ -201,10 +201,14 @@ struct SourcePosition {
 class SourceFile
 {
   public:
-    const char *name = nullptr;
+    /* the characters of a file with none: its padding (source-files.cpp's
+       source_file_padding) */
+    static constexpr std::array<unsigned char, 64> no_characters = {};
+    const char *name = "";
     /* [lex.phases]/1.1: the physical source file characters, followed by 16
-       zero bytes so that a reader may look ahead without checking the end */
-    const unsigned char *physical_characters = nullptr;
+       zero bytes so that a reader may look ahead without checking the end
+       (none yet: the padding alone) */
+    const unsigned char *physical_characters = no_characters.data();
     uint32_t size = 0;
 
     bool open(const char *path);
@@ -340,8 +344,8 @@ class DiagnosticConsumer
     }
     const DiagnosticOptions &options;
     /* where locations are: one file, or a translation unit's files */
-    const SourceFile *file = nullptr;
-    const SourceFiles *files = nullptr;
+    Optional<const SourceFile &> file;
+    Optional<const SourceFiles &> files;
     /* added to each location issued: a lexer's locations are offsets in its
        file, which source_files places in the translation unit's */
     SourceLocation location_base = 0;
@@ -651,7 +655,7 @@ class Lexer
     size_t spelling(const PreprocessingToken &token, common::Buffer *out) const;
     size_t spelling_in_file(const PreprocessingToken &token,
                             common::Buffer *out) const;
-    const SourceFiles *files = nullptr;
+    Optional<const SourceFiles &> files;
     /* the cache of the literals this lexer converts (none: not cached) */
     RoundedLiterals *rounded_literals = {};
     /* [lex.phases]/1.7: "Each preprocessing token is converted into a token" */
@@ -791,15 +795,15 @@ class SourceFiles
     SourceFiles(const SourceFiles &) = delete;
     SourceFiles &operator=(const SourceFiles &) = delete;
 
-    /* the source file at path, or nullptr if it cannot be read */
     /* text appended to the scratch space, its lexer at the text
        ([cpp.concat], [cpp.stringize]: clang's "scratch space") */
     Entry &scratch_text(const char *text, size_t length);
-    Entry *open(const char *path);
-    Entry *open(const char *path, LexerOptions options);
+    /* the source file at path, or none if it cannot be read */
+    Optional<Entry &> open(const char *path);
+    Optional<Entry &> open(const char *path, LexerOptions options);
     /* where relative paths are read from (the client's directory in a
-       server), or nullptr: the process's.  Names stay as written. */
-    const char *directory = nullptr;
+       server), or "": the process's.  Names stay as written. */
+    const char *directory = "";
     /* path as the filesystem is to see it: itself, or in storage */
     const char *on_disk(const char *path, OwnedBuffer &storage) const;
     /* the options of the files open() reads */
@@ -847,7 +851,7 @@ class SourceFiles
        the translation unit */
     PreprocessingToken next(Entry &e, bool header_name_permitted = false);
 
-    const Entry *find(SourceLocation location) const;
+    Optional<const Entry &> find(SourceLocation location) const;
     /* find's last answer: locations asked for come in runs */
     mutable size_t last_found = 0;
     /* whether the source at location is a system header's: its file is
@@ -912,6 +916,17 @@ class SourceFiles
    clang's -iquote, -I, -isystem and -idirafter */
 enum class IncludeSearch : uint8_t { Quote, Angled, System, After };
 
+/* a function the preprocessor tells of something, called with its context
+   (PreprocessorOptions::dependency, probe) */
+template <typename... Arguments> struct PreprocessorHook {
+    void (*call)(void *context, Arguments...);
+    void *context;
+    void operator()(Arguments... arguments) const
+    {
+        call(context, arguments...);
+    }
+};
+
 struct PreprocessorOptions {
     struct IncludeDirectory {
         const char *path;
@@ -935,14 +950,12 @@ struct PreprocessorOptions {
     /* told of each file the translation unit depends on, as spelled, at
        every use of it: what is included (a skipped file too), embedded or
        found by __has_include */
-    void (*dependency)(void *context, const char *path, bool system) = nullptr;
-    void *dependency_context = nullptr;
+    Optional<PreprocessorHook<const char *, bool>> dependency;
     /* the end of the command line's includes is an end of the tokens: the
        main file is opened and entered by enter_main (-fcxx-prefix=) */
     bool stop_before_main = false;
     /* told of every path stat_file asks about, found or not */
-    void (*probe)(void *context, const char *path) = nullptr;
-    void *probe_context = nullptr;
+    Optional<PreprocessorHook<const char *>> probe;
     /* for clang's -dM: keep definitions in the order made */
     bool keep_definition_order = false;
 };
@@ -1082,7 +1095,7 @@ struct Preprocessor {
 
     /* ---- [cpp.pre]: groups, and where the preprocessing tokens come from */
     struct Inclusion {
-        SourceFiles::Entry *file;
+        Optional<SourceFiles::Entry &> file;
         /* the place in the search the file was found in (clang's
            #include_next), -1 if none */
         int32_t directory;
@@ -1098,7 +1111,7 @@ struct Preprocessor {
         uint64_t device = 0, inode = 0;
     };
     OwnedArray<Inclusion> inclusions;
-    SourceFiles::Entry *main_file = nullptr;
+    Optional<SourceFiles::Entry &> main_file;
     uint32_t predefines_file = UINT32_MAX;
     /* the end of the directive's last token so far */
     SourceLocation directive_end = 0;
@@ -1283,6 +1296,7 @@ struct Preprocessor {
                      uint32_t *value);
     bool string_contents(const PreprocessingToken &token, OwnedBuffer &out);
     void set_presumed_line(uint32_t line, const char *name, size_t length);
+    void set_presumed_line(uint32_t line);
     void directive_line(const PreprocessingToken &name);
     void rest_of_line(SourceLocation from, OwnedBuffer &out);
     void directive_error(const PreprocessingToken &name, bool warning);

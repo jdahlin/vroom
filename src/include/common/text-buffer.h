@@ -8,6 +8,7 @@
 #define VCC_COMMON_TEXT_BUFFER_H
 #include <bit>
 
+#include <limits.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -155,15 +156,20 @@ vtext_format_append(common::Tbuf *b, const char *fmt, ...)
 {
     va_list ap;
     int n;
-
+    /* the buffer is a reservation of gigabytes, and POSIX lets vsnprintf
+       fail (EOVERFLOW) for a size above INT_MAX: Fil-C's libc does, glibc's
+       and Alpine's musl do not */
     common::vtext_need(b, 512);
+    size_t room = b->cap - b->n;
+    if (room > INT_MAX)
+        room = INT_MAX;
     va_start(ap, fmt);
-    n = vsnprintf(b->p + b->n, b->cap - b->n, fmt, ap);
+    n = vsnprintf(b->p + b->n, room, fmt, ap);
     va_end(ap);
-    if (n < 0)
-        return;
+    if (n < 0) /* (never dropped: the line may be an instruction) */
+        common::job_fail("emitter text: vsnprintf failed");
     if (static_cast<size_t>(n) >=
-        b->cap - b->n) /* vsnprintf returns the untruncated length */
+        room) /* vsnprintf returns the untruncated length */
         common::job_fail("emitter text buffer full");
     b->n += static_cast<size_t>(n);
 }

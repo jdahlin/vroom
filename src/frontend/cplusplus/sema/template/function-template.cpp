@@ -547,8 +547,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         /* [ext:gnu_attributes] used, on any declaration */
         if (gnu_flags.has(GnuFlag::Used))
             function_templates[earlier].gnu_flags |= GnuFlag::Used;
-        /* unavailable on a redeclaration holds for the specializations
-           instantiated from now on, as clang's */
+        /* [ext:gnu_attributes] unavailable on a redeclaration holds for the
+           specializations instantiated from now on */
         if (gnu_flags.has(GnuFlag::Unavailable))
             function_templates[earlier].gnu_flags |= GnuFlag::Unavailable;
         if (first_defaults)

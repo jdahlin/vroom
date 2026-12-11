@@ -2286,7 +2286,6 @@ SemaCXX/attr-target-mv.cpp:58 -std=c++14
 SemaCXX/attr-target-mv.cpp:93 -std=c++14
 SemaCXX/attr-target-mv.cpp:96 -std=c++14
 SemaCXX/attr-trivial-abi.cpp:95 -std=c++11
-SemaCXX/attr-unavailable.cpp:110 -std=gnu++17
 SemaCXX/attr-unavailable.cpp:125 -std=gnu++17
 SemaCXX/attr-unavailable.cpp:153 -std=gnu++17
 SemaCXX/attr-unavailable.cpp:167 -std=gnu++17

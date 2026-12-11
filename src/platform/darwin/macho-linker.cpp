@@ -1450,6 +1450,8 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         for (auto &os :
              common::vspan(ctx->output_sections, ctx->output_section_count)) {
             uint32_t t = os.flags & 0xff;
+            if (!os.size)
+                continue; /* an empty section keeps address 0 */
             if (t != ld::SThreadLocalRegular && t != ld::SThreadLocalZerofill)
                 continue;
             ctx->tlv_template_base =

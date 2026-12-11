@@ -443,6 +443,12 @@ class FunctionBuilder
        signature, arguments as pieces (to_piece); the result scalar's value */
     Value call(Value callee, Signature &signature, const Value *arguments,
                uint32_t count, Scalar result, bool has_result);
+    /* the same without arguments */
+    Value call(Value callee, Signature &signature, Scalar result,
+               bool has_result)
+    {
+        return call(callee, signature, nullptr, 0, result, has_result);
+    }
     /* the same with the values of every group's pieces (an sret pointer
        first, SPEC-vir.md 9.2): the result's pieces in results */
     void call(Value callee, Signature &signature, const Value *arguments,

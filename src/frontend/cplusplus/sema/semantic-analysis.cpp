@@ -422,7 +422,7 @@ bool SemanticAnalysis::in_main_file(TokenIndex at) const
 {
     if (!diagnostics.files)
         return true;
-    const SourceFiles::Entry *file = diagnostics.files->find(
+    Optional<const SourceFiles::Entry &> file = diagnostics.files->find(
         tokens.location(at) + diagnostics.location_base);
     return !file || file->main;
 }
@@ -467,8 +467,8 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     ScopedValue refusals(declaration_refusals, unsupported_before);
     size_t held_before = held_pending.size();
     size_t scopes_before = unknown_scopes_pending.size();
-    AnalysedDeclaration *outer_analysing = analysing;
-    analysing = &d;
+    Optional<AnalysedDeclaration &> outer_analysing = analysing;
+    analysing = d;
     if (is_namespace_definition(tree, n)) {
         /* the declarations of its body are analysed as declarations of
            their own: one of them not parsed does not make the namespace
@@ -545,10 +545,10 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         cause = EntityDetails::HeldCause::NotParsed;
     for (size_t i = held_before; i < held_pending.size(); i++) {
         Entity &held = entity_table[held_pending[i]];
-        if (d.has_unsupported && !held.details().held_because)
+        if (d.has_unsupported && !held.details().held_because[0])
             entity_table.set(held, &EntityDetails::held_because,
                              unsupported[unsupported_before].subclause);
-        else if (!d.has_unsupported && !held.details().held_because)
+        else if (!d.has_unsupported && !held.details().held_because[0])
             entity_table.set(held, &EntityDetails::held_by, cause);
         /* (a well-formed declaration that holds a name, a definition of a
            class template whose first declaration was refused, keeps the
@@ -560,10 +560,10 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     held_pending.resize(held_before);
     for (size_t i = scopes_before; i < unknown_scopes_pending.size(); i++) {
         Entity &scope = entity_table[unknown_scopes_pending[i]];
-        if (d.has_unsupported && !scope.details().unknown_because)
+        if (d.has_unsupported && !scope.details().unknown_because[0])
             entity_table.set(scope, &EntityDetails::unknown_because,
                              unsupported[unsupported_before].subclause);
-        else if (!d.has_unsupported && !scope.details().unknown_because)
+        else if (!d.has_unsupported && !scope.details().unknown_because[0])
             entity_table.set(scope, &EntityDetails::unknown_by, cause);
     }
     unknown_scopes_pending.resize(scopes_before);
@@ -858,7 +858,7 @@ void SemanticAnalysis::analyse_unused_templates()
                own arguments */
             if (!ft.is_class || !ft.pattern_count)
                 continue;
-            const SourceFiles::Entry *home = tokens.pp.files.find(
+            Optional<const SourceFiles::Entry &> home = tokens.pp.files.find(
                 tokens[ft.declaration.first_token()].location);
             if (!home || home->system_header)
                 continue;
@@ -878,7 +878,7 @@ void SemanticAnalysis::analyse_unused_templates()
         if (!ft.parameter_count)
             continue;
         /* (a library's templates are not the refactoring's) */
-        const SourceFiles::Entry *file =
+        Optional<const SourceFiles::Entry &> file =
             tokens.pp.files.find(tokens[ft.declaration.first_token()].location);
         if (!file || file->system_header)
             continue;
@@ -907,7 +907,7 @@ void SemanticAnalysis::analyse_unused_templates()
     ScopedValue<uint32_t> complete(require_complete_class, 1);
     for (size_t k = 0; k < deferred_member_classes.size();) {
         const DeferredMemberClass d = deferred_member_classes[k];
-        const SourceFiles::Entry *file =
+        Optional<const SourceFiles::Entry &> file =
             tokens.pp.files.find(tokens[d.specifier.first_token()].location);
         if (!file || file->system_header) {
             k++;

@@ -237,7 +237,7 @@ AnalysisResult SemanticAnalysis::constant_expression(SyntaxRef at,
 
 AnalysisResult SemanticAnalysis::not_a_constant_expression(SyntaxRef at)
 {
-    if (constant_stop == 3 && evaluation_rule_note()) {
+    if (constant_stop == 3 && evaluation_rule_note()[0]) {
         std::array<char, 256> text;
         snprintf(text.data(), sizeof text,
                  "the expression is not a constant expression: %s",

@@ -78,7 +78,7 @@ uint32_t CLowering::destruction(uint32_t s, QualifiedType object_type,
         if (destructor_may_throw(object_type)) {
             uint32_t guarded =
                 guarded_array_destruction(c_variable(c, s, t), object_type, at);
-            if (guarded || failure.what)
+            if (guarded || *failure.what)
                 return guarded;
         }
         return each_element(s, t, type(element, at), count, true, destructor,
@@ -94,7 +94,7 @@ uint32_t CLowering::destruction(uint32_t s, QualifiedType object_type,
 uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
                                  cc::AstQualifiedType element, uint64_t bound,
                                  bool reverse, EntityIndex e, TokenIndex at,
-                                 const SemanticNode *construct,
+                                 Optional<const SemanticNode &> construct,
                                  QualifiedType built_type)
 {
     cc::AstQualifiedType index_type =
@@ -253,7 +253,7 @@ uint32_t CLowering::construct(const SemanticNode &n)
         if (!object)
             return 0;
         uint32_t vtt = subobject_vtt(construct_node.object(), n.at);
-        if (failure.what)
+        if (*failure.what)
             return 0;
         return construct_at(n, object, vtt, n.at);
     }

@@ -16,7 +16,7 @@ bool CLowering::calls_immediate_function(const SemanticNode &n) const
 }
 uint32_t CLowering::expression(SemanticIndex index)
 {
-    if (failure.what)
+    if (*failure.what)
         return 0;
     for (size_t i = 0; i < saved_arguments.size(); i++)
         if (saved_arguments[i] == index)
@@ -317,7 +317,7 @@ uint32_t CLowering::expression(SemanticIndex index)
            place and destroyed as one object, not built of temporaries
            copied in as bytes */
         QualifiedType element;
-        if (static_backing == &node(compound_literal_node.initializer()))
+        if (static_backing == node(compound_literal_node.initializer()))
             return static_array(compound_literal_node.initializer());
         if (collecting && !static_glvalue &&
             node(compound_literal_node.initializer()).kind ==
@@ -442,7 +442,7 @@ uint32_t CLowering::expression(SemanticIndex index)
         if (!object)
             return 0;
         uint32_t vtt = subobject_vtt(destroy_node.object(), n.at);
-        if (failure.what)
+        if (*failure.what)
             return 0;
         return special_call(n.entity_b(),
                             address_of(object, pointer_to(type_of(object))), {},

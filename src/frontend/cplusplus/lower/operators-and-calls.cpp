@@ -132,7 +132,7 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
 {
     auto binary_node = n.as<SemanticNode::Kind::Binary>();
     EntityIndex category = record(n.type).entity;
-    const SemanticAnalysis::OrderingCategory *known =
+    Optional<const SemanticAnalysis::OrderingCategory &> known =
         analysis.ordering_category_values(category);
     if (!known || !known->known)
         return fail("a three-way comparison of a category the program's "
@@ -644,20 +644,20 @@ const char *CLowering::library_name(SemanticIndex function, size_t &length,
         function =
             node(function).as<SemanticNode::Kind::Conversion>().operand();
     if (node(function).kind != SemanticNode::Kind::Entity)
-        return nullptr;
+        return "";
     const Entity &f = analysis.entity_table[node(function).entity_a()];
     if (f.kind != Entity::Kind::Function || !f.name)
-        return nullptr;
+        return "";
     const char *name = tokens.pp.identifier_spelling(f.name - 1, &length);
     /* (a standard name defined here too, as clang; but its own sqrt) */
     if (f.defined && length >= 4 && !memcmp(name, "sqrt", 4))
-        return nullptr;
+        return "";
     builtin = length > 10 && !memcmp(name, "__builtin_", 10);
     if (builtin) {
         name += 10;
         length -= 10;
     } else if (!f.c_language_linkage) {
-        return nullptr;
+        return "";
     }
     return name;
 }
@@ -668,7 +668,7 @@ uint32_t CLowering::abs_call(SemanticIndex function,
     size_t length = 0;
     bool builtin = false;
     const char *name = library_name(function, length, builtin);
-    if (!name || arguments.size() != 1)
+    if (!*name || arguments.size() != 1)
         return 0;
     return cc::ast_builder_abs_call(c, name, length, arguments[0], builtin);
 }
@@ -680,7 +680,7 @@ uint32_t CLowering::forwarded_call(SemanticIndex function,
     size_t length = 0;
     bool builtin = false;
     const char *name = library_name(function, length, builtin);
-    if (!name || builtin)
+    if (!*name || builtin)
         return 0;
     return cc::ast_builder_library_forward(c, name, length, result,
                                            arguments.data(), arguments.size());
@@ -691,7 +691,7 @@ uint32_t CLowering::math_call(SemanticIndex function, uint32_t call)
     size_t length = 0;
     bool builtin = false;
     const char *name = library_name(function, length, builtin);
-    if (!name)
+    if (!*name)
         return 0;
     return cc::ast_builder_math_call(c, name, length, call, builtin);
 }
@@ -721,8 +721,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
         return all;
     }
     case BuiltinLowering::Trap:
-        return cc::ast_builder_builtin_call(c, "__builtin_trap", 14, t, nullptr,
-                                            0);
+        return cc::ast_builder_builtin_call(c, "__builtin_trap", 14, t);
     case BuiltinLowering::Bswap: {
         /* the argument as the unsigned integer of its width, swapped, and
            the result as the argument's type */
@@ -1226,7 +1225,8 @@ uint32_t CLowering::call(const SemanticNode &n)
                     analysis.token_spelling(a0.at, lit.get());
                     if (lit.size()) {
                         common::buffer_append(lit.get(), "", 1);
-                        long double v = strtold(lit.data(), nullptr);
+                        char *end = lit.get()->p;
+                        long double v = strtold(lit.data(), &end);
                         if (is_sqrt && v >= 0.0L)
                             v = sqrtl(v);
                         else if (is_ceill)
@@ -1357,7 +1357,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     if (untyped_builtin)
         result = n.type;
     cc::AstQualifiedType t = ast_unqualified_type(type(result, n.at));
-    uint32_t handed = hand_over_arguments(guarded, arguments, &callee);
+    uint32_t handed = hand_over_arguments(guarded, arguments, callee);
     auto count = arguments.size();
     uint32_t made = 0;
     if (builtin && lowering != BuiltinLowering::Node) {
@@ -1378,7 +1378,7 @@ uint32_t CLowering::call(const SemanticNode &n)
         made = cc::ast_builder_builtin_call(c, called, called_length, t,
                                             arguments.data(), count);
         if (memmem(spelling, length, "object_size", 11))
-            object_sizes.append({.node = &n, .made = made});
+            object_sizes.append({.node = n, .made = made});
     } else {
         made = x86_header_call(call_node.callee(), arguments);
         if (!made)

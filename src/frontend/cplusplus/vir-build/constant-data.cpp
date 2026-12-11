@@ -365,7 +365,7 @@ SemanticIndex ConstantData::temporary_of_member(SemanticIndex glvalue) const
 
 bool ConstantData::member_pointer_value(SemanticIndex n, EntityIndex &member,
                                         int64_t &adjustment,
-                                        bool *variable) const
+                                        Optional<bool &> variable) const
 {
     adjustment = 0;
     for (;;) {

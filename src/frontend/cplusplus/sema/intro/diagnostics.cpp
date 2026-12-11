@@ -64,12 +64,13 @@ constexpr auto groups = std::to_array<DiagnosticGroupDescription>({
 #undef DIAGNOSTIC_GROUP
 });
 
-const DiagnosticGroupDescription *find_group(const char *name, size_t length)
+Optional<const DiagnosticGroupDescription &> find_group(const char *name,
+                                                        size_t length)
 {
     for (const auto &g : groups)
         if (strlen(g.name) == length && !memcmp(g.name, name, length))
-            return &g;
-    return nullptr;
+            return g;
+    return none_value;
 }
 
 /* whether -W<setting> reaches group: the group itself or one of its
@@ -82,7 +83,8 @@ bool group_reaches(const char *setting, size_t length, const char *group,
         return true;
     if (strlen(group) == length && !memcmp(setting, group, length))
         return true;
-    const DiagnosticGroupDescription *g = find_group(setting, length);
+    Optional<const DiagnosticGroupDescription &> g =
+        find_group(setting, length);
     if (!g || depth > 16)
         return false;
     for (const char *s = g->subgroups; *s;) {
@@ -92,7 +94,9 @@ bool group_reaches(const char *setting, size_t length, const char *group,
             n = static_cast<size_t>(e - s);
         if (group_reaches(s, n, group, depth + 1))
             return true;
-        s += n + (e != nullptr);
+        s += n;
+        if (e)
+            s++;
     }
     return false;
 }
@@ -105,7 +109,7 @@ const char *diagnostic_name(DiagnosticId id)
 }
 bool diagnostic_group_exists(const char *name)
 {
-    return find_group(name, strlen(name)) != nullptr;
+    return static_cast<bool>(find_group(name, strlen(name)));
 }
 
 const char *diagnostic_group(DiagnosticId id)
@@ -322,6 +326,9 @@ void DiagnosticConsumer::discard_since(size_t count)
 bool DiagnosticConsumer::system_header_suppressed(DiagnosticId id,
                                                   SourceLocation location) const
 {
+    /* #warning is ShowInSystemHeader in clang's DiagnosticLexKinds.td */
+    if (id == DiagnosticId::PpHashWarning)
+        return false;
     DiagnosticClass dclass = descriptions[id].kind;
     if (dclass != DiagnosticClass::Warning &&
         dclass != DiagnosticClass::Extension &&
@@ -329,7 +336,8 @@ bool DiagnosticConsumer::system_header_suppressed(DiagnosticId id,
         return false;
     if (!files)
         return false;
-    const SourceFiles::Entry *e = files->find(location + location_base);
+    Optional<const SourceFiles::Entry &> e =
+        files->find(location + location_base);
     return e && e->system_header;
 }
 
@@ -415,7 +423,7 @@ static void format_into(const DiagnosticMessage &message, const char *f,
         while ((*f >= 'a' && *f <= 'z') || (*f >= 'A' && *f <= 'Z'))
             f++;
         auto name_length = static_cast<size_t>(f - name);
-        const char *body = nullptr;
+        const char *body = "";
         size_t body_length = 0;
         if (*f == '{') {
             int depth = 1;

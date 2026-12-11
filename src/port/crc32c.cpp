@@ -71,6 +71,9 @@ __attribute__((constructor)) static void init_host_crc()
     unsigned eax, ebx, ecx, edx;
     if (cap && !strcmp(cap, "software"))
         return;
+#ifdef __FILC__
+    return; /* Fil-C runs no inline assembly (cpuid, crc32): the software loop */
+#endif
     port::x86_native_host_cpuid(nullptr, 1, 0, &eax, &ebx, &ecx, &edx);
     if (!(ecx & (1u << 20)))
         return;

@@ -123,10 +123,8 @@ VPRIV void macro_define_events_flush(pp::Context *p)
             if (p->define_events[i].id == id)
                 done[i] = 1, any = 1;
         if (any && pp::macro_table_get(p, id))
-            pp::macro_define_event_print(
-                p, id,
-                reinterpret_cast<const pp::Macro *>(
-                    pp::macro_table_get(p, id) & ~static_cast<uintptr_t>(1)));
+            pp::macro_define_event_print(p, id,
+                                         pp::macro_table_get(p, id).macro());
     }
     for (uint32_t i = 0; i < p->define_event_count; i++)
         if (!done[i])
@@ -167,13 +165,12 @@ int macros_dump(pp::Context *p, char **out, size_t *len)
     size_t n = 0, cap = 0;
 
     for (uint32_t d = 0; d < PP_MACRO_DIRECTORY_SIZE; d++) {
-        const uintptr_t *pg = p->macro_directory[d];
+        const pp::MacroEntry *pg = p->macro_directory[d];
 
         if (!pg)
             continue;
         for (uint32_t k = 0; k < PP_MACRO_PAGE_SIZE; k++) {
-            const auto *m = reinterpret_cast<const pp::Macro *>(
-                pg[k] & ~static_cast<uintptr_t>(1));
+            const auto *m = pg[k].macro();
 
             if (!m || m->kind == pp::PpMacroBuiltin)
                 continue;
@@ -185,8 +182,7 @@ int macros_dump(pp::Context *p, char **out, size_t *len)
     }
     std::sort(ids, ids + nid, pp::macro_name_before);
     for (uint32_t i = 0; i < nid; i++) {
-        const auto *m = reinterpret_cast<const pp::Macro *>(
-            pp::macro_table_get(p, ids[i]) & ~static_cast<uintptr_t>(1));
+        const auto *m = pp::macro_table_get(p, ids[i]).macro();
         pp::macro_dump_one(&b, &n, &cap, ids[i], m);
     }
     free(ids);

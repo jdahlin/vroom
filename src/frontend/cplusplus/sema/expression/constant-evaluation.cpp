@@ -84,7 +84,7 @@ bool potentially_constant_reference(const ImplementationDefinedBehavior &b,
    declaration that needs a constant expression is ill-formed (not one the
    analysis merely cannot follow) */
 #define CONST_NOT_CONSTANT_RULE                                                \
-    (evaluation_trace.rule_note = nullptr,                                     \
+    (evaluation_trace.rule_note = "",                                          \
      evaluation_trace.not_constant_line = __LINE__,                            \
      evaluation_trace.not_constant_certain = true, Constness::NotConstant)
 /* ... with the text of clang's note for it (the diagnostic of a static
@@ -4926,7 +4926,7 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
     const ConstantValue &o = place_value(state, top);
     if (o.kind != ConstantValue::Kind::ClassObject || !o.designator)
         return CONST_UNKNOWN;
-    const DynamicClass *d = dynamic_of(o.designator);
+    Optional<const DynamicClass &> d = dynamic_of(o.designator);
     if (!d || !d->group_count)
         return CONST_UNKNOWN;
     const VtableGroup &first = vtable_groups[d->first_group];
@@ -9804,7 +9804,7 @@ Constness SemanticAnalysis::evaluate_invocation(
                 .as<SemanticNode::Kind::FunctionBody>()
                 .parameters_count() != bound + with_this ||
         (state.defined_before && semantics[body].at > state.defined_before)) {
-        if (entity_table[f].details().held_because)
+        if (entity_table[f].details().held_because[0])
             evaluation_cause = entity_table[f].details().held_because;
         if (!evaluation_failed_body)
             evaluation_failed_body = entity_table[f].details().unsupported_body;
@@ -9834,7 +9834,7 @@ Constness SemanticAnalysis::evaluate_invocation(
         /* [expr.const]/5.3: a member function defined in-class whose class is
            still being defined has its body postponed, so it is undefined here */
         if (!body && !state.potential && !entity_table[f].definition &&
-            !entity_table[f].details().held_because) {
+            !entity_table[f].details().held_because[0]) {
             for (EntityIndex d = defining_class; d;
                  d = entity_table[d].enclosing)
                 if (d == entity_table[f].enclosing)
@@ -9847,7 +9847,7 @@ Constness SemanticAnalysis::evaluate_invocation(
         if (!body && !state.potential && !entity_table[f].defined &&
             !entity_table[f].definition && !entity_table[f].implicit &&
             !entity_table[f].instantiation &&
-            !entity_table[f].details().held_because &&
+            !entity_table[f].details().held_because[0] &&
             !entity_table[f].gnu_flags)
             return CONST_NOT_CONSTANT;
         return CONST_UNKNOWN;
@@ -10109,7 +10109,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                    still being defined is undefined here */
                 if (!state.potential &&
                     !entity_table[x.entity_b()].definition &&
-                    !entity_table[x.entity_b()].details().held_because) {
+                    !entity_table[x.entity_b()].details().held_because[0]) {
                     EntityIndex ctor_class =
                         entity_table[x.entity_b()].enclosing;
                     if (initialized_member &&
@@ -10187,19 +10187,20 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
     return c;
 }
 
-const SemanticAnalysis::OrderingCategory *
+Optional<const SemanticAnalysis::OrderingCategory &>
 SemanticAnalysis::ordering_category_values(EntityIndex category) const
 {
     for (uint32_t i = 0; i < ordering_categories.size(); i++)
         if (ordering_categories[i].category == category)
-            return &ordering_categories[i];
-    return nullptr;
+            return ordering_categories[i];
+    return none_value;
 }
 
 const SemanticAnalysis::OrderingCategory &
 SemanticAnalysis::ordering_values(EntityIndex category)
 {
-    const OrderingCategory *known = ordering_category_values(category);
+    Optional<const OrderingCategory &> known =
+        ordering_category_values(category);
     if (known)
         return *known;
     OrderingCategory record;

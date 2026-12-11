@@ -29,7 +29,7 @@ DeclaredNames::DeclaredNames()
     global.enclosing = global_namespace;
 }
 
-const DeclaredNames::Declaration *
+Optional<const DeclaredNames::Declaration &>
 DeclaredNames::find(ScopeIndex in, uint32_t name, unsigned depth,
                     Optional<bool &> concrete) const
 {
@@ -39,10 +39,9 @@ DeclaredNames::find(ScopeIndex in, uint32_t name, unsigned depth,
     while (missed.size() <= at)
         missed.append({});
     /* (a region known to hold none of the names searched: no result) */
-    const Declaration *d = {};
     if (missed[at].lookup == missed_lookup && missed[at].depth <= depth)
-        return d;
-    d = find_uncached(in, name, depth, concrete);
+        return none_value;
+    Optional<const Declaration &> d = find_uncached(in, name, depth, concrete);
     if (!d) {
         MissedRegion &m = missed[at];
         if (m.lookup != missed_lookup || depth < m.depth)
@@ -51,7 +50,7 @@ DeclaredNames::find(ScopeIndex in, uint32_t name, unsigned depth,
     return d;
 }
 
-const DeclaredNames::Declaration *
+Optional<const DeclaredNames::Declaration &>
 DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
                              Optional<bool &> concrete) const
 {
@@ -97,7 +96,7 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
            in namespace llvm, beside Core.cpp's global unwrap(ref)) */
         if (d.kind == NameKind::Function && depth <= 16)
             for (const Scope::Searched &other : s.searched_with) {
-                const Declaration *t =
+                Optional<const Declaration &> t =
                     find(other.region, name, depth + 1, concrete);
                 if (t && t->kind == NameKind::FunctionTemplate)
                     return t;
@@ -110,17 +109,18 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
         }
         if (hidden && d.kind != NameKind::Function &&
             d.kind != NameKind::Other && d.kind != NameKind::FunctionTemplate)
-            return &declarations[hidden - 1];
-        return &d;
+            return declarations[hidden - 1];
+        return d;
     }
     if (hidden)
-        return &declarations[hidden - 1];
+        return declarations[hidden - 1];
     /* a using-directive can nominate a namespace that encloses this one:
        the depth stops a cycle */
     if (depth > 16)
-        return nullptr;
+        return none_value;
     for (const Scope::Searched &other : s.searched_with) {
-        const Declaration *d = find(other.region, name, depth + 1, concrete);
+        Optional<const Declaration &> d =
+            find(other.region, name, depth + 1, concrete);
         /* a base that is a nested class read in its enclosing class's
            first pass has its members only in its snapshot (class_body:
            names_only): a member of a class derived from it names them
@@ -135,7 +135,7 @@ DeclaredNames::find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
             return d;
         }
     }
-    return nullptr;
+    return none_value;
 }
 
 /* the name's slot, made (latest 0) if there is none; no slot is removed, and
@@ -526,7 +526,7 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
     if (answer.name != name || answer.from != current_scope.index() ||
         answer.journal != journal.size() || answer.epoch != epoch ||
         answer.flags != flags) {
-        const Declaration *d = nullptr;
+        Optional<const Declaration &> d;
         bool concrete = false;
         bool parameters_searched = false;
         for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
@@ -620,7 +620,7 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
        applied to a nested-name-specifier that denotes its class, namespace,
        or enumeration." */
     NameKind found = NameKind::NotDeclared;
-    const Declaration *d = nullptr;
+    Optional<const Declaration &> d;
     bool concrete = false;
     if (complete_contexts && scopes[in].complete) {
         d = find(scopes[in].complete, name, 0, concrete);
@@ -631,12 +631,14 @@ NameKind DeclaredNames::lookup_qualified(ScopeIndex in, uint32_t name,
         const struct Scope &region = scopes[in];
         size_t snapshot_size = scopes[region.complete].declarations.size();
         bool later = false;
-        const Declaration *current = find(in, name, 0, concrete);
-        if (current && !region.declarations.empty() &&
-            current >= region.declarations.data() &&
-            current < region.declarations.data() + region.declarations.size())
-            later = static_cast<size_t>(current - region.declarations.data()) >=
-                    snapshot_size;
+        Optional<const Declaration &> current = find(in, name, 0, concrete);
+        if (current && !region.declarations.empty()) {
+            const Declaration *at = &current.value();
+            if (at >= region.declarations.data() &&
+                at < region.declarations.data() + region.declarations.size())
+                later = static_cast<size_t>(at - region.declarations.data()) >=
+                        snapshot_size;
+        }
         if (later)
             d = current;
     }
