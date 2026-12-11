@@ -2467,9 +2467,17 @@ class NodeList
     explicit NodeList(CheckedSpan<const uint32_t> items) : items(items)
     {
     }
+    /* a std::forward_iterator over the list's nodes */
     class Iterator
     {
       public:
+        /* the names std::forward_iterator reads */
+        // NOLINTBEGIN(readability-identifier-naming)
+        using value_type = SemanticIndex;
+        using difference_type = std::ptrdiff_t;
+        using iterator_concept = std::forward_iterator_tag;
+        // NOLINTEND(readability-identifier-naming)
+        Iterator() = default;
         explicit Iterator(const uint32_t *at) : at(at)
         {
         }
@@ -2482,10 +2490,16 @@ class NodeList
             at++;
             return *this;
         }
+        Iterator operator++(int)
+        {
+            Iterator old = *this;
+            at++;
+            return old;
+        }
         friend bool operator==(Iterator, Iterator) = default;
 
       private:
-        const uint32_t *at;
+        const uint32_t *at{};
     };
     Iterator begin() const
     {

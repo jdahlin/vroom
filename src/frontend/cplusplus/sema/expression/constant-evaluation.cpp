@@ -11048,10 +11048,9 @@ bool SemanticAnalysis::zero_data(SemanticIndex node) const
         return !n.value;
     if (n.kind != SemanticNode::Kind::InitializerList)
         return false;
-    for (SemanticIndex item : semantics.nodes(n.list_first()))
-        if (!zero_data(item))
-            return false;
-    return true;
+    return std::ranges::all_of(
+        semantics.nodes(n.list_first()),
+        [&](SemanticIndex item) { return zero_data(item); });
 }
 
 /* [dcl.init]/7.2: the initializer list of array type t whose every element
