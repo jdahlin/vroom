@@ -1,4 +1,5 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
+#include "common/int128.h"
 #include <atomic>
 #include <bit>
 #include <array>
@@ -598,8 +599,8 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
 
                     cc::constant_expression_parse(c, &v, nullptr);
                     cc::token_expect(c, lex::LexTokenRightParen, "')'");
-                    if (v <= 0 ||
-                        !std::has_single_bit(static_cast<unsigned __int128>(v)))
+                    if (v <= 0 || common::popcount128(
+                                      static_cast<common::UInt128>(v)) != 1)
                         cc::report_error(
                             c, loc, "requested alignment is not a power of 2");
                     else if (static_cast<uint32_t>(v) > a->aligned)

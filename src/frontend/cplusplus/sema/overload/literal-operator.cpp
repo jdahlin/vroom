@@ -9,6 +9,7 @@
  * a user-defined-integer-literal and a user-defined-floating-point-literal
  * (whose long double value analysis does not compute).
  */
+#include "common/int128.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "common/softfloat.h"
@@ -346,7 +347,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 used(t, raw);
             return rr;
         }
-        unsigned __int128 value = 0;
+        common::UInt128 value = 0;
         for (; i < length; i++) {
             char c = s[i];
             unsigned digit = base;
@@ -475,7 +476,7 @@ AnalysisResult SemanticAnalysis::floating_literal_call(TokenIndex t,
     for (auto entry : common::vspan(s, length))
         if (entry != '\'')
             common::buffer_append(digits.get(), &entry, 1);
-    unsigned __int128 wide = common::softfloat_parse_with_precision(
+    common::UInt128 wide = common::softfloat_parse_with_precision(
         digits.data(), digits.size(),
         tokens.files.behavior.long_double_fraction_bits);
     double d = common::softfloat_to_double(wide);

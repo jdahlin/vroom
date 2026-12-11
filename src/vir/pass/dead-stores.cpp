@@ -8,6 +8,7 @@
  * were.  Required, at every level: it replaces the stores to-vir used to leave out as it emitted
  * (a slot that no load read).
  */
+#include "common/int128.h"
 #include <algorithm>
 #include "../vir-internal.h"
 #include "port/reserve.h"
@@ -23,8 +24,8 @@ namespace
 /* the end of range r, clamped (an offset near INT64_MAX plus a size would wrap) */
 int64_t range_end(const vir::alias::SlotRange &r)
 {
-    __int128 end = static_cast<__int128>(r.offset) + r.size;
-    return static_cast<int64_t>(std::min<__int128>(end, INT64_MAX));
+    common::Int128 end = static_cast<common::Int128>(r.offset) + r.size;
+    return static_cast<int64_t>(std::min<common::Int128>(end, INT64_MAX));
 }
 
 struct State {

@@ -26,6 +26,7 @@
  * the scalar converted to the element type, the node left to code
  * generation, which does the lanes.
  */
+#include "common/int128.h"
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -93,9 +94,9 @@ bool SemanticAnalysis::vector_scalar_fits(const ExpressionMeaning &scalar,
         unsigned bits = static_cast<unsigned>(size_of_type(element)) * 8;
         if (bits >= 127)
             return true;
-        __int128 v = integer_value(b, s, scalar.value);
-        __int128 high = (static_cast<__int128>(1) << bits) - 1,
-                 low = -(static_cast<__int128>(1) << (bits - 1));
+        common::Int128 v = integer_value(b, s, scalar.value);
+        common::Int128 high = (static_cast<common::Int128>(1) << bits) - 1,
+                       low = -(static_cast<common::Int128>(1) << (bits - 1));
         fits = v >= low && v <= high;
         return true;
     }

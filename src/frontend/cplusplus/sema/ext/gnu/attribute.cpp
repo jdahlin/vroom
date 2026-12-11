@@ -54,6 +54,7 @@
  * possibly empty comma-separated list of expressions.")  What an attribute
  * means, and which of them it takes, is not grammar.
  */
+#include "common/int128.h"
 #include <bit>
 #include <array>
 #include "../../../cplusplus-internal.h"
@@ -1341,7 +1342,7 @@ AnalysisResult SemanticAnalysis::enable_if_condition_terms(SyntaxElement e,
             FundamentalType held = record.fundamental;
             if (enumeration)
                 held = as_enumeration(m.type)->underlying();
-            __int128 value =
+            common::Int128 value =
                 integer_value(tokens.files.behavior, held, m.value);
             if (size_or_alignment && boolean) {
                 term.type = QualifiedType::make(

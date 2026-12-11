@@ -16,6 +16,7 @@
 #define VCC_COMMON_CHECKED_ARITHMETIC_H
 
 #include <stdint.h>
+#include <host/overflow.h> /* overflow_add, overflow_subtract, overflow_multiply: true on overflow, *r wrapped */
 
 namespace common
 {
@@ -23,19 +24,19 @@ namespace common
 template <class A, class B, class R>
 [[nodiscard]] constexpr bool checked_add(A a, B b, R *r)
 {
-    return !__builtin_add_overflow(a, b, r);
+    return !overflow_add(a, b, r);
 }
 
 template <class A, class B, class R>
 [[nodiscard]] constexpr bool checked_subtract(A a, B b, R *r)
 {
-    return !__builtin_sub_overflow(a, b, r);
+    return !overflow_subtract(a, b, r);
 }
 
 template <class A, class B, class R>
 [[nodiscard]] constexpr bool checked_multiply(A a, B b, R *r)
 {
-    return !__builtin_mul_overflow(a, b, r);
+    return !overflow_multiply(a, b, r);
 }
 
 static inline bool checked_range(uint64_t off, uint64_t n, uint64_t size)

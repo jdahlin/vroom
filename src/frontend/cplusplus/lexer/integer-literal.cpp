@@ -8,6 +8,7 @@
  *         decimal-literal integer-suffix_opt
  *         hexadecimal-literal integer-suffix_opt
  */
+#include "common/int128.h"
 #include <array>
 #include "../cplusplus-internal.h"
 
@@ -87,7 +88,7 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
        through F have decimal values ten through fifteen." */
     /* the value in 128 bits: wide enough for every integer type and the
        widest bit-precise type here */
-    unsigned __int128 value = 0;
+    common::UInt128 value = 0;
     bool beyond_128_bits = false;
     for (size_t i = a.digits_begin; i < a.suffix_begin; i++) {
         auto c = static_cast<unsigned char>(a.spelling[i]);
@@ -96,12 +97,12 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
         auto digit = static_cast<unsigned>((c | 32) - 'a' + 10);
         if (is_digit(c))
             digit = c - '0';
-        if (value > (~static_cast<unsigned __int128>(0) - digit) / a.base)
+        if (value > (~static_cast<common::UInt128>(0) - digit) / a.base)
             beyond_128_bits = true;
         value = value * a.base + digit;
     }
     unsigned value_bits = 0;
-    for (unsigned __int128 v = value; v; v >>= 1)
+    for (common::UInt128 v = value; v; v >>= 1)
         value_bits++;
     bool too_large = beyond_128_bits || value_bits > 64;
     out.literal = LiteralKind::IntegerLiteral;

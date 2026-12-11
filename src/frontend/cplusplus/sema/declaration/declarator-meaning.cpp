@@ -11,6 +11,7 @@
  * gives its identifier is the one D1 gives it when T has that form's type
  * constructor applied.
  */
+#include "common/int128.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -752,7 +753,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     }
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     FundamentalType f = fundamental_of(m.type);
-    __int128 value = integer_value(b, f, m.value);
+    common::Int128 value = integer_value(b, f, m.value);
     /* a negative value narrows: clang's "array size is negative" */
     if (value < 0)
         return ill_formed(at,
@@ -767,10 +768,10 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
     /* (the element's size is asked for a bound of 2^24 or more only: a
        small array of a class template's specialization is not to
        instantiate it here, [temp.inst]/6) */
-    bool too_large = value >= (static_cast<__int128>(1) << 61);
+    bool too_large = value >= (static_cast<common::Int128>(1) << 61);
     if (!too_large && value >= (1 << 24))
-        too_large = value * static_cast<__int128>(size_of_type(type)) >=
-                    (static_cast<__int128>(1) << 61);
+        too_large = value * static_cast<common::Int128>(size_of_type(type)) >=
+                    (static_cast<common::Int128>(1) << 61);
     if (too_large)
         return ill_formed(bound, "an array of this many bytes is too large",
                           "dcl.array");

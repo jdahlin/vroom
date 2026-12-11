@@ -25,6 +25,7 @@
 #ifndef VCC_CPLUSPLUS_LOWER_INTERNAL_H
 #define VCC_CPLUSPLUS_LOWER_INTERNAL_H
 
+#include "common/int128.h"
 #include "../cplusplus-internal.h"
 #include "../vir-build/constant-data.h"
 #include "frontend/cplusplus/builtin-registry.h"
@@ -1327,7 +1328,7 @@ class CLowering : public codegen::UnitServices
                           OwnedArray<uint8_t> &bytes,
                           OwnedArray<cc::RawRelocation> &relocations);
     bool calls_immediate_function(const SemanticNode &n) const;
-    uint32_t wide_integer(QualifiedType t, unsigned __int128 v);
+    uint32_t wide_integer(QualifiedType t, common::UInt128 v);
     bool nonnull_address(SemanticIndex n) const;
     bool null_pointer(SemanticIndex n) const;
     bool needs_run_time(SemanticIndex n) const;

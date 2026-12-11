@@ -7,6 +7,7 @@
  * meaning."  A conversion here changes an expression_meaning: its type,
  * its value category and, when it is a constant, its value.
  */
+#include "common/int128.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -453,15 +454,14 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
         return;
     }
     if (fundamental_type_is_integral(from)) {
-        __int128 v = integer_value(b, from, m.value);
+        common::Int128 v = integer_value(b, from, m.value);
         if (fundamental_type_is_integral(to)) {
             /* [conv.integral]/3 */
-            if (!integer_kept_exactly(b, to,
-                                      static_cast<unsigned __int128>(v))) {
+            if (!integer_kept_exactly(b, to, static_cast<common::UInt128>(v))) {
                 m.evaluation = Constness::Unknown;
                 return;
             }
-            m.value = integer_wrap(b, to, static_cast<unsigned __int128>(v));
+            m.value = integer_wrap(b, to, static_cast<common::UInt128>(v));
             return;
         }
         /* [conv.fpint]/2: "If the value being converted is in the range of
@@ -489,7 +489,7 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
         if ((floating_pragma_here() !=
                  SourceFiles::FloatingRoundingMode::Default ||
              to == FundamentalType::LongDouble) &&
-            (!isfinite(d) || static_cast<__int128>(d) != v)) {
+            (!isfinite(d) || static_cast<common::Int128>(d) != v)) {
             m.evaluation = Constness::Unknown;
             return;
         }
@@ -508,18 +508,19 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
            truncated value cannot be represented in the destination type." */
         double t = trunc(d);
         if (!(t > -18446744073709551616.0 && t < 18446744073709551616.0) ||
-            !integer_holds(b, to, static_cast<__int128>(t))) {
+            !integer_holds(b, to, static_cast<common::Int128>(t))) {
             m.evaluation = Constness::NotConstant;
             return;
         }
         if (!integer_kept_exactly(
                 b, to,
-                static_cast<unsigned __int128>(static_cast<__int128>(t)))) {
+                static_cast<common::UInt128>(static_cast<common::Int128>(t)))) {
             m.evaluation = Constness::Unknown;
             return;
         }
         m.value = integer_wrap(
-            b, to, static_cast<unsigned __int128>(static_cast<__int128>(t)));
+            b, to,
+            static_cast<common::UInt128>(static_cast<common::Int128>(t)));
         return;
     }
     if (to == FundamentalType::Float) {
@@ -613,8 +614,8 @@ bool SemanticAnalysis::constant_representable(const ExpressionMeaning &m,
     if (!floating_format(to, precision, max_exponent, min_exponent))
         return false;
     if (fundamental_type_is_integral(from)) {
-        __int128 v = integer_value(b, from, m.value);
-        auto magnitude = static_cast<unsigned __int128>(v);
+        common::Int128 v = integer_value(b, from, m.value);
+        auto magnitude = static_cast<common::UInt128>(v);
         if (fundamental_type_is_signed(b, from) && v < 0)
             magnitude = -magnitude;
         exact = true;

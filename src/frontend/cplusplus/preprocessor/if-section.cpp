@@ -34,7 +34,7 @@
  */
 #include <array>
 #include <stdio.h>
-#include <strings.h>
+#include "port/strings.h"
 
 #include "../cplusplus-internal.h"
 #include "common/checked-arithmetic.h"
@@ -1111,7 +1111,7 @@ void Preprocessor::suggest_conditional_directive(const PreprocessingToken &name)
     size_t n = s.size(), best_distance = SIZE_MAX;
     for (size_t i = 0; i < count; i++)
         if (strlen(candidates[i]) == n &&
-            !strncasecmp(candidates[i], s.data(), n)) {
+            !port::string_compare_nocase_n(candidates[i], s.data(), n)) {
             best = candidates[i];
             best_distance = 0;
             break;

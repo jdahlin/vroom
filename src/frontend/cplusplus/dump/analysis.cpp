@@ -5,6 +5,7 @@
  * bench/cxx-sema.py checks with clang; and the selftest of the tables
  * analysis builds on.
  */
+#include "common/int128.h"
 #include <algorithm>
 #include <math.h>
 #include <string.h>
@@ -250,8 +251,8 @@ static bool dump_value_claim(const SemanticAnalysis &analysis,
         return false;
     FundamentalType t = record.fundamental;
     if (fundamental_type_is_integral(t)) {
-        __int128 v = integer_value(b, t, m.value);
-        if (v < 0 && v == -(static_cast<__int128>(1) << 63))
+        common::Int128 v = integer_value(b, t, m.value);
+        if (v < 0 && v == -(static_cast<common::Int128>(1) << 63))
             common::buffer_string_append(out, "(-9223372036854775807LL - 1)");
         else if (v < 0)
             print(out, "(-", static_cast<unsigned long long>(-v), "LL)");

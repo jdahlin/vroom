@@ -16,7 +16,7 @@ typedef int i8 __attribute__((__mode__(__QI__)));
 typedef unsigned u16 __attribute__((__mode__(__HI__)));
 typedef int i32 __attribute__((mode(SI)));
 typedef int i64 __attribute__((mode(DI)));
-typedef unsigned u128 __attribute__((mode(TI)));
+typedef unsigned UInt128 __attribute__((mode(TI)));
 typedef int word __attribute__((__mode__(__word__)));
 typedef unsigned char byte_t __attribute__((mode(__byte__)));
 
@@ -30,7 +30,7 @@ static_assert(sizeof(tc) == 32 && alignof(tc) == 16, "");
 static_assert(sizeof(dc) == 16, "");
 static_assert(sizeof(sf) == 4 && sizeof(tf) == 16, "");
 static_assert(sizeof(i8) == 1 && sizeof(u16) == 2 && sizeof(i32) == 4, "");
-static_assert(sizeof(i64) == 8 && sizeof(u128) == 16 && sizeof(word) == 8, "");
+static_assert(sizeof(i64) == 8 && sizeof(UInt128) == 16 && sizeof(word) == 8, "");
 static_assert(sizeof(byte_t) == 1, "");
 static_assert(static_cast<u16>(-1) == 65535, "");
 static_assert(static_cast<i8>(200) < 0, "");

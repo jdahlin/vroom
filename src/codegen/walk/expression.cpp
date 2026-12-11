@@ -11,6 +11,7 @@
  * the walker has allocated and must free (walk_value_free); getting this ownership wrong leaks a register.  Folding agrees with the hardware through codegen_integer_truncate and
  * the opt/ recipes, and is gated by -O1 (cc_options.opt) where clang does it only with optimisation.
  */
+#include "common/int128.h"
 #include <bit>
 
 #include "common/attributes.h"
@@ -5729,7 +5730,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
         if (codegen_type_is_bitint_big(c, x->ty))
             return Target::op_bigconst(e, x->ty, nullptr, c->ipool[x->a]);
         if (walk_type_is_in_memory_t<Target>(e, x->ty))
-            return Target::op_wconst(e, c->ipool[x->a]); /* __int128 */
+            return Target::op_wconst(e, c->ipool[x->a]); /* common::Int128 */
         return walk_value_constant_t<Target>(c, c->ipool[x->a], x->ty);
     case cc::AstNodeVariable: {
         const cc::Sym *y = &c->syms[x->a];

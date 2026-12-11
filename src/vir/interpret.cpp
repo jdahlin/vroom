@@ -12,6 +12,7 @@
  * the same memory.  The log is text: one line per call, volatile access and return, then the
  * bytes written outside the frame.
  */
+#include "common/int128.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -680,20 +681,20 @@ bool Machine::integer(const vir::Insn *in, Value va, Value vb, Value *r)
         x = a + b;
         unsigned_overflow = truncate(x, t) < a;
         signed_overflow =
-            sign_extend(x, bits) != static_cast<__int128>(sa) + sb;
+            sign_extend(x, bits) != static_cast<common::Int128>(sa) + sb;
         break;
     case vir::Op::Sub:
         x = a - b;
         unsigned_overflow = b > a;
         signed_overflow =
-            sign_extend(x, bits) != static_cast<__int128>(sa) - sb;
+            sign_extend(x, bits) != static_cast<common::Int128>(sa) - sb;
         break;
     case vir::Op::Mul: {
         x = a * b;
-        unsigned __int128 p = static_cast<unsigned __int128>(a) * b;
+        common::UInt128 p = static_cast<common::UInt128>(a) * b;
         unsigned_overflow = p != truncate(x, t);
         signed_overflow =
-            sign_extend(x, bits) != static_cast<__int128>(sa) * sb;
+            sign_extend(x, bits) != static_cast<common::Int128>(sa) * sb;
         break;
     }
     case vir::Op::Neg:
@@ -762,11 +763,10 @@ bool Machine::integer(const vir::Insn *in, Value va, Value vb, Value *r)
         break;
     }
     case vir::Op::Umulhi:
-        x = static_cast<uint64_t>((static_cast<unsigned __int128>(a) * b) >>
-                                  64);
+        x = static_cast<uint64_t>((static_cast<common::UInt128>(a) * b) >> 64);
         break;
     case vir::Op::Smulhi:
-        x = static_cast<uint64_t>((static_cast<__int128>(sa) * sb) >> 64);
+        x = static_cast<uint64_t>((static_cast<common::Int128>(sa) * sb) >> 64);
         break;
     case vir::Op::Not:
         x = ~a;
@@ -1424,9 +1424,8 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             /* (ends in 128 bits: a range at the top of the space would wrap) */
             for (uint32_t k = 0; k < pointer_store_count_; k++)
                 if (pointer_stores_[k] <
-                        static_cast<unsigned __int128>(a.lo) + w &&
-                    a.lo <
-                        static_cast<unsigned __int128>(pointer_stores_[k]) + 8)
+                        static_cast<common::UInt128>(a.lo) + w &&
+                    a.lo < static_cast<common::UInt128>(pointer_stores_[k]) + 8)
                     report_.addresses = true;
         }
         memcpy(&r.lo, bytes.data(), 8);
@@ -1464,8 +1463,8 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
             uint32_t n = 0;
             for (uint32_t k = 0; k < pointer_store_count_; k++)
                 if (!(a.lo <= pointer_stores_[k] &&
-                      static_cast<unsigned __int128>(pointer_stores_[k]) + 8 <=
-                          static_cast<unsigned __int128>(a.lo) + w))
+                      static_cast<common::UInt128>(pointer_stores_[k]) + 8 <=
+                          static_cast<common::UInt128>(a.lo) + w))
                     pointer_stores_[n++] = pointer_stores_[k];
             pointer_store_count_ = n;
         } else {

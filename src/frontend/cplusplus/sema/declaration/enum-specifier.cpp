@@ -15,6 +15,7 @@
  * enumeration is in ([basic.scope.enum]); a scoped one in the
  * enumeration's own, which declared_names does not keep.
  */
+#include "common/int128.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -27,15 +28,15 @@ namespace
 
 /* the bits a value needs: as an unsigned number (0 for 0), or as a
    two's complement one, sign bit included */
-unsigned active_bits(__int128 v)
+unsigned active_bits(common::Int128 v)
 {
     unsigned n = 0;
-    for (auto u = static_cast<unsigned __int128>(v); u; u >>= 1)
+    for (auto u = static_cast<common::UInt128>(v); u; u >>= 1)
         n++;
     return n;
 }
 
-unsigned signed_bits(__int128 v)
+unsigned signed_bits(common::Int128 v)
 {
     return active_bits(~v) + 1;
 }
@@ -381,7 +382,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         }
     } no_claims = {.scope = claim_scope, .saved = claim_scope};
     claim_scope = EntityIndex{UINT32_MAX};
-    __int128 previous = -1;
+    common::Int128 previous = -1;
     FundamentalType previous_type = FundamentalType::Int;
     if (is_fixed)
         previous_type = fixed;
@@ -448,7 +449,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             return not_supported_because(n, "dcl.enum",
                                          "an enumerator that is no identifier");
         TokenIndex at = id.token();
-        __int128 value = 0;
+        common::Int128 value = 0;
         FundamentalType value_type = previous_type;
         if (has_init) {
             /* a refused initializer leaves this enumerator's value unknown
@@ -589,7 +590,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                                 at));
                     value_type = FundamentalType::UnsignedLongLongInt;
                     value = integer_wrap(b, value_type,
-                                         static_cast<unsigned __int128>(value));
+                                         static_cast<common::UInt128>(value));
                 }
             }
         }

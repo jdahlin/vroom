@@ -4,6 +4,7 @@
  * glvalues ([basic.lval]/1); every object is a slot, which VIR's `promote`
  * makes SSA at -O1 and up.
  */
+#include "common/int128.h"
 #include "frontend/cplusplus/vtable-layout.h"
 #include "frontend/c/ast-builder.h"
 #include "codegen.h"
@@ -8489,7 +8490,7 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
             return wide_constant(x, w, held);
         }
         if (v.wide_value) {
-            unsigned __int128 held = a.wide_variable_value(
+            common::UInt128 held = a.wide_variable_value(
                 node(conversion_node.operand()).entity_a());
             store_words(x, word(static_cast<uint64_t>(held)),
                         word(static_cast<uint64_t>(held >> 64)));

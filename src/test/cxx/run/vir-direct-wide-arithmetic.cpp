@@ -3,10 +3,10 @@
 // double (binary128 or x87) and _Float16
 extern "C" int printf(const char *, ...);
 
-typedef __int128 i128;
-typedef unsigned __int128 u128;
+typedef __int128 Int128;
+typedef unsigned __int128 UInt128;
 
-static void words(u128 v)
+static void words(UInt128 v)
 {
     printf("%016llx%016llx\n", static_cast<unsigned long long>(v >> 64),
            static_cast<unsigned long long>(v));
@@ -17,16 +17,16 @@ static void show(long double v)
     // (x87 holds 10 bytes of the 16)
 #ifdef __x86_64__
     printf("%016llx %04x\n", static_cast<unsigned long long>(
-               __builtin_bit_cast(u128, v)),
-           static_cast<unsigned>(__builtin_bit_cast(u128, v) >> 64) & 0xffff);
+               __builtin_bit_cast(UInt128, v)),
+           static_cast<unsigned>(__builtin_bit_cast(UInt128, v) >> 64) & 0xffff);
 #else
-    words(__builtin_bit_cast(u128, v));
+    words(__builtin_bit_cast(UInt128, v));
 #endif
 }
 
-__attribute__((noinline)) void integers(i128 a, i128 b, int n)
+__attribute__((noinline)) void integers(Int128 a, Int128 b, int n)
 {
-    u128 ua = a, ub = b;
+    UInt128 ua = a, ub = b;
     words(a + b);
     words(a - b);
     // (the products that overflow are unsigned; the signed one fits)
@@ -45,8 +45,8 @@ __attribute__((noinline)) void integers(i128 a, i128 b, int n)
     words(a << n);
     words(a >> n);
     words(ua >> n);
-    words(a << static_cast<i128>(n));
-    printf("%d %d\n", n << static_cast<i128>(2), !a);
+    words(a << static_cast<Int128>(n));
+    printf("%d %d\n", n << static_cast<Int128>(2), !a);
     printf("%d%d%d%d%d%d\n", a == b, a != b, a < b, a <= b, a > b, a >= b);
     printf("%d%d%d%d\n", ua < ub, ua <= ub, ua > ub, ua >= ub);
     printf("%d%d%d\n", a < a, a <= a, a == a);
@@ -56,7 +56,7 @@ __attribute__((noinline)) void integers(i128 a, i128 b, int n)
     printf("%a %a %a %a\n", static_cast<double>(a), static_cast<double>(ua),
            static_cast<double>(static_cast<float>(a)),
            static_cast<double>(static_cast<float>(ua)));
-    i128 c = a;
+    Int128 c = a;
     c += b;
     c -= 3;
     c *= ub;
@@ -83,14 +83,14 @@ __attribute__((noinline)) void from_scalars(int i, unsigned u, long long l,
                                             unsigned long long ul, float f,
                                             double d, signed char sc)
 {
-    words(static_cast<i128>(i));
-    words(static_cast<i128>(u));
-    words(static_cast<i128>(l));
-    words(static_cast<u128>(ul));
-    words(static_cast<u128>(i));
-    words(static_cast<i128>(sc));
-    words(static_cast<i128>(f));
-    words(static_cast<u128>(d));
+    words(static_cast<Int128>(i));
+    words(static_cast<Int128>(u));
+    words(static_cast<Int128>(l));
+    words(static_cast<UInt128>(ul));
+    words(static_cast<UInt128>(i));
+    words(static_cast<Int128>(sc));
+    words(static_cast<Int128>(f));
+    words(static_cast<UInt128>(d));
 }
 
 __attribute__((noinline)) void doubles(long double a, long double b)
@@ -105,8 +105,8 @@ __attribute__((noinline)) void doubles(long double a, long double b)
            static_cast<short>(b), static_cast<bool>(a),
            static_cast<double>(a),
            static_cast<double>(static_cast<float>(a)));
-    words(static_cast<i128>(a));
-    words(static_cast<u128>(b));
+    words(static_cast<Int128>(a));
+    words(static_cast<UInt128>(b));
     long double c = a;
     c += b;
     c -= 1;
@@ -123,8 +123,8 @@ __attribute__((noinline)) void doubles(long double a, long double b)
 }
 
 __attribute__((noinline)) void to_long_double(int i, unsigned u, long long l,
-                                              float f, double d, i128 w,
-                                              u128 uw)
+                                              float f, double d, Int128 w,
+                                              UInt128 uw)
 {
     long double r[] = {static_cast<long double>(i),
                        static_cast<long double>(u),
@@ -158,19 +158,19 @@ __attribute__((noinline)) void halves(H a, H b, float f, double d, int i)
     printf("%a\n", static_cast<double>(c));
 }
 
-constexpr i128 big = static_cast<i128>(1) << 100;
-constexpr u128 top = static_cast<u128>(1) << 127;
+constexpr Int128 big = static_cast<Int128>(1) << 100;
+constexpr UInt128 top = static_cast<UInt128>(1) << 127;
 constexpr long double third = 0.375L;
 constexpr unsigned long long all = ~0ull;
 
 __attribute__((noinline)) void constants()
 {
-    i128 x = big;
-    u128 y = top;
+    Int128 x = big;
+    UInt128 y = top;
     long double z = third;
-    u128 w = all;
-    u128 braced{7};
-    i128 none{};
+    UInt128 w = all;
+    UInt128 braced{7};
+    Int128 none{};
     words(x);
     words(y);
     words(w);
@@ -183,7 +183,7 @@ __attribute__((noinline)) void constants()
 int main()
 {
     volatile long long seed = 0x123456789abcdef;
-    i128 a = static_cast<i128>(seed) * seed * -3;
+    Int128 a = static_cast<Int128>(seed) * seed * -3;
     integers(a, 1000003, 5);
     integers(1000003, a, 70);
     integers(-a, -17, 127);

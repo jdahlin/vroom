@@ -381,7 +381,7 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
      *         'f l F L'
      *
      * with clang's extensions: z for size_t (P0330R8, C++23), f16 for
-     * _Float16, the Microsoft integer suffixes i8 to i128, and i and j for
+     * _Float16, the Microsoft integer suffixes i8 to Int128, and i and j for
      * GNU imaginary constants.
      */
     bool has_size = false;

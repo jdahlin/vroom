@@ -7,6 +7,7 @@
  * A symbol or label operand becomes a fixup recorded in the ElfObj (never a number here), so
  * relaxation and relocation stay in the object.  Pending literal pools live in the context
  * (a->literal_pools) and are written by .ltorg (a64_as_pools_ltorg) or at as_end (a64_as_pools_flush).  A malformed statement fails the assembly through as_error_report. */
+#include "port/strings.h"
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -39,7 +40,7 @@ static int reg_alias(as::Context *a, const char *s, size_t n, as::Text *out)
         if (x->name.length == n &&
             as::char_to_lower(static_cast<unsigned char>(x->name.text[0])) ==
                 as::char_to_lower(static_cast<unsigned char>(s[0])) &&
-            !strncasecmp(x->name.text, s, n)) {
+            !port::string_compare_nocase_n(x->name.text, s, n)) {
             *out = x->register_name;
             return 1;
         }

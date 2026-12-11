@@ -53,6 +53,7 @@ Baseline (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after 
 | H3a | Anonymous memory: `port/memory.h` (`memory_map`, `memory_map_at`, `memory_unmap`, `memory_reset`, `memory_advise_huge`, `page_size`), `fd_map_padded`, `fd_map_write`, `path_remove_at`; `vreserve` lost its flags argument; `image-zone.cpp` (heap snapshots) stays POSIX-only | done |
 | H3 | Address space (`reserve`, `mmap` flags in `job-regions.h`), stack bounds, perf counters | |
 | H4a | Attributes and scoped resources: `host/attributes.h` (`VNOINLINE`, `VALWAYS_INLINE`, `VCOLD`, `VNORETURN`, `VUNUSED`, `VFORMAT`, `VUSE`, ...), `common/startup.h` (`AtStartup`/`AtExit` for `constructor`/`destructor`), `common/scoped-cleanup.h` as RAII (`AutoFree`, `AutoFd`, `Lock`, `ScopeExit`, `port::MappedFile`) instead of `__attribute__((cleanup))` | done |
-| H4b | Language: `__builtin_*`, `__int128`, statement expressions, GNU designators | |
+| H4b | Language: `common/int128.h` (`Int128`/`UInt128`: `__int128` on clang/gcc, a class on MSVC), `common/checked-arithmetic.h` over `host/overflow.h`, `port/strings.h` (`string_compare_nocase`) | done |
+| H4c | Language: `__typeof__`, `__builtin_*` left (`va_*`, `offsetof`, `bit_cast`, `return_address`, `setjmp`), GNU designators, statement expressions in the front end | |
 | H5 | Build: CMake with `cl`/clang-cl, link, run the unit tests | |
 | H6 | The suites that run on Windows: `bench/*-test.py`, `vcc-ctests.py` | |

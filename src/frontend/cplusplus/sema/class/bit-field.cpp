@@ -3,6 +3,7 @@
  * member (/1, /2); its allocation is the layout's
  * (abi/itanium/layout.cpp).
  */
+#include "common/int128.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -117,7 +118,7 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
         if (evaluate_node(state, w.node, v) == Constness::Constant &&
             v.kind == ConstantValue::Kind::Integer) {
             if (fundamental_of(w.type) == FundamentalType::Int128 &&
-                static_cast<__int128>(v.integer) < 0)
+                static_cast<common::Int128>(v.integer) < 0)
                 return ill_formed(declaration,
                                   "the width of a bit-field shall be greater "
                                   "than or equal to zero",
@@ -134,7 +135,7 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
         return not_supported_because(
             declaration, "class.bit",
             "a bit-field width not established to be a constant expression");
-    __int128 width_value =
+    common::Int128 width_value =
         integer_value(tokens.files.behavior, fundamental_of(w.type), w.value);
     if (width_value < 0)
         return ill_formed(declaration,
@@ -148,7 +149,7 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
                           "class.bit");
     uint64_t unit = size_of_type(type) * 8;
     uint64_t alignment = alignment_of_type(type);
-    if (static_cast<unsigned __int128>(width_value) > unit || !alignment)
+    if (static_cast<common::UInt128>(width_value) > unit || !alignment)
         /* padding bits (clang's warning) */
         return not_supported_because(declaration, "class.bit",
                                      "a bit-field wider than its type (padding "

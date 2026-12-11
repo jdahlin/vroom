@@ -1,4 +1,5 @@
 /* The walker's lowering interface for calls, parameters and returns, and the start and end of a function. */
+#include "common/int128.h"
 #include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -253,7 +254,7 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
        variadic one is in memory, as clang. */
     if (CODEGEN_IS_X64(c) && !CODEGEN_IS_WIN64(c) && !e->msabi &&
         codegen_type_is_vector(c, t) && !codegen_type_is_bool_vector(c, t) &&
-        (size == 16 || /* (one __int128 lane too: in xmm, as clang) */
+        (size == 16 || /* (one common::Int128 lane too: in xmm, as clang) */
          (codegen_type_size(c, T(c, t)->base) <= 8 &&
           (size == 32 || size == 64) && !unnamed &&
           virbuild_register_bytes(e) >= size))) {

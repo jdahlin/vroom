@@ -32,7 +32,7 @@ OTHER struct s24 r24(int k, struct s24 a);
 OTHER struct sd2 rsd2(struct sd2 a);
 OTHER struct empty_pad rpad(struct empty_pad a, struct empty_pad b, struct empty_pad c, struct empty_pad d, struct empty_pad e);
 OTHER long double ld(long double a, int k, long double b);
-OTHER __int128 i128(__int128 a, __int128 b, int k);
+OTHER __int128 Int128(__int128 a, __int128 b, int k);
 OTHER _Complex double cplx(_Complex double a, _Complex float b);
 OTHER long long many(long long a, long long b, long long c, long long d, long long e, double f, long long g, double h, int i, struct s12 j);
 OTHER int callback(OTHER int (*f)(int, double, struct s8), int x);

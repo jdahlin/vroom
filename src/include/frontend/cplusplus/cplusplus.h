@@ -20,6 +20,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_H
 #define VCC_FRONTEND_CPLUSPLUS_H
 
+#include "common/int128.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <array>
@@ -613,7 +614,7 @@ static_assert(sizeof(Token) == 16, "token changed size");
    used by its converting lexer. */
 struct RoundedLiterals {
     struct Slot {
-        unsigned __int128 bits;
+        common::UInt128 bits;
         int fraction_bits;
         uint8_t length;
         std::array<char, 47> spelling;

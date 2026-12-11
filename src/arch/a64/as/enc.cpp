@@ -11,7 +11,7 @@
 #include <bit>
 #include "arch/a64/a64.h"
 #include <string.h>
-#include <strings.h>
+#include "port/strings.h"
 #include "port/sync.h"
 #include "common/span.h"
 
@@ -2320,14 +2320,15 @@ static int prfop(const char *s, size_t n)
         return -1;
     int ty = -1, lv = -1, pol;
     for (int i = 0; i < 3; i++)
-        if (!strncasecmp(s, t[static_cast<size_t>(i)], 3))
+        if (!port::string_compare_nocase_n(s, t[static_cast<size_t>(i)], 3))
             ty = i;
     for (int i = 0; i < 3; i++)
-        if (!strncasecmp(s + 3, tg[static_cast<size_t>(i)], 2))
+        if (!port::string_compare_nocase_n(s + 3, tg[static_cast<size_t>(i)],
+                                           2))
             lv = i;
-    if (!strncasecmp(s + 5, "keep", 4))
+    if (!port::string_compare_nocase_n(s + 5, "keep", 4))
         pol = 0;
-    else if (!strncasecmp(s + 5, "strm", 4))
+    else if (!port::string_compare_nocase_n(s + 5, "strm", 4))
         pol = 1;
     else
         return -1;
@@ -2482,7 +2483,8 @@ static int k_bti(Ctx *c, const Mn *m)
             t = 1;
         else if (o->nlen == 1 && (o->name[0] | 32) == 'j')
             t = 2;
-        else if (o->nlen == 2 && !strncasecmp(o->name, "jc", 2))
+        else if (o->nlen == 2 &&
+                 !port::string_compare_nocase_n(o->name, "jc", 2))
             t = 3;
         else
             FAIL("invalid BTI target");
@@ -2514,7 +2516,8 @@ static int barrier_opt(const A64Op *o)
         for (int i = 0; i < 16; i++)
             if (t[static_cast<size_t>(i)] &&
                 strlen(t[static_cast<size_t>(i)]) == o->nlen &&
-                !strncasecmp(o->name, t[static_cast<size_t>(i)], o->nlen))
+                !port::string_compare_nocase_n(
+                    o->name, t[static_cast<size_t>(i)], o->nlen))
                 return i;
         return -1;
     }
@@ -2560,7 +2563,7 @@ static int k_msr(Ctx *c, const Mn *m)
     if (iscimm(&o[1])) {
         for (auto entry : pstate) {
             if (strlen(entry.n) != o[0].nlen ||
-                strncasecmp(o[0].name, entry.n, o[0].nlen))
+                port::string_compare_nocase_n(o[0].name, entry.n, o[0].nlen))
                 continue;
             int64_t v = o[1].imm;
             if (v < 0 || v > 15)
@@ -2686,7 +2689,7 @@ static int sysop(Ctx *c, common::VspanRange<const SysOp> t)
         BADOPS;
     for (auto &entry : t) {
         if (strlen(entry.n) != o[0].nlen ||
-            strncasecmp(o[0].name, entry.n, o[0].nlen))
+            port::string_compare_nocase_n(o[0].name, entry.n, o[0].nlen))
             continue;
         unsigned rt = 31;
         if (entry.needreg) {
@@ -3620,7 +3623,7 @@ static int k_pac(Ctx *c, const Mn *m)
     }
     case 7: /* psb/tsb csync */
         if (c->n != 1 || o[0].kind != A64oName || o[0].nlen != 5 ||
-            strncasecmp(o[0].name, "csync", 5))
+            port::string_compare_nocase_n(o[0].name, "csync", 5))
             BADOPS;
         *c->out = b;
         return 0;

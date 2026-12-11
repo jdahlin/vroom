@@ -835,7 +835,7 @@ static bool token_at_label(cc::Context *c)
             cc::token_peek(c, 1)->kind == lex::LexTokenColon);
 }
 
-/* Wide switches currently retain case bounds in signed i128 storage.  The
+/* Wide switches currently retain case bounds in signed Int128 storage.  The
  * source signedness must be checked before that storage loses it. */
 static void statement_case_constant(cc::Context *c, I128 *value)
 {

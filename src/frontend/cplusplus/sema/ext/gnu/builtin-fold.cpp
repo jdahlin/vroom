@@ -8,6 +8,7 @@
  * arguments are not constants, or that clang does not fold, is not a
  * constant expression.
  */
+#include "common/int128.h"
 #include <array>
 #include <bit>
 #include "../../../cplusplus-internal.h"
@@ -81,7 +82,7 @@ Constness SemanticAnalysis::evaluate_integer_builtin(ConstantEvaluation &state,
     if (f == FundamentalType::None)
         return Constness::Unknown;
     unsigned width = integer_bits(tokens.files.behavior, f);
-    unsigned __int128 result = 0;
+    common::UInt128 result = 0;
     int operation =
         shared_integer_operation(static_cast<BuiltinIntegerOp>(b.which));
     switch (operation) {
@@ -162,7 +163,7 @@ Constness SemanticAnalysis::evaluate_floating_classification(
             single = false;
         if (x[i].kind == ConstantValue::Kind::Integer)
             x[i].floating =
-                static_cast<double>(static_cast<__int128>(x[i].integer));
+                static_cast<double>(static_cast<common::Int128>(x[i].integer));
         else if (x[i].kind != ConstantValue::Kind::Floating)
             return Constness::Unknown;
     }
@@ -277,7 +278,8 @@ Constness SemanticAnalysis::evaluate_floating_classification(
     }
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
-    v.integer = static_cast<unsigned __int128>(static_cast<__int128>(result));
+    v.integer =
+        static_cast<common::UInt128>(static_cast<common::Int128>(result));
     return Constness::Constant;
 }
 
@@ -382,8 +384,8 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
                 int sign = 1;
                 if ((a & mask) < (c & mask))
                     sign = -1;
-                v.integer =
-                    static_cast<unsigned __int128>(static_cast<__int128>(sign));
+                v.integer = static_cast<common::UInt128>(
+                    static_cast<common::Int128>(sign));
                 return Constness::Constant;
             }
             if ((a & mask) == 0)
@@ -403,8 +405,8 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
                 int sign = 1;
                 if (l < r)
                     sign = -1;
-                v.integer =
-                    static_cast<unsigned __int128>(static_cast<__int128>(sign));
+                v.integer = static_cast<common::UInt128>(
+                    static_cast<common::Int128>(sign));
                 return Constness::Constant;
             }
         }
@@ -420,7 +422,7 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
         if (!element_at(x[0], n, e))
             return Constness::NotConstant;
         if ((e & mask) == wanted)
-            return offset_pointer(x[0], static_cast<__int128>(n), v);
+            return offset_pointer(x[0], static_cast<common::Int128>(n), v);
     }
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Pointer;
@@ -478,7 +480,7 @@ SemanticAnalysis::evaluate_classify_type_builtin(const SemanticNode &call,
         return Constness::Unknown;
     v = ConstantValue();
     v.kind = ConstantValue::Kind::Integer;
-    v.integer = static_cast<unsigned __int128>(number);
+    v.integer = static_cast<common::UInt128>(number);
     return Constness::Constant;
 }
 
@@ -724,13 +726,13 @@ Constness SemanticAnalysis::evaluate_overflow_builtin(ConstantEvaluation &state,
         fundamental_type_width(tokens.files.behavior, fb) > 64 ||
         fundamental_type_width(tokens.files.behavior, fr) > 64)
         return Constness::Unknown;
-    __int128 l =
+    common::Int128 l =
         integer_value(tokens.files.behavior, fa,
                       integer_wrap(tokens.files.behavior, fa, x[0].integer));
-    __int128 r =
+    common::Int128 r =
         integer_value(tokens.files.behavior, fb,
                       integer_wrap(tokens.files.behavior, fb, x[1].integer));
-    __int128 exact = 0;
+    common::Int128 exact = 0;
     switch (b.which) {
     case 1:
         exact = l + r;
@@ -746,8 +748,8 @@ Constness SemanticAnalysis::evaluate_overflow_builtin(ConstantEvaluation &state,
        unsigned ones; the operands here are at most 64 bits wide, and
        unsigned 64-bit ones the __int128 holds */
     uint64_t kept = integer_wrap(tokens.files.behavior, fr,
-                                 static_cast<unsigned __int128>(exact));
-    __int128 stored = integer_value(tokens.files.behavior, fr, kept);
+                                 static_cast<common::UInt128>(exact));
+    common::Int128 stored = integer_value(tokens.files.behavior, fr, kept);
     ConstantValue result = value_of(fr, kept);
     uint32_t place = x[2].first;
     if (place_read_only(state, place))
@@ -790,10 +792,10 @@ Constness SemanticAnalysis::evaluate_carry_builtin(ConstantEvaluation &state,
         fundamental_type_width(tokens.files.behavior, t) > 64)
         return Constness::Unknown;
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
-    unsigned __int128 l = integer_wrap(behavior, t, x[0].integer);
-    unsigned __int128 r = integer_wrap(behavior, t, x[1].integer);
-    unsigned __int128 in = integer_wrap(behavior, t, x[2].integer);
-    unsigned __int128 first = 0, result = 0;
+    common::UInt128 l = integer_wrap(behavior, t, x[0].integer);
+    common::UInt128 r = integer_wrap(behavior, t, x[1].integer);
+    common::UInt128 in = integer_wrap(behavior, t, x[2].integer);
+    common::UInt128 first = 0, result = 0;
     bool carried = false;
     if (b.which == 1) {
         first = integer_wrap(behavior, t, l + r);

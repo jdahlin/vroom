@@ -1855,7 +1855,7 @@ void entities_block(const Array<Record> &all)
     free(present.items);
 }
 
-/* a macro of the type's name (#define u128 common::f128_u) makes the tokens
+/* a macro of the type's name (#define UInt128 common::f128_u) makes the tokens
    of that spelling in a macro's body, which no translation unit sees as the
    type's name: the entity stays.  The files the records name are read for
    their #define lines */

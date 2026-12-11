@@ -2,6 +2,7 @@
  * (the input, macro and .rept expansions), the statement scanner, directive dispatch, the
  * instruction hand-off, and the lifecycle (as_new, as_begin, as_snippet_assemble, as_end).
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
+#include "port/strings.h"
 #include <array>
 #include <bit>
 #include "port/memory.h"
@@ -820,7 +821,8 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             as::Text nm = as::text_first_word(p, e);
             for (uint32_t i = a->alias_count; i-- > 0;)
                 if (a->aliases[i].name.length == nm.length &&
-                    !strncasecmp(a->aliases[i].name.text, nm.text, nm.length)) {
+                    !port::string_compare_nocase_n(a->aliases[i].name.text,
+                                                   nm.text, nm.length)) {
                     a->aliases[i] = a->aliases[--a->alias_count];
                     as::alias_rehash(a);
                     return 0;

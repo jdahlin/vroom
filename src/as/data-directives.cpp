@@ -8,6 +8,8 @@
  * time, relative to the context's directory (as_include_directory_set) unless the path is absolute.
  * as_data_relocation_type is thread-local state that carries an x86 sym@MOD relocation type from the
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
+#include "port/strings.h"
+#include "common/int128.h"
 #include <array>
 #include <bit>
 #include "port/fd.h"
@@ -96,7 +98,7 @@ VPRIV int value_emit_relocation(as::Context *a, int size, as::Value *v,
 VPRIV int directive_octa(as::Context *a, const char *p, const char *e)
 {
     for (p = as::whitespace_skip(p, e); p < e;) {
-        unsigned __int128 x = 0;
+        common::UInt128 x = 0;
         int neg = 0;
         if (*p == '-') {
             neg = 1;
@@ -494,9 +496,10 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
         if (*s == '-' || *s == '+')
             neg = *s++ == '-';
         double d;
-        if (!strcasecmp(s, "inf") || !strcasecmp(s, "infinity"))
+        if (!port::string_compare_nocase(s, "inf") ||
+            !port::string_compare_nocase(s, "infinity"))
             d = std::numeric_limits<double>::infinity();
-        else if (!strcasecmp(s, "nan"))
+        else if (!port::string_compare_nocase(s, "nan"))
             d = std::numeric_limits<double>::quiet_NaN();
         else {
             d = strtod(s, &end);

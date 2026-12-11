@@ -32,6 +32,7 @@
  * unread (dead_values_remove).  Every loop of the function is found first and unrolled in one
  * edit (at most UNROLL_TWO_EDITS), so none is unrolled twice.
  */
+#include "common/int128.h"
 #include <algorithm>
 #include <array>
 
@@ -70,7 +71,7 @@ bool two_constant(const vir::Function *f, uint32_t v, uint64_t *k)
 }
 
 /* k as a value of type t, signed or not */
-__int128 two_value(uint64_t k, vir::Type t, bool is_signed)
+common::Int128 two_value(uint64_t k, vir::Type t, bool is_signed)
 {
     if (t == vir::Type::I32) {
         if (is_signed)
@@ -172,12 +173,12 @@ int64_t two_trips(vir::Function *f, uint32_t h, uint32_t body, uint32_t j,
     bool is_signed =
         code == vir::IntCondition::Slt || code == vir::IntCondition::Sle;
     vir::Type t = f->insns[p].type;
-    __int128 k0 = two_value(first, t, is_signed),
-             c = two_value(step, t, is_signed),
-             limit =
-                 two_value(n, t, is_signed) + (code == vir::IntCondition::Ule ||
-                                               code == vir::IntCondition::Sle);
-    __int128 most = 0;
+    common::Int128 k0 = two_value(first, t, is_signed),
+                   c = two_value(step, t, is_signed),
+                   limit = two_value(n, t, is_signed) +
+                           (code == vir::IntCondition::Ule ||
+                            code == vir::IntCondition::Sle);
+    common::Int128 most = 0;
 
     if (c <= 0 || k0 >= limit)
         return 0;
@@ -190,7 +191,7 @@ int64_t two_trips(vir::Function *f, uint32_t h, uint32_t body, uint32_t j,
     } else {
         most = UINT64_MAX;
     }
-    __int128 trips = (limit - k0 + c - 1) / c;
+    common::Int128 trips = (limit - k0 + c - 1) / c;
 
     if (k0 + trips * c > most || trips > INT64_MAX)
         return 0;

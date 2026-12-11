@@ -12,12 +12,13 @@
  * (doc/quality/MEASURE-ast-split.md) requires: the per-node tables first, o
  * next to ty, under 504 bytes in all.
  */
+#include "common/int128.h"
 #include <stddef.h>
 #include "frontend/c/cc.h"
 #include "common/span.h"
 
-using I128 = __int128;
-using U128 = unsigned __int128;
+using I128 = common::Int128;
+using U128 = common::UInt128;
 
 struct Cstr {      /* a string literal */
     const char *s; /* bytes, element size each, zero terminated */

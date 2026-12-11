@@ -155,7 +155,7 @@ CustomChecks:
     # copy of an array member (a __builtin_memcpy in a defaulted function) are
     # not findings
     Query: |
-      match stmt(anyOf(callExpr(callee(functionDecl(matchesName("^::__(builtin|atomic|sync)_"))), unless(allOf(callee(functionDecl(hasName("__builtin_alloca"))), isExpandedFromMacro("VALLOCA"))), unless(isExpandedFromMacro("va_start")), unless(isExpandedFromMacro("va_end")), unless(isExpandedFromMacro("va_copy"))), atomicExpr(), convertVectorExpr(), chooseExpr()), unless(isExpansionInFileMatching("include/(port/cpu|common/checked-arithmetic|common/bytes)[.]h")), unless(hasAncestor(functionDecl(isDefaulted())))).bind("x")
+      match stmt(anyOf(callExpr(callee(functionDecl(matchesName("^::__(builtin|atomic|sync)_"))), unless(allOf(callee(functionDecl(hasName("__builtin_alloca"))), isExpandedFromMacro("VALLOCA"))), unless(isExpandedFromMacro("va_start")), unless(isExpandedFromMacro("va_end")), unless(isExpandedFromMacro("va_copy"))), atomicExpr(), convertVectorExpr(), chooseExpr()), unless(isExpansionInFileMatching("include/(port/cpu|common/checked-arithmetic|common/bytes|host-posix/host/overflow)[.]h")), unless(hasAncestor(functionDecl(isDefaulted())))).bind("x")
     Diagnostic:
       - BindName: x
         Message: a compiler builtin used directly; use the standard library (<bit>, <limits>, <atomic>, std::source_location) or a named wrapper (port/cpu.h, common/checked-arithmetic.h, common/bytes.h)

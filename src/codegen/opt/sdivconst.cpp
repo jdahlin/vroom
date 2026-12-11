@@ -37,7 +37,7 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder, EmSdivconstRecipe *r)
     return true;
 }
 
-/* Keep host u128 division out of the much cheaper signed32 construction. */
+/* Keep host UInt128 division out of the much cheaper signed32 construction. */
 VPRIV bool em_sdivconst64(int64_t divisor, bool remainder, EmSdivconstRecipe *r)
 {
     uint64_t selected;

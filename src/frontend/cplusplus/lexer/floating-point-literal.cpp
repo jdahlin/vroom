@@ -6,6 +6,7 @@
  *         decimal-floating-point-literal
  *         hexadecimal-floating-point-literal
  */
+#include "common/int128.h"
 #include <array>
 #include <bit>
 #include "frontend/cplusplus/c-headers.h"
@@ -66,11 +67,11 @@ FloatingPointFormat format_of(const ImplementationDefinedBehavior &b,
  * format (a subnormal), so it is parsed again at exactly that many, then
  * moved into the format, which no longer rounds.
  */
-unsigned __int128 round_to_format_exactly(const char *s, size_t n,
-                                          const FloatingPointFormat &f);
+common::UInt128 round_to_format_exactly(const char *s, size_t n,
+                                        const FloatingPointFormat &f);
 
-unsigned __int128 round_to_format(RoundedLiterals *cache, const char *s,
-                                  size_t n, const FloatingPointFormat &f)
+common::UInt128 round_to_format(RoundedLiterals *cache, const char *s, size_t n,
+                                const FloatingPointFormat &f)
 {
     if (!cache || n > sizeof cache->slots[0].spelling)
         return round_to_format_exactly(s, n, f);
@@ -88,10 +89,10 @@ unsigned __int128 round_to_format(RoundedLiterals *cache, const char *s,
     return r.bits;
 }
 
-unsigned __int128 round_to_format_exactly(const char *s, size_t n,
-                                          const FloatingPointFormat &f)
+common::UInt128 round_to_format_exactly(const char *s, size_t n,
+                                        const FloatingPointFormat &f)
 {
-    unsigned __int128 wide =
+    common::UInt128 wide =
         common::softfloat_parse_with_precision(s, n, f.fraction_bits);
     if (f.fraction_bits == 112)
         return wide;
@@ -106,15 +107,14 @@ unsigned __int128 round_to_format_exactly(const char *s, size_t n,
             /* about half the smallest subnormal 2^k (the coarse parse may
                have rounded up to it): the nearest is 2^k above 2^(k-1), 0 at
                or below it (exactly 2^(k-1) is a tie, to the even 0) */
-            unsigned __int128 full =
+            common::UInt128 full =
                 common::softfloat_parse_with_precision(s, n, 112);
             int full_exponent =
                 static_cast<int>((full >> 112) & 0x7FFF) - 16383;
             bool above_half =
                 full_exponent > exponent ||
                 (full_exponent == exponent &&
-                 (full & ((static_cast<unsigned __int128>(1) << 112) - 1)) !=
-                     0);
+                 (full & ((static_cast<common::UInt128>(1) << 112) - 1)) != 0);
             if (above_half)
                 return 1;
             return 0;
@@ -191,11 +191,11 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
      * roundTiesToEven), and, as clang, only warns out of range.
      */
     FloatingPointFormat f = format_of(behavior, out.type);
-    unsigned __int128 bits = round_to_format(
+    common::UInt128 bits = round_to_format(
         rounded_literals, significand_and_exponent.data(), n, f);
     /* the literal has no sign: its bits are its magnitude */
-    unsigned __int128 infinity =
-        static_cast<unsigned __int128>(f.maximum_exponent) << f.fraction_bits;
+    common::UInt128 infinity = static_cast<common::UInt128>(f.maximum_exponent)
+                               << f.fraction_bits;
     std::array<char, 32> type_name;
     int type_length = snprintf(type_name.data(), sizeof type_name, "'%s'",
                                fundamental_type_name(out.type));
