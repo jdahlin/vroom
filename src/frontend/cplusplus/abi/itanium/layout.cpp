@@ -389,7 +389,7 @@ const char *ClassLayout::initialization()
         else
             raise_alignment(pointer);
     }
-    return nullptr;
+    return "";
 }
 
 /*
@@ -463,7 +463,7 @@ const char *ClassLayout::base(Entity &b)
     }
     if (too_many)
         return "class.derived";
-    return nullptr;
+    return "";
 }
 
 /*
@@ -622,7 +622,7 @@ const char *ClassLayout::data_member(Entity &m)
             potentially_overlapping_member(m, of, member_alignment);
             if (too_many)
                 return "class.derived";
-            return nullptr;
+            return "";
         }
         uint64_t element = 0, count = 0;
         if (of && has_empty_subobject(of, true)) {
@@ -641,7 +641,7 @@ const char *ClassLayout::data_member(Entity &m)
     raise_alignment(member_alignment);
     if (too_many)
         return "class.derived";
-    return nullptr;
+    return "";
 }
 
 /*
@@ -670,7 +670,7 @@ const char *ClassLayout::allocation_of_members()
     Optional<const DynamicClass &> dyn = analysis.dynamic_of(c);
     if (dyn && dyn->primary_base) {
         const char *rule = base(table[dyn->primary_base]);
-        if (rule)
+        if (rule[0])
             return rule;
     }
     for (EntityIndex specifier : analysis.bases_of(x)) {
@@ -678,7 +678,7 @@ const char *ClassLayout::allocation_of_members()
         if (b.virtual_base || (dyn && dyn->primary_base == specifier))
             continue;
         const char *rule = base(b);
-        if (rule)
+        if (rule[0])
             return rule;
     }
     for (EntityIndex member : analysis.members_of(x)) {
@@ -702,10 +702,10 @@ const char *ClassLayout::allocation_of_members()
             continue;
         }
         const char *rule = data_member(m);
-        if (rule)
+        if (rule[0])
             return rule;
     }
-    return nullptr;
+    return "";
 }
 
 /*
@@ -764,7 +764,7 @@ const char *ClassLayout::virtual_base_allocation()
     table.set(x, &EntityDetails::nv_size, size);
     table.set(x, &EntityDetails::nv_alignment, alignment);
     if (!x.details().virtual_base_count)
-        return nullptr;
+        return "";
     OwnedArray<EntityIndex> order;
     analysis.virtual_bases_in_graph_order(c, order);
     Optional<const DynamicClass &> dyn = analysis.dynamic_of(c);
@@ -832,7 +832,7 @@ const char *ClassLayout::virtual_base_allocation()
         if (claimed)
             continue;
         const char *rule = base(b);
-        if (rule)
+        if (rule[0])
             return rule;
         place_with(v);
     }
@@ -845,11 +845,11 @@ const char *ClassLayout::virtual_base_allocation()
         if (done)
             continue;
         const char *rule = base(table[analysis.virtual_base_of(c, v)]);
-        if (rule)
+        if (rule[0])
             return rule;
         place_with(v);
     }
-    return nullptr;
+    return "";
 }
 
 /*
@@ -897,7 +897,7 @@ const char *ClassLayout::finalization()
         table.set(x, &EntityDetails::nv_size, x.details().data_size);
         table.set(x, &EntityDetails::nv_alignment, x.details().alignment);
     }
-    return nullptr;
+    return "";
 }
 
 } // namespace
@@ -906,13 +906,13 @@ const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c)
 {
     ClassLayout layout(analysis, c);
     const char *rule = layout.initialization();
-    if (!rule)
+    if (!rule[0])
         rule = layout.allocation_of_members();
-    if (!rule)
+    if (!rule[0])
         rule = layout.virtual_base_allocation();
-    if (!rule)
+    if (!rule[0])
         rule = layout.finalization();
-    if (rule)
+    if (rule[0])
         analysis.entity_table.set(analysis.entity_table[c],
                                   &EntityDetails::size, 0);
     return rule;

@@ -84,7 +84,7 @@ bool potentially_constant_reference(const ImplementationDefinedBehavior &b,
    declaration that needs a constant expression is ill-formed (not one the
    analysis merely cannot follow) */
 #define CONST_NOT_CONSTANT_RULE                                                \
-    (evaluation_trace.rule_note = nullptr,                                     \
+    (evaluation_trace.rule_note = "",                                          \
      evaluation_trace.not_constant_line = __LINE__,                            \
      evaluation_trace.not_constant_certain = true, Constness::NotConstant)
 /* ... with the text of clang's note for it (the diagnostic of a static
@@ -10171,19 +10171,20 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
     return c;
 }
 
-const SemanticAnalysis::OrderingCategory *
+Optional<const SemanticAnalysis::OrderingCategory &>
 SemanticAnalysis::ordering_category_values(EntityIndex category) const
 {
     for (uint32_t i = 0; i < ordering_categories.size(); i++)
         if (ordering_categories[i].category == category)
-            return &ordering_categories[i];
-    return nullptr;
+            return ordering_categories[i];
+    return none_value;
 }
 
 const SemanticAnalysis::OrderingCategory &
 SemanticAnalysis::ordering_values(EntityIndex category)
 {
-    const OrderingCategory *known = ordering_category_values(category);
+    Optional<const OrderingCategory &> known =
+        ordering_category_values(category);
     if (known)
         return *known;
     OrderingCategory record;

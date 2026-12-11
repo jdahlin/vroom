@@ -8596,7 +8596,7 @@ bool Emitter::three_way(const Address &x, QualifiedType t,
 {
     auto binary_node = n.as<SemanticNode::Kind::Binary>();
     EntityIndex category = record(t).entity;
-    const SemanticAnalysis::OrderingCategory *known =
+    Optional<const SemanticAnalysis::OrderingCategory &> known =
         a.ordering_category_values(category);
     if (!known || !known->known)
         return refuse("a three-way comparison of this category");

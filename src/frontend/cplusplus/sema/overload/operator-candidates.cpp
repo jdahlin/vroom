@@ -1285,7 +1285,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             bool left_of_modifying = false;
             auto convert_operand =
                 [&](ExpressionMeaning &op_val,
-                    const ExpressionMeaning *other) -> AnalysisResult {
+                    Optional<const ExpressionMeaning &> other)
+                -> AnalysisResult {
                 const struct Type &ot = type_table[op_val.type.unqualified()];
                 if (ot.kind != Type::Kind::ClassType)
                     return AnalysisResult::WellFormed;
@@ -1484,14 +1485,14 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             ExpressionMeaning lhs = operands[0];
             left_of_modifying = modifying;
             if (unary_builtin) {
-                VTRY(ur, convert_operand(lhs, nullptr));
+                VTRY(ur, convert_operand(lhs, none_value));
                 m = lhs;
                 return AnalysisResult::WellFormed;
             }
             ExpressionMeaning rhs = operands[1];
-            VTRY(lr, convert_operand(lhs, &operands[1]));
+            VTRY(lr, convert_operand(lhs, operands[1]));
             left_of_modifying = false;
-            VTRY(rr, convert_operand(rhs, &operands[0]));
+            VTRY(rr, convert_operand(rhs, operands[0]));
             if (subscript || modifying) {
                 /* [over.sub], [over.built]/18-19: no operator function: the
                    built-in subscript or compound assignment (the caller's)

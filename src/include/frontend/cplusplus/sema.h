@@ -3366,8 +3366,8 @@ class SemanticAnalysis
         bool known = false;
         int8_t values[4] = {};
     };
-    /* the category's record, 0 before a built-in <=> of it is analysed */
-    const OrderingCategory *
+    /* the category's record, none before a built-in <=> of it is analysed */
+    Optional<const OrderingCategory &>
     ordering_category_values(EntityIndex category) const;
 
   private:
@@ -3434,13 +3434,13 @@ class SemanticAnalysis
         uint32_t not_constant_line{};
         bool not_constant_certain{};
         /* the message of the rule the last certain answer applied */
-        const char *rule_note{};
+        const char *rule_note = "";
         /* a new evaluation: nothing refuted yet */
         void forget_refusal()
         {
             not_constant_line = 0;
             not_constant_certain = false;
-            rule_note = {};
+            rule_note = "";
         }
     };
     mutable EvaluationTrace evaluation_trace;
@@ -4309,12 +4309,12 @@ class SemanticAnalysis
     AnalysisResult defaulted_inequality(TokenIndex at,
                                         const OwnedArray<uint32_t> &parameters,
                                         bool of_class, uint32_t &block);
-    AnalysisResult compare_subobjects(TokenIndex at, QualifiedType type,
-                                      ExpressionMeaning x, ExpressionMeaning y,
-                                      ExpressionMeaning &all, bool &any,
-                                      bool &deleted,
-                                      OwnedArray<uint32_t> *statements,
-                                      QualifiedType category, bool &constant);
+    AnalysisResult
+    compare_subobjects(TokenIndex at, QualifiedType type, ExpressionMeaning x,
+                       ExpressionMeaning y, ExpressionMeaning &all, bool &any,
+                       bool &deleted,
+                       Optional<OwnedArray<uint32_t> &> statements,
+                       QualifiedType category, bool &constant);
     AnalysisResult three_way_step(TokenIndex at, ExpressionMeaning x,
                                   ExpressionMeaning y, bool &deleted,
                                   OwnedArray<uint32_t> &statements,
@@ -9066,9 +9066,9 @@ class SemanticAnalysis
                                                QualifiedType type);
     bool same_dependent_structure(EntityIndex e, EntityIndex f) const;
     bool structured_dependent_value(EntityIndex e);
-    bool
-    written_type_arguments(SyntaxElement id, OwnedArray<QualifiedType> &out,
-                           OwnedArray<EntityIndex> *template_names = nullptr);
+    bool written_type_arguments(
+        SyntaxElement id, OwnedArray<QualifiedType> &out,
+        Optional<OwnedArray<EntityIndex> &> template_names = {});
     AnalysisResult substituted_parameter_type(TemplateRef template_index,
                                               uint32_t position,
                                               const TemplateArgument *before,
@@ -10680,8 +10680,7 @@ class SemanticAnalysis
     /* instantiate_class choosing the definition of a specialization */
     struct ClassMatching {
         TemplateRef class_template;
-        const TemplateArgument *arguments = nullptr;
-        uint32_t count = 0;
+        CheckedSpan<const TemplateArgument> arguments;
     };
     OwnedArray<ClassMatching> class_matchings;
     /* the concept-ids whose satisfaction is being decided
@@ -10703,11 +10702,10 @@ class SemanticAnalysis
     struct ClassMatchingScope {
         OwnedArray<ClassMatching> &list;
         ClassMatchingScope(OwnedArray<ClassMatching> &l, TemplateRef t,
-                           const TemplateArgument *a, uint32_t n)
+                           CheckedSpan<const TemplateArgument> a)
             : list(l)
         {
-            list.append(
-                ClassMatching{.class_template = t, .arguments = a, .count = n});
+            list.append(ClassMatching{.class_template = t, .arguments = a});
         }
         ~ClassMatchingScope()
         {
@@ -11220,7 +11218,7 @@ class SemanticAnalysis
        redeclares stays known */
     bool hold_ill_formed = false;
     /* the declaration declaration() analyses now, which a recoverable
-       error is recorded on (nullptr: none, or a specialization is
+       error is recorded on (none, or a specialization is
        analysed: its errors are the template's, judged where it is
        defined) */
     Optional<AnalysedDeclaration &> analysing;
@@ -11360,7 +11358,7 @@ inline constexpr size_t enum_count<SemanticAnalysis::GnuMember> =
 /* [abi:class-types]: the layout of class c at its closing }, from its
    bases (class_bases) and non-static data members (class_members) in
    declaration order: each one's entity::offset (a bit-field's bit_offset
-   too), and the class's size, data_size and alignment.  nullptr, or the
+   too), and the class's size, data_size and alignment.  "", or the
    subclause whose rules a part of the layout needs that are not written
    yet: the class then has no layout, and stays incomplete */
 const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c);

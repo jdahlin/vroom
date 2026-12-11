@@ -87,7 +87,7 @@ static const char *cast_rule_of(SemanticAnalysis::CastKinds kinds,
 
 AnalysisResult SemanticAnalysis::no_cast(SyntaxRef at, CastKinds kinds)
 {
-    const char *label = nullptr;
+    const char *label = "";
     const char *rule = cast_rule_of(kinds, label);
     /* [impl.clang] Microsoft's mode has casts of its own (a static_cast
        between pointers to functions and to objects) */

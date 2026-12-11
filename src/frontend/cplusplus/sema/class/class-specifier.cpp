@@ -1127,10 +1127,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (result == AnalysisResult::WellFormed)
         result = dynamic_class_record(c, n);
     const char *layout_rule = itanium_class_layout(*this, c);
-    if (!layout_rule && result == AnalysisResult::WellFormed)
+    if (!layout_rule[0] && result == AnalysisResult::WellFormed)
         dynamic_class_offsets(c);
     resume_outer();
-    if (layout_rule && result == AnalysisResult::WellFormed)
+    if (layout_rule[0] && result == AnalysisResult::WellFormed)
         result = not_supported_because(n, layout_rule,
                                        "a class whose layout is not computed");
     /* [over.match.funcs]/4: a ref-qualified defaulted assignment is told

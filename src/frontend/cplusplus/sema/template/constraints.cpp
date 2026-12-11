@@ -373,10 +373,10 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
        constraint, its evaluation requires the evaluation of itself, the
        program is ill-formed" */
     for (const ClassMatching &m : concepts_in_progress) {
-        if (m.class_template != ct || m.count != arguments.size())
+        if (m.class_template != ct || m.arguments.size() != arguments.size())
             continue;
         bool same = true;
-        for (uint32_t i = 0; i < m.count && same; i++)
+        for (uint32_t i = 0; i < m.arguments.size() && same; i++)
             same = m.arguments[i] == arguments[i];
         if (same)
             return ill_formed(at,
@@ -384,8 +384,8 @@ AnalysisResult SemanticAnalysis::concept_satisfied(
                               "itself",
                               "temp.constr.atomic");
     }
-    ClassMatchingScope in_progress(concepts_in_progress, ct, arguments.begin(),
-                                   arguments.size());
+    ClassMatchingScope in_progress(concepts_in_progress, ct,
+                                   {arguments.begin(), arguments.size()});
     const FunctionTemplate c = function_templates[ct];
     EntityIndex scope = entity_table.make(Entity::Kind::BlockScope, 0,
                                           entity_table[c.entity].enclosing);

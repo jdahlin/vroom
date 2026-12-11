@@ -108,7 +108,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     TypeIndex named = 0;
     bool declares_class = false, declares_enumeration = false;
     TokenIndex named_at = 0, duplicate = 0;
-    const char *duplicate_spelling = nullptr;
+    const char *duplicate_spelling = "";
     auto count = [&](unsigned &n, TokenIndex t, const char *spelling) {
         if (n++ && !duplicate) {
             duplicate = t;
