@@ -29,6 +29,15 @@ constexpr int sum()
     return n;
 }
 
+/* the default member initializer's literals go with its objects, and a
+   later literal takes one of their places */
+struct Seeded {
+    int seed = 0;
+    int n = "a"[seed] + "b"[seed];
+    const char *p;
+};
+extern constexpr Seeded seeded{.p = "c"};
+
 static_assert(sum() == 9);
 static_assert(length(table[3].alias) == 6);
 
@@ -37,7 +46,8 @@ int main()
     int n = 0;
     for (const Entry &e : table)
         n += length(e.name) * 100 + length(e.alias) * 10 + e.value;
-    if (n != 1900 + 200 + 15)
+    if (n != 1900 + 210 + 15)
         return 1;
-    return names[0][0] != 'a' || names[2][1] != 'a' || sum() != 9;
+    return names[0][0] != 'a' || names[2][1] != 'a' ||
+           seeded.p[0] != 'c' || seeded.n != 'a' + 'b' || sum() != 9;
 }

@@ -359,7 +359,7 @@ void restore(state_type &state, size_t objects, size_t elements)
     if (elements < state.element_floor)
         elements = state.element_floor;
     elements = referenced_elements(state, objects, elements);
-    state.objects.resize(objects);
+    state.truncate_objects(objects);
     state.elements.resize(elements);
     state.element_read_only.resize(elements);
 }
@@ -2048,7 +2048,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             c = evaluate_initialization(state, et, wrapper.a, read_only,
                                         element_place | (first + i));
             if (state.objects.size() > saved_objects)
-                state.objects.resize(saved_objects);
+                state.truncate_objects(saved_objects);
             state.frame = caller;
             state.frames = caller_frames;
         } else {

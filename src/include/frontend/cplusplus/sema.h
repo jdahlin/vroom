@@ -6328,6 +6328,15 @@ class SemanticAnalysis
             uint32_t object = 0;
         };
         OwnedArray<LiteralObject> literals;
+        /* drop the objects from `count` on, and their literals' entries */
+        void truncate_objects(size_t count)
+        {
+            objects.resize(count);
+            size_t kept = literals.size();
+            while (kept && literals[kept - 1].object >= count)
+                kept--;
+            literals.resize(kept);
+        }
         /* the token of the string literal object `object` is, or none: the
            literals are in their objects' order */
         TokenIndex literal_token(uint32_t object) const
