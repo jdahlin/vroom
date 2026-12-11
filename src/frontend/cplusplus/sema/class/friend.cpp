@@ -1237,6 +1237,20 @@ AnalysisResult SemanticAnalysis::friend_specialization(EntityIndex c,
     uint32_t index = 0;
     Specified named;
     ScopedValue<bool> allowed(friend_allowed, true);
+    /* [class.friend]/11, [namespace.memdef]/3: an unqualified name is not
+       looked up in the class: its own member of the name is passed over */
+    EntityIndex scope = current_scope;
+    EntityIndex in_class = defining_class;
+    SyntaxElement id = DeclaratorParts::of_declaration(n).id;
+    SyntaxElement name;
+    if (id.is(SyntaxKind::SimpleTemplateId))
+        name = id.simple_template_id().template_name();
+    if (name && entity_table.find(c, tokens.identifier(name.token()))) {
+        scope = enclosing_namespace(c);
+        in_class = EntityIndex{};
+    }
+    ScopedValue<EntityIndex> looked_in(current_scope, scope);
+    ScopedValue<EntityIndex> past_class(defining_class, in_class);
     VTRY(r, named_specialization(n, n, lead, false, true, named, index, c));
     FriendRecord f;
     f.granting = c;
