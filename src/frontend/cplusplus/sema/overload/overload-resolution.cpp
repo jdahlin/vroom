@@ -1254,16 +1254,19 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             !candidates[w].rewritten && !candidates[i].rewritten &&
             !order_unknown &&
             tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
-            /* (each argument converted by a standard sequence to the same
-               type, a reference aside: an array's reference against its
-               decayed pointer is ordered by what analysis does not
-               follow yet) */
+            /* (each argument converted by indistinguishable standard
+               sequences, to the same type where either binds a reference:
+               an array's reference against its decayed pointer is ordered
+               by what analysis does not follow yet; cwg1391's a(T, short)
+               beside a(T *, char)) */
             bool alike = true;
             for (size_t k = 0; k < width; k++) {
                 const Sequence &a = ics[w * width + k], &b = ics[i * width + k];
+                bool same_target =
+                    a.target.unqualified() == b.target.unqualified();
                 if (a.kind != Sequence::Form::Standard ||
                     b.kind != Sequence::Form::Standard ||
-                    a.target.unqualified() != b.target.unqualified() ||
+                    (!same_target && (a.reference || b.reference)) ||
                     compare_conversions(a, b) != 0)
                     alike = false;
             }
