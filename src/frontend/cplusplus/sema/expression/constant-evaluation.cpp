@@ -359,7 +359,7 @@ void restore(state_type &state, size_t objects, size_t elements)
     if (elements < state.element_floor)
         elements = state.element_floor;
     elements = referenced_elements(state, objects, elements);
-    state.objects.resize(objects);
+    state.truncate_objects(objects);
     state.elements.resize(elements);
     state.element_read_only.resize(elements);
 }
@@ -2048,7 +2048,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             c = evaluate_initialization(state, et, wrapper.a, read_only,
                                         element_place | (first + i));
             if (state.objects.size() > saved_objects)
-                state.objects.resize(saved_objects);
+                state.truncate_objects(saved_objects);
             state.frame = caller;
             state.frames = caller_frames;
         } else {
@@ -3847,7 +3847,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
     }
     case SemanticNode::Kind::StringLiteral: {
         /* the same literal evaluated again is the same object */
-        for (size_t i = 0; i < state.literals.size(); i++)
+        for (size_t i = 0;
+             x.at <= state.last_literal_at && i < state.literals.size(); i++)
             if (state.literals[i].at == x.at) {
                 object = state.literals[i].object;
                 return Constness::Constant;
@@ -3882,6 +3883,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         entry.at = x.at;
         entry.object = object;
         state.literals.append(entry);
+        if (state.last_literal_at < x.at)
+            state.last_literal_at = x.at;
         pin_objects(state);
         return Constness::Constant;
     }
@@ -5477,10 +5480,11 @@ Constness SemanticAnalysis::first_element_pointer(ConstantEvaluation &state,
        read (clang: string == also_string): the literal's version */
     if (v.literal) {
         v.stamp = ++state.serials;
-        if (!state.frame)
-            for (const auto &made : state.literals)
-                if (made.object == array)
-                    v.stamp = literal_version | made.at.index();
+        if (!state.frame) {
+            const TokenIndex made_at = state.literal_token(array);
+            if (made_at)
+                v.stamp = literal_version | made_at.index();
+        }
     }
     return Constness::Constant;
 }
@@ -10130,13 +10134,17 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
             return CONST_UNKNOWN;
         /* an element of a local constexpr array ([expr.const]/13.1: "the
            address of an object with ... automatic storage duration") */
-        for (size_t i = 0; i < state.objects.size(); i++) {
-            const ConstantEvaluation::Object &o = state.objects[i];
-            if (o.entity && entity_table[o.entity].automatic &&
-                o.value.kind == ConstantValue::Kind::Array &&
-                index >= o.value.first && index < o.value.first + o.value.count)
-                return CONST_NOT_CONSTANT_RULE;
+        if (!state.local_arrays_gathered) {
+            state.local_arrays_gathered = true;
+            for (const ConstantEvaluation::Object &o : state.objects)
+                if (o.entity && entity_table[o.entity].automatic &&
+                    o.value.kind == ConstantValue::Kind::Array)
+                    state.local_arrays.append(
+                        {.first = o.value.first, .count = o.value.count});
         }
+        for (const ConstantEvaluation::ElementRun &r : state.local_arrays)
+            if (index >= r.first && index < r.first + r.count)
+                return CONST_NOT_CONSTANT_RULE;
         return Constness::Constant;
     }
     if (place >= state.objects.size()) {
@@ -10437,17 +10445,17 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             return 0;
         return array_element_pointer(m, base_node, index, at);
     }
-    for (size_t i = 0; i < state.objects.size(); i++) {
+    for (size_t k = 0; k < state.objects.size(); k++) {
+        const size_t i = (state.array_cursor + k) % state.objects.size();
         const ConstantEvaluation::Object &o = state.objects[i];
         if (o.frame || o.value.kind != ConstantValue::Kind::Array ||
             o.value.first != v.base || o.value.count != v.extent)
             continue;
+        state.array_cursor = i;
         QualifiedType array_type;
         if (o.literal) {
-            TokenIndex literal_at = 0;
-            for (size_t j = 0; j < state.literals.size(); j++)
-                if (state.literals[j].object == i)
-                    literal_at = state.literals[j].at;
+            const TokenIndex literal_at =
+                state.literal_token(static_cast<uint32_t>(i));
             if (!literal_at)
                 return 0;
             array_type = QualifiedType::make(

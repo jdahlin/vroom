@@ -6328,6 +6328,44 @@ class SemanticAnalysis
             uint32_t object = 0;
         };
         OwnedArray<LiteralObject> literals;
+        /* drop the objects from `count` on, and their literals' entries */
+        void truncate_objects(size_t count)
+        {
+            objects.resize(count);
+            size_t kept = literals.size();
+            while (kept && literals[kept - 1].object >= count)
+                kept--;
+            literals.resize(kept);
+        }
+        /* the token of the string literal object `object` is, or none: the
+           literals are in their objects' order */
+        TokenIndex literal_token(uint32_t object) const
+        {
+            size_t low = 0, high = literals.size();
+            while (low < high) {
+                const size_t middle = low + (high - low) / 2;
+                if (literals[middle].object <= object)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+            if (low && literals[low - 1].object == object)
+                return literals[low - 1].at;
+            return {};
+        }
+        /* the highest token among them: a later one is a new literal (a
+           table of strings is otherwise quadratic) */
+        TokenIndex last_literal_at;
+        /* where pointer_tree found the last array: a table's pointers go
+           to arrays made one after the other */
+        mutable size_t array_cursor = 0;
+        /* the elements of the local constexpr arrays, for the result's
+           check (permitted_result), gathered once */
+        struct ElementRun {
+            uint32_t first = 0, count = 0;
+        };
+        mutable OwnedArray<ElementRun> local_arrays;
+        mutable bool local_arrays_gathered = false;
         uint32_t object_floor = 0, element_floor = 0;
         uint32_t serials = 0;
         uint32_t depth = 0;
