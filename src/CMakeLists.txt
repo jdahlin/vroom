@@ -11,7 +11,7 @@
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
 # cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
 cmake_minimum_required(VERSION 3.25)
-if(MSVC)
+if(CMAKE_HOST_WIN32) # cl: project() has not run, so MSVC is not set yet
   project(vcc LANGUAGES C CXX)
   include(msvc.cmake)
   return()
