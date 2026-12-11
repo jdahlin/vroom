@@ -3641,6 +3641,9 @@ class SemanticAnalysis
         const char *rule{};
     };
     OwnedArray<RecoveredError> recovered_errors;
+    /* an explicit instantiation's instantiate: a specialization's
+       ill-formed declaration is its error, not a deduction failure */
+    bool explicitly_instantiating = false;
     void lambda_error_in_enclosing(SyntaxRef lambda);
     void charge_requester(SyntaxRef requester, size_t first_refusal);
     /* lookups at an instantiation that found only functions declared after
@@ -4031,6 +4034,7 @@ class SemanticAnalysis
     AnalysisResult declarator_qualifier(SyntaxRef nested, DeclaratorMeaning &m);
     bool qualified_or_qualifier(TokenIndex t, TokenIndex first,
                                 TokenIndex end) const;
+    bool qualified_operator(TokenIndex first, TokenIndex t) const;
     void hold_names(SyntaxRef declaration);
     void hold_enum_name(SyntaxRef declaration);
     /* e was just held by the declaration being analysed (a template's:
@@ -8884,6 +8888,10 @@ class SemanticAnalysis
     TemplateRef alias_template_of(EntityIndex e) const;
     bool conversion_templates_yield_classes(EntityIndex c);
     bool conversion_functions_yield_classes(EntityIndex c);
+    /* no conversion function of from or constructor of to converts a from
+       to a to ([over.match.copy]/1) */
+    bool no_class_conversion(EntityIndex from, EntityIndex to);
+    bool constructor_parameter_related(EntityIndex c, EntityIndex f);
     /* [over.match.class.deduct]/3: the class template whose deduction an
        alias template's name stands for when the alias is `template<P...>
        using A = C<P...>` (a defining-type-id naming a class template with
@@ -9111,6 +9119,7 @@ class SemanticAnalysis
     bool dependent_arguments(const OwnedArray<TemplateArgument> &a) const;
     bool same_token_spelling(TokenIndex a, TokenIndex b);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
+    bool template_parameters_renamed(SyntaxRef a, SyntaxRef b);
     /* whether two declarations of a variable template spell their type
        (decl-specifiers but extern, declarator up to the name) alike */
     bool declared_type_text_matches(SyntaxRef a, SyntaxRef b);

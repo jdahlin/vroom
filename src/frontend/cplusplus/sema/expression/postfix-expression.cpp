@@ -936,11 +936,25 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         /* [expr.sub]/1: "The other shall be a prvalue of unscoped
            enumeration or integral type" */
         promote_enumeration(*index);
+        /* (a complete class with no conversion function converts to
+           neither: no built-in subscript takes it, [over.built]/14) */
+        auto inconvertible = [&](QualifiedType t) {
+            const struct Type &ct = type_table[t.unqualified()];
+            return ct.kind == Type::Kind::ClassType &&
+                   entity_table[ct.entity].kind == Entity::Kind::ClassType &&
+                   entity_table[ct.entity].defined &&
+                   entity_table[ct.entity].details().size &&
+                   !has_conversion_functions(ct.entity);
+        };
+        bool no_builtin =
+            inconvertible(base->type) || inconvertible(index->type);
         if (!is_pointer(base->type) || !is_integral(index->type)) {
-            if ((fundamental_of(base->type) == FundamentalType::None &&
+            bool unhandled =
+                (fundamental_of(base->type) == FundamentalType::None &&
                  !is_pointer(base->type)) ||
                 (fundamental_of(index->type) == FundamentalType::None &&
-                 !is_pointer(index->type)))
+                 !is_pointer(index->type));
+            if (unhandled && !no_builtin)
                 return not_supported_because(
                     n, "expr.sub",
                     "a subscript with operands of unhandled types");

@@ -711,7 +711,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     OwnedArray<EntityIndex> functions, templates;
     bool followed = visible_conversion_functions(cls, functions, templates);
     TypeIndex to = {};
-    unsigned types = 0;
+    unsigned types = 0, integral_functions = 0;
     for (EntityIndex f : functions) {
         if (entity_table[f].explicit_)
             continue;
@@ -723,6 +723,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
         if (!is_integral(result) &&
             type_table[result.unqualified()].kind != Type::Kind::Enumeration)
             continue;
+        integral_functions++;
         if (!types || result.unqualified() != to)
             types++;
         to = result.unqualified();
@@ -733,8 +734,22 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     }
     /* before C++14 a single such function (N3323) */
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus14 &&
-        functions.size() != 1)
-        followed = false;
+        functions.size() != 1) {
+        /* C++11 [stmt.switch]/2, [expr.new]/6: "a single non-explicit
+           conversion function to an integral or enumeration type": two
+           of them (every function followed, none a template) are
+           ambiguous */
+        if (followed && templates.empty() && integral_functions > 1 &&
+            ambiguity_is_error)
+            return ill_formed(at,
+                              "the contextual implicit conversion of an "
+                              "operand of class type to an integral or "
+                              "enumeration type is ambiguous",
+                              "over.match.conv");
+        /* (one integral among others: the single one) */
+        if (!templates.empty() || integral_functions != 1)
+            followed = false;
+    }
     /* [over.match.conv]: with conversion functions to several integral or
        enumeration types, none better, the conversion is ambiguous */
     if (followed && types > 1 && !ambiguity_is_error)

@@ -1969,6 +1969,37 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 operands.size() == 2 && syntax.size() == 2 &&
                 syntax[1].is(SyntaxKind::BracedInitList))
                 implicit_viable = false;
+            /* [namespace.udecl]/15: a base's operator= a using-declaration
+               names, whose parameter is the implicit copy assignment's
+               const X&, is hidden by it; with every candidate such, the
+               trivial implicit one is called: the built-in copy */
+            bool all_hidden = !candidates.empty();
+            for (const OverloadCandidate &k : candidates) {
+                if (!all_hidden)
+                    break;
+                const Entity &f = entity_table[k.function];
+                const struct Type &ft = type_table[f.type.unqualified()];
+                if (k.rewritten || k.reversed || k.template_index ||
+                    f.enclosing == c || ft.parameter_count != 1) {
+                    all_hidden = false;
+                    continue;
+                }
+                QualifiedType p =
+                    type_table.parameters(f.type.unqualified())[0];
+                const struct Type &pt = type_table[p.unqualified()];
+                all_hidden = pt.kind == Type::Kind::LvalueReference &&
+                             pt.operand.cv() == cv_const &&
+                             type_table[pt.operand.unqualified()].kind ==
+                                 Type::Kind::ClassType &&
+                             type_table[pt.operand.unqualified()].entity == c;
+            }
+            if (implicit_viable && all_hidden && !declares_move &&
+                !copy_assignment_deleted(c) && operands.size() == 2 &&
+                !operands[0].type.cv().has(cv_const) &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                assigned_bitwise(c))
+                return AnalysisResult::WellFormed;
             if (implicit_viable) {
                 /* (/7: one deleted for a const or reference member is a
                    candidate as the one a declared move deletes) */
@@ -2444,7 +2475,15 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     if (c.member) {
         /* [over.binary]/1: "If a member function is selected, the expression
            is interpreted as x . operator @ ( y )" */
-        ExpressionMeaning &e = ordered[0];
+        ExpressionMeaning e = ordered[0];
+        /* [class.access.base]/6: a member a using-declaration of the
+           object's class names: the object converts to the naming class,
+           and from it to the member's class regardless of the bases'
+           access (the using-declaration's own was checked) */
+        bool by_using = x.nonstatic_member && x.enclosing != object_class &&
+                        entity_table.bound_by_using(object_class, x.name);
+        if (by_using)
+            VTRY_SET(r, to_base(at, x.enclosing, e, false, true));
         ExpressionMeaning address;
         address.type =
             QualifiedType::make(type_table.pointer_to(e.type), cv_none);
@@ -2452,7 +2491,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         address.evaluation = Constness::NotConstant;
         address.node =
             expression_node(SemanticNode::Kind::Address, address, at, e.node);
-        if (x.nonstatic_member && x.enclosing != object_class) {
+        if (x.nonstatic_member && x.enclosing != object_class && !by_using) {
             /* [over.match.funcs]/4: the implicit object argument
                designates the selected function's base class subobject. */
             QualifiedType base = QualifiedType::make(

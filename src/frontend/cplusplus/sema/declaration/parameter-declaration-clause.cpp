@@ -68,6 +68,14 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
         if (c.gnu_attribute_specifier()) {
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
+            /* (require_constant_initialization applies to global
+               variables alone, clang's error elsewhere) */
+            if (g.flags.has(GnuFlag::RequireConstantInitialization))
+                return ill_formed(n,
+                                  "require_constant_initialization only "
+                                  "applies to variables with static or "
+                                  "thread storage duration",
+                                  "ext.gnu");
             if ((g.flags.without(GnuFlag::DefaultVisibility)) || g.aligned ||
                 g.section || g.abi_tag)
                 break;

@@ -732,6 +732,17 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         mine = deduced.data();
         mine_count = deduced.size();
     }
+    /* [temp.mem.func]/1, [class.mfct]/2: a member of a class template
+       declared only, which has no member to define (clang's "out-of-line
+       definition ... from class without definition") */
+    if (!pattern && !of.definition && of.parameter_count &&
+        of.parameter_count == parameters.size() &&
+        mine_count == parameters.size() &&
+        same_template_parameters(first, of.first_parameter, of.parameter_count))
+        return ill_formed(n,
+                          "a member defined outside a class template that "
+                          "has no definition",
+                          "temp.mem.func");
     /* each argument the parameter of the same position, with the
        class's parameter's name */
     if (!of.definition || !of.parameter_count ||

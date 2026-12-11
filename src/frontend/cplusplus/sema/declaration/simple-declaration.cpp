@@ -1014,6 +1014,17 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
            specifier with it is [dcl.pre]/5's "ill-formed" or clang's
            warning, not analysed */
         bool anonymous = declares_unnamed_class(specifiers);
+        /* (clang ignores a typedef, and a storage class or cv-qualifier
+           beside a class or enumeration it declares, with a warning
+           (-Wmissing-declarations) [impl.clang]: the type is declared;
+           an anonymous union's or struct's, and inline or constexpr
+           (clang's error), stay as below) */
+        bool other =
+            (s.static_ && !(anonymous && is_namespace(current_scope))) ||
+            s.extern_ || s.type.cv();
+        if ((s.typedef_ || (other && !anonymous)) && !s.inline_ &&
+            !s.constexpr_)
+            return AnalysisResult::WellFormed;
         if (s.typedef_ ||
             (s.static_ && !(anonymous && is_namespace(current_scope))) ||
             s.extern_ || s.inline_ || s.constexpr_ || s.type.cv())
@@ -1739,6 +1750,15 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        member's (LLVM's options structs' Default) */
     bool require_constant_initialization =
         gnu_flags.has(GnuFlag::RequireConstantInitialization);
+    /* (its subjects are clang's ErrorDiag list: on anything else, an
+       automatic variable or no variable, it is an error) */
+    if (require_constant_initialization &&
+        (kind != Entity::Kind::Variable ||
+         (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
+        return ill_formed(declaration,
+                          "require_constant_initialization only applies to "
+                          "variables with static or thread storage duration",
+                          "ext.gnu");
     if (require_constant_initialization &&
         (kind != Entity::Kind::Variable || m.qualified_namespace ||
          !(is_namespace(current_scope) || function_state.active) ||

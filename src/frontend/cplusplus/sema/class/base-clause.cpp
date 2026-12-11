@@ -924,6 +924,19 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
             return AnalysisResult::WellFormed;
         bool ambiguous = false;
         EntityIndex step = base_step(c, base, ambiguous);
+        /* [expr.ref]/6, [class.member.lookup]: a member of a complete
+           class that c (complete) does not derive from is no member of c
+           (a.bad::x() for an A a) */
+        if (!step && !ambiguous &&
+            entity_table[c].kind == Entity::Kind::ClassType &&
+            entity_table[base].kind == Entity::Kind::ClassType &&
+            entity_table[c].defined && entity_table[c].details().size &&
+            entity_table[base].defined && entity_table[base].details().size &&
+            !base_subobjects(c, base))
+            return ill_formed_at_token(at,
+                                       "the member named is a member of "
+                                       "neither the class nor a base of it",
+                                       "expr.ref");
         if (!step)
             return not_supported_because(
                 current_declaration, "class.derived",

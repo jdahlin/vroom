@@ -2223,9 +2223,14 @@ AnalysisResult SemanticAnalysis::named_specialization(
        declaration does not instantiate the definition) */
     if (specialization || extern_)
         unevaluated++;
-    r = instantiate(n, f.entity, values.data(), values.size(), e);
+    {
+        ScopedValue<bool> hard(explicitly_instantiating, !specialization);
+        r = instantiate(n, f.entity, values.data(), values.size(), e);
+    }
     if (specialization || extern_)
         unevaluated--;
+    if (r == AnalysisResult::IllFormed && !specialization)
+        return r;
     if (r != AnalysisResult::WellFormed || !e)
         return not_supported_because(
             n, rule, "the instantiation gave no specialization");

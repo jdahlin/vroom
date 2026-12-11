@@ -307,6 +307,12 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             instantiations.at_index(index).enable_if_failed = enable_if_failed;
             return r;
         }
+        /* [temp.explicit]/1: an explicit instantiation whose
+           specialization's declaration is ill-formed is, with the error
+           reported (a call's deduction fails instead, below) */
+        if (r == AnalysisResult::IllFormed && explicitly_instantiating &&
+            !diagnostics.suppressed)
+            return r;
         if (r != AnalysisResult::WellFormed)
         /* (an argument that makes the declaration ill-formed is a
            deduction failure, [temp.deduct]/8: no candidate) */

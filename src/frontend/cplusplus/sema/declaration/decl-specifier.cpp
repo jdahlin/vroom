@@ -1206,7 +1206,20 @@ AnalysisResult SemanticAnalysis::named_member_type(
                entity_table[e].kind != Entity::Kind::TypedefName)) {
         /* [temp.res]/5, [namespace.qual]: the nominated scope declares no
            such name */
-        if (!e && naming && !instantiation_depth && !defining_class &&
+        /* (in a class template's instantiation too, outside function
+           bodies, substitutions and calls' overload resolution (CWG1391:
+           a candidate may be eliminated before its class is needed), when
+           the class named is complete: its
+           members are all declared, typename T::type of a T that has
+           none) */
+        bool complete_class =
+            naming && entity_table[naming].kind == Entity::Kind::ClassType &&
+            entity_table[naming].defined &&
+            entity_table[naming].details().size && naming != defining_class &&
+            !class_defined_with_errors(naming) && !function_state.active &&
+            !substituting && !resolving_calls;
+        if (!e && naming && (!instantiation_depth || complete_class) &&
+            (!defining_class || complete_class) &&
             !n.is(SyntaxKind::TypeRequirement) &&
             !unparsed_may_declare(tokens.identifier(t))) {
             LookupResult any = lookup_qualified(naming, tokens.identifier(t),

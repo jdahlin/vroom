@@ -315,6 +315,20 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
     case SyntaxKind::OperatorFunctionId: {
         DeclaratorMeaning function_name;
         VTRY(r, operator_function_id(e.operator_function_id(), function_name));
+        /* [class.copy.assign]/2: an unqualified operator= that finds a
+           class's member names its implicit copy and move assignment
+           operators too, as C::operator= does */
+        if (tokens.identifier(function_name.id) ==
+            operator_name(PreprocessingOpOrPunc::Equal)) {
+            LookupResult found = lookup_unqualified(
+                tokens.identifier(function_name.id), LookupFilter::Any);
+            EntityIndex in = {};
+            if (found.entity)
+                in = entity_table[found.entity].enclosing;
+            if (in && entity_table[in].kind == Entity::Kind::ClassType) {
+                VTRY(declared, named_assignment_operators(in, e));
+            }
+        }
         return id_expression(function_name.id, m);
     }
     case SyntaxKind::ConversionFunctionId:

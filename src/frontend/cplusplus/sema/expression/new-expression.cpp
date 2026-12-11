@@ -473,6 +473,15 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             bounded_scalar = ik == Type::Kind::Fundamental ||
                              ik == Type::Kind::Pointer ||
                              ik == Type::Kind::Enumeration;
+            /* (a class whose default constructor is trivial: default-
+               initialized, its elements are left as they are, [dcl.init]/7) */
+            if (ik == Type::Kind::ClassType) {
+                bool known = true;
+                bounded_scalar =
+                    trivial_default_constructor(
+                        type_table[inner.unqualified()].entity, known) &&
+                    known;
+            }
         }
         if (!bounded_scalar)
             return not_supported_because(

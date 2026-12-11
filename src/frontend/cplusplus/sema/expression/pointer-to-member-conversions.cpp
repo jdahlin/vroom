@@ -82,6 +82,15 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
     QualifiedType via = QualifiedType::make(
         type_table.pointer_to_member(d, source.operand), cv_none);
     require_complete(d);
+    /* [conv.mem]/2 changes the class alone, [conv.qual] the cv-qualifiers:
+       no standard conversion takes D X::* to B Y::* (CWG794; a function
+       pointer conversion of a member function, [conv.fctptr], is left as
+       before) */
+    if (via.unqualified() != to.unqualified() &&
+        !qualification_convertible(via, to) && !similar(via, to) &&
+        type_table[source.operand.unqualified()].kind != Type::Kind::Function &&
+        type_table[target.operand.unqualified()].kind != Type::Kind::Function)
+        return ill_formed(at, rule, "dcl.init");
     if ((via.unqualified() != to.unqualified() &&
          !qualification_convertible(via, to)) ||
         entity_table[d].kind != Entity::Kind::ClassType ||

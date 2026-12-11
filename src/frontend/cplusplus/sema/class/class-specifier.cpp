@@ -198,11 +198,42 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     /* [class.union.anon]/1: at block scope an anonymous union variable of
        automatic storage duration */
     bool in_block = entity_table[c].kind == Entity::Kind::BlockScope;
+    /* (clang's unnamed struct is only for a class member: one in a
+       namespace or a block is its error, [impl.clang]) */
+    if ((in_block || in_namespace) && record.kind == Type::Kind::ClassType &&
+        !entity_table[record.entity].union_)
+        return ill_formed(n,
+                          "an anonymous struct or class shall be a class "
+                          "member",
+                          "class.union.anon");
     if (in_namespace && !s.static_ && !within_unnamed_namespace(c))
         return ill_formed(n,
                           "an anonymous union declared in a namespace shall "
                           "be declared static",
                           "class.union.anon");
+    /* [class.union.anon]/3: "A storage class is not allowed in a
+       declaration of an anonymous union in a class scope" */
+    if (!in_namespace && !in_block && (s.static_ || s.extern_ || s.mutable_) &&
+        record.kind == Type::Kind::ClassType &&
+        entity_table[record.entity].union_)
+        return ill_formed(n,
+                          "an anonymous union in a class scope shall have no "
+                          "storage class",
+                          "class.union.anon");
+    /* [impl.clang] a member struct of no members with a storage class or
+       cv-qualifier "does not declare anything" (-Wmissing-declarations),
+       yet is a member as one without them: the specifiers ignored */
+    if (!in_namespace && !in_block && !s.typedef_ && !s.inline_ &&
+        !s.constexpr_ &&
+        (s.static_ || s.extern_ || s.mutable_ || s.type.cv()) &&
+        record.kind == Type::Kind::ClassType &&
+        !entity_table[record.entity].union_ &&
+        !entity_table[record.entity].member_count) {
+        Specified plain = s;
+        plain.static_ = plain.extern_ = plain.mutable_ = false;
+        plain.type = QualifiedType::make(s.type.unqualified(), cv_none);
+        return anonymous_union_member(c, n, plain, access);
+    }
     if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
         s.inline_ || s.constexpr_ || s.type.cv().without(cv_const) ||
         s.aligned || s.gnu_flags.without(GnuFlag::DefaultVisibility) ||
@@ -224,9 +255,6 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
-    if (in_namespace && !x.union_)
-        return not_supported_because(n, "class.union.anon",
-                                     "a namespace-scope anonymous struct");
     for (EntityIndex f = u + 1; f.index() < entity_table.size(); f++) {
         const Entity &member = entity_table[f];
         if (member.enclosing == u && member.kind == Entity::Kind::Variable &&
@@ -471,6 +499,13 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     /* [ext:gnu_attributes] packed packs each member and aligned raises the
        class's alignment: its own, before the name or after the closing
        brace */
+    /* (require_constant_initialization applies to global variables
+       alone, clang's error elsewhere) */
+    if (gnu.flags.has(GnuFlag::RequireConstantInitialization))
+        return ill_formed(n,
+                          "require_constant_initialization only applies to "
+                          "variables with static or thread storage duration",
+                          "ext.gnu");
     if (gnu.section || gnu.priority || gnu.cleanup ||
         gnu.flags.without(gnu_visibility_flags | GnuFlag::AbiTag |
                           GnuFlag::ExcludeFromExplicitInstantiation |
@@ -668,6 +703,25 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                            "name a class declared in the "
                                            "nominated namespace",
                                            "class.pre");
+            /* [impl.clang] a class only a friend declaration introduced
+               in the namespace (invisible to its lookup) is the class
+               defined: clang does not implement CWG165's rule that it is
+               not nominable */
+            /* [impl.clang] a class only a friend declaration named in the
+               namespace (invisible to its lookup, no entity yet) is the
+               class defined there: clang does not implement CWG165's rule
+               that it is not nominable */
+            bool friend_introduced = false;
+            for (const FriendRecord &f : friends)
+                if (invisible && !found.entity && f.scope == q.entity &&
+                    f.name == tokens.identifier(head_name) &&
+                    !entity_table.find(q.entity, f.name))
+                    friend_introduced = true;
+            if (friend_introduced &&
+                namespace_encloses(current_scope, q.entity)) {
+                found.entity = {};
+                found.found_in = q.entity;
+            }
             /* [ext:using-declared class] [impl.clang]: one a
                using-declaration binds in the nominated namespace is defined
                as the class it names, from a namespace enclosing it */
@@ -682,53 +736,72 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                    entity_table[found.entity].enclosing))
                 nominated = found.found_in =
                     entity_table[found.entity].enclosing;
-            if (!found.entity ||
-                entity_table[found.entity].kind != Entity::Kind::ClassType ||
-                entity_table[found.entity].enclosing != found.found_in)
-                return not_supported_because(n, "class.pre",
-                                             "a qualified class definition "
-                                             "with no matching class found");
-            bool directly = true;
-            for (EntityIndex y = found.found_in; y != nominated;
-                 y = entity_table[y].enclosing)
-                if (!y || !entity_table[y].inline_)
-                    directly = false;
-            /* [impl.clang] in its own namespace: clang's extra
-               qualification warning, the class defined all the same */
-            if (directly && current_scope == found.found_in) {
-                VTRY(r, extra_qualification(head_name));
-            } else if (directly &&
-                       !namespace_encloses(current_scope, found.found_in)) {
-                /* [class.pre]/3: "the class-specifier shall appear in a
-                   namespace enclosing the previous declaration" */
-                return ill_formed_at_token(head_name,
-                                           "a qualified class definition "
-                                           "shall appear in a namespace "
-                                           "enclosing its declaration",
-                                           "class.pre");
-            } else if (!directly && definite &&
-                       !entity_table.bound_by_using(
-                           q.entity, tokens.identifier(head_name))) {
-                /* (found by a using-directive: no member of the namespace,
-                   clang's "no struct named 'E' in namespace") */
-                return ill_formed_at_token(head_name,
-                                           "the class-head-name of a "
-                                           "qualified class definition shall "
-                                           "name a class declared in the "
-                                           "nominated namespace",
-                                           "class.pre");
-            } else if (!directly ||
-                       !namespace_encloses(current_scope, found.found_in)) {
-                entity_table[found.entity].kind = Entity::Kind::None;
-                note_held(found.entity);
-                entity_table.set(entity_table[found.entity],
-                                 &EntityDetails::size, 0);
-                return not_supported_because(
-                    n, "class.pre",
-                    "a qualified class definition in a namespace that may not "
-                    "define it");
+            if (friend_introduced &&
+                namespace_encloses(current_scope, q.entity)) {
+                scope = q.entity;
+            } else {
+                /* [class.pre]/3: in a namespace that does not enclose the
+                   nominated one, whatever its lookup found (a class a
+                   using-declaration binds there too: clang's "cannot
+                   define or redeclare 'H' here") */
+                if (definite && found.entity && is_namespace(current_scope) &&
+                    !namespace_encloses(current_scope, q.entity))
+                    return ill_formed_at_token(head_name,
+                                               "a qualified class definition "
+                                               "shall appear in a namespace "
+                                               "enclosing its declaration",
+                                               "class.pre");
+                if (!found.entity ||
+                    entity_table[found.entity].kind !=
+                        Entity::Kind::ClassType ||
+                    entity_table[found.entity].enclosing != found.found_in)
+                    return not_supported_because(
+                        n, "class.pre",
+                        "a qualified class definition "
+                        "with no matching class found");
+                bool directly = true;
+                for (EntityIndex y = found.found_in; y != nominated;
+                     y = entity_table[y].enclosing)
+                    if (!y || !entity_table[y].inline_)
+                        directly = false;
+                /* [impl.clang] in its own namespace: clang's extra
+                   qualification warning, the class defined all the same */
+                if (directly && current_scope == found.found_in) {
+                    VTRY(r, extra_qualification(head_name));
+                } else if (directly &&
+                           !namespace_encloses(current_scope, found.found_in)) {
+                    /* [class.pre]/3: "the class-specifier shall appear in a
+                       namespace enclosing the previous declaration" */
+                    return ill_formed_at_token(head_name,
+                                               "a qualified class definition "
+                                               "shall appear in a namespace "
+                                               "enclosing its declaration",
+                                               "class.pre");
+                } else if (!directly && definite &&
+                           !entity_table.bound_by_using(
+                               q.entity, tokens.identifier(head_name))) {
+                    /* (found by a using-directive: no member of the namespace,
+                       clang's "no struct named 'E' in namespace") */
+                    return ill_formed_at_token(
+                        head_name,
+                        "the class-head-name of a "
+                        "qualified class definition shall "
+                        "name a class declared in the "
+                        "nominated namespace",
+                        "class.pre");
+                } else if (!directly ||
+                           !namespace_encloses(current_scope, found.found_in)) {
+                    entity_table[found.entity].kind = Entity::Kind::None;
+                    note_held(found.entity);
+                    entity_table.set(entity_table[found.entity],
+                                     &EntityDetails::size, 0);
+                    return not_supported_because(n, "class.pre",
+                                                 "a qualified class definition "
+                                                 "in a namespace that may not "
+                                                 "define it");
+                }
+                scope = found.found_in;
             }
-            scope = found.found_in;
         }
     }
     /* a class template's specialization (instantiate_class): a class of
@@ -4822,6 +4895,23 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         !cv.has(cv_const))
         return ill_formed(declarator,
                           "a non-const static data member shall be "
+                          "initialized out of line",
+                          "class.static.data");
+    /* [class.static.data]/4: a const member not constexpr has an in-class
+       initializer only of integral or enumeration type (clang's "must be
+       initialized out of line"; a floating one is GNU's, above) */
+    bool floating = record.kind == Type::Kind::Fundamental && is_floating(type);
+    if (!s.constexpr_ && !s.inline_ && !integral_or_enumeration && !floating)
+        return ill_formed(declarator,
+                          "a static data member of this type shall be "
+                          "initialized out of line",
+                          "class.static.data");
+    /* (a const volatile one is C++98's only: [class.static.data]/4 since
+       C++11 asks for a constexpr, which a volatile one cannot be) */
+    if (!s.constexpr_ && !s.inline_ && cv.has(cv_volatile) &&
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+        return ill_formed(declarator,
+                          "a static const volatile data member shall be "
                           "initialized out of line",
                           "class.static.data");
     if (!constexpr_reference &&
