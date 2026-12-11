@@ -3650,11 +3650,15 @@ AnalysisResult SemanticAnalysis::member_declarator(
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
        declaration of a non-static data member whose type is neither
        const-qualified nor a reference type." */
-    if (s.mutable_ &&
-        (type_table[type.unqualified()].kind == Type::Kind::Function ||
-         type.cv().has(cv_const) ||
-         type_table[type.unqualified()].kind == Type::Kind::LvalueReference ||
-         type_table[type.unqualified()].kind == Type::Kind::RvalueReference))
+    /* [impl.clang] -fms-compatibility: a mutable reference is
+       allowed there (a warning) */
+    Type::Kind mutable_kind = type_table[type.unqualified()].kind;
+    bool mutable_reference = mutable_kind == Type::Kind::LvalueReference ||
+                             mutable_kind == Type::Kind::RvalueReference;
+    if (mutable_reference && tokens.files.behavior.microsoft_compatibility)
+        mutable_reference = false;
+    if (s.mutable_ && (mutable_kind == Type::Kind::Function ||
+                       type.cv().has(cv_const) || mutable_reference))
         return ill_formed_at_token(m.id,
                                    "the mutable specifier shall appear only "
                                    "in the declaration of a non-static data "
@@ -3703,12 +3707,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
     if (placeholder_return) {
         /* [dcl.spec.auto]/10: "A virtual function shall not have a
            declared return type that uses a placeholder type." */
+        /* ([impl.clang] the function is kept, for error recovery: a class
+           that overrides it is dynamic all the same) */
         if (s.virtual_ || virt_override || virt_final || virt_pure)
-            return ill_formed_at_token(m.id,
-                                       "a virtual function shall not have a "
-                                       "declared return type that uses a "
-                                       "placeholder type",
-                                       "dcl.spec.auto");
+            (void)recovered_error_at(m.id,
+                                     "a virtual function shall not have a "
+                                     "declared return type that uses a "
+                                     "placeholder type",
+                                     "dcl.spec.auto");
         if (!tokens.files.behavior.has(LanguageFeature::ReturnTypeDeduction) ||
             m.destructor || m.literal_operator ||
             (m.operator_function && m.allocation != AllocationFunction::None))
@@ -5252,6 +5258,11 @@ bool SemanticAnalysis::virt_specifier(SyntaxElement d, bool &override_,
             return true;
         }
         if (spelled.size() == 5 && !memcmp(spelled.data(), "final", 5)) {
+            final_ = true;
+            return true;
+        }
+        /* [impl.clang] Microsoft's sealed (the parser takes it only there) */
+        if (spelled.size() == 6 && !memcmp(spelled.data(), "sealed", 6)) {
             final_ = true;
             return true;
         }

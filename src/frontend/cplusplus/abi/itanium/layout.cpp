@@ -795,28 +795,40 @@ const char *ClassLayout::virtual_base_allocation()
             }
         }
     };
+    /* the virtual bases allocated with the primary base chain come first,
+       their empty subobjects known before the others are placed (clang
+       lays the primary base's subobjects out at its start) */
+    auto with_primary_chain = [&](EntityIndex v) {
+        if (!dyn || !dyn->primary_base)
+            return false;
+        Entity &b = table[analysis.virtual_base_of(c, v)];
+        /* allocated with the primary base chain: at the offset of the
+           primary base and of the virtual base within it */
+        const Entity &pb = table[dyn->primary_base];
+        EntityIndex pk = class_of_component(analysis, pb);
+        if (dyn->primary_is_virtual && pk == v) {
+            table.set(b, &EntityDetails::offset, pb.details().offset);
+        } else if (analysis.primary_chain_has(pk, v)) {
+            table.set(
+                b, &EntityDetails::offset,
+                pb.details().offset +
+                    table[analysis.virtual_base_of(pk, v)].details().offset);
+        } else {
+            return false;
+        }
+        record(v, b.details().offset, false);
+        place_with(v);
+        return true;
+    };
+    for (EntityIndex v : order)
+        with_primary_chain(v);
     for (EntityIndex v : order) {
         Entity &b = table[analysis.virtual_base_of(c, v)];
-        if (dyn && dyn->primary_base) {
-            /* allocated with the primary base chain: at the offset of the
-               primary base and of the virtual base within it */
-            const Entity &pb = table[dyn->primary_base];
-            EntityIndex pk = class_of_component(analysis, pb);
-            if (dyn->primary_is_virtual && pk == v) {
-                table.set(b, &EntityDetails::offset, pb.details().offset);
-                place_with(v);
-                continue;
-            }
-            if (analysis.primary_chain_has(pk, v)) {
-                table.set(b, &EntityDetails::offset,
-                          pb.details().offset +
-                              table[analysis.virtual_base_of(pk, v)]
-                                  .details()
-                                  .offset);
-                place_with(v);
-                continue;
-            }
-        }
+        bool done = false;
+        for (EntityIndex p : placed)
+            done = done || p == v;
+        if (done)
+            continue;
         /* an indirect primary base: with the subobject whose primary base
            it is, in c's non-virtual part or placed with its virtual base
            (place_with) */

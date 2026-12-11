@@ -562,19 +562,39 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     OwnedArray<EntityIndex> virtual_order;
     virtual_bases_in_graph_order(c, virtual_order);
     bool primary_virtual = false;
-    if (!primary)
-        for (EntityIndex v : virtual_order)
-            if (!primary && entity_table[v].details().dynamic &&
-                entity_table[v].details().nv_size == pointer_size()) {
-                /* its secondary tables are not followed */
-                if (dynamic_of(v)->group_count != 1)
-                    return not_supported_because(
-                        n, "class.mi",
-                        "a primary virtual base with more than one virtual "
-                        "table group");
-                primary = virtual_base_of(c, v);
-                primary_virtual = true;
-            }
+    if (!primary) {
+        /* [abi:class-types] I: the first one that is not an indirect
+           primary base of another base's primary chain (C : B, B : virtual
+           A makes A one), else the first */
+        OwnedArray<EntityIndex> subobjects;
+        subobject_classes(c, subobjects);
+        EntityIndex chosen = {}, first = {};
+        for (EntityIndex v : virtual_order) {
+            if (!entity_table[v].details().dynamic ||
+                entity_table[v].details().nv_size != pointer_size())
+                continue;
+            if (!first)
+                first = v;
+            bool indirect = false;
+            for (EntityIndex k : subobjects)
+                if (k != v && primary_chain_has(k, v))
+                    indirect = true;
+            if (!indirect && !chosen)
+                chosen = v;
+        }
+        if (!chosen)
+            chosen = first;
+        if (chosen) {
+            /* its secondary tables are not followed */
+            if (dynamic_of(chosen)->group_count != 1)
+                return not_supported_because(
+                    n, "class.mi",
+                    "a primary virtual base with more than one virtual "
+                    "table group");
+            primary = virtual_base_of(c, chosen);
+            primary_virtual = true;
+        }
+    }
     /* the virtual bases allocated with the primary base chain */
     EntityIndex primary_class = {};
     if (primary)

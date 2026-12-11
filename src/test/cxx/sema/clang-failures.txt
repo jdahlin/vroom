@@ -11,44 +11,6 @@ claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 129:66: `
 claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 4:61: `Foo` is no `::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>`: static assertion failed due to requirement '__is_same(int (void *), int (void *))'
 claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 6:64: `OvlFoo` is no `::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>`: static assertion failed due to requirement '__is_same(int (void *), int (void *))'
 claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 95:69: `ObjSize` is no `::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>`: static assertion failed due to requirement '__is_same(void (int, void *), void (int, void *))'
-layout CXX/expr/expr.prim/expr.prim.general/p8-0x.cpp -std=c++11: 22: layout of `PR10127::str`: sizeof, dsize, align (1, 1, 1), clang (1, 0, 1)
-layout SemaCXX/MicrosoftExtensions.cpp -std=c++11 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1: 473: layout of `SealedDestructor`: sizeof, dsize, align (1, 1, 1), clang (8, 8, 8)
-layout SemaCXX/MicrosoftExtensions.cpp -std=c++17 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1: 473: layout of `SealedDestructor`: sizeof, dsize, align (1, 1, 1), clang (8, 8, 8)
-layout SemaCXX/MicrosoftExtensions.cpp -std=c++98 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1: 473: layout of `SealedDestructor`: sizeof, dsize, align (1, 1, 1), clang (8, 8, 8)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/deduced-return-type-cxx14.cpp -std=c++14 -DDELAYED_TEMPLATE_PARSING: 334: layout of `Virtual::T`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
-layout SemaCXX/deduced-return-type-cxx14.cpp -std=c++14: 334: layout of `Virtual::T`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
-layout SemaCXX/deduced-return-type-cxx14.cpp -std=c++20 -DDELAYED_TEMPLATE_PARSING: 334: layout of `Virtual::T`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
-layout SemaCXX/deduced-return-type-cxx14.cpp -std=c++20: 334: layout of `Virtual::T`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
-layout SemaCXX/deduced-return-type-cxx14.cpp -std=c++23 -DDELAYED_TEMPLATE_PARSING: 334: layout of `Virtual::T`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
-layout SemaCXX/deduced-return-type-cxx14.cpp -std=c++23: 334: layout of `Virtual::T`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
-layout SemaCXX/empty-class-layout.cpp -std=gnu++17 -Wno-inaccessible-base: 83: layout of `Test1::F`: sizeof, dsize, align (16, 16, 8), clang (24, 16, 8)
-layout SemaCXX/explicit.cpp -std=c++11: 260: layout of `pr8264::Test`: sizeof, dsize, align (1, 1, 1), clang (1, 0, 1)
-layout SemaCXX/explicit.cpp -std=c++2a: 260: layout of `pr8264::Test`: sizeof, dsize, align (1, 1, 1), clang (1, 0, 1)
-layout SemaCXX/ms_mutable_reference_member.cpp -std=gnu++17 -fms-compatibility: 3: layout of `S`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
-layout SemaCXX/primary-base.cpp -std=gnu++17: 10: layout of `F`: sizeof, dsize, align (16, 16, 8), clang (8, 8, 8)
-layout SemaTemplate/instantiate-exception-spec-cxx11.cpp -std=c++11: 138: layout of `PR12763::X`: vptr 0, clang base 0 PR12763::T<&PR12763::b>
 lookup CXX/dcl.dcl/dcl.attr/dcl.attr.noreturn/p1.cpp -std=c++11: 50:3: `test_type` finds the function declared at 38:17, clang the one at 37:27
 lookup CXX/drs/cwg11xx.cpp -std=c++11 -pedantic-errors: 69:14: `T` finds the typedef declared at 68:15, clang the one at 65:3
 lookup CXX/drs/cwg11xx.cpp -std=c++14 -pedantic-errors: 69:14: `T` finds the typedef declared at 68:15, clang the one at 65:3
@@ -336,7 +298,6 @@ verdict CXX/except/except.spec/p14.cpp -std=c++11: ill-formed for us, accepted b
 verdict CXX/expr/expr.const/p3-0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 73 (2 declarations)
 verdict CXX/expr/expr.const/p3-0x.cpp -std=c++17: ill-formed for us, accepted by clang: line 73 (2 declarations)
 verdict CXX/expr/expr.prim/expr.prim.general/p12-0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 11 (4 declarations)
-verdict CXX/expr/expr.prim/expr.prim.general/p8-0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 22 (1 declarations)
 verdict CXX/expr/expr.prim/expr.prim.lambda/p23.cpp -std=c++1y -Wno-c++2a-extensions: ill-formed for us, accepted by clang: line 90 (1 declarations)
 verdict CXX/expr/expr.prim/expr.prim.lambda/p23.cpp -std=c++2a: ill-formed for us, accepted by clang: line 90 (1 declarations)
 verdict CXX/expr/expr.prim/expr.prim.req/equivalence.cpp -std=c++2a: ill-formed for us, accepted by clang: line 16 (6 declarations)
@@ -367,9 +328,6 @@ verdict SemaCXX/GH213854.cpp -std=gnu++17: ill-formed for us, accepted by clang:
 verdict SemaCXX/MicrosoftCompatibility.cpp -std=c++11 -Wmicrosoft -fms-compatibility: ill-formed for us, accepted by clang: line 288 (2 declarations)
 verdict SemaCXX/MicrosoftCompatibility.cpp -std=c++17 -Wmicrosoft -fms-compatibility: ill-formed for us, accepted by clang: line 288 (2 declarations)
 verdict SemaCXX/MicrosoftCompatibilityNoExceptions.cpp -std=gnu++17 -fms-compatibility: ill-formed for us, accepted by clang: line 7 (1 declarations)
-verdict SemaCXX/MicrosoftExtensions.cpp -std=c++11 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1: ill-formed for us, accepted by clang: line 449 (2 declarations)
-verdict SemaCXX/MicrosoftExtensions.cpp -std=c++17 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1: ill-formed for us, accepted by clang: line 449 (2 declarations)
-verdict SemaCXX/MicrosoftExtensions.cpp -std=c++98 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1: ill-formed for us, accepted by clang: line 449 (2 declarations)
 verdict SemaCXX/PR7410.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 13 (1 declarations)
 verdict SemaCXX/__try.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 76 (1 declarations)
 verdict SemaCXX/aarch64-sve-resolve-type.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 10 (1 declarations)
@@ -448,24 +406,17 @@ verdict SemaCXX/cxx2d-defaulted-postfix-operators.cpp -std=c++17: ill-formed for
 verdict SemaCXX/cxx2d-defaulted-postfix-operators.cpp -std=c++20: ill-formed for us, accepted by clang: line 39 (2 declarations)
 verdict SemaCXX/cxx2d-defaulted-postfix-operators.cpp -std=c++23: ill-formed for us, accepted by clang: line 39 (2 declarations)
 verdict SemaCXX/cxx2d-defaulted-postfix-operators.cpp -std=c++26: ill-formed for us, accepted by clang: line 39 (2 declarations)
-verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++14 -DDELAYED_TEMPLATE_PARSING: ill-formed for us, accepted by clang: line 344 (4 declarations)
-verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++14: ill-formed for us, accepted by clang: line 344 (4 declarations)
-verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++20 -DDELAYED_TEMPLATE_PARSING: ill-formed for us, accepted by clang: line 344 (4 declarations)
-verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++20: ill-formed for us, accepted by clang: line 344 (4 declarations)
-verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++23 -DDELAYED_TEMPLATE_PARSING: ill-formed for us, accepted by clang: line 154 (5 declarations)
-verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++23: ill-formed for us, accepted by clang: line 154 (5 declarations)
+verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++23 -DDELAYED_TEMPLATE_PARSING: ill-formed for us, accepted by clang: line 154 (1 declarations)
+verdict SemaCXX/deduced-return-type-cxx14.cpp -std=c++23: ill-formed for us, accepted by clang: line 154 (1 declarations)
 verdict SemaCXX/default1.cpp -std=c++11: ill-formed for us, accepted by clang: line 97 (1 declarations)
 verdict SemaCXX/default1.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 97 (1 declarations)
 verdict SemaCXX/default2.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 80 (1 declarations)
 verdict SemaCXX/destructor.cpp -std=c++11 -DMSABI -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -pedantic: ill-formed for us, accepted by clang: line 572 (3 declarations)
 verdict SemaCXX/destructor.cpp -std=c++11 -Wnon-virtual-dtor -Wdelete-non-virtual-dtor -pedantic: ill-formed for us, accepted by clang: line 572 (3 declarations)
 verdict SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 174 (2 declarations)
-verdict SemaCXX/empty-class-layout.cpp -std=gnu++17 -Wno-inaccessible-base: ill-formed for us, accepted by clang: line 85 (1 declarations)
 verdict SemaCXX/enum-unscoped-nonexistent.cpp -std=c++11: ill-formed for us, accepted by clang: line 21 (1 declarations)
 verdict SemaCXX/enum.cpp -pedantic -std=c++11: ill-formed for us, accepted by clang: line 39 (1 declarations)
 verdict SemaCXX/enum.cpp -pedantic -std=c++98: ill-formed for us, accepted by clang: line 39 (1 declarations)
-verdict SemaCXX/explicit.cpp -std=c++11: ill-formed for us, accepted by clang: line 260 (1 declarations)
-verdict SemaCXX/explicit.cpp -std=c++2a: ill-formed for us, accepted by clang: line 260 (1 declarations)
 verdict SemaCXX/expression-traits.cpp -std=c++98: ill-formed for us, accepted by clang: line 348 (2 declarations)
 verdict SemaCXX/ext-int-vector.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 30 (17 declarations)
 verdict SemaCXX/ext-int.cpp -std=gnu++17 -Wimplicit-int-conversion -Wno-unused -Wunevaluated-expression: ill-formed for us, accepted by clang: line 133 (1 declarations)
@@ -483,7 +434,6 @@ verdict SemaCXX/linkage2.cpp -Wno-non-c-typedef-for-linkage -Wno-c++11-extension
 verdict SemaCXX/linkage2.cpp -Wno-non-c-typedef-for-linkage -std=gnu++11: ill-formed for us, accepted by clang: line 225 (1 declarations)
 verdict SemaCXX/member-init.cpp -std=c++11 -Wall: ill-formed for us, accepted by clang: line 103 (1 declarations)
 verdict SemaCXX/ms-ctor-closure.cpp -std=c++23 -fms-extensions: ill-formed for us, accepted by clang: line 19 (1 declarations)
-verdict SemaCXX/ms_mutable_reference_member.cpp -std=gnu++17 -fms-compatibility: ill-formed for us, accepted by clang: line 3 (2 declarations)
 verdict SemaCXX/new-delete.cpp -Wno-new-returns-null -std=c++11 -DNEW_INTERP -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 298 (4 declarations)
 verdict SemaCXX/new-delete.cpp -Wno-new-returns-null -std=c++11 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 298 (4 declarations)
 verdict SemaCXX/new-delete.cpp -Wno-new-returns-null -std=c++14 -DNEW_INTERP -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 298 (3 declarations)
@@ -503,7 +453,6 @@ verdict SemaCXX/overload-resolution-deferred-templates.cpp -std=c++2c: ill-forme
 verdict SemaCXX/paren-list-agg-init.cpp -Wc++20-extensions -std=c++20: ill-formed for us, accepted by clang: line 289 (1 declarations)
 verdict SemaCXX/paren-list-agg-init.cpp -std=c++20: ill-formed for us, accepted by clang: line 289 (1 declarations)
 verdict SemaCXX/pr28050.cpp -std=c++11: ill-formed for us, accepted by clang: line 11 (1 declarations)
-verdict SemaCXX/primary-base.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 12 (1 declarations)
 verdict SemaCXX/recovery-expr-type.cpp -std=gnu++20: ill-formed for us, accepted by clang: line 199 (1 declarations)
 verdict SemaCXX/references.cpp -std=c++11: ill-formed for us, accepted by clang: line 217 (1 declarations)
 verdict SemaCXX/references.cpp -std=c++14: ill-formed for us, accepted by clang: line 217 (1 declarations)

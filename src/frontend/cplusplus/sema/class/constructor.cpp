@@ -965,6 +965,9 @@ bool SemanticAnalysis::function_specifiers_only(
 {
     constexpr_specified = false;
     bool virtual_seen = false, explicit_seen = false, inline_seen = false;
+    /* (explicit(...) with another explicit is an error, a repeated keyword
+       a warning) */
+    bool explicit_conditional = false;
     if (inline_specified)
         inline_specified.value() = false;
     if (explicit_specified)
@@ -989,6 +992,7 @@ bool SemanticAnalysis::function_specifiers_only(
             if (r != AnalysisResult::WellFormed || !constant)
                 return false;
             explicit_seen = true;
+            explicit_conditional = true;
             explicit_specified.value() = value;
             continue;
         }
@@ -997,12 +1001,12 @@ bool SemanticAnalysis::function_specifiers_only(
         switch (c.keyword()) {
         case StandardKeyword::Constexpr:
         case StandardKeyword::Consteval:
-            if (constexpr_specified)
-                return false;
+            /* [impl.clang] a repeated function specifier is a warning
+               (-Wduplicate-decl-specifier), as for the others below */
             constexpr_specified = true;
             break;
         case StandardKeyword::Virtual:
-            if (!virtual_specified || virtual_seen)
+            if (!virtual_specified)
                 return false;
             virtual_seen = true;
             virtual_specified.value() = true;
@@ -1010,14 +1014,14 @@ bool SemanticAnalysis::function_specifiers_only(
         case StandardKeyword::Explicit:
             /* [class.ctor]/1: "an explicit-specifier" (the keyword alone;
                explicit ( constant-expression ) is a node) */
-            if (!explicit_specified || explicit_seen)
+            if (!explicit_specified || explicit_conditional)
                 return false;
             explicit_seen = true;
             explicit_specified.value() = true;
             break;
         case StandardKeyword::Inline:
             /* [class.ctor]/1: inline, where the caller takes it */
-            if (!inline_specified || inline_seen)
+            if (!inline_specified)
                 return false;
             inline_seen = true;
             inline_specified.value() = true;
