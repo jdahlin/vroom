@@ -3573,6 +3573,12 @@ class SemanticAnalysis
     bool names_current_instantiation(TokenIndex first, TokenIndex end,
                                      uint32_t name,
                                      const OwnedArray<uint32_t> &parameters);
+    /* [basic.scope.pdecl]/7.2: the classes the elaborated-type-specifiers
+       of a class template's member declarations declare in the namespace
+       around it, at its definition */
+    void template_member_elaborated_classes(SyntaxRef specifier,
+                                            EntityIndex outer, uint32_t first,
+                                            size_t parameter_count);
     void class_template_definition_checks(SyntaxRef n, SyntaxRef specifier,
                                           uint32_t name, EntityIndex outer,
                                           uint32_t first, uint32_t count);

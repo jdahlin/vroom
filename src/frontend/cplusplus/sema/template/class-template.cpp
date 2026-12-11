@@ -141,6 +141,9 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
        parameter, checked here */
     class_template_definition_checks(n, specifier, name, outer, first,
                                      parameters.size());
+    if (specifier.is(SyntaxKind::ClassSpecifier))
+        template_member_elaborated_classes(specifier, outer, first,
+                                           parameters.size());
     /* the definition of a class template declared before
        (class_template_declaration): its record, defined now */
     /* [enum.udecl]/1: "The elaborated-enum-specifier shall not name a
@@ -493,6 +496,103 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                   record.entity);
     hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
+}
+
+/*
+ * [basic.scope.pdecl]/7.2: an elaborated-type-specifier class-key
+ * identifier in a member's declaration (not a friend's) declares the
+ * identifier as a class-name "in the smallest namespace or block scope
+ * that contains the declaration", where lookup finds no type of the name
+ * ([basic.lookup.elab]/2).  The members of a class template are analysed
+ * per specialization, but the class is declared by the template's
+ * definition, as clang does: the members' parameter-declaration-clauses
+ * and decl-specifier-seqs are read for it here.
+ */
+void SemanticAnalysis::template_member_elaborated_classes(
+    SyntaxRef specifier, EntityIndex outer, uint32_t first,
+    size_t parameter_count)
+{
+    EntityIndex around = outer;
+    while (around && !is_namespace(around))
+        around = entity_table[around].enclosing;
+    if (!is_namespace(around))
+        return;
+    auto members = specifier.class_specifier().member_specification();
+    /* the names the template itself declares as member classes, which
+       [basic.lookup.elab] finds first */
+    OwnedArray<uint32_t> own;
+    for (auto member : members.elements()) {
+        /* class-key identifier followed by ;, { or : (a member class
+           declared or defined) */
+        TokenIndex t = member.first_token();
+        StandardKeyword key = syntax_parser.keyword_of(tokens[t]);
+        if ((key != StandardKeyword::Class && key != StandardKeyword::Struct &&
+             key != StandardKeyword::Union) ||
+            t + 2 >= member.end_token() ||
+            tokens[t + 1].kind != TokenKind::Identifier)
+            continue;
+        const Token &after = tokens[t + 2];
+        if (after.kind == TokenKind::OperatorOrPunctuator &&
+            (preprocessing_op_or_punc_primary(after.op_or_punc) ==
+                 PreprocessingOpOrPunc::Semicolon ||
+             preprocessing_op_or_punc_primary(after.op_or_punc) ==
+                 PreprocessingOpOrPunc::LeftBrace ||
+             preprocessing_op_or_punc_primary(after.op_or_punc) ==
+                 PreprocessingOpOrPunc::Colon))
+            own.append(tokens.identifier(t + 1));
+    }
+    OwnedArray<SyntaxElement> work;
+    for (auto member : members.elements()) {
+        if (member.is_token())
+            continue;
+        bool friend_ = false;
+        for (TokenIndex t = member.first_token(); t < member.end_token(); t++)
+            if (syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Friend)
+                friend_ = true;
+        if (!friend_)
+            work.append(member);
+    }
+    /* the elaborated-type-specifiers outside bodies, initializers and
+       nested classes */
+    while (!work.empty()) {
+        SyntaxElement x = work.back();
+        work.resize(work.size() - 1);
+        if (x.is(SyntaxKind::FunctionBody, SyntaxKind::FunctionTryBlock,
+                 SyntaxKind::ClassSpecifier, SyntaxKind::Initializer,
+                 SyntaxKind::BraceOrEqualInitializer,
+                 SyntaxKind::TemplateArgumentList))
+            continue;
+        if (x.is(SyntaxKind::ElaboratedTypeSpecifier)) {
+            if (x.size() != 2 || !last_element(x.elements()).is_identifier())
+                continue;
+            StandardKeyword key =
+                syntax_parser.keyword_of(tokens[x.first_token()]);
+            if (key != StandardKeyword::Class &&
+                key != StandardKeyword::Struct && key != StandardKeyword::Union)
+                continue;
+            uint32_t name =
+                tokens.identifier(last_element(x.elements()).token());
+            bool skip = false;
+            for (uint32_t o : own)
+                if (o == name)
+                    skip = true;
+            for (auto &parameter :
+                 template_parameter_entities.run(first, parameter_count))
+                if (entity_table[parameter].name == name)
+                    skip = true;
+            if (skip)
+                continue;
+            ScopedValue<EntityIndex> at(current_scope, outer);
+            LookupResult found = lookup_unqualified(name, LookupFilter::Types);
+            if (found.entity || found.unknown || found.ambiguous)
+                continue;
+            declare_class(around, name, key == StandardKeyword::Union);
+            continue;
+        }
+        for (SyntaxElement c : x.elements())
+            if (!c.is_token())
+                work.append(c);
+    }
 }
 
 } // namespace cplusplus
