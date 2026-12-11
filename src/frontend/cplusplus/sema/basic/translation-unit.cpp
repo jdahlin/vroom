@@ -722,7 +722,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                     entity_table[x.function].type.unqualified(),
                                     type.unqualified()))
                     join = false;
-        /* [namespace.udecl]/1, [over]/1: a function of other parameters
+        /* [namespace.udecl]/1, [over.load]/1: a function of other parameters
            beside the functions a using-declaration introduced into the
            namespace is another overload of the name here: the first of
            the scope's chain, the introduced ones after it (as
