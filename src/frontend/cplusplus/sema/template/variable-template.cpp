@@ -249,6 +249,21 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                               "a variable template is redeclared with "
                               "another template-head",
                               "temp.over.link");
+        /* [temp.over.link]/6: parameters of other kinds */
+        if (vt && !permuted &&
+            !same_template_parameters(first,
+                                      function_templates[vt].first_parameter,
+                                      function_templates[vt].parameter_count))
+            return ill_formed(n,
+                              "a variable template is redeclared with "
+                              "another template-head",
+                              "temp.over.link");
+        /* [namespace.udecl]: beside a name a using-declaration brought */
+        if (!vt && entity_table.bound_by_using(outer, name))
+            return ill_formed(n,
+                              "a variable template conflicts with the target "
+                              "of a using-declaration",
+                              "namespace.udecl");
         return not_supported_because(
             n, "temp.pre",
             "a variable template whose name is already declared in the scope");
