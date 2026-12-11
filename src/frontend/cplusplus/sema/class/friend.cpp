@@ -960,8 +960,18 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                           !within_unnamed_namespace(space);
         /* (one defined here is defined whatever its type's linkage) */
         bool local_definition = no_linkage && defines;
-        if ((no_linkage && !local_definition) ||
-            tokens.files.behavior.microsoft_extensions)
+        /* ([ext.microsoft] clang's MS compatibility makes the same first
+           declaration of a name no enclosing scope declares) */
+        bool microsoft_unjudged = false;
+        if (tokens.files.behavior.microsoft_extensions) {
+            for (EntityIndex outer = entity_table[space].enclosing; outer;
+                 outer = entity_table[outer].enclosing)
+                if (entity_table.find(outer, name))
+                    microsoft_unjudged = true;
+            if (entity_table.find(EntityIndex{}, name) && space)
+                microsoft_unjudged = true;
+        }
+        if ((no_linkage && !local_definition) || microsoft_unjudged)
             return not_supported_because(
                 n, "class.friend",
                 "a first declaration by friend with a type without linkage or "
