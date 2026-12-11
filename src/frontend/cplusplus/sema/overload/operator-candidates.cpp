@@ -200,9 +200,9 @@ bool SemanticAnalysis::class_operands_convert_to(
    /5: a ref-qualifier & binds an lvalue, or an rvalue to a const&, &&
    an rvalue; a cv-qualifier-seq at least the object's) are viable; the
    arguments' conversions are not compared here */
-QualifiedType
-SemanticAnalysis::viable_surrogate_target(const ExpressionMeaning &object,
-                                          size_t count, bool &several)
+QualifiedType SemanticAnalysis::viable_surrogate_target(
+    const ExpressionMeaning &object, size_t count, bool &several,
+    const OwnedArray<ExpressionMeaning> &operands)
 {
     several = false;
     EntityIndex c = type_table[object.type.unqualified()].entity;
@@ -244,6 +244,18 @@ SemanticAnalysis::viable_surrogate_target(const ExpressionMeaning &object,
             continue;
         if (x.member_ref == RefQualifier::Lvalue && !lvalue &&
             member != cv_const)
+            continue;
+        /* [over.match.viable]/3: an implicit conversion sequence for each
+           argument to its parameter */
+        bool converts = true;
+        if (operands.size() == count + 1)
+            for (uint32_t i = 0; i < fn.parameter_count && converts; i++)
+                if (implicit_conversion_sequence(
+                        operands[i + 1],
+                        type_table.parameters(t.operand.unqualified())[i], true)
+                        .kind == ConversionSequence::Form::Bad)
+                    converts = false;
+        if (!converts)
             continue;
         viable++;
         found = QualifiedType::make(result.type.unqualified(), cv_none);
@@ -1264,7 +1276,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            candidate: the caller converts the object and calls the result */
         bool several = false;
         if (!exact && candidates.empty() &&
-            (viable_surrogate_target(operands[0], operands.size() - 1, several)
+            (viable_surrogate_target(operands[0], operands.size() - 1, several,
+                                     operands)
                  .unqualified() ||
              !several))
             return AnalysisResult::WellFormed;

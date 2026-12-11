@@ -2385,7 +2385,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         bool surrogate_converted = false;
         bool several = false;
         QualifiedType surrogate =
-            viable_surrogate_target(f, arguments.size(), several);
+            viable_surrogate_target(f, arguments.size(), several, operands);
         if (surrogate.unqualified() &&
             arguments.size() + 1 == operands.size()) {
             VTRY_VALUE(converted,

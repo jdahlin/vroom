@@ -11074,9 +11074,12 @@ class SemanticAnalysis
     /* [over.call.object]/2: the pointer to function type of the one
        surrogate call function of object's class viable for count
        arguments; empty when none is, or when several are or may be
-       (several set) */
-    QualifiedType viable_surrogate_target(const ExpressionMeaning &object,
-                                          size_t count, bool &several);
+       (several set); with the operands (the object and count arguments),
+       a function an argument cannot be converted for is not viable */
+    QualifiedType
+    viable_surrogate_target(const ExpressionMeaning &object, size_t count,
+                            bool &several,
+                            const OwnedArray<ExpressionMeaning> &operands);
     bool
     class_operands_convert_to(const OwnedArray<ExpressionMeaning> &arguments,
                               QualifiedType to);
