@@ -6,6 +6,7 @@
  * (debug-rows.cpp).  An entry's attributes are collected, then its abbreviation is found or made
  * from their shape; types are queued where referred to and written once, referred to by label.
  */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "codegen-internal.h"

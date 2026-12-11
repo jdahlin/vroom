@@ -47,6 +47,7 @@
  * each predecessor P that gained instructions or a new terminator; the loops' own instructions
  * are edited in place (loop constants' operands, a splat made in front).
  */
+#include <algorithm>
 #include "../vir-internal.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
@@ -277,13 +278,6 @@ uint32_t vectorize_reject_value(State *S, const char *why)
 {
     vectorize_reject(S, why);
     return 0;
-}
-
-bool operand_kind_is_value(uint8_t k)
-{
-    if (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc)
-        return true;
-    return k == vir::VirOperandKindConstv;
 }
 
 bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
@@ -771,7 +765,7 @@ bool insn_classify(State *S, uint32_t q)
     uint32_t no = 0;
 
     for (size_t k = 0; k < 3; k++)
-        if (operand_kind_is_value(oi->operand_kinds[k])) {
+        if (vir::operand_kind_is_value(oi->operand_kinds[k])) {
             o[k] = info_get(S, w[k]);
             if (w[k] < S->value_count && o[k]->use_count < 0xffff)
                 o[k]->use_count++;
@@ -1308,7 +1302,7 @@ uint32_t insn_clone(State *S, uint32_t v, uint32_t b, Mode mode)
     OperandValues w = {in.a, in.b, in.c};
 
     for (size_t k = 0; k < 3; k++)
-        if (operand_kind_is_value(oi->operand_kinds[k]) &&
+        if (vir::operand_kind_is_value(oi->operand_kinds[k]) &&
             !(w[k] = scalar_make(S, w[k], mode)))
             return 0;
     return insn_append(S, b, in.op, in.type, in.flags, w[0], w[1], w[2]);
@@ -1501,7 +1495,8 @@ uint32_t operands_rebuild(State *S, const vir::Insn &in, Rebuild rebuild)
     OperandValues w = {in.a, in.b, in.c};
 
     for (size_t k = 0; k < 3; k++)
-        if (operand_kind_is_value(vir::opcode_info(in.op).operand_kinds[k]) &&
+        if (vir::operand_kind_is_value(
+                vir::opcode_info(in.op).operand_kinds[k]) &&
             !(w[k] = rebuild(w[k])))
             return 0;
     return insn_append(S, S->vector_body_block, in.op, in.type, in.flags, w[0],
@@ -2015,7 +2010,8 @@ bool update_depends_on_parameter(const State *S, uint32_t v, uint32_t p,
         return false;
     OperandValues w = {in.a, in.b, in.c};
     for (size_t k = 0; k < 3; k++)
-        if (operand_kind_is_value(vir::opcode_info(in.op).operand_kinds[k]) &&
+        if (vir::operand_kind_is_value(
+                vir::opcode_info(in.op).operand_kinds[k]) &&
             update_depends_on_parameter(S, w[k], p, budget))
             return true;
     return false;

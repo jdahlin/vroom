@@ -56,7 +56,8 @@ enum class Type : uint8_t {
     I32x4,
     F64x2,
     I64x2, /* 128-bit vectors (RESEARCH-vectors.md 5.1; i8x16 is not in yet) */
-    I16x8, /* load, store, vsplat (of an i32), add, sub, and, or, xor only */
+    I16x8, /* only the operations SPEC-vir.md 7.5.1a lists (load, store, vsplat, vicmp, add, sub,
+              and, or, xor, asm and proj results) */
     I64x4, /* 256 bits, x86-64 with AVX2: load, store, block parameters and the x86 operation */
     I64x8, /* 512 bits, x86-64 with AVX-512BW: as I64X4 */
 };
@@ -796,9 +797,12 @@ struct OpcodeInfo {
     uint16_t flags_mask;      /* allowed flag bits (7.2); more bits must be 0 */
     uint16_t effects;         /* EF_* */
 };
-extern const vir::OpcodeInfo opcode_table[vir::op_count];
+} // namespace vir
+#include "vir/opcode-table.h"
+namespace vir
+{
 /* op's row of the opcode table (a target opcode's row has no name) */
-inline const vir::OpcodeInfo &opcode_info(vir::Op op)
+constexpr const vir::OpcodeInfo &opcode_info(vir::Op op)
 {
     return opcode_table[std::to_underlying(op)];
 }
@@ -841,6 +845,14 @@ static inline bool op_is_call(vir::Op op)
 /* the type the operand position fixes, or Type::Void when the text needs a `:type` suffix (11.5) */
 vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k);
 uint32_t type_size(vir::Type ty); /* bytes of a scalar type, 0 otherwise */
+/* whether a value of type ty fits operand kind k of an instruction whose result is rty (T2) */
+/* does an operand of kind k name a value (and not a block, an immediate or a list)? */
+constexpr bool operand_kind_is_value(uint32_t k)
+{
+    return (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) ||
+           k == vir::VirOperandKindConstv;
+}
+bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty);
 
 /* ---- the thread's memory (22.2, 22.3) ---- */
 struct Context;
@@ -1079,6 +1091,9 @@ void print_group(common::Buffer *b, uint32_t w0, uint32_t w1);
  * `@func bN.I: RULE: message` (the first max); returns the number of failures */
 uint32_t verify(vir::Function *f, const vir::Unit *u, common::Buffer *out,
                 uint32_t max);
+/* the rules of section 12 about instruction idx alone (T1-T6, M2, A1's signature): whether it
+   keeps them; the first it breaks is appended to out (may be null) */
+bool insn_check(vir::Function *f, uint32_t idx, common::Buffer *out);
 const char *
 function_name(const vir::Unit *u,
               const vir::Function *f); /* the name of f's symbol, or "?" */

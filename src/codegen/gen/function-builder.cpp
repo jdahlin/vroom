@@ -223,7 +223,7 @@ void FunctionBuilder::variadic()
 
 void FunctionBuilder::start_list(Value list)
 {
-    insn(vir::Op::VaStart, vir::Type::Void, 0, list.id, 0, 0);
+    emit<vir::Op::VaStart>(0, list);
 }
 
 Place FunctionBuilder::list_field(Value list, int64_t at, Scalar s)
@@ -420,41 +420,36 @@ Value FunctionBuilder::next_argument_x64(Value list, const Passing &p)
 
 Value FunctionBuilder::bits(vir::Op op, Value a, uint16_t flags)
 {
-    return {insn(op, a.type, flags, a.id, 0, 0), a.type};
+    return emit_of<vir::Op::Clz, vir::Op::Ctz, vir::Op::Popcnt, vir::Op::Bswap>(
+        op, a.type, flags, a);
 }
 
 Value FunctionBuilder::atomic_load(const Place &p)
 {
     vir::Type t = scalar_type(p.scalar);
-    return {insn(vir::Op::Aload, t, memory_flags(p), p.address.id, 0, 0), t};
+    return emit<vir::Op::Aload>(t, memory_flags(p), p.address);
 }
 
 void FunctionBuilder::atomic_store(const Place &p, Value v)
 {
-    insn(vir::Op::Astore, vir::Type::Void, memory_flags(p), p.address.id, v.id,
-         0);
+    emit<vir::Op::Astore>(memory_flags(p), p.address, v);
 }
 
 Value FunctionBuilder::atomic_exchange(const Place &p, Value v)
 {
-    return {
-        insn(vir::Op::Axchg, v.type, memory_flags(p), p.address.id, v.id, 0),
-        v.type};
+    return emit<vir::Op::Axchg>(v.type, memory_flags(p), p.address, v);
 }
 
 Value FunctionBuilder::atomic_add(const Place &p, Value v)
 {
-    return {
-        insn(vir::Op::Axadd, v.type, memory_flags(p), p.address.id, v.id, 0),
-        v.type};
+    return emit<vir::Op::Axadd>(v.type, memory_flags(p), p.address, v);
 }
 
 Value FunctionBuilder::atomic_compare_exchange(const Place &p, Value expected,
                                                Value desired)
 {
-    return {insn(vir::Op::Acas, expected.type, memory_flags(p), p.address.id,
-                 expected.id, desired.id),
-            expected.type};
+    return emit<vir::Op::Acas>(expected.type, memory_flags(p), p.address,
+                               expected, desired);
 }
 
 Value FunctionBuilder::multiply_high(Value a, Value b, bool is_signed)
@@ -462,47 +457,45 @@ Value FunctionBuilder::multiply_high(Value a, Value b, bool is_signed)
     vir::Op op = vir::Op::Umulhi;
     if (is_signed)
         op = vir::Op::Smulhi;
-    return {insn(op, vir::Type::I64, 0, a.id, b.id, 0), vir::Type::I64};
+    return emit_of<vir::Op::Umulhi, vir::Op::Smulhi>(op, vir::Type::I64, 0, a,
+                                                     b);
 }
 
 Value FunctionBuilder::bitcast(Value a, vir::Type to)
 {
     if (a.type == to)
         return a;
-    return {insn(vir::Op::Bitcast, to, 0, a.id, 0, 0), to};
+    return emit<vir::Op::Bitcast>(to, 0, a);
 }
 
 Value FunctionBuilder::x87(vir::Type t, Value a, Value b, uint32_t code)
 {
-    return {insn(vir::Op::X87, t, 0, a.id, b.id, code), t};
+    return emit<vir::Op::X87>(t, 0, a, b, code);
 }
 
 Value FunctionBuilder::half_extend(Value a, vir::Type to)
 {
-    return {insn(vir::Op::Hext, to, 0, a.id, 0, 0), to};
+    return emit<vir::Op::Hext>(to, 0, a);
 }
 
 Value FunctionBuilder::half_round(Value a)
 {
-    return {insn(vir::Op::Htrunc, vir::Type::I32, 0, a.id, 0, 0),
-            vir::Type::I32};
+    return emit<vir::Op::Htrunc>(0, a);
 }
 
 void FunctionBuilder::fence()
 {
-    insn(vir::Op::Afence, vir::Type::Void, 0, 0, 0, 0);
+    emit<vir::Op::Afence>(0);
 }
 
 Value FunctionBuilder::frame_address(uint32_t level)
 {
-    return {insn(vir::Op::Frameaddr, vir::Type::Ptr, 0, level, 0, 0),
-            vir::Type::Ptr};
+    return emit<vir::Op::Frameaddr>(0, level);
 }
 
 Value FunctionBuilder::return_address(uint32_t level)
 {
-    return {insn(vir::Op::Retaddr, vir::Type::Ptr, 0, level, 0, 0),
-            vir::Type::Ptr};
+    return emit<vir::Op::Retaddr>(0, level);
 }
 
 void FunctionBuilder::open_block()
@@ -511,26 +504,16 @@ void FunctionBuilder::open_block()
     terminated = false;
 }
 
-uint32_t FunctionBuilder::insn(vir::Op op, vir::Type t, uint32_t flags,
-                               uint32_t a, uint32_t b, uint32_t c)
+void FunctionBuilder::terminate(Value branch)
 {
-    /* code after a return or a jump: a block of its own nothing reaches,
-       which canon removes */
-    if (terminated)
-        open_block();
-    return vir::insn_add(f, op, t, flags, a, b, c);
-}
-
-void FunctionBuilder::terminate(uint32_t i)
-{
-    terminators.push(i);
+    terminators.push(branch.id);
     terminated = true;
 }
 
 Value FunctionBuilder::parameter(uint32_t g, Scalar s)
 {
     vir::Type t = piece_type(s);
-    return {insn(vir::Op::Param, t, 0, g, 0, 0), t};
+    return emit<vir::Op::Param>(t, 0, g, 0);
 }
 
 /* a scalar from its signature piece (an integer in a whole register) */
@@ -587,8 +570,7 @@ Value FunctionBuilder::slot(uint64_t size, uint32_t align, int64_t hint)
 
 Value FunctionBuilder::stack_allocate(Value bytes)
 {
-    return {insn(vir::Op::Alloca, vir::Type::Ptr, 0, bytes.id, 0, 0),
-            vir::Type::Ptr};
+    return emit<vir::Op::Alloca>(0, bytes);
 }
 
 Value FunctionBuilder::inline_assembly(uint32_t statement,
@@ -596,7 +578,8 @@ Value FunctionBuilder::inline_assembly(uint32_t statement,
                                        vir::Type t)
 {
     uint32_t list = vir::extra_add(f, words, count);
-    return {insn(vir::Op::Asm, t, 0, statement, list, 0), t};
+    return emit<vir::Op::Asm>(t, 0, vir::AsmTemplate{statement},
+                              vir::Extra{list});
 }
 
 void FunctionBuilder::stencil(uint32_t record, Value block)
@@ -613,7 +596,7 @@ void FunctionBuilder::stencil(uint32_t record, Value block)
 
 Value FunctionBuilder::asm_result(Value statement, vir::Type t, uint32_t k)
 {
-    return {insn(vir::Op::Proj, t, 0, statement.id, k, 0), t};
+    return emit<vir::Op::Proj>(t, 0, statement, k);
 }
 
 void FunctionBuilder::inline_assembly_goto(uint32_t statement,
@@ -626,18 +609,19 @@ void FunctionBuilder::inline_assembly_goto(uint32_t statement,
     uint32_t at = vir::extra_add(f, &labels, 1);
     for (uint32_t i = 0; i < target_count; i++)
         vir::extra_add(f, &targets[i].id, 1);
-    terminate(insn(vir::Op::Asmgoto, vir::Type::Void, 0, statement, list, at));
+    terminate(emit<vir::Op::Asmgoto>(vir::Type::Void, 0,
+                                     vir::AsmTemplate{statement},
+                                     vir::Extra{list}, vir::Extra{at}));
 }
 
 Value FunctionBuilder::stack_save()
 {
-    return {insn(vir::Op::Stacksave, vir::Type::Ptr, 0, 0, 0, 0),
-            vir::Type::Ptr};
+    return emit<vir::Op::Stacksave>(0);
 }
 
 void FunctionBuilder::stack_restore(Value saved)
 {
-    insn(vir::Op::Stackrestore, vir::Type::Void, 0, saved.id, 0, 0);
+    emit<vir::Op::Stackrestore>(0, saved);
 }
 
 Value FunctionBuilder::integer(vir::Type t, int64_t value)
@@ -752,13 +736,10 @@ Value FunctionBuilder::load(const Place &p)
         t == vir::Type::I32) {
         if (scalar_is_signed(p.scalar))
             flags |= vir::VirInsnFlagMs;
-        Value wide = {
-            insn(vir::Op::Load, vir::Type::I64, flags, p.address.id, 0, 0),
-            vir::Type::I64};
-        return {insn(vir::Op::Trunc, vir::Type::I32, 0, wide.id, 0, 0),
-                vir::Type::I32};
+        Value wide = emit<vir::Op::Load>(vir::Type::I64, flags, p.address, 0);
+        return emit<vir::Op::Trunc>(0, wide);
     }
-    return {insn(vir::Op::Load, t, flags, p.address.id, 0, 0), t};
+    return emit<vir::Op::Load>(t, flags, p.address, 0);
 }
 
 /* a vector access's width field is its lane's size (SPEC-vir.md 7.5.1) */
@@ -775,19 +756,17 @@ static uint16_t vector_flags(vir::Type t, uint32_t align)
 
 Value FunctionBuilder::load_vector(Value address, vir::Type t, uint32_t align)
 {
-    return {insn(vir::Op::Load, t, vector_flags(t, align), address.id, 0, 0),
-            t};
+    return emit<vir::Op::Load>(t, vector_flags(t, align), address, 0);
 }
 
 void FunctionBuilder::store_vector(Value address, Value v, uint32_t align)
 {
-    insn(vir::Op::Store, vir::Type::Void, vector_flags(v.type, align),
-         address.id, v.id, 0);
+    emit<vir::Op::Store>(vector_flags(v.type, align), address, v, 0);
 }
 
 Value FunctionBuilder::x86(vir::Type t, Value a, Value b, uint32_t code)
 {
-    return {insn(vir::Op::X86, t, 0, a.id, b.id, code), t};
+    return emit<vir::Op::X86>(t, 0, a, b, code);
 }
 
 bool FunctionBuilder::is_constant(Value v) const
@@ -798,21 +777,19 @@ bool FunctionBuilder::is_constant(Value v) const
 
 Value FunctionBuilder::bit_select(vir::Type t, Value mask, Value x, Value y)
 {
-    return {insn(vir::Op::Vbitsel, t, 0, mask.id, x.id, y.id), t};
+    return emit<vir::Op::Vbitsel>(t, 0, mask, x, y);
 }
 
 Value FunctionBuilder::splat(Value v)
 {
-    return {insn(vir::Op::Vsplat, vir::Type::I64x2, 0, v.id, 0, 0),
-            vir::Type::I64x2};
+    return emit<vir::Op::Vsplat>(vir::Type::I64x2, 0, v);
 }
 
 Value FunctionBuilder::low_lane(Value v)
 {
-    uint32_t zero = insn(vir::Op::Vsplat, vir::Type::I32x4, 0,
-                         integer(vir::Type::I32, 0).id, 0, 0);
-    return {insn(vir::Op::Vinsert, vir::Type::I32x4, 0, zero, v.id, 0),
-            vir::Type::I32x4};
+    Value zero =
+        emit<vir::Op::Vsplat>(vir::Type::I32x4, 0, integer(vir::Type::I32, 0));
+    return emit<vir::Op::Vinsert>(vir::Type::I32x4, 0, zero, v, 0);
 }
 
 void FunctionBuilder::store(const Place &p, Value v)
@@ -849,8 +826,7 @@ void FunctionBuilder::store(const Place &p, Value v)
         }
         return;
     }
-    insn(vir::Op::Store, vir::Type::Void, memory_flags(p), p.address.id, v.id,
-         0);
+    emit<vir::Op::Store>(memory_flags(p), p.address, v, 0);
 }
 
 Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,
@@ -914,7 +890,11 @@ Value FunctionBuilder::binary(Binary op, Value a, Value b, bool is_signed,
         if (reduced.id)
             return reduced;
     }
-    return {insn(o, a.type, flags, a.id, b.id, 0), a.type};
+    return emit_of<vir::Op::Add, vir::Op::Sub, vir::Op::Mul, vir::Op::Sdiv,
+                   vir::Op::Udiv, vir::Op::Srem, vir::Op::Urem, vir::Op::And,
+                   vir::Op::Or, vir::Op::Xor, vir::Op::Shl, vir::Op::Lshr,
+                   vir::Op::Ashr, vir::Op::Fadd, vir::Op::Fsub, vir::Op::Fmul,
+                   vir::Op::Fdiv>(o, a.type, flags, a, b);
 }
 
 /* a division or remainder by a constant 2^k, k > 0, as shifts and masks
@@ -937,7 +917,8 @@ Value FunctionBuilder::divide_by_power_of_two(vir::Op o, Value a, Value b)
     auto count = static_cast<uint32_t>(std::countr_zero(divisor));
     auto make = [this, &a](vir::Op made, Value x, uint64_t y) -> Value {
         Value right = integer(a.type, static_cast<int64_t>(y));
-        return {insn(made, a.type, 0, x.id, right.id, 0), a.type};
+        return emit_of<vir::Op::Lshr, vir::Op::Ashr, vir::Op::And>(made, a.type,
+                                                                   0, x, right);
     };
     if (o == vir::Op::Udiv)
         return make(vir::Op::Lshr, a, count);
@@ -945,11 +926,11 @@ Value FunctionBuilder::divide_by_power_of_two(vir::Op o, Value a, Value b)
         return make(vir::Op::And, a, divisor - 1);
     Value sign = make(vir::Op::Ashr, a, width - 1);
     Value bias = make(vir::Op::Lshr, sign, width - count);
-    Value biased = {insn(vir::Op::Add, a.type, 0, a.id, bias.id, 0), a.type};
+    Value biased = emit<vir::Op::Add>(a.type, 0, a, bias);
     if (o == vir::Op::Sdiv)
         return make(vir::Op::Ashr, biased, count);
     Value whole = make(vir::Op::And, biased, ~(divisor - 1));
-    return {insn(vir::Op::Sub, a.type, 0, a.id, whole.id, 0), a.type};
+    return emit<vir::Op::Sub>(a.type, 0, a, whole);
 }
 
 Value FunctionBuilder::negate(Value a)
@@ -957,12 +938,12 @@ Value FunctionBuilder::negate(Value a)
     vir::Op o = vir::Op::Neg;
     if (a.type == vir::Type::F32 || a.type == vir::Type::F64)
         o = vir::Op::Fneg;
-    return {insn(o, a.type, 0, a.id, 0, 0), a.type};
+    return emit_of<vir::Op::Neg, vir::Op::Fneg>(o, a.type, 0, a);
 }
 
 Value FunctionBuilder::square_root(Value a)
 {
-    return {insn(vir::Op::Fsqrt, a.type, 0, a.id, 0, 0), a.type};
+    return emit<vir::Op::Fsqrt>(a.type, 0, a);
 }
 
 /* the log2 of an alignment as an access's flags hold it: at most 32768 */
@@ -979,7 +960,7 @@ void FunctionBuilder::copy(Value dst, uint32_t dst_align, Value src,
     uint32_t flags =
         access_alignment(dst_align) << 4 | access_alignment(src_align) << 8;
     Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
-    insn(vir::Op::Memcpy, vir::Type::Void, flags, dst.id, src.id, n.id);
+    emit<vir::Op::Memcpy>(flags, dst, src, n);
 }
 
 void FunctionBuilder::fill(Value dst, uint32_t align, uint8_t byte,
@@ -988,13 +969,12 @@ void FunctionBuilder::fill(Value dst, uint32_t align, uint8_t byte,
     uint32_t flags = access_alignment(align) << 4;
     Value b = integer(vir::Type::I32, byte);
     Value n = integer(vir::Type::I64, static_cast<int64_t>(size));
-    insn(vir::Op::Memset, vir::Type::Void, flags, dst.id, b.id, n.id);
+    emit<vir::Op::Memset>(flags, dst, b, n);
 }
 
 Value FunctionBuilder::offset(Value p, Value bytes)
 {
-    return {insn(vir::Op::Ptradd, vir::Type::Ptr, 0, p.id, bytes.id, 0),
-            vir::Type::Ptr};
+    return emit<vir::Op::Ptradd>(0, p, bytes);
 }
 
 Value FunctionBuilder::offset(Value p, int64_t bytes)
@@ -1006,8 +986,7 @@ Value FunctionBuilder::offset(Value p, int64_t bytes)
 
 Value FunctionBuilder::difference(Value a, Value b)
 {
-    return {insn(vir::Op::Psub, vir::Type::I64, 0, a.id, b.id, 0),
-            vir::Type::I64};
+    return emit<vir::Op::Psub>(0, a, b);
 }
 
 Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
@@ -1015,14 +994,12 @@ Value FunctionBuilder::compare(Compare c, Value a, Value b, bool is_signed)
     auto code = static_cast<uint32_t>(c);
     if (a.type == vir::Type::F32 || a.type == vir::Type::F64) {
         /* fcmp: 0 oeq, 1 une, 2 olt, 3 ole, 4 ogt, 5 oge: Compare's order */
-        return {insn(vir::Op::Fcmp, vir::Type::I32, code, a.id, b.id, 0),
-                vir::Type::I32};
+        return emit<vir::Op::Fcmp>(code, a, b);
     }
     /* icmp: 0 eq, 1 ne, 2-5 signed lt le gt ge, 6-9 unsigned */
     if (c != Compare::Eq && c != Compare::Ne && !is_signed)
         code += 4;
-    return {insn(vir::Op::Icmp, vir::Type::I32, code, a.id, b.id, 0),
-            vir::Type::I32};
+    return emit<vir::Op::Icmp>(code, a, b);
 }
 
 Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
@@ -1035,7 +1012,7 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
         vir::Op o = vir::Op::Fext;
         if (t == vir::Type::F32)
             o = vir::Op::Ftrunc;
-        return {insn(o, t, 0, a.id, 0, 0), t};
+        return emit_of<vir::Op::Fext, vir::Op::Ftrunc>(o, t, 0, a);
     }
     /* (x86-64 lowers u2f of 64 bits to f64 only: a float, when the top bit
        is set, is the signed conversion of half the number, the low bit kept
@@ -1047,27 +1024,25 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
         Value half =
             binary(Binary::Or, binary(Binary::Shr, a, one, false, false),
                    binary(Binary::And, a, one, false, false), false, false);
-        Value from_half = {insn(vir::Op::S2f, t, 0, half.id, 0, 0), t};
-        Value doubled = {
-            insn(vir::Op::Fadd, t, 0, from_half.id, from_half.id, 0), t};
-        Value direct = {insn(vir::Op::S2f, t, 0, a.id, 0, 0), t};
-        return {insn(vir::Op::Select, t, 0, top.id, doubled.id, direct.id), t};
+        Value from_half = emit<vir::Op::S2f>(t, 0, half);
+        Value doubled = emit<vir::Op::Fadd>(t, 0, from_half, from_half);
+        Value direct = emit<vir::Op::S2f>(t, 0, a);
+        return emit<vir::Op::Select>(t, 0, top, doubled, direct);
     }
     if (float_to) {
         vir::Op o = vir::Op::U2f;
         if (scalar_is_signed(from))
             o = vir::Op::S2f;
-        return {insn(o, t, 0, a.id, 0, 0), t};
+        return emit_of<vir::Op::U2f, vir::Op::S2f>(o, t, 0, a);
     }
     /* (x86-64 has no f2u to 64 bits: clang's x | (y & x >> 63), x the
        signed conversion and y that of the number less 2^63, whose top bit x
        already has when the number is that large) */
     if (float_from && x86_64 && to == Scalar::U64) {
         Value limit = floating(a.type, 0x1p63);
-        Value low = {insn(vir::Op::F2s, t, 0, a.id, 0, 0), t};
-        Value less = {insn(vir::Op::Fsub, a.type, 0, a.id, limit.id, 0),
-                      a.type};
-        Value high = {insn(vir::Op::F2s, t, 0, less.id, 0, 0), t};
+        Value low = emit<vir::Op::F2s>(t, 0, a);
+        Value less = emit<vir::Op::Fsub>(a.type, 0, a, limit);
+        Value high = emit<vir::Op::F2s>(t, 0, less);
         Value large =
             binary(Binary::Shr, low, integer(vir::Type::I64, 63), true, false);
         return binary(Binary::Or, low,
@@ -1081,7 +1056,7 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
            signed one's low bits) */
         if (scalar_is_signed(to) || (x86_64 && scalar_size(to) < 8))
             o = vir::Op::F2s;
-        Value w = {insn(o, wide, 0, a.id, 0, 0), wide};
+        Value w = emit_of<vir::Op::F2u, vir::Op::F2s>(o, wide, 0, a);
         return convert(w, Scalar::I64, to);
     }
     if (t == vir::Type::Ptr || a.type == vir::Type::Ptr) {
@@ -1090,9 +1065,8 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
         if (t == vir::Type::Ptr && a.type != vir::Type::I64)
             a = convert(a, from, Scalar::I64);
         if (t == vir::Type::Ptr)
-            return {insn(vir::Op::I2p, t, 0, a.id, 0, 0), t};
-        Value w = {insn(vir::Op::P2i, vir::Type::I64, 0, a.id, 0, 0),
-                   vir::Type::I64};
+            return emit<vir::Op::I2p>(0, a);
+        Value w = emit<vir::Op::P2i>(0, a);
         return convert(w, Scalar::I64, to);
     }
     /* integers.  A register holds a scalar narrower than it extended as the
@@ -1100,12 +1074,12 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
        extended as from says */
     Value v = a;
     if (v.type == vir::Type::I64 && t == vir::Type::I32)
-        v = {insn(vir::Op::Trunc, t, 0, v.id, 0, 0), t};
+        v = emit<vir::Op::Trunc>(0, v);
     else if (v.type == vir::Type::I32 && t == vir::Type::I64) {
         uint32_t flags = log2_of(4);
         if (scalar_is_signed(from))
             flags |= vir::VirInsnFlagMs;
-        v = {insn(vir::Op::Ext, t, flags, v.id, 0, 0), t};
+        v = emit<vir::Op::Ext>(t, flags, v);
     }
     /* then to's own extension, unless from's already is one */
     uint32_t size = scalar_size(to);
@@ -1117,7 +1091,7 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
     uint32_t flags = log2_of(size);
     if (scalar_is_signed(to))
         flags |= vir::VirInsnFlagMs;
-    return {insn(vir::Op::Ext, t, flags, v.id, 0, 0), t};
+    return emit<vir::Op::Ext>(t, flags, v);
 }
 
 Label FunctionBuilder::label()
@@ -1145,14 +1119,13 @@ void FunctionBuilder::place(Label l)
 void FunctionBuilder::branch(Label to)
 {
     uint32_t none = 0;
-    terminate(insn(vir::Op::Br, vir::Type::Void, 0, to.id, 0,
-                   vir::extra_add(f, &none, 1)));
+    terminate(
+        emit<vir::Op::Br>(0, to, vir::Extra{vir::extra_add(f, &none, 1)}));
 }
 
 void FunctionBuilder::branch_if(Value condition, Label if_true, Label if_false)
 {
-    terminate(insn(vir::Op::Brif, vir::Type::Void, 0, condition.id, if_true.id,
-                   if_false.id));
+    terminate(emit<vir::Op::Brif>(0, condition, if_true, if_false));
 }
 
 void FunctionBuilder::switch_on(Value selector, Label fallback,
@@ -1173,8 +1146,7 @@ void FunctionBuilder::switch_on(Value selector, Label fallback,
         w[stride - 1] = arms[i].target.id;
         vir::extra_add(f, w.data(), stride);
     }
-    terminate(insn(vir::Op::Switch, vir::Type::Void, 0, selector.id,
-                   fallback.id, at));
+    terminate(emit<vir::Op::Switch>(0, selector, fallback, vir::Extra{at}));
 }
 
 void FunctionBuilder::hook(uint32_t symbol, uint32_t self)
@@ -1198,8 +1170,7 @@ void FunctionBuilder::return_value(Value v)
     if (exit_hook)
         hook(exit_hook, hooked);
     std::array<uint32_t, 2> words = {1, v.id};
-    insn(vir::Op::Ret, vir::Type::Void, 0, 0, 0,
-         vir::extra_add(f, words.data(), 2));
+    emit<vir::Op::Ret>(0, vir::Extra{vir::extra_add(f, words.data(), 2)});
     terminated = true;
 }
 
@@ -1208,20 +1179,19 @@ void FunctionBuilder::return_void()
     if (exit_hook)
         hook(exit_hook, hooked);
     uint32_t none = 0;
-    insn(vir::Op::Ret, vir::Type::Void, 0, 0, 0, vir::extra_add(f, &none, 1));
+    emit<vir::Op::Ret>(0, vir::Extra{vir::extra_add(f, &none, 1)});
     terminated = true;
 }
 
 void FunctionBuilder::trap()
 {
-    insn(vir::Op::Trap, vir::Type::Void, 0, 0, 0, 0);
+    emit<vir::Op::Trap>(0);
     terminated = true;
 }
 
-uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
-                                           Signature &signature,
-                                           const Value *arguments,
-                                           uint32_t count)
+Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
+                                        Signature &signature,
+                                        const Value *arguments, uint32_t count)
 {
     uint32_t n = 0;
     const uint32_t *w = signature.words(&n);
@@ -1237,14 +1207,16 @@ uint32_t FunctionBuilder::call_instruction(vir::Type t, Value callee,
         if (musttail)
             flags = vir::VirInsnFlagCallMusttail;
         musttail = false;
-        return insn(vir::Op::Call, t, flags, callee.id, sig, list);
+        return emit<vir::Op::Call>(t, flags, callee, vir::Extra{sig},
+                                   vir::Extra{list});
     }
     Label normal = label();
     argument_words.push(normal.id);
     argument_words.push(unwind.id);
     uint32_t list =
         vir::extra_add(f, argument_words.data(), argument_words.size());
-    uint32_t made = insn(vir::Op::Invoke, t, 0, callee.id, sig, list);
+    Value made =
+        emit<vir::Op::Invoke>(t, 0, callee, vir::Extra{sig}, vir::Extra{list});
     terminate(made);
     place(normal);
     /* (an invoke's normal block has the invoke as its only predecessor: no
@@ -1259,8 +1231,7 @@ Value FunctionBuilder::thread_address(uint32_t symbol, int model)
         auto m = static_cast<uint32_t>(model);
         if (f->target == vir::Target::A64Darwin)
             m = 3;
-        return {insn(vir::Op::Tlsaddr, vir::Type::Ptr, 0, symbol, m, 0),
-                vir::Type::Ptr};
+        return emit<vir::Op::Tlsaddr>(0, vir::SymbolRef{symbol}, m);
     }
     /* x86-64: the walker's references to a symbol's TLS forms
        (CodegenReferenceTls*, codegen-internal.h), the kind in the top bits,
@@ -1302,11 +1273,9 @@ Value FunctionBuilder::filter_pad(Label pad, const uint32_t *types,
     for (uint32_t i = 0; i < count; i++)
         clauses[3 + i] = types[i] + 1;
     uint32_t list = vir::extra_add(f, clauses.data(), 3 + count);
-    uint32_t made = insn(vir::Op::Landingpad, vir::Type::Multi, 0, list, 0, 0);
-    Value exception = {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0),
-                       vir::Type::Ptr};
-    *selector = {insn(vir::Op::Proj, vir::Type::I32, 0, made, 1, 0),
-                 vir::Type::I32};
+    Value made = emit<vir::Op::Landingpad>(0, vir::Extra{list});
+    Value exception = emit<vir::Op::Proj>(vir::Type::Ptr, 0, made, 0);
+    *selector = emit<vir::Op::Proj>(vir::Type::I32, 0, made, 1);
     return exception;
 }
 
@@ -1322,8 +1291,8 @@ Value FunctionBuilder::landing_pad(Label pad, bool catch_all)
         words = 3;
     }
     uint32_t list = vir::extra_add(f, clauses.data(), words);
-    uint32_t made = insn(vir::Op::Landingpad, vir::Type::Multi, 0, list, 0, 0);
-    return {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0), vir::Type::Ptr};
+    Value made = emit<vir::Op::Landingpad>(0, vir::Extra{list});
+    return emit<vir::Op::Proj>(vir::Type::Ptr, 0, made, 0);
 }
 
 Value FunctionBuilder::landing_pad(Label pad, const uint32_t *types,
@@ -1344,22 +1313,20 @@ Value FunctionBuilder::landing_pad(Label pad, const uint32_t *types,
             clause = types[i] + 1;
         vir::extra_add(f, &clause, 1);
     }
-    uint32_t made = insn(vir::Op::Landingpad, vir::Type::Multi, 0, list, 0, 0);
-    selector = {insn(vir::Op::Proj, vir::Type::I32, 0, made, 1, 0),
-                vir::Type::I32};
-    return {insn(vir::Op::Proj, vir::Type::Ptr, 0, made, 0, 0), vir::Type::Ptr};
+    Value made = emit<vir::Op::Landingpad>(0, vir::Extra{list});
+    selector = emit<vir::Op::Proj>(vir::Type::I32, 0, made, 1);
+    return emit<vir::Op::Proj>(vir::Type::Ptr, 0, made, 0);
 }
 
 Value FunctionBuilder::selects(Value selector, uint32_t type)
 {
-    Value id = {insn(vir::Op::Ehtypeid, vir::Type::I32, 0, type, 0, 0),
-                vir::Type::I32};
+    Value id = emit<vir::Op::Ehtypeid>(0, vir::SymbolRef{type});
     return compare(Compare::Eq, selector, id, true);
 }
 
 void FunctionBuilder::resume(Value exception)
 {
-    insn(vir::Op::Resume, vir::Type::Void, 0, exception.id, 0, 0);
+    emit<vir::Op::Resume>(0, exception);
     terminated = true;
 }
 
@@ -1370,7 +1337,7 @@ Value FunctionBuilder::call(Value callee, Signature &signature,
     vir::Type t = vir::Type::Void;
     if (has_result)
         t = piece_type(result);
-    Value v = {call_instruction(t, callee, signature, arguments, count), t};
+    Value v = call_instruction(t, callee, signature, arguments, count);
     if (!has_result)
         return {};
     return from_piece(v, result);
@@ -1409,13 +1376,12 @@ Value FunctionBuilder::parameter_piece(uint32_t g, uint32_t p,
                                        uint8_t piece_class)
 {
     vir::Type t = class_type(piece_class);
-    return {insn(vir::Op::Param, t, 0, g, p, 0), t};
+    return emit<vir::Op::Param>(t, 0, g, p);
 }
 
 Value FunctionBuilder::result_pointer()
 {
-    return {insn(vir::Op::Param, vir::Type::Ptr, 0, 0xffff, 0, 0),
-            vir::Type::Ptr};
+    return emit<vir::Op::Param>(vir::Type::Ptr, 0, 0xffff, 0);
 }
 
 /* piece i's bytes: up to the next piece, the end of the object, or 8 */
@@ -1582,8 +1548,7 @@ void FunctionBuilder::return_pieces(const Passing &p, const Value *pieces)
             words[1 + i] = pieces[i].id;
     }
     words[0] = n;
-    insn(vir::Op::Ret, vir::Type::Void, 0, 0, 0,
-         vir::extra_add(f, words.data(), 1 + n));
+    emit<vir::Op::Ret>(0, vir::Extra{vir::extra_add(f, words.data(), 1 + n)});
     terminated = true;
 }
 
@@ -1599,12 +1564,12 @@ void FunctionBuilder::call(Value callee, Signature &signature,
         if (pieces > 1)
             t = vir::Type::Multi;
     }
-    uint32_t c = call_instruction(t, callee, signature, arguments, count);
+    Value c = call_instruction(t, callee, signature, arguments, count);
     if (pieces == 1)
-        results[0] = {c, t};
+        results[0] = c;
     for (uint32_t i = 0; pieces > 1 && i < pieces; i++) {
         vir::Type pt = class_type(result->classes[i]);
-        results[i] = {insn(vir::Op::Proj, pt, 0, c, i, 0), pt};
+        results[i] = emit<vir::Op::Proj>(pt, 0, c, i);
     }
 }
 
@@ -1829,7 +1794,7 @@ bool FunctionBuilder::finish()
         uint32_t list = vir::extra_add(f, &count, 1);
         for (uint32_t k = 0; k < count; k++)
             vir::extra_add(f, &named_labels[k], 1);
-        terminate(insn(vir::Op::Ibr, vir::Type::Void, 0, to.id, 0, list));
+        terminate(emit<vir::Op::Ibr>(0, to, vir::Extra{list}));
     }
     if (!terminated)
         return false; /* (the front end ends every path) */
