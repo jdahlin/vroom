@@ -47,8 +47,8 @@ def tests(pat):
     out = []
     for root, _, files in os.walk(D):
         for f in files:
-            if f.endswith('.vir') or (f.endswith('.cpp') and root.endswith('/compile-fail')):
-                rel = os.path.relpath(os.path.join(root, f), D)
+            if f.endswith('.vir') or (f.endswith('.cpp') and root.replace(os.sep, '/').endswith('/compile-fail')):
+                rel = os.path.relpath(os.path.join(root, f), D).replace(os.sep, '/')
                 if not pat or pat in rel:
                     out.append(rel)
     return sorted(out)
