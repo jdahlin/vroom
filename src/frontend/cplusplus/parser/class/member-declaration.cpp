@@ -147,6 +147,33 @@ NodeIndex Parser::virt_specifier_seq()
 }
 
 /*
+ * The tokens of a '<' ... '>' ahead, 0 when there is none: a constructor's
+ * name with its class's template arguments, X<T>(int) ([class.ctor]/1,
+ * until C++20).
+ */
+unsigned Parser::template_id_length(unsigned ahead)
+{
+    if (!at(PreprocessingOpOrPunc::Less, ahead))
+        return 0;
+    unsigned depth = 0, i = ahead;
+    for (; !at(PreprocessingOpOrPunc::Semicolon, i) &&
+           !at(PreprocessingOpOrPunc::LeftBrace, i);
+         i++) {
+        if (at(PreprocessingOpOrPunc::LeftParenthesis, i)) {
+            const unsigned after = group_end(i);
+            if (after <= i)
+                return 0;
+            i = after - 1;
+        } else if (at(PreprocessingOpOrPunc::Less, i)) {
+            depth++;
+        } else if (at(PreprocessingOpOrPunc::Greater, i) && !--depth) {
+            return i + 1 - ahead;
+        }
+    }
+    return 0;
+}
+
+/*
  * [class.ctor]/1: a constructor is declared by "a function declarator
  * ([dcl.fct]) of the form ptr-declarator ( parameter-declaration-clause )
  * noexcept-specifier_opt attribute-specifier-seq_opt where the

@@ -116,6 +116,11 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 (p.at(PreprocessingOpOrPunc::LeftParenthesis, i + 1) ||
                  p.at_attribute_specifier(i + 1)))
                 return NameClass::Constructor;
+            /* (X<T>::X<T>(int), an error the analysis reports) */
+            const unsigned arguments = p.template_id_length(i + 1);
+            if (injected && arguments &&
+                p.at(PreprocessingOpOrPunc::LeftParenthesis, i + 1 + arguments))
+                return NameClass::Constructor;
         }
         bool opaque = class_name && !class_known;
         ScopeIndex found = 0;
@@ -710,7 +715,9 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                its declarator-id is the injected-class-name */
             if (facts.constructor_name && at_identifier() &&
                 tokens.identifier(position) == facts.constructor_name &&
-                constructor_parameters_follow(1))
+                (constructor_parameters_follow(1) ||
+                 (!facts.friend_ && template_id_length(1) &&
+                  constructor_parameters_follow(1 + template_id_length(1)))))
                 break;
             unsigned length = 0;
             NameClass c = classify_name(0, &length);

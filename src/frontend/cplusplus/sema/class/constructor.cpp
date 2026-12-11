@@ -55,6 +55,9 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
             return false;
         head = last_element(head.elements());
     }
+    /* (X<T>(int) in class X, until C++20) */
+    if (head.is(SyntaxKind::SimpleTemplateId))
+        head = first_element(head.elements());
     if (!head.is_token() || tokens[head.token()].kind != TokenKind::Identifier)
         return false;
     return tokens.identifier(head.token()) == entity_table[c].name;

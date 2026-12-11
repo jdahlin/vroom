@@ -622,7 +622,6 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
         facts.member_of = scope;
     }
     bool dependent_qualifier = qualifier && qualifier_dependent;
-    uint32_t qualifier_name = last_qualifier_name;
     bool template_keyword = qualifier && accept(StandardKeyword::Template);
     NodeIndex unqualified = 0;
     size_t id_mark = begin_node();
@@ -653,14 +652,6 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
         !template_keyword)
         return violates("template before a dependent template-name",
                         "temp.names", position - 1);
-    /* [class.qual]/2: the name of a constructor after its class's
-       nested-name-specifier names the constructor: no template-arguments */
-    if (at(PreprocessingOpOrPunc::Less) && qualifier && !unqualified &&
-        tokens[position - 1].kind == TokenKind::Identifier &&
-        tokens.identifier(position - 1) == qualifier_name)
-        return violates("no template-argument-list after a constructor's "
-                        "name",
-                        "class.qual", position);
     if (at(PreprocessingOpOrPunc::Less)) {
         /* a template-id: an explicit specialization's or a partial
            specialization's name ([temp.expl.spec], [temp.spec.partial]),
