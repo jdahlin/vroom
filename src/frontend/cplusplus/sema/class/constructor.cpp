@@ -3266,15 +3266,15 @@ uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
     stored.type = QualifiedType::make(type.unqualified(), cv_none);
     stored.evaluation = Constness::NotConstant;
     stored.entity = 0;
-    uint32_t assigned =
-        expression_node(SemanticNode::Kind::Assignment, stored, at, object.node,
-                        value, PreprocessingOpOrPunc::Equal);
+    /* d: a member's store of its initialization (the constant evaluator's
+       places under initialization) */
+    NodeOperands store = {.d = 1};
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
     if (initializes || semantics[value].kind == SemanticNode::Kind::Zero)
-        semantics[assigned].c = 1;
-    /* a member's store of its initialization (the constant evaluator's
-       places under initialization) */
-    semantics[assigned].d = 1;
+        store.c = 1;
+    uint32_t assigned = expression_node(
+        SemanticNode::Kind::Assignment, stored, at, object.node, value,
+        static_cast<uint8_t>(PreprocessingOpOrPunc::Equal), &store);
     return statement_node(SemanticNode::Kind::ExpressionStatement, at,
                           assigned);
 }
@@ -3345,10 +3345,9 @@ bool SemanticAnalysis::flattened_array(QualifiedType type, uint64_t &count,
 uint32_t SemanticAnalysis::array_loop_statement(TokenIndex at, uint64_t count,
                                                 bool reverse, uint32_t body)
 {
-    uint32_t loop =
-        statement_node(SemanticNode::Kind::ArrayLoop, at, body, reverse, 0, 0);
-    semantics[loop].value = count;
-    return loop;
+    const NodeOperands counted = {.value = count};
+    return statement_node(SemanticNode::Kind::ArrayLoop, at, body, reverse, 0,
+                          0, &counted);
 }
 
 /* the classes of the subobjects of class c (its bases' and its members',

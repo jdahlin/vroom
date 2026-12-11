@@ -10794,11 +10794,11 @@ uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         ConversionKind kind = ConversionKind::MemberPointerToDerived;
         if (to_base)
             kind = ConversionKind::MemberPointerToBase;
-        uint32_t converted_node =
-            expression_node(SemanticNode::Kind::Conversion, m, at, member, 0,
-                            static_cast<uint8_t>(kind));
-        semantics[converted_node].value = offset;
-        return converted_node;
+        /* (the conversion node's value is the offset) */
+        ExpressionMeaning shifted = m;
+        shifted.value = offset;
+        return expression_node(SemanticNode::Kind::Conversion, shifted, at,
+                               member, 0, static_cast<uint8_t>(kind));
     }
     /* [class.union]/2: the active member's value, in a list that names the
        member; none active: zero ([basic.start.static]/2) */
