@@ -1057,7 +1057,7 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
 /* [dcl.decl]: the declarator-id behind a declarator's * operators (the
    template-id of template<class U> int *v<U*>); a reference's is left, its
    specialization needing an initializer ([dcl.init.ref]/3) */
-static SyntaxRef declarator_id_under_pointers(SyntaxRef d)
+SyntaxRef SemanticAnalysis::declarator_id_under_pointers(SyntaxRef d)
 {
     while (d.is(SyntaxKind::PtrDeclarator) && d.size() == 2 &&
            first_element(d.elements()).size() &&
@@ -1355,10 +1355,11 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
             n, "temp.explicit",
             "a variable template instantiation with an extra specifier");
     for (SyntaxElement part : d.elements())
-        if (part.is(SyntaxKind::PtrDeclarator, SyntaxKind::Declarator))
-            return not_supported_because(
-                n, "temp.explicit",
-                "a variable template instantiation with a pointer declarator");
+        if (part.is(SyntaxKind::PtrDeclarator, SyntaxKind::Declarator,
+                    SyntaxKind::NoptrDeclarator))
+            return not_supported_because(n, "temp.explicit",
+                                         "a variable template instantiation "
+                                         "with a pointer or array declarator");
     /* [temp.explicit]/5 (CWG 1584 wording in [temp.expl.spec]): an
        explicit instantiation of an explicit specialization has no
        effect ([impl.clang] a warning) */

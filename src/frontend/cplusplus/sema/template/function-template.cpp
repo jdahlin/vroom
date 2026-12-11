@@ -544,6 +544,9 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             entity_table[f.entity].inline_ = true;
         entity_table.add_declaration(f.entity, n);
         last_function_template = earlier;
+        /* [ext:gnu_attributes] used, on any declaration */
+        if (gnu_flags.has(GnuFlag::Used))
+            function_templates[earlier].gnu_flags |= GnuFlag::Used;
         if (first_defaults)
             function_templates[earlier].default_arguments =
                 hold_template_defaults(earlier.number());

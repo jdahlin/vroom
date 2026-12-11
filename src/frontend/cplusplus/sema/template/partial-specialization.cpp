@@ -1094,6 +1094,8 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
             SyntaxElement declared;
             if (init.is(SyntaxKind::InitDeclarator))
                 declared = first_element(init.elements());
+            if (declared)
+                declared = declarator_id_under_pointers(SyntaxRef(declared));
             if (declared && declared.qualified_id() &&
                 declared.qualified_id().size() == 2)
                 id = last_element(declared.qualified_id().elements());

@@ -518,6 +518,9 @@ enum class GnuFlag : uint64_t {
     PreserveAll = 1ull << 33,
     /* nonnull without argument positions: every pointer parameter is nonnull */
     NonnullAll = 1ull << 34,
+    /* clang's weak_import: a declaration's symbol is weak, a definition's
+       is not */
+    WeakImport = 1ull << 40,
     /* clang's nodebug: an inlined copy keeps its caller's line rows
        (<immintrin.h>'s intrinsics, AstSymbolFlagNodebug) */
     Nodebug = 1ull << 35,
@@ -8696,6 +8699,8 @@ class SemanticAnalysis
     bool alias_template_defaulted(SyntaxRef at, EntityIndex named,
                                   TypeIndex &type, AnalysisResult &result);
     SyntaxRef variable_specialization_id(SyntaxRef d) const;
+    /* a declarator-id, from under its pointer operators and array bounds */
+    static SyntaxRef declarator_id_under_pointers(SyntaxRef d);
     /* an explicit specialization's or instantiation's declarator-id whose
        template-name only a declaration not analysed declares: refused with
        that declaration as the cause; WellFormed otherwise */

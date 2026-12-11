@@ -4,5 +4,7 @@
 struct Z {}; // expected-note {{previous declaration is here}}
 class C {
   friend Z::Z() throw();
+};
+class D {
   friend Z::~Z(); // expected-error {{missing exception specification}}
 };
