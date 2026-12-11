@@ -1603,13 +1603,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         if (used_name.kind != Entity::Kind::NamespaceEntity &&
             used_name.enclosing &&
             entity_table[used_name.enclosing].kind == Entity::Kind::ClassType &&
-            !accessible(r.entity))
-            return ill_formed_at_token(t,
-                                       "a private or protected member's name "
-                                       "can be used only by members and "
-                                       "friends of the class in which it is "
-                                       "declared",
-                                       "class.access");
+            !accessible(r.entity)) {
+            VTRY(denied, access_error(t,
+                                      "a private or protected member's name "
+                                      "can be used only by members and "
+                                      "friends of the class in which it is "
+                                      "declared",
+                                      "class.access"));
+        }
         VTRY(defined, define_member_enumeration(e));
         scope.entity = e;
         scope.global = false;

@@ -219,8 +219,10 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
     if (entity_table[f].details().allocation != AllocationFunction::None) {
         const uint32_t before = allocation_declarations_analysed;
         const AnalysisResult declared = allocation_function_declaration(n, f);
-        /* (an ill-formed one is analysed too: none a new may choose) */
-        if (declared == AnalysisResult::IllFormed &&
+        /* (an ill-formed one is analysed too: none a new may choose; so
+           is one whose error was recovered, invalid_allocation) */
+        if ((declared == AnalysisResult::IllFormed ||
+             entity_table[f].invalid_allocation) &&
             allocation_declarations_analysed == before)
             allocation_declarations_analysed++;
         return declared;

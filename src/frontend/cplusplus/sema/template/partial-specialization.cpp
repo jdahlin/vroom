@@ -1215,6 +1215,17 @@ bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
         return false;
     if (!placeholder_type_deduces(x.type, y.type))
         return false;
+    /* [temp.arg.nontype]/2: a reference parameter does not take a more
+       qualified one's argument */
+    if (x.type.unqualified() && y.type.unqualified()) {
+        const struct Type &taking = type_table[x.type.unqualified()];
+        const struct Type &given = type_table[y.type.unqualified()];
+        if (taking.kind == Type::Kind::LvalueReference &&
+            given.kind == Type::Kind::LvalueReference &&
+            taking.operand.unqualified() == given.operand.unqualified() &&
+            given.operand.cv().without(taking.operand.cv()))
+            return false;
+    }
     /* [impl.clang]: a parameter of another integral type than the
        primary's (template<unsigned char C> struct S<C>) takes the value
        converted as a converted constant expression would ([expr.const]/10):

@@ -315,13 +315,16 @@ AnalysisResult SemanticAnalysis::resolve_call(
     if (x.enclosing &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
         !accessible(c, access_class_of))
-        /* [class.access]/4: "access control is applied to the function
+    /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
-        return ill_formed(n,
+    {
+        VTRY(denied,
+             access_error(n,
                           "a private or protected member's name can be used "
                           "only by members and friends of the class in which "
                           "it is declared",
-                          "class.access");
+                          "class.access"));
+    }
     /* [dcl.fct.def.delete]/2: "If a function is overloaded, it is
        referenced only if the function is selected by overload
        resolution." */

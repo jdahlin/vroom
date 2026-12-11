@@ -392,12 +392,13 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        is checked (call_function) */
     if (x.enclosing &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType &&
-        !overload_set_called(t, e) && !accessible(e))
-        return ill_formed_at_token(t,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+        !overload_set_called(t, e) && !accessible(e)) {
+        VTRY(denied, access_error(t,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     if (x.bound_unknown)
         /* (the initializer analysis has no rules for yet) */
         return not_supported_because(
@@ -762,13 +763,14 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         EntityIndex through = 0;
         if (entity_table.bound_by_using(c, name))
             through = c;
-        if (!accessible(e, through))
-            return ill_formed_at_token(t,
-                                       "a private or protected member's name "
-                                       "can be used only by members and "
-                                       "friends of the class in which it is "
-                                       "declared",
-                                       "class.access");
+        if (!accessible(e, through)) {
+            VTRY(denied, access_error(t,
+                                      "a private or protected member's name "
+                                      "can be used only by members and "
+                                      "friends of the class in which it is "
+                                      "declared",
+                                      "class.access"));
+        }
         m = ExpressionMeaning();
         return enumerator_value(t, e, m);
     }
@@ -1055,12 +1057,13 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
             n, "expr.prim.id.qual",
             "a qualified-id naming neither a function nor a variable");
     /* [class.access]/4, as named_entity */
-    if (!overload_set_called(t, e) && !accessible(e, using_naming_class(t)))
-        return ill_formed_at_token(t,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+    if (!overload_set_called(t, e) && !accessible(e, using_naming_class(t))) {
+        VTRY(denied, access_error(t,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     /* [class.access.base]/5.3: a protected member named in class N is
        accessible "in a member or friend of class N, or in a member of a
        class P derived from N": not in a friend of P, unless P is the class
@@ -1070,13 +1073,14 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         !overload_set_called(t, e) && x.enclosing &&
         entity_table[x.enclosing].kind == Entity::Kind::ClassType)
         naming = qualified_naming_class(n);
-    if (naming && !accessible_named_in(naming, x.enclosing, x.access))
-        return ill_formed_at_token(t,
-                                   "a protected member named in a class is "
-                                   "accessible only in a member or friend of "
-                                   "that class or in a member of a class "
-                                   "derived from it",
-                                   "class.access.base");
+    if (naming && !accessible_named_in(naming, x.enclosing, x.access)) {
+        VTRY(denied, access_error(t,
+                                  "a protected member named in a class is "
+                                  "accessible only in a member or friend of "
+                                  "that class or in a member of a class "
+                                  "derived from it",
+                                  "class.access.base"));
+    }
     /* [basic.def.odr]/5: a reference usable in constant expressions is not
        odr-used: the name designates the entity it is bound to */
     if (x.details().constant_referent && !forced_odr_use)

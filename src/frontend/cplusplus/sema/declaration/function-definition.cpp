@@ -293,6 +293,18 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
         tokens.files.behavior.has(
             LanguageFeature::ConstexprWithoutConstantResult))
         entity_table[f].constexpr_ = false;
+    /* [impl.clang] an error in a function's body leaves the function
+       declared (clang marks the body's statements invalid, not the
+       function): the definition is judged ill-formed at its end, and its
+       class and its later uses are analysed (recovered).  Not a lambda's
+       (an expression's part) nor one whose return type the body deduces */
+    if (result == AnalysisResult::IllFormed && analysing &&
+        !instantiation_depth && f &&
+        tree[definition].kind == SyntaxKind::FunctionDefinition &&
+        !entity_table[f].placeholder_return) {
+        record_recovered_error();
+        result = AnalysisResult::WellFormed;
+    }
     if (result == AnalysisResult::Unsupported && unsupported.size() > before &&
         f && !entity_table[f].details().held_because[0])
         entity_table.set(entity_table[f], &EntityDetails::held_because,

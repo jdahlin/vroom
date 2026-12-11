@@ -2200,12 +2200,14 @@ AnalysisResult SemanticAnalysis::construct(
         result.node = arguments[0].node;
         return AnalysisResult::WellFormed;
     }
-    if (!accessible(chosen))
-        return ill_formed(at,
+    if (!accessible(chosen)) {
+        VTRY(denied,
+             access_error(at,
                           "a private or protected member's name can be used "
                           "only by members and friends of the class in which "
                           "it is declared",
-                          "class.access");
+                          "class.access"));
+    }
     /* [dcl.fct.def.delete]/2 */
     VTRY(deleted, deleted_use(at.first_token(), chosen));
     size_t n = arguments.size();

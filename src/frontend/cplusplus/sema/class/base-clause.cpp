@@ -959,10 +959,13 @@ AnalysisResult SemanticAnalysis::to_base(TokenIndex at, EntityIndex base,
                         current_declaration, "class.access.base",
                         "a conversion in a member of some "
                         "class to a non-public base");
-                return ill_formed_at_token(at,
-                                           "a base class is accessible only if "
-                                           "an invented public member of it is",
-                                           "class.access.base");
+                {
+                    VTRY(denied,
+                         access_error(at,
+                                      "a base class is accessible only if "
+                                      "an invented public member of it is",
+                                      "class.access.base"));
+                }
             }
         }
         VTRY(r, nonvirtual_base_subobject(at, c, step, m));
@@ -980,9 +983,12 @@ AnalysisResult SemanticAnalysis::base_subobject_of(TokenIndex at, EntityIndex e,
                                                    ExpressionMeaning &m)
 {
     EntityIndex c = type_table[m.type.unqualified()].entity;
+    /* (the class's own virtual base, which its constructors and implicit
+       members initialize and destroy whatever the path's access) */
     if (entity_table[e].virtual_base)
         return to_virtual_base(
-            at, c, type_table[entity_table[e].type.unqualified()].entity, m);
+            at, c, type_table[entity_table[e].type.unqualified()].entity, m,
+            false);
     return nonvirtual_base_subobject(at, c, e, m);
 }
 
@@ -1409,7 +1415,8 @@ bool SemanticAnalysis::public_path_to(EntityIndex c, EntityIndex v) const
  */
 AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
                                                  EntityIndex v,
-                                                 ExpressionMeaning &m)
+                                                 ExpressionMeaning &m,
+                                                 bool check_access)
 {
     /* (an xvalue is an object with an address as an lvalue is: libc++'s
        operator<<(basic_ostream&&, ...) on std::move(stream); a prvalue
@@ -1433,11 +1440,12 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
         return not_supported_because(
             current_declaration, "class.temporary",
             "a conversion of a non-glvalue to a virtual base");
-    if (!virtual_base_accessible(c, v))
-        return ill_formed_at_token(at,
-                                   "a base class is accessible only if an "
-                                   "invented public member of it is",
-                                   "class.access.base");
+    if (check_access && !virtual_base_accessible(c, v)) {
+        VTRY(denied, access_error(at,
+                                  "a base class is accessible only if an "
+                                  "invented public member of it is",
+                                  "class.access.base"));
+    }
     ExpressionMeaning result;
     result.type =
         QualifiedType::make(entity_table[v].type.unqualified(), m.type.cv());

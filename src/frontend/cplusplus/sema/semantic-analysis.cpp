@@ -9,6 +9,7 @@
  * `unsupported` with the subclause that defines it; nothing is concluded
  * about its declaration, and no diagnostic is issued.
  */
+#include <algorithm>
 #include <array>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -100,30 +101,66 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
         name_unsupported_detail(t, "is declared by a declaration with no "
                                    "rules yet");
         last_unsupported_held_by(found.unknown_entity);
-    } else if (found.unknown)
-        name_unsupported_detail(t, "has no declaration the analysis knows: a "
-                                   "scope it was searched in has names "
-                                   "analysis did not follow");
-    else
-        name_unsupported_detail(t, "has no declaration the analysis knows: no "
-                                   "scope has it");
+    } else {
+        if (found.unknown)
+            name_unsupported_detail(t, "has no declaration the analysis knows: "
+                                       "a scope it was searched in has names "
+                                       "analysis did not follow");
+        else
+            name_unsupported_detail(t, "has no declaration the analysis knows: "
+                                       "no scope has it");
+        /* only declarations in error may declare it: a follow-on */
+        if (tokens[t].kind == TokenKind::Identifier &&
+            unparsed_declarers_in_error(tokens.identifier(t)))
+            unsupported[unsupported.size() - 1].follows_error = true;
+    }
 }
+
+namespace
+{
+/* whether the tokens [first, end) may declare the name
+   (SemanticAnalysis::unparsed_may_declare) */
+bool range_may_declare(TokenStream &tokens, const Parser &parser,
+                       TokenIndex first, TokenIndex end, uint32_t name)
+{
+    for (TokenIndex t = first; t < end; t++) {
+        if (tokens[t].kind == TokenKind::Identifier &&
+            tokens.identifier(t) == name)
+            return true;
+        if (tokens[t].kind == TokenKind::Keyword &&
+            (parser.keyword_of(tokens[t]) == StandardKeyword::Using ||
+             parser.keyword_of(tokens[t]) == StandardKeyword::Namespace))
+            return true;
+    }
+    return false;
+}
+} // namespace
 
 bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
 {
-    for (const UnparsedRange &u : unparsed_declarations)
-        for (TokenIndex t = u.first; t < u.end; t++) {
-            if (tokens[t].kind == TokenKind::Identifier &&
-                tokens.identifier(t) == name)
-                return true;
-            if (tokens[t].kind == TokenKind::Keyword &&
-                (syntax_parser.keyword_of(tokens[t]) ==
-                     StandardKeyword::Using ||
-                 syntax_parser.keyword_of(tokens[t]) ==
-                     StandardKeyword::Namespace))
-                return true;
-        }
-    return false;
+    return std::any_of(unparsed_declarations.begin(),
+                       unparsed_declarations.end(),
+                       [&](const UnparsedRange &u) {
+                           return range_may_declare(tokens, syntax_parser,
+                                                    u.first, u.end, name);
+                       });
+}
+
+bool SemanticAnalysis::unparsed_declarers_in_error(uint32_t name) const
+{
+    bool spelled = false;
+    for (const UnparsedRange &u : unparsed_declarations) {
+        if (!range_may_declare(tokens, syntax_parser, u.first, u.end, name))
+            continue;
+        if (!u.erroneous)
+            return false;
+        /* (one that may bring in any name, by using or namespace, does
+           not say this one is its) */
+        for (TokenIndex t = u.first; t < u.end && !spelled; t++)
+            spelled = tokens[t].kind == TokenKind::Identifier &&
+                      tokens.identifier(t) == name;
+    }
+    return spelled;
 }
 
 /* the last refusal's name was held by a declaration that was not
@@ -251,8 +288,33 @@ void SemanticAnalysis::last_unsupported_detail(const char *text, size_t size)
 
 void SemanticAnalysis::last_unsupported_held_by(EntityIndex e)
 {
-    if (e)
-        unsupported[unsupported.size() - 1].holder = entity_table[e].holder;
+    if (!e)
+        return;
+    UnsupportedConstruct &u = unsupported[unsupported.size() - 1];
+    u.holder = entity_table[e].holder;
+    EntityDetails::HeldCause by = entity_table[e].details().held_by;
+    u.follows_error = by == EntityDetails::HeldCause::IllFormed ||
+                      (by == EntityDetails::HeldCause::NotParsed &&
+                       u.holder.index() && only_erroneous(u.holder));
+}
+
+bool SemanticAnalysis::only_erroneous(SyntaxRef n) const
+{
+    bool erroneous = false;
+    OwnedArray<SyntaxRef> work;
+    work.append(n);
+    while (!work.empty()) {
+        SyntaxRef next = work.back();
+        work.resize(work.size() - 1);
+        if (next.is(SyntaxKind::Unparsed))
+            return false;
+        if (next.is(SyntaxKind::Erroneous))
+            erroneous = true;
+        for (SyntaxElement c : next.elements())
+            if (!c.is_token())
+                work.append(c);
+    }
+    return erroneous;
 }
 
 void SemanticAnalysis::instantiation_detail(const UnsupportedConstruct &in)
@@ -396,10 +458,34 @@ AnalysisResult SemanticAnalysis::recovered_error_at(TokenIndex at,
                                                     const char *rule,
                                                     const char *subclause)
 {
-    /* the diagnostic is issued; recovery returns well_formed */
+    /* the diagnostic is issued (once per rule and token in this
+       declaration); recovery returns well_formed */
+    for (const RecoveredError &x : recovered_errors)
+        if (x.in == current_declaration && x.at == at && x.rule == rule) {
+            record_recovered_error();
+            return AnalysisResult::WellFormed;
+        }
+    if (recovered_errors.size() >= 64)
+        recovered_errors.clear();
+    recovered_errors.append(
+        RecoveredError{.in = current_declaration, .at = at, .rule = rule});
     (void)ill_formed_at_token(at, rule, subclause);
     record_recovered_error();
     return AnalysisResult::WellFormed;
+}
+
+AnalysisResult SemanticAnalysis::access_error(TokenIndex at, const char *rule,
+                                              const char *subclause)
+{
+    if (!analysing || diagnostics.suppressed || substituting)
+        return ill_formed_at_token(at, rule, subclause);
+    return recovered_error_at(at, rule, subclause);
+}
+
+AnalysisResult SemanticAnalysis::access_error(SyntaxRef at, const char *rule,
+                                              const char *subclause)
+{
+    return access_error(at.first_token(), rule, subclause);
 }
 
 void SemanticAnalysis::record_recovered_error()
@@ -439,8 +525,12 @@ bool SemanticAnalysis::parsed_completely(SyntaxRef n) const
         work.resize(work.size() - 1);
         if (next.is(SyntaxKind::Erroneous, SyntaxKind::Unparsed))
             return false;
+        /* [impl.clang] a member-declaration whose syntax error the parser
+           reported is an invalid member clang drops: its class is analysed
+           without it (class_specifier) */
+        bool members = next.is(SyntaxKind::MemberSpecification);
         for (SyntaxElement c : next.elements()) {
-            if (!c.is_token())
+            if (!c.is_token() && !(members && c.is(SyntaxKind::Erroneous)))
                 work.append(c);
         }
     }
@@ -491,8 +581,9 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         /* what it declares is not known (a name it declares is no name
            "no scope has") */
         declaration_not_parsed_seen = true;
-        unparsed_declarations.append(
-            {.first = n.first_token(), .end = n.end_token()});
+        unparsed_declarations.append({.first = n.first_token(),
+                                      .end = n.end_token(),
+                                      .erroneous = only_erroneous(n)});
     } else
         d.result = declaration_by_kind(n);
     analysing = outer_analysing;
@@ -513,6 +604,21 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         d.refused_instantiation && d.result == AnalysisResult::WellFormed;
     if (refused_use)
         d.result = AnalysisResult::Unsupported;
+    /* [impl.clang] a declaration refused only for names that declarations
+       in error hold: a follow-on of their errors, which clang does not
+       report (an invalid declaration's uses are silent); ill-formed, the
+       translation unit has its error already */
+    if (d.result == AnalysisResult::Unsupported && !refused_use &&
+        diagnostics.error_count && unsupported.size() > unsupported_before) {
+        bool follows = true;
+        for (size_t i = unsupported_before; i < unsupported.size() && follows;
+             i++)
+            follows = unsupported[i].follows_error;
+        if (follows) {
+            unsupported.resize(unsupported_before);
+            d.result = AnalysisResult::IllFormed;
+        }
+    }
     if (d.result == AnalysisResult::Unsupported)
         d.first_unsupported = static_cast<uint32_t>(unsupported_before);
     if (d.result == AnalysisResult::Unsupported &&

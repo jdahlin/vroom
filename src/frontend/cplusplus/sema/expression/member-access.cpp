@@ -230,13 +230,15 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
     if (written_class)
         accessed_through = written_class;
     if (!overload_set_called(at, e) && !accessible(e, accessed_through))
-        /* [class.access]/1.1: "private; that is, its name can be used only
+    /* [class.access]/1.1: "private; that is, its name can be used only
            by members and friends of the class in which it is declared" */
-        return ill_formed_at_token(at,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+    {
+        VTRY(denied, access_error(at,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     /* a copy: a node's types are completed ([temp.inst]/2), and what that
        instantiates moves the entities */
     const Entity x = entity_table[e];
@@ -429,6 +431,13 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         entity_table[e].kind == Entity::Kind::TypedefName)
         return ill_formed_at_token(
             at, "a type member cannot be named with . or ->", "expr.ref");
+    /* [over.over]/1: no target selects from an overload set named through
+       an object expression: only a call does */
+    if (entity_table[e].kind == Entity::Kind::Function &&
+        at != overloaded_callee)
+        return ill_formed_at_token(
+            at, "an overloaded member function named without a call",
+            "over.over");
     /* an enumerator, an overloaded static member function */
     return not_supported_because(
         current_declaration, "expr.ref",

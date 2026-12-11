@@ -471,13 +471,14 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                        kind == Entity::Kind::Enumeration;
             }
             if (type) {
-                if (!accessible(e))
-                    return ill_formed_at_token(at,
-                                               "a private or protected "
-                                               "member's name can be used only "
-                                               "by members and friends of the "
-                                               "class in which it is declared",
-                                               "class.access");
+                if (!accessible(e)) {
+                    VTRY(denied, access_error(at,
+                                              "a private or protected "
+                                              "member's name can be used only "
+                                              "by members and friends of the "
+                                              "class in which it is declared",
+                                              "class.access"));
+                }
                 used(at, e);
                 if (entity_table[e].kind == Entity::Kind::ClassType) {
                     class_named = e;
@@ -2005,6 +2006,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             for (SyntaxElement a : arguments) {
                 ExpressionMeaning e;
                 FunctionSet named_set;
+                size_t types_before = types.size();
+                bool one_specialization = false;
                 if (named_function_set(a, named_set)) {
                     /* [basic.lookup.argdep]/2: "If an argument is the name
                        or address of an overload set, its associated
@@ -2015,7 +2018,19 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                     e.overload_name = named_set.at;
                     for (EntityIndex f2 : named_set.functions)
                         types.append(entity_table[f2].type);
+                } else if (TokenIndex at{};
+                           template_id_argument_types(a, types, at,
+                                                      one_specialization) &&
+                           !one_specialization) {
+                    /* (a template-id naming function templates: the same,
+                       its specialization chosen for the parameter; one
+                       that names a single specialization is a typed
+                       argument, below) */
+                    e.overload_name = at;
                 } else if (!a.is(SyntaxKind::BracedInitList)) {
+                    /* (the types a single specialization's template-id
+                       added: its own type is added instead) */
+                    types.resize(types_before);
                     VTRY_SET(r, passed_expression(a, e));
                     types.append(e.type);
                 }

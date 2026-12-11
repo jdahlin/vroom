@@ -2187,11 +2187,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            here, by the declaration's context */
         if (is_class_entity(record) &&
             entity_table[record].details().destructor &&
-            !accessible(entity_table[record].details().destructor))
-            return ill_formed(declaration,
+            !accessible(entity_table[record].details().destructor)) {
+            VTRY(denied,
+                 access_error(declaration,
                               "the destructor of the object is potentially "
                               "invoked and it is private or protected",
-                              "class.access");
+                              "class.access"));
+        }
     }
     bool default_constructed = false;
     if (r == AnalysisResult::WellFormed && !initialized &&

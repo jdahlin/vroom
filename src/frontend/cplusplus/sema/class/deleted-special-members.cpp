@@ -62,6 +62,21 @@ bool SemanticAnalysis::temporary_destructor_unusable(EntityIndex c)
  */
 bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
 {
+    OwnedArray<EntityIndex> seen;
+    return destructor_deleted_in(c, seen);
+}
+
+bool SemanticAnalysis::destructor_deleted_in(
+    EntityIndex c, OwnedArray<EntityIndex> &seen) const
+{
+    /* (only a class with virtual bases is met again: one of them is a
+       base of several of its subobjects) */
+    if (entity_table[c].details().virtual_base_count) {
+        for (EntityIndex s : seen)
+            if (s == c)
+                return false;
+        seen.append(c);
+    }
     const Entity &x = entity_table[c];
     /* an anonymous union's destructor is never invoked: its owner's
        checks its variant members (below) */
@@ -109,7 +124,8 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
     subobject_classes(c, classes);
     for (EntityIndex k : classes)
         if (entity_table[k].kind == Entity::Kind::ClassType &&
-            (destructor_deleted(k) || subobject_destructor_inaccessible(c, k)))
+            (destructor_deleted_in(k, seen) ||
+             subobject_destructor_inaccessible(c, k)))
             return true;
     return false;
 }

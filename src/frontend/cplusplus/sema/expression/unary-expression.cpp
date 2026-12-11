@@ -926,12 +926,13 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
     /* [class.protected]/1: "When forming a pointer to member, the
        nested-name-specifier shall denote C or a class derived from C": the
        class the nested-name-specifier names stands for the object's */
-    if (!accessible(e, naming))
-        return ill_formed_at_token(t,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+    if (!accessible(e, naming)) {
+        VTRY(denied, access_error(t,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     if (x.bit_field)
         return address_of_bit_field(t);
     const struct Type &member = type_table[x.type.unqualified()];

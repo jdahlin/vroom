@@ -1342,6 +1342,10 @@ struct Entity {
        ([temp.friend]/4): clang does not check access to its members
        (-Wunsupported-friend, "turning off access control") */
     bool access_unchecked : 1 = false;
+    /* an allocation or deallocation function whose declaration had an
+       error clang recovers from ([basic.stc.dynamic.allocation]/1): clang
+       marks it invalid, and new and delete expressions skip it */
+    bool invalid_allocation : 1 = false;
     /* a class: the implicit assignment being defined assigns a subobject
        of it, its operator= accessible as subobject_assignment decided */
     bool assigned_by_implicit : 1 = false;
@@ -1893,6 +1897,9 @@ struct UnsupportedConstruct {
        that declaration (-fcxx-dump=unsupported's held= field, its first
        token's place, which bench/cxx-sema.py --why follows), 0 if none */
     SyntaxRef holder = 0;
+    /* the holder is a declaration in error (ill-formed, or a syntax error
+       reported and nothing unparsed): the refusal follows that error */
+    bool follows_error = false;
     /* refused inside an instantiation in a construct that named a
        template argument (semantic_analysis::argument_named) */
     bool argument_dependent = false;
@@ -3303,6 +3310,10 @@ class SemanticAnalysis
     bool lacks_default_constructor(EntityIndex c);
     bool may_be_default_constructible(EntityIndex c);
     bool destructor_deleted(EntityIndex c) const;
+    /* (the classes already found not deleted in this query: a class's
+       virtual bases are its bases' too, which would be walked again) */
+    bool destructor_deleted_in(EntityIndex c,
+                               OwnedArray<EntityIndex> &seen) const;
     bool temporary_destructor_unusable(EntityIndex c);
     bool copy_constructor_deleted_by_move(EntityIndex c) const;
     /* its answers for defined classes, by entity index: 0 not asked, 1 no,
@@ -3342,6 +3353,7 @@ class SemanticAnalysis
                                        QualifiedType returns);
     /* whether destroying an object of class c runs code */
     bool destroys(EntityIndex c) const;
+    bool destroys_in(EntityIndex c, OwnedArray<EntityIndex> &seen) const;
     /* the type's size and alignment in bytes ([expr.sizeof],
        [expr.alignof]), 0 if not complete */
     uint64_t size_of_type(QualifiedType t) const;
@@ -3572,6 +3584,8 @@ class SemanticAnalysis
                                  CallSite where = CallSite());
     /* whether the parser gave up on a part of the declaration */
     bool parsed_completely(SyntaxRef n) const;
+    /* n has a syntax error reported and no part kept unparsed */
+    bool only_erroneous(SyntaxRef n) const;
 
     /* the node at, or its first token, violates a rule: the diagnostic,
        naming the subclause */
@@ -3605,9 +3619,28 @@ class SemanticAnalysis
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
        recorded on the declaration being analysed (declaration() judges it
        ill-formed, its entities declared): the analysis goes on, well-formed */
+    /* [impl.clang] an access error ([class.access]) invalidates nothing:
+       reported, the declaration goes on and is judged ill-formed at its end
+       (well_formed, recovered); where it is not reported (a probe that
+       asks for the result: a candidate's viability, a deduction, a trait's
+       substitution), or no
+       declaration is analysed, ill_formed */
+    AnalysisResult access_error(TokenIndex at, const char *rule,
+                                const char *subclause);
+    AnalysisResult access_error(SyntaxRef at, const char *rule,
+                                const char *subclause);
     AnalysisResult recovered_error_at(TokenIndex at, const char *rule,
                                       const char *subclause);
     void record_recovered_error();
+    /* the recovered errors the declaration under analysis has reported:
+       a rule found again at the same token (a qualifier resolved once per
+       candidate, an access check repeated by a later step) is one error */
+    struct RecoveredError {
+        SyntaxRef in;
+        TokenIndex at;
+        const char *rule{};
+    };
+    OwnedArray<RecoveredError> recovered_errors;
     void lambda_error_in_enclosing(SyntaxRef lambda);
     void charge_requester(SyntaxRef requester, size_t first_refusal);
     /* lookups at an instantiation that found only functions declared after
@@ -7037,6 +7070,11 @@ class SemanticAnalysis
        list[first .. first + count) */
     void analyse_postponed_body(EntityIndex f);
     void require_destructor_definition(QualifiedType type);
+    /* [impl.clang] before C++11, the classes whose implicit virtual
+       destructor has no usual deallocation function: clang reports it when
+       it defines the destructor, at the first use that needs it, and that
+       use's declaration is rejected too */
+    OwnedArray<EntityIndex> implicit_destructor_errors;
     Constness evaluate_invocation(ConstantEvaluation &state, EntityIndex f,
                                   const ConstantValue &self, uint32_t first,
                                   uint32_t count, bool &returned,
@@ -7587,7 +7625,8 @@ class SemanticAnalysis
     bool virtual_base_accessible(EntityIndex c, EntityIndex v) const;
     bool public_path_to(EntityIndex c, EntityIndex v) const;
     AnalysisResult to_virtual_base(TokenIndex at, EntityIndex c, EntityIndex v,
-                                   ExpressionMeaning &m);
+                                   ExpressionMeaning &m,
+                                   bool check_access = true);
     /* [class.member.lookup]: name looked up in class c and its bases;
        ambiguous when found in more than one base */
     bool names_template_argument(EntityIndex c, uint32_t name,
@@ -11120,12 +11159,17 @@ class SemanticAnalysis
     /* ... their tokens [first, end): what one of them may declare */
     struct UnparsedRange {
         TokenIndex first, end;
+        /* its syntax error was reported and nothing in it is unparsed */
+        bool erroneous = false;
     };
     OwnedArray<UnparsedRange> unparsed_declarations;
     /* whether a declaration not parsed may declare the name: it spells the
        identifier, or it may bring in names it does not spell (a using-directive
        or using-declaration, a namespace) */
     bool unparsed_may_declare(uint32_t name) const;
+    /* every declaration not parsed that may declare the name is in error
+       (UnparsedRange::erroneous), and one of them spells it */
+    bool unparsed_declarers_in_error(uint32_t name) const;
     /* a function definition or template-declaration was refused: an
        out-of-line definition among them may be any function's, so none is
        known to be undefined ([expr.const]/5.3) */
@@ -11184,6 +11228,13 @@ class SemanticAnalysis
     };
     bool function_set_at(TokenIndex at, FunctionSet &out) const;
     bool named_function_set(SyntaxElement e, FunctionSet &out) const;
+    /* [basic.lookup.argdep]/2: a template-id argument naming function
+       templates: the types whose associated entities it adds (each
+       template's function type, its type template arguments); at, the
+       template-name's token; false if it names none */
+    bool template_id_argument_types(SyntaxElement e,
+                                    OwnedArray<QualifiedType> &types,
+                                    TokenIndex &at, bool &one_specialization);
     /* ... that f names in the namespace or class c (entity 0: the global
        namespace) */
     bool global_function_set(SyntaxElement id, FunctionSet &out) const;
@@ -11285,6 +11336,9 @@ class SemanticAnalysis
     /* [basic.stc.dynamic.allocation]/1, [basic.stc.dynamic.deallocation]/1-3,
        [class.free]/1: the rules of the declaration n of the allocation or
        deallocation function f */
+    AnalysisResult invalid_allocation_function(EntityIndex f, SyntaxRef n,
+                                               const char *rule,
+                                               const char *subclause);
     AnalysisResult allocation_function_declaration(SyntaxRef n, EntityIndex f);
     /* the name of an allocation or deallocation function */
     uint32_t allocation_function_name(AllocationFunction kind) const;

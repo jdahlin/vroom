@@ -1101,6 +1101,15 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+## C++ parser: unparsed declarations scanned per name (2026-12-11, CodeRabbit on #1293)
+`Parser::unparsed_may_declare` walks the whole syntax tree for each
+undeclared-for-certain question while one `Unparsed` node exists (up to
+32), so a TU with one early unparsed declaration and many later lookups is
+quadratic.  Keep the `Unparsed` nodes' indices as they are made and scan
+only those.  Validated: a generated TU (one unparsed declaration, 10 000
+template functions calling an undeclared name) parses in linear time;
+`bench/cxx-fe-bench.py` no worse.
+
 ## C++ front end: a typedef aligned below its type (2026-12-11)
 
 - `using U [[gnu::aligned(4)]] = unsigned long;` is refused ([ext.gnu], "a

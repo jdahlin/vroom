@@ -1,2 +1,3 @@
 cxx_cxx03_virtual_dtor_no_delete.cpp:6:1: error: no deallocation function can be selected ([expr.delete])
+cxx_cxx03_virtual_dtor_no_delete.cpp:9:1: error: the implicit destructor this declaration needs first is ill-formed ([class.dtor])
 cxx_cxx03_virtual_dtor_no_delete.cpp:10:9: error: use of an undeclared identifier ([basic.lookup.unqual])

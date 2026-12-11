@@ -1438,6 +1438,14 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                                   "a reference non-type parameter does not "
                                   "bind this parameter",
                                   "temp.arg.nontype");
+            /* [temp.arg.nontype]/2: a reference parameter binds an object
+               of a less qualified reference parameter (a partial
+               specialization's, [impl.clang]) */
+            if ((parameter_specifiers || declaring_specializations) &&
+                binding.kind == Type::Kind::LvalueReference &&
+                bound.kind == Type::Kind::LvalueReference &&
+                bound.operand.unqualified() == binding.operand.unqualified())
+                matched_elsewhere = true;
             if (matched_elsewhere)
                 deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
@@ -1454,6 +1462,11 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     (is_integral(from) || type_table[from.unqualified()].kind ==
                                               Type::Kind::TemplateParameter))
                     out.type = entity_table[named].type;
+                /* (a less qualified reference is matched by its own
+                   type) */
+                if (matched_elsewhere &&
+                    binding.kind == Type::Kind::LvalueReference)
+                    out.type = from;
                 out.template_entity = named;
                 out.value = entity_table[named].value;
                 return AnalysisResult::WellFormed;

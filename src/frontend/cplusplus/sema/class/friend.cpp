@@ -1367,11 +1367,25 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         OwnedArray<EntityIndex> subobjects;
         subobject_classes(k, subobjects);
         if (edition < StandardEdition::Cplusplus11 && subobjects.empty() &&
-            !m.exceptions.written)
-            return ill_formed(n,
-                              "a friend declaration of an implicit member "
-                              "is missing its exception specification",
-                              "except.spec");
+            !m.exceptions.written) {
+            /* (an error clang recovers from: the befriending class stays
+               usable, and [impl.clang] an invalid friend declaration grants
+               access to every use, as an unsupported one does
+               (SemaAccess.cpp's MatchesFriend)) */
+            entity_table[c].access_unchecked = true;
+            /* (no recovery in a substitution: the error decides it) */
+            if (!analysing || diagnostics.suppressed || substituting)
+                return ill_formed_at_token(n.first_token(),
+                                           "a friend declaration of an "
+                                           "implicit member is missing its "
+                                           "exception specification",
+                                           "except.spec");
+            return recovered_error_at(n.first_token(),
+                                      "a friend declaration of an implicit "
+                                      "member is missing its exception "
+                                      "specification",
+                                      "except.spec");
+        }
         if (!trivial_special_members(k)) {
             /* (before C++11 no constexpr and no exception specification
                of the type to agree with) */
