@@ -3640,6 +3640,9 @@ class SemanticAnalysis
         const char *rule{};
     };
     OwnedArray<RecoveredError> recovered_errors;
+    /* an explicit instantiation's instantiate: a specialization's
+       ill-formed declaration is its error, not a deduction failure */
+    bool explicitly_instantiating = false;
     void lambda_error_in_enclosing(SyntaxRef lambda);
     void charge_requester(SyntaxRef requester, size_t first_refusal);
     /* lookups at an instantiation that found only functions declared after
