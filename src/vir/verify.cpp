@@ -37,7 +37,7 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
     va_list ap;
     std::array<char, 300> t;
 
-    if (v->error_count++ >= v->error_maximum)
+    if (v->error_count++ >= v->error_maximum || !v->output)
         return;
     common::buffer_format_append(v->output, "@%s",
                                  vir::function_name(v->unit, v->function));
@@ -79,8 +79,7 @@ static bool verify_type_is_value(vir::Type ty)
            vir::type_is_vector(ty);
 }
 
-/* does a value of type ty satisfy operand kind k of an instruction whose result is rty? */
-static bool verify_operand_type_is_ok(uint32_t k, vir::Type ty, vir::Type rty)
+bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
 {
     switch (k) {
     case vir::VirOperandKindT:
@@ -129,12 +128,6 @@ static bool verify_operand_type_is_ok(uint32_t k, vir::Type ty, vir::Type rty)
                (rty == vir::Type::F64 && ty == vir::Type::I64);
     }
     return false;
-}
-
-static bool verify_operand_kind_is_value(uint32_t k)
-{
-    return (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) ||
-           k == vir::VirOperandKindConstv;
 }
 
 /* ---------------- signatures ---------------- */
@@ -542,7 +535,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             }
             continue;
         }
-        if (!vir::verify_operand_kind_is_value(kd))
+        if (!vir::operand_kind_is_value(kd))
             continue;
         if (val == 0 || val >= f->insn_count ||
             (!vir::verify_type_is_value(f->insns[val].type) &&
@@ -552,7 +545,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             return;
         }
         opty[k] = f->insns[val].type;
-        if (!vir::verify_operand_type_is_ok(kd, opty[k], in->type)) {
+        if (!vir::operand_type_fits(kd, opty[k], in->type)) {
             vir::verify_fail(v, "T2", b, i, "%s: operand %c has type %s",
                              oi->name, static_cast<int>('a' + k),
                              vir::verify_type_name(opty[k]));
@@ -928,6 +921,17 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             return;
         }
     }
+}
+
+bool insn_check(vir::Function *f, uint32_t idx, common::Buffer *out)
+{
+    vir::VerifyState v = {.function = f, .output = out, .error_maximum = 1};
+    const vir::Insn &in = f->insns[idx];
+
+    vir::verify_insn_check(&v, VIR_BLOCK_NONE, VIR_BLOCK_NONE, idx);
+    if (!v.error_count && (in.op == vir::Op::Call || in.op == vir::Op::Invoke))
+        vir::verify_call_check(&v, VIR_BLOCK_NONE, VIR_BLOCK_NONE, &in);
+    return v.error_count == 0;
 }
 
 static void verify_return_check(vir::VerifyState *v, uint32_t b, uint32_t i,

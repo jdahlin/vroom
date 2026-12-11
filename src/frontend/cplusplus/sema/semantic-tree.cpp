@@ -62,11 +62,8 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     if (destructor) {
         /* (a postponed destructor body ill-formed for these arguments is
            this declaration's error, instantiate_pending) */
-        if (!instantiation_depth &&
-            !entity_table[destructor].details().member_needed_by)
-            entity_table.set(entity_table[destructor],
-                             &EntityDetails::member_needed_by,
-                             current_declaration);
+        if (!instantiation_depth && !entity_table[destructor].member_needed_by)
+            entity_table[destructor].member_needed_by = current_declaration;
         mark_needed(destructor);
     }
 }
@@ -189,7 +186,8 @@ bool SemanticAnalysis::pass_deferred_needs()
 uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                                            const ExpressionMeaning &m,
                                            TokenIndex at, uint32_t a,
-                                           uint32_t b, uint8_t op)
+                                           uint32_t b, uint8_t op,
+                                           const NodeOperands *operands)
 {
     if (!unevaluated) {
         EntityIndex function = 0;
@@ -232,10 +230,8 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             function = {};
         if (function) {
             if (!instantiation_depth &&
-                !entity_table[function].details().member_needed_by)
-                entity_table.set(entity_table[function],
-                                 &EntityDetails::member_needed_by,
-                                 current_declaration);
+                !entity_table[function].member_needed_by)
+                entity_table[function].member_needed_by = current_declaration;
             mark_needed(function);
         }
         require_complete(m.type);
@@ -284,13 +280,18 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
     n.evaluation = m.evaluation;
     n.type = m.type;
     n.at = at;
-    n.a = a;
-    n.b = b;
+    n.set_slots({.a = a, .b = b, .c = operands->c, .d = operands->d});
+    n.set_computation(operands->computation);
+
     n.value = m.value;
+
+    if (operands->value)
+        n.value = operands->value;
     return semantics.add(n);
 }
 
-void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind)
+void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind,
+                                 EntityIndex step)
 {
     /* the value of another type is no bit-field's */
     if (kind != ConversionKind::LvalueToRvalue)
@@ -299,22 +300,25 @@ void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind)
         return;
     m.node =
         expression_node(SemanticNode::Kind::Conversion, m, semantics[m.node].at,
-                        m.node, 0, static_cast<uint8_t>(kind));
+                        m.node, step.index(), static_cast<uint8_t>(kind));
 }
 
 uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
                                           TokenIndex at, uint32_t a, uint32_t b,
-                                          uint32_t c, uint32_t d)
+                                          uint32_t c, uint32_t d,
+                                          const NodeOperands *operands)
 {
     if (kind == SemanticNode::Kind::DeclarationStatement)
         require_destructor_definition(entity_table[entity_index_in(a)].type);
     SemanticNode n;
     n.kind = kind;
     n.at = at;
-    n.a = a;
-    n.b = b;
-    n.c = c;
-    n.d = d;
+    n.set_slots({.a = a, .b = b, .c = c, .d = d});
+    n.set_computation(operands->computation);
+
+    n.op = operands->op;
+    n.value = operands->value;
+
     return semantics.add(n);
 }
 

@@ -703,10 +703,11 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
            instantiation reported at the template) */
         uint32_t read = m.node;
         while (read && semantics[read].kind == SemanticNode::Kind::Conversion)
-            read = semantics[read].a;
+            read =
+                semantics[read].as<SemanticNode::Kind::Conversion>().operand();
         bool automatic_read =
             read && semantics[read].kind == SemanticNode::Kind::Entity &&
-            semantics[read].a &&
+            semantics[read].as<SemanticNode::Kind::Entity>().entity() &&
             entity_table[semantics[read].entity_a()].kind ==
                 Entity::Kind::Variable &&
             entity_table[semantics[read].entity_a()].automatic &&
@@ -801,49 +802,61 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
         if (x.conversion() == ConversionKind::LvalueToRvalue) {
             /* [impl.clang] a fold reads a static const integral variable's
                initializer (one not a constant expression where it appeared) */
-            const SemanticNode &read = semantics[x.a];
-            if (read.kind != SemanticNode::Kind::Entity || !read.a)
+            const SemanticNode &read =
+                semantics[x.as<SemanticNode::Kind::Conversion>().operand()];
+            if (read.kind != SemanticNode::Kind::Entity ||
+                !read.as<SemanticNode::Kind::Entity>().entity())
                 return true;
             const Entity &v = entity_table[read.entity_a()];
             return v.kind != Entity::Kind::Variable || v.automatic ||
                    !v.definition || !v.type.cv().has(cv_const) ||
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
         }
-        return depends_on_run_time_state(x.a);
+        return depends_on_run_time_state(
+            x.as<SemanticNode::Kind::Conversion>().operand());
     case SemanticNode::Kind::Unary:
     case SemanticNode::Kind::Address:
     case SemanticNode::Kind::Member:
-        return depends_on_run_time_state(x.a);
+        return depends_on_run_time_state(x.children()[0]);
     case SemanticNode::Kind::Binary:
     case SemanticNode::Kind::LogicalAnd:
     case SemanticNode::Kind::LogicalOr:
     case SemanticNode::Kind::Comma:
     case SemanticNode::Kind::Subscript:
-        return depends_on_run_time_state(x.a) || depends_on_run_time_state(x.b);
+        return depends_on_run_time_state(x.children()[0]) ||
+               depends_on_run_time_state(x.children()[1]);
     case SemanticNode::Kind::Conditional:
-        return depends_on_run_time_state(x.a) ||
-               depends_on_run_time_state(x.b) || depends_on_run_time_state(x.c);
+        return depends_on_run_time_state(
+                   x.as<SemanticNode::Kind::Conditional>().condition()) ||
+               depends_on_run_time_state(
+                   x.as<SemanticNode::Kind::Conditional>().when_true()) ||
+               depends_on_run_time_state(
+                   x.as<SemanticNode::Kind::Conditional>().when_false());
     case SemanticNode::Kind::Call: {
+        auto call_node = x.as<SemanticNode::Kind::Call>();
         /* a call of a function that is neither constexpr nor a builtin
            clang folds: its value is the run's */
-        uint32_t callee = x.a;
+        uint32_t callee = call_node.callee();
         if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
             semantics[callee].conversion() == ConversionKind::FunctionToPointer)
-            callee = semantics[callee].a;
+            callee = semantics[callee]
+                         .as<SemanticNode::Kind::Conversion>()
+                         .operand();
         if (semantics[callee].kind == SemanticNode::Kind::Entity &&
-            semantics[callee].a) {
+            semantics[callee].as<SemanticNode::Kind::Entity>().entity()) {
             const Entity &f = entity_table[semantics[callee].entity_a()];
             if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
                 !(f.gnu_flags &
                   (GnuFlag::CompilerBuiltin | GnuFlag::LibraryFunction)))
                 return true;
         }
-        if (depends_on_run_time_state(x.a))
+        if (depends_on_run_time_state(call_node.callee()))
             return true;
-        if (x.b && depends_on_run_time_state(x.b))
+        if (call_node.object() && depends_on_run_time_state(call_node.object()))
             return true;
-        CheckedSpan<const uint32_t> args = semantics.items(x.first);
-        for (uint32_t i = 0; i < x.count; i++)
+        CheckedSpan<const uint32_t> args =
+            semantics.items(call_node.arguments_first());
+        for (uint32_t i = 0; i < call_node.arguments_count(); i++)
             if (depends_on_run_time_state(args[i]))
                 return true;
         return false;
@@ -1061,8 +1074,13 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
     /* [over.oper]/1: an operator function, or a conversion function, it
        may declare: the meaning of operators on classes and enumerations is
        not known from now on */
-    for (TokenIndex t = declaration.first_token(); t < declaration.end_token();
-         t++)
+    /* (a function's body declares none that outlives it) */
+    TokenIndex end = declaration.end_token();
+    if (declaration.is(SyntaxKind::FunctionDefinition))
+        for (auto c : declaration.elements())
+            if (c.is(SyntaxKind::FunctionBody))
+                end = c.first_token();
+    for (TokenIndex t = declaration.first_token(); t < end; t++)
         if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator) {
             operators_held = true;

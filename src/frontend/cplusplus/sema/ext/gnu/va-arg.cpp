@@ -92,6 +92,9 @@ AnalysisResult SemanticAnalysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
         return ill_formed(n, "the va_list of va_arg shall not be const",
                           "ext.gnu");
     t = QualifiedType::make(t.unqualified(), cv_none);
+    if (abstract_class(t))
+        return ill_formed(n, "the type of va_arg shall not be abstract",
+                          "class.abstract");
     bool kept = false;
     VTRY_SET(r, read_through_ellipsis(n, t, kept));
     if (!kept)

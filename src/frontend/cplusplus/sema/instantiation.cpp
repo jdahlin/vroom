@@ -265,6 +265,27 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             }
             if (checked != AnalysisResult::WellFormed)
                 entity_table[e].unknown_defaults = true;
+            /* [temp.inst]/12: the only default there is ill-formed: a call
+               that needs it is */
+            size_t with_default = 0;
+            for (const ParameterMeaning &p : function_parameters)
+                if (p.default_argument)
+                    with_default++;
+            /* (an argument's class not complete yet may be for a later
+               call that needs the default) */
+            bool incomplete = false;
+            for (uint32_t i = 0; i < count; i++) {
+                if (arguments[i].kind != TemplateArgument::KindT::Type)
+                    continue;
+                const struct Type given =
+                    type_table[arguments[i].type.unqualified()];
+                if (given.kind == Type::Kind::ClassType &&
+                    !entity_table[given.entity].details().size)
+                    incomplete = true;
+            }
+            if (checked == AnalysisResult::IllFormed && with_default == 1 &&
+                !incomplete)
+                entity_table[e].defaults_ill_formed = true;
         }
         current_scope = saved_scope;
         lookup_horizon = saved_horizon;
@@ -281,6 +302,9 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                type or expression, type deduction fails." (the caller
                takes the diagnostics back) */
             instantiations.at_index(index).substitution_failed = true;
+            failed_stage = static_cast<uint8_t>(stage);
+            instantiations.at_index(index).failed_stage = failed_stage;
+            instantiations.at_index(index).enable_if_failed = enable_if_failed;
             return r;
         }
         if (r != AnalysisResult::WellFormed)
@@ -299,8 +323,11 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
         }
     }
     if (instantiations.at_index(index).substitution_failed) {
-        if (substituting)
+        if (substituting) {
+            failed_stage = instantiations.at_index(index).failed_stage;
+            enable_if_failed = instantiations.at_index(index).enable_if_failed;
             return AnalysisResult::IllFormed;
+        }
         return not_supported_because(
             at, "temp.deduct",
             "a use of a specialization whose substitution failed before");
@@ -2216,10 +2243,8 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 explicit_instantiation_verdict(explicit_class, r, failure,
                                                dependent);
             else if (r == AnalysisResult::IllFormed && dependent &&
-                     b.function &&
-                     entity_table[b.function].details().member_needed_by)
-                use_ill_formed(
-                    entity_table[b.function].details().member_needed_by);
+                     b.function && entity_table[b.function].member_needed_by)
+                use_ill_formed(entity_table[b.function].member_needed_by);
             progress = true;
         }
         for (; next_definition < pending_definitions.size();

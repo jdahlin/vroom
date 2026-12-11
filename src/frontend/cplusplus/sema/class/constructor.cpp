@@ -55,6 +55,9 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
             return false;
         head = last_element(head.elements());
     }
+    /* (X<T>(int) in class X, until C++20) */
+    if (head.is(SyntaxKind::SimpleTemplateId))
+        head = first_element(head.elements());
     if (!head.is_token() || tokens[head.token()].kind != TokenKind::Identifier)
         return false;
     return tokens.identifier(head.token()) == entity_table[c].name;
@@ -237,8 +240,17 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         while (declared_id.is(SyntaxKind::PtrDeclarator) &&
                declared_id.size() == 2)
             declared_id = last_element(declared_id.elements());
+        /* (and its array bounds: static T x[]; not in a class template's
+           specialization, whose later definition may give the bound after a
+           first use) */
+        while (!entity_table[c].instantiation &&
+               declared_id.is(SyntaxKind::NoptrDeclarator) &&
+               declared_id.size() >= 3 &&
+               first_element(declared_id.elements(1))
+                   .is(PreprocessingOpOrPunc::LeftBracket))
+            declared_id = first_element(declared_id.elements());
         if (!initialized_var &&
-            ((item.is_token() && item.is_identifier()) ||
+            (declared_id.is_identifier() ||
              declared_id.is(SyntaxKind::SimpleTemplateId))) {
             for (auto sp : declared.first.elements())
                 if (sp.is(StandardKeyword::Static))
@@ -247,7 +259,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         /* [temp.pre]/3: "A variable template at class scope is a static
            data member template": one without static is ill-formed (clang's
            "non-static data member cannot be declared as a template") */
-        bool plain_declarator = (item.is_token() && item.is_identifier()) ||
+        bool plain_declarator = declared_id.is_identifier() ||
                                 item.is(SyntaxKind::SimpleTemplateId);
         if (item.is(SyntaxKind::MemberDeclarator) && item.size() == 2 &&
             first_element(item.elements(1))
@@ -453,22 +465,32 @@ bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
     const struct Type &t = type_table[n.type.unqualified()];
     if (t.kind == Type::Kind::ClassType) {
         const Entity &c = entity_table[t.entity];
-        if (c.union_ || n.count != c.member_count)
+        if (c.union_ ||
+            n.as<SemanticNode::Kind::InitializerList>().elements_count() !=
+                c.member_count)
             return false;
-    } else if (t.kind != Type::Kind::Array || n.count != t.bound) {
+    } else if (t.kind != Type::Kind::Array ||
+               n.as<SemanticNode::Kind::InitializerList>().elements_count() !=
+                   t.bound) {
         return false;
     }
-    CheckedSpan<const uint32_t> items = semantics.items(n.first);
-    for (uint32_t i = 0; i < n.count; i++) {
+    CheckedSpan<const uint32_t> items = semantics.items(
+        n.as<SemanticNode::Kind::InitializerList>().elements_first());
+    for (uint32_t i = 0;
+         i < n.as<SemanticNode::Kind::InitializerList>().elements_count();
+         i++) {
         /* [dcl.init.aggr]/5.1: an element initialized from its default
            member initializer, the initializer's value (the lowering
            builds it in the element as it does a list's) */
         uint32_t element = items[i];
         if (semantics[element].kind ==
             SemanticNode::Kind::DefaultMemberInitializer)
-            element = semantics[element].a;
+            element = semantics[element]
+                          .as<SemanticNode::Kind::DefaultMemberInitializer>()
+                          .initializer();
         const SemanticNode &item = semantics[element];
-        if (item.kind == SemanticNode::Kind::Construct && !item.a)
+        if (item.kind == SemanticNode::Kind::Construct &&
+            !item.as<SemanticNode::Kind::Construct>().object())
             continue;
         const struct Type &of = type_table[item.type.unqualified()];
         if (of.kind != Type::Kind::ClassType && of.kind != Type::Kind::Array)
@@ -740,7 +762,7 @@ AnalysisResult SemanticAnalysis::default_member_initializer(TokenIndex at,
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
         (semantics[value.node].kind != SemanticNode::Kind::Construct ||
-         semantics[value.node].a))
+         semantics[value.node].as<SemanticNode::Kind::Construct>().object()))
         /* [dcl.init]/17.6.1: a prvalue of the class, or no constructor
            call for the object: not analysed */
         return not_supported_because(
@@ -765,7 +787,10 @@ AnalysisResult SemanticAnalysis::default_member_initializer(TokenIndex at,
         /* [class.base.init]/9.1: the member's constructor, called on the
            member itself (the object of the construct node: 0 until now,
            as for a declared variable) */
-        semantics[value.node].a = object.node;
+        value.node = semantics.with(value.node, [&](SemanticNode &changed) {
+            changed.edit<SemanticNode::Kind::Construct>().set_object(
+                object.node);
+        });
         statement = statement_node(SemanticNode::Kind::ExpressionStatement, at,
                                    value.node);
         return AnalysisResult::WellFormed;
@@ -1035,6 +1060,12 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     in_member_declarator = true;
+    /* [class.ctor]/1, until C++20: X<T>(int), the class's name with its
+       template arguments */
+    ScopedValue<bool> template_id(
+        declarator_template_id,
+        tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
+            (entity_table[c].template_record || entity_table[c].instantiation));
     function_parameters.clear();
     ScopedValue<bool> deferral(enable_if_deferral_allowed, true);
     ScopedValue<uint32_t> deferred(enable_ifs_deferred, 0);
@@ -1776,18 +1807,21 @@ bool SemanticAnalysis::copy_argument_candidate(
 /* [dcl.init]/8.2: a value-initialization by an X() = default that is not
    public, an entity for its access, zero-initializes the object first (op 1):
    it is not user-provided */
-void SemanticAnalysis::mark_value_initialization(uint32_t node)
+uint32_t SemanticAnalysis::mark_value_initialization(uint32_t node)
 {
-    SemanticNode &made = semantics[node];
-    if (made.kind != SemanticNode::Kind::Construct || made.count)
-        return;
+    const SemanticNode &made = semantics[node];
+    if (made.kind != SemanticNode::Kind::Construct ||
+        made.as<SemanticNode::Kind::Construct>().arguments_count())
+        return node;
     const Entity &chosen = entity_table[made.entity_b()];
     /* [dcl.init]/8: zero-initialized first unless the default constructor
        is user-provided: X() = default's, and the implicitly-declared one
        of a class without it */
     if (chosen.implicit && !chosen.details().inherited_constructor &&
         !type_table[chosen.type.unqualified()].parameter_count)
-        made.op = 1;
+        return semantics.with(node,
+                              [](SemanticNode &changed) { changed.op = 1; });
+    return node;
 }
 
 /*
@@ -2391,8 +2425,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         self.node = expression_node(SemanticNode::Kind::Indirection, self, id,
                                     ptr.node);
         if (semantics[value.node].kind == SemanticNode::Kind::Construct &&
-            !semantics[value.node].a) {
-            semantics[value.node].a = self.node;
+            !semantics[value.node]
+                 .as<SemanticNode::Kind::Construct>()
+                 .object()) {
+            value.node = semantics.with(value.node, [&](SemanticNode &changed) {
+                changed.edit<SemanticNode::Kind::Construct>().set_object(
+                    self.node);
+            });
             built = statement_node(SemanticNode::Kind::ExpressionStatement, id,
                                    value.node);
             return AnalysisResult::WellFormed;
@@ -2726,14 +2765,20 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         return r;
                     if (semantics[listed.node].kind ==
                             SemanticNode::Kind::Construct &&
-                        !semantics[listed.node].a) {
-                        semantics[listed.node].a = object.node;
+                        !semantics[listed.node]
+                             .as<SemanticNode::Kind::Construct>()
+                             .object()) {
+                        listed.node = semantics.with(
+                            listed.node, [&](SemanticNode &changed) {
+                                changed.edit<SemanticNode::Kind::Construct>()
+                                    .set_object(object.node);
+                            });
                         set_slot(slot, id,
                                  statement_node(
                                      SemanticNode::Kind::ExpressionStatement,
                                      id, listed.node));
                         if (entity_table[e].virtual_base)
-                            initialized[slot] =
+                            initialized[slot] = initialized[slot] =
                                 complete_object(initialized[slot]);
                         continue;
                     }
@@ -2833,7 +2878,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 if (r != AnalysisResult::WellFormed)
                     return r;
                 if (arguments.empty())
-                    mark_value_initialization(value.node);
+                    value.node = mark_value_initialization(value.node);
                 if (semantics[value.node].kind !=
                     SemanticNode::Kind::Construct) {
                     /* [class.copy.ctor]/14: the implicit copy constructor of a
@@ -3225,7 +3270,8 @@ AnalysisResult SemanticAnalysis::subobject(TokenIndex at, EntityIndex e,
             /* a reference member is initialized itself ([dcl.init.ref]),
                not the object it would refer to ([expr.ref]/6.1) */
             m.type = entity_table[e].type;
-            semantics[m.node].type = m.type;
+            m.node = semantics.with(
+                m.node, [&](SemanticNode &changed) { changed.type = m.type; });
         }
         return r;
     }
@@ -3266,15 +3312,16 @@ uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
     stored.type = QualifiedType::make(type.unqualified(), cv_none);
     stored.evaluation = Constness::NotConstant;
     stored.entity = 0;
-    uint32_t assigned =
-        expression_node(SemanticNode::Kind::Assignment, stored, at, object.node,
-                        value, PreprocessingOpOrPunc::Equal);
+    /* d: a member's store of its initialization (the constant evaluator's
+       places under initialization) */
+    /* (c: Assignment's bits, initializes 1 and member_store 2) */
+    NodeOperands store = {.c = 2};
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
     if (initializes || semantics[value].kind == SemanticNode::Kind::Zero)
-        semantics[assigned].c = 1;
-    /* a member's store of its initialization (the constant evaluator's
-       places under initialization) */
-    semantics[assigned].d = 1;
+        store.c |= 1;
+    uint32_t assigned = expression_node(
+        SemanticNode::Kind::Assignment, stored, at, object.node, value,
+        static_cast<uint8_t>(PreprocessingOpOrPunc::Equal), &store);
     return statement_node(SemanticNode::Kind::ExpressionStatement, at,
                           assigned);
 }
@@ -3284,8 +3331,10 @@ uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
    ([class.base.init]/13.1, [class.dtor]/13) */
 uint32_t SemanticAnalysis::complete_object(uint32_t statement)
 {
-    semantics[statement].d = complete_object_only;
-    return statement;
+    return semantics.with(statement, [](SemanticNode &changed) {
+        changed.edit<SemanticNode::Kind::ExpressionStatement>().set_variant(
+            complete_object_only);
+    });
 }
 
 uint32_t
@@ -3345,10 +3394,9 @@ bool SemanticAnalysis::flattened_array(QualifiedType type, uint64_t &count,
 uint32_t SemanticAnalysis::array_loop_statement(TokenIndex at, uint64_t count,
                                                 bool reverse, uint32_t body)
 {
-    uint32_t loop =
-        statement_node(SemanticNode::Kind::ArrayLoop, at, body, reverse, 0, 0);
-    semantics[loop].value = count;
-    return loop;
+    const NodeOperands counted = {.value = count};
+    return statement_node(SemanticNode::Kind::ArrayLoop, at, body, reverse, 0,
+                          0, &counted);
 }
 
 /* the classes of the subobjects of class c (its bases' and its members',
@@ -4454,7 +4502,8 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
         from.node =
             expression_node(SemanticNode::Kind::Entity, from, at, p.index());
         if (kind.kind == Type::Kind::ClassType && !trivial_class(kind.entity)) {
-            semantics[from.node].op = 1;
+            from.node = semantics.with(
+                from.node, [&](SemanticNode &changed) { changed.op = 1; });
             nodes.append(from.node);
             continue;
         }
@@ -5099,8 +5148,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                                     "except.ctor"));
         EntityIndex dtor = entity_table[owner].details().destructor;
         if (dtor && !instantiation_depth) {
-            entity_table.set(entity_table[dtor],
-                             &EntityDetails::member_needed_by, definition);
+            entity_table[dtor].member_needed_by = definition;
             mark_needed(dtor);
         }
     }
@@ -5139,8 +5187,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
             EntityIndex dtor = entity_table[sub].details().destructor;
             if (!dtor || instantiation_depth)
                 continue;
-            entity_table.set(entity_table[dtor],
-                             &EntityDetails::member_needed_by, definition);
+            entity_table[dtor].member_needed_by = definition;
             mark_needed(dtor);
         }
     }
@@ -5588,8 +5635,17 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                    none matches, an error here */
                 const Cxx03IllFormedDefault *d = cxx03_ill_formed_default(c);
                 bool trivial = !reference && cxx03_trivial_default(c);
-                if (!trivial && d && !d->by_subobject && cxx03_default_used(c))
+                if (!trivial && d && !d->by_subobject &&
+                    cxx03_default_used(c)) {
+                    /* (reported: the uses of the prvalue still analysed) */
+                    ExpressionMeaning zero;
+                    zero.type = type;
+                    class_prvalue(type, value.evaluation,
+                                  expression_node(SemanticNode::Kind::Zero,
+                                                  zero, n.first_token()),
+                                  m);
                     return AnalysisResult::WellFormed;
+                }
                 if (trivial) {
                     OwnedArray<SyntaxElement> none;
                     r = list_initialization_of(n, none, type, true, value);
@@ -5652,7 +5708,8 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                 return not_supported_because(
                     n, "dcl.init",
                     "a value-initialization that is not a constructor call");
-            semantics[value.node].op = 1;
+            value.node = semantics.with(
+                value.node, [&](SemanticNode &changed) { changed.op = 1; });
         }
     } else if (is_aggregate(c) &&
                (arguments.size() != 1 ||
@@ -5672,7 +5729,7 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
     } else {
         r = construct(n, type, arguments, 0, value, false, written_arguments);
         if (r == AnalysisResult::WellFormed && arguments.empty())
-            mark_value_initialization(value.node);
+            value.node = mark_value_initialization(value.node);
     }
     if (r == AnalysisResult::WellFormed)
         class_prvalue(type, value.evaluation, value.node, m);

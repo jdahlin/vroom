@@ -17,6 +17,7 @@
 #ifndef VCC_CPLUSPLUS_SEMA_H
 #define VCC_CPLUSPLUS_SEMA_H
 
+#include "common/bytes.h"
 #include "common/constant-arithmetic.h"
 #include "frontend/cplusplus/parse.h"
 #include "frontend/cplusplus/syntax.h"
@@ -25,9 +26,11 @@
 #include "frontend/cplusplus/sema/enum-properties.h"
 #include "common/fail.h"
 #include "frontend/cplusplus/flags.h"
+#include "port/cpu.h"
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <source_location>
 
 namespace cplusplus
 {
@@ -515,6 +518,9 @@ enum class GnuFlag : uint64_t {
     PreserveAll = 1ull << 33,
     /* nonnull without argument positions: every pointer parameter is nonnull */
     NonnullAll = 1ull << 34,
+    /* clang's weak_import: a declaration's symbol is weak, a definition's
+       is not */
+    WeakImport = 1ull << 40,
     /* clang's nodebug: an inlined copy keeps its caller's line rows
        (<immintrin.h>'s intrinsics, AstSymbolFlagNodebug) */
     Nodebug = 1ull << 35,
@@ -524,6 +530,9 @@ enum class GnuFlag : uint64_t {
     Uninitialized = 1ull << 37,
     /* no_stack_protector: the function has no canary */
     NoStackProtector = 1ull << 38,
+    /* [ext:microsoft_declspec] __declspec(property(get=, put=)): a member
+       that names accessor functions and has no storage */
+    MsProperty = 1ull << 39,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
@@ -721,11 +730,6 @@ struct EntityDetails {
        attribute and [ext:clang_pragma_attribute] pragmas give it, the offset
        plus one of a string in target_strings (0: none) */
     uint32_t target_features = 0;
-    /* the declaration of the translation unit whose use first needed the
-       definition ([temp.inst]/4), 0 if none: an argument-dependent error
-       of the instantiated body makes it ill-formed (clang: "in
-       instantiation of ... requested here") */
-    SyntaxRef member_needed_by = 0;
     /* [temp.alias]/2, /4: an alias template's specialization kept for its
        dependent arguments (CWG 1558) whose type-id is not dependent: that
        type, which clang mangles ([impl.clang]) */
@@ -1125,6 +1129,11 @@ struct Entity {
        destructor ([class.dtor]); named by its class's name, not bound in
        the class's scope */
     SpecialMember special = SpecialMember::None;
+    /* the declaration of the translation unit whose use first needed the
+       definition ([temp.inst]/4), 0 if none: an argument-dependent error
+       of the instantiated body makes it ill-formed (clang: "in
+       instantiation of ... requested here") */
+    SyntaxRef member_needed_by = 0;
     EntityDetailsPointer rest;
     const EntityDetails &details() const
     {
@@ -1815,16 +1824,34 @@ inline AnalysisResult worse(AnalysisResult a, AnalysisResult b)
 
 /* a construct analysis has no rules for yet */
 /* where in vcc's source a function was called from: its default argument's
-   __builtin_FILE/LINE/FUNCTION are the caller's (as std::source_location) */
+   std::source_location and port::caller_function are the caller's */
 struct CallSite {
     const char *file;
     unsigned line;
     const char *function;
-    explicit CallSite(const char *f = __builtin_FILE(),
-                      unsigned l = __builtin_LINE(),
-                      const char *fn = __builtin_FUNCTION())
-        : file(f), line(l), function(fn)
+    explicit CallSite(
+        const char *fn = port::caller_function(),
+        std::source_location where = std::source_location::current())
+        : file(where.file_name()), line(where.line()), function(fn)
     {
+    }
+};
+
+/* counts an analysed declaration of an allocation function at its scope's
+   end, unless its checks counted it */
+struct AnalysedAllocation {
+    uint32_t &count;
+    uint32_t before;
+    bool applies;
+    AnalysedAllocation(uint32_t &c, bool a) : count(c), before(c), applies(a)
+    {
+    }
+    AnalysedAllocation(const AnalysedAllocation &) = delete;
+    AnalysedAllocation &operator=(const AnalysedAllocation &) = delete;
+    ~AnalysedAllocation()
+    {
+        if (applies && count == before)
+            count++;
     }
 };
 
@@ -1916,13 +1943,13 @@ struct ConstantValue {
         MemberPointer,
     };
 
-    Kind kind = Kind::None;
+    /* (first, and the one-byte members last: 64 bytes, not 96) */
     unsigned __int128 integer = 0;
     double floating = 0;
-    /* pointer and lvalue: the entity designated, 0 for a null pointer;
-       the byte offset in it */
-    EntityIndex designator = 0;
+    /* pointer and lvalue: the byte offset in the entity designated, and
+       that entity, 0 for a null pointer */
     uint64_t offset = 0;
+    EntityIndex designator = 0;
     /* array, class_object, union_object: the values of the elements or
        members are elements[first .. first + count); union_object: count 1,
        member the active member, first its slot among those of all the
@@ -1937,6 +1964,7 @@ struct ConstantValue {
     /* pointer to a single object: its serial (constant_evaluation::object),
        0: none kept */
     uint32_t stamp = 0;
+    Kind kind = Kind::None;
     /* pointer into a string literal's array ([lex.string]/9) */
     bool literal = false;
     /* integer or floating: every lane of a vector has this value
@@ -1947,6 +1975,7 @@ struct ConstantValue {
        stored in it through a pointer or reference */
     bool inactive = false;
 };
+static_assert(sizeof(ConstantValue) == 64);
 
 /* [implimits]/2's quantities for constant evaluation, the bracketed
    numbers: "Recursive constexpr function invocations [512]",
@@ -2180,6 +2209,12 @@ enum class IncrementKind : uint8_t {
     PostDecrement,
 };
 
+class SemanticNode;
+template <auto K> class SemanticView;
+template <auto K> class SemanticEdit;
+
+/* 4-aligned: an 8-aligned value would pad every node */
+#pragma pack(push, 4)
 class SemanticNode
 {
   public:
@@ -2201,14 +2236,60 @@ class SemanticNode
     ValueCategory category = ValueCategory::Prvalue;
     Constness evaluation = Constness::Unknown;
     QualifiedType type;
-    /* a compound assignment's computation type */
-    QualifiedType computation;
     /* the token the node is reported at */
     TokenIndex at = 0;
+
+  private:
+    /* read and changed through the views of their kind, which say what
+       each holds (gen-semantic-views.py): a list's first index and count
+       are in c and d, a computation type in d */
+    template <auto K> friend class SemanticView;
+    template <auto K> friend class SemanticEdit;
     uint32_t a = 0, b = 0, c = 0, d = 0;
-    /* a list's first index and its count */
-    uint32_t first = 0, count = 0;
+
+  public:
     uint64_t value = 0;
+
+    /* the fields kind K has, by name (semantic-views.inc); the ASan build
+       checks that this node is one */
+    template <Kind K> SemanticView<K> as() const;
+    /* ... and set_ the same fields, on a node being changed */
+    template <Kind K> SemanticEdit<K> edit();
+
+    /* for the code that makes a node of any kind: its four slots as they
+       are, and the computation type */
+    struct Slots {
+        uint32_t a = 0, b = 0, c = 0, d = 0;
+    };
+    void set_slots(Slots slots)
+    {
+        a = slots.a;
+        b = slots.b;
+        c = slots.c;
+        d = slots.d;
+    }
+    /* (a node of no computation type keeps its d) */
+    void set_computation(QualifiedType t)
+    {
+        if (t.bits)
+            d = t.bits;
+    }
+    /* a list's place in a node of this kind */
+    void set_list_range(uint32_t first, uint32_t count);
+    /* (a bound member that turns out to be an entity keeps a alone) */
+    void clear_b_and_c()
+    {
+        b = 0;
+        c = 0;
+    }
+
+    /* a to d, 0 where the field holds no child node of this kind (the
+       kinds with a view) */
+    std::array<uint32_t, 4> children() const;
+    /* for a walk over a node of any kind: its list (count 0 where the
+       kind has none) */
+    uint32_t list_first() const;
+    uint32_t list_count() const;
 
     /* op by kind: a Conversion's conversion, an Increment's direction, an
        operator's token; the ASan build checks the kind where it is one */
@@ -2270,11 +2351,94 @@ class SemanticNode
     static void check_payload(bool holds)
     {
         if (!holds) [[unlikely]]
-            VBUG("semantic_node: no entity in this payload of this kind");
+            VBUG("semantic_node: not a field of this kind");
     }
 };
 
+#pragma pack(pop)
+static_assert(sizeof(SemanticNode) == 36);
+
+#include "semantic-views.inc"
+
+template <SemanticNode::Kind K> inline SemanticView<K> SemanticNode::as() const
+{
+    check_payload(kind == K);
+    return SemanticView<K>(*this);
+}
+
+template <SemanticNode::Kind K> inline SemanticEdit<K> SemanticNode::edit()
+{
+    check_payload(kind == K);
+    return SemanticEdit<K>(*this);
+}
+
+inline uint32_t SemanticNode::list_first() const
+{
+    switch (semantic_list_place[static_cast<size_t>(kind)]) {
+    case 1:
+        return c;
+    case 2:
+        return static_cast<uint32_t>(value);
+    default:
+        return 0;
+    }
+}
+
+inline uint32_t SemanticNode::list_count() const
+{
+    switch (semantic_list_place[static_cast<size_t>(kind)]) {
+    case 1:
+        return d;
+    case 2:
+        return static_cast<uint32_t>(value >> 32);
+    default:
+        return 0;
+    }
+}
+
+inline void SemanticNode::set_list_range(uint32_t first, uint32_t count)
+{
+    uint8_t place = semantic_list_place[static_cast<size_t>(kind)];
+    check_payload(place != 0);
+    if (place == 1) {
+        c = first;
+        d = count;
+    } else {
+        value = static_cast<uint64_t>(count) << 32 | first;
+    }
+}
+
+inline std::array<uint32_t, 4> SemanticNode::children() const
+{
+    static_assert(semantic_child_mask.size() ==
+                  static_cast<size_t>(Kind::Count));
+    uint8_t mask = semantic_child_mask[static_cast<size_t>(kind)];
+    std::array<uint32_t, 4> out{};
+    if (mask & 1)
+        out[0] = a;
+    if (mask & 2)
+        out[1] = b;
+    if (mask & 4)
+        out[2] = c;
+    if (mask & 8)
+        out[3] = d;
+    return out;
+}
+
 const char *semantic_kind_name(SemanticNode::Kind kind);
+
+/* the operands only a few kinds have; value, when nonzero, in place of
+   the meaning's */
+struct NodeOperands {
+    uint32_t c = 0, d = 0;
+    QualifiedType computation;
+    uint64_t value = 0;
+    /* a statement's, which has no op of its own */
+    uint8_t op = 0;
+};
+/* (a default argument by address: no temporary in the recursive analysis'
+   frames) */
+inline constexpr NodeOperands no_node_operands{};
 
 class SemanticTree
 {
@@ -2286,23 +2450,53 @@ class SemanticTree
     uint32_t add(const SemanticNode &n);
     /* a list of node or entity indexes: its first index */
     uint32_t list(CheckedSpan<const uint32_t> items);
-    /* node n's list ([first, + count)): items */
+    /* the list of node n, the newest: the last step of making it */
     void set_list(uint32_t n, CheckedSpan<const uint32_t> items)
     {
+        if (n + 1 != nodes.size())
+            VBUG("semantic_tree: a list set on a node made before");
+        uint32_t first = nodes[n].list_first();
         if (!items.empty())
-            nodes[n].first = list(items);
-        nodes[n].count = items.size();
+            first = list(items);
+        nodes[n].set_list_range(first, items.size());
+    }
+    /* the one change of a node others already refer to: a use in a lambda's
+       body, once the whole body says what it denotes (pending_uses) */
+    void resolve_use(uint32_t n, const SemanticNode &resolved)
+    {
+        nodes[n] = resolved;
     }
 
     const SemanticNode &operator[](uint32_t n) const
     {
         return nodes[n];
     }
-    SemanticNode &operator[](uint32_t n)
-    {
-        return nodes[n];
-    }
     /* the list that starts at first, or the rest of it from there */
+    /* nodes are not written after add: node n with a change is another
+       node, n itself when edit changes nothing */
+    /* (out of line: the copy stays out of the recursive callers' frames) */
+    template <typename Edit>
+    __attribute__((noinline)) uint32_t with(uint32_t n, Edit edit)
+    {
+        SemanticNode changed = nodes[n];
+        edit(changed);
+        /* (by words: a memcmp of this size is a library call) */
+        static_assert(sizeof changed % sizeof(uint32_t) == 0);
+        uint32_t differing = 0;
+        for (size_t i = 0; i < sizeof changed; i += sizeof(uint32_t)) {
+            uint32_t before =
+                vbytes_load_u32(static_cast<const char *>(
+                                    static_cast<const void *>(&nodes[n])) +
+                                i);
+            uint32_t after = vbytes_load_u32(
+                static_cast<const char *>(static_cast<const void *>(&changed)) +
+                i);
+            differing |= before ^ after;
+        }
+        if (!differing)
+            return n;
+        return add(changed);
+    }
     CheckedSpan<const uint32_t> items(uint32_t first) const
     {
         return {lists.data() + first, list_rest[first]};
@@ -5074,7 +5268,8 @@ class SemanticAnalysis
     /* a node for the expression m is now */
     uint32_t expression_node(SemanticNode::Kind kind,
                              const ExpressionMeaning &m, TokenIndex at,
-                             uint32_t a = 0, uint32_t b = 0, uint8_t op = 0);
+                             uint32_t a = 0, uint32_t b = 0, uint8_t op = 0,
+                             const NodeOperands *operands = &no_node_operands);
     /* the same with op an enumerator (a ConversionKind, an operator, ...) */
     template <typename Op>
         requires __is_enum
@@ -5084,11 +5279,14 @@ class SemanticAnalysis
     {
         return expression_node(kind, m, at, a, b, static_cast<uint8_t>(op));
     }
-    /* m's node, converted to what m now is */
-    void converted(ExpressionMeaning &m, ConversionKind kind);
+    /* m's node, converted to what m now is; step: the base class a
+       conversion between a class and a base goes through */
+    void converted(ExpressionMeaning &m, ConversionKind kind,
+                   EntityIndex step = {});
     uint32_t statement_node(SemanticNode::Kind kind, TokenIndex at,
                             uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
-                            uint32_t d = 0);
+                            uint32_t d = 0,
+                            const NodeOperands *operands = &no_node_operands);
     TokenIndex first_token(SyntaxElement c) const;
 
     /* ---- expressions ([expr]) ---- */
@@ -5098,6 +5296,7 @@ class SemanticAnalysis
     AnalysisResult expression_kind(SyntaxElement e, ExpressionMeaning &m);
     /* [expr.prim.literal], [lex.literal] */
     AnalysisResult literal(TokenIndex t, ExpressionMeaning &m);
+    AnalysisResult real_literal(TokenIndex t, ExpressionMeaning &m);
     /* [lex.string]: the string literal token t (its suffix, if any, not
        counted), false if its element type is none analysis has */
     bool string_literal_meaning(TokenIndex t, ExpressionMeaning &m);
@@ -6126,7 +6325,8 @@ class SemanticAnalysis
     /* ... the evaluation alone: constant with the value in v, not_constant,
        or unknown (no refusal recorded) */
     Constness evaluate_value(uint32_t node, ConstantValue &v,
-                             bool manifestly_constant_evaluated = true);
+                             bool manifestly_constant_evaluated = true,
+                             bool refold = false);
     /* ... of an expression of type void (an immediate invocation for its
        effects): constant, not_constant or unknown */
     Constness evaluate_effects(uint32_t node);
@@ -6158,6 +6358,8 @@ class SemanticAnalysis
        their lifetime began within it), the depth of invocations and the
        full-expressions evaluated, against [implimits] */
     struct ConstantEvaluation {
+        /* a node to evaluate as though the analysis had not folded it */
+        uint32_t unfolded = 0;
         /* a value-initialized object's subobjects were zero-initialized
            first ([dcl.init]/8.2): a constructor of one an implicit
            constructor runs keeps those zeros */
@@ -6739,6 +6941,7 @@ class SemanticAnalysis
                                                QualifiedType type,
                                                bool constexpr_variable,
                                                bool &constructed);
+    bool zero_data(uint32_t node) const;
     uint32_t repeated_value(QualifiedType t, uint32_t element, TokenIndex at);
     /* the case or default label of switch body a jump with the kept value
        goes to, or 0 ([stmt.switch]/5) */
@@ -7591,7 +7794,8 @@ class SemanticAnalysis
     /* whether the declarator d with no decl-specifier-seq declares a
        constructor or destructor of c */
     bool declares_special_member(EntityIndex c, SyntaxElement d) const;
-    void mark_value_initialization(uint32_t node);
+    /* the node, marked */
+    uint32_t mark_value_initialization(uint32_t node);
     AnalysisResult immediate_construction(SyntaxRef at, QualifiedType type,
                                           InitializedValue &result,
                                           bool into_object);
@@ -7904,6 +8108,9 @@ class SemanticAnalysis
         /* a function template's declaration whose substitution failed
            while a candidate was considered ([temp.deduct]/8) */
         bool substitution_failed = false;
+        /* (that failure's stage, and whether an enable_if made it) */
+        uint8_t failed_stage = 0;
+        bool enable_if_failed = false;
         /* a function template's specialization whose definition is
            ill-formed for these arguments ([temp.inst]/1): clang marks it
            invalid, so a call of it is not a constant expression */
@@ -8253,6 +8460,12 @@ class SemanticAnalysis
        definitions instantiated meanwhile are outside the immediate
        context, their failures counted */
     unsigned substituting = 0;
+    /* the part of a template's signature the last substitution failure
+       was in (instantiate's stage) */
+    uint8_t failed_stage = 0;
+    /* an enable_if condition did not evaluate here: the failure is not
+       one of the signature's types */
+    bool enable_if_failed = false;
     bool collecting_candidates = false;
     /* [temp.res]/6, /8: the statement (or parameter) analysed in an
        instantiation has named a template argument (entity::argument_bound,
@@ -8576,6 +8789,8 @@ class SemanticAnalysis
     bool alias_template_defaulted(SyntaxRef at, EntityIndex named,
                                   TypeIndex &type, AnalysisResult &result);
     SyntaxRef variable_specialization_id(SyntaxRef d) const;
+    /* a declarator-id, from under its pointer operators and array bounds */
+    static SyntaxRef declarator_id_under_pointers(SyntaxRef d);
     /* an explicit specialization's or instantiation's declarator-id whose
        template-name only a declaration not analysed declares: refused with
        that declaration as the cause; WellFormed otherwise */
@@ -8750,6 +8965,9 @@ class SemanticAnalysis
         SyntaxRef head = 0;
         SyntaxElement default_argument, declarator;
     };
+    bool property_accessors(SyntaxRef a) const;
+    [[gnu::noinline]] AnalysisResult
+    held_property(SyntaxRef declaration, EntityIndex c, TokenIndex id);
     bool template_parameter_form(SyntaxRef parameter,
                                  TemplateParameterParts &out) const;
     bool template_parameter_form_of(SyntaxRef parameter,
@@ -9090,8 +9308,10 @@ class SemanticAnalysis
        position given on are its template's defaults for them */
     DefaultsMatch trailing_arguments_are_defaults(EntityIndex c,
                                                   uint32_t given);
+    /* inner_defaults false: [temp.over.link]/6's equivalence, which a
+       default template argument is no part of */
     bool same_template_parameters(uint32_t first, uint32_t other_first,
-                                  uint32_t count);
+                                  uint32_t count, bool inner_defaults = true);
     /* [temp.param]/10: a class template redeclaration's default
        template-arguments (parameters from first) merged into the record
        d's */
@@ -9680,7 +9900,7 @@ class SemanticAnalysis
     AnalysisResult attributed_statement(Statement n, uint32_t &built);
     /* [ext:clang_musttail] musttail on the return statement built: clang's
        rules (built's op is then 1: a tail call or an error in lowering) */
-    AnalysisResult musttail_return(Statement n, uint32_t built);
+    AnalysisResult musttail_return(Statement n, uint32_t &built);
     bool musttail_similar(QualifiedType a, QualifiedType b) const;
     /* a substatement ([stmt.pre]/2): a block scope of its own whose
        outermost names shall not redeclare conflicts' */

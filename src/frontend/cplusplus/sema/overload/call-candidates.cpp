@@ -150,7 +150,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
        function chosen (what clang's referencedDecl is), none until then */
     /* f's node, fetched at each use: analysing the arguments and
        choosing the function add nodes, which may move semantics' */
-    auto callee = [&]() -> SemanticNode & { return semantics[f.node]; };
+    auto callee = [&]() -> const SemanticNode & { return semantics[f.node]; };
     TokenIndex callee_at = callee().at;
     size_t use_count = name_uses.size();
     size_t use = latest_use(callee_at);
@@ -239,7 +239,10 @@ AnalysisResult SemanticAnalysis::resolve_call(
         implied.type = type_table[semantics[object].type.unqualified()].operand;
         implied.category = ValueCategory::Lvalue;
         if (semantics[object].kind == SemanticNode::Kind::Address)
-            implied.category = semantics[semantics[object].a].category;
+            implied.category = semantics[semantics[object]
+                                             .as<SemanticNode::Kind::Address>()
+                                             .operand()]
+                                   .category;
     }
     OwnedArray<OverloadCandidate> candidates;
     /* [over.match.funcs]/2: "the set of candidate functions can contain
@@ -299,8 +302,13 @@ AnalysisResult SemanticAnalysis::resolve_call(
        implied object argument may be its base subobject) */
     if (object &&
         semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction &&
-        semantics[f.node].c)
-        object_class = entity_index_in(semantics[f.node].c);
+        semantics[f.node]
+            .as<SemanticNode::Kind::BoundMemberFunction>()
+            .accessed_through())
+        object_class =
+            entity_index_in(semantics[f.node]
+                                .as<SemanticNode::Kind::BoundMemberFunction>()
+                                .accessed_through());
     EntityIndex access_class_of = object_class;
     if (!access_class_of)
         access_class_of = using_naming_class(callee_at);
@@ -322,31 +330,37 @@ AnalysisResult SemanticAnalysis::resolve_call(
         name_uses[use].entity = c;
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
-    SemanticNode &selected = callee();
-    bool bound = selected.kind == SemanticNode::Kind::BoundMemberFunction;
-    if (size_t i = latest_expression(f.node); i < expressions.size()) {
+    const bool bound = callee().kind == SemanticNode::Kind::BoundMemberFunction;
+    const uint32_t named = f.node;
+    f.node = semantics.with(named, [&](SemanticNode &selected) {
+        selected.type = x.type;
+        if (implicit_this && !static_with_object) {
+            selected.kind = SemanticNode::Kind::BoundMemberFunction;
+            selected.edit<SemanticNode::Kind::BoundMemberFunction>().set_object(
+                implicit_this);
+            selected.set_entity_b(c);
+            selected.edit<SemanticNode::Kind::BoundMemberFunction>()
+                .set_accessed_through(0);
+        } else if (static_with_object) {
+            selected.kind = SemanticNode::Kind::Entity;
+            selected.set_entity_a(c);
+            selected.clear_b_and_c();
+
+        } else if (bound) {
+            selected.set_entity_b(c);
+        } else {
+            selected.set_entity_a(c);
+        }
+    });
+    if (static_with_object ||
+        (!bound && !(implicit_this && !static_with_object)))
+        f.entity = c;
+    if (size_t i = latest_expression(named); i < expressions.size()) {
         ExpressionMeaning &meaning = expressions[i].meaning;
+        meaning.node = f.node;
         meaning.type = x.type;
         if (!bound && !(implicit_this && !static_with_object))
             meaning.entity = c;
-    }
-    selected.type = x.type;
-    if (implicit_this && !static_with_object) {
-        selected.kind = SemanticNode::Kind::BoundMemberFunction;
-        selected.a = implicit_this;
-        selected.set_entity_b(c);
-        selected.c = 0;
-    } else if (static_with_object) {
-        selected.kind = SemanticNode::Kind::Entity;
-        selected.set_entity_a(c);
-        selected.b = 0;
-        selected.c = 0;
-        f.entity = c;
-    } else if (bound) {
-        selected.set_entity_b(c);
-    } else {
-        selected.set_entity_a(c);
-        f.entity = c;
     }
     f.type = x.type;
     return AnalysisResult::WellFormed;

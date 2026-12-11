@@ -950,9 +950,10 @@ SemanticAnalysis::reference_initialization(SyntaxRef at, ExpressionMeaning &m,
     result.evaluation = Constness::Unknown;
     VTRY(r, reference_binding(at, m, type));
     /* the reference's own type: what lowering makes an address of */
-    result.node = expression_node(SemanticNode::Kind::BindReference, m,
+    ExpressionMeaning bound = m;
+    bound.type = type;
+    result.node = expression_node(SemanticNode::Kind::BindReference, bound,
                                   at.first_token(), m.node);
-    semantics[result.node].type = type;
     return r;
 }
 
@@ -1150,12 +1151,29 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     [type_table[entity_table[found.function].type.unqualified()]
                          .operand.unqualified()]
                         .kind;
+            /* a reference to const binds to no X& either */
+            bool const_glvalue = false;
+            if (returned == Type::Kind::LvalueReference) {
+                const TypeIndex function_type =
+                    entity_table[found.function].type.unqualified();
+                const QualifiedType reference =
+                    type_table[function_type].operand;
+                const_glvalue =
+                    type_table[reference.unqualified()].operand.cv().has(
+                        cv_const);
+            }
             if (!temporary_copy_usable &&
-                returned != Type::Kind::LvalueReference &&
-                returned != Type::Kind::RvalueReference &&
+                (const_glvalue || (returned != Type::Kind::LvalueReference &&
+                                   returned != Type::Kind::RvalueReference)) &&
                 !has_user_constructor_template(target.entity)) {
                 bool only_nonconst_copies = false;
                 for (EntityIndex f : constructors_of(target.entity)) {
+                    /* (a default constructor copies nothing; X(...) takes
+                       the result) */
+                    const struct Type &signature =
+                        type_table[entity_table[f].type.unqualified()];
+                    if (!signature.parameter_count && !signature.variadic)
+                        continue;
                     only_nonconst_copies = false;
                     if (!copy_or_move_constructor(target.entity, f))
                         break;
@@ -1171,7 +1189,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                 }
                 if (only_nonconst_copies)
                     return ill_formed(at,
-                                      "the copy of the conversion's prvalue "
+                                      "the copy of the conversion's result "
                                       "has no viable constructor",
                                       "class.copy.ctor");
             }
@@ -1726,7 +1744,8 @@ AnalysisResult SemanticAnalysis::element_list_initialization(
 {
     size_t next = 0;
     VTRY(r, aggregate_elements(list, clauses, next, type, result));
-    semantics[result.node].type = type;
+    result.node = semantics.with(
+        result.node, [&](SemanticNode &changed) { changed.type = type; });
     return too_many_clauses(list, clauses, next);
 }
 
@@ -1775,8 +1794,13 @@ AnalysisResult SemanticAnalysis::array_list_initialization(
     VTRY(r, aggregate_elements(list, clauses, next, type, result));
     /* the elements the clauses initialized, with brace elision */
     type = QualifiedType::make(
-        type_table.array_of(element, semantics[result.node].count), type.cv());
-    semantics[result.node].type = type;
+        type_table.array_of(element,
+                            semantics[result.node]
+                                .as<SemanticNode::Kind::InitializerList>()
+                                .elements_count()),
+        type.cv());
+    result.node = semantics.with(
+        result.node, [&](SemanticNode &changed) { changed.type = type; });
     return too_many_clauses(list, clauses, next);
 }
 
@@ -1791,6 +1815,12 @@ AnalysisResult SemanticAnalysis::scalar_list_initialization(
     QualifiedType type, bool direct, InitializedValue &result)
 {
     const struct Type target = type_table[type.unqualified()];
+    /* [impl.clang] no clause list-initializes an _Atomic scalar */
+    if (target.kind == Type::Kind::Atomic && !clauses.empty() &&
+        type_table[target.operand.unqualified()].kind ==
+            Type::Kind::Fundamental)
+        return ill_formed(list, "illegal initializer type for an _Atomic",
+                          "dcl.init.list");
     if (target.kind != Type::Kind::Fundamental &&
         target.kind != Type::Kind::Pointer &&
         target.kind != Type::Kind::PointerToMember &&
@@ -2309,7 +2339,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             OwnedArray<ExpressionMeaning> none;
             AnalysisResult r = construct(list, type, none, 0, result);
             if (r == AnalysisResult::WellFormed)
-                mark_value_initialization(result.node);
+                result.node = mark_value_initialization(result.node);
             if (r == AnalysisResult::WellFormed && !direct &&
                 semantics[result.node].kind == SemanticNode::Kind::Construct &&
                 entity_table[semantics[result.node].entity_b()].explicit_)
@@ -2891,7 +2921,9 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
     }
     aggregate_value(list, type, all, elements, result);
     if (union_default)
-        semantics[result.node].set_entity_a(members[union_default].member);
+        result.node = semantics.with(result.node, [&](SemanticNode &changed) {
+            changed.set_entity_a(members[union_default].member);
+        });
     return AnalysisResult::WellFormed;
 }
 
@@ -2966,7 +2998,8 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
     /* (op 1: from parentheses, which extend no temporary's lifetime,
        [class.temporary]/6) */
     if (result.node)
-        semantics[result.node].op = 1;
+        result.node = semantics.with(
+            result.node, [&](SemanticNode &changed) { changed.op = 1; });
     return AnalysisResult::WellFormed;
 }
 
@@ -3038,21 +3071,26 @@ bool SemanticAnalysis::makes_no_effect(uint32_t n) const
     case SemanticNode::Kind::Entity:
         return true;
     case SemanticNode::Kind::InitializerList:
-        for (uint32_t i = 0; i < x.count; i++)
-            if (!makes_no_effect(semantics.items(x.first)[i]))
+        for (uint32_t i = 0;
+             i < x.as<SemanticNode::Kind::InitializerList>().elements_count();
+             i++)
+            if (!makes_no_effect(
+                    semantics.items(x.as<SemanticNode::Kind::InitializerList>()
+                                        .elements_first())[i]))
                 return false;
         return true;
     case SemanticNode::Kind::Conversion:
     case SemanticNode::Kind::BindReference:
-        return makes_no_effect(x.a);
+        return makes_no_effect(x.children()[0]);
     case SemanticNode::Kind::Call: {
+        auto call_node = x.as<SemanticNode::Kind::Call>();
         /* [forward]: std::forward, std::move and the other library
            builtins only name their argument */
-        const SemanticNode &callee = semantics[x.a];
-        return !x.b && x.count == 1 &&
+        const SemanticNode &callee = semantics[call_node.callee()];
+        return !call_node.object() && call_node.arguments_count() == 1 &&
                callee.kind == SemanticNode::Kind::Entity &&
                cxx_library_builtin(callee.entity_a()) &&
-               makes_no_effect(semantics.items(x.first)[0]);
+               makes_no_effect(semantics.items(call_node.arguments_first())[0]);
     }
     default:
         return false;
@@ -3193,11 +3231,9 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     ExpressionMeaning wrapped;
     wrapped.type = member_type;
     wrapped.evaluation = Constness::Unknown;
-    uint32_t node =
-        expression_node(SemanticNode::Kind::DefaultMemberInitializer, wrapped,
-                        list.first_token());
-    semantics[node].a = one.node;
-    semantics[node].set_entity_b(this_object_entity);
+    uint32_t node = expression_node(
+        SemanticNode::Kind::DefaultMemberInitializer, wrapped,
+        list.first_token(), one.node, this_object_entity.index());
     one.node = node;
     one.evaluation = Constness::Unknown;
     return AnalysisResult::WellFormed;
@@ -3266,7 +3302,9 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         uint32_t made = one.node;
         if (made && semantics[made].kind ==
                         SemanticNode::Kind::DefaultMemberInitializer)
-            made = semantics[made].a;
+            made = semantics[made]
+                       .as<SemanticNode::Kind::DefaultMemberInitializer>()
+                       .initializer();
         if (member.kind == Type::Kind::ClassType &&
             entity_table[member.entity].kind == Entity::Kind::ClassType &&
             (entity_table[member.entity].details().first_constructor ||
@@ -3328,7 +3366,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         }
         AnalysisResult r = construct(list, element, none, 0, one);
         if (r == AnalysisResult::WellFormed)
-            mark_value_initialization(one.node);
+            one.node = mark_value_initialization(one.node);
         return r;
     }
     ExpressionMeaning zero;
@@ -3495,22 +3533,17 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
            "initializer for aggregate with no elements requires explicit
            braces"): ill-formed, so a conversion to it is no candidate
            (StringSet<>({...}) beside explicit StringSet(MallocAllocator)) */
-        if (substituting) {
-            return ill_formed(list,
-                              "a subaggregate with no elements takes no "
-                              "initializer clause",
-                              "dcl.init.aggr");
-        }
         /* [impl.clang] (written in a program, the class may have lost a
-           member to an error clang reports alone, and then no error here;
-           otherwise not claimed) */
-        if (record.kind == Type::Kind::ClassType &&
+           member to an error clang reports alone, and then no error here) */
+        if (!substituting && record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].member_ill_formed) {
             next++;
             return AnalysisResult::WellFormed;
         }
-        return not_supported_because(list, "dcl.init.aggr",
-                                     "a subaggregate with no elements");
+        return ill_formed(list,
+                          "a subaggregate with no elements takes no "
+                          "initializer clause",
+                          "dcl.init.aggr");
     }
     /* the braces elided: the subaggregate's elements from the clauses */
     return aggregate_elements(list, clauses, next, element, one);
@@ -3834,7 +3867,9 @@ AnalysisResult SemanticAnalysis::designated_elements(
         type = QualifiedType::make(type_table.array_of(target.operand, extent),
                                    type.cv());
     aggregate_value(list, type, all, elements, result);
-    semantics[result.node].set_entity_a(active_member);
+    result.node = semantics.with(result.node, [&](SemanticNode &changed) {
+        changed.set_entity_a(active_member);
+    });
     return AnalysisResult::WellFormed;
 }
 

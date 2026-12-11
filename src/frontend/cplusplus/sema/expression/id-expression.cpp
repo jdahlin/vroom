@@ -337,6 +337,11 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         return structured_binding_use(t, e, m);
     complete_static_member_array(e);
     const Entity &x = entity_table[e];
+    /* [expr.prim.id.unqual]/1: a namespace is no expression */
+    if (is_namespace(e))
+        return ill_formed_at_token(t,
+                                   "a namespace name is used as an expression",
+                                   "expr.prim.id.unqual");
     if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.prim.id",
@@ -359,6 +364,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                                    "as the left-hand operand of a member "
                                    "function call",
                                    "expr.ref");
+    /* (a function is no operand of . : no target chooses one) */
+    if (x.kind == Entity::Kind::Function && x.details().next_overload &&
+        t != overloaded_callee && !chosen && t &&
+        is_operator(tokens[t + 1], PreprocessingOpOrPunc::Dot))
+        return ill_formed_at_token(t,
+                                   "a reference to an overloaded function "
+                                   "has no members",
+                                   "over.over");
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
         t != overloaded_callee && !chosen)
         return not_supported_because(
@@ -593,6 +606,15 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
          (n.size() == 3 &&
           first_element(n.elements(1)).is(StandardKeyword::Template))))
         return qualified_template_id(n, m);
+    /* [temp.names]/5: a template argument list follows the name a
+       template keyword prefixes in an expression */
+    if (n.size() == 3 && n.nested_name_specifier() &&
+        first_element(n.elements(1)).is(StandardKeyword::Template) &&
+        last_element(n.elements()).is_identifier())
+        return ill_formed(n,
+                          "a template argument list is expected after a name "
+                          "prefixed by the template keyword",
+                          "temp.names");
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(n, "expr.prim.id.qual",
                                      "a qualified-id of an unhandled form");

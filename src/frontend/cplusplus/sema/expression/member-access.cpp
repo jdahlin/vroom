@@ -381,12 +381,13 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         result.type = entity_table[e].type;
         result.category = ValueCategory::Prvalue;
         result.evaluation = Constness::NotConstant;
-        result.node = expression_node(SemanticNode::Kind::BoundMemberFunction,
-                                      result, at, address.node, e.index());
         /* the class of the object expression as written, before the
            conversion to the member's class above: [class.protected]/1's
            check of the function chosen is made against it */
-        semantics[result.node].c = accessed_through.index();
+        const NodeOperands naming = {.c = accessed_through.index()};
+        result.node =
+            expression_node(SemanticNode::Kind::BoundMemberFunction, result, at,
+                            address.node, e.index(), 0, &naming);
         m = result;
         return AnalysisResult::WellFormed;
     }
@@ -565,6 +566,16 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                 "a non-static data member can be used only as part of a "
                 "class member access, to form a pointer to member, or in an "
                 "unevaluated operand",
+                "expr.prim.id");
+        /* (a static member function names a member its class inherits,
+           evaluated: no object) */
+        if (!function_state.this_entity && !in_declarator_with_this() &&
+            function_state.active && !unevaluated && cls &&
+            !entity_table[cls].details().lambda &&
+            entity_table[e].kind == Entity::Kind::Variable &&
+            entity_table[e].nonstatic_member && derived_from(cls, member_of))
+            return ill_formed_at_token(
+                at, "invalid use of a member in a static member function",
                 "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
@@ -958,6 +969,11 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                     "a non-static member function template-id without a call");
             return member_access(name, specialization, m);
         }
+        /* [ext:microsoft_declspec] a property, whose use has no rules */
+        if (e && entity_table[e].kind == Entity::Kind::None &&
+            entity_table[e].details().held_because)
+            return not_supported_because(n, "ext.gnu",
+                                         "a use of a __declspec property");
         return ill_formed(n, "no member of this name in the class", "expr.ref");
     }
     if (e && member_template_id(n).is(SyntaxKind::SimpleTemplateId,

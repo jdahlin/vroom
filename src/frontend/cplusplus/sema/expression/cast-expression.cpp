@@ -306,8 +306,9 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
             /* in the tree as [conv.integral]'s, not [conv.bool]'s: the
                evaluator gives a value other than 0 or 1 none */
             if (m.node)
-                semantics[m.node].op =
-                    static_cast<uint8_t>(ConversionKind::Integral);
+                m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+                    changed.op = static_cast<uint8_t>(ConversionKind::Integral);
+                });
         }
         /* [expr.static.cast]/10: a value outside the range of the
            enumeration's values ([dcl.enum]/8) is undefined behavior, so
@@ -985,7 +986,11 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             "a cast of a function or bit-field to a reference");
     if (m.node && semantics[m.node].kind == SemanticNode::Kind::Subscript &&
         is_vector_kind(
-            type_table[semantics[semantics[m.node].a].type.unqualified()].kind))
+            type_table[semantics[semantics[m.node]
+                                     .as<SemanticNode::Kind::Subscript>()
+                                     .base()]
+                           .type.unqualified()]
+                .kind))
         /* [ext:gnu_vector_size] clang: a lane is no object to refer to */
         return ill_formed(at, "a reference cast of a vector element",
                           "ext.gnu");

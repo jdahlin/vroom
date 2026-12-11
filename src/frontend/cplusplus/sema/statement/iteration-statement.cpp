@@ -188,7 +188,9 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             return not_supported_because(
                 n, "stmt.ranged",
                 "a begin or end member that gives no bound call");
-        object = semantics[f.node].a;
+        object = semantics[f.node]
+                     .as<SemanticNode::Kind::BoundMemberFunction>()
+                     .object();
         chosen = semantics[f.node].entity_b();
         overload_set(chosen, set);
     } else {

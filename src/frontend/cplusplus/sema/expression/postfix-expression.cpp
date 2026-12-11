@@ -968,7 +968,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         /* (op 1: written index first, `0[arr]`; [expr.sub]/1 sequences the
            written order) */
         if (base == &i)
-            semantics[m.node].op = 1;
+            m.node = semantics.with(
+                m.node, [&](SemanticNode &changed) { changed.op = 1; });
         return AnalysisResult::WellFormed;
     }
     return not_supported_because(n, "expr.post",
@@ -2301,7 +2302,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     EntityIndex member = 0;
     if (f.node &&
         semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction) {
-        object = semantics[f.node].a;
+        object = semantics[f.node]
+                     .as<SemanticNode::Kind::BoundMemberFunction>()
+                     .object();
         member = semantics[f.node].entity_b();
     } else if (f.node &&
                semantics[f.node].kind ==
@@ -2384,7 +2387,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         if (!member && f.node &&
             semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction) {
             /* (resolve_call's implied (*this)) */
-            object = semantics[f.node].a;
+            object = semantics[f.node]
+                         .as<SemanticNode::Kind::BoundMemberFunction>()
+                         .object();
             member = semantics[f.node].entity_b();
         }
         if (member) {
@@ -2444,7 +2449,8 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
                                          "one set");
     ExpressionMeaning self;
     if (semantics[object].kind == SemanticNode::Kind::Address) {
-        uint32_t operand = semantics[object].a;
+        uint32_t operand =
+            semantics[object].as<SemanticNode::Kind::Address>().operand();
         self.node = operand;
         self.type = semantics[operand].type;
         self.category = semantics[operand].category;
@@ -3566,6 +3572,38 @@ AnalysisResult SemanticAnalysis::template_call(
                               "temp.over");
         if (failed)
             return AnalysisResult::IllFormed;
+        /* [temp.deduct]/8: the only candidate, whose signature the
+           substitution makes ill-formed, is none */
+        bool pack = false;
+        for (const auto &parameter_node : template_parameter_nodes.run(
+                 single.first_parameter, single.parameter_count)) {
+            TemplateParameterParts form;
+            if (template_parameter_form(parameter_node, form) && form.pack)
+                pack = true;
+        }
+        /* (a pack's arguments may not all be deduced here, and enable_if
+           reads default arguments) */
+        if (!substituting && !pack && !single.default_arguments &&
+            !enable_ifs_unanalysed && !enable_ifs_deferred) {
+            SubstitutionMark only = mark_substitution();
+            substituting++;
+            failed_stage = 0;
+            enable_if_failed = false;
+            AnalysisResult signature =
+                instantiate(n, function_templates[function_template].entity,
+                            &deduced[0], deduced.size(), specialization);
+            substituting--;
+            if (signature != AnalysisResult::WellFormed)
+                undo_substitution(only);
+            /* (the return type or the parameters: stages 3 and 5; an
+               enable_if's failure is none of these) */
+            if (signature == AnalysisResult::IllFormed &&
+                (failed_stage == 3 || failed_stage == 5) && !enable_if_failed)
+                return ill_formed(n,
+                                  "overload resolution fails when there is "
+                                  "no viable function",
+                                  "over.match.viable");
+        }
         VTRY_SET(r, instantiate(n, function_templates[function_template].entity,
                                 &deduced[0], deduced.size(), specialization));
         /* the only template of the name, its definition deleted
@@ -3703,12 +3741,20 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        its default arguments */
     if (!called && f.node &&
         semantics[f.node].kind == SemanticNode::Kind::Comma &&
-        semantics[f.node].b &&
-        semantics[semantics[f.node].b].kind == SemanticNode::Kind::Entity &&
-        semantics[semantics[f.node].b].a &&
-        entity_table[semantics[semantics[f.node].b].entity_a()].kind ==
-            Entity::Kind::Function)
-        called = semantics[semantics[f.node].b].entity_a();
+        semantics[f.node].as<SemanticNode::Kind::Comma>().right() &&
+        semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
+                .kind == SemanticNode::Kind::Entity &&
+        semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
+            .as<SemanticNode::Kind::Entity>()
+            .entity() &&
+        entity_table[semantics[semantics[f.node]
+                                   .as<SemanticNode::Kind::Comma>()
+                                   .right()]
+                         .entity_a()]
+                .kind == Entity::Kind::Function)
+        called =
+            semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
+                .entity_a();
     if (called && entity_table[called].explicit_object &&
         explicit_object_callee != called) {
         /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
@@ -3904,11 +3950,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         /* ([temp.inst]/1: a postponed body ill-formed for these arguments
            is this declaration's error, instantiate_pending, as for a
            function named by its node, expression_node) */
-        if (!instantiation_depth &&
-            !entity_table[called].details().member_needed_by)
-            entity_table.set(entity_table[called],
-                             &EntityDetails::member_needed_by,
-                             current_declaration);
+        if (!instantiation_depth && !entity_table[called].member_needed_by)
+            entity_table[called].member_needed_by = current_declaration;
         mark_needed(called);
     }
     if (member) {
@@ -3934,10 +3977,11 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
              diagnose_if_call(n.first_token(), called, argument_nodes.data(),
                               argument_nodes.size()));
     }
-    m.node = expression_node(SemanticNode::Kind::Call, m, n.first_token(),
-                             callee, object);
+    uint8_t virtual_call = 0;
     if (dispatched)
-        semantics[m.node].c = 1;
+        virtual_call = 1;
+    m.node = expression_node(SemanticNode::Kind::Call, m, n.first_token(),
+                             callee, object, virtual_call);
     semantics.set_list(m.node, {argument_nodes.data(), argument_nodes.size()});
     if (called && entity_table[called].immediate)
         return immediate_invocation(n, m);
@@ -3991,8 +4035,13 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            is known when its definition is analysed, after the use */
         bool deferred_comparison = false;
         if (semantics[e.node].kind == SemanticNode::Kind::Call &&
-            semantics[semantics[e.node].a].kind == SemanticNode::Kind::Entity) {
-            EntityIndex callee{semantics[semantics[e.node].a].a};
+            semantics[semantics[e.node].as<SemanticNode::Kind::Call>().callee()]
+                    .kind == SemanticNode::Kind::Entity) {
+            EntityIndex callee =
+                semantics
+                    [semantics[e.node].as<SemanticNode::Kind::Call>().callee()]
+                        .as<SemanticNode::Kind::Entity>()
+                        .entity();
             PreprocessingOpOrPunc implemented =
                 entity_table[callee].details().implemented;
             deferred_comparison =
@@ -4108,7 +4157,9 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
         }
         constant = c == Constness::Constant;
         if (constant) {
-            semantics[m.node].evaluation = Constness::Constant;
+            m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+                changed.evaluation = Constness::Constant;
+            });
             return AnalysisResult::WellFormed;
         }
     } else {
@@ -4123,8 +4174,11 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
         fundamental_of(m.type) == FundamentalType::StdNullptrT) {
         m.evaluation = Constness::Constant;
         m.value = 0;
-        semantics[m.node].evaluation = m.evaluation;
-        semantics[m.node].value = m.value;
+        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+            changed.evaluation = m.evaluation;
+        });
+        m.node = semantics.with(
+            m.node, [&](SemanticNode &changed) { changed.value = m.value; });
         return AnalysisResult::WellFormed;
     }
     if (m.category != ValueCategory::Prvalue ||
@@ -4133,8 +4187,11 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
             n, "expr.const",
             "an immediate call that is not a prvalue of fundamental type");
     evaluated_meaning(m, v);
-    semantics[m.node].evaluation = m.evaluation;
-    semantics[m.node].value = m.value;
+    m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+        changed.evaluation = m.evaluation;
+    });
+    m.node = semantics.with(
+        m.node, [&](SemanticNode &changed) { changed.value = m.value; });
     return AnalysisResult::WellFormed;
 }
 
@@ -4206,9 +4263,10 @@ AnalysisResult SemanticAnalysis::immediate_function_named(SyntaxRef n,
     if (!node || unevaluated || immediate_function_context())
         return AnalysisResult::WellFormed;
     const SemanticNode &x = semantics[node];
-    if (x.kind != SemanticNode::Kind::Entity || !x.a)
+    if (x.kind != SemanticNode::Kind::Entity ||
+        !x.as<SemanticNode::Kind::Entity>().entity())
         return AnalysisResult::WellFormed;
-    EntityIndex f = entity_index_in(x.a);
+    EntityIndex f = x.as<SemanticNode::Kind::Entity>().entity();
     /* (only a specialization that escalated, of a template not declared
        consteval: whether the name is a subexpression of an immediate
        invocation or of a manifestly constant-evaluated expression is not

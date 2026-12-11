@@ -39,6 +39,23 @@ AnalysisResult SemanticAnalysis::using_declaration(UsingDeclaration n)
        using-declarator-list.  Of the attributes only GNU's are kept: the
        standard's and a vendor's [[ ]] ones change nothing here
        ([dcl.attr.grammar]/6: an unrecognized attribute is ignored) */
+    /* (a using-declarator naming operator new or delete is analysed too:
+       what it brings was counted where declared) */
+    const SyntaxRef written = n;
+    bool names_allocation = false;
+    for (TokenIndex t = written.first_token(); t + 1 < written.end_token();
+         t = t + 1) {
+        if (tokens[t].kind != TokenKind::Keyword ||
+            syntax_parser.keyword_of(tokens[t]) != StandardKeyword::Operator)
+            continue;
+        const Token &next = tokens[t + 1];
+        if (next.kind == TokenKind::Keyword &&
+            (syntax_parser.keyword_of(next) == StandardKeyword::New ||
+             syntax_parser.keyword_of(next) == StandardKeyword::Delete))
+            names_allocation = true;
+    }
+    AnalysedAllocation counted(allocation_declarations_analysed,
+                               names_allocation);
     OwnedArray<SyntaxElement> items;
     auto append = [&items](SyntaxElement c) {
         if (c.is(SyntaxKind::AttributeSpecifierSeq)) {
@@ -792,6 +809,18 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            name introduced in the scope the declaration is in */
         return using_enumerator(n, t, e, name);
     }
+    /* [namespace.udecl]/8: an enumerator of a member enumeration is a
+       class member, named outside a class definition */
+    if (!is_namespace(q.entity) && !names_class_member && !defining_class &&
+        entity_table[q.entity].kind == Entity::Kind::Enumeration &&
+        !is_namespace(entity_table[q.entity].enclosing) &&
+        entity_table[entity_table[q.entity].enclosing].kind ==
+            Entity::Kind::ClassType &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus20)
+        return ill_formed(n,
+                          "a using-declaration at namespace or block scope "
+                          "cannot refer to a class member",
+                          "namespace.udecl");
     if (!is_namespace(q.entity) && !names_class_member)
         /* an enumerator named through its enumeration (C++20) */
         return not_supported_because(

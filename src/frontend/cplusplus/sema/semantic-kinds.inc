@@ -44,7 +44,8 @@ SEMANTIC_KIND(LogicalAnd, "logical_and")
 SEMANTIC_KIND(LogicalOr, "logical_or")
 /* op: = or the compound operator; a: the lvalue, b: the converted
    right operand; a compound assignment's computation type is
-   computation */
+   computation; d: 1 for a member's store of its initialization
+   (subobject_store), c: 1 when that store initializes (a zero) */
 SEMANTIC_KIND(Assignment, "assignment")
 /* a ? b : c; a glvalue when b and c are.  [ext:gnu_conditional_omitted]
    a ? : c has no b: a is the condition converted to bool, d the value
@@ -66,7 +67,8 @@ SEMANTIC_KIND(Call, "call")
    operands in that order) */
 SEMANTIC_KIND(Subscript, "subscript")
 /* [expr.ref]: a: the object (a glvalue of class type), b: the
-   non-static data member; an lvalue if the object is one */
+   non-static data member; an lvalue if the object is one; c: the class
+   the member is named through (0: none) */
 SEMANTIC_KIND(Member, "member")
 /* [expr.ref]/6.3.2: a: the object's address (a prvalue), b: the
    non-static member function; only the postfix-expression of a call */
@@ -189,7 +191,10 @@ SEMANTIC_KIND(VariableSize, "variable_size")
 /* ---- statements ---- */
 /* the statements in list[first .. first + count) */
 SEMANTIC_KIND(Block, "block")
-/* a: the expression */
+/* a: the expression; c: 1 when a discarded prvalue is materialized
+   ([expr.context]/2); d: the one object kind of a constructor's or
+   destructor's it is part of ([class.base.init]/7: a virtual base's,
+   complete_object_only), else 0 */
 SEMANTIC_KIND(ExpressionStatement, "expression_statement")
 /* a: the variable declared, b: its initializer (0: none) */
 SEMANTIC_KIND(DeclarationStatement, "declaration_statement")
@@ -219,7 +224,9 @@ SEMANTIC_KIND(ArrayLoop, "array_loop")
    generation switches on instead ([impl.clang]), d: the
    init-statement */
 SEMANTIC_KIND(SwitchStatement, "switch_statement")
-/* value: the case's converted value; a: the statement */
+/* value: the case's converted value; a: the statement; b: the constant
+   node of a GNU case range's upper bound (0:
+   none) */
 SEMANTIC_KIND(CaseLabel, "case_label")
 SEMANTIC_KIND(StatementExpression, "statement_expression")
 /* a: the statement */

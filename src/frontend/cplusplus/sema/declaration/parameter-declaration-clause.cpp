@@ -144,6 +144,8 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
         /* [ext:clang_vla] a parameter's array bound may read an earlier
            parameter (int v[n]): the array adjusts to a pointer */
         ScopedValue<bool> run_time(variable_length_declarator, true);
+        /* (a constructor's own template-id lets no parameter have one) */
+        ScopedValue<bool> no_template_id(declarator_template_id, false);
         r = declarator(n, at(1), type, m);
     }
     pack_declarator = false;
@@ -770,7 +772,14 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            fails, cwg1330's FIXME) */
         bool lazy =
             listed != AnalysisResult::WellFormed && may_qualify &&
-            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            /* (before C++11 a name not found yet only: a member class
+               declared later, cwg1330's B<int>, which clang accepts
+               [impl.clang]) */
+            ((listed == AnalysisResult::Unsupported &&
+              unsupported.size() > unsupported_before &&
+              !strcmp(unsupported[unsupported_before].subclause,
+                      "basic.lookup.unqual")) ||
+             tokens.files.behavior.has(LanguageFeature::RvalueReferences)) &&
             defining_class && entity_table[defining_class].instantiation;
         if (lazy) {
             undo_substitution(listed_mark);

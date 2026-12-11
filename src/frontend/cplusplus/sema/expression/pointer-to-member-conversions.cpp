@@ -156,9 +156,11 @@ AnalysisResult SemanticAnalysis::member_pointer_along_path(
     ConversionKind kind = ConversionKind::MemberPointerToDerived;
     if (to_base)
         kind = ConversionKind::MemberPointerToBase;
+    /* (the conversion node's value is the offset) */
+    const uint64_t kept = m.value;
+    m.value = offset;
     converted(m, kind);
-    if (m.node)
-        semantics[m.node].value = offset;
+    m.value = kept;
     return AnalysisResult::WellFormed;
 }
 

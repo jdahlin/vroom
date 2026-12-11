@@ -874,6 +874,13 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     /* [temp.expl.spec]: no dependent argument; [temp.class.spec]/9: "The
        specialization shall be more specialized than the primary template"
        (primary_arguments) */
+    /* [temp.class.spec]/9: parameters and no dependent argument is no
+       specialization ([impl.clang] an error) */
+    if (!parameters.empty() && !dependent && !identity)
+        return ill_formed(n,
+                          "a class template partial specialization does not "
+                          "specialize any template argument",
+                          "temp.class.spec");
     if (parameters.empty() == dependent || identity)
         return not_supported_because(
             n, rule,
@@ -960,10 +967,8 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                                   "before the first use that would cause "
                                   "an implicit instantiation",
                                   "temp.expl.spec");
-            if (match)
-                return not_supported_because(n, rule,
-                                             "a specialization declared after "
-                                             "a matching one was instantiated");
+            /* (a partial specialization declared after: no diagnostic is
+               required, and the instantiation made stays) */
         }
     /* [temp.class.spec]/1: a partial specialization declared only is
        recorded by its definition */
@@ -1089,6 +1094,8 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
             SyntaxElement declared;
             if (init.is(SyntaxKind::InitDeclarator))
                 declared = first_element(init.elements());
+            if (declared)
+                declared = declarator_id_under_pointers(SyntaxRef(declared));
             if (declared && declared.qualified_id() &&
                 declared.qualified_id().size() == 2)
                 id = last_element(declared.qualified_id().elements());

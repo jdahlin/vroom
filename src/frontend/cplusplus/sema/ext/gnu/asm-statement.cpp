@@ -131,9 +131,10 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
         if (k == Type::Kind::Array || k == Type::Kind::Function)
             VTRY_SET(r, operand_value(n, m));
     }
-    built = expression_node(SemanticNode::Kind::GnuAsmOperand, m, constraint,
-                            m.node, name.index());
-    semantics[built].value = output;
+    ExpressionMeaning operand = m;
+    operand.value = output;
+    built = expression_node(SemanticNode::Kind::GnuAsmOperand, operand,
+                            constraint, m.node, name.index());
     return AnalysisResult::WellFormed;
 }
 
@@ -219,24 +220,39 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         flags |= 8;
     /* symbolic names are unique among the operands */
     for (size_t a = 0; a < operands.size(); a++) {
-        TokenIndex name{semantics[operands[a]].b};
+        TokenIndex name{semantics[operands[a]]
+                            .as<SemanticNode::Kind::GnuAsmOperand>()
+                            .symbolic_name()};
         for (size_t b = 0; name && b < a; b++) {
-            TokenIndex other{semantics[operands[b]].b};
+            TokenIndex other{semantics[operands[b]]
+                                 .as<SemanticNode::Kind::GnuAsmOperand>()
+                                 .symbolic_name()};
             if (other && tokens.identifier(other) == tokens.identifier(name))
                 return ill_formed(n, "duplicate symbolic operand name",
                                   "ext.gnu");
         }
     }
-    built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl, outputs);
-    SemanticNode &made = semantics[built];
-    made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
+    /* (the node counts them in 16 bits) */
+    if (outputs > UINT16_MAX || clobbers.size() > UINT16_MAX)
+        return not_supported_because(
+            n, "ext.gnu",
+            "an asm statement with more than 65535 outputs or clobbers");
+    built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl);
     semantics.set_list(built, {operands.data(), operands.size()});
-    if (clobbers.size()) {
-        made.b = semantics.list({clobbers.data(), clobbers.size()});
-        made.c = clobbers.size();
-    }
-    if (labels.size())
-        made.d = semantics.list({labels.data(), labels.size()});
+    built = semantics.with(built, [&](SemanticNode &made) {
+        auto edited = made.edit<SemanticNode::Kind::GnuAsmStatement>();
+        edited.set_flags(static_cast<uint32_t>(
+            flags | static_cast<uint64_t>(labels.size()) << 8));
+        edited.set_outputs(outputs);
+        if (clobbers.size()) {
+            edited.set_clobbers_first(
+                semantics.list({clobbers.data(), clobbers.size()}));
+            edited.set_clobbers_count(clobbers.size());
+        }
+        if (labels.size())
+            edited.set_labels_first(
+                semantics.list({labels.data(), labels.size()}));
+    });
     return AnalysisResult::WellFormed;
 }
 

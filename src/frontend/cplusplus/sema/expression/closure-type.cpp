@@ -202,7 +202,8 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
             /* [impl.clang] a class passed by address ([abi:calls]) is
                handed on as the call operator's parameter object itself,
                no copy or move: its caller destroys it */
-            semantics[a.node].op = 1;
+            a.node = semantics.with(
+                a.node, [&](SemanticNode &changed) { changed.op = 1; });
             arguments.append(a.node);
             continue;
         }
@@ -381,7 +382,8 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
     if (obj.node &&
         semantics[obj.node].kind == SemanticNode::Kind::Conversion &&
         semantics[obj.node].conversion() == ConversionKind::LvalueToRvalue)
-        obj.node = semantics[obj.node].a;
+        obj.node =
+            semantics[obj.node].as<SemanticNode::Kind::Conversion>().operand();
     QualifiedType this_ptr =
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(
                                 entity_table[c].type.unqualified(), cv_const)),

@@ -393,17 +393,19 @@ bool SemanticAnalysis::musttail_similar(QualifiedType a, QualifiedType b) const
    of a function call" whose function type is the caller's, with nothing to
    destroy after it.  What needs the lowered code (temporaries) is refused
    there */
-AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t built)
+AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t &built)
 {
     if (!built || semantics[built].kind != SemanticNode::Kind::ReturnStatement)
         return not_supported_because(n, "stmt.return",
                                      "a musttail return of this shape");
-    semantics[built].op = 1;
-    uint32_t value = semantics[built].a;
+    built =
+        semantics.with(built, [&](SemanticNode &changed) { changed.op = 1; });
+    uint32_t value =
+        semantics[built].as<SemanticNode::Kind::ReturnStatement>().operand();
     while (value &&
            (semantics[value].kind == SemanticNode::Kind::Conversion ||
             semantics[value].kind == SemanticNode::Kind::BindReference))
-        value = semantics[value].a;
+        value = semantics[value].children()[0];
     QualifiedType caller = entity_table[function_state.function].type;
     if (depends_on_template_parameter(caller))
         return AnalysisResult::WellFormed;
@@ -413,7 +415,8 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t built)
                           "is the result of a function call",
                           "stmt.return");
     const SemanticNode &call = semantics[value];
-    QualifiedType callee = semantics[call.a].type;
+    QualifiedType callee =
+        semantics[call.as<SemanticNode::Kind::Call>().callee()].type;
     if (type_table[callee.unqualified()].kind == Type::Kind::Pointer)
         callee = type_table[callee.unqualified()].operand;
     const struct Type &x = type_table[caller.unqualified()];
@@ -428,8 +431,10 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t built)
                           "functions",
                           "stmt.return");
     bool member = entity_table[function_state.function].nonstatic_member;
-    bool member_call = call.b || semantics[call.a].kind ==
-                                     SemanticNode::Kind::MemberPointerAccess;
+    bool member_call =
+        call.as<SemanticNode::Kind::Call>().object() ||
+        semantics[call.as<SemanticNode::Kind::Call>().callee()].kind ==
+            SemanticNode::Kind::MemberPointerAccess;
     if (member && !member_call)
         return ill_formed(n,
                           "non-static member function cannot perform a tail "
@@ -440,9 +445,9 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t built)
                           "non-member or static member function cannot perform "
                           "a tail call to non-static member function",
                           "stmt.return");
-    uint32_t named = call.a;
+    uint32_t named = call.as<SemanticNode::Kind::Call>().callee();
     while (semantics[named].kind == SemanticNode::Kind::Conversion)
-        named = semantics[named].a;
+        named = semantics[named].as<SemanticNode::Kind::Conversion>().operand();
     if (member && semantics[named].kind == SemanticNode::Kind::Entity &&
         entity_table[semantics[named].entity_a()].enclosing !=
             entity_table[function_state.function].enclosing)

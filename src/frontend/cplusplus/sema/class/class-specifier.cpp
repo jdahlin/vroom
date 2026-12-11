@@ -680,6 +680,20 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                            "name a class declared in the "
                                            "nominated namespace",
                                            "class.pre");
+            /* [ext:using-declared class] [impl.clang]: one a
+               using-declaration binds in the nominated namespace is defined
+               as the class it names, from a namespace enclosing it */
+            EntityIndex nominated = q.entity;
+            if (found.entity &&
+                entity_table[found.entity].kind == Entity::Kind::ClassType &&
+                entity_table[found.entity].enclosing != found.found_in &&
+                !entity_table[found.entity].defined &&
+                entity_table.bound_by_using(q.entity,
+                                            tokens.identifier(head_name)) &&
+                namespace_encloses(current_scope,
+                                   entity_table[found.entity].enclosing))
+                nominated = found.found_in =
+                    entity_table[found.entity].enclosing;
             if (!found.entity ||
                 entity_table[found.entity].kind != Entity::Kind::ClassType ||
                 entity_table[found.entity].enclosing != found.found_in)
@@ -687,7 +701,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                              "a qualified class definition "
                                              "with no matching class found");
             bool directly = true;
-            for (EntityIndex y = found.found_in; y != q.entity;
+            for (EntityIndex y = found.found_in; y != nominated;
                  y = entity_table[y].enclosing)
                 if (!y || !entity_table[y].inline_)
                     directly = false;
@@ -3215,6 +3229,26 @@ SemanticAnalysis::explicit_object_member(EntityIndex c, SyntaxRef declaration,
     return AnalysisResult::WellFormed;
 }
 
+/* [ext:microsoft_declspec] a property has no storage and no entity of its
+   own here: the name is held, so a use of it is refused.  Apart, so its
+   caller's frame, which class instantiations nest, stays small. */
+AnalysisResult SemanticAnalysis::held_property(SyntaxRef declaration,
+                                               EntityIndex c, TokenIndex id)
+{
+    const uint32_t name = tokens.identifier(id);
+    /* (a name that is a type's too gets no storage here) */
+    if (entity_table.find(c, name))
+        return not_supported_because(
+            declaration, "ext.gnu",
+            "a property whose name the class already declares");
+    const EntityIndex e = entity_table.make(Entity::Kind::None, name, c);
+    entity_table.bind(c, name, e);
+    entity_table.set(entity_table[e], &EntityDetails::held_because, "ext.gnu");
+    note_held(e);
+    last_declared = e;
+    return AnalysisResult::WellFormed;
+}
+
 /*
  *     member-declarator:
  *         declarator virt-specifier-seq_opt pure-specifier_opt
@@ -3355,6 +3389,15 @@ AnalysisResult SemanticAnalysis::member_declarator(
                           "declarations and static data members",
                           "dcl.stc");
     QualifiedType type = s.type;
+    /* (a property declared x[] takes its indices as the accessors'
+       arguments: no array type) */
+    if (s.gnu_flags.has(GnuFlag::MsProperty))
+        for (TokenIndex t = d.first_token(); t < d.end_token(); t++)
+            if (tokens[t].kind == TokenKind::OperatorOrPunctuator &&
+                preprocessing_op_or_punc_primary(tokens[t].op_or_punc) ==
+                    PreprocessingOpOrPunc::LeftBracket)
+                return not_supported_because(declaration, "ext.gnu",
+                                             "a __declspec property array");
     DeclaratorMeaning m;
     m.alignas_allowed = true;
     function_cv = cv_none;
@@ -3431,6 +3474,9 @@ AnalysisResult SemanticAnalysis::member_declarator(
         return not_supported_because(declaration, "dcl.align",
                                      "a member alignment above 2^28");
     m.gnu_flags |= s.gnu_flags;
+    if (m.gnu_flags.has(GnuFlag::MsProperty) && m.has_id && !m.qualifier &&
+        !s.typedef_ && !s.static_ && !s.extern_ && !s.inline_)
+        return held_property(declaration, c, m.id);
     m.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     if (!m.section)
         m.section = s.section;
@@ -4540,11 +4586,15 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
                           "'static' can only be specified inside the class "
                           "definition",
                           "class.static");
-    if (!definition || s.typedef_ || s.extern_)
+    if (s.typedef_)
+        return ill_formed(declaration,
+                          "a typedef declarator cannot be qualified",
+                          "dcl.meaning");
+    if (!definition || s.extern_)
         return not_supported_because(
             declaration, "class.mfct",
             "an out-of-class member function that is no definition or is "
-            "typedef or extern");
+            "extern");
     EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
     if (e && entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(declaration, "over",
@@ -4865,7 +4915,9 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     if (constexpr_reference && !x.gnu_flags.has(GnuFlag::Weak)) {
         uint32_t bound = value.node;
         if (bound && semantics[bound].kind == SemanticNode::Kind::BindReference)
-            bound = semantics[bound].a;
+            bound = semantics[bound]
+                        .as<SemanticNode::Kind::BindReference>()
+                        .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
             EntityIndex referent = semantics[bound].entity_a();
             const Entity &r2 = entity_table[referent];

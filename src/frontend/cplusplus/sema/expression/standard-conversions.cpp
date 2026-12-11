@@ -138,7 +138,9 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
             if (m.type.cv().has(cv_volatile))
                 read = Constness::NotConstant;
         }
-        m.type = QualifiedType::make(m.type.unqualified(), cv_none);
+        /* (a class prvalue keeps its cv) */
+        if (record.kind != Type::Kind::ClassType)
+            m.type = QualifiedType::make(m.type.unqualified(), cv_none);
         m.evaluation = read;
         /* [ext:clang_atomic] an atomic object's value is of its value
            type (lowered as C's atomic load; a constant's is folded, as
@@ -1133,10 +1135,15 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             if (fp.kind == Type::Kind::Function &&
                 tp.kind == Type::Kind::Function && m.node &&
                 semantics[m.node].kind == SemanticNode::Kind::Address &&
-                semantics[semantics[m.node].a].kind ==
-                    SemanticNode::Kind::Entity &&
-                entity_table[semantics[semantics[m.node].a].entity_a()].kind ==
-                    Entity::Kind::Function)
+                semantics[semantics[m.node]
+                              .as<SemanticNode::Kind::Address>()
+                              .operand()]
+                        .kind == SemanticNode::Kind::Entity &&
+                entity_table[semantics[semantics[m.node]
+                                           .as<SemanticNode::Kind::Address>()
+                                           .operand()]
+                                 .entity_a()]
+                        .kind == Entity::Kind::Function)
                 return ill_formed(at, rule, "dcl.init");
             if (fp.kind == Type::Kind::Function ||
                 tp.kind == Type::Kind::Function ||

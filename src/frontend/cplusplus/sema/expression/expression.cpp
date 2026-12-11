@@ -30,8 +30,10 @@ bool SemanticAnalysis::passes_binary128(SyntaxElement e,
     if (!m.node || m.category != ValueCategory::Lvalue)
         return false;
     const SemanticNode &n = semantics[m.node];
-    return (n.kind == SemanticNode::Kind::Entity && n.a) ||
-           (n.kind == SemanticNode::Kind::Member && n.b);
+    return (n.kind == SemanticNode::Kind::Entity &&
+            n.as<SemanticNode::Kind::Entity>().entity()) ||
+           (n.kind == SemanticNode::Kind::Member &&
+            n.as<SemanticNode::Kind::Member>().member());
 }
 
 /* [ext:gnu_float128], [ext:gnu_complex] */
@@ -155,8 +157,9 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
         record.kind != Type::Kind::ClassType &&
         record.kind != Type::Kind::Array)
         m.type = QualifiedType::make(m.type.unqualified(), cv_none);
-    if (m.node)
-        semantics[m.node].type = m.type;
+    if (m.node && semantics[m.node].type != m.type)
+        m.node = semantics.with(
+            m.node, [&](SemanticNode &changed) { changed.type = m.type; });
     AnalysedExpression x;
     x.at = e;
     x.declaration = current_declaration;
@@ -222,7 +225,10 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
             SemanticNode::Kind kind = SemanticNode::Kind::Constant;
             if (t.literal == LiteralKind::StringLiteral)
                 kind = SemanticNode::Kind::StringLiteral;
-            if (r == AnalysisResult::WellFormed)
+            /* (an imaginary constant made its own node, its two parts) */
+            const bool made = m.node && semantics[m.node].kind ==
+                                            SemanticNode::Kind::ComplexValue;
+            if (r == AnalysisResult::WellFormed && !made)
                 m.node = expression_node(kind, m, e.token());
             return r;
         }

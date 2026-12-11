@@ -98,6 +98,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     /* "weak: The weak attribute causes a declaration of an external symbol
        to be emitted as a weak symbol rather than a global." */
     {.name = "weak", .flag = GnuFlag::Weak},
+    {.name = "weak_import", .flag = GnuFlag::WeakImport},
     /* "used: This attribute, attached to a function, means that code must
        be emitted for the function even if it appears that the function is
        not referenced." */
@@ -450,6 +451,7 @@ static const auto microsoft_declspec_rules =
         {.name = "align", .flag = GnuFlag::Aligned},
         {.name = "empty_bases", .flag = {}},
         {.name = "layout_version", .flag = {}},
+        {.name = "property", .flag = GnuFlag::MsProperty},
     });
 
 VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length)
@@ -732,7 +734,10 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                 continue;
             }
             bool constant = false, value = false;
-            VTRY(r, bool_constant_expression(at, condition, constant, value));
+            AnalysisResult r =
+                bool_constant_expression(at, condition, constant, value);
+            enable_if_failed |= r != AnalysisResult::WellFormed;
+            VTRY(checked, r);
             if (!constant || !value)
                 return not_supported_because(
                     at, "ext.gnu",
@@ -960,13 +965,59 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             }
             continue;
         }
-        if (count > 1 && rule->flag)
+        /* [ext:microsoft_declspec] property's arguments name its accessors:
+           get=NAME and put=NAME, comma-separated */
+        if (rule->flag == GnuFlag::MsProperty && !property_accessors(a))
+            return not_supported_because(
+                at, "ext.gnu",
+                "a property attribute without get=NAME or put=NAME alone");
+        if (count > 1 && rule->flag && rule->flag != GnuFlag::MsProperty)
             return not_supported_because(at, "ext.gnu",
                                          "an argument on a GNU attribute that "
                                          "has no rules for arguments");
         g.flags |= rule->flag;
     }
     return AnalysisResult::WellFormed;
+}
+
+/* property(get=NAME), property(put=NAME) or both, as clang requires */
+bool SemanticAnalysis::property_accessors(SyntaxRef a) const
+{
+    const TokenIndex end = a.end_token();
+    TokenIndex t = a.first_token() + 1;
+    if (!(t < end))
+        return false;
+    bool got = false, put = false;
+    for (;;) {
+        /* "(" or "," before each, then get or put, "=" and a name */
+        t = t + 1;
+        if (!(t + 3 < end) || tokens[t].kind != TokenKind::Identifier ||
+            tokens[t + 2].kind != TokenKind::Identifier)
+            return false;
+        OwnedBuffer key, equals, after;
+        tokens.spelling(t, key.get());
+        tokens.spelling(t + 1, equals.get());
+        tokens.spelling(t + 3, after.get());
+        if (key.size() != 3 ||
+            (memcmp(key.data(), "get", 3) && memcmp(key.data(), "put", 3)) ||
+            equals.size() != 1 || equals.data()[0] != '=' || after.size() != 1)
+            return false;
+        /* (each kind once) */
+        if (key.data()[0] == 'g') {
+            if (got)
+                return false;
+            got = true;
+        } else {
+            if (put)
+                return false;
+            put = true;
+        }
+        t = t + 3;
+        if (after.data()[0] == ')')
+            return true;
+        if (after.data()[0] != ',')
+            return false;
+    }
 }
 
 /* an attribute's argument that is an integer constant expression */
@@ -1323,7 +1374,8 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
         return r;
     EnableIfTerm term, callee;
     if (m.node && semantics[m.node].kind == SemanticNode::Kind::Call) {
-        uint32_t named = semantics[m.node].a;
+        uint32_t named =
+            semantics[m.node].as<SemanticNode::Kind::Call>().callee();
         if (named && semantics[named].kind == SemanticNode::Kind::Entity &&
             entity_table[semantics[named].entity_a()].kind ==
                 Entity::Kind::Function &&
@@ -1464,7 +1516,7 @@ AnalysisResult SemanticAnalysis::refuse_unapplied_attributes(SyntaxRef at,
         GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak |
         GnuFlag::Used | GnuFlag::Section | GnuFlag::Packed | GnuFlag::Aligned |
         GnuFlag::Mode | GnuFlag::VectorSize | GnuFlag::Constructor |
-        GnuFlag::Destructor | GnuFlag::Cleanup;
+        GnuFlag::Destructor | GnuFlag::Cleanup | GnuFlag::WeakImport;
     if (flags.any(unapplied) || section)
         return not_supported_because(
             at, "ext.gnu",

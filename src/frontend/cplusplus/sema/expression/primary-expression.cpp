@@ -38,18 +38,65 @@ bool SemanticAnalysis::imaginary_literal(TokenIndex t) const
 {
     OwnedBuffer spelling;
     tokens.files.spelling(tokens.preprocessing(t), spelling.get());
+    /* a number (no string's or character's), its suffix made of i or j
+       and the standard's letters only: 1_widget is a user-defined one */
+    const char *text = spelling.data();
+    if (!spelling.size() ||
+        !((text[0] >= '0' && text[0] <= '9') || text[0] == '.'))
+        return false;
+    const bool hex = spelling.size() > 1 && (text[1] == 'x' || text[1] == 'X');
+    /* (a suffix beginning with _ is a user-defined one, [usrlit.suffix]) */
+    if (memchr(text, '_', spelling.size()))
+        return false;
+    bool imaginary = false;
     for (size_t i = spelling.size(); i-- > 0;) {
-        char c = spelling.data()[i];
+        const char c = text[i];
         if (c == 'i' || c == 'I' || c == 'j' || c == 'J')
-            return true;
-        /* a digit ends the suffix; f, l, u and friends are part of it */
-        if (c >= '0' && c <= '9')
+            imaginary = true;
+        else if ((c >= '0' && c <= '9') || c == '.' ||
+                 (hex && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))))
+            break;
+        else if (c != 'f' && c != 'F' && c != 'l' && c != 'L' && c != 'u' &&
+                 c != 'U')
             return false;
     }
-    return false;
+    return imaginary;
 }
 
+/* [ext:gnu_complex] an imaginary constant is the complex value (0, x) */
 AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
+{
+    VTRY(r, real_literal(t, m));
+    const LiteralKind kind = tokens[t].literal;
+    if ((kind != LiteralKind::IntegerLiteral &&
+         kind != LiteralKind::FloatingPointLiteral) ||
+        !imaginary_literal(t))
+        return r;
+    const QualifiedType part = m.type;
+    const FundamentalType f = fundamental_of(part);
+    ExpressionMeaning zero = integer_constant(FundamentalType::Int, 0, t);
+    InitializedValue re, im;
+    VTRY(a, initialize_with(current_declaration, zero, part, InitForm::Copy)
+                .into(re));
+    ExpressionMeaning value = m;
+    if (fundamental_type_is_integral(f))
+        value = integer_constant(f, m.value, t);
+    else
+        value.node = expression_node(SemanticNode::Kind::Constant, value, t);
+    VTRY(c, initialize_with(current_declaration, value, part, InitForm::Copy)
+                .into(im));
+    m = ExpressionMeaning();
+    m.type = QualifiedType::make(type_table.complex_of(part), cv_none);
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = combined_constness(re.evaluation, im.evaluation);
+    m.beyond_integral_constant = true;
+    m.node = expression_node(SemanticNode::Kind::ComplexValue, m, t, re.node,
+                             im.node);
+    return AnalysisResult::WellFormed;
+}
+
+AnalysisResult SemanticAnalysis::real_literal(TokenIndex t,
+                                              ExpressionMeaning &m)
 {
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     const Token &k = tokens[t];
@@ -62,7 +109,10 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
             return not_supported_because(
                 current_declaration, "lex.icon",
                 "an integer or character literal whose type is not integral");
-        if (k.literal == LiteralKind::IntegerLiteral && imaginary_literal(t))
+        /* (from C++14 the library's operator""i may be what the suffix
+           names) */
+        if (k.literal == LiteralKind::IntegerLiteral && imaginary_literal(t) &&
+            b.edition >= StandardEdition::Cplusplus14)
             return not_supported_because(current_declaration, "ext.gnu",
                                          "an imaginary integer literal");
         m.type = QualifiedType::make(type_table.fundamental(k.type), cv_none);
@@ -81,7 +131,7 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
             return not_supported_because(
                 current_declaration, "lex.fcon",
                 "a floating literal whose type is not a floating-point type");
-        if (imaginary_literal(t))
+        if (imaginary_literal(t) && b.edition >= StandardEdition::Cplusplus14)
             return not_supported_because(current_declaration, "ext.gnu",
                                          "an imaginary floating literal");
         m.type = QualifiedType::make(type_table.fundamental(k.type), cv_none);

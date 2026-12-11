@@ -1,4 +1,5 @@
 /* reserve.cpp: address space mapped where it is touched (include/port/reserve.h) */
+#include <atomic>
 #include <array>
 #include <bit>
 #include "port/reserve.h"
@@ -144,8 +145,8 @@ static int vaddress_map_fixed(uintptr_t p, size_t n)
 
 static VaddressRange *vaddress_range_of(uintptr_t a)
 {
-    uint32_t lo = 0,
-             hi = __atomic_load_n(&vaddress_range_count, __ATOMIC_ACQUIRE);
+    uint32_t lo = 0, hi = std::atomic_ref(vaddress_range_count)
+                              .load(std::memory_order_acquire);
 
     /* the ranges were made at rising addresses */
     while (lo < hi) {
@@ -158,7 +159,8 @@ static VaddressRange *vaddress_range_of(uintptr_t a)
     if (!lo)
         return nullptr;
     VaddressRange *r = &vaddress_ranges[lo - 1];
-    if (a - r->base >= __atomic_load_n(&r->limit, __ATOMIC_ACQUIRE))
+    if (a - r->base >=
+        std::atomic_ref(r->limit).load(std::memory_order_acquire))
         return nullptr;
     return r;
 }
@@ -170,14 +172,16 @@ static VaddressRange *vaddress_range_of(uintptr_t a)
    page around it, the unit doubling every 64 such touches, to 2 MiB */
 static void vaddress_grow(VaddressRange *r, uintptr_t a)
 {
-    uintptr_t frontier = __atomic_load_n(&r->frontier, __ATOMIC_RELAXED);
+    uintptr_t frontier =
+        std::atomic_ref(r->frontier).load(std::memory_order_relaxed);
     uintptr_t end_of_range = r->base + r->limit;
     /* scattered touches map a page; the unit doubles every
        VADDRESS_SCATTERED_PER_DOUBLING of them in the range, to 2 MiB:
        a table a job barely touches costs pages, one it fills takes
        exponentially fewer faults */
-    size_t density = __atomic_fetch_add(&r->scattered, 1, __ATOMIC_RELAXED) /
-                     port::VaddressScatteredPerDoubling;
+    size_t density =
+        std::atomic_ref(r->scattered).fetch_add(1, std::memory_order_relaxed) /
+        port::VaddressScatteredPerDoubling;
     uint32_t scattered = 0;
     while (density && scattered < port::VaddressScatteredDoublings) {
         density >>= 1;
@@ -187,7 +191,7 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
     if (chunk < vaddress_page) /* (16 or 64 KiB pages on some arm64) */
         chunk = vaddress_page;
     uintptr_t start = a & ~static_cast<uintptr_t>(chunk - 1);
-    uint32_t k = __atomic_load_n(&r->faults, __ATOMIC_RELAXED);
+    uint32_t k = std::atomic_ref(r->faults).load(std::memory_order_relaxed);
     if (k > port::VaddressChunkDoublings)
         k = port::VaddressChunkDoublings;
     size_t next = static_cast<size_t>(1) << (port::VaddressFirstChunkShift + k);
@@ -197,7 +201,7 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
                                          << port::VaddressFirstChunkShift)) {
         chunk = next;
         start = frontier;
-        __atomic_fetch_add(&r->faults, 1, __ATOMIC_RELAXED);
+        std::atomic_ref(r->faults).fetch_add(1, std::memory_order_relaxed);
     }
     if (start < r->base)
         start = r->base;
@@ -211,8 +215,10 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
             /* a chunk over the frontier moves it (a race only leaves it
                lower: the next touch there maps from it again) */
             if (start <= frontier && frontier < end)
-                __atomic_compare_exchange_n(&r->frontier, &frontier, end, false,
-                                            __ATOMIC_RELAXED, __ATOMIC_RELAXED);
+                std::atomic_ref(r->frontier)
+                    .compare_exchange_strong(frontier, end,
+                                             std::memory_order_relaxed,
+                                             std::memory_order_relaxed);
             return;
         }
         if (chunk > vaddress_page) {
@@ -353,8 +359,8 @@ static void *vaddress_claim(size_t n)
         r->faults = 0;
         r->scattered = 0;
         r->frontier = base + vaddress_page;
-        __atomic_store_n(&vaddress_range_count, vaddress_range_count + 1,
-                         __ATOMIC_RELEASE);
+        std::atomic_ref(vaddress_range_count)
+            .store(vaddress_range_count + 1, std::memory_order_release);
         return reinterpret_cast<void *>(base);
     }
     VaddressRange *r = vaddress_take_back(size);
@@ -363,8 +369,8 @@ static void *vaddress_claim(size_t n)
     r->faults = 0;
     r->scattered = 0;
     r->frontier = r->base + vaddress_page;
-    __atomic_store_n(&r->limit, vaddress_round_up(n, vaddress_page),
-                     __ATOMIC_RELEASE);
+    std::atomic_ref(r->limit).store(vaddress_round_up(n, vaddress_page),
+                                    std::memory_order_release);
     return reinterpret_cast<void *>(r->base);
 }
 
@@ -417,9 +423,9 @@ void vaddress_drop(void *p, size_t n)
     munmap(reinterpret_cast<void *>(a),
            n); /* touched again, it is mapped zero again */
     /* from here a job fills it front to back again */
-    if (a < __atomic_load_n(&r->frontier, __ATOMIC_RELAXED)) {
-        __atomic_store_n(&r->frontier, a, __ATOMIC_RELAXED);
-        __atomic_store_n(&r->faults, 0, __ATOMIC_RELAXED);
+    if (a < std::atomic_ref(r->frontier).load(std::memory_order_relaxed)) {
+        std::atomic_ref(r->frontier).store(a, std::memory_order_relaxed);
+        std::atomic_ref(r->faults).store(0, std::memory_order_relaxed);
     }
 }
 

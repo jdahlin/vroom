@@ -81,9 +81,9 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         else
             run = made;
     }
+    const NodeOperands consteval_form = {.op = 2};
     built = statement_node(SemanticNode::Kind::IfStatement, at, 0, evaluated,
-                           run, 0);
-    semantics[built].op = 2;
+                           run, 0, &consteval_form);
     return result;
 }
 
@@ -170,7 +170,9 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         ExpressionMeaning value = m;
         if (c == AnalysisResult::WellFormed &&
             parts.condition.is(SyntaxKind::Condition)) {
-            value.node = semantics[m.node].b;
+            value.node = semantics[m.node]
+                             .as<SemanticNode::Kind::ConditionDeclaration>()
+                             .condition();
             value.entity = 0;
             value.evaluation = Constness::Unknown;
         }
@@ -198,11 +200,13 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
            value it gave, [impl.clang]) */
         if (constant && result == AnalysisResult::WellFormed &&
             parts.condition.is(SyntaxKind::Condition)) {
+            value.evaluation = Constness::Constant;
             const uint32_t folded = expression_node(
                 SemanticNode::Kind::Constant, value, semantics[m.node].at);
-            semantics[folded].value = value.value;
-            semantics[folded].evaluation = Constness::Constant;
-            semantics[m.node].b = folded;
+            m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+                changed.edit<SemanticNode::Kind::ConditionDeclaration>()
+                    .set_condition(folded);
+            });
         }
         /* "During the instantiation of an enclosing templated entity, if
            the condition is not value-dependent after its instantiation, the
@@ -243,16 +247,15 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             result = worse(result, substatement_of(parts.otherwise,
                                                    known && taken, otherwise));
         current_scope = outer;
-        built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
-                               body, otherwise, init);
         /* the substatement the condition selects, as for a constant condition below: code
            generation emits only it, no test of the condition at run time (not a declaration,
            whose variable the substatement may name) */
+        NodeOperands folded_form;
         if (known && result == AnalysisResult::WellFormed &&
-            !parts.condition.is(SyntaxKind::Condition)) {
-            semantics[built].op = 1;
-            semantics[built].value = taken;
-        }
+            !parts.condition.is(SyntaxKind::Condition))
+            folded_form = {.value = taken, .op = 1};
+        built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
+                               body, otherwise, init, &folded_form);
         return result;
     }
     if (!is_switch) {
@@ -261,22 +264,21 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             result = worse(result, substatement(parts.otherwise,
                                                 statement_scope, otherwise));
         current_scope = outer;
-        built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
-                               body, otherwise, init);
         /* [impl.clang]: CodeGen folds a condition that evaluates to a
            constant (CodeGenFunction::EmitIfStmt's
            ConstantFoldsToSimpleInteger) and emits only the substatement
            it selects, even at -O0: the variables read only in the
            condition are not referred to, so not emitted */
         ConstantValue v;
+        NodeOperands folded_form;
         if (c == AnalysisResult::WellFormed &&
             result == AnalysisResult::WellFormed &&
             !parts.condition.is(SyntaxKind::Condition) &&
             evaluate_value(m.node, v, false) == Constness::Constant &&
-            v.kind == ConstantValue::Kind::Integer) {
-            semantics[built].op = 1;
-            semantics[built].value = v.integer != 0;
-        }
+            v.kind == ConstantValue::Kind::Integer)
+            folded_form = {.value = v.integer != 0, .op = 1};
+        built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
+                               body, otherwise, init, &folded_form);
         return result;
     }
     SwitchRecord sw;
@@ -305,7 +307,10 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         result == AnalysisResult::WellFormed) {
         uint32_t condition_value = m.node;
         if (parts.condition.is(SyntaxKind::Condition))
-            condition_value = semantics[m.node].b;
+            condition_value =
+                semantics[m.node]
+                    .as<SemanticNode::Kind::ConditionDeclaration>()
+                    .condition();
         ConstantValue v;
         if (evaluate_value(condition_value, v, false) == Constness::Constant &&
             v.kind == ConstantValue::Kind::Integer) {
@@ -313,11 +318,13 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             value.node = condition_value;
             value.entity = 0;
             value.value = static_cast<uint64_t>(v.integer);
+            value.evaluation = Constness::Constant;
             const uint32_t folded = expression_node(
                 SemanticNode::Kind::Constant, value, semantics[m.node].at);
-            semantics[folded].value = value.value;
-            semantics[folded].evaluation = Constness::Constant;
-            semantics[built].c = folded;
+            built = semantics.with(built, [&](SemanticNode &changed) {
+                changed.edit<SemanticNode::Kind::SwitchStatement>()
+                    .set_constant_condition(folded);
+            });
         }
     }
     return result;
