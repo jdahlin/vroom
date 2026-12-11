@@ -1727,6 +1727,11 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
                                                     bool read_only,
                                                     uint32_t place)
 {
+    /* a compacted array's zeros (repeated_value) */
+    if (init && init != zero_initializer && init != zero_fill &&
+        semantics[init].kind == SemanticNode::Kind::Zero &&
+        semantics[init].value)
+        init = zero_fill;
     bool zero = init == zero_initializer || init == zero_fill ||
                 (init && semantics[init].kind == SemanticNode::Kind::Zero);
     const struct Type record = type_table[t.unqualified()];
@@ -11008,10 +11013,18 @@ uint32_t SemanticAnalysis::subobject_tree(
     return 0;
 }
 
-/* whether the constant data at node is all zero bytes */
+/* whether the constant data at node is all there is to its object and that
+   is zero bytes */
 bool SemanticAnalysis::zero_data(uint32_t node) const
 {
     const SemanticNode &n = semantics[node];
+    QualifiedType t = n.type;
+    while (type_table[t.unqualified()].kind == Type::Kind::Array)
+        t = type_table[t.unqualified()].operand;
+    /* a dynamic class's vptr is no element of its list: lowering adds it */
+    if (EntityIndex c = evaluated_class(t);
+        c && entity_table[c].details().dynamic)
+        return false;
     if (n.kind == SemanticNode::Kind::Zero)
         return true;
     if (n.kind == SemanticNode::Kind::Constant)
@@ -11041,6 +11054,9 @@ uint32_t SemanticAnalysis::repeated_value(QualifiedType t, uint32_t element,
         zero.type = QualifiedType::make(t.unqualified(), cv_none);
         zero.category = ValueCategory::Prvalue;
         zero.evaluation = Constness::Constant;
+        /* these zeros are the elements' values, not a zero-initialization:
+           a read of one runs no constructor */
+        zero.value = 1;
         return expression_node(SemanticNode::Kind::Zero, zero, at);
     }
     uint32_t one = repeated_value(array.operand, element, at);
