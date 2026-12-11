@@ -1385,6 +1385,17 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                           "the initialization is ill-formed if the "
                           "conversion cannot be done",
                           "dcl.init");
+    /* a class source that has no conversion function, to a class with
+       no constructor but the implicit ones and unrelated to it: no
+       conversion exists ([over.match.copy]/1, [class.conv]) */
+    if (!same && !related &&
+        type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
+        no_class_conversion(type_table[m.type.unqualified()].entity,
+                            target.entity))
+        return ill_formed(at,
+                          "the initialization is ill-formed if the "
+                          "conversion cannot be done",
+                          "dcl.init");
     if (!same)
         return not_supported_because(
             at, "dcl.init", "a class initialized from this other type");
@@ -4043,6 +4054,51 @@ AnalysisResult SemanticAnalysis::designator_elements(
                           "array bounds",
                           "dcl.init.aggr");
     return AnalysisResult::WellFormed;
+}
+
+/* whether no conversion function of class from and no constructor of class
+   to (beside its implicit ones, which take only to itself) can convert a
+   from to a to: both defined, from with no conversion function (templates
+   included), to with no user-declared constructor or constructor template,
+   neither a base of the other */
+bool SemanticAnalysis::no_class_conversion(EntityIndex from, EntityIndex to)
+{
+    require_complete(from);
+    require_complete(to);
+    const Entity &f = entity_table[from], &t = entity_table[to];
+    if (f.kind != Entity::Kind::ClassType ||
+        t.kind != Entity::Kind::ClassType || !f.details().size ||
+        !t.details().size || class_defined_with_errors(from) ||
+        class_defined_with_errors(to) || t.details().constructor_templates ||
+        t.details().constructor_template)
+        return false;
+    bool ambiguous = false;
+    if (base_step(from, to, ambiguous) || base_step(to, from, ambiguous))
+        return false;
+    /* (a closure type converts to a function pointer by a conversion
+       function not listed among its members) */
+    for (EntityIndex c : closure_entities)
+        if (c == from || c == to)
+            return false;
+    /* (two specializations of one class template taking a non-type or
+       template argument may be one specialization not yet told apart; a
+       pack's explicit arguments are not extended by deduction yet, so
+       the source's may be the one meant) */
+    TemplateRef template_from = class_template_of(from);
+    if (template_from && template_from == class_template_of(to)) {
+        const FunctionTemplate &ft = function_templates[template_from];
+        for (uint32_t i = 0; i < ft.parameter_count; i++)
+            if (!template_parameter_nodes[ft.first_parameter + i].is(
+                    SyntaxKind::TypeParameter) ||
+                template_parameter_is_pack(ft.first_parameter + i))
+                return false;
+    }
+    for (EntityIndex k : constructors_of(to))
+        if (!entity_table[k].implicit)
+            return false;
+    OwnedArray<EntityIndex> functions, templates;
+    return visible_conversion_functions(from, functions, templates) &&
+           functions.empty() && templates.empty();
 }
 
 } // namespace cplusplus
