@@ -1083,6 +1083,8 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator) {
             operators_held = true;
+            if (!hold_ill_formed && !only_erroneous(declaration))
+                operators_held_unknown = true;
             if (!operators_held_at) {
                 operators_held_at = t;
                 operators_holder = declaration;
@@ -1399,10 +1401,43 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             bool qualified =
                 (t + 1 < declaration.end_token() && is_scope_operator(t + 1)) ||
                 (t > declaration.first_token() && is_scope_operator(t - 1));
+            /* ... and so is a simple-template-id's name before :: (X<T>::f,
+               a member of a specialization declared again) */
+            if (tok.kind == TokenKind::Identifier && !qualified &&
+                t + 1 < declaration.end_token() &&
+                is_punctuator_at(t + 1, PreprocessingOpOrPunc::Less)) {
+                int angles = 0, nested = 0;
+                for (TokenIndex k = t + 1; k < declaration.end_token(); k++) {
+                    if (is_punctuator_at(
+                            k, PreprocessingOpOrPunc::LeftParenthesis) ||
+                        is_punctuator_at(k, PreprocessingOpOrPunc::LeftBracket))
+                        nested++;
+                    else if (is_punctuator_at(
+                                 k, PreprocessingOpOrPunc::RightParenthesis) ||
+                             is_punctuator_at(
+                                 k, PreprocessingOpOrPunc::RightBracket))
+                        nested--;
+                    else if (!nested &&
+                             is_punctuator_at(k, PreprocessingOpOrPunc::Less))
+                        angles++;
+                    else if (!nested && is_punctuator_at(
+                                            k, PreprocessingOpOrPunc::Greater))
+                        angles--;
+                    if (nested < 0 ||
+                        is_punctuator_at(k, PreprocessingOpOrPunc::LeftBrace) ||
+                        is_punctuator_at(k, PreprocessingOpOrPunc::Semicolon))
+                        break;
+                    if (!nested && !angles) {
+                        qualified = k + 1 < declaration.end_token() &&
+                                    is_scope_operator(k + 1);
+                        break;
+                    }
+                }
+            }
             /* a typename-specifier's simple-template-id before ::
                (typename only_int<T>::type) names a type, never what the
                declaration declares; its template-arguments neither */
-            if (tok.kind == TokenKind::Identifier && !depth && !qualified &&
+            if (tok.kind == TokenKind::Identifier && !depth &&
                 t > declaration.first_token() &&
                 syntax_parser.keyword_of(tokens[t - 1]) ==
                     StandardKeyword::Typename &&

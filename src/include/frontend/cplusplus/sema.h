@@ -3698,6 +3698,12 @@ class SemanticAnalysis
     bool names_current_instantiation(TokenIndex first, TokenIndex end,
                                      uint32_t name,
                                      const OwnedArray<uint32_t> &parameters);
+    /* [basic.scope.pdecl]/7.2: the classes the elaborated-type-specifiers
+       of a class template's member declarations declare in the namespace
+       around it, at its definition */
+    void template_member_elaborated_classes(SyntaxRef specifier,
+                                            EntityIndex outer, uint32_t first,
+                                            size_t parameter_count);
     void class_template_definition_checks(SyntaxRef n, SyntaxRef specifier,
                                           uint32_t name, EntityIndex outer,
                                           uint32_t first, uint32_t count);
@@ -8956,16 +8962,21 @@ class SemanticAnalysis
        it names none such */
     bool alias_template_defaulted(SyntaxRef at, EntityIndex named,
                                   TypeIndex &type, AnalysisResult &result);
-    SyntaxRef variable_specialization_id(SyntaxRef d) const;
+    SyntaxRef variable_specialization_id(SyntaxRef d,
+                                         bool references = false) const;
     /* a declarator-id, from under its pointer operators and array bounds */
-    static SyntaxRef declarator_id_under_pointers(SyntaxRef d);
+    /* (references too for an explicit instantiation, which has no
+       initializer to require) */
+    static SyntaxRef declarator_id_under_pointers(SyntaxRef d,
+                                                  bool references = false);
     /* an explicit specialization's or instantiation's declarator-id whose
        template-name only a declaration not analysed declares: refused with
        that declaration as the cause; WellFormed otherwise */
     AnalysisResult held_specialization_name(SyntaxRef n, SyntaxRef declarator,
                                             const char *rule);
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
-                                                   EntityIndex &qualifier);
+                                                   EntityIndex &qualifier,
+                                                   bool references = false);
     /* a partial specialization equivalent to another: the template not
        used */
     uint32_t equivalent_partial_specializations(uint32_t added);
@@ -10310,6 +10321,7 @@ class SemanticAnalysis
                     return e;
         return 0;
     }
+    bool type_argument_expected(TokenIndex t) const;
     /* whether the name held by entity held denotes a variable template */
     bool names_variable_template(EntityIndex held) const
     {
@@ -11406,6 +11418,9 @@ class SemanticAnalysis
     /* a declaration analysis did not follow may declare an operator
        function (hold_names): what an operator means is not known */
     bool operators_held = false;
+    /* one of the declarations that hold operators is not in error (no rules
+       yet, or unparsed): a refusal for them follows no error */
+    bool operators_held_unknown = false;
     /* the declaration that held them first (operators_held_at is in it) */
     SyntaxRef operators_holder = 0;
     /* the last class definition was kept complete though a member

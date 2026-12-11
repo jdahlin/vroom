@@ -498,6 +498,18 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                         continue;
                     }
                 }
+                /* [temp.names]/1, [dcl.type.class.deduct]/2: a class
+                   template's name is a type only with its
+                   template-argument-list, or as a placeholder where
+                   deduction is allowed (clang's "use of class template
+                   requires template arguments") */
+                if (cand && !allow_placeholder && class_template_of(cand) &&
+                    type_argument_expected(t))
+                    return ill_formed_at_token(t,
+                                               "a class template's name is "
+                                               "no type without its "
+                                               "template arguments",
+                                               "temp.names");
                 EntityIndex unknown = e;
                 if (!unknown) {
                     AnalysisResult r = not_supported(
@@ -1362,6 +1374,81 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
     used(id, e);
     c = named;
     return AnalysisResult::WellFormed;
+}
+
+/*
+ * Whether the name at t, when it is a whole template-argument, is one of a
+ * known class or alias template's type parameters (else, a template
+ * template parameter's or a builtin template's, it may name a template:
+ * [temp.arg.template]/1).  A name that is no whole template-argument is a
+ * type where it stands.
+ */
+bool SemanticAnalysis::type_argument_expected(TokenIndex t) const
+{
+    if (!t)
+        return true;
+    auto op = [&](TokenIndex k) {
+        if (tokens[k].kind != TokenKind::OperatorOrPunctuator)
+            return PreprocessingOpOrPunc::Semicolon;
+        return preprocessing_op_or_punc_primary(tokens[k].op_or_punc);
+    };
+    PreprocessingOpOrPunc before = op(t - 1), after = op(t + 1);
+    if ((before != PreprocessingOpOrPunc::Less &&
+         before != PreprocessingOpOrPunc::Comma) ||
+        (after != PreprocessingOpOrPunc::Greater &&
+         after != PreprocessingOpOrPunc::GreaterGreater &&
+         after != PreprocessingOpOrPunc::Comma))
+        return true;
+    /* the template-argument-list's < and this argument's position */
+    uint32_t index = 0;
+    int depth = 0;
+    TokenIndex k = t;
+    TokenIndex second{1};
+    while (second < k) {
+        k--;
+        PreprocessingOpOrPunc o = op(k);
+        if (o == PreprocessingOpOrPunc::Greater ||
+            o == PreprocessingOpOrPunc::RightParenthesis ||
+            o == PreprocessingOpOrPunc::RightBracket)
+            depth++;
+        else if (o == PreprocessingOpOrPunc::GreaterGreater)
+            depth += 2;
+        else if (o == PreprocessingOpOrPunc::LeftParenthesis ||
+                 o == PreprocessingOpOrPunc::LeftBracket)
+            depth--;
+        else if (o == PreprocessingOpOrPunc::Less && depth-- == 0)
+            break;
+        else if (o == PreprocessingOpOrPunc::Comma && depth == 0)
+            index++;
+        if (depth < 0 || o == PreprocessingOpOrPunc::Semicolon ||
+            o == PreprocessingOpOrPunc::LeftBrace)
+            return false;
+    }
+    if (!k || op(k) != PreprocessingOpOrPunc::Less ||
+        tokens[k - 1].kind != TokenKind::Identifier)
+        return false;
+    LookupResult found =
+        lookup_unqualified(tokens.identifier(k - 1), LookupFilter::Any);
+    EntityIndex e = found.entity;
+    if (!e)
+        e = found.unknown_entity;
+    TemplateRef r = class_template_of(e);
+    if (!r)
+        r = alias_template_of(e);
+    if (!r || !function_templates[r].parameter_count)
+        return false;
+    const FunctionTemplate &f = function_templates[r];
+    uint32_t last = f.parameter_count - 1;
+    if (index > last) {
+        if (!template_parameter_is_pack(f.first_parameter + last))
+            return false;
+        index = last;
+    }
+    TemplateParameterParts form;
+    if (!template_parameter_form(
+            template_parameter_nodes[f.first_parameter + index], form))
+        return false;
+    return form.type && !form.template_template;
 }
 
 } // namespace cplusplus

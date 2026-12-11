@@ -693,6 +693,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         AnalysisResult refused =
             not_supported_because(n, "over.match.oper", at2);
         unsupported[unsupported.size() - 1].holder = operators_holder;
+        unsupported[unsupported.size() - 1].follows_error =
+            !operators_held_unknown;
         return refused;
     }
     OwnedArray<OverloadCandidate> candidates;

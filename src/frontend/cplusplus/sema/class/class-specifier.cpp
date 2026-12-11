@@ -1818,12 +1818,12 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                       (entity_table[target].kind == Entity::Kind::BlockScope &&
                        !entity_table[target].parameter_scope);
     /* ([basic.scope.pdecl]/7.2: in a member's declaration, the smallest
-       namespace or block scope around the class; not of a template or an
-       instantiation, whose classes are not followed) */
+       namespace or block scope around the class, a class template's too
+       (its definition declares it [impl.clang]); not of an instantiation,
+       whose template declared it) */
     if (!declarable && !sole && !instantiation_depth) {
         EntityIndex around = target;
         while (entity_table[around].kind == Entity::Kind::ClassType &&
-               !entity_table[around].template_record &&
                !entity_table[around].instantiation)
             around = entity_table[around].enclosing;
         if (is_namespace(around)) {

@@ -135,6 +135,27 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "a variable template is named with its "
                                    "template arguments",
                                    "temp.names");
+    /* [over.over]/1: a function template's name without template
+       arguments, no call's and with no target type that chose one of its
+       specializations (overload_target_token, above): clang's "address of
+       overloaded function cannot be cast", "reference to overloaded
+       function could not be resolved" */
+    if (!e && found.unknown_entity && !found.ambiguous &&
+        entity_table[found.unknown_entity].kind == Entity::Kind::None &&
+        names_function_template(found.unknown_entity) &&
+        t != overloaded_callee && !instantiation_depth &&
+        /* ((f)(17): a parenthesized callee) */
+        !(t &&
+          is_operator(tokens[t - 1], PreprocessingOpOrPunc::LeftParenthesis) &&
+          is_operator(tokens[t + 1],
+                      PreprocessingOpOrPunc::RightParenthesis)) &&
+        !(tokens[t + 1].kind == TokenKind::OperatorOrPunctuator &&
+          preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc) ==
+              PreprocessingOpOrPunc::Less))
+        return ill_formed_at_token(t,
+                                   "a function template's name with no "
+                                   "target type chooses no specialization",
+                                   "over.over");
     if (!e && !found.unknown)
         e = library_builtin(name);
     /* [lex.name]/3: a name spelled __builtin_ is the implementation's; a

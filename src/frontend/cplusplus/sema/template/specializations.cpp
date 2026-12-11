@@ -901,7 +901,7 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
        through its class or namespace (template int C::v<int>;) */
     EntityIndex variable_qualifier = {};
     if (SyntaxRef id =
-            qualified_variable_specialization_id(d, variable_qualifier))
+            qualified_variable_specialization_id(d, variable_qualifier, true))
         return variable_explicit_instantiation(n, d, lead, id, extern_,
                                                variable_qualifier);
     if (qid &&
@@ -914,7 +914,7 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
             return function_explicit_instantiation(n, d, lead, extern_);
         return r;
     }
-    if (SyntaxRef id = variable_specialization_id(d))
+    if (SyntaxRef id = variable_specialization_id(d, true))
         return variable_explicit_instantiation(n, d, lead, id, extern_);
     return function_explicit_instantiation(n, d, lead, extern_);
 }
@@ -1057,13 +1057,19 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
 /* [dcl.decl]: the declarator-id behind a declarator's * operators (the
    template-id of template<class U> int *v<U*>); a reference's is left, its
    specialization needing an initializer ([dcl.init.ref]/3) */
-SyntaxRef SemanticAnalysis::declarator_id_under_pointers(SyntaxRef d)
+SyntaxRef SemanticAnalysis::declarator_id_under_pointers(SyntaxRef d,
+                                                         bool references)
 {
     while (d.is(SyntaxKind::PtrDeclarator) && d.size() == 2 &&
-           first_element(d.elements()).size() &&
-           first_element(first_element(d.elements()).elements())
-               .is(PreprocessingOpOrPunc::Star))
+           first_element(d.elements()).size()) {
+        SyntaxElement op =
+            first_element(first_element(d.elements()).elements());
+        if (!op.is(PreprocessingOpOrPunc::Star) &&
+            !(references && op.is(PreprocessingOpOrPunc::Ampersand,
+                                  PreprocessingOpOrPunc::AmpersandAmpersand)))
+            break;
         d = first_element(d.elements(1));
+    }
     /* ... and under array bounds (template<> char v<char>[] = "x") */
     while (d.is(SyntaxKind::NoptrDeclarator) && d.size() >= 3 &&
            first_element(d.elements(1)).is(PreprocessingOpOrPunc::LeftBracket))
@@ -1071,7 +1077,8 @@ SyntaxRef SemanticAnalysis::declarator_id_under_pointers(SyntaxRef d)
     return d;
 }
 
-SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d) const
+SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d,
+                                                       bool references) const
 {
     /* [temp.static]/1: a member's declaration is a member-declaration whose
        one declarator is a member-declarator (a partial specialization of a
@@ -1089,7 +1096,7 @@ SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d) const
             return 0;
         id = first_element(item.elements());
     }
-    id = declarator_id_under_pointers(id);
+    id = declarator_id_under_pointers(id, references);
     if (!id.is(SyntaxKind::SimpleTemplateId))
         return 0;
     LookupResult x;
@@ -1103,9 +1110,8 @@ SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d) const
 /* [temp.expl.spec]/1, [dcl.meaning]/1: the same with a qualified
    template-id, N::name<args>, its qualifier a namespace or class the template
    is a member of ([namespace.qual]/2); qualifier is that scope */
-SyntaxRef
-SemanticAnalysis::qualified_variable_specialization_id(SyntaxRef d,
-                                                       EntityIndex &qualifier)
+SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
+    SyntaxRef d, EntityIndex &qualifier, bool references)
 {
     qualifier = 0;
     if (!d.is(SyntaxKind::SimpleDeclaration) || d.size() != 3)
@@ -1118,7 +1124,7 @@ SemanticAnalysis::qualified_variable_specialization_id(SyntaxRef d,
             return 0;
         id = first_element(item.elements());
     }
-    id = declarator_id_under_pointers(id);
+    id = declarator_id_under_pointers(id, references);
     if (!id.qualified_id())
         return 0;
     auto q = id.qualified_id();
@@ -1354,12 +1360,23 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
         return not_supported_because(
             n, "temp.explicit",
             "a variable template instantiation with an extra specifier");
-    for (SyntaxElement part : d.elements())
+    for (SyntaxElement part : d.elements()) {
+        /* [dcl.ptr]: a pointer or reference declarator around the
+           template-id makes the type it repeats */
+        while (part.is(SyntaxKind::PtrDeclarator) && part.size() == 2 &&
+               first_element(part.elements()).ptr_operator()) {
+            DeclaratorMeaning m;
+            VTRY_SET(
+                r, pointer_operator(first_element(part.elements()), s.type, m));
+            part = last_element(part.elements());
+        }
         if (part.is(SyntaxKind::PtrDeclarator, SyntaxKind::Declarator,
                     SyntaxKind::NoptrDeclarator))
             return not_supported_because(n, "temp.explicit",
                                          "a variable template instantiation "
-                                         "with a pointer or array declarator");
+                                         "with an array or function "
+                                         "declarator");
+    }
     /* [temp.explicit]/5 (CWG 1584 wording in [temp.expl.spec]): an
        explicit instantiation of an explicit specialization has no
        effect ([impl.clang] a warning) */

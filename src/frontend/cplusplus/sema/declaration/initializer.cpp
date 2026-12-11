@@ -1049,6 +1049,8 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         return not_supported_because(
             at, "dcl.init", "initialization of a class that was not analysed");
     bool same = m.type.unqualified() == type.unqualified();
+    /* (the class came from a conversion function, [dcl.init]/17.6.3) */
+    bool converted_by_function = false;
     bool related = false;
     if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
         !same) {
@@ -1123,9 +1125,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                                       "the copy of a const result has no "
                                       "viable constructor",
                                       "class.copy.ctor");
-                if (yielded.cv().has(cv_volatile) ||
-                    entity_table[found.function].member_ref !=
-                        RefQualifier::None)
+                /* (a ref-qualifier chose the function: its result is
+                   copied as any other's) */
+                if (yielded.cv().has(cv_volatile))
                     return not_supported_because(
                         at, "over.match.copy",
                         "a conversion function in this copy-initialization");
@@ -1193,7 +1195,11 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                                       "has no viable constructor",
                                       "class.copy.ctor");
             }
-            if (!temporary_copy_usable ||
+            /* (a glvalue result is copied by the constructor overload
+               resolution below, [dcl.init]/17.6.2) */
+            bool glvalue_result = returned == Type::Kind::LvalueReference ||
+                                  returned == Type::Kind::RvalueReference;
+            if ((!temporary_copy_usable && !glvalue_result) ||
                 s.kind != ConversionSequence::Form::UserDefined ||
                 s.ambiguous || s.function != found.function)
                 return not_supported_because(
@@ -1225,6 +1231,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     at, "over.match.copy",
                     "a conversion function yielding a volatile glvalue");
             same = true;
+            /* /17.6.3: the call's result "is then used to direct-initialize"
+               the object: explicit constructors are candidates */
+            converted_by_function = true;
         } else if (cannot_tell) {
             return not_supported_because(
                 at, "over.match.copy",
@@ -1272,7 +1281,8 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
             !direct && !same && !related &&
             tokens.files.behavior.edition < StandardEdition::Cplusplus17;
         if (!through_temporary)
-            return construct(at, type, arguments, {}, result, !direct);
+            return construct(at, type, arguments, {}, result,
+                             !direct && !converted_by_function);
         VTRY(converted, construct(at, type, arguments, {}, result, true));
         /* before C++17 ([dcl.init]/17.6.3 of C++14, /14 of C++03) the
            converting constructor's result is a temporary that then
@@ -1283,7 +1293,10 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
            private constructor" */
         ExpressionMeaning temporary =
             declval_meaning(QualifiedType::make(type.unqualified(), cv_none));
+        /* (moved from since C++11: an xvalue tells construct so) */
         temporary.category = ValueCategory::Prvalue;
+        if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+            temporary.category = ValueCategory::Xvalue;
         OwnedArray<ExpressionMeaning> copied;
         copied.append(temporary);
         InitializedValue elided;
