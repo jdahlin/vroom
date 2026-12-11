@@ -1367,7 +1367,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         OwnedArray<EntityIndex> subobjects;
         subobject_classes(k, subobjects);
         if (edition < StandardEdition::Cplusplus11 && subobjects.empty() &&
-            !type_table[type.unqualified()].non_throwing)
+            !m.exceptions.written)
             return ill_formed(n,
                               "a friend declaration of an implicit member "
                               "is missing its exception specification",
