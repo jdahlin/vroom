@@ -44,7 +44,7 @@ namespace pp
 {
 
 struct HeaderCacheRead {
-    uint32_t id, _pad;
+    uint32_t id = 0, _pad = 0;
     pp::MacroEntry
         value; /* value at entry (enabled), or PP_HEADER_CACHE_DEFINED */
 };
@@ -253,10 +253,11 @@ enum {
 };
 
 struct HeaderCacheTouchRecord { /* a level's first touch of an id */
-    uint32_t id, flags;         /* HT_* */
+    uint32_t id = 0, flags = 0; /* HT_* */
     pp::MacroEntry
         v; /* PP_HEADER_CACHE_TOUCH_READ: value at entry or PP_HEADER_CACHE_DEFINED */
-    uint64_t previous_stamp; /* the id's stamp before (the enclosing levels') */
+    uint64_t previous_stamp =
+        0; /* the id's stamp before (the enclosing levels') */
 };
 
 struct HeaderCacheCounterPosition { /* __COUNTER__ digits in the output */

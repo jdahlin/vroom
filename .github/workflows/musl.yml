@@ -18,15 +18,26 @@ jobs:
       - uses: actions/checkout@v4
       - name: Alpine image
         run: docker build -q -t vroom-alpine -f ci/alpine.Dockerfile ci
+      # a hash of the installed packages' versions, clang, lld and QEMU:
+      # Alpine moves its packages under an unchanged Dockerfile, and a cached
+      # pass is not run again with the new linker or emulator
+      - name: Tool fingerprint
+        id: tools
+        run: |
+          fp=$(docker run --rm vroom-alpine sh -c \
+            'apk info -v | sort; clang --version; ld.lld --version; qemu-system-aarch64 --version' 2>&1 \
+            | sha256sum | cut -c1-16)
+          echo "toolfp=$fp" >> "$GITHUB_OUTPUT"
+          echo "tool fingerprint $fp"
       # clang's reference results and vcc objects that passed (vcc-ctests.py
-      # checks their own keys); the image's inputs stand for the tool versions
+      # checks their own keys)
       - uses: actions/cache@v4
         with:
           path: |
             build/linux/src/ctests/ref
             build/linux/src/ctests/pass
-          key: ci-musl-${{ hashFiles('ci/alpine.Dockerfile') }}-${{ github.sha }}
-          restore-keys: ci-musl-${{ hashFiles('ci/alpine.Dockerfile') }}-
+          key: ci-musl-${{ steps.tools.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-musl-${{ steps.tools.outputs.toolfp }}-
       - name: ci/premerge.sh musl
         env:
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}

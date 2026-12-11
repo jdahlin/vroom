@@ -5,6 +5,7 @@
 #ifndef VCC_PORT_STACK_GUARD_H
 #define VCC_PORT_STACK_GUARD_H
 #include <pthread.h>
+#include "port/cpu.h"
 #include <stdint.h>
 
 inline constexpr auto VSTACK_GUARD_RESERVE = 128u << 10;
@@ -20,7 +21,7 @@ static inline int stack_guard_low()
        is taken lives in the collected heap */
     if (!port::stack_guard_limit) [[unlikely]]
         port::stack_guard_init();
-    return reinterpret_cast<uintptr_t>(__builtin_frame_address(0)) <
+    return reinterpret_cast<uintptr_t>(port::frame_address()) <
            port::stack_guard_limit;
 }
 
