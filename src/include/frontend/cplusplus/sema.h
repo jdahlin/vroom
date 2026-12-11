@@ -1904,6 +1904,9 @@ struct UnsupportedConstruct {
     /* the holder is a declaration in error (ill-formed, or a syntax error
        reported and nothing unparsed): the refusal follows that error */
     bool follows_error = false;
+    /* that holder is an ill-formed member of the specialization being
+       instantiated (ill_formed_instantiated_members) */
+    bool follows_ill_formed_member = false;
     /* refused inside an instantiation in a construct that named a
        template argument (semantic_analysis::argument_named) */
     bool argument_dependent = false;
@@ -11299,6 +11302,10 @@ class SemanticAnalysis
         bool erroneous = false;
     };
     OwnedArray<UnparsedRange> unparsed_declarations;
+    /* [temp.inst]/1: the member-declarations of the specialization being
+       instantiated that were ill-formed with an error reported
+       (class_specifier); a name only they may declare is a follow-on */
+    OwnedArray<UnparsedRange> ill_formed_instantiated_members;
     /* whether a declaration not parsed may declare the name: it spells the
        identifier, or it may bring in names it does not spell (a using-directive
        or using-declaration, a namespace) */
@@ -11316,6 +11323,8 @@ class SemanticAnalysis
     /* every declaration not parsed that may declare the name is in error
        (UnparsedRange::erroneous), and one of them spells it */
     bool unparsed_declarers_in_error(uint32_t name) const;
+    /* whether an ill_formed_instantiated_members' range may declare it */
+    bool ill_formed_member_may_declare(uint32_t name) const;
     /* a function definition or template-declaration was refused: an
        out-of-line definition among them may be any function's, so none is
        known to be undefined ([expr.const]/5.3) */

@@ -1477,11 +1477,15 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
        instantiation, not the template, ill-formed ([impl.clang] clang reports
        it at the use, "in instantiation of"); the use cannot go on without the
        class and is not judged */
-    if (unsupported.size() > unsupported_before) {
-        instantiations.at_index(index).failure =
-            unsupported[unsupported_before];
-        instantiations.at_index(index).has_failure = true;
-    }
+    /* (a refusal that follows an error the instantiation reported, a
+       later member's, is no failure of it: class_specifier) */
+    for (size_t k = unsupported_before; k < unsupported.size(); k++)
+        if (!unsupported[k].follows_ill_formed_member ||
+            r != AnalysisResult::IllFormed) {
+            instantiations.at_index(index).failure = unsupported[k];
+            instantiations.at_index(index).has_failure = true;
+            break;
+        }
     c = 0;
     /* [temp.inst]: no rule was missing, so the class the template and its
        arguments make is ill-formed */

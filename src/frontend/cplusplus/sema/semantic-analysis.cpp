@@ -113,6 +113,14 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
         if (tokens[t].kind == TokenKind::Identifier &&
             unparsed_declarers_in_error(tokens.identifier(t)))
             unsupported[unsupported.size() - 1].follows_error = true;
+        /* (or an ill-formed member of the specialization being
+           instantiated may) */
+        if (tokens[t].kind == TokenKind::Identifier &&
+            ill_formed_member_may_declare(tokens.identifier(t))) {
+            unsupported[unsupported.size() - 1].follows_error = true;
+            unsupported[unsupported.size() - 1].follows_ill_formed_member =
+                true;
+        }
     }
 }
 
@@ -224,6 +232,15 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
                                   range_may_declare(tokens, syntax_parser,
                                                     u.first, u.end, name);
                        });
+}
+
+bool SemanticAnalysis::ill_formed_member_may_declare(uint32_t name) const
+{
+    bool may = false;
+    for (const UnparsedRange &u : ill_formed_instantiated_members)
+        may = may ||
+              range_may_declare(tokens, syntax_parser, u.first, u.end, name);
+    return may;
 }
 
 bool SemanticAnalysis::unparsed_declarers_in_error(uint32_t name) const

@@ -1141,6 +1141,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         ScopedValue members_end(defining_members_end, spec.end_token());
         ScopedValue in_bodies(defining_bodies, bodies);
         ScopedValue bodies_class(defining_bodies_class, c);
+        size_t ill_formed_members_before =
+            ill_formed_instantiated_members.size();
         for (auto member : spec.elements()) {
             if (member.is_token()) {
                 switch (member.keyword()) {
@@ -1195,8 +1197,21 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             }
             EntityIndex before_member = EntityIndex{entity_table.size()};
             size_t errors_before = diagnostics.error_count;
+            size_t refusals_before = unsupported.size();
             AnalysisResult declared =
                 member_declaration(c, declaration, access, bodies);
+            /* [temp.inst]/1: a member refused only for a name an earlier
+               ill-formed member of the specialization would have declared
+               (typename foo::bar after typedef typename T::foo foo failed)
+               is a follow-on: the instantiation is ill-formed already */
+            bool follow_on = declared == AnalysisResult::Unsupported &&
+                             specialization &&
+                             unsupported.size() > refusals_before;
+            for (size_t k = refusals_before;
+                 follow_on && k < unsupported.size(); k++)
+                follow_on = unsupported[k].follows_ill_formed_member;
+            if (follow_on)
+                declared = AnalysisResult::IllFormed;
             if (diagnostics.error_count != errors_before)
                 entity_table[c].member_ill_formed = true;
             /* [temp.inst]/3: a specialization's member class is declared, not
@@ -1214,6 +1229,13 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                             "class template specialization");
             if (declared == AnalysisResult::IllFormed)
                 entity_table[c].member_ill_formed = true;
+            if (declared == AnalysisResult::IllFormed && specialization &&
+                diagnostics.error_count != errors_before)
+                ill_formed_instantiated_members.append(
+                    UnparsedRange{.first = declaration.first_token(),
+                                  .end = declaration.end_token(),
+                                  .scope = c,
+                                  .erroneous = true});
             /* [impl.clang] a member-declaration in error is an invalid
                member of a class clang goes on with: the class is
                completed and its uses analysed, its definition judged
@@ -1226,6 +1248,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             }
             result = worse(result, declared);
         }
+        ill_formed_instantiated_members.resize(ill_formed_members_before);
     }
 
     /* [class.mem]/7: complete at the closing }, where its bases and
