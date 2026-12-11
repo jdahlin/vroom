@@ -1407,6 +1407,37 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                      .type.unqualified()]
                                     .operand;
                         if (depends_on_template_parameter(ret)) {
+                            /* [over.built]/12-14, [over.match.best]/2
+                               (CWG425): operator T() yields every
+                               promoted arithmetic type, each a built-in
+                               candidate with the other arithmetic operand,
+                               through a different specialization: none is
+                               better ([over.ics.rank]/3.3) */
+                            QualifiedType bare = ret;
+                            const struct Type &rr =
+                                type_table[bare.unqualified()];
+                            if (rr.kind == Type::Kind::LvalueReference ||
+                                rr.kind == Type::Kind::RvalueReference)
+                                bare = rr.operand;
+                            /* (its only template parameter T, and no
+                               constraint: one more, defaulted, may restrict
+                               T, cwg425's is_float<T>) */
+                            const FunctionTemplate &ct = function_templates[g];
+                            if (other && !modifying && !subscript &&
+                                ct.parameter_count == 1 &&
+                                !head_constraint(ct.declaration) &&
+                                !trailing_constraint(ct.declaration) &&
+                                is_arithmetic(other->type) &&
+                                type_table[bare.unqualified()].kind ==
+                                    Type::Kind::TemplateParameter) {
+                                builtin_ambiguous = true;
+                                return ill_formed_at_token(
+                                    at,
+                                    "the built-in candidates through a "
+                                    "conversion function template to any "
+                                    "type are ambiguous",
+                                    "over.match.best");
+                            }
                             open_templates = true;
                             continue;
                         }
