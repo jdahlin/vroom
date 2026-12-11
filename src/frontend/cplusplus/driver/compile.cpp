@@ -498,10 +498,10 @@ static int analyse_translation_unit(
 /* the number in decimal at the start of s (an option's value) */
 static uint64_t decimal_at(const char *s)
 {
-    uint64_t n = 0;
-    for (; *s >= '0' && *s <= '9'; s++)
-        n = n * 10 + static_cast<uint64_t>(*s - '0');
-    return n;
+    /* (strtoul's end, which no caller reads) */
+    char unread = 0;
+    char *end = &unread;
+    return strtoul(s, &end, 10);
 }
 
 /* the front end's own options (compile.h): what they change in behavior

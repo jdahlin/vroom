@@ -274,8 +274,9 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         } else {
             enc.write(Terminal::RqRequiresExpression);
         }
-        ScopedValue<const OwnedArray<SemanticAnalysis::RequirementParameter> *>
-            in_parameters(requirement_parameters, &parameters);
+        ScopedValue<Optional<
+            const OwnedArray<SemanticAnalysis::RequirementParameter> &>>
+            in_parameters(requirement_parameters, parameters);
         /* (names looked up in t's declaration; a member template's own
            parameters in the requirements: TL) */
         ScopedValue<EntityIndex> requirement_template(encoding_template, t);

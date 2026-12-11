@@ -371,8 +371,8 @@ class ItaniumMangler
     uint32_t written_first = 0, written_count = 0;
     uint32_t pack_element = UINT32_MAX;
     /* the local parameters of the requires-expression being mangled */
-    const OwnedArray<SemanticAnalysis::RequirementParameter>
-        *requirement_parameters = nullptr;
+    Optional<const OwnedArray<SemanticAnalysis::RequirementParameter> &>
+        requirement_parameters;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
     /* writing a specialization's return and parameter types, whose own

@@ -20,7 +20,6 @@ ALLOWED = (
     "src/include/frontend/cplusplus/optional.h",
 )
 TYPE_USE = re.compile(r"decltype\(nullptr\)|nullptr_t")
-COMMENT = re.compile(r"^\s*(/\*|\*|//)")
 
 
 def uses():
@@ -37,12 +36,42 @@ def uses():
         if f.startswith(ALLOWED):
             continue
         with open(os.path.join(ROOT, f), encoding="utf-8") as fh:
+            in_comment = False
             for number, line in enumerate(fh, 1):
-                if "nullptr" not in line or COMMENT.match(line):
-                    continue
-                if re.search(r"\bnullptr\b", TYPE_USE.sub("", line)):
+                code, in_comment = code_of(line, in_comment)
+                if re.search(r"\bnullptr\b", TYPE_USE.sub("", code)):
                     found.append(f"{f}:{number}: {line.strip()}")
     return found
+
+
+def code_of(line, in_comment):
+    """The line without comments and string or character literals (the
+    keyword's own spelling, "nullptr", is not a use), and whether a block
+    comment is still open at its end."""
+    code = []
+    i = 0
+    while i < len(line):
+        if in_comment:
+            end = line.find("*/", i)
+            if end < 0:
+                return "".join(code), True
+            in_comment = False
+            i = end + 2
+        elif line.startswith("/*", i):
+            in_comment = True
+            i += 2
+        elif line.startswith("//", i):
+            break
+        elif line[i] in "\"'":
+            literal = re.match(r"(['\"])(\\.|(?!\1).)*\1", line[i:])
+            if not literal:
+                break
+            code.append(" ")
+            i += literal.end()
+        else:
+            code.append(line[i])
+            i += 1
+    return "".join(code), in_comment
 
 
 def main():
