@@ -212,7 +212,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
                                 uint32_t loc)
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static const char *const q[] = {
+    static constexpr const char *const q[] = {
         [pp::PpBuiltinHasAttribute] = "__has_attribute",
         [pp::PpBuiltinHasBuiltin] = "__has_builtin",
         [pp::PpBuiltinHasFeature] = "__has_feature",
@@ -250,8 +250,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
                             p->options->target == pp::PpLinuxAarch64)) {
         /* C++: clang++'s answers for what libc++, json and doctest ask (gen-cxxpredef.py) */
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static const int col[27] = {[11] = 1, [14] = 2, [17] = 3,
-                                    [20] = 4, [23] = 5, [26] = 6};
+        static constexpr int col[27] = {[11] = 1, [14] = 2, [17] = 3,
+                                        [20] = 4, [23] = 5, [26] = 6};
         int s = p->options->cxx == 98 ? 0 : col[p->options->cxx % 27],
             t = p->options->target == pp::PpLinuxAarch64;
         size_t cl = 0, ch = sizeof(has_tab_cxx) / sizeof(has_tab_cxx[0]);

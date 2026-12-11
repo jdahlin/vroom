@@ -39,7 +39,7 @@ static int typo_edit_distance(const char *a, int na, const char *b, int nb,
 
 /* keywords clang offers as corrections (Sema's CTypeSpecs) where a type may stand,
    and at the start of a statement the statement keywords too */
-static const uint16_t typo_keywords_type[] = {
+static constexpr uint16_t typo_keywords_type[] = {
     cc::KW_char,   cc::KW_const,    cc::KW_double,   cc::KW_enum,
     cc::KW_float,  cc::KW_int,      cc::KW_long,     cc::KW_short,
     cc::KW_signed, cc::KW_struct,   cc::KW_union,    cc::KW_unsigned,
@@ -47,7 +47,7 @@ static const uint16_t typo_keywords_type[] = {
     cc::KW_inline, cc::KW_static,   cc::KW_typedef,  cc::KW_restrict,
     cc::KW__Bool,  cc::KW_bool,
 };
-static const uint16_t typo_keywords_statement[] = {
+static constexpr uint16_t typo_keywords_statement[] = {
     cc::KW_return, cc::KW_goto,     cc::KW_else, cc::KW_if,
     cc::KW_for,    cc::KW_while,    cc::KW_do,   cc::KW_switch,
     cc::KW_break,  cc::KW_continue, cc::KW_case, cc::KW_default,

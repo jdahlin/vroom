@@ -1224,7 +1224,7 @@ QualifiedType SemanticAnalysis::decayed(QualifiedType t)
  */
 bool SemanticAnalysis::is_builtin_common_type(uint32_t name) const
 {
-    static const char spelled[] = "__builtin_common_type";
+    static constexpr char spelled[] = "__builtin_common_type";
     return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
 }
 
@@ -1396,7 +1396,7 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
  */
 bool SemanticAnalysis::is_builtin_dedup_pack(uint32_t name) const
 {
-    static const char spelled[] = "__builtin_dedup_pack";
+    static constexpr char spelled[] = "__builtin_dedup_pack";
     return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
 }
 
@@ -1455,7 +1455,7 @@ AnalysisResult SemanticAnalysis::dedup_pack_types(
  */
 bool SemanticAnalysis::is_builtin_type_pack_element(uint32_t name) const
 {
-    static const char spelled[] = "__type_pack_element";
+    static constexpr char spelled[] = "__type_pack_element";
     return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
 }
 
@@ -1527,7 +1527,7 @@ SemanticAnalysis::builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
  */
 bool SemanticAnalysis::is_builtin_make_integer_seq(uint32_t name) const
 {
-    static const char spelled[] = "__make_integer_seq";
+    static constexpr char spelled[] = "__make_integer_seq";
     return name == tokens.pp.identifier(spelled, sizeof spelled - 1) + 1;
 }
 
@@ -1923,7 +1923,7 @@ AnalysisResult SemanticAnalysis::changed_signedness(SyntaxRef n,
                                                     bool to_signed,
                                                     QualifiedType &type)
 {
-    static const FundamentalType pairs[][2] = {
+    static constexpr FundamentalType pairs[][2] = {
         {FundamentalType::SignedChar, FundamentalType::UnsignedChar},
         {FundamentalType::ShortInt, FundamentalType::UnsignedShortInt},
         {FundamentalType::Int, FundamentalType::UnsignedInt},

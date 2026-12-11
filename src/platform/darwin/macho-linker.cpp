@@ -1512,7 +1512,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     /* exports trie: __mh_execute_header at offset 0 */
     uint64_t ex_off = le.length;
     {
-        static const char nm[] = "__mh_execute_header";
+        static constexpr char nm[] = "__mh_execute_header";
         std::array<uint8_t, 2 + sizeof nm + 1> root;
         root[0] = 0;
         root[1] = 1;

@@ -31,7 +31,7 @@ namespace cplusplus
    ([stmt.ambig]/1) and not a declaration of h */
 static bool names_clang_builtin_function(const char *spelling, size_t length)
 {
-    static const char prefix[] = "__builtin_";
+    static constexpr char prefix[] = "__builtin_";
     return length > sizeof prefix - 1 &&
            !memcmp(spelling, prefix, sizeof prefix - 1);
 }

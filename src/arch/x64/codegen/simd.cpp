@@ -211,7 +211,7 @@ VPRIV bool x64_vector_operation_exists(CodegenContext *e, int op,
 
 VPRIV const char *x64_prefetch_name(int kind)
 {
-    static const char *const names[] = {
+    static constexpr const char *const names[] = {
         "prefetchnta", "prefetcht2", "prefetcht1", "prefetcht0", "prefetchw"};
 
     return names[static_cast<size_t>(kind)];
@@ -443,7 +443,7 @@ struct X64Instruction {
 /* frontend/x86-stencil-names.inc's spellings, by row */
 VPRIV const char *x64_x86_stencil_name(unsigned row)
 {
-    static const char *const names[] = {
+    static constexpr const char *const names[] = {
 #define X86_STENCIL(name, signature) name,
 #include "frontend/x86-stencil-names.inc"
 #undef X86_STENCIL
@@ -463,7 +463,7 @@ static const auto x64_instructions = std::to_array<const X64Instruction>({
 /* ---- builtins that are a stencil of clang's code (tools/gen-x86stencils.py) */
 
 /* the names, one after another */
-static const char x64_stencil_names[] =
+static constexpr char x64_stencil_names[] =
 #define X86_STENCIL(name, signature) name "\0"
 #include "frontend/x86-stencil-names.inc"
 #undef X86_STENCIL
@@ -925,7 +925,7 @@ VPRIV void x64_x86_stencil_check(CodegenContext *e, uint32_t n)
 /* ---- the same instructions as VIR operations (arch/x64/vir) */
 
 /* the lane-wise operators' single instructions */
-static const char *const x64_x86_operators[] = {
+static constexpr const char *const x64_x86_operators[] = {
     "paddb",      "paddw",       "paddd",       "paddq",       "psubb",
     "psubw",      "psubd",       "psubq",       "pmullw",      "pand",
     "por",        "pxor",        "pcmpeqb",     "pcmpeqw",     "pcmpeqd",

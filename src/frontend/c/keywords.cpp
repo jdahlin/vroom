@@ -11,7 +11,7 @@
 namespace cc
 {
 
-static const char *const vkeyword_names[] = {
+static constexpr const char *const vkeyword_names[] = {
 #define X(k) #k,
     KEYWORDS(X)
 #undef X

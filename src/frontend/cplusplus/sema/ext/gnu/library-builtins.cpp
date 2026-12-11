@@ -191,8 +191,8 @@ EntityIndex SemanticAnalysis::declare_builtin(
 
 /* the scalar letters of the C front end's builtin signatures and their
    types */
-static const char signature_letters[] = "vbcChiulLwWzfdDFBHIQENUGxg";
-static const FundamentalType signature_types[] = {
+static constexpr char signature_letters[] = "vbcChiulLwWzfdDFBHIQENUGxg";
+static constexpr FundamentalType signature_types[] = {
     FundamentalType::Void,
     FundamentalType::Bool,
     FundamentalType::Char,
@@ -557,7 +557,7 @@ EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
        expression or conversion that is manifestly constant-evaluated"; no
        library function: the evaluator answers true, lowering false; as
        clang's builtins, noexcept */
-    static const char evaluated[] = "__builtin_is_constant_evaluated";
+    static constexpr char evaluated[] = "__builtin_is_constant_evaluated";
     if (length == sizeof evaluated - 1 && !memcmp(spelling, evaluated, length))
         return declare_builtin(name, name,
                                builtin_scalar(FundamentalType::Bool), {}, false,
@@ -1978,7 +1978,7 @@ bool SemanticAnalysis::builtin_addressof_call(SyntaxRef n)
         first_element(n.elements(2)).is(SyntaxKind::InitializerList) ||
         !tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return false;
-    static const char spelled[] = "__builtin_addressof";
+    static constexpr char spelled[] = "__builtin_addressof";
     uint32_t name = tokens.identifier(first_element(n.elements()).token());
     if (name != tokens.pp.identifier(spelled, sizeof spelled - 1) + 1)
         return false;
@@ -2097,20 +2097,20 @@ int SemanticAnalysis::vector_builtin_kind(uint32_t name)
 
 int SemanticAnalysis::vector_builtin_kind_of(uint32_t name)
 {
-    static const char shuffle[] = "__builtin_shufflevector";
-    static const char minimum[] = "__builtin_elementwise_min";
-    static const char maximum[] = "__builtin_elementwise_max";
-    static const char add_sat[] = "__builtin_elementwise_add_sat";
-    static const char sub_sat[] = "__builtin_elementwise_sub_sat";
-    static const char store[] = "__builtin_nontemporal_store";
-    static const char load[] = "__builtin_nontemporal_load";
-    static const char abs_[] = "__builtin_elementwise_abs";
-    static const char red_add[] = "__builtin_reduce_add";
-    static const char red_max[] = "__builtin_reduce_max";
-    static const char red_min[] = "__builtin_reduce_min";
-    static const char red_and[] = "__builtin_reduce_and";
-    static const char red_or[] = "__builtin_reduce_or";
-    static const char red_xor[] = "__builtin_reduce_xor";
+    static constexpr char shuffle[] = "__builtin_shufflevector";
+    static constexpr char minimum[] = "__builtin_elementwise_min";
+    static constexpr char maximum[] = "__builtin_elementwise_max";
+    static constexpr char add_sat[] = "__builtin_elementwise_add_sat";
+    static constexpr char sub_sat[] = "__builtin_elementwise_sub_sat";
+    static constexpr char store[] = "__builtin_nontemporal_store";
+    static constexpr char load[] = "__builtin_nontemporal_load";
+    static constexpr char abs_[] = "__builtin_elementwise_abs";
+    static constexpr char red_add[] = "__builtin_reduce_add";
+    static constexpr char red_max[] = "__builtin_reduce_max";
+    static constexpr char red_min[] = "__builtin_reduce_min";
+    static constexpr char red_and[] = "__builtin_reduce_and";
+    static constexpr char red_or[] = "__builtin_reduce_or";
+    static constexpr char red_xor[] = "__builtin_reduce_xor";
     if (name == tokens.pp.identifier(shuffle, sizeof shuffle - 1) + 1)
         return 1;
     if (name == tokens.pp.identifier(minimum, sizeof minimum - 1) + 1)
@@ -2145,7 +2145,7 @@ int SemanticAnalysis::vector_builtin_kind_of(uint32_t name)
         if (name == tokens.pp.identifier(s, strlen(s)) + 1)
             return 15 + i;
     }
-    static const char any[] = "__builtin_nondeterministic_value";
+    static constexpr char any[] = "__builtin_nondeterministic_value";
     if (name == tokens.pp.identifier(any, sizeof any - 1) + 1)
         return 26;
     return 0;

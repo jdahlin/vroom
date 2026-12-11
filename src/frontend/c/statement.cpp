@@ -893,7 +893,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
         cc::statement_case_constant(c, &lo);
         hi = lo;
         if (cc::token_is(c, lex::LexTokenEllipsis)) {
-            static const char *const g[] = {"pedantic", nullptr};
+            static constexpr const char *const g[] = {"pedantic", nullptr};
 
             if (!c->o->c2y)
                 CC_REPORT_EXTENSION_MICROSOFT(
@@ -1272,7 +1272,8 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         cc::token_expect_semicolon(c, "after continue statement");
         return cc::statement_new(c, cc::AstNodeContinue, loc, 0, 0, 0);
     case cc::KW_return: {
-        static const char *const return_group[] = {"return-type", nullptr};
+        static constexpr const char *const return_group[] = {"return-type",
+                                                             nullptr};
         uint32_t e = 0;
         cc::AstQualifiedType rt;
         if (c->fn) {

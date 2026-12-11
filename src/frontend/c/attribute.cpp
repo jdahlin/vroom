@@ -81,7 +81,7 @@ enum {
 };
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static const char *const attribute_names[cc::CcAttributeCount] = {
+static constexpr const char *const attribute_names[cc::CcAttributeCount] = {
     [cc::CcAttributeInterrupt] = "interrupt",
     [cc::CcAttributeMsStruct] = "ms_struct",
     [cc::CcAttributeAligned] = "aligned",

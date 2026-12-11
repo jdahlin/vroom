@@ -8742,7 +8742,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        also checks against the asserted alignment (not done here: the call
        is a constant expression, whose pointer is the first argument) */
     if (!x.b && x.count >= 2) {
-        static const char assume_aligned[] = "__builtin_assume_aligned";
+        static constexpr char assume_aligned[] = "__builtin_assume_aligned";
         const Entity &callee_entity = entity_table[called];
         if (callee_entity.name &&
             callee_entity.name ==

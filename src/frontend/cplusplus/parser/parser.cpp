@@ -133,7 +133,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     /* [impl.clang] a typedef-name every translation unit starts with, as
        clang's predeclared builtin type: <stdarg.h> declares va_list with
        it (the token stream's identifiers are the preprocessor's plus 1) */
-    static const char va_list_name[] = "__builtin_va_list";
+    static constexpr char va_list_name[] = "__builtin_va_list";
     names.declare_in(
         DeclaredNames::global_namespace,
         tokens.pp.identifier(va_list_name, sizeof va_list_name - 1) + 1,

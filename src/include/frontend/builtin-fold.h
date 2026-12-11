@@ -124,7 +124,7 @@ struct VfoldRow {
  */
 static inline const VfoldRow *vfold_find(const char *name, size_t length)
 {
-    static const VfoldRow rows[] = {
+    static constexpr VfoldRow rows[] = {
 #define INTEGER_BUILTIN(spelling, id, flags, prototype, operation)             \
     {spelling, Vfold##operation, VFOLD_BOTH},
 #include "frontend/integer-builtins.inc"

@@ -496,7 +496,7 @@ CC_PRIVATE void library_include_fixit(cc::Context *c, pp::DiagRecord *d,
 CC_PRIVATE uint32_t library_function_declare(cc::Context *c, uint32_t id,
                                              uint32_t loc)
 {
-    static const char *const none[] = {nullptr};
+    static constexpr const char *const none[] = {nullptr};
     const struct cc::LibraryFunctionEntry *f = cc::library_function_find(c, id);
     cc::AstQualifiedType fty, ret;
     int lv;

@@ -1174,10 +1174,10 @@ static int k_logic(Ctx *c, const Mn *m)
         return 0;
     }
     if (c->n == 3 && o[0].kind == A64oVreg) {
-        static const uint32_t vb[4][2] = {{0x0e201c00, 0x0e601c00},
-                                          {0x0ea01c00, 0x0ee01c00},
-                                          {0x2e201c00, 0},
-                                          {0, 0}};
+        static constexpr uint32_t vb[4][2] = {{0x0e201c00, 0x0e601c00},
+                                              {0x0ea01c00, 0x0ee01c00},
+                                              {0x2e201c00, 0},
+                                              {0, 0}};
         uint32_t b = vb[opc][inv];
         if (!b)
             BADOPS;
@@ -3522,11 +3522,11 @@ static int k_smov(Ctx *c, const Mn *m)
 static int k_across(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;
-    static const uint8_t cls_of[3] = {A64B, A64H, A64S};
+    static constexpr uint8_t cls_of[3] = {A64B, A64H, A64S};
     if (c->n != 2 || !isreg(&o[0]) || o[1].kind != A64oVreg)
         BADOPS;
     int sz = arr_size(o[1].arr);
-    static const uint8_t cls_long[3] = {A64H, A64S, A64D};
+    static constexpr uint8_t cls_long[3] = {A64H, A64S, A64D};
     if (sz < 0 || sz > 2 || (sz == 2 && !arr_q(o[1].arr)) ||
         o[0].cls != (m->x ? cls_long : cls_of)[sz])
         BADOPS;
