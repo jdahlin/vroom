@@ -1938,8 +1938,19 @@ AnalysisResult SemanticAnalysis::construct(
                             !arguments[0].type.cv().has(cv_volatile) &&
                             x.details().constructor_templates &&
                             !x.details().constructor_template;
+    /* [class.copy.ctor]/7, [dcl.init.ref]/5: the implicit X(const X&)
+       binds no volatile glvalue of the class, so for one it is no candidate
+       and a user-declared constructor taking a volatile reference is chosen
+       by overload resolution below (cwg535: B(volatile A &) for a volatile
+       B); an aggregate's other initializations ([dcl.init.general]/16.6.2.2:
+       its elements from a parenthesized list) are not followed here */
+    bool volatile_source = arguments.size() == 1 && !is_aggregate(c) &&
+                           arguments[0].category != ValueCategory::Prvalue &&
+                           arguments[0].type.cv().has(cv_volatile) &&
+                           !x.defaulted_move_constructor;
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
-        !template_may_win && !x.defaulted_move_constructor &&
+        !template_may_win && !volatile_source &&
+        !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
         /* (X(const X&) is the candidate for an argument that is not volatile,
            which it does not bind, unless a constructor template binds a
