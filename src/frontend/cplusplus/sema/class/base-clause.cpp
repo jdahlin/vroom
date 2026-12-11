@@ -1188,10 +1188,14 @@ AnalysisResult SemanticAnalysis::base_pointer_access(TokenIndex at,
     if (entity_table[step].access == Access::Public || current_class() == c ||
         in_friend_of(c))
         return AnalysisResult::WellFormed;
-    if (current_class())
-        return not_supported_because(current_declaration, "class.access.base",
-                                     "a pointer conversion in a member of some "
-                                     "class to a non-public direct base");
+    /* [class.access.base]/5: "an invented public member of B" accessible
+       as a member of c here (a member or friend of c, a class nested in
+       it, or of a class derived from it for a protected base) */
+    if (current_class() &&
+        accessible_named_in(
+            c, type_table[entity_table[step].type.unqualified()].entity,
+            Access::Public))
+        return AnalysisResult::WellFormed;
     return ill_formed_at_token(at,
                                "if B is an inaccessible base class of D, a "
                                "program that necessitates this conversion is "

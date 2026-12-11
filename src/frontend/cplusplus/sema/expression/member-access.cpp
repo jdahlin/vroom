@@ -239,7 +239,9 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
     EntityIndex accessed_through = object_class;
     if (written_class)
         accessed_through = written_class;
-    if (!overload_set_called(at, e) && !accessible(e, accessed_through))
+    if (!overload_set_called(at, e) &&
+        (!accessible(e, accessed_through) ||
+         !accessible_through(e, accessed_through)))
     /* [class.access]/1.1: "private; that is, its name can be used only
            by members and friends of the class in which it is declared" */
     {

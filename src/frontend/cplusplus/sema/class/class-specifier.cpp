@@ -2523,6 +2523,53 @@ Access SemanticAnalysis::access_as_member_of(EntityIndex naming,
 
 /* [class.access.base]/5.1-5.3: whether a member with access access as a
    member of class naming (possibly inaccessible) can be named here */
+/* [class.access.base]/6: member, a public member of a base class of
+   object_class, named through an object of object_class: it is
+   accessible when named in
+   object_class ([class.access.base]/5: a member public in its base is
+   private or protected in a class that inherits it so), and
+   [class.protected]/1: one that is protected there, a non-static one, is
+   accessed by a member or friend of a class derived from object_class
+   only through an object of that class */
+bool SemanticAnalysis::accessible_through(EntityIndex member,
+                                          EntityIndex object_class) const
+{
+    const Entity &x = entity_table[member];
+    bool ambiguous = false;
+    /* (a member protected or private in its own class: accessible's) */
+    if (x.access != Access::Public || !object_class ||
+        object_class == x.enclosing ||
+        entity_table[x.enclosing].kind != Entity::Kind::ClassType ||
+        entity_table[object_class].kind != Entity::Kind::ClassType ||
+        !base_step(object_class, x.enclosing, ambiguous))
+        return true;
+    Access by_using = Access::Public;
+    if (entity_table.bound_by_using_access(object_class, x.name, by_using))
+        return true;
+    Access as = access_as_member_of(object_class, x.enclosing, x.access);
+    if (as == Access::Public)
+        return true;
+    if (!accessible_named_in(object_class, x.enclosing, x.access))
+        return false;
+    if (as != Access::Protected || !x.nonstatic_member ||
+        in_friend_of(object_class))
+        return true;
+    std::array<EntityIndex, 4> starts = {EntityIndex{}, defining_class,
+                                         EntityIndex{}, access_class};
+    if (function_state.active)
+        starts[0] = function_state.function;
+    if (!is_namespace(current_scope))
+        starts[2] = current_scope;
+    for (EntityIndex start : starts)
+        for (EntityIndex here = start; !is_namespace(here);
+             here = entity_table[here].enclosing)
+            if (entity_table[here].kind == Entity::Kind::ClassType &&
+                (here == object_class ||
+                 base_step(object_class, here, ambiguous)))
+                return true;
+    return false;
+}
+
 bool SemanticAnalysis::accessible_at_here(EntityIndex naming,
                                           Access access) const
 {

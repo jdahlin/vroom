@@ -7612,6 +7612,7 @@ class SemanticAnalysis
     /* [class.access]: whether a member with this access can be named
        here */
     bool accessible(EntityIndex member, EntityIndex object_class = 0) const;
+    bool accessible_through(EntityIndex member, EntityIndex object_class) const;
     bool accessible_here(EntityIndex member, EntityIndex object_class) const;
     /* [class.access.base]/5: a member of class declared with access
        access named in class naming */
