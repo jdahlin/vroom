@@ -800,10 +800,20 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     bool names_class_member =
         !is_namespace(q.entity) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType;
+    /* ([ext:clang_later_edition_features] before C++20 too, in a class
+       whose base declares the enumeration: clang's "a C++20 extension") */
+    bool base_enumeration =
+        !is_namespace(q.entity) && defining_class &&
+        entity_table[q.entity].kind == Entity::Kind::Enumeration &&
+        entity_table[entity_table[q.entity].enclosing].kind ==
+            Entity::Kind::ClassType &&
+        entity_table[q.entity].enclosing != defining_class &&
+        derived_from(defining_class, entity_table[q.entity].enclosing);
     if (!is_namespace(q.entity) &&
         entity_table[q.entity].kind == Entity::Kind::Enumeration &&
         kind == Entity::Kind::Enumerator && !found.ambiguous &&
-        tokens.files.behavior.edition >= StandardEdition::Cplusplus20) {
+        (tokens.files.behavior.edition >= StandardEdition::Cplusplus20 ||
+         base_enumeration)) {
         /* [namespace.udecl]/3, [enum.udecl]: "each using-declarator shall
            either name an enumerator" (C++20: through its enumeration), the
            name introduced in the scope the declaration is in */
