@@ -7,6 +7,7 @@
  * 128 bits so that extreme 64-bit case values cannot overflow.  No allocation and no AST walk.
  * Called by the shared walker (walk/statement.c) and by arm64's statement lowering.
  */
+#include <algorithm>
 #include "../codegen-internal.h"
 #include "common/span.h"
 
@@ -34,13 +35,6 @@ static I128 em_switch_normalize(I128 v, unsigned bits, bool sg)
     return static_cast<I128>(u);
 }
 
-static int em_switch_compare(const void *a, const void *b)
-{
-    const auto *x = static_cast<const EmSwitchCase *>(a),
-               *y = static_cast<const EmSwitchCase *>(b);
-    return (x->lo > y->lo) - (x->lo < y->lo);
-}
-
 VPRIV bool em_switch_prepare(EmSwitchCase *cases, uint32_t n, unsigned bits,
                              bool sg)
 {
@@ -50,7 +44,10 @@ VPRIV bool em_switch_prepare(EmSwitchCase *cases, uint32_t n, unsigned bits,
         if (entry.lo > entry.hi)
             return false;
     }
-    qsort(cases, n, sizeof *cases, em_switch_compare);
+    std::sort(cases, cases + n,
+              [](const EmSwitchCase &x, const EmSwitchCase &y) {
+                  return x.lo < y.lo;
+              });
     for (uint32_t i = 1; i < n; i++)
         if (cases[i - 1].hi >= cases[i].lo)
             return false;

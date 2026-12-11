@@ -6,6 +6,7 @@
  * variables in one function).  Here a read costs a binary search: the value at the end of b is
  * that of the nearest dominator of b (or b) in S = the variable's defining blocks and their
  * iterated dominance frontier.  S is found on the variable's first read. */
+#include <algorithm>
 #include <array>
 #include "../walk/walk.h"
 #include "../walk/proto.h"
@@ -211,14 +212,6 @@ static void virbuild_dominator_definitions(CodegenContext *e,
     }
 }
 
-static int virbuild_word_compare(const void *a, const void *b)
-{
-    uint32_t x = *static_cast<const uint32_t *>(a),
-             y = *static_cast<const uint32_t *>(b);
-
-    return (x > y) - (x < y);
-}
-
 static void virbuild_break_add(CodegenContext *e, VirbuildDominatorSsa *D,
                                uint32_t position, uint32_t block)
 {
@@ -257,7 +250,8 @@ static void virbuild_dominator_variable_build(CodegenContext *e,
     for (uint32_t i = 0; i < set->count; i++)
         set->at[i] = D->preorder[set->at[i]];
     if (set->count > 1)
-        qsort(set->at, set->count, sizeof *set->at, virbuild_word_compare);
+        std::sort(set->at, set->at + set->count,
+                  [](uint32_t x, uint32_t y) { return x < y; });
 
     /* a sweep over the preorder; the open subtrees are a stack, kept past the set's end */
     uint32_t n = set->count, base = set->count;

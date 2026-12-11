@@ -527,18 +527,17 @@ class ItaniumMangler
     /* [abi:mangle.template-arg] a template parameter object's value, and
        the object's own name, _ZTA <template-arg> */
     bool parameter_object_arg(EntityIndex object);
-    bool parameter_object_value(QualifiedType type, uint32_t node);
+    bool parameter_object_value(QualifiedType type, SemanticIndex node);
     /* a subobject of a template parameter object's value (node 0: an empty
        base class) */
     struct ObjectElement {
         QualifiedType type;
-        uint32_t node = 0;
+        SemanticIndex node;
     };
-    void parameter_object_elements(QualifiedType type,
-                                   CheckedSpan<const uint32_t> items,
+    void parameter_object_elements(QualifiedType type, NodeList items,
                                    uint32_t count,
                                    OwnedArray<ObjectElement> &elements);
-    bool zero_object_value(uint32_t node) const;
+    bool zero_object_value(SemanticIndex node) const;
     bool template_parameter_object_name(EntityIndex object);
 
     /* ---- expressions.cpp: what the four sources share ---- */

@@ -208,7 +208,7 @@ bool CLowering::fundamental_typeinfos()
 {
     if (!rtti)
         return true;
-    static const char *const codes[] = {
+    static constexpr const char *const codes[] = {
         "Dn", "v", "b", "w", "c",  "a", "h", "s", "t", "i",  "j",  "l", "m",
         "x",  "y", "n", "o", "Dh", "f", "d", "e", "g", "Du", "Ds", "Di"};
     /* each code's type_info, then its pointer and pointer-to-const ones */

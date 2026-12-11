@@ -287,7 +287,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
         left.entity && entity_table[left.entity].kind == Entity::Kind::Variable)
         VTRY_SET(r, pointer_exceptions_superset(
                         n, entity_table[left.entity].exceptions, right.node));
-    uint32_t assigned = left.node;
+    SemanticIndex assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
@@ -530,7 +530,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
             n, "class.copy.assign",
             "a class assignment to a volatile or non-lvalue left operand");
     VTRY(r, operand_value(n, right));
-    uint32_t assigned = left.node;
+    SemanticIndex assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;
     m.entity = 0;

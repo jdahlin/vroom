@@ -54,6 +54,7 @@
  * possibly empty comma-separated list of expressions.")  What an attribute
  * means, and which of them it takes, is not grammar.
  */
+#include <bit>
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -98,7 +99,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     /* "weak: The weak attribute causes a declaration of an external symbol
        to be emitted as a weak symbol rather than a global." */
     {.name = "weak", .flag = GnuFlag::Weak},
-    {.name = "weak_import", .flag = GnuFlag::Weak},
+    {.name = "weak_import", .flag = GnuFlag::WeakImport},
     /* "used: This attribute, attached to a function, means that code must
        be emitted for the function even if it appears that the function is
        not referenced." */
@@ -756,7 +757,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             if (count == 4) {
                 VTRY(r, gnu_integer_argument(at, argument, assumed));
             }
-            if (!assumed || (assumed & (assumed - 1)))
+            if (!std::has_single_bit(assumed))
                 return not_supported_because(
                     at, "ext.gnu",
                     "an assume_aligned attribute that is not one constant "
@@ -767,8 +768,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             uint64_t alignment = 16;
             if (count == 4) {
                 VTRY(r, gnu_integer_argument(at, argument, alignment));
-                if (!alignment || (alignment & (alignment - 1)) ||
-                    alignment > (1u << 28))
+                if (!std::has_single_bit(alignment) || alignment > (1u << 28))
                     /* clang: "requested alignment is not a power of 2" */
                     return not_supported_because(
                         at, "ext.gnu",
@@ -1376,7 +1376,7 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
         return r;
     EnableIfTerm term, callee;
     if (m.node && semantics[m.node].kind == SemanticNode::Kind::Call) {
-        uint32_t named =
+        SemanticIndex named =
             semantics[m.node].as<SemanticNode::Kind::Call>().callee();
         if (named && semantics[named].kind == SemanticNode::Kind::Entity &&
             entity_table[semantics[named].entity_a()].kind ==
@@ -1518,7 +1518,7 @@ AnalysisResult SemanticAnalysis::refuse_unapplied_attributes(SyntaxRef at,
         GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak |
         GnuFlag::Used | GnuFlag::Section | GnuFlag::Packed | GnuFlag::Aligned |
         GnuFlag::Mode | GnuFlag::VectorSize | GnuFlag::Constructor |
-        GnuFlag::Destructor | GnuFlag::Cleanup;
+        GnuFlag::Destructor | GnuFlag::Cleanup | GnuFlag::WeakImport;
     if (flags.any(unapplied) || section)
         return not_supported_because(
             at, "ext.gnu",

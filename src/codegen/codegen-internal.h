@@ -1322,7 +1322,7 @@ extern const uint8_t codegen_temporary_registers[CODEGEN_TEMPORARY_COUNT];
 /* the tempregs index of x<r>, or -1 */
 static inline int codegen_temporary_index(int r)
 {
-    static const int8_t tidx_of[34] = {
+    static constexpr int8_t tidx_of[34] = {
         -1, -1, -1, -1, -1, -1, -1, -1, -1, 0,  1,  2,  3,  4,  5,  6,  -1,
         -1, -1, 7,  8,  9,  10, 11, 12, 13, 14, 15, 16, -1, -1, -1, -1, -1,
     };
@@ -1892,7 +1892,6 @@ inline constexpr uint64_t inline_frame_max = 16384;
 VPRIV bool inline_frame_too_large(CodegenUnit *E, cc::Context *c, uint32_t s);
 } // namespace codegen
 /* VIR could inline a call to s (size aside) */ /* per function: 1 when its one reference in the TU is a direct call */
-VPRIV int codegen_u32_compare(const void *a, const void *b);
 /* tu.c */
 VPRIV void codegen_work_enqueue(CodegenUnit *E, uint32_t item);
 

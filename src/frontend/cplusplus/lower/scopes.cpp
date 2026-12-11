@@ -16,7 +16,9 @@ void CLowering::destroy(size_t mark, OwnedArray<uint32_t> &out, TokenIndex at)
     for (size_t i = live.size(); i-- > mark;) {
         const ScopeRecord &r = live[i];
         if (r.kind == ScopeRecord::Kind::Subobjects) {
-            uint32_t destructions2 = subobject_destructions(r.symbol);
+            /* (a subobjects record's symbol: the destructions' node) */
+            uint32_t destructions2 =
+                subobject_destructions(SemanticIndex(r.symbol));
             if (destructions2)
                 out.append(destructions2);
             continue;
@@ -116,7 +118,7 @@ uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
     Collection each;
     if (construct) {
         each = collect(false);
-        CheckedSpan<const uint32_t> given = analysis.semantics.items(
+        NodeList given = analysis.semantics.nodes(
             construct->as<SemanticNode::Kind::Construct>().arguments_first());
         argument_count =
             construct->as<SemanticNode::Kind::Construct>().arguments_count();

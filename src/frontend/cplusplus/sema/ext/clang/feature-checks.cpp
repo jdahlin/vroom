@@ -274,7 +274,7 @@ int compare_check(CheckKind kind, const char *name, size_t n,
 int64_t answer(const ImplementationDefinedBehavior &b, CheckKind kind,
                const char *name, size_t n)
 {
-    size_t lo = 0, hi = sizeof feature_checks / sizeof feature_checks[0];
+    size_t lo = 0, hi = std::size(feature_checks);
     uint64_t bit = check_variant(b);
     /* the rows of one operand are adjacent (one per value) */
     while (lo < hi) {
@@ -284,7 +284,7 @@ int64_t answer(const ImplementationDefinedBehavior &b, CheckKind kind,
         else
             hi = mid;
     }
-    for (; lo < sizeof feature_checks / sizeof feature_checks[0] &&
+    for (; lo < std::size(feature_checks) &&
            !compare_check(kind, name, n, feature_checks[lo]);
          lo++)
         if (feature_checks[lo].variants & bit)

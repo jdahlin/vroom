@@ -235,7 +235,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
         if (in->op == vir::Op::And && a64_vir_test_branch_fold(L, b, i))
             return;
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static const uint8_t rr[] = {
+        static constexpr uint8_t rr[] = {
             [std::to_underlying(vir::Op::Add)] = A64OpAdd,
             [std::to_underlying(vir::Op::Sub)] = A64OpSub,
             [std::to_underlying(vir::Op::And)] = A64OpAnd,
@@ -243,7 +243,7 @@ VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
             [std::to_underlying(vir::Op::Xor)] = A64OpEor,
             [std::to_underlying(vir::Op::Ptradd)] = A64OpAdd};
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static const uint8_t ri[] = {
+        static constexpr uint8_t ri[] = {
             [std::to_underlying(vir::Op::Add)] = A64OpAddi,
             [std::to_underlying(vir::Op::Sub)] = A64OpSubi,
             [std::to_underlying(vir::Op::And)] = A64OpAndi,

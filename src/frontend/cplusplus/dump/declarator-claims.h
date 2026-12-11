@@ -723,7 +723,7 @@ class DeclaratorClaims
         }
         auto a = anchor;
         SourcePosition end = tokens.position(a.end_token() - 1);
-        uint32_t extent = tokens[a.end_token() - 1].extent;
+        uint32_t extent = tokens.preprocessing(a.end_token() - 1).extent;
         print(out, end.file_name, "\t", tokens.position(d.first_token()).line,
               "-", tokens.position(last).line, "\t", end.line, ":",
               end.column + extent, "\t");

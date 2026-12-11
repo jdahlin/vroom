@@ -84,7 +84,7 @@ AnalysisResult SemanticAnalysis::asm_declaration(AsmDeclaration n)
  * the code generator's to say.
  */
 AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
-                                                 uint32_t &built)
+                                                 SemanticIndex &built)
 {
     uint32_t i = 0;
     TokenIndex name = 0;
@@ -145,7 +145,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
  * their identifiers' numbers, as a goto_statement's.
  */
 AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
-                                                   uint32_t &built)
+                                                   SemanticIndex &built)
 {
     uint64_t flags = 0;
     uint32_t i = 1;
@@ -170,7 +170,8 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             n, "ext.gnu",
             "an asm statement that ends before its template string");
     TokenIndex tmpl = first_element(n.elements(i + 1)).token();
-    OwnedArray<uint32_t> operands, clobbers, labels;
+    OwnedArray<SemanticIndex> operands;
+    OwnedArray<uint32_t> clobbers, labels;
     uint32_t outputs = 0;
     unsigned section = 0;
     AnalysisResult result = AnalysisResult::WellFormed;
@@ -180,7 +181,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         } else if (c.is(PreprocessingOpOrPunc::ColonColon)) {
             section += 2;
         } else if (c.is_node()) {
-            uint32_t operand = 0;
+            SemanticIndex operand = {};
             AnalysisResult r =
                 gnu_asm_operand(GnuAsmOperand(c), section == 1, operand);
             if (r != AnalysisResult::WellFormed) {

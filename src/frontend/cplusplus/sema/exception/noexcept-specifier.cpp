@@ -438,7 +438,7 @@ void SemanticAnalysis::open_parameter_scope(
        class's names and its template's parameters are found past it) */
     if (is_namespace(current_scope) && defining_class)
         current_scope = defining_class;
-    EntityIndex scope = open_scope(0, true);
+    EntityIndex scope = open_scope({}, true);
     OwnedArray<EntityIndex> pack;
     uint32_t pack_name = 0;
     for (const ParameterMeaning &parameter : list) {
@@ -508,9 +508,9 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
     ScopedValue<QualifiedType> self(declarator_this, declarator_this);
     ScopedValue<EntityIndex> around(function_state.this_class,
                                     function_state.this_class);
-    EntityIndex member_of = 0;
+    EntityIndex member_of = {};
     if (member && !function_state.active && !function_explicit_object)
-        member_of = declarator_member_class(current_declaration, 0);
+        member_of = declarator_member_class(current_declaration, {});
     if (member_of) {
         function_state.this_class = member_of;
         declarator_this =
@@ -737,7 +737,7 @@ int SemanticAnalysis::exception_type_allowed(TypeIndex t,
    named, perhaps through & ([impl.clang] "target exception specification
    is not superset of source") */
 AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
-    SyntaxRef at, ExceptionSpecification target, uint32_t node)
+    SyntaxRef at, ExceptionSpecification target, SemanticIndex node)
 {
     if (!target.written || !tokens.files.behavior.exceptions ||
         tokens.files.behavior.has(
@@ -756,7 +756,7 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
             f = s.entity_a();
             continue;
         default:
-            node = 0;
+            node = {};
         }
     }
     if (!f || entity_table[f].kind != Entity::Kind::Function)

@@ -153,7 +153,11 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     VTRY(r, member_object(access, arrow, true, m));
     const struct Type object = type_table[m.type.unqualified()];
     TypeIndex object_type = m.type.unqualified();
-    bool scalar = scalar_type(object_type);
+    /* [ext:gnu_vector_size] [impl.clang]: a vector's pseudo-destructor, as
+       a scalar's */
+    bool scalar = scalar_type(object_type) ||
+                  object.kind == Type::Kind::Vector ||
+                  object.kind == Type::Kind::ExtVector;
     if (object.kind != Type::Kind::ClassType && !scalar) {
         /* (void: a Microsoft extension, a pseudo-destructor on type void) */
         if ((fundamental_of(m.type) == FundamentalType::None &&
@@ -378,7 +382,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             return not_supported_because(
                 n, "class.temporary",
                 "a pseudo-destructor call on a class or array prvalue");
-        uint32_t operand = m.node;
+        SemanticIndex operand = m.node;
         if (arrow)
             operand = semantics[operand].children()[0];
         m = result;
@@ -404,7 +408,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         named_function.category = ValueCategory::Lvalue;
         named_function.evaluation = Constness::Constant;
         named_function.entity = destructor;
-        uint32_t callee = expression_node(
+        SemanticIndex callee = expression_node(
             SemanticNode::Kind::Entity, named_function, at, destructor.index());
         result.node =
             expression_node(SemanticNode::Kind::Call, result, at, callee,

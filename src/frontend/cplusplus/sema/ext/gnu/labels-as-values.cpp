@@ -58,7 +58,8 @@ AnalysisResult SemanticAnalysis::gnu_label_address(SyntaxRef n,
 /* [ext:gnu_labels_as_values] goto * expression ;: the operand is
    implicitly converted to const void*, as clang does (an integer is an
    error) */
-AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
+AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n,
+                                                   SemanticIndex &built)
 {
     if (!function_state.active || n.size() != 4)
         return not_supported_because(

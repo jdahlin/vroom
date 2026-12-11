@@ -701,7 +701,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
            a variable not usable in constant expressions or a block-scope
            variable's value ([impl.clang] not folded either; in an
            instantiation reported at the template) */
-        uint32_t read = m.node;
+        SemanticIndex read = m.node;
         while (read && semantics[read].kind == SemanticNode::Kind::Conversion)
             read =
                 semantics[read].as<SemanticNode::Kind::Conversion>().operand();
@@ -791,7 +791,7 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
  * one clang folds as an extension ((unsigned long)(int *)0 + 1), not a
  * variable length array's bound.
  */
-bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
+bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
 {
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
@@ -836,7 +836,7 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
         auto call_node = x.as<SemanticNode::Kind::Call>();
         /* a call of a function that is neither constexpr nor a builtin
            clang folds: its value is the run's */
-        uint32_t callee = call_node.callee();
+        SemanticIndex callee = call_node.callee();
         if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
             semantics[callee].conversion() == ConversionKind::FunctionToPointer)
             callee = semantics[callee]
@@ -854,8 +854,7 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
             return true;
         if (call_node.object() && depends_on_run_time_state(call_node.object()))
             return true;
-        CheckedSpan<const uint32_t> args =
-            semantics.items(call_node.arguments_first());
+        NodeList args = semantics.nodes(call_node.arguments_first());
         for (uint32_t i = 0; i < call_node.arguments_count(); i++)
             if (depends_on_run_time_state(args[i]))
                 return true;

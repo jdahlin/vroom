@@ -39,12 +39,13 @@ namespace cplusplus
  * (hold_names), so that nothing after it rests on what it would have
  * declared.
  */
-AnalysisResult SemanticAnalysis::statement(SyntaxElement s, uint32_t &built)
+AnalysisResult SemanticAnalysis::statement(SyntaxElement s,
+                                           SemanticIndex &built)
 {
     /* [temp.res]/6: whether a statement's construct names a template
        argument is its own, not its enclosing statement's */
     ScopedValue<bool> named(argument_named, false);
-    built = 0;
+    built = {};
     if (s.is_token())
         return not_supported_because(current_declaration, "stmt.pre",
                                      "a statement that is a single token");
@@ -70,7 +71,7 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s, uint32_t &built)
             /* [ext:gnu_extension_keyword]: __extension__ changes no meaning */
             return statement(first_element(x.elements(1)), built);
         },
-        [&](CompoundStatement c) { return compound_statement(c, 0, built); },
+        [&](CompoundStatement c) { return compound_statement(c, {}, built); },
         [&](ExpressionStatement e) { return expression_statement(e, built); },
         [&](SelectionStatement c) { return selection_statement(c, built); },
         [&](IterationStatement c) { return iteration_statement(c, built); },
@@ -205,7 +206,7 @@ static SyntaxElement argument_clause_at(SyntaxElement c, TokenIndex at)
  */
 AnalysisResult SemanticAnalysis::assume_argument(Statement n, SyntaxElement c,
                                                  TokenIndex &t,
-                                                 uint32_t &condition)
+                                                 SemanticIndex &condition)
 {
     SyntaxElement clause = argument_clause_at(c, t + 1);
     if (!clause) {
@@ -250,7 +251,7 @@ AnalysisResult SemanticAnalysis::assume_argument(Statement n, SyntaxElement c,
  * Other attributes of a statement have no rules here.
  */
 AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
-                                                      uint32_t &built)
+                                                      SemanticIndex &built)
 {
     /* the attribute-specifiers, then the statement */
     if (n.size() < 2)
@@ -258,7 +259,7 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
             n, "stmt.pre", "an attributed statement with too few parts");
     SyntaxElement inner = last_element(n.elements());
     bool musttail = false;
-    uint32_t assumed = 0;
+    SemanticIndex assumed = {};
     bool declaration = inner.is(SyntaxKind::SimpleDeclaration);
     uint32_t before = n.size() - 1;
     for (SyntaxElement c : n.elements()) {
@@ -393,14 +394,15 @@ bool SemanticAnalysis::musttail_similar(QualifiedType a, QualifiedType b) const
    of a function call" whose function type is the caller's, with nothing to
    destroy after it.  What needs the lowered code (temporaries) is refused
    there */
-AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t &built)
+AnalysisResult SemanticAnalysis::musttail_return(Statement n,
+                                                 SemanticIndex &built)
 {
     if (!built || semantics[built].kind != SemanticNode::Kind::ReturnStatement)
         return not_supported_because(n, "stmt.return",
                                      "a musttail return of this shape");
     built =
         semantics.with(built, [&](SemanticNode &changed) { changed.op = 1; });
-    uint32_t value =
+    SemanticIndex value =
         semantics[built].as<SemanticNode::Kind::ReturnStatement>().operand();
     while (value &&
            (semantics[value].kind == SemanticNode::Kind::Conversion ||
@@ -445,7 +447,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t &built)
                           "non-member or static member function cannot perform "
                           "a tail call to non-static member function",
                           "stmt.return");
-    uint32_t named = call.as<SemanticNode::Kind::Call>().callee();
+    SemanticIndex named = call.as<SemanticNode::Kind::Call>().callee();
     while (semantics[named].kind == SemanticNode::Kind::Conversion)
         named = semantics[named].as<SemanticNode::Kind::Conversion>().operand();
     if (member && semantics[named].kind == SemanticNode::Kind::Entity &&
@@ -534,13 +536,13 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t &built)
  */
 AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
                                               EntityIndex conflicts,
-                                              uint32_t &built)
+                                              SemanticIndex &built)
 {
     if (s.is(SyntaxKind::CompoundStatement))
         return compound_statement(s, conflicts, built);
     if (!s.is(SyntaxKind::SimpleDeclaration))
         return statement(s, built);
-    uint32_t declaration = 0;
+    SemanticIndex declaration = {};
     AnalysisResult r = AnalysisResult::WellFormed;
     {
         ScopedValue in_block(current_scope);
@@ -562,9 +564,10 @@ AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
  * variable, b: its initializer's node), several in a declarations node, a
  * null statement when it declares no variable (a typedef).
  */
-uint32_t SemanticAnalysis::declaration_statements(size_t first, TokenIndex at)
+SemanticIndex SemanticAnalysis::declaration_statements(size_t first,
+                                                       TokenIndex at)
 {
-    OwnedArray<uint32_t> each;
+    OwnedArray<SemanticIndex> each;
     for (size_t i = first; i < block_variables.size(); i++)
         each.append(
             statement_node(SemanticNode::Kind::DeclarationStatement, at,
@@ -575,7 +578,7 @@ uint32_t SemanticAnalysis::declaration_statements(size_t first, TokenIndex at)
         return statement_node(SemanticNode::Kind::NullStatement, at);
     if (each.size() == 1)
         return each[0];
-    uint32_t built = statement_node(SemanticNode::Kind::Declarations, at);
+    SemanticIndex built = statement_node(SemanticNode::Kind::Declarations, at);
     semantics.set_list(built, {&each[0], each.size()});
     return built;
 }
@@ -610,7 +613,7 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
 {
     SyntaxRef at = node_of(c);
     AnalysisResult r = AnalysisResult::WellFormed;
-    uint32_t declaration = 0;
+    SemanticIndex declaration = {};
     if (c.is(SyntaxKind::Condition)) {
         /* attribute-specifier-seq_opt: one that changes nothing generated
            ([[maybe_unused]]) */
@@ -674,7 +677,7 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
         if (record.kind == Type::Kind::LvalueReference ||
             record.kind == Type::Kind::RvalueReference) {
             m.type = record.operand;
-            m.entity = 0;
+            m.entity = {};
         }
         m.node =
             expression_node(SemanticNode::Kind::Entity, m,
@@ -707,7 +710,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
     require_complete(cls);
     OwnedArray<EntityIndex> functions, templates;
     bool followed = visible_conversion_functions(cls, functions, templates);
-    TypeIndex to = 0;
+    TypeIndex to = {};
     unsigned types = 0;
     for (EntityIndex f : functions) {
         if (entity_table[f].explicit_)

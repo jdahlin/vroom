@@ -41,17 +41,17 @@ namespace cplusplus
  * The range-based for is range_based_for's.
  */
 AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
-                                                     uint32_t &built)
+                                                     SemanticIndex &built)
 {
     StandardKeyword k = leading_keyword(n);
     if (k == StandardKeyword::None)
         return not_supported_because(
             n, "stmt.iter", "an iteration statement with no leading keyword");
-    EntityIndex outer = current_scope, statement_scope = 0;
+    EntityIndex outer = current_scope, statement_scope = {};
     AnalysisResult result = AnalysisResult::WellFormed;
     ExpressionMeaning m;
     TokenIndex at = first_element(n.elements()).token();
-    uint32_t body = 0, init = 0, step_node = 0;
+    SemanticIndex body = {}, init = {}, step_node = {};
     if (k == StandardKeyword::Do) {
         /* do statement while ( expression ) ; */
         if (n.size() != 7)
@@ -59,7 +59,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
                                          "a do statement of unexpected shape");
         function_state.loops++;
         function_state.breakable++;
-        result = substatement(n.body(), 0, body);
+        result = substatement(n.body(), {}, body);
         function_state.loops--;
         function_state.breakable--;
         /* [stmt.do]/1: "The expression is contextually converted to bool;
@@ -76,7 +76,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
             return not_supported_because(
                 n, "stmt.while", "a while statement of unexpected shape");
         if (n.while_condition().is(SyntaxKind::Condition))
-            statement_scope = open_scope(0, false);
+            statement_scope = open_scope({}, false);
         result = condition(n.while_condition(), false, m);
     } else if (k == StandardKeyword::For) {
         if (n.size() < 6)
@@ -101,7 +101,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
              has_step = static_cast<bool>(step);
         if (!init_syntax.is(SyntaxKind::ExpressionStatement) ||
             (has_cond && cond.is(SyntaxKind::Condition)))
-            statement_scope = open_scope(0, false);
+            statement_scope = open_scope({}, false);
         result = with_value(declarations_claimable, false,
                             [&] { return statement(init_syntax, init); });
         if (has_cond)
@@ -135,7 +135,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
    statement, and the variable named (an lvalue) in named */
 AnalysisResult SemanticAnalysis::exposition_variable(
     SyntaxRef n, TokenIndex at, ExpressionMeaning &m, QualifiedType type,
-    bool named, uint32_t &declaration, ExpressionMeaning &variable)
+    bool named, SemanticIndex &declaration, ExpressionMeaning &variable)
 {
     EntityIndex v = make_automatic_variable(current_scope, 0, QualifiedType());
     InitializedValue value;
@@ -161,8 +161,8 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     OwnedArray<ExpressionMeaning> early;
     OwnedArray<EntityIndex> set;
     ExpressionMeaning f = range;
-    uint32_t object = 0;
-    EntityIndex chosen = 0;
+    SemanticIndex object = {};
+    EntityIndex chosen = {};
     AnalysisResult r = AnalysisResult::WellFormed;
     if (member) {
         bool ambiguous = false;
@@ -180,7 +180,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
                 deduce_member_body_now(overload);
         overloaded_callee = at;
         r = member_access(at, e, f);
-        overloaded_callee = 0;
+        overloaded_callee = {};
         if (r != AnalysisResult::WellFormed)
             return r;
         if (!f.node ||
@@ -201,7 +201,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         types.append(range.type);
         OwnedArray<EntityIndex> found;
         OwnedArray<EntityIndex> templates;
-        if (!argument_dependent_lookup(name, types, found, 0, templates))
+        if (!argument_dependent_lookup(name, types, found, {}, templates))
             return not_supported_because(
                 n, "basic.lookup.argdep",
                 "begin or end with unknown argument-dependent lookup");
@@ -229,7 +229,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             function_candidates(functions, false, candidates, first_arguments);
             VTRY(added,
                  template_candidates(n, group, {early.data(), 1}, candidates,
-                                     first_arguments, all, none_value, 0,
+                                     first_arguments, all, none_value, {},
                                      none_value, none_value));
             if (candidates.empty())
                 return not_supported_because(
@@ -250,10 +250,10 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
             f = ExpressionMeaning();
             overloaded_callee = at;
             r = named_entity(at, selected, f, false);
-            overloaded_callee = 0;
+            overloaded_callee = {};
             if (r != AnalysisResult::WellFormed)
                 return r;
-            return call_with(n, f, f.type, 0, 0, arguments, early, m);
+            return call_with(n, f, f.type, {}, {}, arguments, early, m);
         }
         for (EntityIndex e : found)
             overload_set(e, set);
@@ -266,7 +266,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         f = ExpressionMeaning();
         overloaded_callee = at;
         r = named_entity(at, set[0], f, false);
-        overloaded_callee = 0;
+        overloaded_callee = {};
         if (r != AnalysisResult::WellFormed)
             return r;
     }
@@ -302,7 +302,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
  */
 AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                                                  uint32_t declaration,
-                                                 uint32_t &built)
+                                                 SemanticIndex &built)
 {
     if (declaration + 5 != n.size())
         return not_supported_because(n, "stmt.ranged",
@@ -311,12 +311,12 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     SyntaxElement initializer = first_element(n.elements(declaration + 2));
     TokenIndex at = first_element(n.elements(declaration + 1)).token();
     ScopedValue outer(current_scope);
-    EntityIndex statement_scope = open_scope(0, false);
-    OwnedArray<uint32_t> items;
+    EntityIndex statement_scope = open_scope({}, false);
+    OwnedArray<SemanticIndex> items;
     AnalysisResult result = AnalysisResult::WellFormed;
     /* the init-statement */
     if (declaration == 3) {
-        uint32_t init = 0;
+        SemanticIndex init = {};
         result = with_value(declarations_claimable, false, [&] {
             return statement(first_element(n.elements(2)), init);
         });
@@ -384,12 +384,12 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                               "from a braced range of braced lists",
                               "dcl.type.auto.deduct");
         EntityIndex std_ns =
-            entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-        EntityIndex ilist_tmpl = 0;
+            entity_table.find({}, tokens.pp.identifier("std", 3) + 1);
+        EntityIndex ilist_tmpl = {};
         if (std_ns)
             ilist_tmpl = entity_table.find(
                 std_ns, tokens.pp.identifier("initializer_list", 16) + 1);
-        TemplateRef ct = 0;
+        TemplateRef ct = {};
         if (ilist_tmpl)
             ct = class_template_of(ilist_tmpl);
         if (!ct)
@@ -399,7 +399,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         TemplateArgument targ;
         targ.kind = TemplateArgument::KindT::Type;
         targ.type = elem;
-        EntityIndex ilist_class = 0;
+        EntityIndex ilist_class = {};
         require_complete_class++;
         r = instantiate_class(initializer, ct, &targ, 1, ilist_class);
         require_complete_class--;
@@ -426,7 +426,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             return r;
     }
     QualifiedType forwarding = reference_to(placeholder_type(false), true);
-    uint32_t declared = 0;
+    SemanticIndex declared = {};
     ExpressionMeaning range;
     r = exposition_variable(n, at, m, forwarding, false, declared, range);
     if (r != AnalysisResult::WellFormed)
@@ -517,18 +517,18 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     r = indirection_of(n, at, SyntaxElement(), element);
     if (r != AnalysisResult::WellFormed)
         return r;
-    uint32_t variable = 0;
+    SemanticIndex variable = {};
     r = for_range_declaration(range_declaration, element, variable);
     if (r != AnalysisResult::WellFormed)
         return r;
-    uint32_t body = 0;
+    SemanticIndex body = {};
     function_state.loops++;
     function_state.breakable++;
     result = substatement(last_element(n.elements()), statement_scope, body);
     function_state.loops--;
     function_state.breakable--;
-    uint32_t pair[2] = {variable, body};
-    uint32_t loop_body = statement_node(SemanticNode::Kind::Block, at);
+    SemanticIndex pair[2] = {variable, body};
+    SemanticIndex loop_body = statement_node(SemanticNode::Kind::Block, at);
     semantics.set_list(loop_body, {pair, 2});
     items.append(statement_node(SemanticNode::Kind::ForStatement, at, 0,
                                 condition.node, step.node, loop_body));
@@ -547,7 +547,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ]
  */
 AnalysisResult SemanticAnalysis::for_range_declaration(
-    SyntaxElement d, const ExpressionMeaning &element, uint32_t &built)
+    SyntaxElement d, const ExpressionMeaning &element, SemanticIndex &built)
 {
     SyntaxRef at = node_of(d);
     /* standard attributes without effect before it ([[maybe_unused]]) */

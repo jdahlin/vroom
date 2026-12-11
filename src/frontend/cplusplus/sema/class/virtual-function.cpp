@@ -177,7 +177,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
        (any slot of a direct base's virtual table group is one, inherited
        or not, under its first declaration's name); each function
        overridden is checked below, in every base it is in */
-    EntityIndex overridden = 0;
+    EntityIndex overridden = {};
     /* [class.virtual]/17 holds against every function overridden */
     bool overrides_deleted = false, overrides_live = false;
     const Entity &x = entity_table[c];
@@ -539,7 +539,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* a copy: declare_implicit below adds an entity, which may move
        entity_table's (its bases, members and type, read here, stay) */
     const Entity x = entity_table[c];
-    EntityIndex primary = 0;
+    EntityIndex primary = {};
     if (!primary_base_choice(c, primary))
         /* a primary base that is not the first base: allocated first
            ([abi:class-types] II), out of declaration order */
@@ -567,7 +567,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 primary_virtual = true;
             }
     /* the virtual bases allocated with the primary base chain */
-    EntityIndex primary_class = 0;
+    EntityIndex primary_class = {};
     if (primary)
         primary_class =
             type_table[entity_table[primary].type.unqualified()].entity;
@@ -849,14 +849,14 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         }
     };
     if (pd)
-        secondary(primary, 0, *pd, 1);
+        secondary(primary, {}, *pd, 1);
     for (EntityIndex base : bases_of(x)) {
         if (base == primary || entity_table[base].virtual_base)
             continue;
         Optional<const DynamicClass &> bd = dynamic_of(
             type_table[entity_table[base].type.unqualified()].entity);
         if (bd)
-            secondary(base, 0, *bd, 0);
+            secondary(base, {}, *bd, 0);
     }
     /* [abi:vtable-construction] category 3: then a virtual table for each
        dynamic virtual base, in inheritance graph order */
@@ -957,7 +957,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             if (dtor_defined)
                 return dr;
             unsupported.resize(unsupported_before);
-            d.deallocation = 0;
+            d.deallocation = {};
             d.deallocation_sized = false;
         }
         if (d.deallocation &&
@@ -1073,20 +1073,21 @@ bool SemanticAnalysis::abstract_class(QualifiedType t) const
  * bases are constructed, before the members.  The statement that does,
  * 0 when class c is not dynamic.
  */
-uint32_t SemanticAnalysis::vtable_pointer_store(EntityIndex c, TokenIndex at)
+SemanticIndex SemanticAnalysis::vtable_pointer_store(EntityIndex c,
+                                                     TokenIndex at)
 {
     if (!entity_table[c].details().dynamic)
-        return 0;
+        return {};
     ExpressionMeaning self;
     if (this_pointer(at, self) != AnalysisResult::WellFormed)
-        return 0;
+        return {};
     ExpressionMeaning stored;
     stored.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     stored.category = ValueCategory::Prvalue;
     stored.evaluation = Constness::NotConstant;
-    uint32_t e = expression_node(SemanticNode::Kind::VtablePointerStore, stored,
-                                 at, self.node, c.index());
+    SemanticIndex e = expression_node(SemanticNode::Kind::VtablePointerStore,
+                                      stored, at, self.node, c.index());
     return statement_node(SemanticNode::Kind::ExpressionStatement, at, e);
 }
 

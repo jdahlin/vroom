@@ -19,6 +19,7 @@
  * `unsupported` with their subclause.  The layout is the Itanium ABI's,
  * made at the closing } (abi/itanium/layout.cpp).
  */
+#include <bit>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -667,6 +668,20 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                            "name a class declared in the "
                                            "nominated namespace",
                                            "class.pre");
+            /* [ext:using-declared class] [impl.clang]: one a
+               using-declaration binds in the nominated namespace is defined
+               as the class it names, from a namespace enclosing it */
+            EntityIndex nominated = q.entity;
+            if (found.entity &&
+                entity_table[found.entity].kind == Entity::Kind::ClassType &&
+                entity_table[found.entity].enclosing != found.found_in &&
+                !entity_table[found.entity].defined &&
+                entity_table.bound_by_using(q.entity,
+                                            tokens.identifier(head_name)) &&
+                namespace_encloses(current_scope,
+                                   entity_table[found.entity].enclosing))
+                nominated = found.found_in =
+                    entity_table[found.entity].enclosing;
             if (!found.entity ||
                 entity_table[found.entity].kind != Entity::Kind::ClassType ||
                 entity_table[found.entity].enclosing != found.found_in)
@@ -674,7 +689,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                              "a qualified class definition "
                                              "with no matching class found");
             bool directly = true;
-            for (EntityIndex y = found.found_in; y != q.entity;
+            for (EntityIndex y = found.found_in; y != nominated;
                  y = entity_table[y].enclosing)
                 if (!y || !entity_table[y].inline_)
                     directly = false;
@@ -4559,11 +4574,15 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
                           "'static' can only be specified inside the class "
                           "definition",
                           "class.static");
-    if (!definition || s.typedef_ || s.extern_)
+    if (s.typedef_)
+        return ill_formed(declaration,
+                          "a typedef declarator cannot be qualified",
+                          "dcl.meaning");
+    if (!definition || s.extern_)
         return not_supported_because(
             declaration, "class.mfct",
             "an out-of-class member function that is no definition or is "
-            "typedef or extern");
+            "extern");
     EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
     if (e && entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(declaration, "over",
@@ -4825,7 +4844,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         if (value.evaluation == Constness::Unknown && value.node)
             value.evaluation = evaluate_reference_binding(value.node);
     } else if (constexpr_class && value.node && !literal_array) {
-        uint32_t data = 0;
+        SemanticIndex data = {};
         Constness c =
             evaluate_variable(type, value.node, semantics[value.node].at, data);
         if (c == Constness::Unknown)
@@ -4882,7 +4901,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     }
     x.definition = value.node;
     if (constexpr_reference && !x.gnu_flags.has(GnuFlag::Weak)) {
-        uint32_t bound = value.node;
+        SemanticIndex bound = value.node;
         if (bound && semantics[bound].kind == SemanticNode::Kind::BindReference)
             bound = semantics[bound]
                         .as<SemanticNode::Kind::BindReference>()
@@ -5148,7 +5167,7 @@ AnalysisResult SemanticAnalysis::alignment_specifier(AlignmentSpecifier n,
     alignment = e.value;
     /* [basic.align]/4: "Every alignment value shall be a non-negative
        integral power of two"; clang's limit 2^29 */
-    if (alignment & (alignment - 1))
+    if (std::popcount(alignment) > 1)
         return ill_formed(n, "an alignment shall be a power of two",
                           "dcl.align");
     /* clang: "requested alignment must be 4294967296 bytes or smaller"

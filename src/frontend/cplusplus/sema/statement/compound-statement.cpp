@@ -25,7 +25,7 @@ namespace cplusplus
  */
 AnalysisResult SemanticAnalysis::compound_statement(CompoundStatement n,
                                                     EntityIndex conflicts,
-                                                    uint32_t &built)
+                                                    SemanticIndex &built)
 {
     ScopedValue outer(current_scope);
     open_scope(conflicts, false);
@@ -35,7 +35,7 @@ AnalysisResult SemanticAnalysis::compound_statement(CompoundStatement n,
 
 /* the statements of a block, each with the place for the claims about its
    expressions just after it */
-AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, uint32_t &built)
+AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, SemanticIndex &built)
 {
     OwnedArray<SyntaxElement> items;
     for (auto c : n.elements()) {
@@ -54,14 +54,14 @@ AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, uint32_t &built)
                                             current_scope);
     ScopedValue place(claim_place);
     ScopedValue place_scope(claim_scope);
-    OwnedArray<uint32_t> statements;
+    OwnedArray<SemanticIndex> statements;
     for (size_t i = 0; i < items.size(); i++) {
         SyntaxElement s = items[i];
         claim_place = s.token();
         if (!s.is_token())
             claim_place = s.end_token() - 1;
         claim_scope = current_scope;
-        uint32_t one = 0;
+        SemanticIndex one = {};
         /* [dcl.attr.fallthrough]/1: "The next statement that would be
            executed after a fallthrough statement shall be a labeled
            statement whose label is a case label or default label for the

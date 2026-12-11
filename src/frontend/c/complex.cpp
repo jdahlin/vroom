@@ -420,7 +420,7 @@ static uint32_t complex_helper_call(cc::Context *c, int op,
         ct = cc::type_complex(c, et);
     }
     /* by operation, then float, double, x87 long double, binary128 */
-    static const char *const names[2][4] = {
+    static constexpr const char *const names[2][4] = {
         {"__mulsc3", "__muldc3", "__mulxc3", "__multc3"},
         {"__divsc3", "__divdc3", "__divxc3", "__divtc3"}};
     int format = 3;
@@ -797,7 +797,7 @@ CC_PRIVATE uint32_t complex_increment(cc::Context *c, uint32_t n, int op,
                          et = cc::complex_element_type(c, t);
     uint32_t pre = 0, save, tmp, value, put;
     if (!c->o->c2y) {
-        static const char *const g[] = {"pedantic", nullptr};
+        static constexpr const char *const g[] = {"pedantic", nullptr};
         CC_REPORT_EXTENSION_MICROSOFT(
             c, inc ? "++" : "--", "c2y-extensions", g, loc,
             "'%s' on an object of complex type is a C2y extension",

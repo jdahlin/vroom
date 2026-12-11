@@ -271,8 +271,8 @@ class CLowering : public codegen::UnitServices
                                      uint32_t object,
                                      bool thread_local_var = false);
     cc::AstQualifiedType writable_type(QualifiedType t, TokenIndex at);
-    uint32_t initialization(EntityIndex e, uint32_t init, TokenIndex at);
-    void static_initialization(EntityIndex e, uint32_t init,
+    uint32_t initialization(EntityIndex e, SemanticIndex init, TokenIndex at);
+    void static_initialization(EntityIndex e, SemanticIndex init,
                                OwnedArray<uint32_t> &out, TokenIndex at);
     uint32_t guard_symbol(EntityIndex e, EntityIndex function, TokenIndex at);
     bool guarded_static_symbols(EntityIndex e);
@@ -430,14 +430,14 @@ class CLowering : public codegen::UnitServices
     EntityIndex structor_class = 0, structor_this = 0;
     uint32_t vtt_parameter = 0;
     /* whether semantic node n is *this or this (in the function lowered) */
-    bool at_this(uint32_t n) const;
+    bool at_this(SemanticIndex n) const;
     /* the base subobject (an entity) the object node n is of *this, 0 if
        none */
-    EntityIndex base_subobject_of(uint32_t n) const;
+    EntityIndex base_subobject_of(SemanticIndex n) const;
     /* the VTT argument of a base object constructor or destructor call
        on base subobject b, 0 if its class has no virtual bases */
     uint32_t vtt_argument(EntityIndex b, TokenIndex at);
-    uint32_t subobject_vtt(uint32_t n, TokenIndex at);
+    uint32_t subobject_vtt(SemanticIndex n, TokenIndex at);
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
     cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at);
@@ -460,8 +460,8 @@ class CLowering : public codegen::UnitServices
     OwnedArray<PendingDestroyer> pending_destroyers;
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
-    void define_static_locals(uint32_t n);
-    void define_static_locals_in(uint32_t n);
+    void define_static_locals(SemanticIndex n);
+    void define_static_locals_in(SemanticIndex n);
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     codegen::SymbolIndex symbol_of(EntityIndex e) override;
     uint32_t location_of(TokenIndex at) override;
@@ -470,8 +470,8 @@ class CLowering : public codegen::UnitServices
     bool dynamic_cast_symbols(TypeIndex source, TypeIndex target,
                               uint32_t *source_info, uint32_t *target_info,
                               uint32_t *function, uint32_t *bad_cast) override;
-    uint32_t string_of(uint32_t node) override;
-    bool integer_value(uint32_t node, uint64_t *value) override;
+    uint32_t string_of(SemanticIndex node) override;
+    bool integer_value(SemanticIndex node, uint64_t *value) override;
     bool source_location(const SemanticNode &n, TokenIndex at,
                          EntityIndex function,
                          codegen::SourceLocationValue *out) override;
@@ -517,7 +517,7 @@ class CLowering : public codegen::UnitServices
     bool stencil(const SemanticNode &n, EntityIndex e,
                  codegen::Stencil *out) override;
     bool thread_access(EntityIndex e, codegen::ThreadAccess *out) override;
-    bool static_temporary(EntityIndex owner, uint32_t n, bool backing,
+    bool static_temporary(EntityIndex owner, SemanticIndex n, bool backing,
                           uint32_t taken,
                           codegen::StaticTemporary *out) override;
     bool static_guard(EntityIndex e, codegen::StaticGuard *out) override;
@@ -662,12 +662,12 @@ class CLowering : public codegen::UnitServices
     /* a destructor's guards of its subobjects, by the index of their destruction in the
        function_body's c (0: none), which subobject_destructions clears as each begins */
     OwnedArray<uint32_t> destruction_guards;
-    void guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out);
-    uint32_t subobject_destructions(uint32_t subobjects);
+    void guard_subobjects(SemanticIndex subobjects, OwnedArray<uint32_t> &out);
+    uint32_t subobject_destructions(SemanticIndex subobjects);
     /* the array statement s destroys (an array_loop of its elements' destructions, or one destroy), 0:
        none */
-    uint32_t destroyed_array(uint32_t s) const;
-    uint32_t member_array_destruction(uint32_t s);
+    SemanticIndex destroyed_array(SemanticIndex s) const;
+    uint32_t member_array_destruction(SemanticIndex s);
     bool destructor_may_throw(QualifiedType object) const;
     void unwind_function_nothrow(uint32_t f, EntityIndex destructor);
     uint32_t guarded_array_destruction(uint32_t lvalue, QualifiedType object,
@@ -695,7 +695,7 @@ class CLowering : public codegen::UnitServices
     /* [except.ctor]/3: the constructor's member initializations, each
        followed by the guard that destroys the base or member it made if
        the constructor is left by an exception; the guards' count */
-    uint32_t member_initializations(uint32_t initializations,
+    uint32_t member_initializations(SemanticIndex initializations,
                                     OwnedArray<uint32_t> &out);
     uint32_t guard_temporary(QualifiedType object, EntityIndex destructor,
                              TokenIndex at);
@@ -705,7 +705,7 @@ class CLowering : public codegen::UnitServices
     uint32_t allocation_guard(const SemanticNode &n, uint32_t symbol,
                               cc::AstQualifiedType t,
                               OwnedArray<uint32_t> &out);
-    uint32_t deallocation_guard(uint32_t deallocation, bool cookie,
+    uint32_t deallocation_guard(SemanticIndex deallocation, bool cookie,
                                 uint32_t symbol, cc::AstQualifiedType t,
                                 OwnedArray<uint32_t> &out);
     /* [expr.new]/28: a placement new-expression's arguments kept for its deallocation function, in a
@@ -713,7 +713,7 @@ class CLowering : public codegen::UnitServices
        another's value) that the guard points to; while saved_arguments is not empty, expression()
        of one of them reads its field, through saved_frame_pointer (a local of the unwinding
        function) when that is not 0 */
-    OwnedArray<uint32_t> saved_arguments;
+    OwnedArray<SemanticIndex> saved_arguments;
     OwnedArray<cc::AstQualifiedType> saved_types;
     OwnedArray<uint8_t> saved_addresses;
     /* per saved argument: its guard in handed_guards' sense, or 0 */
@@ -735,9 +735,9 @@ class CLowering : public codegen::UnitServices
        variables; made at the function's first goto */
     OwnedArray<uint32_t> label_paths;
     bool label_paths_made = false;
-    uint32_t function_root = 0;
-    void label_scopes(uint32_t s, OwnedArray<uint32_t> &path);
-    bool contains_label(uint32_t s, bool ignore_cases) const;
+    SemanticIndex function_root;
+    void label_scopes(SemanticIndex s, OwnedArray<uint32_t> &path);
+    bool contains_label(SemanticIndex s, bool ignore_cases) const;
     bool in_label_scope(uint32_t identifier, EntityIndex e) const;
     /* [class.temporary]/4: the flag of a temporary constructed where it
        may not be (in an operand of ?:, && or ||), 0 elsewhere; the
@@ -747,9 +747,9 @@ class CLowering : public codegen::UnitServices
     uint32_t if_constructed(uint32_t statement, uint32_t flag);
     /* [intro.execution]/5: the full-expression e as one C expression,
        its temporaries made and destroyed in it */
-    uint32_t full_value(uint32_t e, bool discarded);
+    uint32_t full_value(SemanticIndex e, bool discarded);
     /* an init-statement's statements, its variables made live */
-    void init_statement(uint32_t n, OwnedArray<uint32_t> &out);
+    void init_statement(SemanticIndex n, OwnedArray<uint32_t> &out);
     /* for each element of the array in symbol s (type array, elements of
        type element), first to last or last to first: a call of special
        member e on its address (a construct's arguments, each element's
@@ -783,7 +783,7 @@ class CLowering : public codegen::UnitServices
     {
         return analysis.type_table[t.unqualified()];
     }
-    const SemanticNode &node(uint32_t n) const
+    const SemanticNode &node(SemanticIndex n) const
     {
         return analysis.semantics[n];
     }
@@ -878,16 +878,16 @@ class CLowering : public codegen::UnitServices
     /* the object in symbol s, of type object_type (C type t) */
     /* (through: symbol s is a pointer to the object) */
     uint32_t initialize_into(uint32_t s, QualifiedType object_type,
-                             cc::AstQualifiedType t, uint32_t n,
+                             cc::AstQualifiedType t, SemanticIndex n,
                              bool through = false);
-    bool piecewise_initializer(uint32_t n) const;
+    bool piecewise_initializer(SemanticIndex n) const;
     /* a zeroed class object, set with memset where it is */
     bool zeroed_in_place(const SemanticNode &x, QualifiedType object_type);
     uint32_t zero_in_place(const SemanticNode &x, QualifiedType object_type,
                            uint32_t object, cc::AstQualifiedType t);
     uint32_t aggregate_this(const SemanticNode &n);
     uint32_t initialize_list_into(uint32_t object, QualifiedType object_type,
-                                  cc::AstQualifiedType t, uint32_t n);
+                                  cc::AstQualifiedType t, SemanticIndex n);
     uint32_t scalar_zero(QualifiedType object, cc::AstQualifiedType u,
                          TokenIndex at);
     /* while it lives: the pointer new or delete holds (a variable of type
@@ -911,7 +911,7 @@ class CLowering : public codegen::UnitServices
             l.count_symbol = count;
         }
     };
-    uint32_t temporary_object(uint32_t n);
+    uint32_t temporary_object(SemanticIndex n);
     /* the class or array of classes type: its innermost element type in
        element, and that class's destructor (0 if none or not a class) */
     EntityIndex element_destructor(QualifiedType type,
@@ -951,9 +951,9 @@ class CLowering : public codegen::UnitServices
        the node each of new_object or delete_object lowers */
     uint32_t element_loop(uint32_t first, cc::AstQualifiedType object,
                           cc::AstQualifiedType size, uint32_t count,
-                          bool reverse, uint32_t each,
+                          bool reverse, SemanticIndex each,
                           QualifiedType built_type = QualifiedType());
-    uint32_t held_value(uint32_t value, cc::AstQualifiedType t,
+    uint32_t held_value(SemanticIndex value, cc::AstQualifiedType t,
                         OwnedArray<uint32_t> &items);
     uint32_t new_object(const SemanticNode &n);
     uint32_t new_array(const SemanticNode &n, cc::AstQualifiedType t);
@@ -977,7 +977,7 @@ class CLowering : public codegen::UnitServices
     /* [dcl.init]/17.6.1: the prvalue whose result object is the object
        being initialized (a declared variable, a returned value, an
        argument's temporary), and whether expression() is at it now */
-    uint32_t result_object = 0;
+    SemanticIndex result_object;
     /* [class.cdtor]: while a constant's base subobject is lowered, the
        class of the complete object, whose virtual table its virtual
        table pointer addresses, and the subobject's offset in it */
@@ -1002,7 +1002,7 @@ class CLowering : public codegen::UnitServices
     /* object = value, a call's result written there (AST_NODE_CALL_INTO) */
     uint32_t store(cc::AstQualifiedType t, QualifiedType object_type,
                    uint32_t object, uint32_t value);
-    uint32_t initializer(uint32_t n);
+    uint32_t initializer(SemanticIndex n);
     /* a temporary of type t of the full-expression being collected: its
        symbol, declared in temporaries */
     uint32_t full_expression_temporary(cc::AstQualifiedType t);
@@ -1015,26 +1015,26 @@ class CLowering : public codegen::UnitServices
        initializes */
     OwnedArray<const SemanticNode *> extended_members;
     bool take_extended(const SemanticNode &n);
-    void extend_members(uint32_t list);
+    void extend_members(SemanticIndex list);
     /* the prvalue whose temporary a reference binds, through the members
        naming its subobjects */
-    const SemanticNode &bound_temporary(uint32_t reference) const;
+    const SemanticNode &bound_temporary(SemanticIndex reference) const;
     /* [dcl.init.list]/6: the backing array of the std::initializer_list a
        variable is (or is bound to by reference): the array's initializer,
        none if init makes none */
-    Optional<const SemanticNode &> backing_array(uint32_t init) const;
+    Optional<const SemanticNode &> backing_array(SemanticIndex init) const;
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
     Optional<const SemanticNode &> static_backing;
     void declare_atexit(bool thread_local_var);
     uint32_t reference_temporary_symbol(cc::AstQualifiedType t, TokenIndex at);
-    uint32_t static_array(uint32_t n);
+    uint32_t static_array(SemanticIndex n);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic
        initialization is being lowered and the initializer's root node: a
        prvalue bound to the reference initialized there has static storage
        ([class.temporary]/6), _ZGR<name>_ */
     EntityIndex static_owner = 0;
-    uint32_t static_root = 0;
+    SemanticIndex static_root;
     /* the temporaries of static_owner named so far (the discriminator of
        the next one's symbol, itanium_reference_temporary_name) */
     uint32_t static_temporaries = 0;
@@ -1043,9 +1043,9 @@ class CLowering : public codegen::UnitServices
     bool static_glvalue = false;
     uint32_t static_temporary(const SemanticNode &n,
                               cc::AstQualifiedType pointer);
-    uint32_t extended_temporary_data(EntityIndex e, uint32_t binding);
-    uint32_t extended_member_data(EntityIndex e, uint32_t binding,
-                                  uint32_t whole);
+    uint32_t extended_temporary_data(EntityIndex e, SemanticIndex binding);
+    uint32_t extended_member_data(EntityIndex e, SemanticIndex binding,
+                                  SemanticIndex whole);
     uint32_t extended_temporary_object(EntityIndex e);
     uint32_t handed_on_argument(const SemanticNode &item,
                                 QualifiedType parameter, TokenIndex at);
@@ -1059,9 +1059,9 @@ class CLowering : public codegen::UnitServices
     OwnedArray<uint32_t> temporaries, destructions;
     uint32_t conditional(const SemanticNode &n);
     uint32_t conditional_omitted(const SemanticNode &n, cc::AstQualifiedType t);
-    uint32_t class_argument(uint32_t argument, QualifiedType parameter,
+    uint32_t class_argument(SemanticIndex argument, QualifiedType parameter,
                             TokenIndex at);
-    uint32_t indirect_argument(uint32_t argument, QualifiedType parameter,
+    uint32_t indirect_argument(SemanticIndex argument, QualifiedType parameter,
                                TokenIndex at);
     /* the full-expression e: its temporaries' declarations in before,
        their destruction in after */
@@ -1079,7 +1079,7 @@ class CLowering : public codegen::UnitServices
     Collection collect(bool in_block = false);
     void collected(const Collection &k, OwnedArray<uint32_t> &before,
                    OwnedArray<uint32_t> &after);
-    uint32_t full_expression(uint32_t e, bool discarded,
+    uint32_t full_expression(SemanticIndex e, bool discarded,
                              OwnedArray<uint32_t> &before,
                              OwnedArray<uint32_t> &after,
                              bool in_block = false);
@@ -1141,12 +1141,14 @@ class CLowering : public codegen::UnitServices
                        uint32_t argument);
     /* x86-64: the instruction in place of a call of a function clang's
        headers only declare; 0 if the call is of another */
-    const char *library_name(uint32_t function, size_t &length, bool &builtin);
-    uint32_t abs_call(uint32_t function, const OwnedArray<uint32_t> &arguments);
-    uint32_t math_call(uint32_t function, uint32_t call);
-    uint32_t forwarded_call(uint32_t function, cc::AstQualifiedType result,
+    const char *library_name(SemanticIndex function, size_t &length,
+                             bool &builtin);
+    uint32_t abs_call(SemanticIndex function,
+                      const OwnedArray<uint32_t> &arguments);
+    uint32_t math_call(SemanticIndex function, uint32_t call);
+    uint32_t forwarded_call(SemanticIndex function, cc::AstQualifiedType result,
                             const OwnedArray<uint32_t> &arguments);
-    uint32_t x86_header_call(uint32_t function,
+    uint32_t x86_header_call(SemanticIndex function,
                              const OwnedArray<uint32_t> &arguments);
     uint32_t special_builtin(BuiltinLowering lowering, const SemanticNode &n,
                              cc::AstQualifiedType t,
@@ -1154,13 +1156,13 @@ class CLowering : public codegen::UnitServices
     uint32_t to_bool(uint32_t int_value);
     uint32_t truth(uint32_t value);
     uint32_t to_ptrdiff(uint32_t integer);
-    uint32_t expression(uint32_t n);
-    uint32_t read(uint32_t n);
+    uint32_t expression(SemanticIndex n);
+    uint32_t read(SemanticIndex n);
     /* whether discard's operand is a discarded-value expression as written */
     bool materialize_discarded = false;
-    uint32_t discard(uint32_t n);
-    uint32_t discard_written(uint32_t n);
-    uint32_t object(uint32_t n);
+    uint32_t discard(SemanticIndex n);
+    uint32_t discard_written(SemanticIndex n);
+    uint32_t object(SemanticIndex n);
     uint32_t member_access(const SemanticNode &n, uint32_t object);
     uint32_t address_of(uint32_t lvalue, cc::AstQualifiedType pointer);
     /* a read of a variable usable in constant expressions, lowered to its
@@ -1220,7 +1222,7 @@ class CLowering : public codegen::UnitServices
     /* whether n is a member pointer constant (&C::m, a null member
        pointer) through conversions: the member (0: the null value) and
        the offset the conversions add */
-    uint32_t member_pointer(uint32_t n);
+    uint32_t member_pointer(SemanticIndex n);
     uint32_t member_pointer_constant(QualifiedType t, EntityIndex member,
                                      int64_t adjustment, TokenIndex at);
     uint32_t null_member_pointer(QualifiedType t, TokenIndex at);
@@ -1228,7 +1230,7 @@ class CLowering : public codegen::UnitServices
                                         TokenIndex at);
     uint32_t member_pointer_conversion(const SemanticNode &n);
     uint32_t member_pointer_object(const SemanticNode &n);
-    uint32_t member_pointer_test(uint32_t n, TokenIndex at);
+    uint32_t member_pointer_test(SemanticIndex n, TokenIndex at);
     uint32_t member_pointer_equality(const SemanticNode &n, int op);
     uint32_t member_function_call(const SemanticNode &n,
                                   OwnedArray<uint32_t> &items, uint32_t &object,
@@ -1236,12 +1238,13 @@ class CLowering : public codegen::UnitServices
     /* a value read more than once: lowered again when that has no effect,
        else held in a temporary of the full-expression */
     struct Reread {
-        uint32_t node = 0, symbol = 0;
+        SemanticIndex node;
+        uint32_t symbol = 0;
         cc::AstQualifiedType type = 0;
     };
-    uint32_t read_first(uint32_t n, Reread &r, const char *what);
+    uint32_t read_first(SemanticIndex n, Reread &r, const char *what);
     uint32_t read_again(const Reread &r);
-    bool rereadable_member_pointer(uint32_t n) const;
+    bool rereadable_member_pointer(SemanticIndex n) const;
     uint32_t binary(const SemanticNode &n);
     uint32_t vector_lane(const SemanticNode &n);
     uint32_t assignment(const SemanticNode &n);
@@ -1251,12 +1254,13 @@ class CLowering : public codegen::UnitServices
        temporaries to destroy */
     bool unevaluated_temporaries(const SemanticNode &n);
     uint32_t bind_reference(const SemanticNode &n);
-    bool extends_to_static_owner(uint32_t root, const SemanticNode &n) const;
+    bool extends_to_static_owner(SemanticIndex root,
+                                 const SemanticNode &n) const;
     uint32_t initializer_list(const SemanticNode &n);
-    uint32_t compound_literal(uint32_t n);
+    uint32_t compound_literal(SemanticIndex n);
     /* the array the initializer list n builds, as a temporary of the
        full-expression with its elements' destructors */
-    uint32_t array_temporary(uint32_t n);
+    uint32_t array_temporary(SemanticIndex n);
     uint32_t spaceship(const SemanticNode &n);
     uint32_t compound_literal_of(uint32_t value, cc::AstQualifiedType t);
     bool static_zero_initialization(const Entity &x, uint32_t s, TokenIndex at);
@@ -1264,7 +1268,7 @@ class CLowering : public codegen::UnitServices
     void address_taken(uint32_t lvalue);
 
     /* statements */
-    uint32_t statement(uint32_t n);
+    uint32_t statement(SemanticIndex n);
     /* detached: the record alone (its template, constraints and clobbers),
        for the direct builder's inlined copy of a body this lowering did not
        walk; the operands are the builder's own */
@@ -1276,8 +1280,8 @@ class CLowering : public codegen::UnitServices
     };
     OwnedArray<AsmRecord> asm_records;
     bool asm_statement(const SemanticNode &n, uint32_t *index) override;
-    bool labels_declaration(uint32_t item) const;
-    uint32_t empty_label(uint32_t item);
+    bool labels_declaration(SemanticIndex item) const;
+    uint32_t empty_label(SemanticIndex item);
     void block_items(uint32_t first, uint32_t count, OwnedArray<uint32_t> &out);
     void initialized_declaration(const SemanticNode &n,
                                  OwnedArray<uint32_t> &out);
@@ -1285,16 +1289,16 @@ class CLowering : public codegen::UnitServices
     void declaration_items(const SemanticNode &n, OwnedArray<uint32_t> &out);
     bool unreached_static(const SemanticNode &n);
     uint32_t scoped_block(const SemanticNode &n, uint32_t prefix);
-    uint32_t loop_body(uint32_t n, bool is_switch);
-    uint32_t loop(uint32_t cond_node, uint32_t step_node, uint32_t body_node,
-                  TokenIndex at);
+    uint32_t loop_body(SemanticIndex n, bool is_switch);
+    uint32_t loop(SemanticIndex cond_node, SemanticIndex step_node,
+                  SemanticIndex body_node, TokenIndex at);
     /* the statements of a condition that does not declare: none */
     OwnedArray<uint32_t> no_statements;
     uint32_t block(const uint32_t *items, uint32_t count);
     uint32_t declaration(const SemanticNode &n);
     /* a condition's value; a condition that declares has its
        declaration's statements appended to out, its variable live */
-    uint32_t condition(uint32_t n, OwnedArray<uint32_t> &out,
+    uint32_t condition(SemanticIndex n, OwnedArray<uint32_t> &out,
                        bool in_block = true);
     uint32_t label(uint32_t identifier);
     bool function_definition(EntityIndex e);
@@ -1319,18 +1323,18 @@ class CLowering : public codegen::UnitServices
     bool lowering_waiting = false;
     bool lower_waiting_functions();
     bool variable_definition(EntityIndex e);
-    bool raw_bit_field(uint32_t index, const Entity &m, uint64_t base,
+    bool raw_bit_field(SemanticIndex index, const Entity &m, uint64_t base,
                        OwnedArray<uint8_t> &bytes);
-    bool raw_object(uint32_t s, QualifiedType object, uint32_t definition);
-    bool raw_object_bytes(uint32_t index, QualifiedType object, uint64_t base,
-                          EntityIndex complete, uint64_t at,
+    bool raw_object(uint32_t s, QualifiedType object, SemanticIndex definition);
+    bool raw_object_bytes(SemanticIndex index, QualifiedType object,
+                          uint64_t base, EntityIndex complete, uint64_t at,
                           OwnedArray<uint8_t> &bytes,
                           OwnedArray<cc::RawRelocation> &relocations);
     bool calls_immediate_function(const SemanticNode &n) const;
     uint32_t wide_integer(QualifiedType t, unsigned __int128 v);
-    bool nonnull_address(uint32_t n) const;
-    bool null_pointer(uint32_t n) const;
-    bool needs_run_time(uint32_t n) const;
+    bool nonnull_address(SemanticIndex n) const;
+    bool null_pointer(SemanticIndex n) const;
+    bool needs_run_time(SemanticIndex n) const;
 };
 
 /* the C token of an operator, and whether it is a comparison

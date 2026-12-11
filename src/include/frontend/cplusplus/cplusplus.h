@@ -203,12 +203,12 @@ class SourceFile
   public:
     /* the characters of a file with none: its padding (source-files.cpp's
        source_file_padding) */
-    static constexpr unsigned char no_characters[64] = {};
+    static constexpr std::array<unsigned char, 64> no_characters = {};
     const char *name = "";
     /* [lex.phases]/1.1: the physical source file characters, followed by 16
        zero bytes so that a reader may look ahead without checking the end
        (none yet: the padding alone) */
-    const unsigned char *physical_characters = no_characters;
+    const unsigned char *physical_characters = no_characters.data();
     uint32_t size = 0;
 
     bool open(const char *path);
@@ -554,27 +554,34 @@ struct LiteralValue {
 inline constexpr LiteralValue no_literal_value = {};
 
 struct Token {
-    TokenKind kind = TokenKind::EndOfFile;
-    LiteralKind literal = LiteralKind::None;
-    FundamentalType type = FundamentalType::None; /* of a literal */
-    PreprocessingOpOrPunc op_or_punc = PreprocessingOpOrPunc::Count;
-    int16_t keyword = -1; /* index in the keyword table ([lex.key]) */
+    /* Bit-fields, 16 bytes together.  One declared as a byte does not cross
+       a byte, so each line of four below fills a byte, and the last two a
+       word. */
+    TokenKind kind : 3 = TokenKind::EndOfFile;
+    LiteralKind literal : 3 = LiteralKind::None;
     /* the literal's value is the one lexer::value_of() gives */
     bool value_known : 1 = false;
     /* token_stream::name_token gave it a name (token_stream::named) */
     bool named : 1 = false;
+
+    FundamentalType type : 5 = FundamentalType::None; /* of a literal */
+    EncodingPrefix prefix : 3 = EncodingPrefix::None;
+
+    PreprocessingOpOrPunc op_or_punc : 6 = PreprocessingOpOrPunc::Count;
     /* its preprocessing tokens are kept apart (token_stream::kept) */
     bool kept : 1 = false;
     /* of the preprocessing token it came from (preprocessing_token) */
     bool at_start_of_line : 1 = false;
+
+    PreprocessingTokenKind preprocessing_kind : 5 =
+        PreprocessingTokenKind::EndOfFile;
     bool after_white_space : 1 = false;
     bool spelling_differs : 1 = false;
     bool raw : 1 = false;
-    EncodingPrefix prefix : 3 = EncodingPrefix::None;
-    PreprocessingTokenKind preprocessing_kind : 5 =
-        PreprocessingTokenKind::EndOfFile;
+
+    uint32_t extent : 22 = 0;    /* the number of physical characters */
+    int32_t keyword : 10 = -1;   /* index in the keyword table ([lex.key]) */
     SourceLocation location = 0; /* the first physical character */
-    uint32_t extent = 0;         /* the number of physical characters */
     union {
         /* which literal_value of the lexer that converted the token is its
            value, counted from 1 (0: none) */
@@ -599,7 +606,7 @@ struct Token {
 /* one per token of the translation unit (it was 80 bytes with the literal's
    value in it, 40 with its whole preprocessing token; the expansion is the
    token stream's, a ud-suffix's offset the literal value's) */
-static_assert(sizeof(Token) == 20, "token changed size");
+static_assert(sizeof(Token) == 16, "token changed size");
 
 /* OPTIMIZATION: headers repeat the same literals (1.0, 0.5, 1e-6); the last
    rounding of each short spelling and format is kept, so most literals skip

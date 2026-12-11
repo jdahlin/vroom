@@ -2058,7 +2058,7 @@ static bool fconst(CodegenContext *e, uint32_t k)
             int64_t u = v;
             if (v < 0)
                 u = static_cast<int64_t>(0 - static_cast<uint64_t>(v));
-            static const uint8_t to[] = {
+            static constexpr uint8_t to[] = {
                 [A64OpAdd] = A64OpAddi,   [A64OpSub] = A64OpSubi,
                 [A64OpAdds] = A64OpAddsi, [A64OpSubs] = A64OpSubsi,
                 [A64OpAnd] = A64OpAndi,   [A64OpOrr] = A64OpOrri,
@@ -2572,7 +2572,7 @@ static void copies(CodegenContext *e)
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 /* ---------------- VCC_REC_STATS: the clean-up passes' counters ---------------- */
 
-static const char *const rp_names[A64RecordPassCount] = {
+static constexpr const char *const rp_names[A64RecordPassCount] = {
     [A64RecordPassFunction] = "functions",
     [A64RecordPassUnreachable] = "unreachable",
     [A64RecordPassFallthrough] = "fallthrough",

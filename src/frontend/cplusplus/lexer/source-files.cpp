@@ -22,7 +22,7 @@ namespace cplusplus
 /* the padding after the physical characters: lookahead never checks the end */
 /* OPTIMIZATION: 64, the widest load of simd-search.h (AVX-512) */
 constexpr uint32_t source_file_padding = 64;
-static_assert(sizeof SourceFile::no_characters == source_file_padding);
+static_assert(SourceFile::no_characters.size() == source_file_padding);
 
 /* the characters (already followed by the padding) become the file's */
 void SourceFile::take(OwnedArray<char> text, size_t length)

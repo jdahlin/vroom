@@ -10,7 +10,8 @@ each field means.
 
 A field is "name:slot" with slot one of
   a b c d     a child node
-  #a .. #d    a number or a node kept in that slot, not walked as a child
+  #a .. #d    a number kept in that slot, no child
+  ~a .. ~d    a node kept in that slot, not walked as a child
   ?b          a bool kept in that slot
   &a &b       an entity
   op          the op byte
@@ -62,7 +63,7 @@ VIEWS = {
     'BindReference': 'operand:a',
     'Construct': 'object:a constructor:&b zeroes_first:?op arguments:list',
     'Destroy': 'object:a destructor:&b virtual_call:?c',
-    'NewObject': 'allocation:a initialization:b element_count:d deallocation:#c cookie:value@0.32 may_return_null:?value@63.1',
+    'NewObject': 'allocation:a initialization:b element_count:d deallocation:~c cookie:value@0.32 may_return_null:?value@63.1',
     'Allocated': '',
     'ArrayCount': '',
     'ArraySize': 'elements:a element_size:value cookie:#d',
@@ -145,7 +146,10 @@ def accessors(field):
         return [('EntityIndex', name, 'n.entity_%s()' % slot[1])]
     if slot[0] == '?':
         return [('bool', name, 'n.%s != 0' % slot[1:])]
-    return [('uint32_t', name, 'n.%s' % slot[-1])]
+    if slot[0] == '#':
+        return [('uint32_t', name, 'n.%s' % slot[-1])]
+    # (a b c d, or ~a .. ~d)
+    return [('SemanticIndex', name, 'SemanticIndex(n.%s)' % slot[-1])]
 
 
 def setters(field):
@@ -187,7 +191,10 @@ def setters(field):
                  ['n.set_entity_%s(v);' % slot[1]])]
     if slot[0] == '?':
         return [('set_%s' % name, 'bool v', ['n.%s = v;' % slot[1:]])]
-    return [('set_%s' % name, 'uint32_t v', ['n.%s = v;' % slot[-1]])]
+    if slot[0] == '#':
+        return [('set_%s' % name, 'uint32_t v', ['n.%s = v;' % slot[-1]])]
+    return [('set_%s' % name, 'SemanticIndex v',
+             ['n.%s = v.index();' % slot[-1]])]
 
 
 def child_mask(fields):

@@ -16,8 +16,8 @@ static inline void pointer_void_arithmetic_check(cc::Context *c,
                                                  cc::AstQualifiedType pt,
                                                  uint32_t loc, bool two)
 {
-    static const char *const g[] = {"pointer-arith", "gnu", "pedantic",
-                                    nullptr};
+    static constexpr const char *const g[] = {"pointer-arith", "gnu",
+                                              "pedantic", nullptr};
 
     if (AST_TYPE_KIND(c, AST_TYPE(c, pt)->base) == cc::AstTypeSveBuiltin)
         [[unlikely]] {
@@ -1212,8 +1212,8 @@ CC_PRIVATE uint32_t parenthesized_parse(cc::Context *c, uint32_t loc)
     uint32_t n;
 
     if (cc::token_is(c, lex::LexTokenLeftBrace)) {
-        static const char *const g[] = {"gnu-statement-expression", "gnu",
-                                        "pedantic", nullptr};
+        static constexpr const char *const g[] = {"gnu-statement-expression",
+                                                  "gnu", "pedantic", nullptr};
         bool mac = cc::tok(c)->flags & pp::PpTokenFlagFromMacro;
 
         if (c->in_body) [[unlikely]] {

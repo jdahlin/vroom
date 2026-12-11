@@ -1432,7 +1432,7 @@ bool SemanticAnalysis::selected_equality(EntityIndex c, EntityIndex &f)
         unsupported.resize(unsupported_before);
         return r == AnalysisResult::WellFormed;
     }
-    uint32_t k = result.node;
+    SemanticIndex k = result.node;
     for (int depth = 0; k && depth < 8; depth++) {
         const SemanticNode s = semantics[k];
         if (s.kind == SemanticNode::Kind::Entity) {
@@ -2149,12 +2149,12 @@ bool SemanticAnalysis::destroyed_by_callee(QualifiedType t) const
 /* the automatic variable a return statement's operand copies (a copy
    constructor's call on it, as [class.copy.elision]/1.1 allows to omit),
    0 if it is not one */
-EntityIndex SemanticAnalysis::returned_variable(uint32_t operand) const
+EntityIndex SemanticAnalysis::returned_variable(SemanticIndex operand) const
 {
     if (!operand)
         return {};
     const SemanticNode &n = semantics[operand];
-    uint32_t argument = 0;
+    SemanticIndex argument = {};
     if (n.kind == SemanticNode::Kind::Conversion &&
         n.conversion() == ConversionKind::LvalueToRvalue)
         /* a class trivially copyable but non-trivial for the purposes of
@@ -2166,7 +2166,7 @@ EntityIndex SemanticAnalysis::returned_variable(uint32_t operand) const
              n.as<SemanticNode::Kind::Construct>().arguments_count() != 1)
         return {};
     else
-        argument = semantics.items(
+        argument = semantics.nodes(
             n.as<SemanticNode::Kind::Construct>().arguments_first())[0];
     if (semantics[argument].kind == SemanticNode::Kind::BindReference)
         argument = semantics[argument]
@@ -2185,10 +2185,10 @@ EntityIndex SemanticAnalysis::returned_variable(uint32_t operand) const
 
 /* [class.copy.elision]/1.1 as clang applies it: every return statement
    names the same variable */
-void SemanticAnalysis::find_named_return(uint32_t statement, EntityIndex &found,
-                                         bool &mixed) const
+void SemanticAnalysis::find_named_return(SemanticIndex statement,
+                                         EntityIndex &found, bool &mixed) const
 {
-    if (!statement || statement >= semantics.size())
+    if (!statement || !semantics.contains(statement))
         return;
     const SemanticNode &n = semantics[statement];
     if (n.kind < SemanticNode::Kind::Block ||
@@ -2214,7 +2214,7 @@ void SemanticAnalysis::find_named_return(uint32_t statement, EntityIndex &found,
             first = list.declarations_first();
             count = list.declarations_count();
         }
-        CheckedSpan<const uint32_t> items = semantics.items(first);
+        NodeList items = semantics.nodes(first);
         for (uint32_t i = 0; i < count; i++)
             find_named_return(items[i], found, mixed);
         return;
@@ -2224,16 +2224,15 @@ void SemanticAnalysis::find_named_return(uint32_t statement, EntityIndex &found,
     /* [except.pre]: the handlers are the list, the try block is a */
     if (n.kind == SemanticNode::Kind::TryStatement) {
         auto tried = n.as<SemanticNode::Kind::TryStatement>();
-        CheckedSpan<const uint32_t> handlers =
-            semantics.items(tried.handlers_first());
+        NodeList handlers = semantics.nodes(tried.handlers_first());
         for (uint32_t i = 0; i < tried.handlers_count(); i++)
             find_named_return(handlers[i], found, mixed);
     }
-    for (uint32_t child : n.children())
+    for (SemanticIndex child : n.children())
         find_named_return(child, found, mixed);
 }
 
-EntityIndex SemanticAnalysis::named_return_variable(uint32_t body) const
+EntityIndex SemanticAnalysis::named_return_variable(SemanticIndex body) const
 {
     bool mixed = false;
     EntityIndex found;

@@ -1143,21 +1143,11 @@ static bool debug_is_structor(cc::Context *c, uint32_t s)
 }
 
 /* by class, then by symbol: the order does not depend on the sort */
-static int debug_member_compare(const void *a, const void *b)
+static bool debug_member_before(const DebugMember &x, const DebugMember &y)
 {
-    const auto *x = static_cast<const DebugMember *>(a);
-    const auto *y = static_cast<const DebugMember *>(b);
-
-    if (x->type != y->type) {
-        if (x->type < y->type) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->symbol < y->symbol) {
-        return -1;
-    }
-    return static_cast<int>(x->symbol > y->symbol);
+    if (x.type != y.type)
+        return x.type < y.type;
+    return x.symbol < y.symbol;
 }
 
 /* the first of the static locals of function (they are sorted by function) */
@@ -1849,8 +1839,8 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
         writer.statics[writer.static_count++] = VCC_LITERAL(
             DebugMember, codegen_symbol_attributes(c, s)->debug_owner, s);
     }
-    qsort(writer.statics, writer.static_count, sizeof *writer.statics,
-          debug_member_compare);
+    std::sort(writer.statics, writer.statics + writer.static_count,
+              debug_member_before);
     for (auto &chunk : common::vspan(chunks, chunk_count)) {
         auto function = static_cast<uint32_t>(chunk.key >> 1);
 
@@ -1879,8 +1869,8 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     free(writer.abstracts);
     free(writer.abstract_wanted);
     if (writer.member_count)
-        qsort(writer.members, writer.member_count, sizeof *writer.members,
-              debug_member_compare);
+        std::sort(writer.members, writer.members + writer.member_count,
+                  debug_member_before);
     debug_types_write(&writer);
     free(writer.types);
     free(writer.type_labels);

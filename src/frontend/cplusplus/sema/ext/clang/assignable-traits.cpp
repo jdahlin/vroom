@@ -31,12 +31,12 @@ enum class Triviality { Trivial, NotTrivial, Unknown };
    function): the built-in operations and the implicit trivial assignment
    of a class are not calls */
 static Triviality assignment_triviality(const SemanticAnalysis &a,
-                                        uint32_t node)
+                                        SemanticIndex node)
 {
-    OwnedArray<uint32_t> work;
+    OwnedArray<SemanticIndex> work;
     work.append(node);
     while (!work.empty()) {
-        uint32_t k = work.back();
+        SemanticIndex k = work.back();
         work.resize(work.size() - 1);
         /* an operand with no node of its own (declval<T>()) calls nothing */
         if (!k)
@@ -77,8 +77,8 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
             const Entity &ce = a.entity_table[constructor];
             if (!ce.implicit || !a.trivial_copy_constructor(ce.enclosing))
                 return Triviality::NotTrivial;
-            CheckedSpan<const uint32_t> items =
-                a.semantics.items(construct_node.arguments_first());
+            NodeList items =
+                a.semantics.nodes(construct_node.arguments_first());
             for (uint32_t i = 0; i < construct_node.arguments_count(); i++)
                 work.append(items[i]);
             break;
@@ -297,9 +297,9 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                     n, "dcl.init.ref",
                     "a reference-temporary trait whose initialization is not a "
                     "reference binding");
-            uint32_t target = semantics[made.node]
-                                  .as<SemanticNode::Kind::BindReference>()
-                                  .operand();
+            SemanticIndex target = semantics[made.node]
+                                       .as<SemanticNode::Kind::BindReference>()
+                                       .operand();
             /* a derived-to-base conversion of a temporary binds to it */
             while (target &&
                    (semantics[target].kind == SemanticNode::Kind::Conversion ||

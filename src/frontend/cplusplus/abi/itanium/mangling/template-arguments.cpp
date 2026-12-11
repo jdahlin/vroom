@@ -419,7 +419,7 @@ bool ItaniumMangler::template_arg_of_dependent_value(EntityIndex d)
 
 /* [temp.type]/2: whether a canonical initializer is its type's zero
    value, which clang leaves out at the end of a braced list */
-bool ItaniumMangler::zero_object_value(uint32_t node) const
+bool ItaniumMangler::zero_object_value(SemanticIndex node) const
 {
     const SemanticNode &x = analysis.semantics[node];
     if (x.kind == SemanticNode::Kind::Constant)
@@ -436,7 +436,7 @@ bool ItaniumMangler::zero_object_value(uint32_t node) const
             x.as<SemanticNode::Kind::InitializerList>().union_member())
             return false;
     }
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(
+    NodeList items = analysis.semantics.nodes(
         x.as<SemanticNode::Kind::InitializerList>().elements_first());
     for (uint32_t i = 0;
          i < x.as<SemanticNode::Kind::InitializerList>().elements_count(); i++)
@@ -450,7 +450,7 @@ bool ItaniumMangler::zero_object_value(uint32_t node) const
    0), is an element too ([impl.clang]: it is written, tl <type> E, unless
    only zero values follow) */
 void ItaniumMangler::parameter_object_elements(
-    QualifiedType t, CheckedSpan<const uint32_t> items, uint32_t count,
+    QualifiedType t, NodeList items, uint32_t count,
     OwnedArray<ObjectElement> &elements)
 {
     const struct Type r = record(t);
@@ -490,14 +490,14 @@ void ItaniumMangler::parameter_object_elements(
    subobject: tl <type> <braced-expression>* E for a class or array (a
    union's active member di <field source-name> <value>), else a literal
    or an address */
-bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
+bool ItaniumMangler::parameter_object_value(QualifiedType t, SemanticIndex node)
 {
     const SemanticNode x = analysis.semantics[node];
     if (x.kind == SemanticNode::Kind::InitializerList) {
         enc.write(Terminal::TlBracedCast);
         if (!type(QualifiedType::make(t.unqualified(), cv_none)))
             return false;
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(
+        NodeList items = analysis.semantics.nodes(
             x.as<SemanticNode::Kind::InitializerList>().elements_first());
         if (x.as<SemanticNode::Kind::InitializerList>().union_member()) {
             if (!zero_object_value(node)) {
@@ -587,7 +587,7 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
 bool ItaniumMangler::parameter_object_arg(EntityIndex object)
 {
     QualifiedType t = analysis.entity_table[object].type;
-    uint32_t node = analysis.entity_table[object].definition;
+    SemanticIndex node = analysis.entity_table[object].definition;
     enc.write(Terminal::XTemplateArgExpression);
     if (!parameter_object_value(t, node))
         return false;

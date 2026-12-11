@@ -265,24 +265,24 @@ EntityIndex SemanticAnalysis::preferred_pointer_conversion(
     const OwnedArray<EntityIndex> &functions, Qualifiers object)
 {
     Qualifiers cv = object_cv(object);
-    EntityIndex preferred = 0;
+    EntityIndex preferred = {};
     for (EntityIndex f : functions) {
         if (entity_table[f].explicit_)
             continue;
         if (entity_table[f].member_ref != RefQualifier::None)
-            return 0;
+            return {};
         if (object_cv(entity_table[f].member_cv) != cv)
             continue;
         if (preferred)
-            return 0;
+            return {};
         preferred = f;
     }
     if (!preferred)
-        return 0;
+        return {};
     const struct Type best =
         type_table[conversion_function_result(preferred).type.unqualified()];
     if (best.kind != Type::Kind::Pointer)
-        return 0;
+        return {};
     for (EntityIndex f : functions) {
         if (entity_table[f].explicit_ || f == preferred)
             continue;
@@ -294,7 +294,7 @@ EntityIndex SemanticAnalysis::preferred_pointer_conversion(
         if (r.kind != Type::Kind::Pointer ||
             r.operand.unqualified() != best.operand.unqualified() ||
             best.operand.cv().without(r.operand.cv()))
-            return 0;
+            return {};
     }
     return preferred;
 }
@@ -748,7 +748,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 (!declares_assignment_of_itself(found.entity) ||
                  assigned_bitwise(c)))
                 found = LookupResult{};
-            EntityIndex templates = 0;
+            EntityIndex templates = {};
             if (found.unknown && !found.ambiguous && !found.entity &&
                 member_function_template_of(found.unknown_entity))
                 templates = found.unknown_entity;
@@ -946,10 +946,10 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             }
             types.append(e.type);
         }
-        EntityIndex known = 0;
+        EntityIndex known = {};
         if (!held_names.empty())
             known = held_names[0];
-        EntityIndex incomplete_by = 0;
+        EntityIndex incomplete_by = {};
         if (!argument_dependent_lookup(name, types, set, known, held_names,
                                        incomplete_by)) {
             AnalysisResult refused =
@@ -2434,8 +2434,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     callee.category = ValueCategory::Lvalue;
     callee.evaluation = Constness::Constant;
     callee.entity = f;
-    uint32_t object = 0;
-    EntityIndex member = 0;
+    SemanticIndex object = {};
+    EntityIndex member = {};
     if (c.member) {
         /* [over.binary]/1: "If a member function is selected, the expression
            is interpreted as x . operator @ ( y )" */
@@ -2466,8 +2466,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                           at, f.index());
             callee.node = expression_node(SemanticNode::Kind::Comma, callee, at,
                                           e.node, callee.node);
-            object = 0;
-            member = 0;
+            object = {};
+            member = {};
         }
     } else {
         /* "Otherwise, if a non-member function is selected, the expression

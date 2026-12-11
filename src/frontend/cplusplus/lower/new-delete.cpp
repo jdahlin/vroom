@@ -10,7 +10,7 @@ namespace cplusplus::lowering
 /* the value of the semantic node value held in a variable of type t,
    declared and assigned in items (a pointer converted to t): its symbol,
    0 on failure */
-uint32_t CLowering::held_value(uint32_t value, cc::AstQualifiedType t,
+uint32_t CLowering::held_value(SemanticIndex value, cc::AstQualifiedType t,
                                OwnedArray<uint32_t> &items)
 {
     uint32_t lowered = expression(value);
@@ -72,7 +72,7 @@ uint32_t CLowering::new_object(const SemanticNode &n)
 
 uint32_t CLowering::element_loop(uint32_t first, cc::AstQualifiedType object,
                                  cc::AstQualifiedType size, uint32_t count,
-                                 bool reverse, uint32_t each,
+                                 bool reverse, SemanticIndex each,
                                  QualifiedType built_type)
 {
     cc::AstQualifiedType pointer = pointer_to(object);

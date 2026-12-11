@@ -715,9 +715,7 @@ static int paste_result_classify(const char *s, size_t n, int rkind)
         }
         return lex::LexTokenNumber;
     }
-    for (i = 0;
-         i < sizeof(pp::punctuator_table) / sizeof(pp::punctuator_table[0]);
-         i++)
+    for (i = 0; i < std::size(pp::punctuator_table); i++)
         if (strlen(pp::punctuator_table[i].s) == n &&
             !memcmp(pp::punctuator_table[i].s, s, n))
             return pp::punctuator_table[i].k;

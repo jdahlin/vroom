@@ -182,7 +182,7 @@ class UnitServices
     virtual uint32_t vtt_group(EntityIndex k, uint32_t group) = 0;
     /* the reference to the array of a string literal or predefined name
        (semantic node index) */
-    virtual uint32_t string_of(uint32_t node) = 0;
+    virtual uint32_t string_of(SemanticIndex node) = 0;
     /* the source location builtin of node n, evaluated at the call (at,
        function) of the default argument it is in (at none: where it is
        written) */
@@ -191,7 +191,7 @@ class UnitServices
                                  SourceLocationValue *out) = 0;
     /* the integer a read of node's glvalue folds to, as the C lowering's
        data says; false: not folded */
-    virtual bool integer_value(uint32_t node, uint64_t *value) = 0;
+    virtual bool integer_value(SemanticIndex node, uint64_t *value) = 0;
     /* the unwinder's symbols, and whether this target's tables can be
        written (false: no landing pads) */
     virtual bool eh_symbols(uint32_t *personality, uint32_t *begin_catch,
@@ -206,8 +206,9 @@ class UnitServices
        makes, for the prvalue (or, backing, the std::initializer_list's
        array) of semantic node n: its symbol and the function that destroys
        an array's elements (0: none); false: the unit has none */
-    virtual bool static_temporary(EntityIndex owner, uint32_t n, bool backing,
-                                  uint32_t taken, StaticTemporary *out) = 0;
+    virtual bool static_temporary(EntityIndex owner, SemanticIndex n,
+                                  bool backing, uint32_t taken,
+                                  StaticTemporary *out) = 0;
     /* the guard of static variable e; false: it has none */
     virtual bool static_guard(EntityIndex e, StaticGuard *out) = 0;
     /* [ext:gnu_asm_statements] the back end's record of the asm statement

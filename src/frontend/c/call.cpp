@@ -371,7 +371,7 @@ CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
         if (k == cc::AstTypeDouble && f->n == 1 &&
             AST_TYPE_KIND(c, c->params[f->aux]) == cc::AstTypeDouble &&
             cc::eval(c, args.v[0], &cv) && cv.kind == cc::CcValueFloat)
-            for (size_t q = 0; q < sizeof(mf) / sizeof(mf[0]); q++)
+            for (size_t q = 0; q < std::size(mf); q++)
                 if (static_cast<size_t>(nl) == strlen(mf[q].s) &&
                     !memcmp(nm, mf[q].s, static_cast<size_t>(nl))) {
                     double r = mf[q].f(cv.f);

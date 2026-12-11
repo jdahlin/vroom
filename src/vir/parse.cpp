@@ -9,6 +9,7 @@
  * first layout of 2.3.  Nothing is repaired: what the text says is what the
  * verifier sees (a block without a terminator is S3, not a syntax error).
  */
+#include <bit>
 #include <array>
 #include <errno.h>
 #include <setjmp.h>
@@ -729,7 +730,7 @@ static uint32_t parse_alignment_log2(vir::ParseState *p,
 {
     uint32_t l = 0;
 
-    if (!a || (a & (a - 1)))
+    if (!std::has_single_bit(a))
         VIR_PARSE_ERROR(p, t, "an alignment must be a power of two");
     while ((static_cast<uint64_t>(1) << l) < a)
         l++;
@@ -992,7 +993,7 @@ static void parse_data_declaration(vir::ParseState *p)
     vir::parse_keyword_expect(p, "align");
     at = vir::parse_token_current(p);
     al = vir::parse_unsigned_expect(p, "the alignment", 1u << 15);
-    if (!al || (al & (al - 1)))
+    if (!std::has_single_bit(al))
         VIR_PARSE_ERROR(p, at, "an alignment must be a power of two");
     u->symbols[s].align = al;
     vir::parse_punctuation_expect(p, '=');

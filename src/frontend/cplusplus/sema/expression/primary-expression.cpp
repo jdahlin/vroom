@@ -222,7 +222,7 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
             items.append(c);
         }
         AnalysisResult result = AnalysisResult::WellFormed;
-        OwnedArray<uint32_t> statements;
+        OwnedArray<SemanticIndex> statements;
         size_t body_count = items.size();
         bool has_value =
             body_count > 0 &&
@@ -231,12 +231,12 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
         if (has_value)
             body_count--;
         for (size_t i = 0; i < body_count; i++) {
-            uint32_t one = 0;
+            SemanticIndex one = {};
             result = worse(result, statement(items[i], one));
             statements.append(one);
         }
-        uint32_t block = block_statement(n.first_token(), statements);
-        uint32_t val_node = 0;
+        SemanticIndex block = block_statement(n.first_token(), statements);
+        SemanticIndex val_node = {};
         if (has_value && result == AnalysisResult::WellFormed) {
             ExpressionMeaning val;
             result = expression(

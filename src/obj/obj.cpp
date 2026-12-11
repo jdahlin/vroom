@@ -660,7 +660,7 @@ static void mapsym(obj::ElfObj *o, uint32_t frag, const char *n)
 /* x86-64 nops as MC's writeNopData: the longest of up to 10 bytes, repeated */
 void elf_x86_nops(uint8_t *p, uint64_t n)
 {
-    static const uint8_t nop[11][10] = {
+    static constexpr uint8_t nop[11][10] = {
         {0},
         {0x90},
         {0x66, 0x90},
