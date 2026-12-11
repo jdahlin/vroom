@@ -8892,6 +8892,7 @@ class SemanticAnalysis
     /* no conversion function of from or constructor of to converts a from
        to a to ([over.match.copy]/1) */
     bool no_class_conversion(EntityIndex from, EntityIndex to);
+    bool constructor_parameter_related(EntityIndex c, EntityIndex f);
     /* [over.match.class.deduct]/3: the class template whose deduction an
        alias template's name stands for when the alias is `template<P...>
        using A = C<P...>` (a defining-type-id naming a class template with

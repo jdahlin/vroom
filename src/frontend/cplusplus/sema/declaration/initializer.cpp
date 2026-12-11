@@ -1168,7 +1168,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                 (const_glvalue || (returned != Type::Kind::LvalueReference &&
                                    returned != Type::Kind::RvalueReference)) &&
                 !has_user_constructor_template(target.entity)) {
-                bool only_nonconst_copies = false;
+                bool only_nonconst_copies = false, nonconst_copy = false;
                 for (EntityIndex f : constructors_of(target.entity)) {
                     /* (a default constructor copies nothing; X(...) takes
                        the result) */
@@ -1177,8 +1177,19 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     if (!signature.parameter_count && !signature.variadic)
                         continue;
                     only_nonconst_copies = false;
-                    if (!copy_or_move_constructor(target.entity, f))
+                    if (!copy_or_move_constructor(target.entity, f)) {
+                        /* [over.best.ics]/4: the temporary's copy is a
+                           second step that takes no user-defined
+                           conversion, so a constructor whose parameter is
+                           of an unrelated class or of no class type (B(C)
+                           beside B's operator C, CWG84) is not viable */
+                        if (signature.parameter_count &&
+                            !constructor_parameter_related(target.entity, f)) {
+                            only_nonconst_copies = true;
+                            continue;
+                        }
                         break;
+                    }
                     const struct Type &p =
                         type_table[type_table
                                        .parameters(entity_table[f]
@@ -1187,9 +1198,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     if (p.kind != Type::Kind::LvalueReference ||
                         p.operand.cv().has(cv_const))
                         break;
-                    only_nonconst_copies = true;
+                    only_nonconst_copies = nonconst_copy = true;
                 }
-                if (only_nonconst_copies)
+                if (only_nonconst_copies && nonconst_copy)
                     return ill_formed(at,
                                       "the copy of the conversion's result "
                                       "has no viable constructor",
@@ -4100,6 +4111,30 @@ bool SemanticAnalysis::no_class_conversion(EntityIndex from, EntityIndex to)
     OwnedArray<EntityIndex> functions, templates;
     return visible_conversion_functions(from, functions, templates) &&
            functions.empty() && templates.empty();
+}
+
+/* whether constructor f of class c takes a c (or its base) in its first
+   parameter by a standard conversion: the parameter, or what it refers to,
+   is c or a base class of it */
+bool SemanticAnalysis::constructor_parameter_related(EntityIndex c,
+                                                     EntityIndex f)
+{
+    QualifiedType p =
+        type_table.parameters(entity_table[f].type.unqualified())[0];
+    const struct Type &pt = type_table[p.unqualified()];
+    if (pt.kind == Type::Kind::LvalueReference ||
+        pt.kind == Type::Kind::RvalueReference)
+        p = pt.operand;
+    const struct Type &named = type_table[p.unqualified()];
+    if (named.kind != Type::Kind::ClassType)
+        return named.kind == Type::Kind::Dependent ||
+               named.kind == Type::Kind::None;
+    if (named.entity == c)
+        return true;
+    bool ambiguous = false;
+    if (base_step(c, named.entity, ambiguous))
+        return true;
+    return ambiguous;
 }
 
 } // namespace cplusplus
