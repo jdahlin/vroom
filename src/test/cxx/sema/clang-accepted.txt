@@ -2963,7 +2963,6 @@ SemaCXX/deduced-return-type-cxx14.cpp:740 -std=c++23
 SemaCXX/deduced-return-type-cxx14.cpp:740 -std=c++23 -DDELAYED_TEMPLATE_PARSING
 SemaCXX/default-arg-closures.cpp:18 -fms-extensions -std=c++11
 SemaCXX/default-assignment-operator.cpp:103 -std=c++98
-SemaCXX/default-assignment-operator.cpp:143 -std=c++98
 SemaCXX/default-assignment-operator.cpp:18 -std=c++98
 SemaCXX/default-assignment-operator.cpp:5 -std=c++98
 SemaCXX/default-constructor-initializers.cpp:100 -std=c++98
