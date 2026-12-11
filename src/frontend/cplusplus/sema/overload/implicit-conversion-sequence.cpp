@@ -1161,7 +1161,22 @@ SemanticAnalysis::implicit_conversion_sequence(const ExpressionMeaning &a,
         ExpressionMeaning read = a;
         read.type = QualifiedType::make(value, cv_none);
         read.category = ValueCategory::Prvalue;
+        /* (an atomic object's read is no null pointer constant unless the
+           object is a constant: C++03's [conv.ptr]/1 asks) */
+        if (read.evaluation != Constness::Constant)
+            read.evaluation = Constness::NotConstant;
         return implicit_conversion_sequence(read, parameter, user_defined);
+    }
+    /* ... and an atomic parameter is initialized as an object of its
+       value type (initialize_with): the sequence is to that type; one of
+       class type only from that class */
+    if (p.kind == Type::Kind::Atomic) {
+        QualifiedType value =
+            QualifiedType::make(p.operand.unqualified(), parameter.cv());
+        if (type_table[value.unqualified()].kind == Type::Kind::ClassType &&
+            a.type.unqualified() != value.unqualified())
+            return of_form(Sequence::Form::Bad);
+        return implicit_conversion_sequence(a, value, user_defined);
     }
     require_complete(parameter);
     require_complete(a.type);
