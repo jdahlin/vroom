@@ -198,13 +198,23 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
        constant expression of value zero, a literal or not (false too) */
     bool cxx03 =
         !tokens.files.behavior.has(LanguageFeature::ListInitialization);
+    bool prvalue = a.category == ValueCategory::Prvalue;
     bool null_pointer_constant =
         a.zero_literal || ff == FundamentalType::StdNullptrT ||
-        (cxx03 && fundamental_type_is_integral(ff) &&
+        (cxx03 && fundamental_type_is_integral(ff) && prvalue &&
          a.evaluation == Constness::Constant && a.value == 0);
-    /* one whose value the analysis does not know yet */
-    bool maybe_null = fundamental_type_is_integral(ff) && cxx03 &&
-                      a.evaluation == Constness::Unknown;
+    /* one whose value the analysis does not know yet: a prvalue's, or
+       what reading a glvalue gives (a glvalue's evaluation is its
+       address), which is a constant expression only for a const,
+       non-volatile object ([expr.const]/2 in C++03: "const variables ...
+       of integral or enumeration types initialized with constant
+       expressions") */
+    bool maybe_null = fundamental_type_is_integral(ff) && cxx03;
+    if (prvalue)
+        maybe_null = maybe_null && a.evaluation == Constness::Unknown;
+    else
+        maybe_null = maybe_null && a.type.cv() == cv_const &&
+                     a.evaluation != Constness::NotConstant;
     if (tf == FundamentalType::StdNullptrT) {
         /* [conv.ptr]/1: "A null pointer constant of integral type can be
            converted to a prvalue of type std::nullptr_t." */
