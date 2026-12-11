@@ -2303,8 +2303,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
            conversion to a pointer to function: the call is of the converted
            object */
         bool surrogate_converted = false;
+        bool several = false;
         QualifiedType surrogate =
-            sole_surrogate_target(type_table[f.type.unqualified()].entity);
+            viable_surrogate_target(f, arguments.size(), several);
         if (surrogate.unqualified() &&
             arguments.size() + 1 == operands.size()) {
             VTRY_VALUE(converted,
@@ -2315,6 +2316,13 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
            conversion functions (no surrogate call functions), calling it is
            ill-formed in a substitution context */
         if (!surrogate_converted) {
+            /* (several conversions to functions: their surrogate call
+               functions are candidates together, which is not analysed) */
+            if (several)
+                return not_supported_because(
+                    n, "over.call.object",
+                    "a call of an object of a class with several surrogate "
+                    "call functions");
             if (substituting &&
                 !converts_to_callable(type_table[f.type.unqualified()].entity))
                 return ill_formed(n,
@@ -3798,6 +3806,31 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                           "a call to an explicit object member function "
                           "without an object argument",
                           "over.call.func");
+    }
+    /* [ext:gnu_library_builtins] __builtin_operator_new and
+       __builtin_operator_delete call a usual global allocation function
+       alone */
+    if (called && !operator_expression &&
+        tokens[n.first_token()].kind == TokenKind::Identifier) {
+        uint32_t written = tokens.identifier(n.first_token());
+        if (allocation_builtin(written)) {
+            size_t length = 0;
+            tokens.pp.identifier_spelling(written - 1, &length);
+            /* (__builtin_operator_delete's 25 characters) */
+            bool deallocation = length == 25;
+            if (!usual_global_allocation(called, deallocation))
+                return ill_formed(n,
+                                  "__builtin_operator_new and "
+                                  "__builtin_operator_delete call a usual "
+                                  "global allocation or deallocation "
+                                  "function",
+                                  "ext.gnu");
+            /* (the name is the builtin's, not the function's: a use of
+               no declared entity, as another builtin's) */
+            size_t k = latest_use(n.first_token());
+            if (k < name_uses.size())
+                name_uses[k].entity = {};
+        }
     }
     size_t defaults = 0;
     if (called)

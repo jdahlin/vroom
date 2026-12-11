@@ -1167,6 +1167,98 @@ AnalysisResult SemanticAnalysis::substituted_parameter_type(
 }
 
 /*
+ * [temp.arg.template]/3: "A template-argument matches a template
+ * template-parameter P when P is at least as specialized as the
+ * template-argument A": each of P's non-type parameters, its type with the
+ * earlier arguments of the template P belongs to substituted, gives A's a
+ * value A's type takes, a converted constant expression ([expr.const]/10:
+ * no narrowing conversion): the same type, or an integral one that A's
+ * type holds every value of.  Templates of non-type parameters and no
+ * packs; anything else is not judged here.
+ */
+bool SemanticAnalysis::template_parameters_accept(
+    const FunctionTemplate &wanted, const FunctionTemplate &given,
+    TemplateRef outer, uint32_t position, const TemplateArgument *before)
+{
+    if (!outer || wanted.parameter_count != given.parameter_count)
+        return false;
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    /* whether every value of type from is one of type to */
+    auto holds = [&](QualifiedType from, QualifiedType to) {
+        if (from.unqualified() == to.unqualified())
+            return true;
+        const struct Type &f = type_table[from.unqualified()];
+        const struct Type &t = type_table[to.unqualified()];
+        if (f.kind != Type::Kind::Fundamental ||
+            t.kind != Type::Kind::Fundamental ||
+            !fundamental_type_is_integral(f.fundamental) ||
+            !fundamental_type_is_integral(t.fundamental) ||
+            t.fundamental == FundamentalType::Bool)
+            return false;
+        if (f.fundamental == FundamentalType::Bool)
+            return true;
+        unsigned fw = fundamental_type_width(b, f.fundamental);
+        unsigned tw = fundamental_type_width(b, t.fundamental);
+        bool fs = fundamental_type_is_signed(b, f.fundamental);
+        bool ts = fundamental_type_is_signed(b, t.fundamental);
+        if (fs == ts)
+            return tw >= fw;
+        return !fs && tw > fw;
+    };
+    /* (non-type parameters alone, whose types name the template's earlier
+       parameters only: P's own type parameters are not substituted here) */
+    for (uint32_t i = 0; i < wanted.parameter_count; i++) {
+        uint32_t wi = wanted.first_parameter + i;
+        uint32_t gi = given.first_parameter + i;
+        if (template_parameter_is_pack(wi) || template_parameter_is_pack(gi) ||
+            entity_table[template_parameter_entities[wi]].kind !=
+                Entity::Kind::None ||
+            entity_table[template_parameter_entities[gi]].kind !=
+                Entity::Kind::None)
+            return false;
+    }
+    const FunctionTemplate ft = function_templates[outer];
+    EntityIndex scope = argument_scope(ft.first_parameter, position, before,
+                                       template_lexical_outer(ft));
+    for (uint32_t i = 0; i < wanted.parameter_count; i++) {
+        const Entity &x =
+            entity_table[template_parameter_entities[wanted.first_parameter +
+                                                     i]];
+        const Entity &y =
+            entity_table[template_parameter_entities[given.first_parameter +
+                                                     i]];
+        if (depends_on_template_parameter(y.type))
+            return false;
+        QualifiedType from = x.type;
+        if (depends_on_template_parameter(from)) {
+            SyntaxRef node =
+                template_parameter_nodes[wanted.first_parameter + i];
+            TemplateParameterParts form;
+            if (!template_parameter_form(node, form) || form.has_declarator)
+                return false;
+            size_t u = unsupported.size();
+            Specified sp;
+            AnalysisResult r = AnalysisResult::WellFormed;
+            {
+                DiagnosticsSuppressedIf hush(diagnostics, true);
+                ScopedValue in_scope(current_scope, scope);
+                ScopedValue horizon(lookup_horizon, horizon_of(ft.declaration));
+                r = decl_specifier_seq(first_element(node.elements()), sp,
+                                       false);
+            }
+            unsupported.resize(u);
+            if (r != AnalysisResult::WellFormed ||
+                depends_on_template_parameter(sp.type))
+                return false;
+            from = sp.type;
+        }
+        if (!holds(from, y.type))
+            return false;
+    }
+    return true;
+}
+
+/*
  * [temp.arg.type]/1: "A template-argument for a template-parameter which
  * is a type shall be a type-id."  [temp.arg.nontype]/2: "A template-argument
  * for a non-type template-parameter shall be a converted constant
@@ -1181,7 +1273,8 @@ AnalysisResult SemanticAnalysis::template_argument_for(
     EntityIndex p = template_parameter_entities[ft.first_parameter + position];
     out = TemplateArgument();
     if (entity_table[p].kind == Entity::Kind::TemplateEntity)
-        return template_template_argument(at, p, written, out);
+        return template_template_argument(at, p, written, out, template_index,
+                                          position, before);
     if (entity_table[p].kind == Entity::Kind::TypedefName) {
         if (written.is(SyntaxKind::QualifiedId)) {
             TypeIndex qt = 0;
@@ -2312,7 +2405,8 @@ AnalysisResult SemanticAnalysis::not_a_template_name(SyntaxRef at)
  */
 AnalysisResult SemanticAnalysis::template_template_argument(
     SyntaxRef at, EntityIndex parameter, SyntaxElement written,
-    TemplateArgument &out)
+    TemplateArgument &out, TemplateRef outer, uint32_t position,
+    const TemplateArgument *before)
 {
     /* the written name: identifier, or nested-name-specifier identifier */
     SyntaxElement name = written;
@@ -2411,7 +2505,8 @@ AnalysisResult SemanticAnalysis::template_template_argument(
     const FunctionTemplate given = function_templates[a];
     const FunctionTemplate wanted =
         function_templates[entity_table[parameter].template_record];
-    if (!template_parameters_match(wanted, given))
+    if (!template_parameters_match(wanted, given) &&
+        !template_parameters_accept(wanted, given, outer, position, before))
         return not_supported_because(
             at, "temp.arg.template",
             "a template template argument whose parameters do not match");

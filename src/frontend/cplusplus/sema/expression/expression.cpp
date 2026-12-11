@@ -155,8 +155,14 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
     const struct Type record = type_table[m.type.unqualified()];
     if (m.category == ValueCategory::Prvalue &&
         record.kind != Type::Kind::ClassType &&
-        record.kind != Type::Kind::Array)
-        m.type = QualifiedType::make(m.type.unqualified(), cv_none);
+        record.kind != Type::Kind::Array) {
+        /* ([ext:gnu_restrict] this of a __restrict member function stays
+           X *__restrict, as clang has it; no other prvalue keeps it) */
+        Qualifiers kept = cv_none;
+        if (e.is(StandardKeyword::This))
+            kept = m.type.cv() & cv_restrict;
+        m.type = QualifiedType::make(m.type.unqualified(), kept);
+    }
     if (m.node && semantics[m.node].type != m.type)
         m.node = semantics.with(
             m.node, [&](SemanticNode &changed) { changed.type = m.type; });

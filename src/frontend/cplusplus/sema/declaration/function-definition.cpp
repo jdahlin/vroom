@@ -390,9 +390,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         QualifiedType object =
             QualifiedType::make(entity_table[c].type.unqualified(),
                                 object_cv(entity_table[f].member_cv));
+        /* ([ext:gnu_restrict] a __restrict member function's this is a
+           restrict pointer, X *__restrict) */
         EntityIndex t = make_automatic_variable(
             parameters, 0,
-            QualifiedType::make(type_table.pointer_to(object), cv_none));
+            QualifiedType::make(type_table.pointer_to(object),
+                                entity_table[f].member_cv & cv_restrict));
         entity_table[t].argument_bound =
             entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[c].instantiation;

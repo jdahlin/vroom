@@ -75,6 +75,19 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
         }
         if (similar(m.type, to))
             return ill_formed(at, rule, "dcl.init");
+        /* [dcl.fct]/6: member function types that differ in their
+           cv-qualifier-seq (or ref-qualifier, or [ext:gnu_restrict]'s
+           __restrict) alone: no conversion takes one to the other */
+        const struct Type from_pointee =
+            type_table[source.operand.unqualified()];
+        const struct Type to_pointee = type_table[target.operand.unqualified()];
+        if (from_pointee.kind == Type::Kind::Function &&
+            to_pointee.kind == Type::Kind::Function &&
+            type_table.function_qualified(source.operand.unqualified(), cv_none,
+                                          RefQualifier::None) ==
+                type_table.function_qualified(target.operand.unqualified(),
+                                              cv_none, RefQualifier::None))
+            return ill_formed(at, rule, "dcl.init");
         return not_supported_because(at, "conv.mem",
                                      "a member pointer conversion to another "
                                      "member type of the same class");

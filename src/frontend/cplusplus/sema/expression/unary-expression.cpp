@@ -736,13 +736,7 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
                               "expr.unary.op");
         if (m.bit_field_width)
             return address_of_bit_field(n.first_token());
-        if (m.node && semantics[m.node].kind == SemanticNode::Kind::Subscript &&
-            is_vector_kind(
-                type_table[semantics[semantics[m.node]
-                                         .as<SemanticNode::Kind::Subscript>()
-                                         .base()]
-                               .type.unqualified()]
-                    .kind))
+        if (vector_element(m))
             /* [ext:gnu_vector_size] clang: "address of vector element
                requested" */
             return ill_formed(n, "the address of a vector element", "ext.gnu");
@@ -951,13 +945,13 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
                                    "dcl.mptr");
     /* [dcl.fct]/1: the function type of a member function with a
        cv-qualifier-seq or ref-qualifier has them (the entity keeps them
-       as member_cv and member_ref) */
+       as member_cv and member_ref), [ext:gnu_restrict]'s __restrict too */
     QualifiedType pointee = x.type;
     if (x.kind == Entity::Kind::Function &&
         (x.member_cv || x.member_ref != RefQualifier::None)) {
         pointee = QualifiedType::make(
-            type_table.function_qualified(x.type.unqualified(),
-                                          object_cv(x.member_cv), x.member_ref),
+            type_table.function_qualified(x.type.unqualified(), x.member_cv,
+                                          x.member_ref),
             cv_none);
     }
     m = ExpressionMeaning();

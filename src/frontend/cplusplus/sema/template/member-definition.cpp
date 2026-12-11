@@ -22,6 +22,9 @@ namespace
 struct Qualification {
     SyntaxElement outer, inner;
     size_t names = 0;
+    /* every name after the first is an identifier: X<T>::Y::Z, the member
+       classes of member classes */
+    bool member_classes = false;
 
     explicit Qualification(SyntaxRef nested)
     {
@@ -35,6 +38,10 @@ struct Qualification {
             outer = path.names[0];
         if (names > 1)
             inner = path.names[1];
+        member_classes = names > 1;
+        for (size_t i = 1; i < names; i++)
+            if (!path.names[i].is_identifier())
+                member_classes = false;
     }
 };
 
@@ -66,10 +73,12 @@ SemanticAnalysis::out_of_class_member_class_function(SyntaxRef definition) const
 {
     SyntaxRef nested = out_of_class_nested(definition, none_value);
     Qualification path(nested);
-    if (path.names != 2 || !path.outer.is(SyntaxKind::SimpleTemplateId) ||
-        !(path.inner.is(SyntaxKind::SimpleTemplateId) ||
-          path.inner.is_identifier()))
+    if (path.names < 2 || !path.outer.is(SyntaxKind::SimpleTemplateId))
         return 0;
+    if (path.names == 2 && path.inner.is(SyntaxKind::SimpleTemplateId))
+        return path.outer;
+    if (!path.member_classes)
+        return {};
     return path.outer;
 }
 
@@ -131,9 +140,8 @@ SyntaxRef SemanticAnalysis::out_of_class_variable_member(
         return path.inner;
     }
     /* ([temp.static]/1: a static data member of a member class of a class
-       template, X<T>::Y::m: the class template's id) */
-    if (path.names == 2 && path.outer.is(SyntaxKind::SimpleTemplateId) &&
-        path.inner.is_identifier()) {
+       template, X<T>::Y::m or X<T>::Y::Z::m: the class template's id) */
+    if (path.outer.is(SyntaxKind::SimpleTemplateId) && path.member_classes) {
         if (name)
             name.value() = member_id.token();
         return path.outer;
@@ -1207,13 +1215,23 @@ SemanticAnalysis::member_definition_owner(const TemplateMemberDefinition &o,
 {
     SyntaxRef qualifier = out_of_class_nested(o.definition);
     Qualification path(qualifier);
-    if (path.names != 2 || o.inner || !path.inner.is_identifier())
+    if (o.inner || !path.member_classes)
         return specialization;
-    EntityIndex owner = entity_table.find(
-        specialization, tokens.identifier(path.inner.token()));
-    if (!owner || entity_table[owner].kind != Entity::Kind::ClassType)
-        return EntityIndex{};
-    return owner;
+    return nested_member_class(qualifier, specialization);
+}
+
+EntityIndex SemanticAnalysis::nested_member_class(SyntaxRef qualifier,
+                                                  EntityIndex specialization)
+{
+    QualifierSegments path(qualifier);
+    EntityIndex c = specialization;
+    for (size_t i = 1; i < path.names.size(); i++) {
+        c = entity_table.find(c, tokens.identifier(path.names[i].token()));
+        if (!c || entity_table[c].kind != Entity::Kind::ClassType ||
+            !entity_table[c].defined)
+            return {};
+    }
+    return c;
 }
 
 AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
@@ -1421,12 +1439,9 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                                       .id.qualified_id()
                                       .nested_name_specifier();
             Qualification path(qualifier);
-            if (path.names == 2 && path.inner.is_identifier()) {
-                holder = entity_table.find(
-                    x.specialization, tokens.identifier(path.inner.token()));
-                if (!holder ||
-                    entity_table[holder].kind != Entity::Kind::ClassType ||
-                    !entity_table[holder].defined)
+            if (path.member_classes) {
+                holder = nested_member_class(qualifier, x.specialization);
+                if (!holder)
                     return member_definition_unsupported(
                         o.declaration, recorded, refusals_before);
             }
@@ -1445,11 +1460,9 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         EntityIndex owner = x.specialization;
         SyntaxRef qualifier = out_of_class_nested(o.definition);
         Qualification path(qualifier);
-        if (path.names == 2 && !o.inner && path.inner.is_identifier()) {
-            owner = entity_table.find(x.specialization,
-                                      tokens.identifier(path.inner.token()));
-            if (!owner || entity_table[owner].kind != Entity::Kind::ClassType ||
-                !entity_table[owner].defined)
+        if (!o.inner && path.member_classes) {
+            owner = nested_member_class(qualifier, x.specialization);
+            if (!owner)
                 return member_definition_unsupported(o.declaration, recorded,
                                                      refusals_before);
         }
@@ -1697,11 +1710,14 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
         /* [temp.explicit]/10: an explicit instantiation declaration
            instantiates nothing: its members wait for use, or for the
            explicit instantiation definition, as an implicit
-           specialization's (their classes may be incomplete here) */
+           specialization's (their classes may be incomplete here).  An
+           explicit instantiation definition before this definition
+           instantiated the members defined then ([temp.explicit]/12:
+           "only for those members that have been defined at the point of
+           instantiation"): this one waits for use too (CWG 546) */
         EntityDetails::InstantiationKind explicit_kind =
             entity_table[y.specialization].details().explicitly_instantiated;
         if (special ||
-            explicit_kind == EntityDetails::InstantiationKind::Definition ||
             explicit_kind == EntityDetails::InstantiationKind::Specialization)
             one = define_template_member(member, k - 1, false);
         else

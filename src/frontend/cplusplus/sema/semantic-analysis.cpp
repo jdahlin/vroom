@@ -907,6 +907,16 @@ void SemanticAnalysis::end_translation_unit()
                                          "temp.explicit"));
             use_ill_formed(u.node);
         }
+    for (const UndefinedExplicitMember &u : undefined_explicit_members)
+        if (!member_definition_written(u.name, u.pattern)) {
+            const char *rule = "explicit instantiation of an undefined "
+                               "member function";
+            if (u.variable)
+                rule = "explicit instantiation of an undefined static data "
+                       "member";
+            static_cast<void>(ill_formed(u.node, rule, "temp.explicit"));
+            use_ill_formed(u.node);
+        }
 }
 
 /* a template's own parameters as arguments (the form a template's own

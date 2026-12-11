@@ -308,6 +308,8 @@ PRODUCTION(clang_predefined_names, "primary-expression", "__PRETTY_FUNCTION__")
 
 PRODUCTION(clang_type_traits, "primary-expression", "clang-type-trait-expression")
 PRODUCTION(clang_type_traits, "clang-type-trait-expression", "clang-type-trait ( clang-type-trait-argument-list )")
+/* __is_lvalue_expr and __is_rvalue_expr: an expression, commas too */
+PRODUCTION(clang_type_traits, "clang-type-trait-expression", "clang-type-trait ( expression )")
 PRODUCTION(clang_type_traits, "clang-type-trait-argument-list", "clang-type-trait-argument")
 PRODUCTION(clang_type_traits, "clang-type-trait-argument-list",
            "clang-type-trait-argument-list , clang-type-trait-argument")

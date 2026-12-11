@@ -900,7 +900,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
  */
 AnalysisResult SemanticAnalysis::member_template_specialization(
     SyntaxRef n, SyntaxElement id, TokenIndex t, OwnedArray<TemplateRef> &group,
-    EntityIndex &e)
+    EntityIndex &e, bool class_member_access)
 {
     AnalysisResult r = AnalysisResult::WellFormed;
     /* [temp.arg.explicit]/3, [over.over]/2: of several templates, those
@@ -942,6 +942,15 @@ AnalysisResult SemanticAnalysis::member_template_specialization(
             group.append(fitting[0]);
         }
     }
+    /* [impl.clang] a class member access naming several templates (or
+       none the arguments fit) without a call is resolved by no target:
+       clang's "cannot create a non-constant pointer to member function",
+       even where [over.over]/1 has a target */
+    if (group.size() != 1 && class_member_access)
+        return ill_formed(n,
+                          "an overloaded member function named by a class "
+                          "member access without a call",
+                          "over.over");
     if (group.size() != 1)
         return not_supported_because(
             n, "over.over",

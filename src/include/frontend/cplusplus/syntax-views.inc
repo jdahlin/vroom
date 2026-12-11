@@ -4323,7 +4323,6 @@ struct ClangTypeTraitExpression : SyntaxExtra<ClangTypeTraitExpression> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(SyntaxKind k);
-    ClangTypeTraitArgumentList clang_type_trait_argument_list() const;
     SyntaxElement identifier() const;
 };
 
@@ -11671,11 +11670,6 @@ template <class F> decltype(auto) ClangTypeTraitArgumentList::visit(F &&f) const
 inline bool ClangTypeTraitExpression::accepts(SyntaxKind k)
 {
     return k == SyntaxKind::ClangTypeTraitExpression;
-}
-
-inline ClangTypeTraitArgumentList ClangTypeTraitExpression::clang_type_trait_argument_list() const
-{
-    return first<ClangTypeTraitArgumentList>();
 }
 
 inline SyntaxElement ClangTypeTraitExpression::identifier() const
@@ -19980,7 +19974,7 @@ static constexpr EnumArray<SyntaxKind, uint64_t[4]>
     {0xfffe081ff8000000u, 0x1c000022000001u, 0x30003000000000u, 0x387bdc0u}, /* gnu_initializer_list */
     {0x0u, 0x20000000u, 0x0u, 0x3000000u}, /* gnu_designation */
     {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x387b1c0u}, /* gnu_offsetof_expression */
-    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x387b1c0u}, /* clang_type_trait_expression */
+    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x387b1c0u}, /* clang_type_trait_expression */
     {0x0u, 0x1000u, 0x0u, 0x3000000u}, /* clang_type_transformation */
     {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x387b1c0u}, /* gnu_va_arg_expression */
     {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x387b1c0u}, /* clang_bit_cast_expression */

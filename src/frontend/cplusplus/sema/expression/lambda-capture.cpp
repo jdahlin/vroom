@@ -1197,8 +1197,12 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
         member = record.member;
     }
     VTRY(r, closure_member(t, member, m));
-    if (!star)
-        return operand_value(current_declaration, m);
+    if (!star) {
+        QualifiedType variable = m.type;
+        VTRY_SET(r, operand_value(current_declaration, m));
+        keep_restrict_this(variable, m);
+        return r;
+    }
     m.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
     m.category = ValueCategory::Prvalue;
     m.node = expression_node(SemanticNode::Kind::Address, m, t, m.node);

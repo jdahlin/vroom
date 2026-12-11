@@ -4980,6 +4980,9 @@ class SemanticAnalysis
        identifier) declares at its first use, 0 if it is not one */
     EntityIndex library_builtin(uint32_t name);
     EntityIndex allocation_builtin(uint32_t name);
+    /* whether f is a usual global allocation (or deallocation) function,
+       one __builtin_operator_new (or _delete) may call */
+    bool usual_global_allocation(EntityIndex f, bool deallocation);
     bool builtin_letter_type(char letter, QualifiedType &t);
     bool builtin_signature_next(const char *&s, QualifiedType &t);
     EntityIndex compiler_builtin(uint32_t name, const char *spelling,
@@ -5479,7 +5482,8 @@ class SemanticAnalysis
     AnalysisResult
     member_template_specialization(SyntaxRef n, SyntaxElement id, TokenIndex t,
                                    OwnedArray<TemplateRef> &group,
-                                   EntityIndex &e);
+                                   EntityIndex &e,
+                                   bool class_member_access = false);
     /* [namespace.udecl]: the qualified-ids naming a member through a
        member using-declaration, by token, and their naming class, whose
        access the declaration gives */
@@ -5513,6 +5517,10 @@ class SemanticAnalysis
     /* [expr.prim.this] */
     AnalysisResult function_this(TokenIndex t, ExpressionMeaning &m);
     bool this_outside_local_class() const;
+    AnalysisResult ext_vector_component(SyntaxRef n, TokenIndex name,
+                                        ExpressionMeaning &m);
+    bool vector_element(const ExpressionMeaning &m) const;
+    void keep_restrict_this(QualifiedType variable, ExpressionMeaning &m);
     AnalysisResult this_pointer(TokenIndex t, ExpressionMeaning &m);
     /* *this, an lvalue ([expr.unary.op]/1); own: the function's own this
        (function_this), not a lambda's captured one */
@@ -7603,6 +7611,7 @@ class SemanticAnalysis
     /* [class.access]: whether a member with this access can be named
        here */
     bool accessible(EntityIndex member, EntityIndex object_class = 0) const;
+    bool accessible_through(EntityIndex member, EntityIndex object_class) const;
     bool accessible_here(EntityIndex member, EntityIndex object_class) const;
     /* [class.access.base]/5: a member of class declared with access
        access named in class naming */
@@ -8696,6 +8705,15 @@ class SemanticAnalysis
     };
     OwnedArray<UndefinedExplicitInstantiation>
         undefined_explicit_instantiations;
+    /* ... of a member of a class template with no definition outside its
+       class so far: the member's name (member_definition_written) */
+    struct UndefinedExplicitMember {
+        SyntaxRef node;
+        TokenIndex name;
+        EntityIndex pattern;
+        bool variable = false;
+    };
+    OwnedArray<UndefinedExplicitMember> undefined_explicit_members;
     /* the class specializations an explicit instantiation found undefined */
     OwnedArray<EntityIndex> undefined_class_instantiations;
     /* C++03: the classes whose virtual implicit destructor's definition was
@@ -9310,10 +9328,18 @@ class SemanticAnalysis
     /* [temp.arg.template]: the argument for template template-parameter
        parameter */
     AnalysisResult not_a_template_name(SyntaxRef at);
-    AnalysisResult template_template_argument(SyntaxRef at,
-                                              EntityIndex parameter,
-                                              SyntaxElement written,
-                                              TemplateArgument &out);
+    AnalysisResult
+    template_template_argument(SyntaxRef at, EntityIndex parameter,
+                               SyntaxElement written, TemplateArgument &out,
+                               TemplateRef outer, uint32_t position,
+                               const TemplateArgument *before);
+    /* [temp.arg.template]/3: the argument template's non-type parameters
+       accept the values of the template template-parameter's, whose types
+       the earlier arguments of outer substitute */
+    bool template_parameters_accept(const FunctionTemplate &wanted,
+                                    const FunctionTemplate &given,
+                                    TemplateRef outer, uint32_t position,
+                                    const TemplateArgument *before);
     /* [temp.arg]/4, [temp.param]/12: the arguments not given (set[i]
        false) from the parameters' default template-arguments */
     AnalysisResult
@@ -10006,6 +10032,10 @@ class SemanticAnalysis
            defined when a member it may define is needed ([temp.inst]/2-4) */
         uint32_t member_definition = 0;
         uint32_t instantiation = 0;
+        /* the member definition follows the class's explicit instantiation
+           definition, which did not instantiate it ([temp.explicit]/12):
+           it waits for use */
+        bool after_explicit_instantiation = false;
         bool implicit = false;
         /* an inline function of namespace scope, defined (its whole
            function-definition analysed again) once used */
@@ -10055,8 +10085,16 @@ class SemanticAnalysis
     bool member_definition_wanted(const PostponedBody &b);
     int definition_parameter_count(SyntaxRef definition) const;
     TokenIndex member_definition_name(const TemplateMemberDefinition &o);
+    /* the member class X<T>::Y::Z names in specialization (X<T>'s):
+       the defined class of the identifiers after the first name, 0 when
+       one is missing or undefined */
+    EntityIndex nested_member_class(SyntaxRef qualifier,
+                                    EntityIndex specialization);
     EntityIndex member_definition_owner(const TemplateMemberDefinition &o,
                                         EntityIndex specialization);
+    bool member_definition_written(TokenIndex name, EntityIndex pattern);
+    EntityIndex sole_member_pattern(EntityIndex f, EntityIndex c,
+                                    TokenIndex name);
     uint32_t member_definition_lookup_id(const TemplateMemberDefinition &o,
                                          TokenIndex name);
     void define_waiting_members(EntityIndex scope, TokenIndex name,
@@ -10993,7 +11031,12 @@ class SemanticAnalysis
     bool base_has_conversion_functions(EntityIndex c) const;
     bool converts_to_non_class(EntityIndex c, bool explicit_counts);
     bool converts_to_callable(EntityIndex c) const;
-    QualifiedType sole_surrogate_target(EntityIndex c);
+    /* [over.call.object]/2: the pointer to function type of the one
+       surrogate call function of object's class viable for count
+       arguments; empty when none is, or when several are or may be
+       (several set) */
+    QualifiedType viable_surrogate_target(const ExpressionMeaning &object,
+                                          size_t count, bool &several);
     bool
     class_operands_convert_to(const OwnedArray<ExpressionMeaning> &arguments,
                               QualifiedType to);
