@@ -709,6 +709,10 @@ AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
     auto own = function_templates.size();
     EntityIndex inner_scope =
         entity_table.make(Entity::Kind::BlockScope, 0, scope);
+    /* (a template parameter scope: the class an elaborated-type-specifier
+       of an inner parameter declares is the enclosing namespace's,
+       [basic.scope.pdecl]/7.2) */
+    entity_table[inner_scope].template_scope = true;
     FunctionTemplate record;
     record.entity = e;
     record.name = e;
