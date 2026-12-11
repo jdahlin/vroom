@@ -1750,6 +1750,15 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        member's (LLVM's options structs' Default) */
     bool require_constant_initialization =
         gnu_flags.has(GnuFlag::RequireConstantInitialization);
+    /* (its subjects are clang's ErrorDiag list: on anything else, an
+       automatic variable or no variable, it is an error) */
+    if (require_constant_initialization &&
+        (kind != Entity::Kind::Variable ||
+         (at_block_scope() && !s.static_ && !s.extern_ && !s.c11_thread_local)))
+        return ill_formed(declaration,
+                          "require_constant_initialization only applies to "
+                          "variables with static or thread storage duration",
+                          "ext.gnu");
     if (require_constant_initialization &&
         (kind != Entity::Kind::Variable || m.qualified_namespace ||
          !(is_namespace(current_scope) || function_state.active) ||

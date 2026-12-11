@@ -507,6 +507,13 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     /* [ext:gnu_attributes] packed packs each member and aligned raises the
        class's alignment: its own, before the name or after the closing
        brace */
+    /* (require_constant_initialization applies to global variables
+       alone, clang's error elsewhere) */
+    if (gnu.flags.has(GnuFlag::RequireConstantInitialization))
+        return ill_formed(n,
+                          "require_constant_initialization only applies to "
+                          "variables with static or thread storage duration",
+                          "ext.gnu");
     if (gnu.section || gnu.priority || gnu.cleanup ||
         gnu.flags.without(gnu_visibility_flags | GnuFlag::AbiTag |
                           GnuFlag::ExcludeFromExplicitInstantiation |
