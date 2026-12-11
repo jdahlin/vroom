@@ -180,10 +180,9 @@ uint32_t SemanticAnalysis::wrap_call_site(uint32_t node, TokenIndex at,
     wrapper.kind = SemanticNode::Kind::DefaultArgument;
     wrapper.evaluation = Constness::Unknown;
     wrapper.at = at;
-    wrapper.a = node;
-    wrapper.b = 0;
-    wrapper.c = wrapper.d = 0;
-    wrapper.first = wrapper.count = 0;
+    /* (and no list: a call's arguments, in c and d, are the wrapped node's) */
+    wrapper.set_slots({.a = node});
+
     wrapper.value = 0;
     wrapper.op = 0;
     return semantics.add(wrapper);

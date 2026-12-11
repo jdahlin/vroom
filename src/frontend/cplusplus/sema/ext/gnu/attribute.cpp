@@ -98,7 +98,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     /* "weak: The weak attribute causes a declaration of an external symbol
        to be emitted as a weak symbol rather than a global." */
     {.name = "weak", .flag = GnuFlag::Weak},
-    {.name = "weak_import", .flag = GnuFlag::Weak},
+    {.name = "weak_import", .flag = GnuFlag::WeakImport},
     /* "used: This attribute, attached to a function, means that code must
        be emitted for the function even if it appears that the function is
        not referenced." */
@@ -1374,7 +1374,8 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
         return r;
     EnableIfTerm term, callee;
     if (m.node && semantics[m.node].kind == SemanticNode::Kind::Call) {
-        uint32_t named = semantics[m.node].a;
+        uint32_t named =
+            semantics[m.node].as<SemanticNode::Kind::Call>().callee();
         if (named && semantics[named].kind == SemanticNode::Kind::Entity &&
             entity_table[semantics[named].entity_a()].kind ==
                 Entity::Kind::Function &&
@@ -1515,7 +1516,7 @@ AnalysisResult SemanticAnalysis::refuse_unapplied_attributes(SyntaxRef at,
         GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak |
         GnuFlag::Used | GnuFlag::Section | GnuFlag::Packed | GnuFlag::Aligned |
         GnuFlag::Mode | GnuFlag::VectorSize | GnuFlag::Constructor |
-        GnuFlag::Destructor | GnuFlag::Cleanup;
+        GnuFlag::Destructor | GnuFlag::Cleanup | GnuFlag::WeakImport;
     if (flags.any(unapplied) || section)
         return not_supported_because(
             at, "ext.gnu",

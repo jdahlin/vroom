@@ -299,8 +299,10 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
 uint32_t SemanticAnalysis::placement_argument_saved(uint32_t node) const
 {
     if (semantics[node].kind == SemanticNode::Kind::BindReference &&
-        semantics[node].a)
-        return semantics[node].a;
+        semantics[node].as<SemanticNode::Kind::BindReference>().operand())
+        return semantics[node]
+            .as<SemanticNode::Kind::BindReference>()
+            .operand();
     return node;
 }
 
@@ -825,8 +827,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        parameters in the Declarator's InlineParams) */
     if (array && cookie && reserved_placement(function)) {
         if (semantics[requested.node].kind == SemanticNode::Kind::ArraySize)
-            requested.node = semantics.with(
-                requested.node, [&](SemanticNode &changed) { changed.d = 0; });
+            requested.node =
+                semantics.with(requested.node, [&](SemanticNode &changed) {
+                    changed.edit<SemanticNode::Kind::ArraySize>().set_cookie(0);
+                });
         else
             requested.node =
                 semantics.with(requested.node, [&](SemanticNode &changed) {
@@ -859,7 +863,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            and "The provisions of [basic.stc.dynamic] do not apply" (no
            null result): clang makes no call, the pointer is the
            allocation */
-        call.node = semantics.items(semantics[call.node].first)[1];
+        call.node = semantics.items(semantics[call.node]
+                                        .as<SemanticNode::Kind::Call>()
+                                        .arguments_first())[1];
     }
     /* the pointer to the object, which its initialization is of */
     m = ExpressionMeaning();
@@ -1046,7 +1052,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         const SemanticNode &v = semantics[value.node];
         if (v.kind == SemanticNode::Kind::Construct)
             value.node = semantics.with(value.node, [&](SemanticNode &changed) {
-                changed.a = object.node;
+                changed.edit<SemanticNode::Kind::Construct>().set_object(
+                    object.node);
             });
         else if (c && v.kind != SemanticNode::Kind::InitializerList &&
                  v.kind != SemanticNode::Kind::Zero &&
@@ -1071,17 +1078,19 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        not be called, and the value of the new-expression shall be null."
        Only the implicitly declared global functions are known never to
        return null ([basic.stc.dynamic.allocation]/4) */
+    /* (value: NewObject's cookie, with may_return_null in bit 63) */
+    constexpr uint64_t may_return_null = uint64_t{1} << 63;
     NodeOperands operands;
     if (value.node && !entity_table[function].implicit && !reserved)
-        operands.c = 1;
+        operands.value = may_return_null;
     uint8_t form = 0;
     if (array)
         form = 1;
     if (elements) {
         if (!entity_table[function].implicit && !reserved)
-            operands.c = 1;
+            operands.value |= may_return_null;
         operands.d = element_count.node;
-        operands.value = cookie;
+        operands.value |= cookie;
     }
     m.node = expression_node(SemanticNode::Kind::NewObject, m, at, call.node,
                              value.node, form, &operands);
@@ -1149,7 +1158,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         ExpressionMeaning release_call;
         VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
-            changed.first = release_call.node;
+            changed.edit<SemanticNode::Kind::NewObject>().set_deallocation(
+                release_call.node);
         });
     }
     /* [expr.new]/27: "If the lookup finds a single matching deallocation function, that function will be
@@ -1165,12 +1175,16 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     /* (a copy: the analysis of the call below adds lists) */
     OwnedArray<uint32_t> passed;
     if (releasable) {
-        for (uint32_t k : semantics.items(allocation_call.first))
+        for (uint32_t k :
+             semantics.items(allocation_call.as<SemanticNode::Kind::Call>()
+                                 .arguments_first()))
             passed.append(k);
-        releasable = passed.size() == allocation_call.count &&
-                     passed.size() >= 1 &&
-                     type_table[entity_table[placement_free].type.unqualified()]
-                             .parameter_count == passed.size();
+        releasable =
+            passed.size() == allocation_call.as<SemanticNode::Kind::Call>()
+                                 .arguments_count() &&
+            passed.size() >= 1 &&
+            type_table[entity_table[placement_free].type.unqualified()]
+                    .parameter_count == passed.size();
     }
     if (releasable) {
         ExpressionMeaning freed;
@@ -1196,7 +1210,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         VTRY_SET(r,
                  call_function(n, at, placement_free, release, release_call));
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
-            changed.first = release_call.node;
+            changed.edit<SemanticNode::Kind::NewObject>().set_deallocation(
+                release_call.node);
         });
     }
     return AnalysisResult::WellFormed;

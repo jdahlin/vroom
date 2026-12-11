@@ -310,7 +310,7 @@ static int finish_translation_unit(UnitFrame &f)
                     compile_write(o->errfd, text);
                     return 1;
                 }
-                settings = changed;
+                settings = std::move(changed);
                 diagnostics.settings_replaced();
                 diagnostics.messages.clear();
                 diagnostics.error_count = diagnostics.warning_count =

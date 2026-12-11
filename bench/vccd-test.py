@@ -602,7 +602,12 @@ def two_groups_share_caches():
 
 def long_job(v, d):
     """a compile in its own process group that is still running while the caller goes on (a build in progress)"""
-    big = tu(d, 'big.c', ''.join(f'int f{i}(int x) {{ return x * {i} + (x >> 3) - {i}; }}\n' for i in range(600000)))
+    # vccd finishes it before it exits (SIGTERM drains), so a slow build gets a smaller input: 600000 functions took
+    # TSan on CI's runners past the 120 s the caller's stop() waits
+    functions = 600000
+    if 'tsan' in vd.BIN:
+        functions //= 4
+    big = tu(d, 'big.c', ''.join(f'int f{i}(int x) {{ return x * {i} + (x >> 3) - {i}; }}\n' for i in range(functions)))
     p = subprocess.Popen([SHIM] + TARGET + ['-c', '-o', 'big.o', big], cwd=d, env=dict(os.environ, VCC_SOCK=v.sock),
                          stderr=subprocess.DEVNULL, process_group=0)
     time.sleep(0.5)

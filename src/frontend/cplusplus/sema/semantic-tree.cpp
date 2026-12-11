@@ -62,11 +62,8 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     if (destructor) {
         /* (a postponed destructor body ill-formed for these arguments is
            this declaration's error, instantiate_pending) */
-        if (!instantiation_depth &&
-            !entity_table[destructor].details().member_needed_by)
-            entity_table.set(entity_table[destructor],
-                             &EntityDetails::member_needed_by,
-                             current_declaration);
+        if (!instantiation_depth && !entity_table[destructor].member_needed_by)
+            entity_table[destructor].member_needed_by = current_declaration;
         mark_needed(destructor);
     }
 }
@@ -233,10 +230,8 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             function = {};
         if (function) {
             if (!instantiation_depth &&
-                !entity_table[function].details().member_needed_by)
-                entity_table.set(entity_table[function],
-                                 &EntityDetails::member_needed_by,
-                                 current_declaration);
+                !entity_table[function].member_needed_by)
+                entity_table[function].member_needed_by = current_declaration;
             mark_needed(function);
         }
         require_complete(m.type);
@@ -285,12 +280,11 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
     n.evaluation = m.evaluation;
     n.type = m.type;
     n.at = at;
-    n.a = a;
-    n.b = b;
+    n.set_slots({.a = a, .b = b, .c = operands->c, .d = operands->d});
+    n.set_computation(operands->computation);
+
     n.value = m.value;
-    n.c = operands->c;
-    n.d = operands->d;
-    n.computation = operands->computation;
+
     if (operands->value)
         n.value = operands->value;
     return semantics.add(n);
@@ -319,13 +313,12 @@ uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
     SemanticNode n;
     n.kind = kind;
     n.at = at;
-    n.a = a;
-    n.b = b;
-    n.c = c;
-    n.d = d;
+    n.set_slots({.a = a, .b = b, .c = c, .d = d});
+    n.set_computation(operands->computation);
+
     n.op = operands->op;
     n.value = operands->value;
-    n.computation = operands->computation;
+
     return semantics.add(n);
 }
 

@@ -53,7 +53,8 @@ bool SemanticAnalysis::decltype_of(const ExpressionMeaning &m, bool named,
             return true;
         }
         const SemanticNode &n = semantics[m.node];
-        if (n.kind == SemanticNode::Kind::Entity && n.a) {
+        if (n.kind == SemanticNode::Kind::Entity &&
+            n.as<SemanticNode::Kind::Entity>().entity()) {
             type = entity_table[n.entity_a()].type;
             /* a class template-parameter's name: its declared type, not
                its object's const one ([temp.param]/8) */
@@ -61,7 +62,8 @@ bool SemanticAnalysis::decltype_of(const ExpressionMeaning &m, bool named,
                 type = QualifiedType::make(type.unqualified(), cv_none);
             return true;
         }
-        if (n.kind == SemanticNode::Kind::Member && n.b) {
+        if (n.kind == SemanticNode::Kind::Member &&
+            n.as<SemanticNode::Kind::Member>().member()) {
             type = entity_table[n.entity_b()].type;
             return true;
         }
@@ -363,14 +365,16 @@ void SemanticAnalysis::collect_written_calls(SyntaxElement x, uint32_t element,
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed && m.node &&
             semantics[m.node].kind == SemanticNode::Kind::Call) {
-            uint32_t callee = semantics[m.node].a;
+            uint32_t callee =
+                semantics[m.node].as<SemanticNode::Kind::Call>().callee();
             if (callee &&
                 semantics[callee].kind == SemanticNode::Kind::Entity) {
                 WrittenBinding b;
                 SyntaxRef whole = x;
                 b.cast = whole.index().index();
                 b.element = element;
-                b.specialization = entity_index_in(semantics[callee].a);
+                b.specialization =
+                    semantics[callee].as<SemanticNode::Kind::Entity>().entity();
                 b.type = m.type;
                 found.append(b);
             }
@@ -539,7 +543,8 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed && m.node &&
             semantics[m.node].kind == SemanticNode::Kind::Call) {
-            uint32_t callee = semantics[m.node].a;
+            uint32_t callee =
+                semantics[m.node].as<SemanticNode::Kind::Call>().callee();
             if (callee &&
                 semantics[callee].kind == SemanticNode::Kind::Entity) {
                 WrittenBinding b;

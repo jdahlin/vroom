@@ -382,7 +382,8 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
     if (obj.node &&
         semantics[obj.node].kind == SemanticNode::Kind::Conversion &&
         semantics[obj.node].conversion() == ConversionKind::LvalueToRvalue)
-        obj.node = semantics[obj.node].a;
+        obj.node =
+            semantics[obj.node].as<SemanticNode::Kind::Conversion>().operand();
     QualifiedType this_ptr =
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(
                                 entity_table[c].type.unqualified(), cv_const)),

@@ -81,11 +81,12 @@ uint32_t CLowering::member_access(const SemanticNode &n, uint32_t object)
 uint32_t CLowering::object(uint32_t n)
 {
     if (node(n).kind == SemanticNode::Kind::Member &&
-        !is_glvalue(node(node(n).a))) {
+        !is_glvalue(node(node(n).as<SemanticNode::Kind::Member>().object()))) {
         /* [expr.ref]/6.3: a member of a class prvalue is an xvalue; its
            object is the temporary the prvalue is materialized into
            ([class.temporary]/2) */
-        uint32_t held = temporary_object(node(n).a);
+        uint32_t held =
+            temporary_object(node(n).as<SemanticNode::Kind::Member>().object());
         if (!held)
             return 0;
         return member_access(node(n), held);
@@ -133,10 +134,16 @@ uint32_t CLowering::read(uint32_t n)
     const SemanticNode &x = node(n);
     cc::AstQualifiedType t = type(x.type, x.at);
     if (x.kind == SemanticNode::Kind::Comma)
-        return comma(ast_unqualified_type(t), discard_written(x.a), read(x.b));
-    if (x.kind == SemanticNode::Kind::Conditional && x.b)
-        return make(cc::AstNodeConditional, ast_unqualified_type(t),
-                    expression(x.a), read(x.b), read(x.c), 0, 0);
+        return comma(ast_unqualified_type(t),
+                     discard_written(x.as<SemanticNode::Kind::Comma>().left()),
+                     read(x.as<SemanticNode::Kind::Comma>().right()));
+    if (x.kind == SemanticNode::Kind::Conditional &&
+        x.as<SemanticNode::Kind::Conditional>().when_true())
+        return make(
+            cc::AstNodeConditional, ast_unqualified_type(t),
+            expression(x.as<SemanticNode::Kind::Conditional>().condition()),
+            read(x.as<SemanticNode::Kind::Conditional>().when_true()),
+            read(x.as<SemanticNode::Kind::Conditional>().when_false()), 0, 0);
     /* [basic.def.odr]/4: a variable usable in constant expressions whose
        value is read is not odr-used; its value, which a static data member
        initialized in its class ([class.static.data]/4) needs, having no
@@ -180,15 +187,21 @@ uint32_t CLowering::discard(uint32_t n)
     if (x.kind == SemanticNode::Kind::Comma) {
         /* a first: temporaries are destroyed in the reverse of the order
            they are lowered ([class.temporary]/4) */
-        uint32_t a = discard_written(x.a);
+        uint32_t a = discard_written(x.as<SemanticNode::Kind::Comma>().left());
         materialize_discarded = materialize;
-        uint32_t b = discard(x.b);
+        uint32_t b = discard(x.as<SemanticNode::Kind::Comma>().right());
         return comma(type_of(b), a, b);
     }
-    if (x.kind == SemanticNode::Kind::Conditional && x.b && is_glvalue(x))
-        return make(cc::AstNodeConditional, void_type, expression(x.a),
-                    cast(discard(x.b), void_type, cc::AstCastVoid),
-                    cast(discard(x.c), void_type, cc::AstCastVoid), 0, 0);
+    if (x.kind == SemanticNode::Kind::Conditional &&
+        x.as<SemanticNode::Kind::Conditional>().when_true() && is_glvalue(x))
+        return make(
+            cc::AstNodeConditional, void_type,
+            expression(x.as<SemanticNode::Kind::Conditional>().condition()),
+            cast(discard(x.as<SemanticNode::Kind::Conditional>().when_true()),
+                 void_type, cc::AstCastVoid),
+            cast(discard(x.as<SemanticNode::Kind::Conditional>().when_false()),
+                 void_type, cc::AstCastVoid),
+            0, 0);
     /* [class.temporary]/2, /4: a discarded class prvalue is materialized,
        and destroyed at the end of the full-expression (a call's result is
        made so where it is lowered) */
@@ -432,7 +445,8 @@ uint32_t CLowering::default_argument(const SemanticNode &n)
         call_site_at = n.at;
         call_site_function = n.entity_b();
     }
-    uint32_t made = expression(n.a);
+    uint32_t made =
+        expression(n.as<SemanticNode::Kind::DefaultArgument>().initializer());
     call_site_at = outer_at;
     call_site_function = outer_function;
     return made;
@@ -440,6 +454,7 @@ uint32_t CLowering::default_argument(const SemanticNode &n)
 
 uint32_t CLowering::conversion(const SemanticNode &n)
 {
+    auto conversion_node = n.as<SemanticNode::Kind::Conversion>();
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
     switch (n.conversion()) {
     case ConversionKind::LvalueToRvalue:
@@ -447,19 +462,22 @@ uint32_t CLowering::conversion(const SemanticNode &n)
            backing array (backing_array): the array's address, said so for
            code generation, which must keep the frame while it is held (no
            sibling call) */
-        if (node(n.a).kind == SemanticNode::Kind::CompoundLiteral &&
-            record(node(n.a).type).kind == Type::Kind::Array) {
-            uint32_t array = object(n.a);
+        if (node(conversion_node.operand()).kind ==
+                SemanticNode::Kind::CompoundLiteral &&
+            record(node(conversion_node.operand()).type).kind ==
+                Type::Kind::Array) {
+            uint32_t array = object(conversion_node.operand());
             address_taken(array);
             return cast(array, t, cc::AstCastArrayDecay);
         }
         /* [ext:clang_atomic] an atomic object's value: C's atomic load, a
            conversion of the atomic lvalue to its value type */
-        if (analysis.type_table[node(n.a).type.unqualified()].kind ==
-            Type::Kind::Atomic) {
+        if (analysis
+                .type_table[node(conversion_node.operand()).type.unqualified()]
+                .kind == Type::Kind::Atomic) {
             /* (a constant's value, of the value type: clang folds a
                constexpr atomic's read) */
-            const SemanticNode &object = node(n.a);
+            const SemanticNode &object = node(conversion_node.operand());
             if (constants.folded_read(object)) {
                 SemanticNode value = object;
                 value.value = analysis.entity_table[object.entity_a()].value;
@@ -467,14 +485,14 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                 value.evaluation = Constness::Constant;
                 return constant(value);
             }
-            return cast(read(n.a), t, cc::AstCastNop);
+            return cast(read(conversion_node.operand()), t, cc::AstCastNop);
         }
         {
             /* [expr.const]/5.8.1: a constexpr pointer variable is usable
                in constant expressions, its read the constant its
                initializer is (clang folds it: the variable is not emitted
                for a read) */
-            const SemanticNode &object = node(n.a);
+            const SemanticNode &object = node(conversion_node.operand());
             if (object.kind == SemanticNode::Kind::Entity) {
                 const Entity &x = analysis.entity_table[object.entity_a()];
                 if (x.kind == Entity::Kind::Variable && x.constexpr_ &&
@@ -486,18 +504,21 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                     return expression(x.definition);
             }
         }
-        return read(n.a);
+        return read(conversion_node.operand());
     case ConversionKind::ArrayToPointer: {
-        uint32_t a = object(n.a);
+        uint32_t a = object(conversion_node.operand());
         address_taken(a);
         return cast(a, t, cc::AstCastArrayDecay);
     }
     case ConversionKind::FunctionToPointer:
-        return cast(expression(n.a), t, cc::AstCastFunctionDecay);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastFunctionDecay);
     case ConversionKind::Integral:
-        return cast(expression(n.a), t, cc::AstCastInteger);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastInteger);
     case ConversionKind::Floating:
-        return cast(expression(n.a), t, cc::AstCastFloatToFloat);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastFloatToFloat);
     case ConversionKind::FloatingIntegral: {
         const struct Type &to = record(n.type);
         bool to_floating = to.fundamental == FundamentalType::Float ||
@@ -505,19 +526,22 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                            to.fundamental == FundamentalType::LongDouble ||
                            to.fundamental == FundamentalType::Float16;
         if (to_floating)
-            return cast(expression(n.a), t, cc::AstCastIntegerToFloat);
-        return cast(expression(n.a), t, cc::AstCastFloatToInteger);
+            return cast(expression(conversion_node.operand()), t,
+                        cc::AstCastIntegerToFloat);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastFloatToInteger);
     }
     case ConversionKind::Boolean:
-        if (record(node(n.a).type).kind == Type::Kind::PointerToMember)
-            return member_pointer_test(n.a, n.at);
-        return cast(expression(n.a), t, cc::AstCastBool);
+        if (record(node(conversion_node.operand()).type).kind ==
+            Type::Kind::PointerToMember)
+            return member_pointer_test(conversion_node.operand(), n.at);
+        return cast(expression(conversion_node.operand()), t, cc::AstCastBool);
     case ConversionKind::NullMemberPointer:
     case ConversionKind::MemberPointerToDerived:
     case ConversionKind::MemberPointerToBase:
         return member_pointer_conversion(n);
     case ConversionKind::MemberPointerQualification:
-        return expression(n.a);
+        return expression(conversion_node.operand());
     case ConversionKind::NullPointer: {
         /* [conv.ptr]/1: "A null pointer constant can be converted to a
            pointer type; the result is the null pointer value of that
@@ -525,13 +549,13 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         uint32_t zero = cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0);
         uint32_t null = cast(zero, t, cc::AstCastNullPointer);
-        if (node(n.a).evaluation == Constness::Constant)
+        if (node(conversion_node.operand()).evaluation == Constness::Constant)
             return null;
         /* a prvalue of type std::nullptr_t that is no constant (a call's
            result) is evaluated, its value the null pointer ([conv.ptr]/1;
            clang's Sema: return invalidNRVO(), a lambda that resets the
            named return information) */
-        uint32_t operand = expression(n.a);
+        uint32_t operand = expression(conversion_node.operand());
         if (!operand)
             return 0;
         return comma(t, cast(operand, void_type, cc::AstCastVoid), null);
@@ -539,7 +563,8 @@ uint32_t CLowering::conversion(const SemanticNode &n)
     case ConversionKind::Pointer:
     case ConversionKind::QualificationCast:
     case ConversionKind::PointerCast:
-        return cast(expression(n.a), t, cc::AstCastPointerToPointer);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastPointerToPointer);
     case ConversionKind::DynamicCastReference: {
         /* [abi:dynamic_cast] on the object's address, never null;
            [expr.dynamic.cast]/9: __cxa_bad_cast where the result is */
@@ -549,14 +574,15 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         cc::AstQualifiedType vp = pointer_to(void_type);
         cc::AstQualifiedType ptrdiff =
             cc::ast_builder_type_basic(cc::AstTypeLong);
-        uint32_t src_ti =
-            typeinfo_address(analysis.type_table[node(n.a).type.unqualified()]
-                                 .operand.unqualified(),
-                             n.at);
+        uint32_t src_ti = typeinfo_address(
+            analysis
+                .type_table[node(conversion_node.operand()).type.unqualified()]
+                .operand.unqualified(),
+            n.at);
         uint32_t dst_ti = typeinfo_address(
             analysis.type_table[n.type.unqualified()].operand.unqualified(),
             n.at);
-        uint32_t operand = expression(n.a);
+        uint32_t operand = expression(conversion_node.operand());
         if (!src_ti || !dst_ti || !operand)
             return 0;
         std::array<cc::AstQualifiedType, 4> params = {vp, vp, vp, ptrdiff};
@@ -584,7 +610,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
            __dynamic_cast */
         Reread r;
         uint32_t first =
-            read_first(n.a, r,
+            read_first(conversion_node.operand(), r,
                        "a dynamic_cast operand with side effects outside a "
                        "statement");
         if (!first)
@@ -607,10 +633,11 @@ uint32_t CLowering::conversion(const SemanticNode &n)
             return make(cc::AstNodeConditional, ast_unqualified_type(t),
                         truth(first), moved, null, 0, 0);
         }
-        uint32_t src_ti =
-            typeinfo_address(analysis.type_table[node(n.a).type.unqualified()]
-                                 .operand.unqualified(),
-                             n.at);
+        uint32_t src_ti = typeinfo_address(
+            analysis
+                .type_table[node(conversion_node.operand()).type.unqualified()]
+                .operand.unqualified(),
+            n.at);
         uint32_t dst_ti = typeinfo_address(
             analysis.type_table[n.type.unqualified()].operand.unqualified(),
             n.at);
@@ -624,7 +651,8 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                                      params.data(), args.data(), 4);
         uint32_t null_src =
             cast(cc::ast_builder_integer(c, ptrdiff, 0),
-                 type(node(n.a).type, n.at), cc::AstCastIntegerToPointer);
+                 type(node(conversion_node.operand()).type, n.at),
+                 cc::AstCastIntegerToPointer);
         uint32_t null_dst = cast(cc::ast_builder_integer(c, ptrdiff, 0), t,
                                  cc::AstCastIntegerToPointer);
         uint32_t nonnull =
@@ -643,8 +671,8 @@ uint32_t CLowering::conversion(const SemanticNode &n)
             EntityIndex v =
                 record(analysis.entity_table[n.entity_b()].type).entity;
             if ((structor_variant == 1 || structor_variant == 3) &&
-                k == structor_class && at_this(n.a)) {
-                uint32_t p = expression(n.a);
+                k == structor_class && at_this(conversion_node.operand())) {
+                uint32_t p = expression(conversion_node.operand());
                 if (!p)
                     return 0;
                 return offset_pointer(
@@ -657,14 +685,15 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                side effects */
             Reread r;
             uint32_t first =
-                read_first(n.a, r,
+                read_first(conversion_node.operand(), r,
                            "a pointer to a virtual base of an expression with "
                            "side effects outside a statement");
             if (!first)
                 return 0;
             uint32_t second = read_again(r);
             uint32_t third = read_again(r);
-            if (node(n.a).kind == SemanticNode::Kind::Address) {
+            if (node(conversion_node.operand()).kind ==
+                SemanticNode::Kind::Address) {
                 if (!r.symbol)
                     return virtual_base_address(first, second, k, v, t);
                 /* (first sets the temporary: before either read, the
@@ -690,7 +719,8 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                 static_cast<int64_t>(
                     analysis.entity_table[n.entity_b()].details().offset),
                 t);
-        return cast(expression(n.a), t, cc::AstCastPointerToPointer);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastPointerToPointer);
     case ConversionKind::BaseToDerived:
         /* [expr.static.cast]/11: "the resulting pointer points to the
            enclosing object of type D": the base's offset subtracted */
@@ -700,35 +730,44 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                 -static_cast<int64_t>(
                     analysis.entity_table[n.entity_b()].details().offset),
                 t);
-        return cast(expression(n.a), t, cc::AstCastPointerToPointer);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastPointerToPointer);
     case ConversionKind::PointerToIntegral:
-        return cast(expression(n.a), t, cc::AstCastPointerToInteger);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastPointerToInteger);
     case ConversionKind::BitCast:
         /* an array operand, an lvalue: its bytes read as the type */
-        if (record(node(n.a).type).kind == Type::Kind::Array)
+        if (record(node(conversion_node.operand()).type).kind ==
+            Type::Kind::Array)
             return dereference(
-                cast(address_of(expression(n.a),
-                                pointer_to(type(node(n.a).type, n.at))),
+                cast(address_of(
+                         expression(conversion_node.operand()),
+                         pointer_to(
+                             type(node(conversion_node.operand()).type, n.at))),
                      pointer_to(t), cc::AstCastPointerToPointer),
                 t);
-        return cast(expression(n.a), t, cc::AstCastBitCast);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastBitCast);
     case ConversionKind::VectorCast: {
         int kind = cc::AstCastVectorBits;
         if (is_vector_kind(record(n.type).kind))
             kind = cc::AstCastUnion;
         if (is_vector_kind(record(n.type).kind) &&
-            is_vector_kind(record(node(n.a).type).kind))
+            is_vector_kind(record(node(conversion_node.operand()).type).kind))
             kind = cc::AstCastNop;
-        return cast(expression(n.a), t, kind);
+        return cast(expression(conversion_node.operand()), t, kind);
     }
     case ConversionKind::VectorSplat:
-        return cast(expression(n.a), t, cc::AstCastSplat);
+        return cast(expression(conversion_node.operand()), t, cc::AstCastSplat);
     case ConversionKind::VectorConvert:
-        return cc::ast_builder_convert_vector(c, t, expression(n.a));
+        return cc::ast_builder_convert_vector(
+            c, t, expression(conversion_node.operand()));
     case ConversionKind::IntegralToPointer:
-        return cast(expression(n.a), t, cc::AstCastIntegerToPointer);
+        return cast(expression(conversion_node.operand()), t,
+                    cc::AstCastIntegerToPointer);
     case ConversionKind::ToVoid:
-        return cast(discard_written(n.a), void_type, cc::AstCastVoid);
+        return cast(discard_written(conversion_node.operand()), void_type,
+                    cc::AstCastVoid);
     case ConversionKind::TypeIdentification:
         break;
     }
