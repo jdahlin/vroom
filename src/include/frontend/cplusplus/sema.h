@@ -9120,6 +9120,7 @@ class SemanticAnalysis
     bool dependent_arguments(const OwnedArray<TemplateArgument> &a) const;
     bool same_token_spelling(TokenIndex a, TokenIndex b);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
+    bool template_parameters_renamed(SyntaxRef a, SyntaxRef b);
     /* whether two declarations of a variable template spell their type
        (decl-specifiers but extern, declarator up to the name) alike */
     bool declared_type_text_matches(SyntaxRef a, SyntaxRef b);
