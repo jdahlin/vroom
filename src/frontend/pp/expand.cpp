@@ -573,50 +573,14 @@ static const struct {
     {.s = "%:%:", .k = lex::LexTokenHashHash},
 };
 
-#define PP_IDENTIFIER_CHARACTER_ROW(b)                                         \
-    [b] = 1, [b + 1] = 1, [b + 2] = 1, [b + 3] = 1, [b + 4] = 1, [b + 5] = 1,  \
-    [b + 6] = 1, [b + 7] = 1
-const uint8_t identifier_character_table[256] = {
-    /* [a-zA-Z0-9_$] and >= 0x80 */
-    ['0'] = 1,
-    ['1'] = 1,
-    ['2'] = 1,
-    ['3'] = 1,
-    ['4'] = 1,
-    ['5'] = 1,
-    ['6'] = 1,
-    ['7'] = 1,
-    ['8'] = 1,
-    ['9'] = 1,
-    PP_IDENTIFIER_CHARACTER_ROW('A'),
-    PP_IDENTIFIER_CHARACTER_ROW('I'),
-    PP_IDENTIFIER_CHARACTER_ROW('Q'),
-    ['Y'] = 1,
-    ['Z'] = 1,
-    PP_IDENTIFIER_CHARACTER_ROW('a'),
-    PP_IDENTIFIER_CHARACTER_ROW('i'),
-    PP_IDENTIFIER_CHARACTER_ROW('q'),
-    ['y'] = 1,
-    ['z'] = 1,
-    ['_'] = 1,
-    ['$'] = 1,
-    PP_IDENTIFIER_CHARACTER_ROW(0x80),
-    PP_IDENTIFIER_CHARACTER_ROW(0x88),
-    PP_IDENTIFIER_CHARACTER_ROW(0x90),
-    PP_IDENTIFIER_CHARACTER_ROW(0x98),
-    PP_IDENTIFIER_CHARACTER_ROW(0xa0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xa8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xb0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xb8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xc0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xc8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xd0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xd8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xe0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xe8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xf0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xf8),
-};
+/* [a-zA-Z0-9_$] and >= 0x80 */
+const common::IndexedTable<uint8_t, 256> identifier_character_table =
+    common::indexed_table<uint8_t, 256>({{'0', '9', 1},
+                                         {'A', 'Z', 1},
+                                         {'a', 'z', 1},
+                                         {'_', 1},
+                                         {'$', 1},
+                                         {0x80, 0xff, 1}});
 #undef PP_IDENTIFIER_CHARACTER_ROW
 
 /* a UCN (\\uXXXX, \\UXXXXXXXX) at s[i]: its length, else 0 */

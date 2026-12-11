@@ -13011,7 +13011,7 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
             Scalar::I32, to);
     double least = std::numeric_limits<double>::min();
     if (from == Scalar::F32)
-        least = __FLT_MIN__;
+        least = std::numeric_limits<float>::min();
     Value zero = b->floating(t, 0);
     Value result = b->slot(4, 4);
     Place place = {.address = result, .scalar = to, .align = 4};

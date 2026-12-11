@@ -1234,7 +1234,7 @@ SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
                               "ext.clang");
         if (v.integer > (static_cast<common::UInt128>(1) << (width - 1)))
             return ill_formed(n, "requested alignment is too big", "ext.clang");
-        if (!std::has_single_bit(v.integer))
+        if (!(v.integer && !(v.integer & (v.integer - 1))))
             return ill_formed(n, "requested alignment is not a power of 2",
                               "ext.clang");
     }

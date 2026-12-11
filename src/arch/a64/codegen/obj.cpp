@@ -520,12 +520,14 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
             break;
         }
         if (!loff)
-            *f = VCC_LITERAL(CodegenCommitFixup, 0, 1,
-                             i->opcode == A64OpB ? RAarch64Jump26
-                             : i->opcode == A64OpTbz || i->opcode == A64OpTbnz
-                                 ? RAarch64Tstbr14
-                                 : RAarch64Condbr19,
-                             i->label, 0);
+            *f = VCC_LITERAL(
+                CodegenCommitFixup, 0, 1,
+                static_cast<uint32_t>(i->opcode == A64OpB ? RAarch64Jump26
+                                      : i->opcode == A64OpTbz ||
+                                              i->opcode == A64OpTbnz
+                                          ? RAarch64Tstbr14
+                                          : RAarch64Condbr19),
+                i->label, 0);
         return 1;
     }
     case A64OpTail:

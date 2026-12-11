@@ -1018,7 +1018,8 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
             cc::vector_op(c, lex::LexTokenCaret, bytes, cc::node_rvalue(c, v),
                           cc::node_rvalue(c, v), loc);
         uint32_t shifted =
-            cc::vector_pick(c, bytes, zero, cc::node_rvalue(c, v), idx, loc);
+            cc::vector_pick(c, bytes, zero, cc::node_rvalue(c, v),
+                            common::vspan(idx.data(), idx.size()), loc);
         *out = cc::lowering_sequence(
             c, pre, cc::cast_insert(c, shifted, rt, cc::AstCastNop));
         return true;

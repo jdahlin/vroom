@@ -23,6 +23,7 @@
  * propagation that stringification makes visible.
  */
 #include "common/attributes.h"
+#include "common/indexed-table.h"
 #include "common/literal.h"
 #include "port/stack-guard.h"
 #include <bit>
@@ -745,7 +746,7 @@ static inline VALWAYS_INLINE void token_expanded_next(pp::Context *p,
 VPRIV void macro_note_at(pp::Context *p, const pp::Macro *m, uint32_t before,
                          const char *msg);
 VPRIV bool kind_is_string_literal(int k);
-extern const uint8_t identifier_character_table[256];
+extern const common::IndexedTable<uint8_t, 256> identifier_character_table;
 static inline bool character_is_identifier(unsigned char c);
 VPRIV int macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t);
 /* builtin.c */

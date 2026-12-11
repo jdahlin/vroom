@@ -161,6 +161,11 @@ inline bool file_is_terminal(int fd)
 {
     return _isatty(fd) != 0;
 }
+/* Windows files have no permission bits to copy: nothing to do */
+inline int file_set_mode(int, uint32_t)
+{
+    return 0;
+}
 inline int file_stat(int fd, FileStat *out)
 {
     struct _stat64 s{};

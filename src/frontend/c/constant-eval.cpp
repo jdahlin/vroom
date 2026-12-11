@@ -955,8 +955,9 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         v->kind = cc::CcValueInteger;
         v->ice = ice;
         v->i = 0;
-        for (U128 i = 0; i < limit; i++) {
-            if (i >= np || i >= nq)
+        for (U128 wide = 0; wide < limit; wide++) {
+            const auto i = static_cast<size_t>(wide);
+            if (wide >= np || wide >= nq)
                 return false; /* reads past an array: not a constant */
             if (p[i] != q[i]) {
                 v->i = -1;

@@ -56,7 +56,7 @@ template <bool Signed> struct Wide { /* Int128 and UInt128 below */
     {
         return static_cast<T>(lo);
     }
-    constexpr explicit operator bool() const
+    constexpr operator bool() const
     {
         return (lo | hi) != 0;
     }

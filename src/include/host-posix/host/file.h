@@ -130,6 +130,11 @@ inline bool file_is_terminal(int fd)
     return isatty(fd) != 0;
 }
 /* 0, or -1 with errno set */
+/* the permission bits of an open file (the mode & 07777 of a FileStat) */
+inline int file_set_mode(int fd, uint32_t mode)
+{
+    return fchmod(fd, static_cast<mode_t>(mode));
+}
 inline int file_stat(int fd, FileStat *out)
 {
     struct stat s{};

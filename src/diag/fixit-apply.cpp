@@ -260,7 +260,7 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
         return;
     }
     if (!port::path_stat(fp, &st))
-        (void)fchmod(out, st.st_mode & 07777);
+        (void)port::file_set_mode(out, st.st_mode & 07777);
     if (port::file_write_bytes(out, o.p ? o.p : "", o.n) !=
             static_cast<ptrdiff_t>(o.n) ||
         port::file_close(out) || rename(tmp.data(), fp)) {
