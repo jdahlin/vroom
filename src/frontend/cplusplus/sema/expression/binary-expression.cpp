@@ -1329,6 +1329,34 @@ SemanticAnalysis::conditional_class_operands(SyntaxRef n, ExpressionMeaning &e2,
     return AnalysisResult::WellFormed;
 }
 
+/* a glvalue m as a glvalue of the type target, which is
+   reference-compatible with its type ([dcl.init.ref]/4): the object
+   designated through its address converted ([conv.qual]) */
+AnalysisResult SemanticAnalysis::glvalue_as(SyntaxRef n, ExpressionMeaning &m,
+                                            QualifiedType target)
+{
+    TokenIndex t = n.first_token();
+    ExpressionMeaning address;
+    address.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
+    address.category = ValueCategory::Prvalue;
+    address.evaluation = Constness::Unknown;
+    if (m.evaluation == Constness::NotConstant)
+        address.evaluation = Constness::NotConstant;
+    address.node =
+        expression_node(SemanticNode::Kind::Address, address, t, m.node);
+    VTRY(r, pointer_conversion(
+                n, QualifiedType::make(type_table.pointer_to(target), cv_none),
+                address, CastKind::Static));
+    ValueCategory category = m.category;
+    m = ExpressionMeaning();
+    m.type = target;
+    m.category = category;
+    m.evaluation = address.evaluation;
+    m.node =
+        expression_node(SemanticNode::Kind::Indirection, m, t, address.node);
+    return AnalysisResult::WellFormed;
+}
+
 /* [expr.cond]/2-7: the conditional expression of condition c (converted
    to bool) and operands e2 and e3, analysed */
 AnalysisResult SemanticAnalysis::conditional_operands(
@@ -1346,6 +1374,27 @@ AnalysisResult SemanticAnalysis::conditional_operands(
         require_complete(e2.type);
         require_complete(e3.type);
         VTRY_SET(r, conditional_class_operands(n, e2, e3));
+    }
+    /* [expr.cond]/4.1: glvalues of the same value category, pointers of
+       different types: one converts to "reference to" the other's type
+       if it binds directly, so when its type is reference-compatible
+       with the other's ([dcl.init.ref]/4, CWG2352: int ** to
+       const int *const *const); then both have that type */
+    if (e2.category != ValueCategory::Prvalue && e2.category == e3.category &&
+        is_pointer(e2.type) && is_pointer(e3.type) &&
+        e2.type.unqualified() != e3.type.unqualified() && !e2.bit_field_width &&
+        !e3.bit_field_width) {
+        bool into3 = reference_compatible(e3.type, e2.type);
+        bool into2 = reference_compatible(e2.type, e3.type);
+        if (into3 != into2) {
+            ExpressionMeaning *from = &e3;
+            QualifiedType target = e2.type;
+            if (into3) {
+                from = &e2;
+                target = e3.type;
+            }
+            VTRY_SET(r, glvalue_as(n, *from, target));
+        }
     }
     bool chosen_known = c.evaluation == Constness::Constant;
     ExpressionMeaning *chosen_operand = &e3;
@@ -1446,9 +1495,6 @@ AnalysisResult SemanticAnalysis::conditional_operands(
        "Lvalue-to-rvalue, array-to-pointer, and function-to-pointer standard
        conversions are performed on the second and third operands." */
     /* (an array operand becomes a prvalue pointer: no lvalue result) */
-    bool pointer_glvalues = e2.category != ValueCategory::Prvalue &&
-                            e3.category != ValueCategory::Prvalue &&
-                            is_pointer(e2.type) && is_pointer(e3.type);
     r = operand_value(n, e2);
     if (r != AnalysisResult::WellFormed)
         return r;
@@ -1489,18 +1535,6 @@ AnalysisResult SemanticAnalysis::conditional_operands(
                                          "a conditional of a pointer and an "
                                          "operand that is not pointer-like");
         }
-        /* [impl.clang] two lvalues of pointer types that differ in the
-           qualification of pointees below the first level give an lvalue
-           of the more qualified type (a speculative defect resolution,
-           clang's cwg2321): not analysed */
-        if (pointer_glvalues && is_pointer(e2.type) && is_pointer(e3.type) &&
-            e2.type.unqualified() != e3.type.unqualified() &&
-            is_pointer(type_table[e2.type.unqualified()].operand) &&
-            is_pointer(type_table[e3.type.unqualified()].operand))
-            return not_supported_because(
-                n, "expr.cond",
-                "a conditional of lvalues of multi-level pointers that differ "
-                "in qualification");
         VTRY_SET(r, composite_pointer_type(n, e2, e3));
     } else {
         if (fundamental_of(e2.type) == FundamentalType::None ||

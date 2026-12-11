@@ -6237,6 +6237,8 @@ class SemanticAnalysis
     AnalysisResult conditional_class_operands(SyntaxRef n,
                                               ExpressionMeaning &e2,
                                               ExpressionMeaning &e3);
+    AnalysisResult glvalue_as(SyntaxRef n, ExpressionMeaning &m,
+                              QualifiedType target);
     AnalysisResult conditional_operands(SyntaxRef n, const ExpressionMeaning &c,
                                         ExpressionMeaning e2,
                                         ExpressionMeaning e3,
