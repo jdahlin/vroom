@@ -207,7 +207,6 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     {.name = "dllexport", .flag = {}},
     {.name = "dllimport", .flag = GnuFlag::Dllimport},
     {.name = "novtable", .flag = {}},
-    {.name = "property", .flag = GnuFlag::MsProperty},
     {.name = "restrict", .flag = {}},
     {.name = "noalias", .flag = {}},
     {.name = "allocator", .flag = {}},
@@ -451,6 +450,7 @@ static const auto microsoft_declspec_rules =
         {.name = "align", .flag = GnuFlag::Aligned},
         {.name = "empty_bases", .flag = {}},
         {.name = "layout_version", .flag = {}},
+        {.name = "property", .flag = GnuFlag::MsProperty},
     });
 
 VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length)

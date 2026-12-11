@@ -290,6 +290,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                takes the diagnostics back) */
             instantiations.at_index(index).substitution_failed = true;
             failed_stage = static_cast<uint8_t>(stage);
+            instantiations.at_index(index).failed_stage = failed_stage;
+            instantiations.at_index(index).enable_if_failed = enable_if_failed;
             return r;
         }
         if (r != AnalysisResult::WellFormed)
@@ -308,8 +310,11 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
         }
     }
     if (instantiations.at_index(index).substitution_failed) {
-        if (substituting)
+        if (substituting) {
+            failed_stage = instantiations.at_index(index).failed_stage;
+            enable_if_failed = instantiations.at_index(index).enable_if_failed;
             return AnalysisResult::IllFormed;
+        }
         return not_supported_because(
             at, "temp.deduct",
             "a use of a specialization whose substitution failed before");

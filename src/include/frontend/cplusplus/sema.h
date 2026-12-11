@@ -7908,6 +7908,9 @@ class SemanticAnalysis
         /* a function template's declaration whose substitution failed
            while a candidate was considered ([temp.deduct]/8) */
         bool substitution_failed = false;
+        /* (that failure's stage, and whether an enable_if made it) */
+        uint8_t failed_stage = 0;
+        bool enable_if_failed = false;
         /* a function template's specialization whose definition is
            ill-formed for these arguments ([temp.inst]/1): clang marks it
            invalid, so a call of it is not a constant expression */
@@ -8760,6 +8763,8 @@ class SemanticAnalysis
         SyntaxRef head = 0;
         SyntaxElement default_argument, declarator;
     };
+    [[gnu::noinline]] AnalysisResult
+    held_property(SyntaxRef declaration, EntityIndex c, TokenIndex id);
     bool template_parameter_form(SyntaxRef parameter,
                                  TemplateParameterParts &out) const;
     bool template_parameter_form_of(SyntaxRef parameter,

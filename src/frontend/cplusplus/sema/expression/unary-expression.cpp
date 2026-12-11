@@ -663,6 +663,9 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
             m.type = QualifiedType::make(ot.operand.unqualified(), cv);
             m.category = operand.category;
             m.evaluation = operand.evaluation;
+            /* (no value is taken here: the evaluator reads the node) */
+            if (m.evaluation == Constness::Constant)
+                m.evaluation = Constness::Unknown;
             m.beyond_integral_constant = true;
             m.node = expression_node(SemanticNode::Kind::ComplexPart, m,
                                      n.first_token(), operand.node, 0, part);

@@ -1443,6 +1443,13 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
         entity_table[prior].c_language_linkage && found.found_in == scope &&
         in != scope && entity_table.find(scope, name) == prior &&
         entity_table[prior].type == type) {
+        /* [dcl.fct.default]/4, as below */
+        for (const ParameterMeaning &parameter : function_parameters)
+            if (parameter.default_argument)
+                return ill_formed(n,
+                                  "a friend declaration specifying a default "
+                                  "argument shall be the only declaration",
+                                  "dcl.fct.default");
         befriend(c, prior);
         return AnalysisResult::WellFormed;
     }

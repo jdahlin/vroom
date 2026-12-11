@@ -38,15 +38,26 @@ bool SemanticAnalysis::imaginary_literal(TokenIndex t) const
 {
     OwnedBuffer spelling;
     tokens.files.spelling(tokens.preprocessing(t), spelling.get());
+    /* a number (no string's or character's), its suffix made of i or j
+       and the standard's letters only: 1_widget is a user-defined one */
+    const char *text = spelling.data();
+    if (!spelling.size() ||
+        !((text[0] >= '0' && text[0] <= '9') || text[0] == '.'))
+        return false;
+    const bool hex = spelling.size() > 1 && (text[1] == 'x' || text[1] == 'X');
+    bool imaginary = false;
     for (size_t i = spelling.size(); i-- > 0;) {
-        char c = spelling.data()[i];
+        const char c = text[i];
         if (c == 'i' || c == 'I' || c == 'j' || c == 'J')
-            return true;
-        /* a digit ends the suffix; f, l, u and friends are part of it */
-        if (c >= '0' && c <= '9')
+            imaginary = true;
+        else if ((c >= '0' && c <= '9') || c == '.' ||
+                 (hex && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))))
+            break;
+        else if (c != 'f' && c != 'F' && c != 'l' && c != 'L' && c != 'u' &&
+                 c != 'U')
             return false;
     }
-    return false;
+    return imaginary;
 }
 
 /* [ext:gnu_complex] an imaginary constant is the complex value (0, x) */

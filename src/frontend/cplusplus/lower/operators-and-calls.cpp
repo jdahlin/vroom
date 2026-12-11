@@ -1318,7 +1318,14 @@ uint32_t CLowering::call(const SemanticNode &n)
         size_t length = 0;
         const char *spelling =
             tokens.pp.identifier_spelling(builtin - 1, &length);
-        made = cc::ast_builder_builtin_call(c, spelling, length, t,
+        /* (the C table knows stdarg_start by va_start alone) */
+        const char *called = spelling;
+        size_t called_length = length;
+        if (length == 22 && !memcmp(spelling, "__builtin_stdarg_start", 22)) {
+            called = "__builtin_va_start";
+            called_length = 18;
+        }
+        made = cc::ast_builder_builtin_call(c, called, called_length, t,
                                             arguments.data(), count);
         if (memmem(spelling, length, "object_size", 11))
             object_sizes.append({.node = &n, .made = made});

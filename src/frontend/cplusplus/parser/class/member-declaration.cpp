@@ -167,8 +167,17 @@ unsigned Parser::template_id_length(unsigned ahead)
             i = after - 1;
         } else if (at(PreprocessingOpOrPunc::Less, i)) {
             depth++;
-        } else if (at(PreprocessingOpOrPunc::Greater, i) && !--depth) {
-            return i + 1 - ahead;
+        } else if (at(PreprocessingOpOrPunc::Greater, i)) {
+            if (!--depth)
+                return i + 1 - ahead;
+        } else if (at(PreprocessingOpOrPunc::GreaterGreater, i)) {
+            /* [temp.names]/4: two closers */
+            if (depth <= 2) {
+                if (depth != 2)
+                    return 0;
+                return i + 1 - ahead;
+            }
+            depth -= 2;
         }
     }
     return 0;

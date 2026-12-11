@@ -12931,11 +12931,13 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     handled = true;
     /* [ext:gnu_va_arg] the list is the argument's object, or, of an array
        type (x86-64's), the pointer it decays to */
-    if (is("__builtin_va_start") || is("__builtin_va_end")) {
+    const bool starts =
+        is("__builtin_va_start") || is("__builtin_stdarg_start");
+    if (starts || is("__builtin_va_end")) {
         if (!n.count)
             return {};
         Value list = va_list_address(items[0]);
-        if (list && is("__builtin_va_start"))
+        if (list && starts)
             b->start_list(list);
         return {};
     }
