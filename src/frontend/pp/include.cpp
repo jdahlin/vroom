@@ -1,5 +1,6 @@
 /* vcc preprocessor: include search, entering files, #include */
 #include <atomic>
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"

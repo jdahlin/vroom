@@ -2710,7 +2710,7 @@ static const auto atops = std::to_array<const SysOp>({
 static int k_at(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, atops);
+    return sysop(c, common::vspan(atops.data(), atops.size()));
 }
 static int k_rdvl(Ctx *c, const Mn *m)
 {
@@ -2734,17 +2734,17 @@ static int k_preg(Ctx *c, const Mn *m)
 static int k_dc(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, dcops);
+    return sysop(c, common::vspan(dcops.data(), dcops.size()));
 }
 static int k_ic(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, icops);
+    return sysop(c, common::vspan(icops.data(), icops.size()));
 }
 static int k_tlbi(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, tlbiops);
+    return sysop(c, common::vspan(tlbiops.data(), tlbiops.size()));
 }
 
 static int cname(const A64Op *o)

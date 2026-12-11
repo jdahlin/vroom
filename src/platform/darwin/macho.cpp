@@ -89,7 +89,8 @@ static const auto mtab = common::indexed_table<MachoSectionKind, obj::MUser>(
     {{obj::MText,
       {.seg = "__TEXT",
        .sect = "__text",
-       .flags = obj::SAttrPureInstructions | obj::SAttrSomeInstructions}},
+       .flags = static_cast<uint32_t>(obj::SAttrPureInstructions |
+                                      obj::SAttrSomeInstructions)}},
      {obj::MConst,
       {.seg = "__TEXT", .sect = "__const", .flags = obj::SRegular}},
      {obj::MDconst,

@@ -16,5 +16,16 @@ inline double clock_seconds()
            static_cast<double>(frequency.QuadPart);
 }
 
+/* seconds since the epoch (wall clock) */
+inline double wall_seconds()
+{
+    FILETIME ft;
+    GetSystemTimePreciseAsFileTime(&ft);
+    uint64_t t =
+        (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+
+    return static_cast<double>(t - 116444736000000000ull) * 1e-7;
+}
+
 } // namespace port
 #endif

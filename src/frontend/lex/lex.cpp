@@ -1,6 +1,7 @@
 /*
  * vcc lexer, see lex.h.
  */
+#include "port/clock.h"
 #include <array>
 #include <bit>
 #ifdef __ARM_NEON
@@ -2233,11 +2234,7 @@ constexpr auto LEX_RACY_NANOSECONDS = 3000000000ull;
 
 static uint64_t now_nanoseconds()
 {
-    timespec t;
-
-    clock_gettime(CLOCK_REALTIME, &t);
-    return static_cast<uint64_t>(t.tv_sec) * 1000000000u +
-           static_cast<uint64_t>(t.tv_nsec);
+    return static_cast<uint64_t>(port::wall_seconds() * 1e9);
 }
 
 static void cache_entry_publish(lex::CacheEntry *e, bool ok)

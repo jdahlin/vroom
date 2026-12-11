@@ -218,7 +218,9 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     size_t cap = static_cast<size_t>(argc) * 2 + 96;
     char **cav = static_cast<char **>(
              malloc((static_cast<size_t>(argc) + 8) * sizeof(char *))),
-         **lav = static_cast<char **>(malloc(cap * sizeof(char *)));
+         **lav_storage = static_cast<char **>(malloc(cap * sizeof(char *)));
+    const char **lav = const_cast<const char **>(
+        lav_storage); /* const_cast: the entries are literals and arguments the link only reads */
     char (*tmp)[PATH_MAX + 32] = static_cast<decltype(tmp)>(
         nsrc ? malloc(static_cast<size_t>(nsrc) * sizeof(*tmp)) : nullptr);
     char (*own)[PATH_MAX + 64] = static_cast<decltype(own)>(
@@ -229,7 +231,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
                                     sizeof(char *))); /* the -Wl, copies */
     int nc = 1, nl = 0, ntmp = 0, nown = 0, nwl = 0, status = 0;
 
-    if (!cav || !lav || (nsrc && !tmp) || !own || !wl) {
+    if (!cav || !lav_storage || (nsrc && !tmp) || !own || !wl) {
         dprintf(errfd, "vcc: error: out of memory\n");
         status = 1;
         goto done;
@@ -348,16 +350,15 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             continue;
         }
         if (!driver::mingw_is_source(a)) {
-            lav[nl++] = VUNCONST(
-                char *, a); /* an object, archive, import library or .def */
+            lav[nl++] = a; /* an object, archive, import library or .def */
             continue;
         }
         snprintf(tmp[ntmp], sizeof(tmp[ntmp]), "%s.vcc-%d.o", out, ntmp);
         int k = nc;
 
-        cav[k++] = "-c";
+        cav[k++] = VUNCONST(char *, "-c");
         cav[k++] = VUNCONST(char *, a);
-        cav[k++] = "-o";
+        cav[k++] = VUNCONST(char *, "-o");
         cav[k++] = tmp[ntmp];
         cav[k] = nullptr;
         lav[nl++] = tmp[ntmp++];
@@ -388,7 +389,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             if (subsystem && !strcmp(subsystem, "windows"))
                 lav[nl++] = "-lgdi32", lav[nl++] = "-lcomdlg32";
             for (size_t t = 0; t < sizeof tail / sizeof *tail; t++)
-                lav[nl++] = VUNCONST(char *, tail[t]);
+                lav[nl++] = tail[t];
         }
         if (static_)
             lav[nl++] = "--end-group";
@@ -399,10 +400,17 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
 #undef OWN
     if (verbose &&
         !status) /* -v: the link line, as clang's driver prints its commands */
-        for (int i = 0; i < nl; i++)
-            dprintf(errfd, "%s%s", lav[i], i + 1 < nl ? " " : "\n");
+        for (int i = 0; i < nl; i++) {
+            std::array<char, PATH_MAX + 80> word{};
+            int len = snprintf(word.data(), word.size(), "%s%s", lav[i],
+                               i + 1 < nl ? " " : "\n");
+
+            if (len > 0)
+                port::file_write_bytes(errfd, word.data(),
+                                       static_cast<size_t>(len));
+        }
     if (!status)
-        status = link(nl, lav, ctx);
+        status = link(nl, lav_storage, ctx);
     for (auto &entry : common::vspan(tmp, ntmp)) {
         std::array<char, PATH_MAX + 64> path;
 
@@ -414,7 +422,7 @@ done:
         free(entry);
     free(wl);
     free(cav);
-    free(lav);
+    free(lav_storage);
     free(tmp);
     free(own);
     return status;

@@ -43,8 +43,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
+#include "port/process.h"
 #include "common/span.h"
 
 extern char **environ;
@@ -55,6 +54,14 @@ extern char **environ;
 #include "port/task.h"
 #include "frontend/cplusplus/owned.h"
 #include "port/image-zone.h"
+
+/* an argument vector entry for a fixed string: argv holds char *, whose
+   storage a literal is not */
+static char *literal_argument(const char *text)
+{
+    return const_cast<char *>(
+        text); /* const_cast: the callee only reads its arguments */
+}
 
 struct VppJob {
     char **argv;
@@ -145,13 +152,13 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
         j->argv = static_cast<char **>(
             calloc(static_cast<size_t>(n) + 5, sizeof(char *)));
         ref = strsep(&l, "\x1f");
-        j->argv[j->argc++] = "vpp";
+        j->argv[j->argc++] = literal_argument("vpp");
         if (vpp_compare_mode) {
-            j->argv[j->argc++] = "--cmp";
+            j->argv[j->argc++] = literal_argument("--cmp");
             j->argv[j->argc++] = ref;
         } else {
-            j->argv[j->argc++] = "-o";
-            j->argv[j->argc++] = "/dev/null";
+            j->argv[j->argc++] = literal_argument("-o");
+            j->argv[j->argc++] = literal_argument("/dev/null");
         }
         while ((c = strsep(&l, "\x1f")))
             j->argv[j->argc++] = c;
@@ -269,25 +276,16 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
 static int vpp_vlink_spawn(int argc, char **argv, void *ctx)
 {
     char self[4096], path[4200];
-    ptrdiff_t n = readlink("/proc/self/exe", self, sizeof self - 1);
-    pid_t pid;
-    int st;
 
     (void)argc, (void)ctx;
-    if (n <= 0 || !strrchr((self[n] = 0, self), '/')) {
+    if (!port::executable_path(self, sizeof self) || !strrchr(self, '/')) {
         fprintf(stderr, "vcc: error: cannot find vlink\n");
         return 1;
     }
     *strrchr(self, '/') = 0;
     snprintf(path, sizeof path, "%s/vlink", self);
     argv[0] = path;
-    if (posix_spawn(&pid, path, nullptr, nullptr, argv, environ)) {
-        fprintf(stderr, "vcc: error: cannot run %s\n", path);
-        return 1;
-    }
-    while (waitpid(pid, &st, 0) < 0)
-        ;
-    return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+    return port::process_run(path, argv);
 }
 
 enum { OptCmpFiles = 1, OptBatch, OptJ, OptC, OptCmp, OptWarm, OptStats };
@@ -486,8 +484,8 @@ int main(int argc, char **argv)
 
         for (auto *entry : common::vspan(argv, argc))
             av[n++] = entry;
-        av[n++] = "-o";
-        av[n++] = "/dev/null";
+        av[n++] = literal_argument("-o");
+        av[n++] = literal_argument("/dev/null");
         av[n] = nullptr;
         driver::job_run(n, av, &q);
     }
