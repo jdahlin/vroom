@@ -302,7 +302,8 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
  */
 bool Parser::undeclared_for_certain(uint32_t name, bool in_template)
 {
-    if ((tree.count(SyntaxKind::Unparsed) && !deferring) ||
+    if ((tree.count(SyntaxKind::Unparsed) && !deferring &&
+         unparsed_may_declare(name)) ||
         (collecting_members && !deferring) || lookup_in_member_scope ||
         names.within_class_template_member() ||
         (!in_template && names.within_template()) ||
@@ -316,6 +317,28 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template)
     bool dependent = false;
     return names.lookup_unqualified(name, found, dependent) ==
            NameKind::NotDeclared;
+}
+
+bool Parser::unparsed_may_declare(uint32_t name) const
+{
+    /* (a few, as an erroneous translation unit has: each is looked
+       through) */
+    if (tree.count(SyntaxKind::Unparsed) > 32)
+        return true;
+    for (uint32_t i = 1; i < tree.size(); i++) {
+        const SyntaxNode &s = tree[NodeIndex(i)];
+        if (s.kind != SyntaxKind::Unparsed)
+            continue;
+        for (TokenIndex t = s.first_token; t < s.end_token; t++) {
+            const Token &k = tokens[t];
+            if (k.kind == TokenKind::Identifier && tokens.identifier(t) == name)
+                return true;
+            if (keyword_of(k) == StandardKeyword::Using ||
+                keyword_of(k) == StandardKeyword::Namespace)
+                return true;
+        }
+    }
+    return false;
 }
 
 /*

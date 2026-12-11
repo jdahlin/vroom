@@ -1451,6 +1451,10 @@ class Parser
        step's (in_template: also in a template that is no class template's
        member, where only the parser's diagnostic reports it) */
     bool undeclared_for_certain(uint32_t name, bool in_template = false);
+    /* whether a declaration kept as tokens may declare the name: one of
+       them spells it, or a using or namespace may bring names in; true
+       when there are too many to look through */
+    bool unparsed_may_declare(uint32_t name) const;
     /* the names of a qualified declarator-id's class are looked up now
        ([basic.lookup.qual]/3), without the scopes around the declaration
        (a friend's class) the parser does not chain to them */
