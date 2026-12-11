@@ -499,6 +499,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                declared member */
             bool unbound = false;
             EntityIndex friend_declared = {};
+            EntityIndex block_function = {};
             for (EntityIndex e : block_declared)
                 if (entity_table[e].enclosing == scope &&
                     entity_table[e].name == name) {
@@ -507,11 +508,19 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         entity_table[e].kind == Entity::Kind::Function &&
                         same_parameters(type_table,
                                         entity_table[e].type.unqualified(),
-                                        type.unqualified()))
+                                        type.unqualified())) {
+                        block_function = e;
                         for (const FriendRecord &f : friends)
                             if (f.befriended == e)
                                 friend_declared = e;
+                    }
                 }
+            /* [impl.clang] a function declared only at block scope (CWG
+               165: not nominable, [dcl.meaning]/1) is the one the
+               qualified definition declares again, as clang has it */
+            if (!friend_declared && block_function &&
+                entity_table[block_function].c_language_linkage == c_language)
+                friend_declared = block_function;
             /* [namespace.memdef]/3 and [dcl.meaning]/1 (CWG 1477): a
                function a friend declaration made a member of the namespace
                is nominable there: this declaration is of it, and binds its
