@@ -526,7 +526,7 @@ class CLowering : public codegen::UnitServices
     bool eh_symbols(uint32_t *personality, uint32_t *begin_catch,
                     uint32_t *terminate, uint32_t *end_catch,
                     uint32_t *rethrow) override;
-    bool throw_symbols(const SemanticNode *n,
+    bool throw_symbols(Optional<const SemanticNode &> n,
                        codegen::ThrowSymbols *out) override;
     codegen::SymbolIndex cpu_symbol(const char *name, uint32_t words) override;
     struct CpuSymbol {

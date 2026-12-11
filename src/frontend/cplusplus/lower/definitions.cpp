@@ -404,7 +404,7 @@ bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
     if (!mode)
         return true;
     /* (a failure path that did not say why: an internal defect to find) */
-    if (!why)
+    if (!why || !*why)
         why = "internal: the direct builder refused without a reason";
     if (o->vir_aid.report) {
         /* -fvir-report: why the C lowering compiles it */
@@ -467,7 +467,8 @@ bool CLowering::eh_symbols(uint32_t *personality, uint32_t *begin_catch,
     return true;
 }
 
-bool CLowering::throw_symbols(const SemanticNode *n, codegen::ThrowSymbols *out)
+bool CLowering::throw_symbols(Optional<const SemanticNode &> n,
+                              codegen::ThrowSymbols *out)
 {
     CLowering *l = this;
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
@@ -630,8 +631,7 @@ void CLowering::static_temporaries_of(EntityIndex e, codegen::StaticGuard *out)
             guard_temporaries.append(
                 {.symbol = made.temporary, .destroyer = made.destroyer});
     }
-    out->temporaries = guard_temporaries.data();
-    out->temporary_count = guard_temporaries.size();
+    out->temporaries = {guard_temporaries.data(), guard_temporaries.size()};
     out->temporary_per_thread = analysis.entity_table[e].c11_thread_local;
     out->temporary_model = thread_model(true);
 }
@@ -666,8 +666,7 @@ bool CLowering::direct_thread_calls(uint32_t s, uint32_t guard,
     }
     return direct_function(EntityIndex(), s, TokenIndex(), 0,
                            {.kind = codegen::Synthesis::Kind::Calls,
-                            .calls = callees.data(),
-                            .call_count = callees.size(),
+                            .calls = {callees.data(), callees.size()},
                             .guard = guard,
                             .model = thread_model(true)});
 }
@@ -1198,9 +1197,11 @@ bool CLowering::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         declined = "a target other than arm64 and x86-64 Linux, Apple arm64";
     if (declined)
         return direct_declined(e, declined, at);
-    codegen::FunctionRequest request;
-    request.analysis = &analysis;
-    request.behavior = &tokens.files.behavior;
+    ::codegen::gen::NamedBlocks named_blocks;
+    codegen::FunctionRequest request{.analysis = analysis,
+                                     .behavior = tokens.files.behavior,
+                                     .named_blocks = named_blocks,
+                                     .unit = *this};
     request.function = e;
     request.symbol = s;
     request.keep_variables = !o->opt;
@@ -1231,9 +1232,6 @@ bool CLowering::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
             request.builtin_memcpy = false;
     request.static_temporaries = direct_only();
     request.global_guard = made.kind == codegen::Synthesis::Kind::Initialize;
-    ::codegen::gen::NamedBlocks named_blocks;
-    request.named_blocks = &named_blocks;
-    request.unit = this;
     if (e) {
         /* [basic.start.main]/1: main in the global namespace */
         OwnedBuffer name;
