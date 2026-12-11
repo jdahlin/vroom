@@ -4887,6 +4887,23 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                           "a non-const static data member shall be "
                           "initialized out of line",
                           "class.static.data");
+    /* [class.static.data]/4: a const member not constexpr has an in-class
+       initializer only of integral or enumeration type (clang's "must be
+       initialized out of line"; a floating one is GNU's, above) */
+    bool floating = record.kind == Type::Kind::Fundamental && is_floating(type);
+    if (!s.constexpr_ && !s.inline_ && !integral_or_enumeration && !floating)
+        return ill_formed(declarator,
+                          "a static data member of this type shall be "
+                          "initialized out of line",
+                          "class.static.data");
+    /* (a const volatile one is C++98's only: [class.static.data]/4 since
+       C++11 asks for a constexpr, which a volatile one cannot be) */
+    if (!s.constexpr_ && !s.inline_ && cv.has(cv_volatile) &&
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+        return ill_formed(declarator,
+                          "a static const volatile data member shall be "
+                          "initialized out of line",
+                          "class.static.data");
     if (!constexpr_reference &&
         (!cv.has(cv_const) || cv.has(cv_volatile) ||
          (!integral_or_enumeration && !constexpr_floating && !constexpr_class &&
