@@ -409,7 +409,7 @@ char *macho_dialect_translate(const char *t, size_t n, size_t *outn)
         bool done = false, dropped = false;
 
         if (s < c && *s == '.') {
-            for (size_t k = 0; k < sizeof drop / sizeof drop[0] && !done; k++)
+            for (size_t k = 0; k < std::size(drop) && !done; k++)
                 if (dt_word(s, c, drop[k]))
                     done = dropped = true;
             if (!done && dt_word(s, c, ".section")) {

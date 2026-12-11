@@ -108,8 +108,8 @@ static int cgroup_quota()
             q = atoll(word.data());
         fclose(f);
     } else {
-        static const char *const dirs[] = {"/sys/fs/cgroup/cpu",
-                                           "/sys/fs/cgroup/cpu,cpuacct"};
+        static constexpr const char *const dirs[] = {
+            "/sys/fs/cgroup/cpu", "/sys/fs/cgroup/cpu,cpuacct"};
 
         for (size_t d = 0; d < sizeof dirs / sizeof *dirs && q < 0; d++) {
             std::array<char, 96> path;

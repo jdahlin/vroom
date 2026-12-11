@@ -35,7 +35,7 @@
 namespace lex
 {
 
-static const char *const token_kind_names[lex::LexTokenKindCount] = {
+static constexpr const char *const token_kind_names[lex::LexTokenKindCount] = {
     "eof",
     "raw_identifier",
     "numeric_constant",
@@ -560,7 +560,7 @@ static void tables_init()
     lex::byte_class_table['"'] = lex::LexClassDoubleQuote;
     lex::byte_class_table['\\'] = lex::LexClassBackslash;
 
-    static const char pch[] = "[](){}~?;,.&|+-*^=!#:<>%/";
+    static constexpr char pch[] = "[](){}~?;,.&|+-*^=!#:<>%/";
     static const struct {
         char a, b;
         uint8_t kind;
@@ -591,7 +591,7 @@ static void tables_init()
         {.a = '%', .b = '>', .kind = lex::LexTokenRightBrace},
         {.a = '/', .b = '=', .kind = lex::LexTokenSlashEqual},
     };
-    static const uint8_t one[] = {
+    static constexpr uint8_t one[] = {
         lex::LexTokenLeftSquare,  lex::LexTokenRightSquare,
         lex::LexTokenLeftParen,   lex::LexTokenRightParen,
         lex::LexTokenLeftBrace,   lex::LexTokenRightBrace,
@@ -725,7 +725,7 @@ static size_t utf8_length(const uint8_t *s);
 /* C11 annex D: characters allowed in identifiers */
 static bool character_is_c11_identifier(uint32_t c, bool first)
 {
-    static const uint32_t r[][2] = {
+    static constexpr uint32_t r[][2] = {
         {0xa8, 0xa8},     {0xaa, 0xaa},     {0xad, 0xad},     {0xaf, 0xaf},
         {0xb2, 0xb5},     {0xb7, 0xba},     {0xbc, 0xbe},     {0xc0, 0xd6},
         {0xd8, 0xf6},     {0xf8, 0xff},     {0x100, 0x167f},  {0x1681, 0x180d},
@@ -1046,7 +1046,7 @@ static __attribute__((noinline)) size_t literal_prefixed_end(
         else
             l = 0;
     }
-    for (unsigned i = 0; l && i < sizeof(pf) / sizeof(pf[0]); i++) {
+    for (unsigned i = 0; l && i < std::size(pf); i++) {
         if (strlen(pf[i].s) != l || memcmp(pf[i].s, pre, l))
             continue;
         if (qc == '"' && pre[l - 1] == 'R') {
@@ -2199,7 +2199,7 @@ static void cache_entry_publish(lex::CacheEntry *e, bool ok)
 
 const lex::File *file_trigraphs_replace(const lex::File *f)
 {
-    static const char from[] = "=/'()!<>-", to[] = "#\\^[]|{}~";
+    static constexpr char from[] = "=/'()!<>-", to[] = "#\\^[]|{}~";
     const char *s = f->src,
                *q = static_cast<const char *>(memmem(s, f->size, "??", 2));
     size_t n = f->size, o = 0;

@@ -80,7 +80,7 @@ NodeIndex Parser::dynamic_exception_specification()
            complete-class context, so a type-id may name a member a later
            declaration makes; the first pass over the member-specification
            only skips it, the second reads it with the class complete */
-        static const PreprocessingOpOrPunc none[] = {
+        static constexpr PreprocessingOpOrPunc none[] = {
             PreprocessingOpOrPunc::RightParenthesis};
         const TokenIndex skipped = position;
         const NodeIndex n = unparsed_until(none, 1);

@@ -43,7 +43,7 @@ using Sequence = SemanticAnalysis::ConversionSequence;
    of every conversion function, told apart by its type */
 uint32_t SemanticAnalysis::conversion_function_name() const
 {
-    static const char rest[] = " <conversion>";
+    static constexpr char rest[] = " <conversion>";
     if (!conversion_function_identifier)
         conversion_function_identifier =
             operator_identifier(rest, sizeof rest - 1);

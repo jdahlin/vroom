@@ -12,6 +12,7 @@
  * statics it points to get emitted too.  Errors (an object too large, a non-constant initializer)
  * longjmp to e->bail and drop this object only.
  */
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -416,21 +417,13 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
     }
 }
 
-static int codegen_data_relocation_compare(const void *a, const void *b)
+/* whether x sorts before y: by offset, then the order of the initializers */
+static bool codegen_data_relocation_before(const CodegenDataRelocation &x,
+                                           const CodegenDataRelocation &y)
 {
-    const auto *x = static_cast<const struct CodegenDataRelocation *>(a),
-               *y = static_cast<const struct CodegenDataRelocation *>(b);
-
-    if (x->offset != y->offset) {
-        if (x->offset < y->offset) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->sequence < y->sequence) {
-        return -1;
-    }
-    return static_cast<int>(x->sequence > y->sequence);
+    if (x.offset != y.offset)
+        return x.offset < y.offset;
+    return x.sequence < y.sequence;
 }
 
 /* sort e->rel by offset; a later initializer for the same element overrides: keep the last */
@@ -438,8 +431,8 @@ static void codegen_data_relocations_sort(CodegenContext *e)
 {
     uint32_t k = 0;
 
-    qsort(e->relocations, e->relocation_count, sizeof(e->relocations[0]),
-          codegen_data_relocation_compare);
+    std::sort(e->relocations, e->relocations + e->relocation_count,
+              codegen_data_relocation_before);
     for (const auto &relocation :
          common::vspan(e->relocations, e->relocation_count)) {
         if (relocation.sequence == UINT32_MAX)

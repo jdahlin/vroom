@@ -66,7 +66,7 @@ walk_unsupported_fail(CodegenContext *e, uint32_t n, const char *what)
    expression is a bug in the producer of the AST, not a missing feature) */
 template <class Target> static const char *walk_node_kind_name_t(unsigned op)
 {
-    static const char *const nm[cc::AstNodeKindCount] = {
+    static constexpr const char *const nm[cc::AstNodeKindCount] = {
         [cc::AstNodeNone] = "an empty expression",
         [cc::AstNodeNumber] = "an integer constant",
         [cc::AstNodeFloatNumber] = "a floating constant",
@@ -4074,9 +4074,9 @@ static CodegenValue walk_atomic_emit_t(CodegenContext *e, uint32_t n)
         } else {
             base = id - cc::CcBuiltinAtomicFetchAdd;
         }
-        static const int bop[] = {lex::LexTokenPlus, lex::LexTokenMinus,
-                                  lex::LexTokenAmpersand, lex::LexTokenPipe,
-                                  lex::LexTokenCaret};
+        static constexpr int bop[] = {lex::LexTokenPlus, lex::LexTokenMinus,
+                                      lex::LexTokenAmpersand, lex::LexTokenPipe,
+                                      lex::LexTokenCaret};
         uint32_t top = walk_label_new_t<Target>(e),
                  done = walk_label_new_t<Target>(e);
         int old = Target::op_atomic(e, WalkAtomicLoad, sz, rp, -1, -1), nw, got;
@@ -4306,9 +4306,9 @@ static CodegenValue walk_float_class_emit_t(CodegenContext *e, uint32_t n)
     if (x->aux == cc::CcBuiltinFpclassify) {
         /* fpclassify(nan, inf, normal, subnormal, zero, x): the five values evaluated first */
         int64_t rs = walk_slot_temporary_t<Target>(e, 4 * 5, 4);
-        static const int test[4] = {cc::CcBuiltinIsnan, cc::CcBuiltinIsinf,
-                                    cc::CcBuiltinIsnormal, 0};
-        static const int which[4] = {0, 1, 2, 4};
+        static constexpr int test[4] = {cc::CcBuiltinIsnan, cc::CcBuiltinIsinf,
+                                        cc::CcBuiltinIsnormal, 0};
+        static constexpr int which[4] = {0, 1, 2, 4};
         uint32_t done = walk_label_new_t<Target>(e);
         CodegenLvalue out = {
             .kind = CodegenLvalueFrame, .align = 4, .offset = rs};
@@ -4759,7 +4759,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::CcBuiltinArmDmb:
     case cc::CcBuiltinArmDsb: {
         /* (the words of arm64's hint and barrier instructions; barriers take CRm, their operand) */
-        static const uint32_t words[] = {
+        static constexpr uint32_t words[] = {
             0xd503201f, 0xd503203f, 0xd503205f, 0xd503207f, 0xd503209f,
             0xd50320bf, 0xd5033f5f, 0xd50330df, 0xd50330bf, 0xd503309f};
         static_assert(cc::CcBuiltinArmDsb - cc::CcBuiltinArmNop == 9);
@@ -5103,9 +5103,9 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::CcBuiltinBitreverse32:
     case cc::CcBuiltinBitreverse64: {
         /* bits swapped in pairs, pairs in nibbles, nibbles in bytes; then the bytes; then shifted down */
-        static const uint64_t m[3] = {0x5555555555555555ull,
-                                      0x3333333333333333ull,
-                                      0x0f0f0f0f0f0f0f0full};
+        static constexpr uint64_t m[3] = {0x5555555555555555ull,
+                                          0x3333333333333333ull,
+                                          0x0f0f0f0f0f0f0f0full};
         int bits = 8 << (x->aux - cc::CcBuiltinBitreverse8);
         CodegenValue v = walk_value_emit_t<Target>(e, arg[0]);
         int r;
@@ -5596,12 +5596,12 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
     case cc::CcBuiltinIslessequal:
     case cc::CcBuiltinIslessgreater:
     case cc::CcBuiltinIsunordered: {
-        static const int ops[] = {lex::LexTokenGreater,
-                                  lex::LexTokenGreaterEqual,
-                                  lex::LexTokenLess,
-                                  lex::LexTokenLessEqual,
-                                  WalkFloatCompareOrderedNotEqual,
-                                  WalkFloatCompareUnordered};
+        static constexpr int ops[] = {lex::LexTokenGreater,
+                                      lex::LexTokenGreaterEqual,
+                                      lex::LexTokenLess,
+                                      lex::LexTokenLessEqual,
+                                      WalkFloatCompareOrderedNotEqual,
+                                      WalkFloatCompareUnordered};
         cc::AstQualifiedType at = N(arg[0])->ty, bt = N(arg[1])->ty;
         cc::AstQualifiedType ct =
             walk_operation_type_t<Target>(c, lex::LexTokenPlus, at, bt);

@@ -23,7 +23,7 @@ static uint32_t report_hard_error_count(cc::Context *c)
    ActOnPopScope, in declaration order) */
 CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
 {
-    static const char *const g[] = {"unused", "all", "most", nullptr};
+    static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
 
     for (uint32_t i = m; i < c->nsstack; i++) {
         cc::Sym *y = &c->syms[c->sstack[i]];
@@ -53,8 +53,8 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
                                   .ms = cc::identifier_string(y->name),
                                   .mlen = static_cast<uint32_t>(
                                       cc::identifier_length(y->name))};
-                static const char *const gb[] = {"unused-but-set", "unused",
-                                                 "all", "most", nullptr};
+                static constexpr const char *const gb[] = {
+                    "unused-but-set", "unused", "all", "most", nullptr};
 
                 pp::diag_warning_report(
                     c->p, "unused-but-set-variable", false, gb, &d,
@@ -85,9 +85,9 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
    of the main file never named, at its definition (clang's end of TU) */
 CC_PRIVATE void unused_statics_report(cc::Context *c)
 {
-    static const char *const g[] = {"unused", "all", "most", nullptr};
-    static const char *const gc[] = {"unused-variable", "unused", "all", "most",
-                                     nullptr};
+    static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
+    static constexpr const char *const gc[] = {"unused-variable", "unused",
+                                               "all", "most", nullptr};
 
     if (cc::report_hard_error_count(c))
         return;
@@ -160,8 +160,8 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
                      cc::AstQualifierConst) != 0;
             }
             if (ref) { /* named only where it is not evaluated (sizeof, typeof) */
-                static const char *const gu[] = {"unused-function", "unused",
-                                                 "all", "most", nullptr};
+                static constexpr const char *const gu[] = {
+                    "unused-function", "unused", "all", "most", nullptr};
 
                 pp::diag_warning_report(
                     c->p, "unneeded-internal-declaration", false, gu, &d,
@@ -183,8 +183,8 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
 /* -Wunused-local-typedef: a block-scope typedef never named (clang: at the end of the TU) */
 CC_PRIVATE void unused_typedefs_report(cc::Context *c)
 {
-    static const char *const g[] = {"unused-local-typedefs", "unused", "all",
-                                    "most", nullptr};
+    static constexpr const char *const g[] = {"unused-local-typedefs", "unused",
+                                              "all", "most", nullptr};
 
     if (c->errors || pp::error_count(c->p))
         return;

@@ -9,6 +9,7 @@
  * range, since the graph rules read them.  Phase 2 builds the graph and the
  * dominators and checks C, D and N.
  */
+#include <bit>
 #include <array>
 #include "common/literal.h"
 #include "vir-internal.h"
@@ -1430,7 +1431,7 @@ static void verify_slots_check(vir::VerifyState *v)
     for (uint32_t s = 0; s < f->slot_count; s++) {
         const vir::Slot *sl = &f->slot[s];
 
-        if (!sl->align || (sl->align & (sl->align - 1))) {
+        if (!std::has_single_bit(sl->align)) {
             vir::verify_fail(v, "M1", VIR_BLOCK_NONE, VIR_BLOCK_NONE,
                              "slot $%u: the alignment %u is not a power of two",
                              s, sl->align);

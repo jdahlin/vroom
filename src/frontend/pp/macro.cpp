@@ -129,7 +129,7 @@ macro_named_variadic_warn(pp::Context *p, pp::PpContext *c,
          i++)
         if (vt[i].kind == lex::LexTokenIdentifier &&
             vt[i + 1].kind == lex::LexTokenEllipsis) {
-            static const char *const g[] = {"pedantic", nullptr};
+            static constexpr const char *const g[] = {"pedantic", nullptr};
             pp::DiagInfo d = {.what = "warning",
                               .loc = c->location + vt[i + 1].off,
                               .r = nullptr,

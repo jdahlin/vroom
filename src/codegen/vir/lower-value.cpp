@@ -1,4 +1,5 @@
 /* The walker's lowering interface for values: conversions, registers, integer and floating point operations. */
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -669,29 +670,22 @@ VPRIV void virbuild_switch_bitset(CodegenContext *e, int r, int size,
     virbuild_jump(e, dflt);
 }
 
-static int virbuild_switch_case_compare(const void *a, const void *b)
-{
-    const auto *x = static_cast<const uint64_t *>(a),
-               *y = static_cast<const uint64_t *>(b);
-
-    if (x[0] < y[0]) {
-        return -1;
-    }
-    return static_cast<int>(x[0] > y[0]);
-}
-
 VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
                                  const EmSwitchCase *cases, uint32_t n,
                                  uint32_t dflt)
 {
+    /* one case range, unsigned, and its target block */
+    struct VirbuildSwitchRange {
+        uint64_t lo, hi, target;
+    };
     VirbuildContext *V = e->vir_builder;
     vir::Type ty = virbuild_integer_type(size);
     uint32_t x = virbuild_register_read(e, r, ty), st = 3, m = 0;
+    uint64_t mask = 0xffffffffull;
     if (size == 8)
-        st = 5;
-    uint64_t mask = size == 8 ? ~0ull : 0xffffffffull,
-             *c3 = static_cast<uint64_t *>(
-                 malloc(static_cast<size_t>(2 * n + 1) * 3 * sizeof(uint64_t)));
+        st = 5, mask = ~0ull;
+    auto *c3 = static_cast<VirbuildSwitchRange *>(
+        malloc(static_cast<size_t>(2 * n + 1) * sizeof(VirbuildSwitchRange)));
     uint32_t o;
 
     if (!c3)
@@ -703,16 +697,20 @@ VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
                  t = virbuild_label_block(e, entry.target);
 
         if (lo > hi) {
-            c3[3 * m] = lo, c3[3 * m + 1] = mask, c3[3 * m + 2] = t, m++;
+            c3[m++] = {.lo = lo, .hi = mask, .target = t};
             lo = 0;
         }
-        c3[3 * m] = lo, c3[3 * m + 1] = hi, c3[3 * m + 2] = t, m++;
+        c3[m++] = {.lo = lo, .hi = hi, .target = t};
     }
-    qsort(c3, m, 3 * sizeof *c3, virbuild_switch_case_compare);
+    std::sort(
+        c3, c3 + m,
+        [](const VirbuildSwitchRange &left, const VirbuildSwitchRange &right) {
+            return left.lo < right.lo;
+        });
     o = virbuild_extra_append(e, &m, 1);
     VIRBUILD_ARRAY_GROW(V->extra, V->extra_count, V->extra_capacity, m * st);
     for (uint32_t k = 0; k < m; k++) {
-        uint64_t lo = c3[3 * k], hi = c3[3 * k + 1];
+        uint64_t lo = c3[k].lo, hi = c3[k].hi;
         uint32_t *w = &V->extra[V->extra_count];
 
         if (size == 8) {
@@ -723,7 +721,7 @@ VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
         } else {
             w[0] = static_cast<uint32_t>(lo), w[1] = static_cast<uint32_t>(hi);
         }
-        w[st - 1] = static_cast<uint32_t>(c3[3 * k + 2]);
+        w[st - 1] = static_cast<uint32_t>(c3[k].target);
         V->extra_count += st;
     }
     free(c3);
@@ -1409,7 +1407,7 @@ static int virbuild_divide_shift(CodegenContext *e, int op,
         codegen_type_is_float(c, element) ||
         virbuild_walk_type_is_signed(c, element) ||
         !virbuild_register_constant(e, rb, &divisor) || divisor <= 0 ||
-        (divisor & (divisor - 1)))
+        !std::has_single_bit(static_cast<uint64_t>(divisor)))
         return -1;
     int shift = 0;
 
@@ -2117,7 +2115,7 @@ VPRIV bool virbuild_vector_operation(CodegenContext *e, int op,
         codegen_type_size(c, element) != 4 &&
         codegen_type_size(c, element) != 8)
         return false;
-    if (bytes <= 16 || (bytes & (bytes - 1)))
+    if (bytes <= 16 || !std::has_single_bit(bytes))
         return virbuild_vector_operation_part(e, op, vt, bytes, 0, a_vector,
                                               b_vector, ra, rb, d, unary);
     if (virbuild_wide_type(e, 64) != vir::Type::Void)

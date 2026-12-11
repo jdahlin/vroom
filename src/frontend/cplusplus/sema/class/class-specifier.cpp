@@ -19,6 +19,7 @@
  * `unsupported` with their subclause.  The layout is the Itanium ABI's,
  * made at the closing } (abi/itanium/layout.cpp).
  */
+#include <bit>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -5179,7 +5180,7 @@ AnalysisResult SemanticAnalysis::alignment_specifier(AlignmentSpecifier n,
     alignment = e.value;
     /* [basic.align]/4: "Every alignment value shall be a non-negative
        integral power of two"; clang's limit 2^29 */
-    if (alignment & (alignment - 1))
+    if (std::popcount(alignment) > 1)
         return ill_formed(n, "an alignment shall be a power of two",
                           "dcl.align");
     /* clang: "requested alignment must be 4294967296 bytes or smaller"
