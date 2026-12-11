@@ -168,6 +168,11 @@ def cases(d):
     # a sanitizer build (its shadow memory needs the space; reservations are mapped whole there)
     cxx = {'a.cpp': 'struct A { int x; };\ntemplate <class T> T f(T t) { return t; }\nint g() { return f(A{0}).x; }\n'}
     cc = {'a.c': 'struct A { int x; };\nint g(struct A a) { return a.x * 2; }\n'}
+    # a member function named but not called in a discarded expression of a
+    # constexpr body (ill-formed; the evaluator once aborted on it)
+    case('cxx-constexpr-member-function-name', 'error',
+         {'a.cpp': 'struct X { void f(); };\nconstexpr int g(X &x) { x.f; return 0; }\n'},
+         'a.cpp', ['-x', 'c++', '-std=c++17'])
     case('cxx-address-space-64M', 'ok', cxx, 'a.cpp', ['-x', 'c++'], address_space=64 << 20)
     case('c-address-space-64M', 'ok', cc, 'a.c', ['-O2'], address_space=64 << 20)
     case('cxx-address-space-25M', 'error', cxx, 'a.cpp', ['-x', 'c++'], regex='out of (memory|address space)|Cannot allocate memory',

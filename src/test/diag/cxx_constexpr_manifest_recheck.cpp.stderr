@@ -1,0 +1,1 @@
+cxx_constexpr_manifest_recheck.cpp:6:1: error: the expression is not a constant expression: initializer of variable is not a constant expression ([expr.const])
