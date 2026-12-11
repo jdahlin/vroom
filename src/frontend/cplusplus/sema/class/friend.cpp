@@ -1564,6 +1564,11 @@ EntityIndex SemanticAnalysis::lexical_parent(EntityIndex s) const
             if (friend_definitions[i - 1].function == s)
                 return friend_definitions[i - 1].granting;
     }
+    if (entity_table[s].kind == Entity::Kind::Function &&
+        entity_table[s].c_language_linkage)
+        for (size_t i = 0; i + 1 < c_linkage_definition_scopes.size(); i += 2)
+            if (c_linkage_definition_scopes[i] == s)
+                return c_linkage_definition_scopes[i + 1];
     return entity_table[s].enclosing;
 }
 

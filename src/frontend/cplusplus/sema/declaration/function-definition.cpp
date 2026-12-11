@@ -361,6 +361,14 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                     "labels shall not be redeclared within a function",
                     "stmt.label");
     EntityIndex outer_scope = current_scope;
+    /* [basic.lookup.unqual]/4: the body's names are looked up from the
+       scope the definition is in (a C function's first declaration may be
+       in another namespace, [dcl.link]/6) */
+    if (entity_table[f].c_language_linkage && !instantiation_depth &&
+        outer_scope != entity_table[f].enclosing && is_namespace(outer_scope)) {
+        c_linkage_definition_scopes.append(f);
+        c_linkage_definition_scopes.append(outer_scope);
+    }
     /* (a definition instantiated while a constant expression of another
        declaration is evaluated leaves that declaration's claims placeable) */
     ScopedValue outer_claim_scope(claim_scope);

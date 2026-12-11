@@ -4438,6 +4438,10 @@ class SemanticAnalysis
         EntityIndex function = 0, granting = 0;
     };
     OwnedArray<FriendDefinition> friend_definitions;
+    /* [dcl.link]/6: a function with C language linkage defined in a
+       namespace other than its first declaration's: the namespace its
+       body looks names up in (function, then namespace) */
+    OwnedArray<EntityIndex> c_linkage_definition_scopes;
     EntityIndex friend_defined_by(SyntaxRef n, EntityIndex c) const;
     /* f is already defined by the friend definition n of another class
        than c (the one class template's, instantiated twice) */
