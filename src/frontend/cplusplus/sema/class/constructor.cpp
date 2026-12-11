@@ -5713,11 +5713,25 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                     LanguageFeature::ThreeWayComparisonOperator)) {
                 r = parenthesized_values(n, type, arguments,
                                          written_arguments.value(), value);
-            } else {
+            } else if (arguments.size() == 1 &&
+                       type_table[arguments[0].type.unqualified()].kind ==
+                           Type::Kind::ClassType &&
+                       !entity_table[type_table[arguments[0].type.unqualified()]
+                                         .entity]
+                            .defined) {
                 return not_supported_because(
                     n, "expr.type.conv",
                     "a parenthesized initialization of a class without "
-                    "constructors from other than its own or a derived type");
+                    "constructors from an incomplete class");
+            } else {
+                /* [class.copy.ctor]/6: its constructors are the implicit
+                   copy (and default) constructor, which nothing else
+                   converts to; [dcl.init]/17.6.2 */
+                return ill_formed(n,
+                                  "no constructor of a class without "
+                                  "user-declared constructors initializes "
+                                  "it from these arguments",
+                                  "dcl.init");
             }
         } else {
             r = initialize_with(n, arguments[0], type, InitForm::Direct)
