@@ -1,4 +1,5 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
+#include <atomic>
 #include <array>
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
@@ -154,7 +155,7 @@ CC_PRIVATE void attribute_table_init()
 {
     static bool done;
 
-    if (__atomic_load_n(&done, __ATOMIC_ACQUIRE))
+    if (std::atomic_ref(done).load(std::memory_order_acquire))
         return;
     for (int i = 1; i < cc::CcAttributeCount; i++) {
         char b[2][64];
@@ -183,7 +184,7 @@ CC_PRIVATE void attribute_table_init()
                                        static_cast<uint32_t>(i);
         }
     }
-    __atomic_store_n(&done, true, __ATOMIC_RELEASE);
+    std::atomic_ref(done).store(true, std::memory_order_release);
 }
 
 static int attribute_lookup(uint32_t id)

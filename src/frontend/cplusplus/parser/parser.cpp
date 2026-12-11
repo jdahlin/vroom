@@ -21,11 +21,20 @@ constexpr auto lexer_keywords = std::to_array<const char *>({
 #undef KEYWORD
 });
 
+/* a and b are the same string */
+consteval bool same_spelling(const char *a, const char *b)
+{
+    for (; *a == *b; a++, b++)
+        if (*a == '\0')
+            return true;
+    return false;
+}
+
 /* the entry of the lexer's table spelled so, -1 if none */
 consteval int keyword_entry(const char *spelling)
 {
     for (size_t i = 0; i < lexer_keywords.size(); i++)
-        if (__builtin_strcmp(lexer_keywords[i], spelling) == 0)
+        if (same_spelling(lexer_keywords[i], spelling))
             return static_cast<int>(i);
     return -1;
 }

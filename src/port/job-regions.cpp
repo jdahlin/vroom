@@ -2,6 +2,7 @@
  * The debug mode of the job regions (job-regions.h): VCC_VMREG_CHECK and
  * VCC_VMREG_STATS.  The table of per-region counters is one per process.
  */
+#include <atomic>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,8 +39,9 @@ int job_region_debug_init()
     int z = -1, m = (getenv("VCC_VMREG_CHECK") ? 1 : 0) |
                     (getenv("VCC_VMREG_STATS") ? 2 : 0);
 
-    if (__atomic_compare_exchange_n(&port::job_region_debug_mode, &z, m, false,
-                                    __ATOMIC_RELAXED, __ATOMIC_RELAXED) &&
+    if (std::atomic_ref(port::job_region_debug_mode)
+            .compare_exchange_strong(z, m, std::memory_order_relaxed,
+                                     std::memory_order_relaxed) &&
         (m & 2))
         atexit(port::job_region_debug_report);
     return m;
@@ -68,12 +70,12 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
             continue;
         res += pg;
         if (used == VJOB_REGION_SCRATCH) {
-            if (__atomic_load_n(&port::job_region_debug_mode,
-                                __ATOMIC_RELAXED) &
+            if (std::atomic_ref(port::job_region_debug_mode)
+                    .load(std::memory_order_relaxed) &
                 1)
                 memset(pp, 0xa5, pg);
-        } else if ((__atomic_load_n(&port::job_region_debug_mode,
-                                    __ATOMIC_RELAXED) &
+        } else if ((std::atomic_ref(port::job_region_debug_mode)
+                        .load(std::memory_order_relaxed) &
                     1) &&
                    k * pg + pg > used) {
             size_t from;
@@ -106,8 +108,9 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
     port::job_region_debug_table[i].puts++;
     port::job_region_debug_table[i].bad += bad;
     pthread_mutex_unlock(&port::job_region_debug_mutex);
-    if (bad &&
-        (__atomic_load_n(&port::job_region_debug_mode, __ATOMIC_RELAXED) & 1))
+    if (bad && (std::atomic_ref(port::job_region_debug_mode)
+                    .load(std::memory_order_relaxed) &
+                1))
         VBUG("a job region holds a nonzero byte past the bytes given back "
              "(VCC_VMREG_CHECK)");
 }

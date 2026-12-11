@@ -271,7 +271,20 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             for (const ParameterMeaning &p : function_parameters)
                 if (p.default_argument)
                     with_default++;
-            if (checked == AnalysisResult::IllFormed && with_default == 1)
+            /* (an argument's class not complete yet may be for a later
+               call that needs the default) */
+            bool incomplete = false;
+            for (uint32_t i = 0; i < count; i++) {
+                if (arguments[i].kind != TemplateArgument::KindT::Type)
+                    continue;
+                const struct Type given =
+                    type_table[arguments[i].type.unqualified()];
+                if (given.kind == Type::Kind::ClassType &&
+                    !entity_table[given.entity].details().size)
+                    incomplete = true;
+            }
+            if (checked == AnalysisResult::IllFormed && with_default == 1 &&
+                !incomplete)
                 entity_table[e].defaults_ill_formed = true;
         }
         current_scope = saved_scope;

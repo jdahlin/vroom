@@ -98,6 +98,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     /* "weak: The weak attribute causes a declaration of an external symbol
        to be emitted as a weak symbol rather than a global." */
     {.name = "weak", .flag = GnuFlag::Weak},
+    {.name = "weak_import", .flag = GnuFlag::Weak},
     /* "used: This attribute, attached to a function, means that code must
        be emitted for the function even if it appears that the function is
        not referenced." */

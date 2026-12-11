@@ -138,7 +138,9 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
             if (m.type.cv().has(cv_volatile))
                 read = Constness::NotConstant;
         }
-        m.type = QualifiedType::make(m.type.unqualified(), cv_none);
+        /* (a class prvalue keeps its cv) */
+        if (record.kind != Type::Kind::ClassType)
+            m.type = QualifiedType::make(m.type.unqualified(), cv_none);
         m.evaluation = read;
         /* [ext:clang_atomic] an atomic object's value is of its value
            type (lowered as C's atomic load; a constant's is folded, as

@@ -71,7 +71,8 @@ void directory_cache_flush() /* (lex.c's lex_cache_flush) */
 
 static void *directory_cache_allocate(size_t n)
 {
-    char *b0 = __atomic_load_n(&pp::directory_cache_base, __ATOMIC_ACQUIRE);
+    char *b0 = std::atomic_ref(pp::directory_cache_base)
+                   .load(std::memory_order_acquire);
     size_t off;
 
     if (!b0) {
@@ -81,8 +82,9 @@ static void *directory_cache_allocate(size_t n)
 
         if (!b)
             common::job_fail_errno("cannot reserve the directory cache");
-        if (__atomic_compare_exchange_n(&pp::directory_cache_base, &z, b, false,
-                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        if (std::atomic_ref(pp::directory_cache_base)
+                .compare_exchange_strong(z, b, std::memory_order_acq_rel,
+                                         std::memory_order_acquire))
             b0 = b;
         else
             munmap(b, PP_DIRECTORY_CACHE_SIZE),
