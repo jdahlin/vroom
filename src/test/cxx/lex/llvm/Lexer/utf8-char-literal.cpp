@@ -23,7 +23,7 @@ char c = u8'\u0000'; // ok
 char d = u8'\u1234'; // expected-error {{character too large for enclosing character literal type}}
 char e = u8'ሴ';      // expected-error {{character too large for enclosing character literal type}}
 char f = u8'ab';     // expected-error {{Unicode character literals may not contain multiple characters}}
-static_assert(
+_Static_assert(
     _Generic(u8'a',
              default : 0,
              unsigned char : 1),

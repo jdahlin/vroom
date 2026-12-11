@@ -84,9 +84,9 @@ inline bool thread_start(Thread *t, size_t stack_size, bool detached,
     pthread_attr_destroy(&at);
     return rc == 0;
 }
-inline void thread_join(Thread t)
+inline bool thread_join(Thread t)
 {
-    pthread_join(t, nullptr);
+    return pthread_join(t, nullptr) == 0;
 }
 inline void thread_detach(Thread t)
 {

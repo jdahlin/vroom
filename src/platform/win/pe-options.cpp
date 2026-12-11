@@ -314,17 +314,15 @@ static void pe_def_file_read(const char *path)
         }
         if (!nt)
             continue;
-        if (!port::strcasecmp(tok[0], "EXPORTS")) {
+        if (!strcasecmp(tok[0], "EXPORTS")) {
             in_exports = true;
             continue;
         }
-        if (!port::strcasecmp(tok[0], "LIBRARY") ||
-            !port::strcasecmp(tok[0], "NAME") ||
-            !port::strcasecmp(tok[0], "HEAPSIZE") ||
-            !port::strcasecmp(tok[0], "STACKSIZE") ||
-            !port::strcasecmp(tok[0], "VERSION") ||
-            !port::strcasecmp(tok[0], "SECTIONS") ||
-            !port::strcasecmp(tok[0], "DESCRIPTION")) {
+        if (!strcasecmp(tok[0], "LIBRARY") || !strcasecmp(tok[0], "NAME") ||
+            !strcasecmp(tok[0], "HEAPSIZE") ||
+            !strcasecmp(tok[0], "STACKSIZE") ||
+            !strcasecmp(tok[0], "VERSION") || !strcasecmp(tok[0], "SECTIONS") ||
+            !strcasecmp(tok[0], "DESCRIPTION")) {
             in_exports = false;
             continue;
         }
@@ -346,13 +344,13 @@ static void pe_def_file_read(const char *path)
                     e.ordinal = static_cast<uint16_t>(v);
                 else
                     pe_error("%s: invalid ordinal: %s", path, tok[k]);
-            } else if (!port::strcasecmp(tok[k], "NONAME"))
+            } else if (!strcasecmp(tok[k], "NONAME"))
                 e.no_name = true;
-            else if (!port::strcasecmp(tok[k], "DATA"))
+            else if (!strcasecmp(tok[k], "DATA"))
                 e.data = true;
-            else if (!port::strcasecmp(tok[k], "CONSTANT"))
+            else if (!strcasecmp(tok[k], "CONSTANT"))
                 e.constant = true;
-            else if (!port::strcasecmp(tok[k], "PRIVATE"))
+            else if (!strcasecmp(tok[k], "PRIVATE"))
                 e.private_ = true;
             else
                 pe_error("%s: invalid export attribute: %s", path, tok[k]);
@@ -565,7 +563,7 @@ static bool pe_options_parse(int argc, char **argv)
         const char *a = argv[i], *v;
         if (a[0] != '-' || !a[1]) {
             size_t al = strlen(a);
-            if (al > 4 && !port::strcasecmp(a + al - 4, ".def"))
+            if (al > 4 && !strcasecmp(a + al - 4, ".def"))
                 pe_def_file_read(a);
             else
                 pe_input_add(pe_with_sysroot(a), whole);

@@ -37,8 +37,7 @@ static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
             char *nb = static_cast<char *>(realloc(ib, icap = selected));
 
             if (!nb) {
-                port::fd_printf(errfd,
-                                "vcc: error: out of memory reading stdin\n");
+                dprintf(errfd, "vcc: error: out of memory reading stdin\n");
                 return 1;
             }
             ib = nb;
@@ -47,16 +46,16 @@ static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
         if (k < 0 && errno == EINTR)
             continue;
         if (k < 0) {
-            port::fd_printf(errfd, "vcc: error: cannot read stdin: %s\n",
-                            strerror(errno));
+            dprintf(errfd, "vcc: error: cannot read stdin: %s\n",
+                    strerror(errno));
             return 1;
         }
         if (k == 0)
             break;
         n += static_cast<size_t>(k);
         if (n >= (1u << 31)) {
-            port::fd_printf(
-                errfd, "vcc: error: <stdin>: file too large (2 GB or more)\n");
+            dprintf(errfd,
+                    "vcc: error: <stdin>: file too large (2 GB or more)\n");
             return 1;
         }
     }
@@ -68,9 +67,8 @@ static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
 VPRIV int input_read(driver::Job *job, const driver::Environment *env)
 {
     if (!strcmp(job->main_file, "-") && job->raw_assembler == 1) {
-        port::fd_printf(
-            job->errfd,
-            "vcc: error: assembler input from stdin is not supported\n");
+        dprintf(job->errfd,
+                "vcc: error: assembler input from stdin is not supported\n");
         job->status = 2;
         return 1;
     }
@@ -96,8 +94,8 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env)
                                          &job->stdin_len)) {
                 if (dfd >= 0)
                     port::fd_close(dfd);
-                port::fd_printf(job->errfd, "vcc: error: %s: cannot read\n",
-                                job->main_file);
+                dprintf(job->errfd, "vcc: error: %s: cannot read\n",
+                        job->main_file);
                 job->status = 1;
                 return 1;
             }

@@ -83,9 +83,9 @@ inline bool thread_start(Thread *t, size_t stack_size, bool detached,
 {
     return host::thread_start(&t->h, stack_size, detached, fn, arg);
 }
-inline void thread_join(Thread t)
+inline bool thread_join(Thread t)
 {
-    host::thread_join(t.h);
+    return host::thread_join(t.h);
 }
 inline void thread_detach(Thread t)
 {

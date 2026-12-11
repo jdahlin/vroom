@@ -1,10 +1,10 @@
 #ifndef VCC_HOST_STRINGS_H
 #define VCC_HOST_STRINGS_H
-/* Case-insensitive string comparison, Windows: port/strings.h is the interface. */
+/*
+ * strcasecmp and strncasecmp, which POSIX has and the Windows C runtime
+ * spells _stricmp and _strnicmp: the POSIX names, as a shim.
+ */
 #include <string.h>
-
-namespace port
-{
 
 inline int strcasecmp(const char *a, const char *b)
 {
@@ -14,6 +14,4 @@ inline int strncasecmp(const char *a, const char *b, size_t n)
 {
     return _strnicmp(a, b, n);
 }
-
-} // namespace port
 #endif

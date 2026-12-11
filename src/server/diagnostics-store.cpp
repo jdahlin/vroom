@@ -402,7 +402,7 @@ static void diagnostics_table_print(int fd, const char *title,
     if (!n)
         return;
     std::sort(v, v + n, vccd::diagnostics_key_before);
-    port::fd_printf(fd, "%s:\n", title);
+    dprintf(fd, "%s:\n", title);
     for (const auto &count : common::vspan(v, n)) {
         const char *selected;
         if (count.counts[0] == 1) {
@@ -438,9 +438,8 @@ int diagnostics_query(const char *what, int fd, int errfd)
     int json = what && !strcmp(what, "json");
 
     if (what && !json && strcmp(what, "summary")) {
-        port::fd_printf(errfd,
-                        "vcc: error: --vccd-diagnostics=%s: summary or json\n",
-                        what);
+        dprintf(errfd, "vcc: error: --vccd-diagnostics=%s: summary or json\n",
+                what);
         return 1;
     }
     common::Lock dg{vccd::diagnostics_lock};
@@ -517,12 +516,11 @@ int diagnostics_query(const char *what, int fd, int errfd)
         } else {
             selected_6 = "s";
         }
-        port::fd_printf(
-            fd,
-            "vccd: %u warning%s and %u error%s in %zu TU%s; %lu header "
-            "warning%s left out in this build\n",
-            w, selected_3, e, selected_4, n, selected_5,
-            vccd::diagnostics_duplicate_count, selected_6);
+        dprintf(fd,
+                "vccd: %u warning%s and %u error%s in %zu TU%s; %lu header "
+                "warning%s left out in this build\n",
+                w, selected_3, e, selected_4, n, selected_5,
+                vccd::diagnostics_duplicate_count, selected_6);
         for (auto &count : common::vspan(fl, nfl))
             if (strcmp(count.key, "(no flag)")) {
                 char *f = static_cast<char *>(

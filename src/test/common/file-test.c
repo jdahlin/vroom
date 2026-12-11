@@ -13,7 +13,7 @@ int main(void)
 {
 	char dir[] = "/tmp/vcc-file-test-XXXXXX", path[256], big[1 << 16];
 	port::FileMapping m;
-	struct stat st;
+	port::FileStat st;
 	size_t n;
 	char *data;
 	int dfd, fd;
@@ -40,7 +40,8 @@ int main(void)
 	port::file_unmap(&m);
 	CHECK(port::file_map(path, &m, &st) && m.n == 11 && st.st_size == 11);
 	{
-		VAUTOUNMAP port::FileMapping again = m;
+		port::MappedFile again;
+		static_cast<port::FileMapping &>(again) = m;
 		CHECK(again.p[0] == 'h');
 	}
 

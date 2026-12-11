@@ -184,9 +184,8 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
                 job->depfile_first_input = sdk;
         }
         if (job->depfile_first_input && job->show_includes)
-            port::fd_printf(
-                job->errfd, ". %s\n",
-                job->depfile_first_input); /* -H: clang's first line too */
+            dprintf(job->errfd, ". %s\n",
+                    job->depfile_first_input); /* -H: clang's first line too */
         if (!job->dependency_print_mode && !job->depfile)
             job->depfile_first_input = nullptr;
     }

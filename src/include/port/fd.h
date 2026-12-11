@@ -21,49 +21,11 @@
  *   fd_map_padded                     a file read-only with zero bytes after it (memory_unmap)
  *   fd_map_write, file_unmap_write    a file extended and mapped for writing, shared
  *   path_remove_at                    remove a path relative to a Dir
- *   fd_printf(fd, format, ...)        dprintf: formatted text to a descriptor
+ *   dprintf (POSIX name; include/host-windows/host/file.h shims it)
  *
  * port/file.h builds whole-file reads, writes and mappings on these.  What a
  * host cannot do is a no-op of the same signature (OPEN_NONBLOCK is 0 on a
  * Windows file), never a conditional at the call site.
  */
-#include "common/attributes.h"
 #include <host/file.h>
-#include <array>
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-
-namespace port
-{
-
-/* text formatted to a descriptor (dprintf, which MSVC's C runtime lacks); the
-   bytes written, or a negative number when it fails */
-VFORMAT(2, 3) inline int fd_printf(int fd, const char *format, ...)
-{
-    std::array<char, 1024> small{};
-    va_list args;
-    va_start(args, format);
-    int n = vsnprintf(small.data(), small.size(), format, args);
-    va_end(args);
-    if (n < 0)
-        return n;
-    char *text = small.data();
-    if (static_cast<size_t>(n) >= small.size()) {
-        text = static_cast<char *>(malloc(static_cast<size_t>(n) + 1));
-        if (!text)
-            return -1;
-        va_start(args, format);
-        vsnprintf(text, static_cast<size_t>(n) + 1, format, args);
-        va_end(args);
-    }
-    auto done = fd_write(fd, text, static_cast<size_t>(n));
-    if (text != small.data())
-        free(text);
-    if (done < 0)
-        return -1;
-    return n;
-}
-
-} // namespace port
 #endif

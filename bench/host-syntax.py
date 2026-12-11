@@ -60,6 +60,7 @@ def check(args, env, f):
     if r.returncode == 0:
         return {"file": f, "ok": True}
     first = {"code": "", **errs[0].groupdict()} if errs else {"file": f, "line": "0", "code": "?", "msg": out.strip()[:200]}
+    first["diagnostic_file"] = first.pop("file")  # the header the error is in; "file" stays the translation unit
     return {"file": f, "ok": False, "errors": count, **first}
 
 
@@ -88,10 +89,10 @@ def main():
         groups[(r["code"], normalize(r["msg"]))].append(r)
     for (code, msg), rs in sorted(groups.items(), key=lambda kv: -len(kv[1]))[: args.top]:
         print(f"{len(rs):5}  {code}  {msg[:110]}".replace("  ", " ", 1) if not code else f"{len(rs):5}  {code}  {msg[:110]}")
-        print(f"         e.g. {rs[0]['file']}({rs[0]['line']})  {rs[0]['msg'][:90]}")
+        print(f"         e.g. {rs[0]['diagnostic_file']}({rs[0]['line']})  {rs[0]['msg'][:90]}")
         if args.v:
             for r in rs:
-                print(f"           {r['file']}({r['line']})")
+                print(f"           {r['diagnostic_file']}({r['line']})")
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
     with open(os.path.join(ROOT, "build", f"host-syntax-{args.compiler}.json"), "w") as out:
         json.dump(results, out, indent=1)

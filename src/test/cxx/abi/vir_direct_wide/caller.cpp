@@ -3,7 +3,7 @@
 
 #include "shared.h"
 
-static void wide(Int128 v)
+static void wide(i128 v)
 {
     printf("%llx:%llx\n", (unsigned long long)((unsigned __int128)v >> 64),
            (unsigned long long)v);
@@ -14,7 +14,7 @@ static void half(f16 v)
     printf("%g\n", (double)v);
 }
 
-void seen_i128(Int128 a, int b, Int128 c)
+void seen_i128(i128 a, int b, i128 c)
 {
     wide(a);
     printf("%d\n", b);
@@ -39,9 +39,9 @@ f16 give_f16()
 
 int main()
 {
-    Int128 i[5];
+    i128 i[5];
     for (int k = 0; k < 5; k++)
-        i[k] = ((Int128)(k + 1) << 70) + 11 * k;
+        i[k] = ((i128)(k + 1) << 70) + 11 * k;
     for (int w = 0; w < 5; w++)
         wide(pick_i128(w, i[0], 1, i[1], 2, i[2], 3, i[3], i[4]));
     for (int w = 0; w < 4; w++)

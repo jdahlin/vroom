@@ -579,10 +579,9 @@ static void include_show(pp::Context *p, const char *path)
     } else {
         selected = 1;
     }
-    port::fd_printf(
-        __fd, "%.*s %s\n", static_cast<int>(selected),
-        "................................................................",
-        path);
+    dprintf(__fd, "%.*s %s\n", static_cast<int>(selected),
+            "................................................................",
+            path);
 }
 
 /* is a header found in search directory sdir a system header (-1: the includer's

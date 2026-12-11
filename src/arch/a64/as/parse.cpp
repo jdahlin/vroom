@@ -40,7 +40,7 @@ static int reg_alias(as::Context *a, const char *s, size_t n, as::Text *out)
         if (x->name.length == n &&
             as::char_to_lower(static_cast<unsigned char>(x->name.text[0])) ==
                 as::char_to_lower(static_cast<unsigned char>(s[0])) &&
-            !port::strncasecmp(x->name.text, s, n)) {
+            !strncasecmp(x->name.text, s, n)) {
             *out = x->register_name;
             return 1;
         }

@@ -91,7 +91,8 @@ class thread
     {
         if (!running)
             VBUG("port::thread misused");
-        thread_join(handle);
+        if (!thread_join(handle))
+            VBUG("port::thread join failed");
         running = false;
     }
     void detach()

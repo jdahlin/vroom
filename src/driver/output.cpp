@@ -96,8 +96,7 @@ VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
     bool tmp = driver::output_temporary_name(t.data(), sizeof(t), f);
 
     if (driver::client_is_gone()) {
-        port::fd_printf(errfd, "vcc: %s not written: the client has gone\n",
-                        path);
+        dprintf(errfd, "vcc: %s not written: the client has gone\n", path);
         return 1;
     }
 
@@ -111,8 +110,7 @@ VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
         (tmp && rename(t.data(), f))) {
         int e = errno;
 
-        port::fd_printf(errfd, "vcc: error: cannot write %s: %s\n", path,
-                        strerror(e));
+        dprintf(errfd, "vcc: error: cannot write %s: %s\n", path, strerror(e));
         if (fd >= 0 && tmp)
             port::path_remove(t.data());
         return 1;
@@ -225,11 +223,11 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
         } else {
             selected = "cannot lay out the object";
         }
-        port::fd_printf(errfd, "vcc: error: %s\n", selected);
+        dprintf(errfd, "vcc: error: %s\n", selected);
         return 1;
     }
     if (n > DRIVER_OBJECT_BUFFER_CAPACITY) {
-        port::fd_printf(errfd, "vcc: error: object too large\n");
+        dprintf(errfd, "vcc: error: object too large\n");
         return 1;
     }
     if (macho)

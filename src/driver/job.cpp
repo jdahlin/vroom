@@ -89,9 +89,8 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     port::FileStat st;
 
     if (fd < 0 || port::fd_stat(fd, &st)) {
-        port::fd_printf(job->errfd,
-                        "vcc: error: no such file or directory: '%s'\n",
-                        job->main_file);
+        dprintf(job->errfd, "vcc: error: no such file or directory: '%s'\n",
+                job->main_file);
         job->status = 1;
         return;
     }
@@ -107,8 +106,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
 
     fd.close();
     if (got != st.st_size) {
-        port::fd_printf(job->errfd, "vcc: error: cannot read '%s'\n",
-                        job->main_file);
+        dprintf(job->errfd, "vcc: error: cannot read '%s'\n", job->main_file);
         job->status = 1;
         return;
     }
@@ -145,7 +143,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     }
     if (as::run(driver::assembler, driver::object, t, tn, job->main_file,
                 &msg)) {
-        port::fd_printf(job->errfd, "vcc: error: %s\n", msg);
+        dprintf(job->errfd, "vcc: error: %s\n", msg);
         job->status = 1;
     } else
         job->status = driver::object_write(env->cwd, job->output_file,
@@ -355,7 +353,7 @@ static int cxx_delta(void *context, CplusplusDelta *out)
     b->delta_job = j;
     b->defines = static_cast<char *>(malloc(b->defines_capacity));
     if (!j || !b->defines) {
-        port::fd_printf(b->job->errfd, "vcc: error: out of memory\n");
+        dprintf(b->job->errfd, "vcc: error: out of memory\n");
         return 0;
     }
     driver::job_init(j, b->delta_regions, b->env);
@@ -380,11 +378,10 @@ static int cxx_delta(void *context, CplusplusDelta *out)
         j->command_line_defines.data, j->command_line_defines.length,
         b->defines, b->defines_capacity);
     if (n == SIZE_MAX) {
-        port::fd_printf(
-            b->job->errfd,
-            "vcc: error: the macros of the command line are more than %zu "
-            "bytes\n",
-            b->defines_capacity);
+        dprintf(b->job->errfd,
+                "vcc: error: the macros of the command line are more than %zu "
+                "bytes\n",
+                b->defines_capacity);
         return 0;
     }
     out->defines = b->defines;
@@ -427,9 +424,8 @@ static int job_compile_cplusplus(driver::Job *job, pp::Context *p,
     const char *main = job->main_file;
 
     if (job->stdin_src) {
-        port::fd_printf(job->errfd,
-                        "vcc: error: C++ from standard input is not "
-                        "compiled yet\n");
+        dprintf(job->errfd, "vcc: error: C++ from standard input is not "
+                            "compiled yet\n");
         return 1;
     }
     CplusplusCompileOptions o = {};
@@ -479,23 +475,22 @@ static void job_compile(driver::Job *job, pp::Context *p,
 
     if (field_uses != nullptr) [[unlikely]] {
         if (!job->syntax_only || job->emit_assembly || job->layout_checks) {
-            port::fd_printf(job->errfd,
-                            "vcc: error: VCC_FIELD_USES needs -fsyntax-only\n");
+            dprintf(job->errfd,
+                    "vcc: error: VCC_FIELD_USES needs -fsyntax-only\n");
             job->status = 1;
             return;
         }
         if (!getenv("VCC_EAGER") || !getenv("VCC_NODC") ||
             !getenv("VPP_NOHC")) {
-            port::fd_printf(job->errfd,
-                            "vcc: error: VCC_FIELD_USES needs VCC_EAGER=1 "
-                            "VCC_NODC=1 VPP_NOHC=1\n");
+            dprintf(job->errfd, "vcc: error: VCC_FIELD_USES needs VCC_EAGER=1 "
+                                "VCC_NODC=1 VPP_NOHC=1\n");
             job->status = 1;
             return;
         }
     }
 #ifndef __cplusplus
     if (job->cxx) { /* the C++ front end is C++: a C-hosted vcc has none */
-        port::fd_printf(job->errfd, "vcc: error: C++ needs a C++-hosted vcc\n");
+        dprintf(job->errfd, "vcc: error: C++ needs a C++-hosted vcc\n");
         job->status = 1;
         return;
     }
@@ -586,7 +581,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
     co.refactor = job->syntax_only && environment_get(env, "VCC_REF_QUERY");
     if (co.refactor) {
         pp::pp_refactor_tokens(p, co.outfd);
-        port::fd_printf(co.outfd, "L 0 0 %s\n", job->cxx ? "c++" : "c");
+        dprintf(co.outfd, "L 0 0 %s\n", job->cxx ? "c++" : "c");
     }
 #endif
     std::array<char, 4096> dbgdir;
@@ -624,8 +619,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
         if (fd >= 0 && outrename)
             driver::output_mode_set(fd);
         if (fd < 0) {
-            port::fd_printf(job->errfd, "vcc: error: cannot open %s\n",
-                            job->output_file);
+            dprintf(job->errfd, "vcc: error: cannot open %s\n",
+                    job->output_file);
             job->status = 1;
             return;
         }
@@ -659,8 +654,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
             job->status = 1; /* (the temporary is removed below) */
         if (port::fd_close(fd) || (!job->status && outrename &&
                                    rename(outtmp.data(), outpath.data()))) {
-            port::fd_printf(job->errfd, "vcc: error: cannot write %s: %s\n",
-                            job->output_file, strerror(errno));
+            dprintf(job->errfd, "vcc: error: cannot write %s: %s\n",
+                    job->output_file, strerror(errno));
             job->status = 1;
         }
         if (job->status && outrename)
@@ -675,8 +670,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
             job->depfile_omit_system, job->dependency_phony,
             job->depfile_first_input, nullptr, -1, job->errfd);
     if (getenv("VPP_TIME"))
-        port::fd_printf(job->errfd, "vcc: %.1f ms\n",
-                        (driver::clock_seconds() - job->start_time) * 1e3);
+        dprintf(job->errfd, "vcc: %.1f ms\n",
+                (driver::clock_seconds() - job->start_time) * 1e3);
     return;
 }
 
@@ -702,14 +697,13 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
         }
     }
     if (getenv("VPP_TIME")) {
-        port::fd_printf(
-            job->errfd,
-            "vpp: %.1f ms, %zu bytes out; include candidates %lu, %lu "
-            "ruled out by the directory cache (%lu dirs probed)\n",
-            (driver::clock_seconds() - job->start_time) * 1e3, o.length,
-            std::atomic_load(&pp::include_lookup_count),
-            std::atomic_load(&pp::include_guard_skip_count),
-            std::atomic_load(&pp::directory_probe_count));
+        dprintf(job->errfd,
+                "vpp: %.1f ms, %zu bytes out; include candidates %lu, %lu "
+                "ruled out by the directory cache (%lu dirs probed)\n",
+                (driver::clock_seconds() - job->start_time) * 1e3, o.length,
+                std::atomic_load(&pp::include_lookup_count),
+                std::atomic_load(&pp::include_guard_skip_count),
+                std::atomic_load(&pp::directory_probe_count));
     }
     if (pp::error_count(p)) {
         /* clang: -E to stdout still prints the text; with -o it writes no file */
@@ -763,7 +757,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
         }
         if (as::run(driver::assembler, driver::object, text_2, dn,
                     job->main_file, &msg)) {
-            port::fd_printf(job->errfd, "vcc: error: %s\n", msg);
+            dprintf(job->errfd, "vcc: error: %s\n", msg);
             job->status = 1;
         } else {
             job->status =
@@ -911,9 +905,8 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         if (snprintf(job->object_name_buffer, sizeof job->object_name_buffer,
                      "%s.gch", job->main_file) >=
             static_cast<int>(sizeof job->object_name_buffer)) {
-            port::fd_printf(job->errfd,
-                            "vcc: error: the name of %s.gch is too long\n",
-                            job->main_file);
+            dprintf(job->errfd, "vcc: error: the name of %s.gch is too long\n",
+                    job->main_file);
             job->status = 1;
             goto out;
         }
@@ -928,9 +921,8 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         job->object_name_buffer[strlen(job->object_name_buffer) - 1] = 's';
     }
     if (job->raw_assembler == 1 && !job->object_mode) {
-        port::fd_printf(job->errfd,
-                        "vcc: error: %s: assembler input needs -c\n",
-                        job->main_file);
+        dprintf(job->errfd, "vcc: error: %s: assembler input needs -c\n",
+                job->main_file);
         job->status = 2;
         goto out;
     }

@@ -10,7 +10,9 @@
  * index into a table of directory paths (port/windows/directory.cpp), and a
  * path relative to it is joined onto that path.
  */
+#include "common/attributes.h"
 #include <direct.h>
+#include <stdarg.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <io.h>
@@ -304,4 +306,21 @@ inline bool file_unmap_write(void *p, size_t)
 }
 
 } // namespace port
+
+/* dprintf: POSIX's name, which the Windows C runtime lacks (a shim) */
+VFORMAT(2, 3) inline int dprintf(int fd, const char *format, ...)
+{
+    char text[4096];
+    va_list args;
+    va_start(args, format);
+    int n = vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    if (n < 0)
+        return n;
+    if (static_cast<size_t>(n) >= sizeof text)
+        n = static_cast<int>(sizeof text) - 1;
+    if (_write(fd, text, static_cast<unsigned>(n)) < 0)
+        return -1;
+    return n;
+}
 #endif

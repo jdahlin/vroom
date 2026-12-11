@@ -64,14 +64,13 @@ VPRIV VNOINLINE VCOLD int explain_run(int argc, char **argv,
         }
     }
     if (id)
-        port::fd_printf(
-            env->errfd >= 0 ? env->errfd : 2,
-            "vcc: error: no explanation for '%s' (vcc --explain lists the "
-            "ids)\n",
-            id);
+        dprintf(env->errfd >= 0 ? env->errfd : 2,
+                "vcc: error: no explanation for '%s' (vcc --explain lists the "
+                "ids)\n",
+                id);
     else
         for (auto driver_explain_page : driver::explain_pages)
-            port::fd_printf(outfd, "%s\n", driver_explain_page.id);
+            dprintf(outfd, "%s\n", driver_explain_page.id);
     if (id) {
         return 1;
     }

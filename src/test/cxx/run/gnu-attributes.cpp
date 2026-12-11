@@ -1,7 +1,7 @@
 // [ext:gnu_attributes] GCC's attributes before a declaration, among its
 // decl-specifiers, after its declarator and after a function's parameters;
 // packed members; unsigned 64-bit constants widened to unsigned __int128
-typedef unsigned __int128 UInt128;
+typedef unsigned __int128 u128;
 
 __attribute__((noinline)) int before(int a) { return a + 1; }
 int __attribute__((noinline, noclone)) among(int a) { return a + 2; }
@@ -39,7 +39,7 @@ void *pick(unsigned long align, unsigned long size) {
     return pool + (align & 0) + (size & 0);
 }
 
-UInt128 widen(void) { return 0xfedcba9876543210ULL; }
+u128 widen(void) { return 0xfedcba9876543210ULL; }
 
 int main() {
     int local __attribute__((aligned(32))) = 8;
@@ -57,7 +57,7 @@ int main() {
         return 4;
     if (pick(16, 8) != pool)
         return 9;
-    UInt128 w = widen();
+    u128 w = widen();
     if ((unsigned long long)(w >> 64) != 0 ||
         (unsigned long long)w != 0xfedcba9876543210ULL)
         return 5;

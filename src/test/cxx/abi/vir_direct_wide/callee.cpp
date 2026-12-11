@@ -1,8 +1,8 @@
 /* abi-vflags: -fvir-cxx=only */
 #include "shared.h"
 
-Int128 pick_i128(int which, Int128 a, long b, Int128 c, int d, Int128 e, int f,
-               Int128 g, Int128 h)
+i128 pick_i128(int which, i128 a, long b, i128 c, int d, i128 e, int f,
+               i128 g, i128 h)
 {
     if (which == 0)
         return a;
@@ -46,7 +46,7 @@ bf16 pick_bf16(int which, bf16 a, bf16 b)
     return a;
 }
 
-void forward_all(const Int128 *i, const ld *l, const f16 *h)
+void forward_all(const i128 *i, const ld *l, const f16 *h)
 {
     seen_i128(i[0], 7, i[1]);
     seen_ld(l[0], 8, l[1]);

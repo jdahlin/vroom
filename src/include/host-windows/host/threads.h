@@ -105,10 +105,11 @@ inline bool thread_start(Thread *t, size_t stack_size, bool detached,
     *t = h;
     return true;
 }
-inline void thread_join(Thread t)
+inline bool thread_join(Thread t)
 {
-    WaitForSingleObject(t, INFINITE);
+    bool done = WaitForSingleObject(t, INFINITE) == WAIT_OBJECT_0;
     CloseHandle(t);
+    return done;
 }
 inline void thread_detach(Thread t)
 {

@@ -8,7 +8,7 @@ typedef struct chunk {
     int n;
 } chunk;
 _Static_assert(sizeof(chunk) == 16, "chunk is 16 bytes");
-static_assert(_Alignof(chunk) == 16);
+_Static_assert(_Alignof(chunk) == 16);
 struct wide {
     _Static_assert(sizeof(int) == 4, "member scope");
     _Alignas(int) char c;

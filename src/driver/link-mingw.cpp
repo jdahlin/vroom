@@ -201,18 +201,18 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             nsrc++;
     }
     if (!sysroot || !*sysroot) {
-        port::fd_printf(
-            errfd, "vcc: error: linking for x86_64-w64-mingw32 needs --sysroot "
-                   "(the MinGW-w64 headers, CRT and import libraries)\n");
+        dprintf(errfd,
+                "vcc: error: linking for x86_64-w64-mingw32 needs --sysroot "
+                "(the MinGW-w64 headers, CRT and import libraries)\n");
         return 1;
     }
     std::array<char, PATH_MAX> rt;
 
     if (!nostdlib && !nodefaultlibs &&
         !driver::mingw_runtime_find(env, rt.data(), sizeof rt)) {
-        port::fd_printf(
-            errfd, "vcc: error: libvccrt.a not found (bench/vccbuild.py vccrt, "
-                   "or VCC_VCCRT=PATH)\n");
+        dprintf(errfd,
+                "vcc: error: libvccrt.a not found (bench/vccbuild.py vccrt, "
+                "or VCC_VCCRT=PATH)\n");
         return 1;
     }
 
@@ -231,7 +231,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     int nc = 1, nl = 0, ntmp = 0, nown = 0, nwl = 0, status = 0;
 
     if (!cav || !lav || (nsrc && !tmp) || !own || !wl) {
-        port::fd_printf(errfd, "vcc: error: out of memory\n");
+        dprintf(errfd, "vcc: error: out of memory\n");
         status = 1;
         goto done;
     }
@@ -401,7 +401,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     if (verbose &&
         !status) /* -v: the link line, as clang's driver prints its commands */
         for (int i = 0; i < nl; i++)
-            port::fd_printf(errfd, "%s%s", lav[i], i + 1 < nl ? " " : "\n");
+            dprintf(errfd, "%s%s", lav[i], i + 1 < nl ? " " : "\n");
     if (!status)
         status = link(nl, lav, ctx);
     for (auto &entry : common::vspan(tmp, ntmp)) {
