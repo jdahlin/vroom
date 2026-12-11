@@ -1517,7 +1517,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
     if (!same && !related &&
         type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
         no_class_conversion(type_table[m.type.unqualified()].entity,
-                            target.entity))
+                            target.entity, m.category))
         return ill_formed(at,
                           "the initialization is ill-formed if the "
                           "conversion cannot be done",
@@ -4193,7 +4193,8 @@ AnalysisResult SemanticAnalysis::designator_elements(
    from to a to: both defined, from with no conversion function (templates
    included), to with no user-declared constructor or constructor template,
    neither a base of the other */
-bool SemanticAnalysis::no_class_conversion(EntityIndex from, EntityIndex to)
+bool SemanticAnalysis::no_class_conversion(EntityIndex from, EntityIndex to,
+                                           ValueCategory category)
 {
     require_complete(from);
     require_complete(to);
@@ -4229,8 +4230,43 @@ bool SemanticAnalysis::no_class_conversion(EntityIndex from, EntityIndex to)
         if (!entity_table[k].implicit)
             return false;
     OwnedArray<EntityIndex> functions, templates;
-    return visible_conversion_functions(from, functions, templates) &&
-           functions.empty() && templates.empty();
+    if (!visible_conversion_functions(from, functions, templates) ||
+        !templates.empty())
+        return false;
+    /* [over.match.copy]/1.2: the candidates are the conversion functions
+       that yield the class or a class derived from it; one whose
+       ref-qualifier the source's value category does not bind
+       ([over.match.funcs]/5: & to an lvalue, && to an rvalue) is not
+       viable */
+    for (EntityIndex function : functions) {
+        QualifiedType yields =
+            type_table[entity_table[function].type.unqualified()].operand;
+        const struct Type &y = type_table[yields.unqualified()];
+        if (y.kind == Type::Kind::LvalueReference ||
+            y.kind == Type::Kind::RvalueReference)
+            yields = y.operand;
+        EntityIndex k = element_class(yields);
+        if (type_table[yields.unqualified()].kind != Type::Kind::ClassType ||
+            !k)
+            return false;
+        bool unrelated = k != to;
+        if (unrelated && base_step(k, to, ambiguous))
+            unrelated = false;
+        if (unrelated)
+            continue;
+        RefQualifier ref = entity_table[function].member_ref;
+        if (ref == RefQualifier::None)
+            return false;
+        if (ref == RefQualifier::Rvalue && category != ValueCategory::Lvalue)
+            return false;
+        if (ref == RefQualifier::Lvalue && category == ValueCategory::Lvalue)
+            return false;
+        /* (an & one on an rvalue: viable when const, which binds) */
+        if (ref == RefQualifier::Lvalue &&
+            entity_table[function].member_cv.has(cv_const))
+            return false;
+    }
+    return true;
 }
 
 /* whether constructor f of class c takes a c (or its base) in its first
