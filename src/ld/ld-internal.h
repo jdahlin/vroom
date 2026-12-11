@@ -47,7 +47,6 @@
 
 #include <ctype.h>
 #include <errno.h>
-#include <sched.h>
 #include <stdarg.h>
 #include <atomic>
 #include <stdbool.h>
@@ -55,10 +54,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
-#ifdef __APPLE__
-#include <sys/sysctl.h>
-#endif
 #include <time.h>
 
 inline constexpr auto LD_NONE = 0xffffffffu;

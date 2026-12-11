@@ -7,6 +7,7 @@
  * a thin inline wrapper, so a lock costs what pthread's costs.
  */
 #include <pthread.h>
+#include <sched.h>
 #include <stddef.h>
 #include <unistd.h>
 
@@ -83,6 +84,10 @@ inline bool thread_start(Thread *t, size_t stack_size, bool detached,
     int rc = pthread_create(t, &at, fn, arg);
     pthread_attr_destroy(&at);
     return rc == 0;
+}
+inline void thread_yield()
+{
+    sched_yield();
 }
 inline bool thread_join(Thread t)
 {

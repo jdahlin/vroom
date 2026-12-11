@@ -81,7 +81,7 @@ VPRIV uint32_t global_name_intern(ld::Context *ctx, const char *name)
             continue;
         if (cur == name || !strcmp(cur, name)) {
             while (!w) {
-                sched_yield();
+                port::thread_yield();
                 w = std::atomic_load_explicit(&ctx->symbols.slot_words[i],
                                               std::memory_order_acquire);
             }

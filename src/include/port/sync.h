@@ -91,6 +91,11 @@ inline void thread_detach(Thread t)
 {
     host::thread_detach(t.h);
 }
+/* give the CPU to another runnable thread */
+inline void thread_yield()
+{
+    host::thread_yield();
+}
 inline unsigned online_cpus()
 {
     return host::online_cpus();

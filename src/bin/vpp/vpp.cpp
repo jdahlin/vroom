@@ -29,6 +29,7 @@
  *                  (tab separated, last column the main file); vbench.py
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
+#include "port/resources.h"
 #include "port/clock.h"
 #include "port/fd.h"
 #include "driver/options-help.h"
@@ -201,14 +202,12 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
             printf("%s\n", ds);
     }
     {
-        rusage ru;
+        port::ResourceUsage ru = port::resource_usage();
 
-        getrusage(RUSAGE_SELF, &ru);
         printf("%d/%d ok; wall %.0f ms on %d threads, job sum %.0f ms; cpu "
                "user %.2f s sys %.2f s\n",
                vpp_job_count - bad, vpp_job_count, wall * 1e3, nthr, sum,
-               ru.ru_utime.tv_sec + ru.ru_utime.tv_usec * 1e-6,
-               ru.ru_stime.tv_sec + ru.ru_stime.tv_usec * 1e-6);
+               ru.user_seconds, ru.system_seconds);
         printf(
             "perf: %llu instructions, %llu cycles (jobs); cc_run %llu, emit "
             "%llu, obj %llu instructions; emit %llu cycles\n",

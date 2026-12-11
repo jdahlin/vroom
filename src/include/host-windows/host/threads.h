@@ -105,6 +105,10 @@ inline bool thread_start(Thread *t, size_t stack_size, bool detached,
     *t = h;
     return true;
 }
+inline void thread_yield()
+{
+    SwitchToThread();
+}
 inline bool thread_join(Thread t)
 {
     bool done = WaitForSingleObject(t, INFINITE) == WAIT_OBJECT_0;

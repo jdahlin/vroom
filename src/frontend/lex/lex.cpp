@@ -2504,7 +2504,7 @@ const lex::File *file_get(const char *path, size_t len)
             __asm__ volatile("pause");
         else
 #endif
-            sched_yield();
+            port::thread_yield();
     }
 }
 
