@@ -23,8 +23,9 @@ target_include_directories(vpp PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/include/host-windows"
   "${CMAKE_CURRENT_SOURCE_DIR}/include" "${VCC_GENERATED_INCLUDE}"
   "${CMAKE_CURRENT_SOURCE_DIR}")
+set(MSVC_OPT "/O1" CACHE STRING "cl optimization flags")
 target_compile_options(vpp PRIVATE /nologo /std:c++latest /permissive- /Zc:__cplusplus
-  /Zc:preprocessor /utf-8 /EHs-c- /GR- /W1 /w14700 /w14701 /w14703 /FIhost/posix.h /O1)
+  /Zc:preprocessor /utf-8 /EHs-c- /GR- /W1 /w14700 /w14701 /w14703 /FIhost/posix.h ${MSVC_OPT})
 target_compile_definitions(vpp PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX
   _CRT_NONSTDC_NO_DEPRECATE WIN32_LEAN_AND_MEAN VLEX_SCALAR=1
   "VCC_INCDIR=\"${CMAKE_CURRENT_SOURCE_DIR}/headers\"")
