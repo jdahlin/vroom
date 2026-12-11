@@ -40,7 +40,7 @@ def bin_dir():
     return os.path.abspath(d)
 
 
-VIRTEST = os.path.join(bin_dir(), 'virtest')
+VIRTEST = os.path.join(bin_dir(), 'virtest.exe' if sys.platform == 'win32' else 'virtest')
 
 
 def tests(pat):
