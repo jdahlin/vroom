@@ -338,7 +338,7 @@ VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
             break;                                                             \
         }                                                                      \
         for (int k_ = 0; k_ < 3; k_++)                                         \
-            if (virbuild_operand_kind_is_value(oi_->operand_kinds[k_]) &&      \
+            if (vir::operand_kind_is_value(oi_->operand_kinds[k_]) &&          \
                 !(x_->insn.op == vir::Op::Brif && k_ > 0)) {                   \
                 uint32_t *O_ = &(&x_->insn.a)[k_];                             \
                 BODY_;                                                         \
@@ -351,14 +351,6 @@ VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
                 BODY_;                                                         \
             }                                                                  \
     } while (0)
-
-static inline bool virbuild_operand_kind_is_value(uint8_t k)
-{
-    if (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) {
-        return true;
-    }
-    return k == vir::VirOperandKindConstv;
-}
 
 static inline vir::Type virbuild_value_type(CodegenContext *e, uint32_t v)
 {
