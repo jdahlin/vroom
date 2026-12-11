@@ -97,6 +97,8 @@ def check(rel):
     if rel.startswith('selftest'):
         return selftest()
     if rel.endswith('.cpp'):
+        if sys.platform == 'win32':
+            return None  # needs clang++ (a check of the headers, not of virtest)
         return compile_fail(rel)
     exp = expected(rel)
     if exp is None:
