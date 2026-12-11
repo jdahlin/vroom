@@ -325,8 +325,8 @@ static int finish_translation_unit(UnitFrame &f)
         }
         tokens.resume();
         /* the parser reads no view of the analysis, whose arrays move */
-        const SyntaxContext *ambient = syntax_ambient;
-        syntax_ambient = nullptr;
+        Optional<const SyntaxContext &> ambient = syntax_ambient;
+        syntax_ambient = none_value;
         parse.translation_unit();
         syntax_ambient = ambient;
         analysis.tree_grew();
