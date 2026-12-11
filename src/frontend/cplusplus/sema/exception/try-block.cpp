@@ -73,8 +73,15 @@ bool SemanticAnalysis::entry_label(SyntaxElement n, bool switched) const
 
 AnalysisResult SemanticAnalysis::try_block(TryBlock n, SemanticIndex &built)
 {
+    /* [except.handle]/2: "A goto or switch statement shall not be used to
+       transfer control into a try block or into a handler": a case or
+       default label whose switch is outside is one such transfer (and one
+       with no switch at all is ill-formed by [stmt.label]/2) */
     if (entry_label(n, false))
-        return not_supported_because(n, "except.handle", "a labeled try block");
+        return ill_formed(n,
+                          "a switch statement shall not transfer control "
+                          "into a try block or a handler",
+                          "except.handle");
     /* try compound-statement handler-seq (one handler alone is a child) */
     if (n.size() < 3 ||
         !first_element(n.elements(1)).is(SyntaxKind::CompoundStatement))
