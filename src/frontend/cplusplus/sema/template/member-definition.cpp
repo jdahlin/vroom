@@ -1295,8 +1295,8 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
         }
     }
     /* [temp.expl.spec]/7: an explicit specialization of a member function
-       of this specialization, defined before the template's definition, is
-       never implicitly instantiated from it (the one function of its
+       of this specialization, declared before the template's definition,
+       is never implicitly instantiated from it (the one function of its
        name) */
     if (!o.inner && o.definition.is(SyntaxKind::FunctionDefinition) &&
         x.specialization) {
@@ -1307,7 +1307,6 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                 entity_table.find(home, tokens.identifier(function_name));
             if (mf && entity_table[mf].kind == Entity::Kind::Function &&
                 !entity_table[mf].details().next_overload &&
-                entity_table[mf].defined &&
                 entity_table[mf].details().explicitly_instantiated ==
                     EntityDetails::InstantiationKind::Specialization)
                 return AnalysisResult::WellFormed;
@@ -2222,6 +2221,19 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
         entity_table[f.entity].defined = true;
         return AnalysisResult::WellFormed;
     }
+    /* [dcl.meaning]/1: of a defined class that is no specialization, a
+       member template no declaration of which the definition matches
+       (clang: "out-of-line definition of 'f' does not match any
+       declaration"; C++11's constexpr member is const, [dcl.constexpr]/8,
+       which the comparison above does not know) */
+    if (!alike_count && !recorded && entity_table[c].defined &&
+        !entity_table[c].instantiation &&
+        !(s.constexpr_ &&
+          tokens.files.behavior.edition < StandardEdition::Cplusplus14))
+        return ill_formed(declaration,
+                          "an out-of-class definition of a member template "
+                          "that matches no declaration of it",
+                          "dcl.meaning");
     return member_definition_unsupported(declaration, recorded,
                                          refusals_before);
 }
