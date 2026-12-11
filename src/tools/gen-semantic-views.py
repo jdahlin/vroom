@@ -69,7 +69,7 @@ VIEWS = {
     'ArraySize': 'elements:a element_size:value cookie:#d',
     'ArrayIndex': '',
     'DeleteObject': 'operand:a destruction:b deallocation:c virtual_destructor:value@0.32 cookie:#value@32.32 allocated:type',
-    'ThrowException': 'initialization:a thrown:type',
+    'ThrowException': 'initialization:a thrown:type has_operand:?value',
     'ExceptionObject': '',
     'VaArg': 'list:a',
     'LabelAddress': 'identifier:value',
@@ -210,7 +210,14 @@ def field_members(field):
             % (name, name, name)])
     setter, parameters, _ = setters(field)[0]
     type_ = parameters.rsplit(' ', 1)[0]
+    if slot == 'op':
+        return ('NodeOp', name, ['e.%s(%s.value);' % (setter, name)])
     return (type_, name, ['e.%s(%s);' % (setter, name)])
+
+
+def has_op(fields):
+    """whether a kind names its op byte, or a part of it, as a field"""
+    return any(re.match(r'[#?]?op($|@)', f.split(':')[1]) for f in fields.split())
 
 
 def child_mask(fields):
@@ -265,18 +272,21 @@ def generate():
                 out += ['    void %s(%s) const' % (name, parameters), '    {']
                 out += ['        ' + line for line in body]
                 out += ['    }']
+        if not has_op(VIEWS[kind]):
+            out += ['    void set_op(uint8_t v) const', '    {', '        n.op = v;', '    }']
         out += ['', '  private:', '    [[maybe_unused]] SemanticNode &n;',
                 '};', '']
-    out += ['/* per statement kind, the fields a builder sets by name:',
-            '   make<node::K>(at, {.name = ...}) (SemanticAnalysis); a braced',
+    out += ['/* per kind with a view, the fields a builder sets by name:',
+            '   make<node::K>(at, {.name = ...}) for a statement and',
+            '   make<node::K>(m, at, {...}) for an expression (SemanticAnalysis); a braced',
             '   list in a NodeItems lives to the end of the full expression only,',
             '   so the fields are given in the call, not kept in a variable */']
-    statements = kinds[kinds.index('Block'):]
-    for kind in statements:
-        # (a kind with a list in value has no builder: the list would be lost)
-        if kind not in VIEWS or ':vlist' in VIEWS[kind]:
+    for kind in kinds:
+        if kind not in VIEWS:
             continue
         members = [m for m in map(field_members, VIEWS[kind].split()) if m]
+        if not has_op(VIEWS[kind]):
+            members.append(('NodeOp', 'op', ['if (op.value)', '    e.set_op(op.value);']))
         out += ['template <> struct SemanticFields<SemanticNode::Kind::%s> {' % kind]
         for type_, name, _ in members:
             # (a scalar starts at 0; a class type starts empty by itself)

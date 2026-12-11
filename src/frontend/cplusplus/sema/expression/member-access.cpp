@@ -80,7 +80,7 @@ AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
         m.type = unbound;
         m.evaluation = Constness::NotConstant;
         /* never evaluated: a leaf that only has the type */
-        m.node = expression_node(SemanticNode::Kind::Constant, m, t, 0);
+        m.node = make<node::Constant>(m, t);
         return AnalysisResult::WellFormed;
     }
     if (!e) {
@@ -112,7 +112,7 @@ AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
     m.type = entity_table[e].type;
     m.entity = e;
     m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
+    m.node = make<node::Entity>(m, t, {.entity = e});
     AnalysisResult r = operand_value(current_declaration, m);
     m.evaluation = Constness::NotConstant;
     return r;
@@ -135,7 +135,7 @@ AnalysisResult SemanticAnalysis::this_object(TokenIndex t, ExpressionMeaning &m,
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
-    m.node = expression_node(SemanticNode::Kind::Indirection, m, t, m.node);
+    m.node = make<node::Indirection>(m, t, {.operand = m.node});
     return AnalysisResult::WellFormed;
 }
 
@@ -299,8 +299,8 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         result.evaluation = Constness::Unknown;
         if (m.evaluation == Constness::NotConstant && !aggregate_prvalue(m))
             result.evaluation = Constness::NotConstant;
-        result.node = expression_node(SemanticNode::Kind::Member, result, at,
-                                      object, e.index());
+        result.node =
+            make<node::Member>(result, at, {.object = object, .member = e});
         /* [expr.ref]/6.2: "If E2 is a bit-field, E1.E2 is a bit-field." */
         if (x.bit_field)
             result.bit_field_width = x.details().bit_width;
@@ -369,8 +369,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
             QualifiedType::make(type_table.pointer_to(m.type), cv_none);
         address.category = ValueCategory::Prvalue;
         address.evaluation = Constness::NotConstant;
-        address.node =
-            expression_node(SemanticNode::Kind::Address, address, at, m.node);
+        address.node = make<node::Address>(address, at, {.operand = m.node});
         /* (an overload set's: the call deduces the function it chooses) */
         for (EntityIndex fn = e; fn && !next_overload;
              fn = entity_table[fn].details().next_overload)
@@ -384,10 +383,11 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         /* the class of the object expression as written, before the
            conversion to the member's class above: [class.protected]/1's
            check of the function chosen is made against it */
-        const NodeOperands naming = {.c = accessed_through.index()};
-        result.node =
-            expression_node(SemanticNode::Kind::BoundMemberFunction, result, at,
-                            address.node, e.index(), 0, &naming);
+        result.node = make<node::BoundMemberFunction>(
+            result, at,
+            {.object = address.node,
+             .member = e,
+             .accessed_through = accessed_through.index()});
         m = result;
         return AnalysisResult::WellFormed;
     }
@@ -418,8 +418,8 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
             result.evaluation != Constness::NotConstant)
             result.evaluation = Constness::Unknown;
         result.entity = 0;
-        result.node = expression_node(SemanticNode::Kind::Comma, result, at,
-                                      object, result.node);
+        result.node = make<node::Comma>(result, at,
+                                        {.left = object, .right = result.node});
         m = result;
         return AnalysisResult::WellFormed;
     }
@@ -498,8 +498,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
         object.type = entity_table[member_of].type;
         object.category = ValueCategory::Lvalue;
         object.evaluation = Constness::NotConstant;
-        object.node =
-            expression_node(SemanticNode::Kind::Indirection, object, at, 0);
+        object.node = make<node::Indirection>(object, at);
         VTRY(r, member_access(at, e, object));
         m = object;
         return AnalysisResult::WellFormed;
@@ -521,8 +520,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                 m.category = ValueCategory::Lvalue;
                 m.evaluation = Constness::Constant;
                 m.entity = static_fn;
-                m.node = expression_node(SemanticNode::Kind::Entity, m, at,
-                                         static_fn.index());
+                m.node = make<node::Entity>(m, at, {.entity = static_fn});
                 return AnalysisResult::WellFormed;
             }
         }
@@ -697,8 +695,8 @@ AnalysisResult SemanticAnalysis::member_object(SyntaxRef n, bool arrow,
         m.category = ValueCategory::Lvalue;
         if (m.evaluation != Constness::NotConstant)
             m.evaluation = Constness::Unknown;
-        m.node = expression_node(SemanticNode::Kind::Indirection, m,
-                                 n.first_token(), m.node);
+        m.node =
+            make<node::Indirection>(m, n.first_token(), {.operand = m.node});
     }
     return AnalysisResult::WellFormed;
 }

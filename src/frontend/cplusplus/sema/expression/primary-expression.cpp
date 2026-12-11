@@ -82,7 +82,7 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
     if (fundamental_type_is_integral(f))
         value = integer_constant(f, m.value, t);
     else
-        value.node = expression_node(SemanticNode::Kind::Constant, value, t);
+        value.node = make<node::Constant>(value, t);
     VTRY(c, initialize_with(current_declaration, value, part, InitForm::Copy)
                 .into(im));
     m = ExpressionMeaning();
@@ -90,8 +90,8 @@ AnalysisResult SemanticAnalysis::literal(TokenIndex t, ExpressionMeaning &m)
     m.category = ValueCategory::Prvalue;
     m.evaluation = combined_constness(re.evaluation, im.evaluation);
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::ComplexValue, m, t, re.node,
-                             im.node);
+    m.node =
+        make<node::ComplexValue>(m, t, {.real = re.node, .imaginary = im.node});
     return AnalysisResult::WellFormed;
 }
 
@@ -275,8 +275,8 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
         }
         if (result != AnalysisResult::WellFormed)
             return result;
-        m.node = expression_node(SemanticNode::Kind::StatementExpression, m,
-                                 n.first_token(), block, val_node);
+        m.node = make<node::StatementExpression>(
+            m, n.first_token(), {.substatement = block, .result = val_node});
         return AnalysisResult::WellFormed;
     }
     return expression(first_element(n.elements(1)), m);
@@ -315,7 +315,7 @@ ExpressionMeaning SemanticAnalysis::integer_constant(FundamentalType type,
     c.category = ValueCategory::Prvalue;
     c.evaluation = Constness::Constant;
     c.value = value;
-    c.node = expression_node(SemanticNode::Kind::Constant, c, at);
+    c.node = make<node::Constant>(c, at);
     return c;
 }
 

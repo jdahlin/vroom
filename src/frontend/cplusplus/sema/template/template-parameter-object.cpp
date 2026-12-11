@@ -162,18 +162,16 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
             }
         } else
             return {};
-        SemanticIndex node = expression_node(
-            SemanticNode::Kind::InitializerList, m, at, active.index());
-        semantics.set_list(node, {items.data(), items.size()});
+        SemanticIndex node = make<node::InitializerList>(
+            m, at, {.union_member = active, .elements = items});
         return node;
     }
     if (record.kind == Type::Kind::PointerToMember) {
         if (v.kind != ConstantValue::Kind::MemberPointer)
             return {};
         if (v.designator)
-            return expression_node(SemanticNode::Kind::MemberPointer, m, at,
-                                   v.designator.index());
-        return expression_node(SemanticNode::Kind::Constant, m, at);
+            return make<node::MemberPointer>(m, at, {.member = v.designator});
+        return make<node::Constant>(m, at);
     }
     if (record.kind == Type::Kind::Pointer) {
         if (v.kind != ConstantValue::Kind::Pointer || v.extent || v.literal)
@@ -187,7 +185,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                 return {};
         }
         if (!target)
-            return expression_node(SemanticNode::Kind::Constant, m, at);
+            return make<node::Constant>(m, at);
         /* /3: not "the result of a typeid expression" */
         if (v.offset || entity_table[target].automatic ||
             entity_table[target].details().typeinfo_of ||
@@ -198,8 +196,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         object.type = entity_table[target].type;
         object.category = ValueCategory::Lvalue;
         object.evaluation = Constness::Constant;
-        object.node = expression_node(SemanticNode::Kind::Entity, object, at,
-                                      target.index());
+        object.node = make<node::Entity>(object, at, {.entity = target});
         address_of_glvalue(at, object);
         return object.node;
     }
@@ -210,7 +207,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         !value_kept_exactly(type, v))
         return {};
     m.value = kept_of(f, v);
-    return expression_node(SemanticNode::Kind::Constant, m, at);
+    return make<node::Constant>(m, at);
 }
 
 /* [temp.type]/2: whether two canonical initializers of one type give

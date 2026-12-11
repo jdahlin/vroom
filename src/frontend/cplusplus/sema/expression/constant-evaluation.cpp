@@ -2665,9 +2665,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         whole.type = pointer.operand;
         whole.category = ValueCategory::Lvalue;
         whole.evaluation = Constness::Unknown;
-        SemanticIndex whole_tree =
-            expression_node(SemanticNode::Kind::Indirection, whole, x.at,
-                            member_pointer_access_node.object());
+        SemanticIndex whole_tree = make<node::Indirection>(
+            whole, x.at, {.operand = member_pointer_access_node.object()});
         uint32_t whole_object = 0;
         c = evaluate_object(state, whole_tree, whole_object);
         if (c != Constness::Constant)
@@ -2687,8 +2686,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         part.type = x.type;
         part.category = x.category;
         part.evaluation = Constness::Unknown;
-        SemanticIndex part_tree = expression_node(
-            SemanticNode::Kind::Member, part, x.at, whole_tree, member.index());
+        SemanticIndex part_tree = make<node::Member>(
+            part, x.at, {.object = whole_tree, .member = member});
         c = evaluate_object(state, part_tree, object);
         state.evaluated_node = {};
         return c;
@@ -2754,8 +2753,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             named.category = ValueCategory::Lvalue;
             named.type = entity_table[referent].type;
             named.evaluation = Constness::Unknown;
-            SemanticIndex referent_tree = expression_node(
-                SemanticNode::Kind::Entity, named, x.at, referent.index());
+            SemanticIndex referent_tree =
+                make<node::Entity>(named, x.at, {.entity = referent});
             return evaluate_object(state, referent_tree, object);
         }
         Type::Kind tk = type_table[e.type.unqualified()].kind;
@@ -2939,9 +2938,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                         named.type = e.type;
                         named.category = ValueCategory::Lvalue;
                         named.entity = entity_node.entity();
-                        SemanticIndex name =
-                            expression_node(SemanticNode::Kind::Entity, named,
-                                            x.at, entity_node.entity().index());
+                        SemanticIndex name = make<node::Entity>(
+                            named, x.at, {.entity = entity_node.entity()});
                         ExpressionMeaning address;
                         address.type = QualifiedType::make(
                             type_table.pointer_to(
@@ -2949,8 +2947,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                             cv_none);
                         address.category = ValueCategory::Prvalue;
                         address.evaluation = Constness::Unknown;
-                        t.tree = expression_node(SemanticNode::Kind::Address,
-                                                 address, x.at, name);
+                        t.tree = make<node::Address>(address, x.at,
+                                                     {.operand = name});
                         t.extended_static = true;
                     }
                     if (t.temporary && t.const_temporary) {
@@ -3361,8 +3359,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 QualifiedType::make(type_table.pointer_to(x.type), cv_none);
             address.category = ValueCategory::Prvalue;
             address.evaluation = Constness::Unknown;
-            SemanticIndex address_tree = expression_node(
-                SemanticNode::Kind::Address, address, x.at, node);
+            SemanticIndex address_tree =
+                make<node::Address>(address, x.at, {.operand = node});
             if (designate_static_part(state, whole, object, address_tree,
                                       member_node.member()))
                 return Constness::Constant;
@@ -3454,8 +3452,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                             type_table.pointer_to(x.type), cv_none);
                         address.category = ValueCategory::Prvalue;
                         address.evaluation = Constness::Unknown;
-                        p.tree = expression_node(SemanticNode::Kind::Address,
-                                                 address, x.at, node);
+                        p.tree = make<node::Address>(address, x.at,
+                                                     {.operand = node});
                     }
                     object = state.objects.size();
                     append_object(state, p);
@@ -4556,15 +4554,14 @@ Constness SemanticAnalysis::base_subobject_place(
             named.type = variable.type;
             named.category = ValueCategory::Lvalue;
             named.entity = state.objects[place].entity;
-            SemanticIndex node = expression_node(
-                SemanticNode::Kind::Entity, named, at, named.entity.index());
+            SemanticIndex node =
+                make<node::Entity>(named, at, {.entity = named.entity});
             ExpressionMeaning address;
             address.type = QualifiedType::make(
                 type_table.pointer_to(variable.type), cv_none);
             address.category = ValueCategory::Prvalue;
             address.evaluation = Constness::Unknown;
-            source_tree =
-                expression_node(SemanticNode::Kind::Address, address, at, node);
+            source_tree = make<node::Address>(address, at, {.operand = node});
         }
     }
     if (source_tree) {
@@ -4572,9 +4569,11 @@ Constness SemanticAnalysis::base_subobject_place(
         converted_pointer.type = pointer_type;
         converted_pointer.category = ValueCategory::Prvalue;
         converted_pointer.evaluation = Constness::Unknown;
-        converted_tree = expression_node(
-            SemanticNode::Kind::Conversion, converted_pointer, at, source_tree,
-            base.index(), ConversionKind::DerivedToBase);
+        converted_tree =
+            make<node::Conversion>(converted_pointer, at,
+                                   {.operand = source_tree,
+                                    .base_subobject = base,
+                                    .op = ConversionKind::DerivedToBase});
     }
     if (designate_static_part(state, place, out, converted_tree, base))
         return Constness::Constant;
@@ -4753,9 +4752,11 @@ Constness SemanticAnalysis::downcast_static_base(
                 cv_none);
         converted.category = ValueCategory::Prvalue;
         converted.evaluation = Constness::Unknown;
-        converted_tree = expression_node(
-            SemanticNode::Kind::Conversion, converted, at, converted_tree,
-            steps[i].index(), ConversionKind::DerivedToBase);
+        converted_tree =
+            make<node::Conversion>(converted, at,
+                                   {.operand = converted_tree,
+                                    .base_subobject = steps[i],
+                                    .op = ConversionKind::DerivedToBase});
     }
     return evaluate_node(state, converted_tree, v);
 }
@@ -5485,9 +5486,9 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
     ExpressionMeaning m;
     m.type = QualifiedType::make(pointer.unqualified(), cv_none);
     m.category = ValueCategory::Prvalue;
-    object.tree = expression_node(
-        SemanticNode::Kind::SourceLocation, m, at, 0, function.index(),
-        static_cast<uint8_t>(SourceLocationBuiltin::PlacedObject));
+    object.tree = make<node::SourceLocation>(
+        m, at,
+        {.builtin = SourceLocationBuiltin::PlacedObject, .function = function});
     auto place = state.objects.size();
     append_object(state, object);
     pin_objects(state);
@@ -8244,8 +8245,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     zm.type = pointer.operand;
                     zm.category = ValueCategory::Prvalue;
                     zm.evaluation = Constness::Constant;
-                    zero_node =
-                        expression_node(SemanticNode::Kind::Zero, zm, x.at);
+                    zero_node = make<node::Zero>(zm, x.at);
                 }
                 for (uint32_t i = 0; i < n; i++) {
                     SemanticIndex item = zero_node;
@@ -10381,9 +10381,9 @@ SemanticIndex SemanticAnalysis::reference_tree(const ConstantEvaluation &state,
     lm.type = referent;
     lm.category = ValueCategory::Lvalue;
     SemanticIndex object =
-        expression_node(SemanticNode::Kind::Indirection, lm, at, address);
+        make<node::Indirection>(lm, at, {.operand = address});
     SemanticIndex binding =
-        expression_node(SemanticNode::Kind::BindReference, lm, at, object);
+        make<node::BindReference>(lm, at, {.operand = object});
     binding = semantics.with(binding,
                              [&](SemanticNode &changed) { changed.type = t; });
     return binding;
@@ -10623,7 +10623,7 @@ SemanticAnalysis::empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
     am.category = ValueCategory::Prvalue;
     am.evaluation = Constness::Unknown;
     SemanticIndex node =
-        expression_node(SemanticNode::Kind::Address, am, at, variable_node);
+        make<node::Address>(am, at, {.operand = variable_node});
     for (size_t i = 0; i < found.size(); i++) {
         if (i + 1 == found.size())
             am.type = t;
@@ -10633,8 +10633,10 @@ SemanticAnalysis::empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
                     entity_table[found[i]].type.unqualified(),
                     pointer.operand.cv())),
                 cv_none);
-        node = expression_node(SemanticNode::Kind::Conversion, am, at, node,
-                               found[i].index(), ConversionKind::DerivedToBase);
+        node = make<node::Conversion>(am, at,
+                                      {.operand = node,
+                                       .base_subobject = found[i],
+                                       .op = ConversionKind::DerivedToBase});
     }
     return node;
 }
@@ -10659,7 +10661,7 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
     if (pointer.kind != Type::Kind::Pointer)
         return {};
     if (!v.count)
-        return expression_node(SemanticNode::Kind::Zero, m, at);
+        return make<node::Zero>(m, at);
     if (v.extent && v.base == UINT32_MAX)
         return {};
     QualifiedType pointee = pointer.operand;
@@ -10678,7 +10680,7 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         em.type = x.type;
         em.category = ValueCategory::Lvalue;
         em.entity = e;
-        return expression_node(SemanticNode::Kind::Entity, em, at, e.index());
+        return make<node::Entity>(em, at, {.entity = e});
     };
     SemanticIndex base_node = {};
     QualifiedType base_type;
@@ -10702,13 +10704,13 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
                     type_table[semantics[o.tree].type.unqualified()];
                 if (held.kind == Type::Kind::Pointer &&
                     held.operand.unqualified() == pointee.unqualified())
-                    return expression_node(SemanticNode::Kind::Conversion, m,
-                                           at, o.tree, 0,
-                                           ConversionKind::Pointer);
+                    return make<node::Conversion>(
+                        m, at,
+                        {.operand = o.tree, .op = ConversionKind::Pointer});
             }
             if (void_pointer)
-                return expression_node(SemanticNode::Kind::Conversion, m, at,
-                                       o.tree, 0, ConversionKind::Pointer);
+                return make<node::Conversion>(
+                    m, at, {.operand = o.tree, .op = ConversionKind::Pointer});
         }
         /* [ext:clang_source_location] __builtin_source_location()'s
            object */
@@ -10723,8 +10725,7 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             if (base_type.unqualified() != pointee.unqualified())
                 return empty_base_pointer_tree(t, state.initialized_variable,
                                                base_node, at);
-            return expression_node(SemanticNode::Kind::Address, m, at,
-                                   base_node);
+            return make<node::Address>(m, at, {.operand = base_node});
         }
         if (!o.entity || o.frame)
             return {};
@@ -10739,19 +10740,18 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             fm.type = named.type;
             fm.category = ValueCategory::Lvalue;
             fm.entity = o.entity;
-            SemanticIndex function = expression_node(SemanticNode::Kind::Entity,
-                                                     fm, at, o.entity.index());
-            return expression_node(SemanticNode::Kind::Conversion, m, at,
-                                   function, 0,
-                                   ConversionKind::FunctionToPointer);
+            SemanticIndex function =
+                make<node::Entity>(fm, at, {.entity = o.entity});
+            return make<node::Conversion>(
+                m, at,
+                {.operand = function, .op = ConversionKind::FunctionToPointer});
         }
         base_node = entity_object(o.entity, base_type);
         if (!base_node)
             return {};
         if (base_type.unqualified() == pointee.unqualified()) {
             ExpressionMeaning am = m;
-            return expression_node(SemanticNode::Kind::Address, am, at,
-                                   base_node);
+            return make<node::Address>(am, at, {.operand = base_node});
         }
         /* [conv.ptr]/2: a pointer to an object type converted to cv void* */
         if (void_pointer) {
@@ -10759,9 +10759,9 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             am.type =
                 QualifiedType::make(type_table.pointer_to(base_type), cv_none);
             SemanticIndex addr =
-                expression_node(SemanticNode::Kind::Address, am, at, base_node);
-            return expression_node(SemanticNode::Kind::Conversion, m, at, addr,
-                                   0, ConversionKind::Pointer);
+                make<node::Address>(am, at, {.operand = base_node});
+            return make<node::Conversion>(
+                m, at, {.operand = addr, .op = ConversionKind::Pointer});
         }
         return {};
     }
@@ -10776,14 +10776,13 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             return {};
         ExpressionMeaning am = m;
         am.type = QualifiedType::make(type_table.pointer_to(found), cv_none);
-        SemanticIndex addr =
-            expression_node(SemanticNode::Kind::Address, am, at, lvalue);
+        SemanticIndex addr = make<node::Address>(am, at, {.operand = lvalue});
         if (found.unqualified() == pointee.unqualified())
             return addr;
         /* [conv.ptr]/2: converted to cv void* */
         if (void_pointer)
-            return expression_node(SemanticNode::Kind::Conversion, m, at, addr,
-                                   0, ConversionKind::Pointer);
+            return make<node::Conversion>(
+                m, at, {.operand = addr, .op = ConversionKind::Pointer});
         return {};
     }
     /* an element of the array a variable is or a string literal makes */
@@ -10806,8 +10805,7 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             ExpressionMeaning lm;
             lm.type = array_type;
             lm.category = ValueCategory::Lvalue;
-            base_node = expression_node(SemanticNode::Kind::Indirection, lm, at,
-                                        o.tree);
+            base_node = make<node::Indirection>(lm, at, {.operand = o.tree});
         } else if (o.entity) {
             base_node = entity_object(o.entity, array_type);
         }
@@ -10836,8 +10834,7 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             ExpressionMeaning lm;
             lm.type = array_type;
             lm.category = ValueCategory::Lvalue;
-            base_node = expression_node(SemanticNode::Kind::StringLiteral, lm,
-                                        literal_at);
+            base_node = make<node::StringLiteral>(lm, literal_at);
         } else if (o.entity) {
             base_node = entity_object(o.entity, array_type);
             if (!base_node ||
@@ -10871,9 +10868,8 @@ SemanticAnalysis::array_element_pointer(const ExpressionMeaning &m,
                                         TokenIndex at)
 {
     ExpressionMeaning dm = m;
-    SemanticIndex decayed =
-        expression_node(SemanticNode::Kind::Conversion, dm, at, array, 0,
-                        ConversionKind::ArrayToPointer);
+    SemanticIndex decayed = make<node::Conversion>(
+        dm, at, {.operand = array, .op = ConversionKind::ArrayToPointer});
     if (!index)
         return decayed;
     ExpressionMeaning cm;
@@ -10882,10 +10878,10 @@ SemanticAnalysis::array_element_pointer(const ExpressionMeaning &m,
     cm.category = ValueCategory::Prvalue;
     cm.evaluation = Constness::Constant;
     cm.value = index;
-    SemanticIndex offset =
-        expression_node(SemanticNode::Kind::Constant, cm, at);
-    return expression_node(SemanticNode::Kind::Binary, m, at, decayed, offset,
-                           PreprocessingOpOrPunc::Plus);
+    SemanticIndex offset = make<node::Constant>(cm, at);
+    return make<node::Binary>(
+        m, at,
+        {.left = decayed, .right = offset, .op = PreprocessingOpOrPunc::Plus});
 }
 
 /* [expr.const]/13: the lvalue tree of a subobject of a variable of static
@@ -10923,8 +10919,7 @@ SemanticIndex SemanticAnalysis::static_subobject_tree(
         em.type = x.type;
         em.category = ValueCategory::Lvalue;
         em.entity = named;
-        SemanticIndex variable =
-            expression_node(SemanticNode::Kind::Entity, em, at, named.index());
+        SemanticIndex variable = make<node::Entity>(em, at, {.entity = named});
         /* whether the value has the part sought, asked before any node is
            made: an element that has not makes none */
         auto has = [&](auto &self, const ConstantValue &value,
@@ -10968,8 +10963,8 @@ SemanticIndex SemanticAnalysis::static_subobject_tree(
                 ExpressionMeaning lm;
                 lm.type = record.operand;
                 lm.category = ValueCategory::Lvalue;
-                SemanticIndex one = expression_node(
-                    SemanticNode::Kind::Indirection, lm, at, pointer);
+                SemanticIndex one =
+                    make<node::Indirection>(lm, at, {.operand = pointer});
                 if (SemanticIndex found =
                         self(self, state.elements[value.first + k],
                              record.operand, one))
@@ -11019,8 +11014,8 @@ SemanticIndex SemanticAnalysis::subobject_tree(
         mm.type = add_cv(me.type, t.cv());
         mm.category = ValueCategory::Lvalue;
         mm.evaluation = Constness::Unknown;
-        SemanticIndex member_tree = expression_node(
-            SemanticNode::Kind::Member, mm, at, object, member.index());
+        SemanticIndex member_tree =
+            make<node::Member>(mm, at, {.object = object, .member = member});
         if (here || array_here) {
             type = mm.type;
             return member_tree;
@@ -11078,7 +11073,7 @@ SemanticIndex SemanticAnalysis::repeated_value(QualifiedType t,
         /* these zeros are the elements' values, not a zero-initialization:
            a read of one runs no constructor */
         zero.value = 1;
-        return expression_node(SemanticNode::Kind::Zero, zero, at);
+        return make<node::Zero>(zero, at);
     }
     SemanticIndex one = repeated_value(array.operand, element, at);
     if (!one)
@@ -11091,8 +11086,7 @@ SemanticIndex SemanticAnalysis::repeated_value(QualifiedType t,
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::Constant;
     SemanticIndex node =
-        expression_node(SemanticNode::Kind::InitializerList, m, at);
-    semantics.set_list(node, {elements.data(), elements.size()});
+        make<node::InitializerList>(m, at, {.elements = elements});
     return node;
 }
 
@@ -11133,20 +11127,21 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
                 ExpressionMeaning nm = m;
                 nm.type = nt;
                 nm.value = bits;
-                return expression_node(SemanticNode::Kind::Constant, nm, at);
+                return make<node::Constant>(nm, at);
             };
             auto cast_node = [&](QualifiedType nt, SemanticIndex operand) {
                 ExpressionMeaning nm = m;
                 nm.type = nt;
-                return expression_node(SemanticNode::Kind::Conversion, nm, at,
-                                       operand, 0, ConversionKind::Integral);
+                return make<node::Conversion>(
+                    nm, at,
+                    {.operand = operand, .op = ConversionKind::Integral});
             };
             auto bin_node = [&](SemanticIndex lhs, SemanticIndex rhs,
                                 PreprocessingOpOrPunc op) {
                 ExpressionMeaning nm = m;
                 nm.type = u128;
-                return expression_node(SemanticNode::Kind::Binary, nm, at, lhs,
-                                       rhs, static_cast<uint8_t>(op));
+                return make<node::Binary>(
+                    nm, at, {.left = lhs, .right = rhs, .op = op});
             };
             SemanticIndex high = cast_node(
                 u128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
@@ -11161,7 +11156,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             return cast_node(m.type, combined);
         }
         m.value = kept_of(f, v);
-        return expression_node(SemanticNode::Kind::Constant, m, at);
+        return make<node::Constant>(m, at);
     }
     if (v.kind == ConstantValue::Kind::Pointer) {
         Type::Kind tk = type_table[t.unqualified()].kind;
@@ -11181,8 +11176,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         EntityIndex target = type_table[t.unqualified()].entity;
         EntityIndex owner = entity_table[v.designator].enclosing;
         if (target == owner)
-            return expression_node(SemanticNode::Kind::MemberPointer, m, at,
-                                   v.designator.index());
+            return make<node::MemberPointer>(m, at, {.member = v.designator});
         /* [conv.mem]/2, [expr.static.cast]/12: one converted to a base's
            or derived class's member pointer, &M::m converted along the
            path ([abi:data-member-pointers]: the offsets of its steps) */
@@ -11209,29 +11203,27 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
                                     owner, type_table[t.unqualified()].operand),
                                 cv_none);
         SemanticIndex member =
-            expression_node(SemanticNode::Kind::MemberPointer, written, at,
-                            v.designator.index());
+            make<node::MemberPointer>(written, at, {.member = v.designator});
         ConversionKind kind = ConversionKind::MemberPointerToDerived;
         if (to_base)
             kind = ConversionKind::MemberPointerToBase;
         /* (the conversion node's value is the offset) */
         ExpressionMeaning shifted = m;
         shifted.value = offset;
-        return expression_node(SemanticNode::Kind::Conversion, shifted, at,
-                               member, 0, static_cast<uint8_t>(kind));
+        return make<node::Conversion>(shifted, at,
+                                      {.operand = member, .op = kind});
     }
     /* [class.union]/2: the active member's value, in a list that names the
        member; none active: zero ([basic.start.static]/2) */
     if (v.kind == ConstantValue::Kind::UnionObject) {
         if (!v.member)
-            return expression_node(SemanticNode::Kind::Zero, m, at);
+            return make<node::Zero>(m, at);
         SemanticIndex held = value_tree(state, entity_table[v.member].type,
                                         state.elements[v.first], at);
         if (!held)
             return {};
-        SemanticIndex list = expression_node(
-            SemanticNode::Kind::InitializerList, m, at, v.member.index());
-        semantics.set_list(list, {&held, 1});
+        SemanticIndex list = make<node::InitializerList>(
+            m, at, {.union_member = v.member, .elements = {held}});
         return list;
     }
     if (v.kind != ConstantValue::Kind::Array &&
@@ -11252,11 +11244,10 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         elements.append(e);
     }
     if (record.kind == Type::Kind::Complex && elements.size() == 2)
-        return expression_node(SemanticNode::Kind::ComplexValue, m, at,
-                               elements[0], elements[1]);
+        return make<node::ComplexValue>(
+            m, at, {.real = elements[0], .imaginary = elements[1]});
     SemanticIndex node =
-        expression_node(SemanticNode::Kind::InitializerList, m, at);
-    semantics.set_list(node, {elements.data(), elements.size()});
+        make<node::InitializerList>(m, at, {.elements = elements});
     return node;
 }
 

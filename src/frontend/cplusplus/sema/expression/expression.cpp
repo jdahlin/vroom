@@ -222,14 +222,15 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
             /* the value of a literal analysis does not evaluate (a long
                double's) is the token's */
             AnalysisResult r = literal(e.token(), m);
-            SemanticNode::Kind kind = SemanticNode::Kind::Constant;
-            if (t.literal == LiteralKind::StringLiteral)
-                kind = SemanticNode::Kind::StringLiteral;
             /* (an imaginary constant made its own node, its two parts) */
             const bool made = m.node && semantics[m.node].kind ==
                                             SemanticNode::Kind::ComplexValue;
-            if (r == AnalysisResult::WellFormed && !made)
-                m.node = expression_node(kind, m, e.token());
+            if (r == AnalysisResult::WellFormed && !made) {
+                if (t.literal == LiteralKind::StringLiteral)
+                    m.node = make<node::StringLiteral>(m, e.token());
+                else
+                    m.node = make<node::Constant>(m, e.token());
+            }
             return r;
         }
         if (t.kind == TokenKind::Identifier)

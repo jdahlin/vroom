@@ -19,8 +19,7 @@ AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
                                                       SemanticIndex &built)
 {
     if (n.size() == 1) {
-        built =
-            statement_node(SemanticNode::Kind::NullStatement, n.first_token());
+        built = make<node::NullStatement>(n.first_token());
         return AnalysisResult::WellFormed;
     }
     if (n.size() != 2)
@@ -51,8 +50,8 @@ AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
             "function");
     /* as written: its value is discarded (the lowering materializes a
        class prvalue), unlike a statement that initializes a subobject */
-    built = statement_node(SemanticNode::Kind::ExpressionStatement,
-                           n.first_token(), m.node, 0, 1);
+    built = make<node::ExpressionStatement>(
+        n.first_token(), {.expression = m.node, .materializes = true});
     return r;
 }
 

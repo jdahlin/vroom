@@ -222,8 +222,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
             cv_none);
         pointer.category = ValueCategory::Prvalue;
         pointer.evaluation = Constness::NotConstant;
-        pointer.node =
-            expression_node(SemanticNode::Kind::Zero, pointer, n.first_token());
+        pointer.node = make<node::Zero>(pointer, n.first_token());
         arguments.append(pointer);
         /* deduced against the allocation function's parameter types
            (clang: operator delete(void *, T, T) for operator new(size_t,
@@ -244,8 +243,7 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
             if (t.kind == Type::Kind::RvalueReference)
                 e.category = ValueCategory::Xvalue;
             e.evaluation = Constness::NotConstant;
-            e.node =
-                expression_node(SemanticNode::Kind::Zero, e, n.first_token());
+            e.node = make<node::Zero>(e, n.first_token());
             arguments.append(e);
         }
         OwnedArray<OverloadCandidate> candidates;
@@ -643,14 +641,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 /* the count, held: the size's and the elements' */
                 element_count = b;
                 ExpressionMeaning held = b;
-                counted =
-                    expression_node(SemanticNode::Kind::ArrayCount, held, at);
+                counted = make<node::ArrayCount>(held, at);
             }
-            const NodeOperands counts = {.d = static_cast<uint32_t>(cookie),
-                                         .value = size};
-            requested.node =
-                expression_node(SemanticNode::Kind::ArraySize, requested, at,
-                                counted, 0, 0, &counts);
+            requested.node = make<node::ArraySize>(
+                requested, at,
+                {.elements = counted,
+                 .element_size = size,
+                 .cookie = static_cast<uint32_t>(cookie)});
         }
     } else {
         if (array && known_count && size > UINT64_MAX / 2 / known_count)
@@ -716,7 +713,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             a.category = ValueCategory::Prvalue;
             a.evaluation = Constness::Constant;
             a.value = alignment;
-            a.node = expression_node(SemanticNode::Kind::Constant, a, at);
+            a.node = make<node::Constant>(a, at);
             arguments.append(a);
         }
         for (const ExpressionMeaning &e : placement_arguments)
@@ -878,13 +875,13 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     else
         m.evaluation = Constness::NotConstant;
     ExpressionMeaning pointer = m;
-    pointer.node = expression_node(SemanticNode::Kind::Allocated, pointer, at);
+    pointer.node = make<node::Allocated>(pointer, at);
     ExpressionMeaning object;
     object.type = type;
     object.category = ValueCategory::Lvalue;
     object.evaluation = Constness::NotConstant;
-    object.node = expression_node(SemanticNode::Kind::Indirection, object, at,
-                                  pointer.node);
+    object.node =
+        make<node::Indirection>(object, at, {.operand = pointer.node});
     if (!array)
         new_object_made = object.node;
     InitializedValue value;
@@ -1001,8 +998,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 zero.type = QualifiedType::make(type.unqualified(), cv_none);
                 zero.category = ValueCategory::Prvalue;
                 zero.evaluation = Constness::Constant;
-                value.node =
-                    expression_node(SemanticNode::Kind::Zero, zero, at);
+                value.node = make<node::Zero>(zero, at);
             }
         } else if (has_list) {
             /* [dcl.init]/17.6.2: the constructor called with the expanded
@@ -1079,22 +1075,26 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        not be called, and the value of the new-expression shall be null."
        Only the implicitly declared global functions are known never to
        return null ([basic.stc.dynamic.allocation]/4) */
-    /* (value: NewObject's cookie, with may_return_null in bit 63) */
-    constexpr uint64_t may_return_null = uint64_t{1} << 63;
-    NodeOperands operands;
-    if (value.node && !entity_table[function].implicit && !reserved)
-        operands.value = may_return_null;
+    bool returns_null =
+        value.node && !entity_table[function].implicit && !reserved;
+    SemanticIndex counted_by;
+    uint32_t stored_cookie = 0;
     uint8_t form = 0;
     if (array)
         form = 1;
     if (elements) {
         if (!entity_table[function].implicit && !reserved)
-            operands.value |= may_return_null;
-        operands.d = element_count.node;
-        operands.value |= cookie;
+            returns_null = true;
+        counted_by = element_count.node;
+        stored_cookie = static_cast<uint32_t>(cookie);
     }
-    m.node = expression_node(SemanticNode::Kind::NewObject, m, at, call.node,
-                             value.node, form, &operands);
+    m.node = make<node::NewObject>(m, at,
+                                   {.allocation = call.node,
+                                    .initialization = value.node,
+                                    .element_count = counted_by,
+                                    .cookie = stored_cookie,
+                                    .may_return_null = returns_null,
+                                    .op = form});
     /* /25: "If any part of the object initialization described above
        terminates by throwing an exception, storage has been obtained for the
        object, and a suitable deallocation function can be found, the
@@ -1132,7 +1132,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                 cv_none);
         freed.category = ValueCategory::Prvalue;
         freed.evaluation = Constness::NotConstant;
-        freed.node = expression_node(SemanticNode::Kind::Allocated, freed, at);
+        freed.node = make<node::Allocated>(freed, at);
         OwnedArray<ExpressionMeaning> release;
         release.append(freed);
         if (sized && array && cookie) {
@@ -1145,12 +1145,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             held.category = ValueCategory::Prvalue;
             held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
-            const SemanticIndex counted =
-                expression_node(SemanticNode::Kind::ArrayCount, held, at);
-            const NodeOperands counts = {.d = static_cast<uint32_t>(cookie),
-                                         .value = size};
-            bytes.node = expression_node(SemanticNode::Kind::ArraySize, bytes,
-                                         at, counted, 0, 0, &counts);
+            const SemanticIndex counted = make<node::ArrayCount>(held, at);
+            bytes.node = make<node::ArraySize>(
+                bytes, at,
+                {.elements = counted,
+                 .element_size = size,
+                 .cookie = static_cast<uint32_t>(cookie)});
             release.append(bytes);
         } else if (sized) {
             release.append(
@@ -1195,7 +1195,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                 cv_none);
         freed.category = ValueCategory::Prvalue;
         freed.evaluation = Constness::NotConstant;
-        freed.node = expression_node(SemanticNode::Kind::Allocated, freed, at);
+        freed.node = make<node::Allocated>(freed, at);
         OwnedArray<ExpressionMeaning> release;
         release.append(freed);
         for (size_t k = 1; k < passed.size(); k++) {

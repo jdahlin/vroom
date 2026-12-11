@@ -202,8 +202,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
         pointer.evaluation = Constness::Unknown;
     else
         pointer.evaluation = Constness::NotConstant;
-    pointer.node =
-        expression_node(SemanticNode::Kind::Address, pointer, at, m.node);
+    pointer.node = make<node::Address>(pointer, at, {.operand = m.node});
     pointer.type =
         QualifiedType::make(type_table.pointer_to(referenced), cv_none);
     converted(pointer, ConversionKind::DynamicCastReference);
@@ -213,8 +212,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
         m.evaluation = Constness::Unknown;
     else
         m.evaluation = Constness::NotConstant;
-    m.node =
-        expression_node(SemanticNode::Kind::Indirection, m, at, pointer.node);
+    m.node = make<node::Indirection>(m, at, {.operand = pointer.node});
     return AnalysisResult::WellFormed;
 }
 
@@ -330,16 +328,16 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     m.category = ValueCategory::Lvalue;
     m.entity = object;
     m.evaluation = Constness::Constant;
-    m.node = expression_node(SemanticNode::Kind::Entity, m, n.first_token(),
-                             object.index());
+    m.node = make<node::Entity>(m, n.first_token(), {.entity = object});
     if (dynamic_operand) {
         /* the most derived object's type_info, found at run time: no
            constant, and not the static type's object */
         m.entity = {};
         m.evaluation = Constness::NotConstant;
-        m.node = expression_node(
-            SemanticNode::Kind::Conversion, m, n.first_token(), dynamic_operand,
-            0, static_cast<uint8_t>(ConversionKind::TypeIdentification));
+        m.node =
+            make<node::Conversion>(m, n.first_token(),
+                                   {.operand = dynamic_operand,
+                                    .op = ConversionKind::TypeIdentification});
     }
     return AnalysisResult::WellFormed;
 }
@@ -747,8 +745,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             m.type = QualifiedType::make(record.operand.unqualified(), cv_none);
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::Constant, m,
-                                     n.first_token());
+            m.node = make<node::Constant>(m, n.first_token());
             return vector_splat(n, m, to);
         }
         if (parenthesized && !written.list) {
@@ -763,8 +760,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             m.type = to;
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::Constant, m,
-                                     n.first_token());
+            m.node = make<node::Constant>(m, n.first_token());
             return AnalysisResult::WellFormed;
         }
         if (parenthesized) {
@@ -777,8 +773,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                         m.type = to;
                         m.evaluation = Constness::Constant;
                         m.value = 0;
-                        m.node = expression_node(SemanticNode::Kind::Constant,
-                                                 m, n.first_token());
+                        m.node = make<node::Constant>(m, n.first_token());
                         return AnalysisResult::WellFormed;
                     }
                     if (expanded.size() == 1) {
@@ -824,8 +819,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 (record.kind == Type::Kind::Fundamental ||
                  record.kind == Type::Kind::Enumeration ||
                  record.kind == Type::Kind::Pointer))
-                m.node = expression_node(SemanticNode::Kind::Constant, m,
-                                         n.first_token());
+                m.node = make<node::Constant>(m, n.first_token());
             return AnalysisResult::WellFormed;
         }
         return not_supported_because(
@@ -905,8 +899,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             m.xvalue_lane_cv = rvalue_cv;
             m.evaluation = evaluation;
             m.beyond_integral_constant = true;
-            m.node = expression_node(SemanticNode::Kind::Subscript, m,
-                                     n.first_token(), base->node, index->node);
+            m.node = make<node::Subscript>(
+                m, n.first_token(), {.base = base->node, .index = index->node});
             return AnalysisResult::WellFormed;
         }
         auto is_array = [&](const ExpressionMeaning &x) {
@@ -964,8 +958,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         m.evaluation = evaluation;
         if (m.evaluation == Constness::Constant)
             m.evaluation = Constness::Unknown;
-        m.node = expression_node(SemanticNode::Kind::Subscript, m,
-                                 n.first_token(), base->node, index->node);
+        m.node = make<node::Subscript>(
+            m, n.first_token(), {.base = base->node, .index = index->node});
         /* (op 1: written index first, `0[arr]`; [expr.sub]/1 sequences the
            written order) */
         if (base == &i)
@@ -2407,8 +2401,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                    chosen is evaluated, as a comma's left operand */
                 if (object)
                     f.node =
-                        expression_node(SemanticNode::Kind::Comma, f,
-                                        semantics[f.node].at, object, f.node);
+                        make<node::Comma>(f, semantics[f.node].at,
+                                          {.left = object, .right = f.node});
                 object = {};
                 member = {};
             }
@@ -2462,8 +2456,8 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
         self.type = type_table[semantics[object].type.unqualified()].operand;
         self.category = ValueCategory::Lvalue;
         self.evaluation = Constness::NotConstant;
-        self.node = expression_node(SemanticNode::Kind::Indirection, self,
-                                    semantics[f.node].at, object);
+        self.node = make<node::Indirection>(self, semantics[f.node].at,
+                                            {.operand = object});
     }
     OwnedArray<ExpressionMeaning> all;
     all.append(self);
@@ -2479,9 +2473,8 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
     named_callee.category = ValueCategory::Lvalue;
     named_callee.evaluation = Constness::Constant;
     named_callee.entity = set[0];
-    named_callee.node =
-        expression_node(SemanticNode::Kind::Entity, named_callee,
-                        semantics[f.node].at, set[0].index());
+    named_callee.node = make<node::Entity>(named_callee, semantics[f.node].at,
+                                           {.entity = set[0]});
     f = named_callee;
     if (set.size() > 1) {
         ResolvingCall scope(resolving_calls);
@@ -3677,8 +3670,7 @@ SemanticAnalysis::call_function(SyntaxRef n, TokenIndex at, EntityIndex f,
     callee.category = ValueCategory::Lvalue;
     callee.evaluation = Constness::Constant;
     callee.entity = f;
-    callee.node =
-        expression_node(SemanticNode::Kind::Entity, callee, at, f.index());
+    callee.node = make<node::Entity>(callee, at, {.entity = f});
     OwnedArray<SyntaxElement> syntax;
     for (size_t i = 0; i < arguments.size(); i++)
         syntax.append(SyntaxElement{});
@@ -3963,8 +3955,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         named.category = ValueCategory::Lvalue;
         named.evaluation = Constness::Constant;
         named.entity = member;
-        callee = expression_node(SemanticNode::Kind::Entity, named,
-                                 n.first_token(), member.index());
+        callee = make<node::Entity>(named, n.first_token(), {.entity = member});
     }
     /* [class.virtual]/16: "Explicit qualification with the scope operator
        ([expr.prim.id.qual]) suppresses the virtual call mechanism" */
@@ -3978,12 +3969,11 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
              diagnose_if_call(n.first_token(), called, argument_nodes.data(),
                               argument_nodes.size()));
     }
-    uint8_t virtual_call = 0;
-    if (dispatched)
-        virtual_call = 1;
-    m.node = expression_node(SemanticNode::Kind::Call, m, n.first_token(),
-                             callee, object, virtual_call);
-    semantics.set_list(m.node, {argument_nodes.data(), argument_nodes.size()});
+    m.node = make<node::Call>(m, n.first_token(),
+                              {.callee = callee,
+                               .object = object,
+                               .virtual_call = dispatched,
+                               .arguments = argument_nodes});
     if (called && entity_table[called].immediate)
         return immediate_invocation(n, m);
     return AnalysisResult::WellFormed;

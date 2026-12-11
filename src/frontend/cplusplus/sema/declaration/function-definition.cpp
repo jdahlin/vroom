@@ -510,9 +510,11 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         destructions = subobject_destructions(owner, first_token(compound));
     }
     /* the function's semantic tree: its outermost block and parameters */
-    SemanticIndex body =
-        statement_node(SemanticNode::Kind::FunctionBody, first_token(compound),
-                       block, members, destructions, handled);
+    SemanticIndex body = make<node::FunctionBody>(
+        first_token(compound), {.block = block,
+                                .member_initializers = members,
+                                .destructions = destructions,
+                                .handlers = handled});
     if (!parameter_entities.empty()) {
         semantics.set_list(body,
                            {&parameter_entities[0], parameter_entities.size()});
@@ -848,8 +850,10 @@ void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,
                                           SemanticIndex members,
                                           SemanticIndex destructions)
 {
-    SemanticIndex body = statement_node(SemanticNode::Kind::FunctionBody, at,
-                                        block, members, destructions);
+    SemanticIndex body =
+        make<node::FunctionBody>(at, {.block = block,
+                                      .member_initializers = members,
+                                      .destructions = destructions});
     semantics.set_list(body, {s.parameters.data(), s.parameters.size()});
     entity_table[s.function].definition = body;
     require_parameter_destructors(s.parameters.data(), s.parameters.size());

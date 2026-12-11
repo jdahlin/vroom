@@ -557,8 +557,7 @@ SemanticAnalysis::default_array_initialization(TokenIndex at, EntityIndex m,
     VTRY(r2, construct(current_declaration, et, none, elem.node, value));
     statement = array_loop_statement(
         at, bound, false,
-        statement_node(SemanticNode::Kind::ExpressionStatement, at,
-                       value.node));
+        make<node::ExpressionStatement>(at, {.expression = value.node}));
     return AnalysisResult::WellFormed;
 }
 
@@ -644,8 +643,8 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
             InitializedValue value;
             VTRY(r2, construct(current_declaration, entity_table[m].type, none,
                                object.node, value));
-            made = statement_node(SemanticNode::Kind::ExpressionStatement, at,
-                                  value.node);
+            made =
+                make<node::ExpressionStatement>(at, {.expression = value.node});
         } else if (!entity_table[anonymous].union_) {
             VTRY(r, default_array_initialization(at, m, made));
         }
@@ -792,8 +791,8 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
             changed.edit<SemanticNode::Kind::Construct>().set_object(
                 object.node);
         });
-        statement = statement_node(SemanticNode::Kind::ExpressionStatement, at,
-                                   value.node);
+        statement =
+            make<node::ExpressionStatement>(at, {.expression = value.node});
         return AnalysisResult::WellFormed;
     }
     statement = subobject_store(object, type, at, value.node);
@@ -1958,8 +1957,7 @@ AnalysisResult SemanticAnalysis::construct(
         ExpressionMeaning zero;
         zero.type = QualifiedType::make(type.unqualified(), cv_none);
         zero.category = ValueCategory::Prvalue;
-        result.node =
-            expression_node(SemanticNode::Kind::Zero, zero, at.first_token());
+        result.node = make<node::Zero>(zero, at.first_token());
         result.evaluation = Constness::Constant;
         return AnalysisResult::WellFormed;
     }
@@ -2300,11 +2298,9 @@ AnalysisResult SemanticAnalysis::construct(
                                          "object");
         object = {};
     }
-    result.node = expression_node(SemanticNode::Kind::Construct, made,
-                                  at.first_token(), object, chosen.index());
-    if (!nodes.empty()) {
-        semantics.set_list(result.node, {&nodes[0], nodes.size()});
-    }
+    result.node = make<node::Construct>(
+        made, at.first_token(),
+        {.object = object, .constructor = chosen, .arguments = nodes});
     if (immediate)
         return immediate_construction(at, made.type, result, into_object);
     return AnalysisResult::WellFormed;
@@ -2423,8 +2419,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         self.type = entity_table[c].type;
         self.category = ValueCategory::Lvalue;
         self.evaluation = Constness::NotConstant;
-        self.node = expression_node(SemanticNode::Kind::Indirection, self, id,
-                                    ptr.node);
+        self.node = make<node::Indirection>(self, id, {.operand = ptr.node});
         if (semantics[value.node].kind == SemanticNode::Kind::Construct &&
             !semantics[value.node]
                  .as<SemanticNode::Kind::Construct>()
@@ -2433,17 +2428,18 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 changed.edit<SemanticNode::Kind::Construct>().set_object(
                     self.node);
             });
-            built = statement_node(SemanticNode::Kind::ExpressionStatement, id,
-                                   value.node);
+            built =
+                make<node::ExpressionStatement>(id, {.expression = value.node});
             return AnalysisResult::WellFormed;
         }
         if (semantics[value.node].type.unqualified() ==
             entity_table[c].type.unqualified()) {
-            SemanticIndex copy = expression_node(
-                SemanticNode::Kind::Assignment, self, id, self.node, value.node,
-                PreprocessingOpOrPunc::Equal);
-            built = statement_node(SemanticNode::Kind::ExpressionStatement, id,
-                                   copy);
+            SemanticIndex copy =
+                make<node::Assignment>(self, id,
+                                       {.left = self.node,
+                                        .right = value.node,
+                                        .op = PreprocessingOpOrPunc::Equal});
+            built = make<node::ExpressionStatement>(id, {.expression = copy});
             return AnalysisResult::WellFormed;
         }
         return not_supported_because(
@@ -2776,9 +2772,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                     .set_object(object.node);
                             });
                         set_slot(slot, id,
-                                 statement_node(
-                                     SemanticNode::Kind::ExpressionStatement,
-                                     id, listed.node));
+                                 make<node::ExpressionStatement>(
+                                     id, {.expression = listed.node}));
                         if (entity_table[e].virtual_base)
                             initialized[slot] =
                                 complete_object(initialized[slot]);
@@ -2901,8 +2896,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         item, "class.copy.elision",
                         "a mem-initializer where copy elision applies");
                 set_slot(slot, id,
-                         statement_node(SemanticNode::Kind::ExpressionStatement,
-                                        id, value.node));
+                         make<node::ExpressionStatement>(
+                             id, {.expression = value.node}));
                 if (entity_table[e].virtual_base)
                     initialized[slot] = complete_object(initialized[slot]);
                 continue;
@@ -2921,8 +2916,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 ExpressionMeaning zero;
                 zero.type = QualifiedType::make(type.unqualified(), cv_none);
                 zero.evaluation = Constness::Constant;
-                value.node = expression_node(SemanticNode::Kind::Zero, zero,
-                                             first_token(item));
+                value.node = make<node::Zero>(zero, first_token(item));
             } else if (written.list) {
                 SyntaxElement init = written.list;
                 if (init.is(SyntaxKind::InitializerList)) {
@@ -2940,8 +2934,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                                             cv_none);
                             zero.evaluation = Constness::Constant;
                             value.node =
-                                expression_node(SemanticNode::Kind::Zero, zero,
-                                                first_token(item));
+                                make<node::Zero>(zero, first_token(item));
                         } else if (expanded.size() == 1 &&
                                    !entity_table[e].base_subobject) {
                             r = initialize_with(item, expanded[0], type,
@@ -2978,10 +2971,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                        for its effects */
                     VTRY(rb, initialize_from(item, init, type, InitForm::Direct,
                                              value));
-                    set_slot(
-                        slot, id,
-                        statement_node(SemanticNode::Kind::ExpressionStatement,
-                                       id, value.node));
+                    set_slot(slot, id,
+                             make<node::ExpressionStatement>(
+                                 id, {.expression = value.node}));
                     continue;
                 } else if (entity_table[e].base_subobject &&
                            init.is(SyntaxKind::BracedInitList)) {
@@ -3218,8 +3210,8 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         constructing_base = false;
         if (r != AnalysisResult::WellFormed)
             return r;
-        initialized[i] = statement_node(SemanticNode::Kind::ExpressionStatement,
-                                        at, value.node);
+        initialized[i] =
+            make<node::ExpressionStatement>(at, {.expression = value.node});
         if (entity_table[subobjects[i]].virtual_base)
             initialized[i] = complete_object(initialized[i]);
     }
@@ -3310,24 +3302,24 @@ SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
         entity_table[r.entity].member_count == 0 &&
         entity_table[r.entity].details().base_count == 0 &&
         !entity_table[r.entity].details().dynamic)
-        return statement_node(SemanticNode::Kind::ExpressionStatement, at,
-                              value);
+        return make<node::ExpressionStatement>(at, {.expression = value});
     ExpressionMeaning stored = object;
     stored.type = QualifiedType::make(type.unqualified(), cv_none);
     stored.evaluation = Constness::NotConstant;
     stored.entity = {};
     /* d: a member's store of its initialization (the constant evaluator's
        places under initialization) */
-    /* (c: Assignment's bits, initializes 1 and member_store 2) */
-    NodeOperands store = {.c = 2};
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
-    if (initializes || semantics[value].kind == SemanticNode::Kind::Zero)
-        store.c.bits |= 1;
-    SemanticIndex assigned = expression_node(
-        SemanticNode::Kind::Assignment, stored, at, object.node, value,
-        static_cast<uint8_t>(PreprocessingOpOrPunc::Equal), &store);
-    return statement_node(SemanticNode::Kind::ExpressionStatement, at,
-                          assigned);
+    const bool stores_only =
+        initializes || semantics[value].kind == SemanticNode::Kind::Zero;
+    SemanticIndex assigned =
+        make<node::Assignment>(stored, at,
+                               {.left = object.node,
+                                .right = value,
+                                .initializes = stores_only,
+                                .member_store = true,
+                                .op = PreprocessingOpOrPunc::Equal});
+    return make<node::ExpressionStatement>(at, {.expression = assigned});
 }
 
 /* statement, run by the complete object constructor or destructor only
@@ -3345,10 +3337,7 @@ SemanticIndex
 SemanticAnalysis::block_statement(TokenIndex at,
                                   const OwnedArray<SemanticIndex> &statements)
 {
-    SemanticIndex built = statement_node(SemanticNode::Kind::Block, at);
-    if (!statements.empty()) {
-        semantics.set_list(built, {&statements[0], statements.size()});
-    }
+    SemanticIndex built = make<node::Block>(at, {.statements = statements});
     return built;
 }
 
@@ -3363,20 +3352,20 @@ SemanticAnalysis::array_element_at_index(TokenIndex at, SemanticIndex array,
     pointer.type = QualifiedType::make(type_table.pointer_to(element), cv_none);
     pointer.category = ValueCategory::Prvalue;
     pointer.evaluation = Constness::NotConstant;
-    pointer.node = expression_node(SemanticNode::Kind::Conversion, pointer, at,
-                                   array, 0, ConversionKind::ArrayToPointer);
+    pointer.node = make<node::Conversion>(
+        pointer, at, {.operand = array, .op = ConversionKind::ArrayToPointer});
     ExpressionMeaning index;
     index.type = QualifiedType::make(
         type_table.fundamental(FundamentalType::LongInt), cv_none);
     index.category = ValueCategory::Prvalue;
     index.evaluation = Constness::Unknown;
-    index.node = expression_node(SemanticNode::Kind::ArrayIndex, index, at);
+    index.node = make<node::ArrayIndex>(index, at);
     ExpressionMeaning result;
     result.type = element;
     result.category = category;
     result.evaluation = Constness::NotConstant;
-    result.node = expression_node(SemanticNode::Kind::Subscript, result, at,
-                                  pointer.node, index.node);
+    result.node = make<node::Subscript>(
+        result, at, {.base = pointer.node, .index = index.node});
     return result;
 }
 
@@ -3400,9 +3389,8 @@ SemanticIndex SemanticAnalysis::array_loop_statement(TokenIndex at,
                                                      bool reverse,
                                                      SemanticIndex body)
 {
-    const NodeOperands counted = {.value = count};
-    return statement_node(SemanticNode::Kind::ArrayLoop, at, body, reverse, 0,
-                          0, &counted);
+    return make<node::ArrayLoop>(
+        at, {.substatement = body, .backwards = reverse, .elements = count});
 }
 
 /* the classes of the subobjects of class c (its bases' and its members',
@@ -4505,8 +4493,7 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
             from.category = ValueCategory::Xvalue;
         }
         from.evaluation = Constness::NotConstant;
-        from.node =
-            expression_node(SemanticNode::Kind::Entity, from, at, p.index());
+        from.node = make<node::Entity>(from, at, {.entity = p});
         if (kind.kind == Type::Kind::ClassType && !trivial_class(kind.entity)) {
             from.node = semantics.with(
                 from.node, [&](SemanticNode &changed) { changed.op = 1; });
@@ -4525,12 +4512,10 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
     made.type = QualifiedType::make(base_type.unqualified(), cv_none);
     made.category = ValueCategory::Prvalue;
     made.evaluation = Constness::Unknown;
-    SemanticIndex built = expression_node(SemanticNode::Kind::Construct, made,
-                                          at, object.node, chosen.index());
-    if (!nodes.empty())
-        semantics.set_list(built, {&nodes[0], nodes.size()});
-    statement =
-        statement_node(SemanticNode::Kind::ExpressionStatement, at, built);
+    SemanticIndex built = make<node::Construct>(
+        made, at,
+        {.object = object.node, .constructor = chosen, .arguments = nodes});
+    statement = make<node::ExpressionStatement>(at, {.expression = built});
     return AnalysisResult::WellFormed;
 }
 
@@ -4755,8 +4740,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
         r = implicit_copy(c, n, source, members, move);
     } else
         r = ctor_initializer(SyntaxElement(), members);
-    finish_synthesized(sf, n, at, statement_node(SemanticNode::Kind::Block, at),
-                       members, destructions);
+    finish_synthesized(sf, n, at, make<node::Block>(at), members, destructions);
     if (r == AnalysisResult::IllFormed && after_declaration)
         return ill_formed(n,
                           "defaulting this function would delete it after "
@@ -4833,8 +4817,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
         from.category = ValueCategory::Lvalue;
         from.type = type_table[entity_table[source].type.unqualified()].operand;
         from.evaluation = Constness::NotConstant;
-        from.node = expression_node(SemanticNode::Kind::Entity, from, at,
-                                    source.index());
+        from.node = make<node::Entity>(from, at, {.entity = source});
         AnalysisResult r = AnalysisResult::WellFormed;
         if (entity_table[e].base_subobject)
             r = base_subobject_of(at, e, from);
@@ -4881,8 +4864,8 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
             if (element == arguments[0].node)
                 element = subobject_store(dst_elem, et, at, element);
             else
-                element = statement_node(
-                    SemanticNode::Kind::ExpressionStatement, at, element);
+                element = make<node::ExpressionStatement>(
+                    at, {.expression = element});
             statements.append(
                 array_loop_statement(at, elements, false, element));
             continue;
@@ -4918,8 +4901,8 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
                 statements.append(
                     subobject_store(object, type, at, value.node));
             else
-                statements.append(statement_node(
-                    SemanticNode::Kind::ExpressionStatement, at, value.node));
+                statements.append(make<node::ExpressionStatement>(
+                    at, {.expression = value.node}));
             if (entity_table[e].virtual_base)
                 statements.back() = complete_object(statements.back());
             continue;
@@ -5010,13 +4993,12 @@ SemanticIndex SemanticAnalysis::subobject_destructions(EntityIndex c,
                 type_table.fundamental(FundamentalType::Void), cv_none);
             call.category = ValueCategory::Prvalue;
             call.evaluation = Constness::NotConstant;
-            SemanticIndex destroyed =
-                expression_node(SemanticNode::Kind::Destroy, call, at,
-                                elem.node, destructor.index());
-            statements.append(array_loop_statement(
-                at, bound, true,
-                statement_node(SemanticNode::Kind::ExpressionStatement, at,
-                               destroyed)));
+            SemanticIndex destroyed = make<node::Destroy>(
+                call, at, {.object = elem.node, .destructor = destructor});
+            statements.append(
+                array_loop_statement(at, bound, true,
+                                     make<node::ExpressionStatement>(
+                                         at, {.expression = destroyed})));
             continue;
         }
         if (r.kind != Type::Kind::ClassType ||
@@ -5038,11 +5020,10 @@ SemanticIndex SemanticAnalysis::subobject_destructions(EntityIndex c,
             type_table.fundamental(FundamentalType::Void), cv_none);
         call.category = ValueCategory::Prvalue;
         call.evaluation = Constness::NotConstant;
-        SemanticIndex destroyed =
-            expression_node(SemanticNode::Kind::Destroy, call, at, object.node,
-                            destructor.index());
-        statements.append(statement_node(
-            SemanticNode::Kind::ExpressionStatement, at, destroyed));
+        SemanticIndex destroyed = make<node::Destroy>(
+            call, at, {.object = object.node, .destructor = destructor});
+        statements.append(
+            make<node::ExpressionStatement>(at, {.expression = destroyed}));
         if (entity_table[order[i]].virtual_base)
             statements.back() = complete_object(statements.back());
     }
@@ -5648,9 +5629,7 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                     ExpressionMeaning zero;
                     zero.type = type;
                     class_prvalue(type, value.evaluation,
-                                  expression_node(SemanticNode::Kind::Zero,
-                                                  zero, n.first_token()),
-                                  m);
+                                  make<node::Zero>(zero, n.first_token()), m);
                     return AnalysisResult::WellFormed;
                 }
                 if (trivial) {

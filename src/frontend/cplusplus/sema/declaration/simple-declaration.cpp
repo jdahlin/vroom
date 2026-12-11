@@ -1154,8 +1154,8 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
                 folded.type = semantics[value.node].type;
                 folded.category = ValueCategory::Prvalue;
                 evaluated_meaning(folded, v);
-                value.node = expression_node(SemanticNode::Kind::Constant,
-                                             folded, semantics[value.node].at);
+                value.node =
+                    make<node::Constant>(folded, semantics[value.node].at);
                 value.evaluation = Constness::Constant;
                 value.value = folded.value;
             }
@@ -2412,8 +2412,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             folded.type = semantics[value.node].type;
             folded.category = ValueCategory::Prvalue;
             evaluated_meaning(folded, v);
-            value.node = expression_node(SemanticNode::Kind::Constant, folded,
-                                         semantics[value.node].at);
+            value.node = make<node::Constant>(folded, semantics[value.node].at);
             value.evaluation = Constness::Constant;
             value.value = folded.value;
         }
@@ -2581,8 +2580,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 folded.type = semantics[value.node].type;
                 folded.category = ValueCategory::Prvalue;
                 evaluated_meaning(folded, v);
-                value.node = expression_node(SemanticNode::Kind::Constant,
-                                             folded, semantics[value.node].at);
+                value.node =
+                    make<node::Constant>(folded, semantics[value.node].at);
                 value.evaluation = Constness::Constant;
                 value.value = folded.value;
             } else if (s.constexpr_) {
@@ -2618,8 +2617,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             folded.type = semantics[written].type;
             folded.category = ValueCategory::Prvalue;
             evaluated_meaning(folded, v);
-            value.node = expression_node(SemanticNode::Kind::Constant, folded,
-                                         semantics[written].at);
+            value.node = make<node::Constant>(folded, semantics[written].at);
             if (c == Constness::Constant) {
                 value.evaluation = Constness::Constant;
                 value.value = folded.value;

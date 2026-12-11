@@ -156,8 +156,8 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
         m.category = category;
     }
     m.evaluation = Constness::Unknown;
-    m.node = expression_node(SemanticNode::Kind::MemberPointerAccess, m, at,
-                             object.node, right.node);
+    m.node = make<node::MemberPointerAccess>(
+        m, at, {.object = object.node, .pointer = right.node});
     return AnalysisResult::WellFormed;
 }
 

@@ -130,10 +130,8 @@ AnalysisResult SemanticAnalysis::clang_assignable_trait(SyntaxRef n, int which,
     const struct Type lk = type_table[left.type.unqualified()];
     /* the operands have no syntax to analyse again (the overload rules
        would): each a node of its own, as an operand analysed once */
-    left.node =
-        expression_node(SemanticNode::Kind::Constant, left, n.first_token());
-    right.node =
-        expression_node(SemanticNode::Kind::Constant, right, n.first_token());
+    left.node = make<node::Constant>(left, n.first_token());
+    right.node = make<node::Constant>(right, n.first_token());
     bool void_operand = fundamental_of(left.type) == FundamentalType::Void ||
                         fundamental_of(right.type) == FundamentalType::Void;
     /* [expr.ass]/1: the left operand is a modifiable lvalue: no function
@@ -283,8 +281,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                 }
             }
         }
-        from.node = expression_node(SemanticNode::Kind::Constant, from,
-                                    n.first_token());
+        from.node = make<node::Constant>(from, n.first_token());
         InitializedValue made;
         bool ok = false;
         VTRY(r, try_initialization(n, from, t,

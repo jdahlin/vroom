@@ -539,7 +539,7 @@ AnalysisResult SemanticAnalysis::enumerator_value(TokenIndex t, EntityIndex e,
         /* after an enumerator whose initializer analysis refused: no value */
         m.evaluation = Constness::Unknown;
     m.value = x.value;
-    m.node = expression_node(SemanticNode::Kind::Constant, m, t);
+    m.node = make<node::Constant>(m, t);
     return AnalysisResult::WellFormed;
 }
 

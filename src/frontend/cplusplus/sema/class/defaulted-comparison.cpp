@@ -110,8 +110,8 @@ AnalysisResult SemanticAnalysis::compare_subobjects(
     if (any) {
         if (all.evaluation == Constness::NotConstant)
             equal.evaluation = Constness::NotConstant;
-        equal.node = expression_node(SemanticNode::Kind::LogicalAnd, equal, at,
-                                     all.node, equal.node);
+        equal.node = make<node::LogicalAnd>(
+            equal, at, {.left = all.node, .right = equal.node});
     }
     all = equal;
     any = true;
@@ -183,9 +183,9 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
     /* [expr.unary.op]/9: the contextually converted operand negated */
     VTRY(r4, contextual_bool(current_declaration, equal));
     equal.value = !equal.value;
-    equal.node =
-        expression_node(SemanticNode::Kind::Unary, equal, at, equal.node, 0,
-                        PreprocessingOpOrPunc::Exclamation);
+    equal.node = make<node::Unary>(
+        equal, at,
+        {.operand = equal.node, .op = PreprocessingOpOrPunc::Exclamation});
     bool literal = true;
     for (size_t k = 0; k < parameters.size(); k++)
         if (!(of_class && k == 0) &&
@@ -196,8 +196,7 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
                                   literal && potential_constant(equal.node) !=
                                                  Constness::NotConstant));
     OwnedArray<SemanticIndex> statements;
-    statements.append(
-        statement_node(SemanticNode::Kind::ReturnStatement, at, equal.node));
+    statements.append(make<node::ReturnStatement>(at, {.operand = equal.node}));
     block = block_statement(at, statements);
     return AnalysisResult::WellFormed;
 }
@@ -243,8 +242,8 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     VTRY_VALUE(initial, initialize_with(current_declaration, compared, category,
                                         InitForm::Copy));
     entity_table[v].definition = initial.node;
-    SemanticIndex declaration = statement_node(
-        SemanticNode::Kind::DeclarationStatement, at, v.index(), initial.node);
+    SemanticIndex declaration = make<node::DeclarationStatement>(
+        at, {.variable = v, .initializer = initial.node});
     ExpressionMeaning variable;
     VTRY(r2b, named_entity(at, v, variable, false));
     ExpressionMeaning zero = integer_constant(FundamentalType::Int, 0, at);
@@ -256,9 +255,10 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
     VTRY_VALUE(result, initialize_with(current_declaration, returned, category,
                                        InitForm::Copy));
     statements.append(declaration);
-    statements.append(statement_node(
-        SemanticNode::Kind::IfStatement, at, unequal.node,
-        statement_node(SemanticNode::Kind::ReturnStatement, at, result.node)));
+    statements.append(make<node::IfStatement>(
+        at, {.condition = unequal.node,
+             .substatement =
+                 make<node::ReturnStatement>(at, {.operand = result.node})}));
     return AnalysisResult::WellFormed;
 }
 
@@ -290,7 +290,7 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     VTRY_VALUE(result, initialize_with(current_declaration, value, category,
                                        InitForm::Copy));
     statements.append(
-        statement_node(SemanticNode::Kind::ReturnStatement, at, result.node));
+        make<node::ReturnStatement>(at, {.operand = result.node}));
     bool literal = constant;
     for (size_t k = 0; k < parameters.size(); k++)
         if (!(of_class && k == 0) &&
@@ -578,8 +578,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     VTRY(c1, constexpr_compatible(current_declaration,
                                   literal && potential_constant(all.node) !=
                                                  Constness::NotConstant));
-    statements.append(
-        statement_node(SemanticNode::Kind::ReturnStatement, at, all.node));
+    statements.append(make<node::ReturnStatement>(at, {.operand = all.node}));
     block = block_statement(at, statements);
     return AnalysisResult::WellFormed;
 }

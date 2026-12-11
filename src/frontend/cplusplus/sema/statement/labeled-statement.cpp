@@ -82,9 +82,9 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
             }
         SemanticIndex labelled = {};
         AnalysisResult r = statement(last, labelled);
-        const NodeOperands label = {.value = tokens.identifier(first)};
-        built = statement_node(SemanticNode::Kind::IdentifierLabel, first,
-                               labelled, 0, 0, 0, &label);
+        built = make<node::IdentifierLabel>(
+            first,
+            {.substatement = labelled, .identifier = tokens.identifier(first)});
         return r;
     }
     StandardKeyword k = syntax_parser.keyword_of(t);
@@ -150,8 +150,11 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
             function_state.switches[innermost].type, hi, first);
         hi_node = hi_m.node;
     }
-    const NodeOperands low = {.value = lo};
-    built = statement_node(kind, first, labelled, hi_node, 0, 0, &low);
+    if (kind == SemanticNode::Kind::CaseLabel)
+        built = make<node::CaseLabel>(
+            first, {.substatement = labelled, .range_end = hi_node, .low = lo});
+    else
+        built = make<node::DefaultLabel>(first, {.substatement = labelled});
     return result;
 }
 

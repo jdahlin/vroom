@@ -2081,9 +2081,11 @@ SemanticAnalysis::x86_generic_call(SyntaxRef n,
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                             n.first_token(), operands[0], operands[0], kind);
-    semantics.set_list(m.node, {operands.data(), operands.size()});
+    m.node = make<node::VectorShuffle>(m, n.first_token(),
+                                       {.left = operands[0],
+                                        .right = operands[0],
+                                        .builtin = kind,
+                                        .lanes = operands});
     return AnalysisResult::WellFormed;
 }
 
@@ -2257,9 +2259,11 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                                 n.first_token(), a.node, a.node,
-                                 static_cast<uint8_t>(kind));
+        m.node =
+            make<node::VectorShuffle>(m, n.first_token(),
+                                      {.left = a.node,
+                                       .right = a.node,
+                                       .builtin = static_cast<uint8_t>(kind)});
         return AnalysisResult::WellFormed;
     }
     if (kind == 8) {
@@ -2287,9 +2291,11 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                                 n.first_token(), a.node, a.node,
-                                 static_cast<uint8_t>(kind));
+        m.node =
+            make<node::VectorShuffle>(m, n.first_token(),
+                                      {.left = a.node,
+                                       .right = a.node,
+                                       .builtin = static_cast<uint8_t>(kind)});
         return AnalysisResult::WellFormed;
     }
     if (kind >= 6)
@@ -2319,9 +2325,11 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                                 n.first_token(), a.node, b.node,
-                                 static_cast<uint8_t>(kind));
+        m.node =
+            make<node::VectorShuffle>(m, n.first_token(),
+                                      {.left = a.node,
+                                       .right = b.node,
+                                       .builtin = static_cast<uint8_t>(kind)});
         return AnalysisResult::WellFormed;
     }
     if (!is_vector_kind(vector.kind) ||
@@ -2347,9 +2355,11 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                                 n.first_token(), a.node, b.node,
-                                 static_cast<uint8_t>(kind));
+        m.node =
+            make<node::VectorShuffle>(m, n.first_token(),
+                                      {.left = a.node,
+                                       .right = b.node,
+                                       .builtin = static_cast<uint8_t>(kind)});
         return AnalysisResult::WellFormed;
     }
     for (size_t i = 2; i < clauses.size(); i++) {
@@ -2389,9 +2399,9 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                             n.first_token(), a.node, b.node);
-    semantics.set_list(m.node, {indices.data(), indices.size()});
+    m.node = make<node::VectorShuffle>(
+        m, n.first_token(),
+        {.left = a.node, .right = b.node, .lanes = indices});
     return AnalysisResult::WellFormed;
 }
 
@@ -2466,8 +2476,8 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
             im.evaluation == Constness::NotConstant)
             m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::ComplexValue, m,
-                                 n.first_token(), re.node, im.node);
+        m.node = make<node::ComplexValue>(
+            m, n.first_token(), {.real = re.node, .imaginary = im.node});
         return AnalysisResult::WellFormed;
     }
     if (clauses.size() != 1)
@@ -2489,9 +2499,9 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
     m.category = ValueCategory::Prvalue;
     m.evaluation = arg.evaluation;
     m.beyond_integral_constant = true;
-    m.node =
-        expression_node(SemanticNode::Kind::ComplexPart, m, n.first_token(),
-                        arg.node, 0, static_cast<uint8_t>(kind - 2));
+    m.node = make<node::ComplexPart>(
+        m, n.first_token(),
+        {.operand = arg.node, .part = static_cast<uint8_t>(kind - 2)});
     return AnalysisResult::WellFormed;
 }
 

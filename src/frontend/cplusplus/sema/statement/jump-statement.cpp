@@ -43,7 +43,7 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
                               "the break statement shall occur only in an "
                               "iteration-statement or a switch statement",
                               "stmt.break");
-        built = statement_node(SemanticNode::Kind::BreakStatement, at);
+        built = make<node::BreakStatement>(at);
         return AnalysisResult::WellFormed;
     case StandardKeyword::Continue:
         /* [stmt.cont]/1: "The continue statement shall occur only in an
@@ -53,7 +53,7 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
                               "the continue statement shall occur only in an "
                               "iteration-statement",
                               "stmt.cont");
-        built = statement_node(SemanticNode::Kind::ContinueStatement, at);
+        built = make<node::ContinueStatement>(at);
         return AnalysisResult::WellFormed;
     case StandardKeyword::Goto: {
         if (n.size() != 3 || !first_element(n.elements(1)).is_identifier())
@@ -67,16 +67,13 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
         g.point.region = function_state.jump_region;
         g.node = n;
         function_state.gotos.append(g);
-        const NodeOperands target = {.value = g.name};
-        built = statement_node(SemanticNode::Kind::GotoStatement, at, 0, 0, 0,
-                               0, &target);
+        built = make<node::GotoStatement>(at, {.identifier = g.name});
         return AnalysisResult::WellFormed;
     }
     case StandardKeyword::Return: {
         SemanticIndex operand = {};
         AnalysisResult r = return_statement(n, operand);
-        built =
-            statement_node(SemanticNode::Kind::ReturnStatement, at, operand);
+        built = make<node::ReturnStatement>(at, {.operand = operand});
         return r;
     }
     default:

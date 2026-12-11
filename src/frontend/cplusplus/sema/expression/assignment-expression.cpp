@@ -292,9 +292,11 @@ AnalysisResult SemanticAnalysis::assignment_of(
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
-    const NodeOperands computed = {.computation = computation};
-    m.node = expression_node(SemanticNode::Kind::Assignment, m, at, assigned,
-                             right.node, static_cast<uint8_t>(op), &computed);
+    m.node = make<node::Assignment>(m, at,
+                                    {.left = assigned,
+                                     .right = right.node,
+                                     .computation = computation,
+                                     .op = op});
     return AnalysisResult::WellFormed;
 }
 
@@ -516,12 +518,12 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
             QualifiedType::make(type_table.pointer_to(left.type), cv_none);
         address.category = ValueCategory::Prvalue;
         address.evaluation = Constness::NotConstant;
-        address.node = expression_node(SemanticNode::Kind::Address, address,
-                                       n.first_token(), left.node);
+        address.node = make<node::Address>(address, n.first_token(),
+                                           {.operand = left.node});
         left.category = ValueCategory::Lvalue;
         left.evaluation = Constness::NotConstant;
-        left.node = expression_node(SemanticNode::Kind::Indirection, left,
-                                    n.first_token(), address.node);
+        left.node = make<node::Indirection>(left, n.first_token(),
+                                            {.operand = address.node});
     }
     if (left.category == ValueCategory::Xvalue)
         left.category = ValueCategory::Lvalue;
@@ -535,10 +537,11 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
-    const NodeOperands computed = {.computation = left.type};
-    m.node = expression_node(SemanticNode::Kind::Assignment, m, n.first_token(),
-                             assigned, right.node, static_cast<uint8_t>(op),
-                             &computed);
+    m.node = make<node::Assignment>(m, n.first_token(),
+                                    {.left = assigned,
+                                     .right = right.node,
+                                     .computation = left.type,
+                                     .op = op});
     return AnalysisResult::WellFormed;
 }
 

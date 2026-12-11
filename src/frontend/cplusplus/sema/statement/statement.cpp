@@ -370,8 +370,8 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
             return not_supported_because(n, "dcl.attr.assume",
                                          "an assume attribute on a statement "
                                          "that is not a null statement");
-        built = statement_node(SemanticNode::Kind::AssumeStatement,
-                               n.first_token(), assumed);
+        built = make<node::AssumeStatement>(n.first_token(),
+                                            {.condition = assumed});
     }
     if (musttail && r == AnalysisResult::WellFormed)
         return musttail_return(n, built);
@@ -553,8 +553,7 @@ AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
         r = statement(s, declaration);
     }
     /* the compound-statement it is as if it were rewritten to */
-    built = statement_node(SemanticNode::Kind::Block, first_token(s));
-    semantics.set_list(built, {&declaration, 1});
+    built = make<node::Block>(first_token(s), {.statements = {declaration}});
     return r;
 }
 
@@ -569,17 +568,15 @@ SemanticIndex SemanticAnalysis::declaration_statements(size_t first,
 {
     OwnedArray<SemanticIndex> each;
     for (size_t i = first; i < block_variables.size(); i++)
-        each.append(
-            statement_node(SemanticNode::Kind::DeclarationStatement, at,
-                           block_variables[i].index(),
-                           entity_table[block_variables[i]].definition));
+        each.append(make<node::DeclarationStatement>(
+            at, {.variable = block_variables[i],
+                 .initializer = entity_table[block_variables[i]].definition}));
     block_variables.resize(first);
     if (each.empty())
-        return statement_node(SemanticNode::Kind::NullStatement, at);
+        return make<node::NullStatement>(at);
     if (each.size() == 1)
         return each[0];
-    SemanticIndex built = statement_node(SemanticNode::Kind::Declarations, at);
-    semantics.set_list(built, {&each[0], each.size()});
+    SemanticIndex built = make<node::Declarations>(at, {.declarations = each});
     return built;
 }
 
@@ -679,9 +676,8 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
             m.type = record.operand;
             m.entity = {};
         }
-        m.node =
-            expression_node(SemanticNode::Kind::Entity, m,
-                            first_token(declared.second), variable.index());
+        m.node = make<node::Entity>(m, first_token(declared.second),
+                                    {.entity = variable});
     } else {
         VTRY_SET(r, expression(c, m));
     }
@@ -690,8 +686,9 @@ AnalysisResult SemanticAnalysis::condition(SyntaxElement c, bool for_switch,
     else
         r = switch_condition(at, m);
     if (r == AnalysisResult::WellFormed && declaration)
-        m.node = expression_node(SemanticNode::Kind::ConditionDeclaration, m,
-                                 first_token(c), declaration, m.node);
+        m.node = make<node::ConditionDeclaration>(
+            m, first_token(c),
+            {.declaration = declaration, .condition = m.node});
     return r;
 }
 

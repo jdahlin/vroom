@@ -63,8 +63,8 @@ AnalysisResult SemanticAnalysis::gnu_compound_literal(SyntaxRef n,
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::CompoundLiteral, m,
-                             n.first_token(), result.node);
+    m.node = make<node::CompoundLiteral>(m, n.first_token(),
+                                         {.initializer = result.node});
     return AnalysisResult::WellFormed;
 }
 

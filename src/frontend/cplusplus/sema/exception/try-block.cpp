@@ -143,8 +143,7 @@ SemanticAnalysis::handlers(SyntaxElement n,
         result = worse(result, handler(Handler(items[i]), one, conflicts));
         handled.append(one);
     }
-    built = statement_node(SemanticNode::Kind::TryStatement, first_token(n));
-    semantics.set_list(built, {handled.data(), handled.size()});
+    built = make<node::TryStatement>(first_token(n), {.handlers = handled});
     return result;
 }
 
@@ -213,8 +212,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                 m.type = QualifiedType::make(caught.unqualified(), cv_none);
                 m.category = ValueCategory::Lvalue;
                 m.evaluation = Constness::NotConstant;
-                m.node = expression_node(SemanticNode::Kind::ExceptionObject, m,
-                                         n.first_token());
+                m.node = make<node::ExceptionObject>(m, n.first_token());
                 result =
                     declare_with_initializer(declaration, part[name - 1],
                                              part[name - 1], true, s, false, m);
@@ -263,9 +261,9 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                                handler_scope, body));
     }
     (void)variable;
-    const NodeOperands handled_type = {.computation = caught};
-    built = statement_node(SemanticNode::Kind::Handler, n.first_token(),
-                           declared, 0, body, 0, &handled_type);
+    built = make<node::Handler>(
+        n.first_token(),
+        {.declaration = declared, .block = body, .caught = caught});
     return result;
 }
 

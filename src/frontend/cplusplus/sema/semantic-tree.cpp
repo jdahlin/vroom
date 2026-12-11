@@ -194,13 +194,10 @@ bool SemanticAnalysis::pass_deferred_needs()
     return passed;
 }
 
-SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
-                                                const ExpressionMeaning &m,
-                                                TokenIndex at, NodeSlot a_slot,
-                                                NodeSlot b_slot, uint8_t op,
-                                                const NodeOperands *operands)
+SemanticIndex SemanticAnalysis::expression_node(const SemanticNode &n)
 {
-    uint32_t a = a_slot.bits, b = b_slot.bits;
+    SemanticNode::Kind kind = n.kind;
+    uint32_t a = n.first_slot(), b = n.second_slot();
     if (!unevaluated) {
         EntityIndex function = 0;
         /* ([basic.def.odr]/4: an overload set of static or non-member
@@ -246,14 +243,14 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                 entity_table[function].member_needed_by = current_declaration;
             mark_needed(function);
         }
-        require_complete(m.type);
+        require_complete(n.type);
         /* [class.dtor]/15 and [expr.new]/10: the object a non-array
            new-expression makes is not destroyed by it: no use of its
            destructor */
-        if (m.category == ValueCategory::Prvalue &&
+        if (n.category == ValueCategory::Prvalue &&
             !(kind == SemanticNode::Kind::Construct && a &&
               SemanticIndex(a) == new_object_made))
-            require_destructor_definition(m.type);
+            require_destructor_definition(n.type);
     } else if (default_argument_unevaluated &&
                unevaluated == default_argument_unevaluated &&
                substituting == default_argument_substituting) {
@@ -270,8 +267,8 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             function = entity_index_in(b);
         if (function)
             default_argument_needed.append(function);
-        if (m.category == ValueCategory::Prvalue) {
-            QualifiedType object = m.type;
+        if (n.category == ValueCategory::Prvalue) {
+            QualifiedType object = n.type;
             while (type_table[object.unqualified()].kind == Type::Kind::Array)
                 object = type_table[object.unqualified()].operand;
             /* [expr.call]/7: a prvalue's type is complete (its class
@@ -285,20 +282,6 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                     entity_table[record.entity].details().destructor);
         }
     }
-    SemanticNode n;
-    n.kind = kind;
-    n.op = op;
-    n.category = m.category;
-    n.evaluation = m.evaluation;
-    n.type = m.type;
-    n.at = at;
-    n.set_slots({.a = a_slot, .b = b_slot, .c = operands->c, .d = operands->d});
-    n.set_computation(operands->computation);
-
-    n.value = m.value;
-
-    if (operands->value)
-        n.value = operands->value;
     return semantics.add(n);
 }
 
@@ -310,27 +293,9 @@ void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind,
         m.bit_field_width = 0;
     if (!m.node)
         return;
-    m.node =
-        expression_node(SemanticNode::Kind::Conversion, m, semantics[m.node].at,
-                        m.node, step.index(), static_cast<uint8_t>(kind));
-}
-
-SemanticIndex SemanticAnalysis::statement_node(SemanticNode::Kind kind,
-                                               TokenIndex at, NodeSlot a,
-                                               NodeSlot b, NodeSlot c,
-                                               NodeSlot d,
-                                               const NodeOperands *operands)
-{
-    SemanticNode n;
-    n.kind = kind;
-    n.at = at;
-    n.set_slots({.a = a, .b = b, .c = c, .d = d});
-    n.set_computation(operands->computation);
-
-    n.op = operands->op;
-    n.value = operands->value;
-
-    return statement_node(n);
+    m.node = make<node::Conversion>(
+        m, semantics[m.node].at,
+        {.operand = m.node, .base_subobject = step, .op = kind});
 }
 
 SemanticIndex SemanticAnalysis::statement_node(const SemanticNode &n)

@@ -101,10 +101,10 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
             m.type = ue.type;
             m.category = ValueCategory::Prvalue;
             if (ue.value)
-                m.node = expression_node(SemanticNode::Kind::MemberPointer, m,
-                                         t, static_cast<uint32_t>(ue.value));
+                m.node = make<node::MemberPointer>(
+                    m, t, {.member = entity_index_in(ue.value)});
             else
-                m.node = expression_node(SemanticNode::Kind::Constant, m, t, 0);
+                m.node = make<node::Constant>(m, t);
             return AnalysisResult::WellFormed;
         }
         /* [temp.param]/8: a std::nullptr_t parameter's name is a prvalue
@@ -115,7 +115,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
             m.category = ValueCategory::Prvalue;
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::Constant, m, t, 0);
+            m.node = make<node::Constant>(m, t);
             return AnalysisResult::WellFormed;
         }
         if (ue.kind == Entity::Kind::None && ue.argument_bound &&
@@ -241,7 +241,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::Constant;
         m.value = 0;
-        m.node = expression_node(SemanticNode::Kind::Constant, m, t, 0);
+        m.node = make<node::Constant>(m, t);
         return AnalysisResult::WellFormed;
     }
     used(t, e);
@@ -253,7 +253,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     m.category = ValueCategory::Lvalue;
     m.entity = e;
     m.evaluation = Constness::Constant;
-    m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
+    m.node = make<node::Entity>(m, t, {.entity = e});
     if (reference) {
         m.entity = 0;
         m.evaluation = Constness::Unknown;
@@ -556,7 +556,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     }
     if (captured_view.unqualified())
         m.type = captured_view;
-    m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
+    m.node = make<node::Entity>(m, t, {.entity = e});
     if (deferred_use) {
         PendingUse u;
         u.node = m.node;
@@ -1099,7 +1099,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
         m.entity = 0;
         m.evaluation = Constness::Unknown;
     }
-    m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
+    m.node = make<node::Entity>(m, t, {.entity = e});
     return AnalysisResult::WellFormed;
 }
 

@@ -339,9 +339,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
             m.evaluation = Constness::NotConstant;
             m.value = 0;
             m.beyond_integral_constant = true;
-            const NodeOperands measured = {.computation = t};
-            m.node = expression_node(SemanticNode::Kind::VariableSize, m,
-                                     n.first_token(), 0, 0, 0, &measured);
+            m.node = make<node::VariableSize>(m, n.first_token(), {.array = t});
             return AnalysisResult::WellFormed;
         }
     }
@@ -371,7 +369,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
     m.evaluation = Constness::Constant;
     m.value = size;
     /* the operand is unevaluated ([expr.sizeof]/1): the constant alone */
-    m.node = expression_node(SemanticNode::Kind::Constant, m, n.first_token());
+    m.node = make<node::Constant>(m, n.first_token());
     return AnalysisResult::WellFormed;
 }
 
@@ -414,7 +412,7 @@ AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::Constant;
     m.value = entity_table[pack].member_count;
-    m.node = expression_node(SemanticNode::Kind::Constant, m, n.first_token());
+    m.node = make<node::Constant>(m, n.first_token());
     return AnalysisResult::WellFormed;
 }
 
@@ -618,8 +616,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
     }
     if (atomic_type.unqualified() && !postfix)
         m.type = atomic_type;
-    m.node = expression_node(SemanticNode::Kind::Increment, m, at, m.node, 0,
-                             static_cast<uint8_t>(kind));
+    m.node = make<node::Increment>(m, at, {.operand = m.node, .op = kind});
     return AnalysisResult::WellFormed;
 }
 
@@ -667,8 +664,8 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
             if (m.evaluation == Constness::Constant)
                 m.evaluation = Constness::Unknown;
             m.beyond_integral_constant = true;
-            m.node = expression_node(SemanticNode::Kind::ComplexPart, m,
-                                     n.first_token(), operand.node, 0, part);
+            m.node = make<node::ComplexPart>(
+                m, n.first_token(), {.operand = operand.node, .part = part});
             return AnalysisResult::WellFormed;
         }
         return not_supported_because(
@@ -821,8 +818,7 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
         return not_supported_because(
             n, "expr.unary", "a unary expression with an unhandled operator");
     }
-    m.node = expression_node(SemanticNode::Kind::Unary, m, at, m.node, 0,
-                             static_cast<uint8_t>(o));
+    m.node = make<node::Unary>(m, at, {.operand = m.node, .op = o});
     return AnalysisResult::WellFormed;
 }
 
@@ -870,7 +866,7 @@ AnalysisResult SemanticAnalysis::indirection_of(SyntaxRef n, TokenIndex at,
     m.category = ValueCategory::Lvalue;
     if (m.evaluation != Constness::NotConstant)
         m.evaluation = Constness::Unknown;
-    m.node = expression_node(SemanticNode::Kind::Indirection, m, at, m.node);
+    m.node = make<node::Indirection>(m, at, {.operand = m.node});
     return AnalysisResult::WellFormed;
 }
 
@@ -885,7 +881,7 @@ void SemanticAnalysis::address_of_glvalue(TokenIndex at, ExpressionMeaning &m)
         m.evaluation = Constness::Unknown;
     m.entity = 0;
     m.string_literal = 0;
-    m.node = expression_node(SemanticNode::Kind::Address, m, at, m.node);
+    m.node = make<node::Address>(m, at, {.operand = m.node});
 }
 
 /* [class.bit]/3: "The address-of operator & shall not be applied to a
@@ -959,8 +955,7 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
         QualifiedType::make(type_table.pointer_to_member(c, pointee), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::Unknown;
-    m.node =
-        expression_node(SemanticNode::Kind::MemberPointer, m, t, e.index());
+    m.node = make<node::MemberPointer>(m, t, {.member = e});
     return AnalysisResult::WellFormed;
 }
 

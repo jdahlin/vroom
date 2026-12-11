@@ -81,9 +81,8 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         else
             run = made;
     }
-    const NodeOperands consteval_form = {.op = 2};
-    built = statement_node(SemanticNode::Kind::IfStatement, at, 0, evaluated,
-                           run, 0, &consteval_form);
+    built = make<node::IfStatement>(
+        at, {.substatement = evaluated, .otherwise = run, .mode = uint8_t{2}});
     return result;
 }
 
@@ -191,8 +190,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
            condition is not analysed (or not constant yet): neither is */
         if (result == AnalysisResult::Unsupported && function_state.deducing) {
             current_scope = outer;
-            built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
-                                   0, 0, init);
+            built = make<node::IfStatement>(
+                at, {.condition = m.node, .init = init});
             return worse(result, AnalysisResult::Unsupported);
         }
         bool taken = constant && value.value != 0;
@@ -201,8 +200,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         if (constant && result == AnalysisResult::WellFormed &&
             parts.condition.is(SyntaxKind::Condition)) {
             value.evaluation = Constness::Constant;
-            const SemanticIndex folded = expression_node(
-                SemanticNode::Kind::Constant, value, semantics[m.node].at);
+            const SemanticIndex folded =
+                make<node::Constant>(value, semantics[m.node].at);
             m.node = semantics.with(m.node, [&](SemanticNode &changed) {
                 changed.edit<SemanticNode::Kind::ConditionDeclaration>()
                     .set_condition(folded);
@@ -220,8 +219,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
                 return substatement(s, statement_scope, node);
             /* (a statement of the tree that does nothing, not an absent
                one) */
-            node = statement_node(SemanticNode::Kind::NullStatement,
-                                  s.first_token());
+            node = make<node::NullStatement>(s.first_token());
             if (templated)
                 return AnalysisResult::WellFormed;
             ScopedValue<unsigned> unused(unevaluated, unevaluated + 1);
@@ -237,8 +235,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
            if constexpr (HasCachedHash<NodeTy>::value) N->recalculateHash()) */
         if (!known && templated && result == AnalysisResult::Unsupported) {
             current_scope = outer;
-            built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
-                                   0, 0, init);
+            built = make<node::IfStatement>(
+                at, {.condition = m.node, .init = init});
             return result;
         }
         result =
@@ -250,12 +248,19 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         /* the substatement the condition selects, as for a constant condition below: code
            generation emits only it, no test of the condition at run time (not a declaration,
            whose variable the substatement may name) */
-        NodeOperands folded_form;
+        bool folds = false;
+        uint64_t folded = 0;
         if (known && result == AnalysisResult::WellFormed &&
-            !parts.condition.is(SyntaxKind::Condition))
-            folded_form = {.value = taken, .op = 1};
-        built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
-                               body, otherwise, init, &folded_form);
+            !parts.condition.is(SyntaxKind::Condition)) {
+            folds = true;
+            folded = taken;
+        }
+        built = make<node::IfStatement>(at, {.condition = m.node,
+                                             .substatement = body,
+                                             .otherwise = otherwise,
+                                             .init = init,
+                                             .mode = uint8_t{folds},
+                                             .selected = folded});
         return result;
     }
     if (!is_switch) {
@@ -270,15 +275,22 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
            it selects, even at -O0: the variables read only in the
            condition are not referred to, so not emitted */
         ConstantValue v;
-        NodeOperands folded_form;
+        bool folds = false;
+        uint64_t folded = 0;
         if (c == AnalysisResult::WellFormed &&
             result == AnalysisResult::WellFormed &&
             !parts.condition.is(SyntaxKind::Condition) &&
             evaluate_value(m.node, v, false) == Constness::Constant &&
-            v.kind == ConstantValue::Kind::Integer)
-            folded_form = {.value = v.integer != 0, .op = 1};
-        built = statement_node(SemanticNode::Kind::IfStatement, at, m.node,
-                               body, otherwise, init, &folded_form);
+            v.kind == ConstantValue::Kind::Integer) {
+            folds = true;
+            folded = v.integer != 0;
+        }
+        built = make<node::IfStatement>(at, {.condition = m.node,
+                                             .substatement = body,
+                                             .otherwise = otherwise,
+                                             .init = init,
+                                             .mode = uint8_t{folds},
+                                             .selected = folded});
         return result;
     }
     SwitchRecord sw;
@@ -296,8 +308,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
     function_state.case_values.resize(sw.first_value);
     function_state.switches.resize(function_state.switches.size() - 1);
     current_scope = outer;
-    built = statement_node(SemanticNode::Kind::SwitchStatement, at, m.node,
-                           body, 0, init);
+    built = make<node::SwitchStatement>(
+        at, {.condition = m.node, .substatement = body, .init = init});
     /* [impl.clang]: CodeGen folds a switch's condition as an if's
        (CodeGenFunction::EmitSwitchStmt): the converted value of a condition
        that declares too, its declaration kept.  The condition stays in the
@@ -319,8 +331,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             value.entity = 0;
             value.value = static_cast<uint64_t>(v.integer);
             value.evaluation = Constness::Constant;
-            const SemanticIndex folded = expression_node(
-                SemanticNode::Kind::Constant, value, semantics[m.node].at);
+            const SemanticIndex folded =
+                make<node::Constant>(value, semantics[m.node].at);
             built = semantics.with(built, [&](SemanticNode &changed) {
                 changed.edit<SemanticNode::Kind::SwitchStatement>()
                     .set_constant_condition(folded);

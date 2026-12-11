@@ -401,23 +401,22 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             QualifiedType::make(type_table.pointer_to(m.type), cv_none);
         address.category = ValueCategory::Prvalue;
         address.evaluation = Constness::NotConstant;
-        address.node =
-            expression_node(SemanticNode::Kind::Address, address, at, m.node);
+        address.node = make<node::Address>(address, at, {.operand = m.node});
         ExpressionMeaning named_function;
         named_function.type = entity_table[destructor].type;
         named_function.category = ValueCategory::Lvalue;
         named_function.evaluation = Constness::Constant;
         named_function.entity = destructor;
-        SemanticIndex callee = expression_node(
-            SemanticNode::Kind::Entity, named_function, at, destructor.index());
-        result.node =
-            expression_node(SemanticNode::Kind::Call, result, at, callee,
-                            address.node, 1 /* a virtual call */);
+        SemanticIndex callee =
+            make<node::Entity>(named_function, at, {.entity = destructor});
+        result.node = make<node::Call>(
+            result, at,
+            {.callee = callee, .object = address.node, .virtual_call = true});
         m = result;
         return AnalysisResult::WellFormed;
     }
-    result.node = expression_node(SemanticNode::Kind::Destroy, result, at,
-                                  m.node, destructor.index());
+    result.node = make<node::Destroy>(
+        result, at, {.object = m.node, .destructor = destructor});
     m = result;
     return AnalysisResult::WellFormed;
 }

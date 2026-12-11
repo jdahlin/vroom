@@ -1138,8 +1138,7 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         QualifiedType::make(type_table.pointer_to(referenced), cv_none);
     if (temporary)
         address.type = pointer;
-    address.node =
-        expression_node(SemanticNode::Kind::Address, address, t, m.node);
+    address.node = make<node::Address>(address, t, {.operand = m.node});
     if (!temporary) {
         VTRY(r, pointer_conversion(at, pointer, address, kinds));
     }
@@ -1147,8 +1146,7 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
     m.type = referenced;
     m.category = category;
     m.evaluation = address.evaluation;
-    m.node =
-        expression_node(SemanticNode::Kind::Indirection, m, t, address.node);
+    m.node = make<node::Indirection>(m, t, {.operand = address.node});
     return AnalysisResult::WellFormed;
 }
 

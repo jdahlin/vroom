@@ -880,11 +880,10 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
     callee.category = ValueCategory::Lvalue;
     callee.evaluation = Constness::Constant;
     callee.entity = f;
-    callee.node =
-        expression_node(SemanticNode::Kind::Entity, callee, at, f.index());
+    callee.node = make<node::Entity>(callee, at, {.entity = f});
     if (object)
-        callee.node = expression_node(SemanticNode::Kind::Comma, callee, at,
-                                      object.value().node, callee.node);
+        callee.node = make<node::Comma>(
+            callee, at, {.left = object.value().node, .right = callee.node});
     return call_with(n, callee, entity_table[f].type, {}, 0, arguments, early,
                      m);
 }
@@ -978,8 +977,7 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
     address.type = QualifiedType::make(type_table.pointer_to(e.type), cv_none);
     address.category = ValueCategory::Prvalue;
     address.evaluation = Constness::NotConstant;
-    address.node =
-        expression_node(SemanticNode::Kind::Address, address, at, e.node);
+    address.node = make<node::Address>(address, at, {.operand = e.node});
     return call_with(n, callee, x.type, address.node, f, arguments, early, m);
 }
 

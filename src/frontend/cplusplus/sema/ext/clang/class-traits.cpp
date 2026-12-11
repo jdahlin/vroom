@@ -1407,8 +1407,8 @@ bool SemanticAnalysis::selected_equality(EntityIndex c, EntityIndex &f)
     ExpressionMeaning right = declval_meaning(self);
     TokenIndex at = entity_table.declaration(entity_table[c].first_declaration)
                         .node.first_token();
-    left.node = expression_node(SemanticNode::Kind::Constant, left, at);
-    right.node = expression_node(SemanticNode::Kind::Constant, right, at);
+    left.node = make<node::Constant>(left, at);
+    right.node = make<node::Constant>(right, at);
     ExpressionMeaning result;
     bool handled = false;
     SubstitutionMark mark = mark_substitution();

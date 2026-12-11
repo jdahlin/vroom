@@ -133,8 +133,9 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
     }
     ExpressionMeaning operand = m;
     operand.value = output;
-    built = expression_node(SemanticNode::Kind::GnuAsmOperand, operand,
-                            constraint, m.node, name.index());
+    built = make<node::GnuAsmOperand>(
+        operand, constraint,
+        {.expression = m.node, .symbolic_name = name.index()});
     return AnalysisResult::WellFormed;
 }
 
@@ -238,8 +239,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         return not_supported_because(
             n, "ext.gnu",
             "an asm statement with more than 65535 outputs or clobbers");
-    built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl);
-    semantics.set_list(built, {operands.data(), operands.size()});
+    built = make<node::GnuAsmStatement>(tmpl, {.operands = operands});
     built = semantics.with(built, [&](SemanticNode &made) {
         auto edited = made.edit<SemanticNode::Kind::GnuAsmStatement>();
         edited.set_flags(static_cast<uint32_t>(

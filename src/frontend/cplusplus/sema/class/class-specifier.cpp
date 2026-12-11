@@ -4879,8 +4879,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
             folded.type = semantics[value.node].type;
             folded.category = ValueCategory::Prvalue;
             evaluated_meaning(folded, v);
-            value.node = expression_node(SemanticNode::Kind::Constant, folded,
-                                         semantics[value.node].at);
+            value.node = make<node::Constant>(folded, semantics[value.node].at);
             value.evaluation = Constness::Constant;
             value.value = folded.value;
         } else {

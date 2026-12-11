@@ -78,23 +78,6 @@ using EntityIndex = TableIndex<struct EntityTag>;
 /* a node of the semantic tree (SemanticTree); 0 is no node */
 using SemanticIndex = TableIndex<struct SemanticTag>;
 
-/* one of a node's four slots, for the code that makes a node of any kind
-   (expression_node, statement_node): a child node, an entity or a number,
-   as the kind's view says */
-struct NodeSlot {
-    uint32_t bits = 0;
-    constexpr NodeSlot() = default;
-    constexpr NodeSlot(SemanticIndex node) : bits(node.index())
-    {
-    }
-    constexpr NodeSlot(EntityIndex entity) : bits(entity.index())
-    {
-    }
-    constexpr NodeSlot(uint32_t number) : bits(number)
-    {
-    }
-};
-
 /* an entity_index kept in a field that holds other things too */
 inline EntityIndex entity_index_in(uint64_t field)
 {
@@ -2255,6 +2238,19 @@ struct NodeItems {
     {
     }
 };
+/* a node's op byte, given to a builder as a number or an enumerator */
+struct NodeOp {
+    uint8_t value = 0;
+    NodeOp() = default;
+    NodeOp(uint8_t value) : value(value)
+    {
+    }
+    template <typename E>
+        requires __is_enum
+    (E) NodeOp(E value) : value(static_cast<uint8_t>(value))
+    {
+    }
+};
 /* the list's first index in tree's items, items appended */
 uint32_t semantic_list(SemanticTree &tree,
                        CheckedSpan<const SemanticIndex> items);
@@ -2302,23 +2298,24 @@ class SemanticNode
     /* ... and set_ the same fields, on a node being changed */
     template <Kind K> SemanticEdit<K> edit();
 
-    /* for the code that makes a node of any kind: its four slots as they
-       are, and the computation type */
-    struct Slots {
-        NodeSlot a, b, c, d;
-    };
-    void set_slots(Slots slots)
+    /* the a and b slots as they are, for the checks made of an
+       expression node of any kind */
+    uint32_t first_slot() const
     {
-        a = slots.a.bits;
-        b = slots.b.bits;
-        c = slots.c.bits;
-        d = slots.d.bits;
+        return a;
     }
-    /* (a node of no computation type keeps its d) */
-    void set_computation(QualifiedType t)
+    uint32_t second_slot() const
     {
-        if (t.bits)
-            d = t.bits;
+        return b;
+    }
+    /* a node that holds node alone in a (a DefaultArgument made of a
+       copy of the node it wraps) */
+    void wrap_only(SemanticIndex node)
+    {
+        a = node.index();
+        b = 0;
+        c = 0;
+        d = 0;
     }
     /* a list's place in a node of this kind */
     void set_list_range(uint32_t first, uint32_t count);
@@ -2490,19 +2487,6 @@ inline std::array<SemanticIndex, 4> SemanticNode::children() const
 }
 
 const char *semantic_kind_name(SemanticNode::Kind kind);
-
-/* the operands only a few kinds have; value, when nonzero, in place of
-   the meaning's */
-struct NodeOperands {
-    NodeSlot c, d;
-    QualifiedType computation;
-    uint64_t value = 0;
-    /* a statement's, which has no op of its own */
-    uint8_t op = 0;
-};
-/* (a default argument by address: no temporary in the recursive analysis'
-   frames) */
-inline constexpr NodeOperands no_node_operands{};
 
 /* a list of the semantic tree that holds nodes (SemanticTree::nodes): its
    items as SemanticIndex */
@@ -5432,29 +5416,10 @@ class SemanticAnalysis
                            bool initialized, EntityIndex &declared_entity);
 
     /* ---- the semantic tree (sema/semantic-tree.cpp) ---- */
-    /* a node for the expression m is now */
-    SemanticIndex
-    expression_node(SemanticNode::Kind kind, const ExpressionMeaning &m,
-                    TokenIndex at, NodeSlot a = {}, NodeSlot b = {},
-                    uint8_t op = 0,
-                    const NodeOperands *operands = &no_node_operands);
-    /* the same with op an enumerator (a ConversionKind, an operator, ...) */
-    template <typename Op>
-        requires __is_enum
-    (Op) SemanticIndex
-        expression_node(SemanticNode::Kind kind, const ExpressionMeaning &m,
-                        TokenIndex at, NodeSlot a, NodeSlot b, Op op)
-    {
-        return expression_node(kind, m, at, a, b, static_cast<uint8_t>(op));
-    }
     /* m's node, converted to what m now is; step: the base class a
        conversion between a class and a base goes through */
     void converted(ExpressionMeaning &m, ConversionKind kind,
                    EntityIndex step = {});
-    SemanticIndex
-    statement_node(SemanticNode::Kind kind, TokenIndex at, NodeSlot a = {},
-                   NodeSlot b = {}, NodeSlot c = {}, NodeSlot d = {},
-                   const NodeOperands *operands = &no_node_operands);
     /* a statement node of kind K at at with the fields given by name:
        make<node::WhileStatement>(at, {.condition = c, .substatement = s}) */
     template <SemanticNode::Kind K>
@@ -5468,6 +5433,24 @@ class SemanticAnalysis
         return statement_node(n);
     }
     SemanticIndex statement_node(const SemanticNode &n);
+    /* an expression node of kind K for the expression m is now; a field
+       kept in the node's value replaces m's */
+    template <SemanticNode::Kind K>
+    SemanticIndex make(const ExpressionMeaning &m, TokenIndex at,
+                       const SemanticFields<K> &fields = {})
+    {
+        SemanticNode n;
+        n.kind = K;
+        n.category = m.category;
+        n.evaluation = m.evaluation;
+        n.type = m.type;
+        n.at = at;
+        fields.store(n.edit<K>(), semantics);
+        if (!n.value)
+            n.value = m.value;
+        return expression_node(n);
+    }
+    SemanticIndex expression_node(const SemanticNode &n);
     TokenIndex first_token(SyntaxElement c) const;
 
     /* ---- expressions ([expr]) ---- */

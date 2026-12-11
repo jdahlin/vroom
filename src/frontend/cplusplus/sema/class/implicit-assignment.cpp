@@ -1049,8 +1049,8 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
         if (r == AnalysisResult::WellFormed)
             r = initialize_with(n, object, returns, InitForm::Copy).into(value);
         if (r == AnalysisResult::WellFormed)
-            statements.append(statement_node(
-                SemanticNode::Kind::ReturnStatement, at, value.node));
+            statements.append(
+                make<node::ReturnStatement>(at, {.operand = value.node}));
     }
     finish_synthesized(sf, n, at, block_statement(at, statements));
     return r;
@@ -1069,8 +1069,7 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
         from.category = ValueCategory::Lvalue;
         from.type = type_table[entity_table[source].type.unqualified()].operand;
         from.evaluation = Constness::NotConstant;
-        from.node = expression_node(SemanticNode::Kind::Entity, from, at,
-                                    source.index());
+        from.node = make<node::Entity>(from, at, {.entity = source});
         AnalysisResult r = AnalysisResult::WellFormed;
         if (entity_table[e].base_subobject) {
             VTRY_SET(r, base_subobject_of(at, e, from));
@@ -1108,8 +1107,8 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                         changed.edit<SemanticNode::Kind::Call>()
                             .set_virtual_call(false);
                     });
-            statements.append(statement_node(
-                SemanticNode::Kind::ExpressionStatement, at, result.node));
+            statements.append(make<node::ExpressionStatement>(
+                at, {.expression = result.node}));
             continue;
         }
         uint64_t bound = 0;
@@ -1133,10 +1132,10 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
             VTRY_SET(r, assignment_of(n, at, PreprocessingOpOrPunc::Equal,
                                       SyntaxElement(), SyntaxElement(),
                                       to_element, from_element, result));
-            statements.append(array_loop_statement(
-                at, bound, false,
-                statement_node(SemanticNode::Kind::ExpressionStatement, at,
-                               result.node)));
+            statements.append(
+                array_loop_statement(at, bound, false,
+                                     make<node::ExpressionStatement>(
+                                         at, {.expression = result.node})));
             continue;
         }
         if (k && !assigned_bitwise(k))

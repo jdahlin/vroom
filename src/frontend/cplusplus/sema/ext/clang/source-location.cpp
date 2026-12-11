@@ -75,9 +75,9 @@ SemanticAnalysis::clang_source_location_object(SyntaxRef n,
     else if (function_state.function)
         keep_pretty_function(function_state.function);
     m.node =
-        expression_node(SemanticNode::Kind::SourceLocation, m, at, 0,
-                        function_state.function.index(),
-                        static_cast<uint8_t>(SourceLocationBuiltin::Object));
+        make<node::SourceLocation>(m, at,
+                                   {.builtin = SourceLocationBuiltin::Object,
+                                    .function = function_state.function});
     return AnalysisResult::WellFormed;
 }
 
@@ -155,7 +155,7 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
         m.value = p.line;
         if (which == SourceLocationBuiltin::Column)
             m.value = p.column;
-        m.node = expression_node(SemanticNode::Kind::Constant, m, first);
+        m.node = make<node::Constant>(m, first);
         return AnalysisResult::WellFormed;
     }
     TokenIndex at = first;
@@ -163,9 +163,8 @@ AnalysisResult SemanticAnalysis::clang_source_location(SyntaxRef n,
         at = source_location_at;
     if (call_site_depth)
         call_site_nodes++;
-    m.node = expression_node(SemanticNode::Kind::SourceLocation, m, at, 0,
-                             function_state.function.index(),
-                             static_cast<uint8_t>(which));
+    m.node = make<node::SourceLocation>(
+        m, at, {.builtin = which, .function = function_state.function});
     return AnalysisResult::WellFormed;
 }
 
@@ -182,8 +181,7 @@ SemanticIndex SemanticAnalysis::wrap_call_site(SemanticIndex node,
     wrapper.evaluation = Constness::Unknown;
     wrapper.at = at;
     /* (and no list: a call's arguments, in c and d, are the wrapped node's) */
-    wrapper.set_slots({.a = node});
-
+    wrapper.wrap_only(node);
     wrapper.value = 0;
     wrapper.op = 0;
     return semantics.add(wrapper);
