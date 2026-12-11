@@ -950,9 +950,10 @@ SemanticAnalysis::reference_initialization(SyntaxRef at, ExpressionMeaning &m,
     result.evaluation = Constness::Unknown;
     VTRY(r, reference_binding(at, m, type));
     /* the reference's own type: what lowering makes an address of */
-    result.node = expression_node(SemanticNode::Kind::BindReference, m,
+    ExpressionMeaning bound = m;
+    bound.type = type;
+    result.node = expression_node(SemanticNode::Kind::BindReference, bound,
                                   at.first_token(), m.node);
-    semantics[result.node].type = type;
     return r;
 }
 
@@ -1743,7 +1744,8 @@ AnalysisResult SemanticAnalysis::element_list_initialization(
 {
     size_t next = 0;
     VTRY(r, aggregate_elements(list, clauses, next, type, result));
-    semantics[result.node].type = type;
+    result.node = semantics.with(
+        result.node, [&](SemanticNode &changed) { changed.type = type; });
     return too_many_clauses(list, clauses, next);
 }
 
@@ -1793,7 +1795,8 @@ AnalysisResult SemanticAnalysis::array_list_initialization(
     /* the elements the clauses initialized, with brace elision */
     type = QualifiedType::make(
         type_table.array_of(element, semantics[result.node].count), type.cv());
-    semantics[result.node].type = type;
+    result.node = semantics.with(
+        result.node, [&](SemanticNode &changed) { changed.type = type; });
     return too_many_clauses(list, clauses, next);
 }
 
@@ -2332,7 +2335,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             OwnedArray<ExpressionMeaning> none;
             AnalysisResult r = construct(list, type, none, 0, result);
             if (r == AnalysisResult::WellFormed)
-                mark_value_initialization(result.node);
+                result.node = mark_value_initialization(result.node);
             if (r == AnalysisResult::WellFormed && !direct &&
                 semantics[result.node].kind == SemanticNode::Kind::Construct &&
                 entity_table[semantics[result.node].entity_b()].explicit_)
@@ -2914,7 +2917,9 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
     }
     aggregate_value(list, type, all, elements, result);
     if (union_default)
-        semantics[result.node].set_entity_a(members[union_default].member);
+        result.node = semantics.with(result.node, [&](SemanticNode &changed) {
+            changed.set_entity_a(members[union_default].member);
+        });
     return AnalysisResult::WellFormed;
 }
 
@@ -2989,7 +2994,8 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
     /* (op 1: from parentheses, which extend no temporary's lifetime,
        [class.temporary]/6) */
     if (result.node)
-        semantics[result.node].op = 1;
+        result.node = semantics.with(
+            result.node, [&](SemanticNode &changed) { changed.op = 1; });
     return AnalysisResult::WellFormed;
 }
 
@@ -3216,11 +3222,9 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     ExpressionMeaning wrapped;
     wrapped.type = member_type;
     wrapped.evaluation = Constness::Unknown;
-    uint32_t node =
-        expression_node(SemanticNode::Kind::DefaultMemberInitializer, wrapped,
-                        list.first_token());
-    semantics[node].a = one.node;
-    semantics[node].set_entity_b(this_object_entity);
+    uint32_t node = expression_node(
+        SemanticNode::Kind::DefaultMemberInitializer, wrapped,
+        list.first_token(), one.node, this_object_entity.index());
     one.node = node;
     one.evaluation = Constness::Unknown;
     return AnalysisResult::WellFormed;
@@ -3351,7 +3355,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         }
         AnalysisResult r = construct(list, element, none, 0, one);
         if (r == AnalysisResult::WellFormed)
-            mark_value_initialization(one.node);
+            one.node = mark_value_initialization(one.node);
         return r;
     }
     ExpressionMeaning zero;
@@ -3857,7 +3861,9 @@ AnalysisResult SemanticAnalysis::designated_elements(
         type = QualifiedType::make(type_table.array_of(target.operand, extent),
                                    type.cv());
     aggregate_value(list, type, all, elements, result);
-    semantics[result.node].set_entity_a(active_member);
+    result.node = semantics.with(result.node, [&](SemanticNode &changed) {
+        changed.set_entity_a(active_member);
+    });
     return AnalysisResult::WellFormed;
 }
 

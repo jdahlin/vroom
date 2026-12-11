@@ -114,6 +114,35 @@ NodeIndex SyntaxTree::make(SyntaxKind kind,
     return static_cast<NodeIndex>(static_cast<uint32_t>(nodes.size() - 1));
 }
 
+/* the Unparsed node of `at`, itself or its child, is out of the tree: no
+   kind's node any more, so that truncate does not count it again */
+void SyntaxTree::retire_unparsed(NodeIndex at)
+{
+    SyntaxNode &n = nodes[at.index()];
+    NodeIndex gone = at;
+    for (uint32_t k = 0; n.kind != SyntaxKind::Unparsed && k < n.child_count;
+         k++) {
+        const SyntaxChild c = child_lists[n.first_child + k];
+        if (!c.is_token() && nodes[c.index()].kind == SyntaxKind::Unparsed)
+            gone = c.node();
+    }
+    kind_counts[SyntaxKind::Unparsed]--;
+    nodes[gone.index()].kind = SyntaxKind::Count;
+}
+
+void SyntaxTree::replace_unparsed(NodeIndex at, SyntaxChild with)
+{
+    for (size_t i = at.index() + 1; i < nodes.size(); i++)
+        for (uint32_t k = 0; k < nodes[i].child_count; k++) {
+            SyntaxChild &c = child_lists[nodes[i].first_child + k];
+            if (c.bits != SyntaxChild::node(at).bits)
+                continue;
+            c = with;
+            retire_unparsed(at);
+            return;
+        }
+}
+
 bool SyntaxTree::is_split(TokenIndex t) const
 {
     for (TokenIndex s : split_tokens)
@@ -127,7 +156,8 @@ void SyntaxTree::truncate(size_t node_count)
     if (node_count >= nodes.size())
         return;
     for (size_t i = node_count; i < nodes.size(); i++)
-        kind_counts[nodes[i].kind]--;
+        if (nodes[i].kind != SyntaxKind::Count)
+            kind_counts[nodes[i].kind]--;
     /* a node's children come before the next node's */
     child_lists.resize(nodes[node_count].first_child);
     nodes.resize(node_count);

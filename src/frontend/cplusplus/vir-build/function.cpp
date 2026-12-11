@@ -2937,17 +2937,25 @@ void Emitter::collect_cases(uint32_t statement)
         case_targets.append({.node = statement, .label = b->label()});
     if (n.kind == SemanticNode::Kind::Block ||
         n.kind == SemanticNode::Kind::Declarations) {
-        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
-        for (uint32_t i = 0; i < n.count; i++)
+        uint32_t first = 0, count = 0;
+        if (n.kind == SemanticNode::Kind::Block) {
+            auto block = n.as<SemanticNode::Kind::Block>();
+            first = block.statements_first();
+            count = block.statements_count();
+        } else {
+            auto list = n.as<SemanticNode::Kind::Declarations>();
+            first = list.declarations_first();
+            count = list.declarations_count();
+        }
+        CheckedSpan<const uint32_t> items = a.semantics.items(first);
+        for (uint32_t i = 0; i < count; i++)
             collect_cases(items[i]);
         return;
     }
     if (n.kind == SemanticNode::Kind::TryStatement)
         return;
-    collect_cases(n.a);
-    collect_cases(n.b);
-    collect_cases(n.c);
-    collect_cases(n.d);
+    for (uint32_t child : n.children())
+        collect_cases(child);
 }
 
 /* whether control can enter the statement other than at its start */
@@ -2965,21 +2973,39 @@ bool Emitter::has_label(uint32_t statement) const
         return true;
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
-        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
-        for (uint32_t i = 0; i < n.count; i++)
+        uint32_t first = 0, count = 0;
+        if (n.kind == SemanticNode::Kind::Block) {
+            auto block = n.as<SemanticNode::Kind::Block>();
+            first = block.statements_first();
+            count = block.statements_count();
+        } else {
+            auto list = n.as<SemanticNode::Kind::Declarations>();
+            first = list.declarations_first();
+            count = list.declarations_count();
+        }
+        CheckedSpan<const uint32_t> items = a.semantics.items(first);
+        for (uint32_t i = 0; i < count; i++)
             if (has_label(items[i]))
                 return true;
         return false;
     }
-    case SemanticNode::Kind::IfStatement:
-        return has_label(n.b) || has_label(n.c);
+    case SemanticNode::Kind::IfStatement: {
+        auto chosen = n.as<SemanticNode::Kind::IfStatement>();
+        return has_label(chosen.substatement()) ||
+               has_label(chosen.otherwise());
+    }
     case SemanticNode::Kind::WhileStatement:
+        return has_label(
+            n.as<SemanticNode::Kind::WhileStatement>().substatement());
     case SemanticNode::Kind::SwitchStatement:
-        return has_label(n.b);
+        return has_label(
+            n.as<SemanticNode::Kind::SwitchStatement>().substatement());
     case SemanticNode::Kind::DoStatement:
-        return has_label(n.a);
+        return has_label(
+            n.as<SemanticNode::Kind::DoStatement>().substatement());
     case SemanticNode::Kind::ForStatement:
-        return has_label(n.d);
+        return has_label(
+            n.as<SemanticNode::Kind::ForStatement>().substatement());
     default:
         return false;
     }
@@ -2992,16 +3018,17 @@ bool Emitter::selection(const SemanticNode &n)
 {
     if (n.kind == SemanticNode::Kind::SwitchStatement)
         return switch_statement(n);
+    auto chosen = n.as<SemanticNode::Kind::IfStatement>();
     /* if consteval: at run time only the other substatement */
-    if (n.op == 2)
-        return statement(n.c);
-    if (n.op == 1) {
+    if (chosen.mode() == 2)
+        return statement(chosen.otherwise());
+    if (chosen.mode() == 1) {
         /* [stmt.if]/2: if constexpr, or [impl.clang] a constant
            condition: the substatement it selects */
-        uint32_t selected = n.c, other = n.b;
-        if (n.value) {
-            selected = n.b;
-            other = n.c;
+        uint32_t selected = chosen.otherwise(), other = chosen.substatement();
+        if (chosen.selected()) {
+            selected = chosen.substatement();
+            other = chosen.otherwise();
         }
         if (!has_label(other))
             return statement(selected);
@@ -3019,15 +3046,15 @@ bool Emitter::selection(const SemanticNode &n)
     }
     Label then = b->label(), otherwise = b->label(), done = b->label();
     auto declared = cleanups.size();
-    if (!condition(n.a, then, otherwise))
+    if (!condition(chosen.condition(), then, otherwise))
         return false;
     b->place(then);
-    if (!statement(n.b))
+    if (!statement(chosen.substatement()))
         return false;
     if (!b->is_terminated())
         b->branch(done);
     b->place(otherwise);
-    if (!statement(n.c))
+    if (!statement(chosen.otherwise()))
         return false;
     b->place(done);
     return leave(declared, true);
@@ -3053,14 +3080,16 @@ bool Emitter::switch_dispatch(Value v, Scalar s, Label fallback, uint32_t first,
         const SemanticNode &c = node(case_targets[i].node);
         if (c.kind == SemanticNode::Kind::DefaultLabel)
             continue;
-        uint64_t lo = c.value & mask, hi = lo;
-        if (c.b) {
+        auto label = c.as<SemanticNode::Kind::CaseLabel>();
+        uint64_t lo = label.low() & mask, hi = lo;
+        if (label.range_end()) {
             /* (a GNU range lo ... hi) */
-            hi = node(c.b).value & mask;
+            uint64_t top = node(label.range_end()).value;
+            hi = top & mask;
             bool empty = hi < lo;
             if (::codegen::gen::scalar_is_signed(s))
-                empty = static_cast<int64_t>(node(c.b).value) <
-                        static_cast<int64_t>(c.value);
+                empty = static_cast<int64_t>(top) <
+                        static_cast<int64_t>(label.low());
             if (empty)
                 continue;
         }
@@ -3090,15 +3119,18 @@ bool Emitter::switch_statement(const SemanticNode &n)
     /* [stmt.pre]/5: a variable the condition declares lives to the end of
        the statement */
     auto declared = cleanups.size();
-    uint32_t selector = n.a;
-    if (node(n.a).kind == SemanticNode::Kind::ConditionDeclaration) {
-        if (!declaration(node(node(n.a).a)))
+    auto chosen = n.as<SemanticNode::Kind::SwitchStatement>();
+    uint32_t selector = chosen.condition();
+    if (node(selector).kind == SemanticNode::Kind::ConditionDeclaration) {
+        auto declares =
+            node(selector).as<SemanticNode::Kind::ConditionDeclaration>();
+        if (!declaration(node(declares.declaration())))
             return false;
-        selector = node(n.a).b;
+        selector = declares.condition();
     }
     /* [impl.clang]: a constant condition (c) is the condition's value */
-    if (n.c)
-        selector = n.c;
+    if (chosen.constant_condition())
+        selector = chosen.constant_condition();
     Scalar s = Scalar::I64;
     if (!scalar_of(node(selector).type, s) ||
         ::codegen::gen::scalar_is_float(s))
@@ -3112,7 +3144,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
     }
     vir::Type t = ::codegen::gen::scalar_type(s);
     auto first = case_targets.size();
-    collect_cases(n.b);
+    collect_cases(chosen.substatement());
     auto last = case_targets.size();
     Label exit = b->label(), fallback = exit;
     for (uint32_t i = first; i < last; i++)
@@ -3124,11 +3156,12 @@ bool Emitter::switch_statement(const SemanticNode &n)
         const SemanticNode &c = node(case_targets[i].node);
         if (c.kind == SemanticNode::Kind::DefaultLabel)
             continue;
-        auto lo = static_cast<int64_t>(c.value);
+        auto label = c.as<SemanticNode::Kind::CaseLabel>();
+        auto lo = static_cast<int64_t>(label.low());
         /* an empty GNU range lo ... hi matches nothing */
-        if (c.b) {
-            auto top = node(c.b).value;
-            bool empty_range = static_cast<uint64_t>(top) < c.value;
+        if (label.range_end()) {
+            auto top = node(label.range_end()).value;
+            bool empty_range = static_cast<uint64_t>(top) < label.low();
             if (::codegen::gen::scalar_is_signed(s))
                 empty_range = static_cast<int64_t>(top) < lo;
             if (empty_range)
@@ -3136,12 +3169,13 @@ bool Emitter::switch_statement(const SemanticNode &n)
         }
         Label next = b->label();
         Value hit;
-        if (c.b) {
+        if (label.range_end()) {
             /* (a GNU case range lo ... hi: (v - lo) <= (hi - lo),
                unsigned) */
             /* (unsigned: the width may not fit the signed type) */
             auto width = static_cast<int64_t>(
-                static_cast<uint64_t>(node(c.b).value) - c.value);
+                static_cast<uint64_t>(node(label.range_end()).value) -
+                label.low());
             Value offset = b->binary(::codegen::gen::Binary::Sub, v,
                                      b->integer(t, lo), false, false);
             hit = b->compare(::codegen::gen::Compare::Le, offset,
@@ -3163,7 +3197,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
     l.cleanups = cleanups.size();
     l.is_switch = true;
     loops.append(l);
-    bool built = statement(n.b);
+    bool built = statement(chosen.substatement());
     loops.resize(loops.size() - 1);
     case_targets.resize(first);
     if (!built)
@@ -5436,8 +5470,18 @@ bool Emitter::statement(uint32_t index)
         uint64_t bytes = block_bytes;
         if (n.kind == SemanticNode::Kind::Block)
             block_depth++;
-        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
-        for (uint32_t i = 0; i < n.count; i++)
+        uint32_t first = 0, count = 0;
+        if (n.kind == SemanticNode::Kind::Block) {
+            auto block = n.as<SemanticNode::Kind::Block>();
+            first = block.statements_first();
+            count = block.statements_count();
+        } else {
+            auto list = n.as<SemanticNode::Kind::Declarations>();
+            first = list.declarations_first();
+            count = list.declarations_count();
+        }
+        CheckedSpan<const uint32_t> items = a.semantics.items(first);
+        for (uint32_t i = 0; i < count; i++)
             if (!statement(items[i]))
                 return false;
         /* (a declarations node's variables are the enclosing block's) */
@@ -5453,27 +5497,28 @@ bool Emitter::statement(uint32_t index)
     }
     case SemanticNode::Kind::NullStatement:
         return true;
-    case SemanticNode::Kind::ExpressionStatement:
+    case SemanticNode::Kind::ExpressionStatement: {
+        auto evaluated = n.as<SemanticNode::Kind::ExpressionStatement>();
         /* (c: a discarded prvalue is materialized, [expr.context]/2,
            which a scalar's needs nothing for; d: a constructor's
            statement for one object kind) */
-        if (n.d && !r.variant)
+        if (evaluated.variant() && !r.variant)
             return refuse("a statement of a constructor variant");
         /* [class.base.init]/13: a virtual base is the complete object
            variants' to construct and destroy */
         if (of_other_variant(n))
             return true;
-        {
-            FullExpression whole(*this);
-            return discard(n.a) && whole.end();
-        }
+        FullExpression whole(*this);
+        return discard(evaluated.expression()) && whole.end();
+    }
     case SemanticNode::Kind::ArrayLoop: {
-        /* body (a) for each of value elements, last first when b */
+        auto loop = n.as<SemanticNode::Kind::ArrayLoop>();
+        uint32_t substatement = loop.substatement();
         Value slot = b->slot(8, 8);
         Place counter = {.address = slot, .scalar = Scalar::I64, .align = 8};
-        auto count = static_cast<int64_t>(n.value);
+        auto count = static_cast<int64_t>(loop.elements());
         int64_t first = 0, step = 1, end = count;
-        if (n.b) {
+        if (loop.backwards()) {
             first = count - 1;
             step = -1;
             end = -1;
@@ -5481,7 +5526,7 @@ bool Emitter::statement(uint32_t index)
         b->store(counter, b->integer(vir::Type::I64, first));
         /* [except.ctor]/3: the elements built are destroyed if a later one
            throws */
-        uint32_t built = n.a;
+        uint32_t built = substatement;
         for (uint32_t depth = 0;
              built && node(built).kind != SemanticNode::Kind::Construct;
              depth++) {
@@ -5495,16 +5540,19 @@ bool Emitter::statement(uint32_t index)
         bool trivial =
             built && !a.element_destructor(node(built).type, destructible);
         /* (an assignment's or a destruction's loop constructs nothing) */
-        const SemanticNode &each = node(n.a);
-        if (each.kind == SemanticNode::Kind::ExpressionStatement && each.a) {
-            const SemanticNode &x = node(each.a);
+        const SemanticNode &each = node(substatement);
+        if (each.kind == SemanticNode::Kind::ExpressionStatement &&
+            each.as<SemanticNode::Kind::ExpressionStatement>().expression()) {
+            const SemanticNode &x =
+                node(each.as<SemanticNode::Kind::ExpressionStatement>()
+                         .expression());
             if (x.kind != SemanticNode::Kind::Construct &&
                 !(x.kind == SemanticNode::Kind::Assignment && x.d))
                 trivial = true;
         }
         Cleanup whole;
-        if (!trivial && built && !n.b && node(n.a).a == built &&
-            node(built).a &&
+        if (!trivial && built && !loop.backwards() &&
+            node(substatement).children()[0] == built && node(built).a &&
             record(node(built).type).kind == Type::Kind::ClassType &&
             node(node(built).a).kind == SemanticNode::Kind::Subscript) {
             /* element 0's address is the array's */
@@ -5538,7 +5586,7 @@ bool Emitter::statement(uint32_t index)
             counted = &spare;
         Counted guarded(*counted);
         Counted repeated(branches);
-        bool ok = statement(n.a);
+        bool ok = statement(substatement);
         forget(mark, [](const Cleanup &c) { return c.eh_only; });
         array_index = outer;
         if (!ok)
@@ -5572,17 +5620,27 @@ bool Emitter::statement(uint32_t index)
         /* [stmt.if]/3, [stmt.switch]/7: an init-statement before the
            statement, in a block around both */
         /* (-g: the C lowering's block around them) */
+        uint32_t init = 0, cond = 0;
+        if (n.kind == SemanticNode::Kind::IfStatement) {
+            auto chosen = n.as<SemanticNode::Kind::IfStatement>();
+            init = chosen.init();
+            cond = chosen.condition();
+        } else {
+            auto chosen = n.as<SemanticNode::Kind::SwitchStatement>();
+            init = chosen.init();
+            cond = chosen.condition();
+        }
         bool wrapped =
-            n.d ||
-            (n.a && node(n.a).kind == SemanticNode::Kind::ConditionDeclaration);
+            init || (cond && node(cond).kind ==
+                                 SemanticNode::Kind::ConditionDeclaration);
         if (wrapped)
             debug_event(::codegen::gen::DebugEvent::Enter, 0);
         bool done = false;
-        if (!n.d) {
+        if (!init) {
             done = selection(n);
         } else {
             auto mark = cleanups.size();
-            done = statement(n.d) && selection(n) && leave(mark, true);
+            done = statement(init) && selection(n) && leave(mark, true);
         }
         if (wrapped)
             debug_event(::codegen::gen::DebugEvent::Leave, 0);
@@ -5592,17 +5650,23 @@ bool Emitter::statement(uint32_t index)
     case SemanticNode::Kind::ForStatement: {
         bool is_for = n.kind == SemanticNode::Kind::ForStatement;
         auto outer = cleanups.size();
-        uint32_t cond = n.a, step = 0, body = n.b;
-        if (is_for) {
+        uint32_t cond = 0, step = 0, body = 0, init = 0;
+        if (!is_for) {
+            auto loop = n.as<SemanticNode::Kind::WhileStatement>();
+            cond = loop.condition();
+            body = loop.substatement();
+        } else {
+            auto loop = n.as<SemanticNode::Kind::ForStatement>();
+            init = loop.init();
             /* (-g: the C lowering's block around the init-statement and the
                loop) */
-            if (n.a && node(n.a).kind != SemanticNode::Kind::NullStatement)
+            if (init && node(init).kind != SemanticNode::Kind::NullStatement)
                 debug_event(::codegen::gen::DebugEvent::Enter, 0);
-            if (!statement(n.a))
+            if (!statement(init))
                 return false;
-            cond = n.b;
-            step = n.c;
-            body = n.d;
+            cond = loop.condition();
+            step = loop.step();
+            body = loop.substatement();
         }
         Label head = b->label(), enter = b->label(), next = b->label(),
               exit = b->label(), ended = b->label();
@@ -5640,8 +5704,7 @@ bool Emitter::statement(uint32_t index)
             return false;
         b->branch(head);
         b->place(exit);
-        if (is_for && n.a &&
-            node(n.a).kind != SemanticNode::Kind::NullStatement)
+        if (init && node(init).kind != SemanticNode::Kind::NullStatement)
             debug_event(::codegen::gen::DebugEvent::Leave, 0);
         return leave(outer, true);
     }
@@ -5653,11 +5716,12 @@ bool Emitter::statement(uint32_t index)
                       .next = next,
                       .cleanups = inside,
                       .next_cleanups = inside});
-        if (!statement(n.a))
+        auto loop = n.as<SemanticNode::Kind::DoStatement>();
+        if (!statement(loop.substatement()))
             return false;
         loops.resize(loops.size() - 1);
         b->place(next);
-        if (!condition(n.b, top, exit))
+        if (!condition(loop.condition(), top, exit))
             return false;
         b->place(exit);
         return true;
@@ -5688,7 +5752,8 @@ bool Emitter::statement(uint32_t index)
         if (!inlined.empty())
             return refuse("a label in an always_inline function");
         FullExpression whole(*this);
-        Value target = value(n.a);
+        Value target =
+            value(n.as<SemanticNode::Kind::IndirectGotoStatement>().address());
         if (!target || !whole.end())
             return false;
         if (!b->is_terminated())
@@ -5697,7 +5762,8 @@ bool Emitter::statement(uint32_t index)
     }
     case SemanticNode::Kind::TryStatement:
         begin_try(n);
-        return statement(n.a) && end_try(n, false);
+        return statement(n.as<SemanticNode::Kind::TryStatement>().block()) &&
+               end_try(n, false);
     case SemanticNode::Kind::CaseLabel:
     case SemanticNode::Kind::DefaultLabel: {
         size_t i = case_targets.size();
@@ -5706,17 +5772,19 @@ bool Emitter::statement(uint32_t index)
         if (!i)
             return refuse("a case label outside its switch");
         b->place(case_targets[i - 1].label);
-        return statement(n.a);
+        return statement(n.children()[0]);
     }
     case SemanticNode::Kind::ReturnStatement: {
         /* the operand's temporaries, destroyed with the locals */
         FullExpression returned_operand(*this);
         if (!inlined.empty())
             return inline_return(n);
+        auto returned = n.as<SemanticNode::Kind::ReturnStatement>();
+        uint32_t operand = returned.operand();
         /* (a musttail call not made by call_symbol is refused at the end of
            the function) */
-        if (n.op) {
-            uint32_t call = n.a;
+        if (returned.musttail()) {
+            uint32_t call = operand;
             /* (a reference result: the lvalue the call gives, bound) */
             if (call && node(call).kind == SemanticNode::Kind::BindReference &&
                 node(node(call).a).category != ValueCategory::Prvalue)
@@ -5727,23 +5795,23 @@ bool Emitter::statement(uint32_t index)
             tail_wanted++;
         }
         if (!has_result) {
-            if (n.a && !discard(n.a))
+            if (operand && !discard(operand))
                 return false;
             return return_void();
         }
-        if (!n.a)
+        if (!operand)
             return refuse("a return without a value");
         if (result_argument.aggregate && named_return &&
-            a.returned_variable(n.a) == named_return)
+            a.returned_variable(operand) == named_return)
             return return_named();
         if (result_argument.aggregate)
-            return return_object(n.a);
+            return return_object(operand);
         QualifiedType to;
         Value v;
         if (referee_of(record(a.entity_table[r.function].type).operand, to))
-            v = reference(n.a);
+            v = reference(operand);
         else
-            v = value(n.a);
+            v = value(operand);
         if (!v)
             return false;
         /* [stmt.return]/3: the value, then the destruction of the

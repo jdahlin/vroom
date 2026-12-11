@@ -49,12 +49,10 @@ AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
             n, "class.temporary",
             "a discarded temporary that needs destruction in a constexpr "
             "function");
-    built = statement_node(SemanticNode::Kind::ExpressionStatement,
-                           n.first_token(), m.node);
     /* as written: its value is discarded (the lowering materializes a
        class prvalue), unlike a statement that initializes a subobject */
-    if (built)
-        semantics[built].c = 1;
+    built = statement_node(SemanticNode::Kind::ExpressionStatement,
+                           n.first_token(), m.node, 0, 1);
     return r;
 }
 

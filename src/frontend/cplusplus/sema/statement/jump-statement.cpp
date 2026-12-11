@@ -67,8 +67,9 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
         g.point.region = function_state.jump_region;
         g.node = n;
         function_state.gotos.append(g);
-        built = statement_node(SemanticNode::Kind::GotoStatement, at);
-        semantics[built].value = g.name;
+        const NodeOperands target = {.value = g.name};
+        built = statement_node(SemanticNode::Kind::GotoStatement, at, 0, 0, 0,
+                               0, &target);
         return AnalysisResult::WellFormed;
     }
     case StandardKeyword::Return: {
