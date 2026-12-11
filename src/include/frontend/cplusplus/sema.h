@@ -9315,10 +9315,18 @@ class SemanticAnalysis
     /* [temp.arg.template]: the argument for template template-parameter
        parameter */
     AnalysisResult not_a_template_name(SyntaxRef at);
-    AnalysisResult template_template_argument(SyntaxRef at,
-                                              EntityIndex parameter,
-                                              SyntaxElement written,
-                                              TemplateArgument &out);
+    AnalysisResult
+    template_template_argument(SyntaxRef at, EntityIndex parameter,
+                               SyntaxElement written, TemplateArgument &out,
+                               TemplateRef outer, uint32_t position,
+                               const TemplateArgument *before);
+    /* [temp.arg.template]/3: the argument template's non-type parameters
+       accept the values of the template template-parameter's, whose types
+       the earlier arguments of outer substitute */
+    bool template_parameters_accept(const FunctionTemplate &wanted,
+                                    const FunctionTemplate &given,
+                                    TemplateRef outer, uint32_t position,
+                                    const TemplateArgument *before);
     /* [temp.arg]/4, [temp.param]/12: the arguments not given (set[i]
        false) from the parameters' default template-arguments */
     AnalysisResult
