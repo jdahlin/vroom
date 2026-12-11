@@ -3591,11 +3591,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         const struct Type &ar = type_table[t.unqualified()];
         if (ar.kind != Type::Kind::Array)
             continue;
-        bool all_dims_known = true;
+        bool all_dims_known = true, flexible = false;
         while (type_table[t.unqualified()].kind == Type::Kind::Array) {
             const struct Type &dim = type_table[t.unqualified()];
             if (!dim.bound_known || dim.bound == 0)
                 all_dims_known = false;
+            if (!dim.bound_known)
+                flexible = true;
             t = dim.operand;
         }
         if (all_dims_known)
@@ -3606,11 +3608,22 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
            destroyed (clang's error for a class whose destruction runs
            code) */
         const struct Type &r = type_table[t.unqualified()];
-        if (r.kind == Type::Kind::ClassType && destroys(r.entity))
+        /* (a zero-length array has no element to destroy: clang accepts
+           it, [impl.clang]) */
+        if (r.kind == Type::Kind::ClassType && destroys(r.entity) && flexible)
+            return ill_formed(n,
+                              "a flexible array member of a type with "
+                              "non-trivial destruction",
+                              "ext:gnu_zero_length_array");
+        /* (whose subobject checks would still see the element's
+           destructor: not yet) */
+        if (r.kind == Type::Kind::ClassType && destroys(r.entity) &&
+            (destructor_deleted(r.entity) ||
+             subobject_destructor_inaccessible(c, r.entity)))
             return not_supported_because(
                 n, "class.ctor",
-                "a zero or unknown bound array member of a class with a "
-                "destructor");
+                "a zero-length array member of a class whose destructor is "
+                "deleted or inaccessible");
     }
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
