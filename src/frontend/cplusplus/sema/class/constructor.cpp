@@ -1985,6 +1985,30 @@ AnalysisResult SemanticAnalysis::construct(
         if ((copy && entity_table[k].explicit_) ||
             entity_table[k].constraint_unsatisfied)
             continue;
+        /* [over.match.funcs]/8: "A constructor inherited from class type C
+           that has a first parameter of type 'reference to cv1 P' ... is
+           excluded from the set of candidate functions when constructing an
+           object of type cv2 D if the argument list has exactly one
+           argument and C is reference-related to P and P is
+           reference-related to D." */
+        EntityIndex inherited = entity_table[k].details().inherited_constructor;
+        if (inherited && arguments.size() == 1 &&
+            type_table[entity_table[k].type.unqualified()].parameter_count) {
+            const struct Type &p = type_table
+                [type_table.parameters(entity_table[k].type.unqualified())[0]
+                     .unqualified()];
+            if (p.kind == Type::Kind::LvalueReference ||
+                p.kind == Type::Kind::RvalueReference) {
+                const struct Type &o = type_table[p.operand.unqualified()];
+                EntityIndex from = entity_table[inherited].enclosing;
+                bool ambiguous = false;
+                if (o.kind == Type::Kind::ClassType &&
+                    (o.entity == from ||
+                     base_step(o.entity, from, ambiguous)) &&
+                    (o.entity == c || base_step(c, o.entity, ambiguous)))
+                    continue;
+            }
+        }
         OverloadCandidate one;
         one.function = k;
         one.type = entity_table[k].type;
