@@ -916,6 +916,17 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                              "is no enumerator");
             return member_access(member.first_token(), found.entity, m);
         }
+        /* [expr.ref]/4 (E2 names a member of E1's class or of one of
+           its bases): E1.::m or E1.N::m, N a namespace, names none */
+        if (!qscope.dependent &&
+            entity_table[c].kind == Entity::Kind::ClassType &&
+            (qscope.global ||
+             (qscope.entity && entity_table[qscope.entity].kind ==
+                                   Entity::Kind::NamespaceEntity)))
+            return ill_formed(n,
+                              "a qualified member name of a namespace names "
+                              "no member of the object's class",
+                              "expr.ref");
         require_complete(qscope.entity);
         if (qscope.global || qscope.dependent || !qscope.entity ||
             entity_table[qscope.entity].kind != Entity::Kind::ClassType ||

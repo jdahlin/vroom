@@ -4799,6 +4799,17 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
                                    "declaration shall refer to a previously "
                                    "declared member of the class",
                                    "dcl.meaning");
+    /* [class.mfct]/2: "Except for member function definitions that
+       appear outside of a class definition, and except for explicit
+       specializations ... a member function shall not be redeclared" */
+    if (!definition && !s.extern_ && !specialization_declarator &&
+        !specialized_member && e &&
+        entity_table[e].kind == Entity::Kind::Function &&
+        !entity_table[qualifier].instantiation)
+        return ill_formed(declaration,
+                          "an out-of-class declaration of a member function "
+                          "must be a definition",
+                          "class.mfct");
     if (!definition || s.extern_)
         return not_supported_because(
             declaration, "class.mfct",
