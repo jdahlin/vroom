@@ -17,6 +17,7 @@
 #ifndef VCC_CPLUSPLUS_SEMA_H
 #define VCC_CPLUSPLUS_SEMA_H
 
+#include "common/bytes.h"
 #include "common/constant-arithmetic.h"
 #include "frontend/cplusplus/parse.h"
 #include "frontend/cplusplus/syntax.h"
@@ -25,9 +26,11 @@
 #include "frontend/cplusplus/sema/enum-properties.h"
 #include "common/fail.h"
 #include "frontend/cplusplus/flags.h"
+#include "port/cpu.h"
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <source_location>
 
 namespace cplusplus
 {
@@ -515,6 +518,9 @@ enum class GnuFlag : uint64_t {
     PreserveAll = 1ull << 33,
     /* nonnull without argument positions: every pointer parameter is nonnull */
     NonnullAll = 1ull << 34,
+    /* clang's weak_import: a declaration's symbol is weak, a definition's
+       is not */
+    WeakImport = 1ull << 40,
     /* clang's nodebug: an inlined copy keeps its caller's line rows
        (<immintrin.h>'s intrinsics, AstSymbolFlagNodebug) */
     Nodebug = 1ull << 35,
@@ -724,11 +730,6 @@ struct EntityDetails {
        attribute and [ext:clang_pragma_attribute] pragmas give it, the offset
        plus one of a string in target_strings (0: none) */
     uint32_t target_features = 0;
-    /* the declaration of the translation unit whose use first needed the
-       definition ([temp.inst]/4), 0 if none: an argument-dependent error
-       of the instantiated body makes it ill-formed (clang: "in
-       instantiation of ... requested here") */
-    SyntaxRef member_needed_by = 0;
     /* [temp.alias]/2, /4: an alias template's specialization kept for its
        dependent arguments (CWG 1558) whose type-id is not dependent: that
        type, which clang mangles ([impl.clang]) */
@@ -1128,6 +1129,11 @@ struct Entity {
        destructor ([class.dtor]); named by its class's name, not bound in
        the class's scope */
     SpecialMember special = SpecialMember::None;
+    /* the declaration of the translation unit whose use first needed the
+       definition ([temp.inst]/4), 0 if none: an argument-dependent error
+       of the instantiated body makes it ill-formed (clang: "in
+       instantiation of ... requested here") */
+    SyntaxRef member_needed_by = 0;
     EntityDetailsPointer rest;
     const EntityDetails &details() const
     {
@@ -1818,16 +1824,34 @@ inline AnalysisResult worse(AnalysisResult a, AnalysisResult b)
 
 /* a construct analysis has no rules for yet */
 /* where in vcc's source a function was called from: its default argument's
-   __builtin_FILE/LINE/FUNCTION are the caller's (as std::source_location) */
+   std::source_location and port::caller_function are the caller's */
 struct CallSite {
     const char *file;
     unsigned line;
     const char *function;
-    explicit CallSite(const char *f = __builtin_FILE(),
-                      unsigned l = __builtin_LINE(),
-                      const char *fn = __builtin_FUNCTION())
-        : file(f), line(l), function(fn)
+    explicit CallSite(
+        const char *fn = port::caller_function(),
+        std::source_location where = std::source_location::current())
+        : file(where.file_name()), line(where.line()), function(fn)
     {
+    }
+};
+
+/* counts an analysed declaration of an allocation function at its scope's
+   end, unless its checks counted it */
+struct AnalysedAllocation {
+    uint32_t &count;
+    uint32_t before;
+    bool applies;
+    AnalysedAllocation(uint32_t &c, bool a) : count(c), before(c), applies(a)
+    {
+    }
+    AnalysedAllocation(const AnalysedAllocation &) = delete;
+    AnalysedAllocation &operator=(const AnalysedAllocation &) = delete;
+    ~AnalysedAllocation()
+    {
+        if (applies && count == before)
+            count++;
     }
 };
 
@@ -1919,13 +1943,13 @@ struct ConstantValue {
         MemberPointer,
     };
 
-    Kind kind = Kind::None;
+    /* (first, and the one-byte members last: 64 bytes, not 96) */
     unsigned __int128 integer = 0;
     double floating = 0;
-    /* pointer and lvalue: the entity designated, 0 for a null pointer;
-       the byte offset in it */
-    EntityIndex designator = 0;
+    /* pointer and lvalue: the byte offset in the entity designated, and
+       that entity, 0 for a null pointer */
     uint64_t offset = 0;
+    EntityIndex designator = 0;
     /* array, class_object, union_object: the values of the elements or
        members are elements[first .. first + count); union_object: count 1,
        member the active member, first its slot among those of all the
@@ -1940,6 +1964,7 @@ struct ConstantValue {
     /* pointer to a single object: its serial (constant_evaluation::object),
        0: none kept */
     uint32_t stamp = 0;
+    Kind kind = Kind::None;
     /* pointer into a string literal's array ([lex.string]/9) */
     bool literal = false;
     /* integer or floating: every lane of a vector has this value
@@ -1950,6 +1975,7 @@ struct ConstantValue {
        stored in it through a pointer or reference */
     bool inactive = false;
 };
+static_assert(sizeof(ConstantValue) == 64);
 
 /* [implimits]/2's quantities for constant evaluation, the bracketed
    numbers: "Recursive constexpr function invocations [512]",
@@ -2185,7 +2211,10 @@ enum class IncrementKind : uint8_t {
 
 class SemanticNode;
 template <auto K> class SemanticView;
+template <auto K> class SemanticEdit;
 
+/* 4-aligned: an 8-aligned value would pad every node */
+#pragma pack(push, 4)
 class SemanticNode
 {
   public:
@@ -2207,22 +2236,60 @@ class SemanticNode
     ValueCategory category = ValueCategory::Prvalue;
     Constness evaluation = Constness::Unknown;
     QualifiedType type;
-    /* a compound assignment's computation type */
-    QualifiedType computation;
     /* the token the node is reported at */
     TokenIndex at = 0;
+
+  private:
+    /* read and changed through the views of their kind, which say what
+       each holds (gen-semantic-views.py): a list's first index and count
+       are in c and d, a computation type in d */
+    template <auto K> friend class SemanticView;
+    template <auto K> friend class SemanticEdit;
     uint32_t a = 0, b = 0, c = 0, d = 0;
-    /* a list's first index and its count */
-    uint32_t first = 0, count = 0;
+
+  public:
     uint64_t value = 0;
 
     /* the fields kind K has, by name (semantic-views.inc); the ASan build
        checks that this node is one */
     template <Kind K> SemanticView<K> as() const;
+    /* ... and set_ the same fields, on a node being changed */
+    template <Kind K> SemanticEdit<K> edit();
+
+    /* for the code that makes a node of any kind: its four slots as they
+       are, and the computation type */
+    struct Slots {
+        uint32_t a = 0, b = 0, c = 0, d = 0;
+    };
+    void set_slots(Slots slots)
+    {
+        a = slots.a;
+        b = slots.b;
+        c = slots.c;
+        d = slots.d;
+    }
+    /* (a node of no computation type keeps its d) */
+    void set_computation(QualifiedType t)
+    {
+        if (t.bits)
+            d = t.bits;
+    }
+    /* a list's place in a node of this kind */
+    void set_list_range(uint32_t first, uint32_t count);
+    /* (a bound member that turns out to be an entity keeps a alone) */
+    void clear_b_and_c()
+    {
+        b = 0;
+        c = 0;
+    }
 
     /* a to d, 0 where the field holds no child node of this kind (the
        kinds with a view) */
     std::array<uint32_t, 4> children() const;
+    /* for a walk over a node of any kind: its list (count 0 where the
+       kind has none) */
+    uint32_t list_first() const;
+    uint32_t list_count() const;
 
     /* op by kind: a Conversion's conversion, an Increment's direction, an
        operator's token; the ASan build checks the kind where it is one */
@@ -2288,12 +2355,57 @@ class SemanticNode
     }
 };
 
+#pragma pack(pop)
+static_assert(sizeof(SemanticNode) == 36);
+
 #include "semantic-views.inc"
 
 template <SemanticNode::Kind K> inline SemanticView<K> SemanticNode::as() const
 {
     check_payload(kind == K);
     return SemanticView<K>(*this);
+}
+
+template <SemanticNode::Kind K> inline SemanticEdit<K> SemanticNode::edit()
+{
+    check_payload(kind == K);
+    return SemanticEdit<K>(*this);
+}
+
+inline uint32_t SemanticNode::list_first() const
+{
+    switch (semantic_list_place[static_cast<size_t>(kind)]) {
+    case 1:
+        return c;
+    case 2:
+        return static_cast<uint32_t>(value);
+    default:
+        return 0;
+    }
+}
+
+inline uint32_t SemanticNode::list_count() const
+{
+    switch (semantic_list_place[static_cast<size_t>(kind)]) {
+    case 1:
+        return d;
+    case 2:
+        return static_cast<uint32_t>(value >> 32);
+    default:
+        return 0;
+    }
+}
+
+inline void SemanticNode::set_list_range(uint32_t first, uint32_t count)
+{
+    uint8_t place = semantic_list_place[static_cast<size_t>(kind)];
+    check_payload(place != 0);
+    if (place == 1) {
+        c = first;
+        d = count;
+    } else {
+        value = static_cast<uint64_t>(count) << 32 | first;
+    }
 }
 
 inline std::array<uint32_t, 4> SemanticNode::children() const
@@ -2343,9 +2455,10 @@ class SemanticTree
     {
         if (n + 1 != nodes.size())
             VBUG("semantic_tree: a list set on a node made before");
+        uint32_t first = nodes[n].list_first();
         if (!items.empty())
-            nodes[n].first = list(items);
-        nodes[n].count = items.size();
+            first = list(items);
+        nodes[n].set_list_range(first, items.size());
     }
     /* the one change of a node others already refer to: a use in a lambda's
        body, once the whole body says what it denotes (pending_uses) */
@@ -2368,20 +2481,16 @@ class SemanticTree
         SemanticNode changed = nodes[n];
         edit(changed);
         /* (by words: a memcmp of this size is a library call) */
-        static_assert(sizeof changed % sizeof(uint64_t) == 0);
-        uint64_t differing = 0;
-        for (size_t i = 0; i < sizeof changed; i += sizeof(uint64_t)) {
-            uint64_t before = 0, after = 0;
-            __builtin_memcpy(&before,
-                             static_cast<const char *>(
-                                 static_cast<const void *>(&nodes[n])) +
-                                 i,
-                             sizeof before);
-            __builtin_memcpy(
-                &after,
+        static_assert(sizeof changed % sizeof(uint32_t) == 0);
+        uint32_t differing = 0;
+        for (size_t i = 0; i < sizeof changed; i += sizeof(uint32_t)) {
+            uint32_t before =
+                vbytes_load_u32(static_cast<const char *>(
+                                    static_cast<const void *>(&nodes[n])) +
+                                i);
+            uint32_t after = vbytes_load_u32(
                 static_cast<const char *>(static_cast<const void *>(&changed)) +
-                    i,
-                sizeof after);
+                i);
             differing |= before ^ after;
         }
         if (!differing)
@@ -6832,6 +6941,7 @@ class SemanticAnalysis
                                                QualifiedType type,
                                                bool constexpr_variable,
                                                bool &constructed);
+    bool zero_data(uint32_t node) const;
     uint32_t repeated_value(QualifiedType t, uint32_t element, TokenIndex at);
     /* the case or default label of switch body a jump with the kept value
        goes to, or 0 ([stmt.switch]/5) */
@@ -8679,6 +8789,8 @@ class SemanticAnalysis
     bool alias_template_defaulted(SyntaxRef at, EntityIndex named,
                                   TypeIndex &type, AnalysisResult &result);
     SyntaxRef variable_specialization_id(SyntaxRef d) const;
+    /* a declarator-id, from under its pointer operators and array bounds */
+    static SyntaxRef declarator_id_under_pointers(SyntaxRef d);
     /* an explicit specialization's or instantiation's declarator-id whose
        template-name only a declaration not analysed declares: refused with
        that declaration as the cause; WellFormed otherwise */

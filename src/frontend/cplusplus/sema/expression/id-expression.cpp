@@ -337,6 +337,11 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         return structured_binding_use(t, e, m);
     complete_static_member_array(e);
     const Entity &x = entity_table[e];
+    /* [expr.prim.id.unqual]/1: a namespace is no expression */
+    if (is_namespace(e))
+        return ill_formed_at_token(t,
+                                   "a namespace name is used as an expression",
+                                   "expr.prim.id.unqual");
     if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.prim.id",

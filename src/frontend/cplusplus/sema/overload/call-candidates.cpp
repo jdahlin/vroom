@@ -239,7 +239,10 @@ AnalysisResult SemanticAnalysis::resolve_call(
         implied.type = type_table[semantics[object].type.unqualified()].operand;
         implied.category = ValueCategory::Lvalue;
         if (semantics[object].kind == SemanticNode::Kind::Address)
-            implied.category = semantics[semantics[object].a].category;
+            implied.category = semantics[semantics[object]
+                                             .as<SemanticNode::Kind::Address>()
+                                             .operand()]
+                                   .category;
     }
     OwnedArray<OverloadCandidate> candidates;
     /* [over.match.funcs]/2: "the set of candidate functions can contain
@@ -299,8 +302,13 @@ AnalysisResult SemanticAnalysis::resolve_call(
        implied object argument may be its base subobject) */
     if (object &&
         semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction &&
-        semantics[f.node].c)
-        object_class = entity_index_in(semantics[f.node].c);
+        semantics[f.node]
+            .as<SemanticNode::Kind::BoundMemberFunction>()
+            .accessed_through())
+        object_class =
+            entity_index_in(semantics[f.node]
+                                .as<SemanticNode::Kind::BoundMemberFunction>()
+                                .accessed_through());
     EntityIndex access_class_of = object_class;
     if (!access_class_of)
         access_class_of = using_naming_class(callee_at);
@@ -328,14 +336,16 @@ AnalysisResult SemanticAnalysis::resolve_call(
         selected.type = x.type;
         if (implicit_this && !static_with_object) {
             selected.kind = SemanticNode::Kind::BoundMemberFunction;
-            selected.a = implicit_this;
+            selected.edit<SemanticNode::Kind::BoundMemberFunction>().set_object(
+                implicit_this);
             selected.set_entity_b(c);
-            selected.c = 0;
+            selected.edit<SemanticNode::Kind::BoundMemberFunction>()
+                .set_accessed_through(0);
         } else if (static_with_object) {
             selected.kind = SemanticNode::Kind::Entity;
             selected.set_entity_a(c);
-            selected.b = 0;
-            selected.c = 0;
+            selected.clear_b_and_c();
+
         } else if (bound) {
             selected.set_entity_b(c);
         } else {

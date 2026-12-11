@@ -349,16 +349,16 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        function ... is looked up in the dynamic type's virtual
        destructor": [abi:vtable-components] the deleting destructor in the
        slot after the complete object one destroys and deallocates */
-    NodeOperands operands = {.c = call.node,
-                             .d = static_cast<uint32_t>(cookie),
-                             .computation = deleted.type};
+    /* (value: DeleteObject's virtual_destructor, the cookie above it) */
+    NodeOperands operands = {
+        .c = call.node, .computation = deleted.type, .value = cookie << 32};
     if (!array && c && entity_table[c].details().destructor &&
         entity_table[entity_table[c].details().destructor].virtual_) {
         /* ... but ::delete's global deallocation function is called here,
            after the complete object destructor */
-        operands.value = 1;
+        operands.value |= 1;
         if (global)
-            operands.value = 2;
+            operands.value ^= 3; /* 1 to 2 */
     }
     uint8_t form = 0;
     if (array)

@@ -44,6 +44,7 @@
 #include <array>
 
 #include "../vir-internal.h"
+#include "common/checked-arithmetic.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -117,7 +118,7 @@ bool hoist_address(const vir::Function *f, uint32_t v, uint32_t *root,
 
     while (f->insns[v].op == vir::Op::Ptradd &&
            hoist_constant(f, f->insns[v].b, &k)) {
-        if (__builtin_add_overflow(sum, k, &sum))
+        if (!common::checked_add(sum, k, &sum))
             return false;
         if (sum <= -HOIST_OFFSET_MAX || sum >= HOIST_OFFSET_MAX)
             return false;

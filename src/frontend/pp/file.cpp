@@ -1,4 +1,5 @@
 /* vcc preprocessor: process-wide allocation, the per-file token skeleton, arenas */
+#include <atomic>
 #include <bit>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -18,7 +19,8 @@ std::atomic<size_t> shared_region_used;
 
 VPRIV void *shared_allocate(size_t n)
 {
-    char *b0 = __atomic_load_n(&pp::shared_region_base, __ATOMIC_ACQUIRE);
+    char *b0 =
+        std::atomic_ref(pp::shared_region_base).load(std::memory_order_acquire);
     size_t off;
 
     if (!b0) [[unlikely]] {
@@ -26,8 +28,9 @@ VPRIV void *shared_allocate(size_t n)
                  pp::address_space_reserve(PP_SHARED_REGION_SIZE)),
              *z = nullptr;
 
-        if (__atomic_compare_exchange_n(&pp::shared_region_base, &z, b, false,
-                                        __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        if (std::atomic_ref(pp::shared_region_base)
+                .compare_exchange_strong(z, b, std::memory_order_acq_rel,
+                                         std::memory_order_acquire))
             b0 = b;
         else
             munmap(b, PP_SHARED_REGION_SIZE),
@@ -43,7 +46,8 @@ VPRIV void *shared_allocate(size_t n)
 
 VPRIV const char *shared_base()
 {
-    return __atomic_load_n(&pp::shared_region_base, __ATOMIC_ACQUIRE);
+    return std::atomic_ref(pp::shared_region_base)
+        .load(std::memory_order_acquire);
 }
 
 static int token_spelling_equals(const lex::File *f, const lex::Token *v,
@@ -233,14 +237,15 @@ static pp::Skeleton *skeleton_build(const lex::File *f)
 VPRIV const pp::Skeleton *skeleton_get(const lex::File *f, bool *fresh)
 {
     lex::File *w = VUNCONST(lex::File *, f);
-    void *fi = __atomic_load_n(&w->pp, __ATOMIC_ACQUIRE), *z = nullptr;
+    void *fi = std::atomic_ref(w->pp).load(std::memory_order_acquire),
+         *z = nullptr;
 
     *fresh = false;
     if (fi != nullptr) [[likely]]
         return static_cast<const pp::Skeleton *>(fi);
     fi = pp::skeleton_build(f);
-    if (!__atomic_compare_exchange_n(&w->pp, &z, fi, false, __ATOMIC_ACQ_REL,
-                                     __ATOMIC_ACQUIRE))
+    if (!std::atomic_ref(w->pp).compare_exchange_strong(
+            z, fi, std::memory_order_acq_rel, std::memory_order_acquire))
         return static_cast<const pp::Skeleton *>(
             z); /* lost the race; ours is wasted */
     *fresh = true;
@@ -252,8 +257,9 @@ VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
                                    uint32_t off)
 {
     pp::Skeleton *fi = VUNCONST(pp::Skeleton *, cfi);
-    uint32_t *l = __atomic_load_n(&fi->line_offsets, __ATOMIC_ACQUIRE), n, lo,
-             hi;
+    uint32_t *l = std::atomic_ref(fi->line_offsets)
+                      .load(std::memory_order_acquire),
+             n, lo, hi;
 
     if (!l) {
         uint32_t *z = nullptr, c = 0;
@@ -272,13 +278,14 @@ VPRIV uint32_t file_line_of_offset(const lex::File *f, const pp::Skeleton *cfi,
                   memchr(p, '\n', static_cast<size_t>(end - p))));
              p++)
             l[c++] = static_cast<uint32_t>(p - f->src);
-        __atomic_store_n(&fi->line_count, c,
-                         __ATOMIC_RELAXED); /* a loser writes it too */
-        if (!__atomic_compare_exchange_n(&fi->line_offsets, &z, l, false,
-                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        std::atomic_ref(fi->line_count)
+            .store(c, std::memory_order_relaxed); /* a loser writes it too */
+        if (!std::atomic_ref(fi->line_offsets)
+                 .compare_exchange_strong(z, l, std::memory_order_acq_rel,
+                                          std::memory_order_acquire))
             l = z;
     }
-    n = __atomic_load_n(&fi->line_count, __ATOMIC_ACQUIRE);
+    n = std::atomic_ref(fi->line_count).load(std::memory_order_acquire);
     /* number of newlines before off */
     lo = 0, hi = n;
     while (lo < hi) {

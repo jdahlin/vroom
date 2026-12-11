@@ -781,6 +781,10 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     if (default_argument)
         for (const ParameterMeaning &parameter : function_parameters)
             defaulted_parameters.append(parameter);
+    /* (analysed once, counted once: a new-expression judges its
+       candidates; a redeclaration is counted by its checks) */
+    AnalysedAllocation counted(allocation_declarations_analysed,
+                               m.allocation != AllocationFunction::None);
     /* [basic.stc.dynamic.allocation]/1: an allocation function is a class
        member or a function of the global scope */
     if (m.allocation != AllocationFunction::None) {
@@ -1237,6 +1241,29 @@ AnalysisResult SemanticAnalysis::friend_specialization(EntityIndex c,
     uint32_t index = 0;
     Specified named;
     ScopedValue<bool> allowed(friend_allowed, true);
+    /* [class.friend]/11, [namespace.memdef]/3: an unqualified name is not
+       looked up in the class: its own member of the name is passed over */
+    EntityIndex scope = current_scope;
+    EntityIndex in_class = defining_class;
+    SyntaxElement id = DeclaratorParts::of_declaration(n).id;
+    SyntaxElement name;
+    if (id.is(SyntaxKind::SimpleTemplateId))
+        name = id.simple_template_id().template_name();
+    /* (a member of the class named after it, an argument's or a
+       parameter's type, is looked up there: then not passed over) */
+    bool class_names = false;
+    if (name)
+        for (TokenIndex t = name.token() + 1; t < n.end_token(); t = t + 1)
+            if (tokens[t].kind == TokenKind::Identifier &&
+                entity_table.find(c, tokens.identifier(t)))
+                class_names = true;
+    if (name && !class_names &&
+        entity_table.find(c, tokens.identifier(name.token()))) {
+        scope = enclosing_namespace(c);
+        in_class = EntityIndex{};
+    }
+    ScopedValue<EntityIndex> looked_in(current_scope, scope);
+    ScopedValue<EntityIndex> past_class(defining_class, in_class);
     VTRY(r, named_specialization(n, n, lead, false, true, named, index, c));
     FriendRecord f;
     f.granting = c;
@@ -1333,6 +1360,18 @@ AnalysisResult SemanticAnalysis::friend_member_function(
            its assignment operators from C++14, its destructor from C++20;
            all non-throwing (part of the type from C++17). */
         StandardEdition edition = tokens.files.behavior.edition;
+        /* [except.spec]: before C++11 the implicit member of a class with
+           no base and no member of class type is throw(), which this
+           declaration, written without it, shall repeat ([impl.clang] an
+           error there) */
+        OwnedArray<EntityIndex> subobjects;
+        subobject_classes(k, subobjects);
+        if (edition < StandardEdition::Cplusplus11 && subobjects.empty() &&
+            !m.exceptions.written)
+            return ill_formed(n,
+                              "a friend declaration of an implicit member "
+                              "is missing its exception specification",
+                              "except.spec");
         if (!trivial_special_members(k)) {
             /* (before C++11 no constexpr and no exception specification
                of the type to agree with) */

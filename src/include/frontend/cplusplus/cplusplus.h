@@ -316,9 +316,8 @@ struct DiagnosticOptions {
         const char *group;
         bool enabled;
         int8_t error;
-    } group_settings[32];
-    unsigned group_setting_count = 0;
-
+    };
+    OwnedArray<GroupSetting> group_settings;
     /* one command line argument; false if it is not a diagnostic option */
     bool parse(const char *argument);
     DiagnosticSeverity severity(DiagnosticId id) const;

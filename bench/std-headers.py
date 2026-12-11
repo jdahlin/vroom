@@ -10,6 +10,12 @@ has no `.` is a C++ library header (C headers are included as `<name.h>`).
   bench/std-headers.py            exit 1 on a header outside ALLOWED
   bench/std-headers.py --list     print each C++ library include in src/
 
+It also checks the compiler builtins that are expressions of their own, not
+calls (__builtin_offsetof, __builtin_bit_cast, __builtin_LINE, ...): clang-query
+has no matcher for them, so .clang-tidy's custom-no-raw-builtin, which covers
+the call forms, cannot see them.  Outside the wrapper header each is an error
+naming the standard spelling to use instead.
+
 Needs only the checkout; well under a second.
 """
 import argparse
@@ -59,6 +65,25 @@ BANNED = re.compile(r'std::(?:istream_iterator|ostream_iterator|'
                     r'istreambuf_iterator|ostreambuf_iterator|'
                     r'back_insert_iterator|front_insert_iterator|insert_iterator|'
                     r'back_inserter|front_inserter|inserter)\b')
+# builtins that are expressions of their own, not calls -> what to write
+EXPRESSION_BUILTINS = {
+    'offsetof': 'offsetof from <stddef.h>',
+    'va_arg': 'va_arg from <stdarg.h>',
+    'bit_cast': 'std::bit_cast',
+    'shufflevector': 'a named wrapper',
+    'FILE': 'std::source_location',
+    'FILE_NAME': 'std::source_location',
+    'LINE': 'std::source_location',
+    'COLUMN': 'std::source_location',
+    'FUNCTION': 'port::caller_function (port/cpu.h)',
+    'FUNCSIG': 'std::source_location',
+    'source_location': 'std::source_location',
+}
+BUILTIN_WRAPPERS = ('src/include/port/cpu.h',)
+# a comment or a string or character literal (skipped), or such a builtin
+BUILTIN_USE = re.compile(
+    r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|' r"'(?:\\.|[^'\\\n])*'|"
+    r'\b__builtin_(' + '|'.join(EXPRESSION_BUILTINS) + r')\s*\(', re.S)
 INCLUDE = re.compile(r'^\s*#\s*include\s*<([^>.]+)>', re.M)
 SUFFIXES = ('.c', '.cpp', '.h', '.hpp', '.inc')
 
@@ -86,6 +111,17 @@ def includes():
                       'streams or allocates (doc/RESEARCH-std-freestanding.md)',
                       file=sys.stderr)
                 BAD_NAMES.append(1)
+            if os.path.relpath(path, ROOT) not in BUILTIN_WRAPPERS:
+                for m in BUILTIN_USE.finditer(text):
+                    if not m.group(1):
+                        continue
+                    line = text.count('\n', 0, m.start()) + 1
+                    print(f'{os.path.relpath(path, ROOT)}:{line}: '
+                          f'__builtin_{m.group(1)}: use '
+                          f'{EXPRESSION_BUILTINS[m.group(1)]} (.clang-tidy\'s '
+                          'custom-no-raw-builtin covers the call forms)',
+                          file=sys.stderr)
+                    BAD_NAMES.append(1)
             for m in INCLUDE.finditer(text):
                 line = text.count('\n', 0, m.start()) + 1
                 yield os.path.relpath(path, ROOT), line, m.group(1).strip()

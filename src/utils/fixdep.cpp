@@ -10,6 +10,7 @@
  * kept (files never change under vccd, as for the token cache).  fixdep
  * opens and reads all ~900 headers of a TU every time (~29 ms CPU per TU).
  */
+#include <atomic>
 #include <array>
 #include <ctype.h>
 #include <errno.h>
@@ -139,13 +140,14 @@ static char *configs_scan(const char *text)
 static const char *file_configs(const lex::File *f)
 {
     lex::File *w = VUNCONST(lex::File *, f);
-    char *names = __atomic_load_n(&w->fixdep, __ATOMIC_ACQUIRE), *exp = nullptr;
+    char *names = std::atomic_ref(w->fixdep).load(std::memory_order_acquire),
+         *exp = nullptr;
 
     if (names)
         return names;
     names = utils::configs_scan(f->src);
-    if (!__atomic_compare_exchange_n(&w->fixdep, &exp, names, false,
-                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    if (!std::atomic_ref(w->fixdep).compare_exchange_strong(
+            exp, names, std::memory_order_acq_rel, std::memory_order_acquire)) {
         free(names);
         names = exp;
     }
