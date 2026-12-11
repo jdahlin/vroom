@@ -1220,8 +1220,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                result's T subobject initializes the object (APSIntPtr's
                operator const APSInt & for an APInt) */
             const struct Type &yielded = type_table[m.type.unqualified()];
+            /* (a prvalue of the derived class too: the copy constructor's
+               const T& binds its T subobject, [dcl.init]/17.6.3) */
             if (converted && m.type.unqualified() != type.unqualified() &&
-                m.category != ValueCategory::Prvalue &&
                 yielded.kind == Type::Kind::ClassType &&
                 derived_from(yielded.entity, target.entity)) {
                 VTRY(b, to_base(first_token(at), target.entity, m));
