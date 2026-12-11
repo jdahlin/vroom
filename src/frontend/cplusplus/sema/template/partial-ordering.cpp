@@ -146,6 +146,17 @@ bool SemanticAnalysis::orderable(QualifiedType t, bool packs,
                (deduce_type's TT<i>), not an expression naming parameters
                (a non-deduced context, [temp.deduct.type]/5.3) */
             auto comparable = [&](const TemplateArgument &y) {
+                /* (a member of a dependent specialization among the
+                   arguments, Bar<X, typename enable_if<check<X>()>::type>:
+                   a non-deduced context that must still match the other's
+                   argument once substituted, which clang finds it does
+                   not (CWG2160's check), not followed) */
+                if (y.kind == TemplateArgument::KindT::Type &&
+                    type_table[y.type.unqualified()].kind ==
+                        Type::Kind::Dependent &&
+                    entity_table[type_table[y.type.unqualified()].entity]
+                            .kind == Entity::Kind::DependentMember)
+                    return false;
                 /* (a template: deduced or compared by its name) */
                 if (y.kind == TemplateArgument::KindT::Type ||
                     y.kind == TemplateArgument::KindT::TemplateName)
