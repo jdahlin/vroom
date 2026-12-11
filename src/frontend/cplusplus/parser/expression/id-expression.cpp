@@ -428,7 +428,10 @@ NodeIndex Parser::id_expression(bool member)
             return expected("an id-expression", "expr.prim.id");
         add_token();
         template_keyword = true;
-        if (!at_identifier() && !at(StandardKeyword::Operator))
+        /* [expr.prim.id.dtor]: p->template ~T() is parsed as the destructor
+           name; sema diagnoses the keyword ([impl.clang]) */
+        if (!at_identifier() && !at(StandardKeyword::Operator) &&
+            !(member && at(PreprocessingOpOrPunc::Tilde)))
             return expected("a template-id after template", "temp.names");
     }
     bool dependent_qualifier = qualifier && qualifier_dependent;
