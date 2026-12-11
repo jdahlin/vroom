@@ -71,7 +71,8 @@ void SemanticAnalysis::note_defaulted_equality(EntityIndex c, EntityIndex f)
 AnalysisResult SemanticAnalysis::compare_subobjects(
     TokenIndex at, QualifiedType type, ExpressionMeaning x, ExpressionMeaning y,
     ExpressionMeaning &all, bool &any, bool &deleted,
-    OwnedArray<uint32_t> *statements, QualifiedType category, bool &constant)
+    OwnedArray<SemanticIndex> *statements, QualifiedType category,
+    bool &constant)
 {
     /* a copy: array_element interns types, which moves the table */
     const struct Type t = type_table[type.unqualified()];
@@ -150,7 +151,7 @@ AnalysisResult SemanticAnalysis::constexpr_compatible(SyntaxRef n,
 AnalysisResult
 SemanticAnalysis::defaulted_inequality(TokenIndex at,
                                        const OwnedArray<uint32_t> &parameters,
-                                       bool of_class, uint32_t &block)
+                                       bool of_class, SemanticIndex &block)
 {
     if (parameters.size() != 2u)
         return not_supported_because(
@@ -174,7 +175,7 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
     if (compared == AnalysisResult::IllFormed) {
         diagnostics.discard_since(issued);
         entity_table[last_declared].deleted = true;
-        OwnedArray<uint32_t> none;
+        OwnedArray<SemanticIndex> none;
         block = block_statement(at, none);
         return AnalysisResult::WellFormed;
     }
@@ -194,7 +195,7 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
     VTRY(c2, constexpr_compatible(current_declaration,
                                   literal && potential_constant(equal.node) !=
                                                  Constness::NotConstant));
-    OwnedArray<uint32_t> statements;
+    OwnedArray<SemanticIndex> statements;
     statements.append(
         statement_node(SemanticNode::Kind::ReturnStatement, at, equal.node));
     block = block_statement(at, statements);
@@ -209,9 +210,11 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
  * statements `R c = x_i <=> y_i; if (c != 0) return c;` for one
  * subobject.
  */
-AnalysisResult SemanticAnalysis::three_way_step(
-    TokenIndex at, ExpressionMeaning x, ExpressionMeaning y, bool &deleted,
-    OwnedArray<uint32_t> &statements, QualifiedType category, bool &constant)
+AnalysisResult
+SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
+                                 ExpressionMeaning y, bool &deleted,
+                                 OwnedArray<SemanticIndex> &statements,
+                                 QualifiedType category, bool &constant)
 {
     ExpressionMeaning compared;
     size_t issued = diagnostics.messages.size();
@@ -240,7 +243,7 @@ AnalysisResult SemanticAnalysis::three_way_step(
     VTRY_VALUE(initial, initialize_with(current_declaration, compared, category,
                                         InitForm::Copy));
     entity_table[v].definition = initial.node;
-    uint32_t declaration = statement_node(
+    SemanticIndex declaration = statement_node(
         SemanticNode::Kind::DeclarationStatement, at, v.index(), initial.node);
     ExpressionMeaning variable;
     VTRY(r2b, named_entity(at, v, variable, false));
@@ -267,8 +270,8 @@ AnalysisResult SemanticAnalysis::three_way_step(
  */
 AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     TokenIndex at, const OwnedArray<uint32_t> &parameters, bool of_class,
-    QualifiedType category, OwnedArray<uint32_t> &statements, bool constant,
-    bool equality_compatible, uint32_t &block)
+    QualifiedType category, OwnedArray<SemanticIndex> &statements,
+    bool constant, bool equality_compatible, SemanticIndex &block)
 {
     EntityIndex c = type_table[category.unqualified()].entity;
     const char *name = "equivalent";
@@ -312,7 +315,7 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     return AnalysisResult::WellFormed;
 }
 
-bool SemanticAnalysis::calls_non_constexpr(uint32_t node) const
+bool SemanticAnalysis::calls_non_constexpr(SemanticIndex node) const
 {
     const SemanticNode &x = semantics[node];
     switch (x.kind) {
@@ -326,7 +329,7 @@ bool SemanticAnalysis::calls_non_constexpr(uint32_t node) const
             x.as<SemanticNode::Kind::Conversion>().operand());
     case SemanticNode::Kind::Call: {
         auto call_node = x.as<SemanticNode::Kind::Call>();
-        uint32_t callee = call_node.callee();
+        SemanticIndex callee = call_node.callee();
         if (semantics[callee].kind == SemanticNode::Kind::Conversion)
             callee = semantics[callee]
                          .as<SemanticNode::Kind::Conversion>()
@@ -411,7 +414,7 @@ bool SemanticAnalysis::cannot_throw_comparison(EntityIndex c)
  * class's bases and non-static data members.
  */
 AnalysisResult SemanticAnalysis::defaulted_equality(
-    TokenIndex at, const OwnedArray<uint32_t> &parameters, uint32_t &block)
+    TokenIndex at, const OwnedArray<uint32_t> &parameters, SemanticIndex &block)
 {
     EntityIndex compared = defaulted_comparison;
     ScopedValue<EntityIndex> clear_compared(defaulted_comparison, 0);
@@ -445,7 +448,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     ExpressionMeaning all;
     bool any = false, deleted = false;
     QualifiedType category;
-    OwnedArray<uint32_t> statements;
+    OwnedArray<SemanticIndex> statements;
     bool constant = true;
     /* [class.compare.default]/5: the == a defaulted <=> declares compares
        the same subobjects by == */
@@ -519,7 +522,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                 r = member_access(at, member, sides[k]);
             VTRY(r2, r);
         }
-        OwnedArray<uint32_t> *collected = nullptr;
+        OwnedArray<SemanticIndex> *collected = nullptr;
         if (three_way)
             collected = &statements;
         AnalysisResult r =
@@ -533,7 +536,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                not an error where it is declared */
             diagnostics.discard_since(issued);
             entity_table[last_declared].deleted = true;
-            OwnedArray<uint32_t> none;
+            OwnedArray<SemanticIndex> none;
             block = block_statement(at, none);
             return AnalysisResult::WellFormed;
         }

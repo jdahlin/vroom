@@ -63,7 +63,7 @@ uint32_t CLowering::member_function_pointer_of(uint32_t ptr, uint32_t adj,
  * pointer sets ptr to a null function pointer and must ensure that the low
  * bit of adj is clear".
  */
-uint32_t CLowering::member_pointer(uint32_t n)
+uint32_t CLowering::member_pointer(SemanticIndex n)
 {
     const SemanticNode &x = node(n);
     EntityIndex member = 0;
@@ -120,7 +120,7 @@ uint32_t CLowering::null_member_pointer(QualifiedType t, TokenIndex at)
         cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c), 0), at);
 }
 
-uint32_t CLowering::read_first(uint32_t n, Reread &r, const char *what)
+uint32_t CLowering::read_first(SemanticIndex n, Reread &r, const char *what)
 {
     r = Reread();
     r.node = n;
@@ -139,7 +139,7 @@ uint32_t CLowering::read_first(uint32_t n, Reread &r, const char *what)
 /* a member pointer constant, or a variable's value, through member pointer
    conversions: lowered as new objects (compound literals) each time, with
    no effect */
-bool CLowering::rereadable_member_pointer(uint32_t n) const
+bool CLowering::rereadable_member_pointer(SemanticIndex n) const
 {
     EntityIndex member = 0;
     int64_t adjustment = 0;
@@ -276,7 +276,7 @@ uint32_t CLowering::member_pointer_object(const SemanticNode &n)
  * ARM representation) the low bit of adj is clear": p.ptr != 0 || (p.adj &
  * 1).
  */
-uint32_t CLowering::member_pointer_test(uint32_t n, TokenIndex at)
+uint32_t CLowering::member_pointer_test(SemanticIndex n, TokenIndex at)
 {
     cc::AstQualifiedType i = cc::ast_builder_type_basic(cc::AstTypeInt);
     cc::AstQualifiedType d = cc::ast_builder_type_ptrdiff(c);
@@ -397,7 +397,7 @@ uint32_t CLowering::member_function_call(const SemanticNode &n,
     cc::AstQualifiedType d = cc::ast_builder_type_ptrdiff(c);
     cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
     cc::AstQualifiedType bytes = pointer_to(byte);
-    auto hold = [&](uint32_t value, cc::AstQualifiedType to) -> uint32_t {
+    auto hold = [&](SemanticIndex value, cc::AstQualifiedType to) -> uint32_t {
         if (!expressions)
             return held_value(value, to, items);
         uint32_t lowered = expression(value);

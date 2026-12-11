@@ -1039,7 +1039,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
     EntityIndex source = synthesized_variable(sf, parameter, true);
     bool move =
         type_table[parameter.unqualified()].kind == Type::Kind::RvalueReference;
-    OwnedArray<uint32_t> statements;
+    OwnedArray<SemanticIndex> statements;
     AnalysisResult r = implicit_assignment(c, n, source, move, statements);
     if (r == AnalysisResult::WellFormed) {
         /* return *this; */
@@ -1059,7 +1059,7 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
 AnalysisResult
 SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                                       EntityIndex source, bool move,
-                                      OwnedArray<uint32_t> &statements)
+                                      OwnedArray<SemanticIndex> &statements)
 {
     TokenIndex at = n.first_token();
     OwnedArray<EntityIndex> order;

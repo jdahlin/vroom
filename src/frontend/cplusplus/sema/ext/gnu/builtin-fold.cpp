@@ -68,8 +68,7 @@ Constness SemanticAnalysis::evaluate_integer_builtin(ConstantEvaluation &state,
                                                      ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     std::array<ConstantValue, 2> x;
     for (uint32_t i = 0; i < invocation.arguments_count() && i < 2; i++) {
         Constness c = evaluate_node(state, items[i], x[i]);
@@ -139,8 +138,7 @@ Constness SemanticAnalysis::evaluate_floating_classification(
     ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     uint32_t last = invocation.arguments_count() - 1;
     std::array<ConstantValue, 2> x;
     /* fpclassify's five leading arguments are the classes' values */
@@ -296,12 +294,11 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
                                                     ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     /* (memcmp and memchr take void pointers: the pointer is the argument
        before the conversions to void and from a more cv-qualified type,
        which is the same address, and its type tells the elements') */
-    std::array<uint32_t, 3> nodes = {0, 0, 0};
+    std::array<SemanticIndex, 3> nodes = {};
     std::array<ConstantValue, 3> x;
     for (uint32_t i = 0; i < invocation.arguments_count() && i < 3; i++) {
         nodes[i] = items[i];
@@ -445,7 +442,7 @@ SemanticAnalysis::evaluate_classify_type_builtin(const SemanticNode &call,
     if (invocation.arguments_count() != 1)
         return Constness::Unknown;
     QualifiedType t =
-        semantics[semantics.items(invocation.arguments_first())[0]].type;
+        semantics[semantics.nodes(invocation.arguments_first())[0]].type;
     const struct Type &r = type_table[t.unqualified()];
     int number = -1;
     switch (r.kind) {
@@ -487,7 +484,7 @@ SemanticAnalysis::evaluate_classify_type_builtin(const SemanticNode &call,
 
 /* whether evaluating the expression n changes nothing: names, constants
    and the operators that only compute (no assignment, increment or call) */
-bool SemanticAnalysis::effect_free(uint32_t n) const
+bool SemanticAnalysis::effect_free(SemanticIndex n) const
 {
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
@@ -507,7 +504,7 @@ bool SemanticAnalysis::effect_free(uint32_t n) const
     case SemanticNode::Kind::LogicalAnd:
     case SemanticNode::Kind::LogicalOr:
     case SemanticNode::Kind::Comma: {
-        std::array<uint32_t, 4> operands = x.children();
+        std::array<SemanticIndex, 4> operands = x.children();
         return effect_free(operands[0]) && effect_free(operands[1]);
     }
     case SemanticNode::Kind::Conditional: {
@@ -521,7 +518,7 @@ bool SemanticAnalysis::effect_free(uint32_t n) const
     }
 }
 
-bool SemanticAnalysis::reads_a_value(uint32_t n) const
+bool SemanticAnalysis::reads_a_value(SemanticIndex n) const
 {
     if (!n)
         return false;
@@ -544,7 +541,7 @@ bool SemanticAnalysis::reads_a_value(uint32_t n) const
     case SemanticNode::Kind::LogicalAnd:
     case SemanticNode::Kind::LogicalOr:
     case SemanticNode::Kind::Comma: {
-        std::array<uint32_t, 4> operands = x.children();
+        std::array<SemanticIndex, 4> operands = x.children();
         return reads_a_value(operands[0]) || reads_a_value(operands[1]);
     }
     case SemanticNode::Kind::Conditional: {
@@ -572,12 +569,11 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
                                                bool dynamic, ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     if (invocation.arguments_count() != 2)
         return Constness::Unknown;
     /* (the pointer as written, before the conversion to const void *) */
-    uint32_t node = items[0];
+    SemanticIndex node = items[0];
     while (semantics[node].kind == SemanticNode::Kind::Conversion &&
            (semantics[node].conversion() == ConversionKind::Pointer ||
             semantics[node].conversion() == ConversionKind::QualificationCast))
@@ -599,7 +595,7 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
            "(size_t)-1" for the maximum estimates (types 0 and 1), 0 for
            the minimum ones (2 and 3); __builtin_dynamic_object_size is
            left unanswered */
-        uint32_t root = node;
+        SemanticIndex root = node;
         while (semantics[root].kind == SemanticNode::Kind::Conversion ||
                semantics[root].kind == SemanticNode::Kind::Address ||
                semantics[root].kind == SemanticNode::Kind::Member ||
@@ -611,7 +607,7 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
         /* (the run below is in the caller's evaluation, which the operand
            must not change: only a free function of no arguments, which
            reaches none of the caller's objects, is run or answered) */
-        uint32_t callee =
+        SemanticIndex callee =
             semantics[root].as<SemanticNode::Kind::Call>().callee();
         if (semantics[callee].kind == SemanticNode::Kind::Conversion)
             callee = semantics[callee]
@@ -704,8 +700,7 @@ Constness SemanticAnalysis::evaluate_overflow_builtin(ConstantEvaluation &state,
                                                       ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     if (invocation.arguments_count() != 3)
         return Constness::Unknown;
     std::array<ConstantValue, 3> x;
@@ -777,8 +772,7 @@ Constness SemanticAnalysis::evaluate_carry_builtin(ConstantEvaluation &state,
                                                    ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     if (invocation.arguments_count() != 4)
         return Constness::Unknown;
     std::array<ConstantValue, 4> x;

@@ -197,7 +197,7 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
         if (evaluation == Constness::NotConstant && m.node)
             evaluation = Constness::Unknown;
         bool beyond = m.beyond_integral_constant;
-        uint32_t operand = m.node;
+        SemanticIndex operand = m.node;
         m = ExpressionMeaning();
         m.type = QualifiedType::make(to.unqualified(), cv_none);
         m.evaluation = evaluation;

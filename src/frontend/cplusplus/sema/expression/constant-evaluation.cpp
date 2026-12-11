@@ -261,12 +261,12 @@ bool is_value(const ConstantValue &v)
    go */
 /* evaluate_initialization's init for an element no initializer list
    gives: zero-initialized */
-constexpr uint32_t zero_initializer = UINT32_MAX;
+constexpr SemanticIndex zero_initializer{UINT32_MAX};
 
 /* the same for an object that is zero-initialized whatever its
    constructors ([dcl.init]/6: each member, not a constructor's call),
    before a constructor runs on it ([dcl.init]/8.2, construct.op) */
-constexpr uint32_t zero_fill = UINT32_MAX - 1;
+constexpr SemanticIndex zero_fill{UINT32_MAX - 1};
 
 /* constant_value::base of a pointer to a single object moved by one (its
    one past the end): there is no array whose elements to index */
@@ -1006,7 +1006,7 @@ void SemanticAnalysis::evaluator_stop_detail()
             SyntaxRef(evaluation_trace.unknown_holder);
 }
 
-void SemanticAnalysis::evaluation_detail(uint32_t node, bool gave_up,
+void SemanticAnalysis::evaluation_detail(SemanticIndex node, bool gave_up,
                                          const ConstantValue &v)
 {
     char text[128];
@@ -1075,14 +1075,14 @@ bool SemanticAnalysis::evaluation_read_inactive_member() const
    rule: the evaluator applies [expr.const]/5 to the tree itself (not
    taking the fold's word), and whether a rule of it holds as clang applies
    it [impl.clang] */
-bool SemanticAnalysis::refuted_by_rule(uint32_t node)
+bool SemanticAnalysis::refuted_by_rule(SemanticIndex node)
 {
     ConstantValue v;
     Constness c = evaluate_value(node, v, true, true);
     return c == Constness::NotConstant && evaluation_rule_applied();
 }
 
-bool SemanticAnalysis::splat_call_value(SyntaxRef at, uint32_t node,
+bool SemanticAnalysis::splat_call_value(SyntaxRef at, SemanticIndex node,
                                         QualifiedType type, InitializedValue &m)
 {
     const struct Type to = type_table[type.unqualified()];
@@ -1114,7 +1114,7 @@ bool SemanticAnalysis::immediate_function_address(
            entity_table[e].immediate;
 }
 
-bool SemanticAnalysis::integer_constant(uint32_t n, uint64_t &value)
+bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value)
 {
     ConstantValue v;
     if (evaluate_value(n, v, false) != Constness::Constant ||
@@ -1124,7 +1124,7 @@ bool SemanticAnalysis::integer_constant(uint32_t n, uint64_t &value)
     return true;
 }
 
-Constness SemanticAnalysis::evaluate_value(uint32_t node, ConstantValue &v,
+Constness SemanticAnalysis::evaluate_value(SemanticIndex node, ConstantValue &v,
                                            bool manifestly_constant_evaluated,
                                            bool refold)
 {
@@ -1181,7 +1181,7 @@ Constness SemanticAnalysis::evaluate_value(uint32_t node, ConstantValue &v,
     return c;
 }
 
-Constness SemanticAnalysis::fold_constant(uint32_t node, ConstantValue &v)
+Constness SemanticAnalysis::fold_constant(SemanticIndex node, ConstantValue &v)
 {
     ConstantEvaluation state;
     state.folding = true;
@@ -1194,7 +1194,7 @@ Constness SemanticAnalysis::fold_constant(uint32_t node, ConstantValue &v)
     return c;
 }
 
-Constness SemanticAnalysis::evaluate_effects(uint32_t node)
+Constness SemanticAnalysis::evaluate_effects(SemanticIndex node)
 {
     if (semantics[node].evaluation == Constness::NotConstant)
         return CONST_NOT_CONSTANT;
@@ -1208,9 +1208,8 @@ Constness SemanticAnalysis::evaluate_effects(uint32_t node)
     return c;
 }
 
-Constness
-SemanticAnalysis::evaluate_object_initializer(ConstantEvaluation &state,
-                                              QualifiedType t, uint32_t init)
+Constness SemanticAnalysis::evaluate_object_initializer(
+    ConstantEvaluation &state, QualifiedType t, SemanticIndex init)
 {
     ConstantEvaluation::Object o;
     append_object(state, o);
@@ -1226,7 +1225,7 @@ unsigned __int128 SemanticAnalysis::wide_variable_value(EntityIndex e) const
     return 0;
 }
 
-bool SemanticAnalysis::keep_wide_value(EntityIndex e, uint32_t node)
+bool SemanticAnalysis::keep_wide_value(EntityIndex e, SemanticIndex node)
 {
     if (!node || !wide_integer(evaluated_type(entity_table[e].type)))
         return false;
@@ -1246,13 +1245,13 @@ bool SemanticAnalysis::keep_wide_value(EntityIndex e, uint32_t node)
     return true;
 }
 
-Constness SemanticAnalysis::evaluate_reference_binding(uint32_t node,
+Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
                                                        bool automatic,
                                                        EntityIndex variable)
 {
     if (semantics[node].kind != SemanticNode::Kind::BindReference)
         return Constness::Unknown;
-    uint32_t root =
+    SemanticIndex root =
         semantics[node].as<SemanticNode::Kind::BindReference>().operand();
     if (!root)
         return Constness::Unknown;
@@ -1347,7 +1346,7 @@ Constness SemanticAnalysis::evaluate_reference_binding(uint32_t node,
             /* a cast to a reference type ([expr.cast]/4), *(T *)&x: the
                object x, or its base subobject; through another pointer
                the evaluation decides */
-            uint32_t q = r.as<SemanticNode::Kind::Indirection>().operand();
+            SemanticIndex q = r.as<SemanticNode::Kind::Indirection>().operand();
             while (
                 q && semantics[q].kind == SemanticNode::Kind::Conversion &&
                 (semantics[q].conversion() == ConversionKind::DerivedToBase ||
@@ -1420,7 +1419,8 @@ Constness SemanticAnalysis::evaluate_reference_binding(uint32_t node,
     return Constness::Constant;
 }
 
-AnalysisResult SemanticAnalysis::evaluate_constant(SyntaxRef at, uint32_t node,
+AnalysisResult SemanticAnalysis::evaluate_constant(SyntaxRef at,
+                                                   SemanticIndex node,
                                                    ConstantValue &v,
                                                    bool &constant)
 {
@@ -1532,7 +1532,7 @@ EntityIndex SemanticAnalysis::element_destructor(QualifiedType type,
     while (type_table[element.unqualified()].kind == Type::Kind::Array)
         element = type_table[element.unqualified()].operand;
     if (type_table[element.unqualified()].kind != Type::Kind::ClassType)
-        return 0;
+        return {};
     return entity_table[type_table[element.unqualified()].entity]
         .details()
         .destructor;
@@ -1723,7 +1723,7 @@ bool SemanticAnalysis::evaluation_modified_outside_object() const
  */
 Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
                                                     QualifiedType t,
-                                                    uint32_t init,
+                                                    SemanticIndex init,
                                                     bool read_only,
                                                     uint32_t place)
 {
@@ -1813,9 +1813,9 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         return c;
     }
     uint32_t given = 0;
-    CheckedSpan<const uint32_t> items;
+    NodeList items;
     uint32_t count = 0;
-    EntityIndex c_entity = 0;
+    EntityIndex c_entity = {};
     if (lanes) {
         /* [ext:gnu_vector_size] the lanes as an array's elements */
         if (record.bound > constant_full_expression_limit)
@@ -1858,7 +1858,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             /* the object is made first, its members indeterminate (zero
                when the construct says so, [dcl.init]/8.2), then the
                constructor runs on it */
-            uint32_t first = 0;
+            SemanticIndex first = {};
             if (semantics[init].op || state.zeroed)
                 first = zero_fill;
             Constness c =
@@ -1959,15 +1959,15 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
         given = semantics[init]
                     .as<SemanticNode::Kind::InitializerList>()
                     .elements_count();
-        items = semantics.items(semantics[init]
+        items = semantics.nodes(semantics[init]
                                     .as<SemanticNode::Kind::InitializerList>()
                                     .elements_first());
     }
     /* [dcl.init.aggr]/4: the elements the list covers: an unnamed
        bit-field has no initializer and is zero */
     if (c_entity && entity_table[c_entity].union_)
-        return evaluate_union_initialization(
-            state, init, zero, given, items.data(), read_only, place, c_entity);
+        return evaluate_union_initialization(state, init, zero, given, items,
+                                             read_only, place, c_entity);
     uint32_t listed = count;
     if (c_entity) {
         listed = 0;
@@ -2027,7 +2027,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
     place_value(state, place) = v;
     uint32_t item = 0;
     for (uint32_t i = 0; i < count; i++) {
-        uint32_t element = 0;
+        SemanticIndex element = {};
         bool listed_member = true;
         if (c_entity)
             listed_member = initializer_member(
@@ -2122,8 +2122,8 @@ uint32_t inactive_slots(State &state, uint32_t count, bool read_only)
  * (the list node's a) its one initializer.
  */
 Constness SemanticAnalysis::evaluate_union_initialization(
-    ConstantEvaluation &state, uint32_t init, bool zero, uint32_t given,
-    const uint32_t *items, bool read_only, uint32_t place, EntityIndex c_entity)
+    ConstantEvaluation &state, SemanticIndex init, bool zero, uint32_t given,
+    NodeList items, bool read_only, uint32_t place, EntityIndex c_entity)
 {
     const Entity &u = entity_table[c_entity];
     const ConstantValue held = place_value(state, place);
@@ -2147,8 +2147,8 @@ Constness SemanticAnalysis::evaluate_union_initialization(
     place_value(state, place) = v;
     if (!init)
         return Constness::Constant;
-    EntityIndex member = 0;
-    uint32_t value = zero_initializer;
+    EntityIndex member = {};
+    SemanticIndex value = zero_initializer;
     if (!zero) {
         if (semantics[init].kind != SemanticNode::Kind::InitializerList ||
             given > 1)
@@ -2219,10 +2219,10 @@ EntityIndex SemanticAnalysis::evaluated_class(QualifiedType t) const
 {
     const struct Type &record = type_table[t.unqualified()];
     if (record.kind != Type::Kind::ClassType)
-        return 0;
+        return {};
     const Entity &x = entity_table[record.entity];
     if (!x.defined || x.details().virtual_base_count)
-        return 0;
+        return {};
     return record.entity;
 }
 
@@ -2311,7 +2311,8 @@ bool SemanticAnalysis::function_pointer_type(QualifiedType t) const
    [expr.static.cast]/12) is the member of that class's subobject
    (member_class_place) */
 Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
-                                            uint32_t node, EntityIndex &member)
+                                            SemanticIndex node,
+                                            EntityIndex &member)
 {
     const SemanticNode x = semantics[node];
     ConstantValue p;
@@ -2386,7 +2387,7 @@ uint32_t SemanticAnalysis::unknown_referent_object(ConstantEvaluation &state,
    type, named through a `this` no invocation of the evaluation has (the
    closure object is not known) */
 bool SemanticAnalysis::captured_reference_outside(
-    const ConstantEvaluation &state, uint32_t node) const
+    const ConstantEvaluation &state, SemanticIndex node) const
 {
     const SemanticNode x = semantics[node];
     /* (a captured reference's referent is of unknown origin, which
@@ -2398,9 +2399,9 @@ bool SemanticAnalysis::captured_reference_outside(
     if (semantics[x.as<SemanticNode::Kind::Member>().object()].kind !=
         SemanticNode::Kind::Indirection)
         return false;
-    uint32_t of = semantics[x.as<SemanticNode::Kind::Member>().object()]
-                      .as<SemanticNode::Kind::Indirection>()
-                      .operand();
+    SemanticIndex of = semantics[x.as<SemanticNode::Kind::Member>().object()]
+                           .as<SemanticNode::Kind::Indirection>()
+                           .operand();
     while (semantics[of].kind == SemanticNode::Kind::Conversion)
         of = semantics[of].as<SemanticNode::Kind::Conversion>().operand();
     if (semantics[of].kind != SemanticNode::Kind::Entity ||
@@ -2563,7 +2564,7 @@ Constness SemanticAnalysis::member_class_place(const ConstantEvaluation &state,
    effects; a class prvalue whose class has a destructor is a temporary
    destroyed at the end of the full-expression ([class.temporary]/4) */
 Constness SemanticAnalysis::evaluate_discarded(ConstantEvaluation &state,
-                                               uint32_t node)
+                                               SemanticIndex node)
 {
     QualifiedType destroyed;
     if (semantics[node].category == ValueCategory::Prvalue &&
@@ -2605,7 +2606,7 @@ Constness SemanticAnalysis::evaluate_discarded(ConstantEvaluation &state,
    it as well as any (clang: out_of_lifetime({})->k).  False for another
    node, or a pointer that is not to an object */
 bool SemanticAnalysis::discarded_indirection(ConstantEvaluation &state,
-                                             uint32_t node, Constness &c)
+                                             SemanticIndex node, Constness &c)
 {
     ConstantValue p;
     Constness pc = Constness::Unknown;
@@ -2639,14 +2640,15 @@ bool SemanticAnalysis::discarded_indirection(ConstantEvaluation &state,
 }
 
 Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
-                                            uint32_t node, uint32_t &object)
+                                            SemanticIndex node,
+                                            uint32_t &object)
 {
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const SemanticNode x = semantics[node];
     ScopedValue<TokenIndex> operation_at(floating_at, x.at);
     Constness c;
     if (node == state.evaluated_node && node) {
-        state.evaluated_node = 0;
+        state.evaluated_node = {};
         object = state.evaluated_object;
         return Constness::Constant;
     }
@@ -2663,7 +2665,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         whole.type = pointer.operand;
         whole.category = ValueCategory::Lvalue;
         whole.evaluation = Constness::Unknown;
-        uint32_t whole_tree =
+        SemanticIndex whole_tree =
             expression_node(SemanticNode::Kind::Indirection, whole, x.at,
                             member_pointer_access_node.object());
         uint32_t whole_object = 0;
@@ -2685,10 +2687,10 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         part.type = x.type;
         part.category = x.category;
         part.evaluation = Constness::Unknown;
-        uint32_t part_tree = expression_node(SemanticNode::Kind::Member, part,
-                                             x.at, whole_tree, member.index());
+        SemanticIndex part_tree = expression_node(
+            SemanticNode::Kind::Member, part, x.at, whole_tree, member.index());
         c = evaluate_object(state, part_tree, object);
-        state.evaluated_node = 0;
+        state.evaluated_node = {};
         return c;
     }
     /* [dcl.init.list]/5: the array of a std::initializer_list's backing
@@ -2752,7 +2754,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             named.category = ValueCategory::Lvalue;
             named.type = entity_table[referent].type;
             named.evaluation = Constness::Unknown;
-            uint32_t referent_tree = expression_node(
+            SemanticIndex referent_tree = expression_node(
                 SemanticNode::Kind::Entity, named, x.at, referent.index());
             return evaluate_object(state, referent_tree, object);
         }
@@ -2937,7 +2939,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                         named.type = e.type;
                         named.category = ValueCategory::Lvalue;
                         named.entity = entity_node.entity();
-                        uint32_t name =
+                        SemanticIndex name =
                             expression_node(SemanticNode::Kind::Entity, named,
                                             x.at, entity_node.entity().index());
                         ExpressionMeaning address;
@@ -3238,7 +3240,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         /* clang's builtins std::move, std::move_if_noexcept,
            std::forward, std::forward_like and std::as_const: the call
            designates its argument's object, whatever the body */
-        if (uint32_t argument = std_identity_argument(node))
+        if (SemanticIndex argument = std_identity_argument(node))
             return evaluate_object(state, argument, object);
         ConstantValue p;
         c = evaluate_call(state, node, p);
@@ -3259,7 +3261,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                               SemanticNode::Kind::BoundMemberFunction &&
                           type_table[ft].kind == Type::Kind::Function;
             for (uint32_t i = 0; i < call_node.arguments_count(); i++) {
-                if (semantics[semantics.items(call_node.arguments_first())[i]]
+                if (semantics[semantics.nodes(call_node.arguments_first())[i]]
                         .category != ValueCategory::Prvalue)
                     continue;
                 if (has_ft && i < type_table[ft].parameter_count) {
@@ -3284,7 +3286,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
         c = evaluate_node(state, conditional_node.condition(), condition);
         if (c != Constness::Constant)
             return c;
-        uint32_t second = conditional_node.when_true();
+        SemanticIndex second = conditional_node.when_true();
         if (!second)
             second = conditional_node.omitted_operand();
         if (condition.integer != 0)
@@ -3359,8 +3361,8 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 QualifiedType::make(type_table.pointer_to(x.type), cv_none);
             address.category = ValueCategory::Prvalue;
             address.evaluation = Constness::Unknown;
-            uint32_t address_tree = expression_node(SemanticNode::Kind::Address,
-                                                    address, x.at, node);
+            SemanticIndex address_tree = expression_node(
+                SemanticNode::Kind::Address, address, x.at, node);
             if (designate_static_part(state, whole, object, address_tree,
                                       member_node.member()))
                 return Constness::Constant;
@@ -3465,7 +3467,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
                 o = place_value(state, whole);
                 if (mk == Type::Kind::ClassType || mk == Type::Kind::Array) {
                     QualifiedType member_type = m.type;
-                    c = evaluate_initialization(state, member_type, 0, false,
+                    c = evaluate_initialization(state, member_type, {}, false,
                                                 element_place | o.first);
                     if (c != Constness::Constant)
                         return c;
@@ -3588,7 +3590,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             return c;
         object = empty_base_target(
             state, semantics[construct_node.object()].type, object);
-        uint32_t first = 0;
+        SemanticIndex first = {};
         if (state.zeroed)
             first = zero_fill;
         c = evaluate_initialization(state,
@@ -4045,7 +4047,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
 
 /* [conv.lval]/3.4: "the object indicated by the glvalue is read" */
 Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
-                                          uint32_t node, ConstantValue &v)
+                                          SemanticIndex node, ConstantValue &v)
 {
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const SemanticNode x = semantics[node];
@@ -4061,7 +4063,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
         return undefined_value(evaluation_trace, state);
     /* (a member of a volatile object is volatile, [basic.type.qualifier]/5:
        `r.i` for a reference r to a volatile class) */
-    uint32_t chain = node;
+    SemanticIndex chain = node;
     /* (a const_cast of it, which does not make the object non-volatile:
        the cast to a reference is `*const_cast<T *>(&e)`, whose object is
        e's) */
@@ -4074,7 +4076,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             semantics[c.as<SemanticNode::Kind::Indirection>().operand()]
                     .conversion() != ConversionKind::QualificationCast)
             break;
-        uint32_t inner =
+        SemanticIndex inner =
             semantics[c.as<SemanticNode::Kind::Indirection>().operand()]
                 .as<SemanticNode::Kind::Conversion>()
                 .operand();
@@ -4082,7 +4084,8 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             break;
         chain = semantics[inner].as<SemanticNode::Kind::Address>().operand();
     }
-    for (uint32_t m = chain; semantics[m].kind == SemanticNode::Kind::Member;) {
+    for (SemanticIndex m = chain;
+         semantics[m].kind == SemanticNode::Kind::Member;) {
         m = semantics[m].as<SemanticNode::Kind::Member>().object();
         /* [expr.const]/5.8: a member of a volatile object variable */
         if (semantics[m].kind == SemanticNode::Kind::Entity &&
@@ -4256,7 +4259,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
        function's local or parameter): only a subobject of a constexpr
        object is usable in constant expressions */
     if (scalar && x.kind == SemanticNode::Kind::Member) {
-        uint32_t root = x.as<SemanticNode::Kind::Member>().object();
+        SemanticIndex root = x.as<SemanticNode::Kind::Member>().object();
         while (semantics[root].kind == SemanticNode::Kind::Member)
             root = semantics[root].as<SemanticNode::Kind::Member>().object();
         if (semantics[root].kind == SemanticNode::Kind::Entity &&
@@ -4318,7 +4321,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
             auto place = state.objects.size();
             append_object(state, temp);
             Constness made =
-                evaluate_initialization(state, x.type, 0, false, place);
+                evaluate_initialization(state, x.type, {}, false, place);
             if (made == Constness::Constant) {
                 v = state.objects[place].value;
                 return Constness::Constant;
@@ -4367,7 +4370,7 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
    Another object, opaque as the whole, stands for it. */
 bool SemanticAnalysis::designate_static_part(ConstantEvaluation &state,
                                              uint32_t whole, uint32_t &part,
-                                             uint32_t address_tree,
+                                             SemanticIndex address_tree,
                                              EntityIndex key)
 {
     if (state.reading || state.writing || state.member_call_object ||
@@ -4416,7 +4419,7 @@ bool SemanticAnalysis::designate_static_part(ConstantEvaluation &state,
    only: an object of its own stands for it, the tree of its address (the
    pointer p, the glvalue node's object) for lowering */
 bool SemanticAnalysis::opaque_element_place(ConstantEvaluation &state,
-                                            uint32_t node,
+                                            SemanticIndex node,
                                             const ConstantValue &p,
                                             uint32_t &object)
 {
@@ -4431,7 +4434,7 @@ bool SemanticAnalysis::opaque_element_place(ConstantEvaluation &state,
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(
                                 semantics[node].type.unqualified(), cv_none)),
                             cv_none);
-    uint32_t address =
+    SemanticIndex address =
         pointer_tree(state, element_pointer, p, semantics[node].at);
     if (!address)
         return false;
@@ -4538,8 +4541,8 @@ Constness SemanticAnalysis::base_subobject_place(
         }
     }
     /* ([conv.ptr]/3: the pointer to the member converted to the base) */
-    uint32_t converted_tree = 0;
-    uint32_t source_tree = 0;
+    SemanticIndex converted_tree = {};
+    SemanticIndex source_tree = {};
     if (!(place & element_place) && place < state.objects.size())
         source_tree = state.objects[place].tree;
     /* (a static variable itself: `&x`) */
@@ -4553,8 +4556,8 @@ Constness SemanticAnalysis::base_subobject_place(
             named.type = variable.type;
             named.category = ValueCategory::Lvalue;
             named.entity = state.objects[place].entity;
-            uint32_t node = expression_node(SemanticNode::Kind::Entity, named,
-                                            at, named.entity.index());
+            SemanticIndex node = expression_node(
+                SemanticNode::Kind::Entity, named, at, named.entity.index());
             ExpressionMeaning address;
             address.type = QualifiedType::make(
                 type_table.pointer_to(variable.type), cv_none);
@@ -4711,7 +4714,7 @@ Constness SemanticAnalysis::downcast_static_base(
     ConstantEvaluation &state, uint32_t place, EntityIndex base,
     ConstantValue &v, QualifiedType pointer_type, TokenIndex at)
 {
-    uint32_t root = state.objects[place].tree;
+    SemanticIndex root = state.objects[place].tree;
     while (semantics[root].kind == SemanticNode::Kind::Conversion &&
            semantics[root].conversion() == ConversionKind::DerivedToBase)
         root = semantics[root].as<SemanticNode::Kind::Conversion>().operand();
@@ -4738,7 +4741,7 @@ Constness SemanticAnalysis::downcast_static_base(
             return CONST_UNKNOWN;
         return CONST_NOT_CONSTANT_NOTE(rule_note::cast_dynamic_type);
     }
-    uint32_t converted_tree = root;
+    SemanticIndex converted_tree = root;
     for (size_t i = 0; i < steps.size(); i++) {
         ExpressionMeaning converted;
         converted.type = pointer_type;
@@ -4929,7 +4932,7 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
     const VtableGroup &first = vtable_groups[d->first_group];
     const VtableGroup &last =
         vtable_groups[d->first_group + d->group_count - 1];
-    EntityIndex found = 0;
+    EntityIndex found = {};
     for (uint32_t k = first.first_slot; k < last.first_slot + last.slot_count;
          k++) {
         EntityIndex slot = vtable_slots[k];
@@ -4957,21 +4960,21 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
 /* [expr.sub]/1: the pointer E1[E2] designates, "*((E1)+(E2))": the pointer
    operand (an array converted) moved by the index */
 Constness SemanticAnalysis::evaluate_subscript_pointer(
-    ConstantEvaluation &state, uint32_t node, ConstantValue &moved)
+    ConstantEvaluation &state, SemanticIndex node, ConstantValue &moved)
 {
     const SemanticNode x = semantics[node];
-    uint32_t pointer_node = x.as<SemanticNode::Kind::Subscript>().base(),
-             index_node = x.as<SemanticNode::Kind::Subscript>().index();
+    SemanticIndex pointer_node = x.as<SemanticNode::Kind::Subscript>().base(),
+                  index_node = x.as<SemanticNode::Kind::Subscript>().index();
     if (type_table[semantics[pointer_node].type.unqualified()].kind !=
         Type::Kind::Pointer) {
-        uint32_t held = pointer_node;
+        SemanticIndex held = pointer_node;
         pointer_node = index_node;
         index_node = held;
     }
     /* [expr.sub]/1 (C++17): E1 is sequenced before E2, whichever is the
        pointer (op 1: the analysis put the written E2 first) */
     ConstantValue p, index;
-    uint32_t first_node = pointer_node, second_node = index_node;
+    SemanticIndex first_node = pointer_node, second_node = index_node;
     ConstantValue *first = &p, *second = &index;
     if (x.op == 1) {
         first_node = index_node;
@@ -5199,7 +5202,7 @@ Constness SemanticAnalysis::pointed_place(const ConstantEvaluation &state,
 /* [class.bit]/1: a bit-field holds the value modulo 2^width ([conv.integral],
    as the type of the field when it is signed: the width's sign bit); the
    value v stored to the member the node target names */
-ConstantValue SemanticAnalysis::bit_field_stored(uint32_t target,
+ConstantValue SemanticAnalysis::bit_field_stored(SemanticIndex target,
                                                  ConstantValue v) const
 {
     if (semantics[target].kind != SemanticNode::Kind::Member)
@@ -5497,7 +5500,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
 }
 
 Constness SemanticAnalysis::evaluate_array_pointer(ConstantEvaluation &state,
-                                                   uint32_t node,
+                                                   SemanticIndex node,
                                                    ConstantValue &v)
 {
     uint32_t array = 0;
@@ -5632,9 +5635,10 @@ void SemanticAnalysis::mark_temporaries(ConstantEvaluation &state,
 /* [dcl.init.ref]/5.1: a reference bound to a glvalue refers to its object;
    to a prvalue ([dcl.init.ref]/5.2, a temporary) is not modelled */
 Constness SemanticAnalysis::evaluate_binding(ConstantEvaluation &state,
-                                             uint32_t node, ConstantValue &v)
+                                             SemanticIndex node,
+                                             ConstantValue &v)
 {
-    uint32_t bound =
+    SemanticIndex bound =
         semantics[node].as<SemanticNode::Kind::BindReference>().operand();
     /* [dcl.init.ref]/5: binding a reference to an element of an opaque array
        keeps the array pointer so address-of and pointer subtraction see the
@@ -5872,7 +5876,7 @@ EntityIndex SemanticAnalysis::pointed_variable(const ConstantEvaluation &state,
  * pointers are unspecified: unknown.
  */
 Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
-                                                    uint32_t node,
+                                                    SemanticIndex node,
                                                     ConstantValue &v)
 {
     const SemanticNode x = semantics[node];
@@ -5976,7 +5980,7 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
         if (integer.kind != ConstantValue::Kind::Integer ||
             (!left_pointer && op == PreprocessingOpOrPunc::Minus))
             return CONST_UNKNOWN;
-        uint32_t integer_node = x.as<SemanticNode::Kind::Binary>().left();
+        SemanticIndex integer_node = x.as<SemanticNode::Kind::Binary>().left();
         if (left_pointer)
             integer_node = x.as<SemanticNode::Kind::Binary>().right();
         __int128 n = 0;
@@ -6650,7 +6654,7 @@ Constness SemanticAnalysis::evaluate_vector_binary(ConstantEvaluation &state,
         result.bound > constant_full_expression_limit)
         return CONST_UNKNOWN;
     auto count = static_cast<uint32_t>(result.bound);
-    std::array<uint32_t, 2> operand = {
+    std::array<SemanticIndex, 2> operand = {
         x.as<SemanticNode::Kind::Binary>().left(),
         x.as<SemanticNode::Kind::Binary>().right()};
     ConstantValue whole[2];
@@ -6732,7 +6736,7 @@ Constness SemanticAnalysis::evaluate_vector_lanes(
 }
 
 Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
-                                          uint32_t node, ConstantValue &v)
+                                          SemanticIndex node, ConstantValue &v)
 {
     /* a copy: evaluating can analyse more code, which appends to the tree */
     SemanticNode x = semantics[node];
@@ -7662,7 +7666,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
        to true" */
     case SemanticNode::Kind::LogicalAnd:
     case SemanticNode::Kind::LogicalOr: {
-        uint32_t left = 0, right = 0;
+        SemanticIndex left = {}, right = {};
         if (x.kind == SemanticNode::Kind::LogicalAnd) {
             left = x.as<SemanticNode::Kind::LogicalAnd>().left();
             right = x.as<SemanticNode::Kind::LogicalAnd>().right();
@@ -7721,7 +7725,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 return Constness::Constant;
             return evaluate_node(state, conditional_node.when_false(), v);
         }
-        uint32_t second = conditional_node.when_true();
+        SemanticIndex second = conditional_node.when_true();
         if (!second)
             second = conditional_node.omitted_operand();
         c = evaluate_node(state, conditional_node.condition(), v);
@@ -7739,7 +7743,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         }
         if (c != Constness::Constant)
             return c;
-        uint32_t chosen = conditional_node.when_false();
+        SemanticIndex chosen = conditional_node.when_false();
         if (v.integer != 0)
             chosen = second;
         /* [impl.clang] the arm a __builtin_constant_p condition chooses is
@@ -7777,7 +7781,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             return CONST_UNKNOWN;
         size_t objects = state.objects.size();
         size_t elements = state.elements.size();
-        CheckedSpan<const uint32_t> items = semantics.items(
+        NodeList items = semantics.nodes(
             block.as<SemanticNode::Kind::Block>().statements_first());
         bool returned = false;
         ConstantValue ignored;
@@ -8120,7 +8124,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                                 .as<SemanticNode::Kind::Call>()
                                 .arguments_count() >= 2 &&
                         bound.integer >= 0) {
-                        uint32_t arg = semantics.items(
+                        SemanticIndex arg = semantics.nodes(
                             semantics[new_object_node.allocation()]
                                 .as<SemanticNode::Kind::Call>()
                                 .arguments_first())[1];
@@ -8154,15 +8158,16 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 uint64_t elem_sz = size_of_type(pointer.operand);
                 if (!elem_sz)
                     return CONST_UNKNOWN;
-                uint32_t size = semantics.items(
+                SemanticIndex size = semantics.nodes(
                     call.as<SemanticNode::Kind::Call>().arguments_first())[0];
                 /* a bound known only at evaluation: the size is
                    ArraySize(count), whose operand is the count itself
                    (held in an ArrayCount when there are initializers) */
                 if (semantics[size].kind == SemanticNode::Kind::ArraySize) {
-                    uint32_t counted = semantics[size]
-                                           .as<SemanticNode::Kind::ArraySize>()
-                                           .elements();
+                    SemanticIndex counted =
+                        semantics[size]
+                            .as<SemanticNode::Kind::ArraySize>()
+                            .elements();
                     if (semantics[counted].kind ==
                         SemanticNode::Kind::ArrayCount)
                         counted = semantics[counted].children()[0];
@@ -8233,7 +8238,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     semantics[new_object_node.initialization()]
                         .as<SemanticNode::Kind::InitializerList>()
                         .elements_count();
-                uint32_t zero_node = 0;
+                SemanticIndex zero_node = {};
                 if (init_count < n) {
                     ExpressionMeaning zm;
                     zm.type = pointer.operand;
@@ -8243,9 +8248,9 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                         expression_node(SemanticNode::Kind::Zero, zm, x.at);
                 }
                 for (uint32_t i = 0; i < n; i++) {
-                    uint32_t item = zero_node;
+                    SemanticIndex item = zero_node;
                     if (i < init_count)
-                        item = semantics.items(
+                        item = semantics.nodes(
                             semantics[new_object_node.initialization()]
                                 .as<SemanticNode::Kind::InitializerList>()
                                 .elements_first())[i];
@@ -8262,7 +8267,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     if (new_object_node.initialization() &&
                         semantics[new_object_node.initialization()].kind ==
                             SemanticNode::Kind::Construct) {
-                        c = evaluate_initialization(state, pointer.operand, 0,
+                        c = evaluate_initialization(state, pointer.operand, {},
                                                     false, elem_place);
                         if (c != Constness::Constant)
                             return c;
@@ -8302,7 +8307,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             semantics[new_object_node.allocation()].kind ==
                 SemanticNode::Kind::Call) {
             const SemanticNode call = semantics[new_object_node.allocation()];
-            CheckedSpan<const uint32_t> arguments = semantics.items(
+            NodeList arguments = semantics.nodes(
                 call.as<SemanticNode::Kind::Call>().arguments_first());
             for (uint32_t i = 1;
                  i < call.as<SemanticNode::Kind::Call>().arguments_count();
@@ -8380,7 +8385,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 ended = ConstantValue();
             bool outer_reusing = state.reusing_storage;
             state.reusing_storage = true;
-            c = evaluate_initialization(state, pointer.operand, 0, false,
+            c = evaluate_initialization(state, pointer.operand, {}, false,
                                         place);
             if (c == Constness::Constant && new_object_node.initialization()) {
                 state.allocations.append(place);
@@ -8409,7 +8414,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         append_object(state, o);
         pin_objects(state);
         state.heap_live++;
-        c = evaluate_initialization(state, pointer.operand, 0, false, place);
+        c = evaluate_initialization(state, pointer.operand, {}, false, place);
         if (c != Constness::Constant)
             return c;
         if (new_object_node.initialization()) {
@@ -8613,13 +8618,14 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
 }
 
 /* a call of __builtin_constant_p (converted to bool or not) */
-bool SemanticAnalysis::constant_p_call(uint32_t node) const
+bool SemanticAnalysis::constant_p_call(SemanticIndex node) const
 {
     while (node && semantics[node].kind == SemanticNode::Kind::Conversion)
         node = semantics[node].as<SemanticNode::Kind::Conversion>().operand();
     if (!node || semantics[node].kind != SemanticNode::Kind::Call)
         return false;
-    uint32_t callee = semantics[node].as<SemanticNode::Kind::Call>().callee();
+    SemanticIndex callee =
+        semantics[node].as<SemanticNode::Kind::Call>().callee();
     if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
         semantics[callee].conversion() == ConversionKind::FunctionToPointer)
         callee =
@@ -8635,26 +8641,26 @@ bool SemanticAnalysis::constant_p_call(uint32_t node) const
    std::forward_like or std::as_const (in std or an inline namespace of it,
    libc++'s std::__1), which clang treats as builtins that return their
    argument: that argument's node, else 0 */
-uint32_t SemanticAnalysis::std_identity_argument(uint32_t node) const
+SemanticIndex SemanticAnalysis::std_identity_argument(SemanticIndex node) const
 {
     const SemanticNode &x = semantics[node];
     if (x.kind != SemanticNode::Kind::Call ||
         x.as<SemanticNode::Kind::Call>().arguments_count() != 1 ||
         x.as<SemanticNode::Kind::Call>().object())
-        return 0;
-    uint32_t callee = x.as<SemanticNode::Kind::Call>().callee();
+        return {};
+    SemanticIndex callee = x.as<SemanticNode::Kind::Call>().callee();
     if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
         semantics[callee].conversion() == ConversionKind::FunctionToPointer)
         callee =
             semantics[callee].as<SemanticNode::Kind::Conversion>().operand();
     if (semantics[callee].kind != SemanticNode::Kind::Entity)
-        return 0;
+        return {};
     EntityIndex f = semantics[callee].entity_a();
     /* (a declaration that is not constexpr stays a call of a function
        that is not constexpr, [expr.const]/5.3; [impl.clang] as clang has it) */
     if (entity_table[f].kind != Entity::Kind::Function ||
         !entity_table[f].instantiation || !entity_table[f].constexpr_)
-        return 0;
+        return {};
     static const auto names = std::to_array<const char *const>(
         {"move", "move_if_noexcept", "forward", "forward_like", "as_const"});
     bool found = false;
@@ -8662,14 +8668,14 @@ uint32_t SemanticAnalysis::std_identity_argument(uint32_t node) const
         if (named(f, name))
             found = true;
     if (!found)
-        return 0;
+        return {};
     EntityIndex scope = entity_table[f].enclosing;
     while (scope && entity_table[scope].kind == Entity::Kind::NamespaceEntity &&
            entity_table[scope].inline_)
         scope = entity_table[scope].enclosing;
     if (!std_namespace(scope))
-        return 0;
-    return semantics.items(
+        return {};
+    return semantics.nodes(
         x.as<SemanticNode::Kind::Call>().arguments_first())[0];
 }
 
@@ -8684,10 +8690,10 @@ uint32_t SemanticAnalysis::std_identity_argument(uint32_t node) const
  * [implimits]/2 bounds the depth.
  */
 Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
-                                          uint32_t node, ConstantValue &v)
+                                          SemanticIndex node, ConstantValue &v)
 {
     const SemanticNode x = semantics[node];
-    uint32_t callee = x.as<SemanticNode::Kind::Call>().callee();
+    SemanticIndex callee = x.as<SemanticNode::Kind::Call>().callee();
     if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
         semantics[callee].conversion() == ConversionKind::FunctionToPointer)
         callee =
@@ -8705,12 +8711,12 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                          .as<SemanticNode::Kind::Entity>()
                          .entity()]
                 .kind == Entity::Kind::Function) {
-        uint32_t object_expression =
+        SemanticIndex object_expression =
             semantics[callee].as<SemanticNode::Kind::Comma>().left();
         /* (an unqualified static member's call in a member function names
            *this, whose value is not known there: nothing of it is read,
            and no `this` is used, [expr.const]/5.1) */
-        uint32_t of = object_expression;
+        SemanticIndex of = object_expression;
         while (semantics[of].kind == SemanticNode::Kind::Indirection ||
                semantics[of].kind == SemanticNode::Kind::Conversion) {
             if (semantics[of].kind == SemanticNode::Kind::Indirection)
@@ -8749,10 +8755,10 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
             return c;
         callee = semantics[callee].as<SemanticNode::Kind::Comma>().right();
     }
-    EntityIndex called = 0;
+    EntityIndex called = {};
     /* [class.this]/1: the object's address (the call's object expression
        or a .* operand's) */
-    uint32_t self_node = x.as<SemanticNode::Kind::Call>().object();
+    SemanticIndex self_node = x.as<SemanticNode::Kind::Call>().object();
     if (semantics[callee].kind == SemanticNode::Kind::Entity) {
         called = semantics[callee].entity_a();
     } else if (semantics[callee].kind ==
@@ -8776,7 +8782,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
            points to; one that is a null pointer value designates none, an
            undefined operation ([expr.const]/5.8; clang's "evaluates to a
            null function pointer") */
-        uint32_t pointer = 0;
+        SemanticIndex pointer = {};
         if (semantics[callee].kind == SemanticNode::Kind::Indirection)
             pointer = semantics[callee]
                           .as<SemanticNode::Kind::Indirection>()
@@ -8873,7 +8879,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         case BuiltinFold::Identity:
             return evaluate_node(
                 state,
-                semantics.items(
+                semantics.nodes(
                     x.as<SemanticNode::Kind::Call>().arguments_first())[0],
                 v);
         case BuiltinFold::Assume:
@@ -8910,7 +8916,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
                     1)
             return evaluate_node(
                 state,
-                semantics.items(
+                semantics.nodes(
                     x.as<SemanticNode::Kind::Call>().arguments_first())[0],
                 v);
     }
@@ -8936,7 +8942,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         uint32_t object = 0;
         Constness c = evaluate_object(
             state,
-            semantics.items(
+            semantics.nodes(
                 x.as<SemanticNode::Kind::Call>().arguments_first())[0],
             object);
         if (c != Constness::Constant)
@@ -8967,7 +8973,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         tokens.files.behavior.edition >= StandardEdition::Cplusplus17;
     if (right_first && self_node) {
         state.deferred_self = self_node;
-        self_node = 0;
+        self_node = {};
     } else if (right_first) {
         state.reversed_operands = true;
     }
@@ -9208,7 +9214,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
                 continue;
         }
         entity_table[f].member_definition_needed = true;
-        postponed_bodies[i].c = 0;
+        postponed_bodies[i].c = {};
         /* the outcome is kept on the member and its refusals */
         (void)define_template_member(m.member_definition - 1, m.instantiation,
                                      true);
@@ -9256,7 +9262,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
         if (still_defining)
             continue;
         const PostponedBody taken = b;
-        b.c = 0;
+        b.c = {};
         if (taken.function)
             entity_table[taken.function].member_body_deferred = false;
         InstantiationContext context;
@@ -9278,7 +9284,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
  */
 Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
                                              const ConstantValue &where,
-                                             uint32_t argument,
+                                             SemanticIndex argument,
                                              QualifiedType made) const
 {
     EntityIndex scope = state.function;
@@ -9471,7 +9477,7 @@ Constness SemanticAnalysis::evaluate_allocation_call(ConstantEvaluation &state,
     ConstantValue argument;
     Constness c = evaluate_node(
         state,
-        semantics.items(
+        semantics.nodes(
             call.as<SemanticNode::Kind::Call>().arguments_first())[0],
         argument);
     if (c != Constness::Constant)
@@ -9564,11 +9570,11 @@ Constness SemanticAnalysis::evaluate_memory_copy(ConstantEvaluation &state,
                                                  const SemanticNode &call,
                                                  ConstantValue &v)
 {
-    CheckedSpan<const uint32_t> items =
-        semantics.items(call.as<SemanticNode::Kind::Call>().arguments_first());
+    NodeList items =
+        semantics.nodes(call.as<SemanticNode::Kind::Call>().arguments_first());
     /* the argument types before their conversion to void * */
-    uint32_t operand[2] = {items[0], items[1]};
-    for (uint32_t &n : operand)
+    SemanticIndex operand[2] = {items[0], items[1]};
+    for (SemanticIndex &n : operand)
         while (semantics[n].kind == SemanticNode::Kind::Conversion &&
                type_table[semantics[n].type.unqualified()].kind ==
                    Type::Kind::Pointer &&
@@ -9722,7 +9728,7 @@ Constness SemanticAnalysis::evaluate_invocation(
                  i++) {
                 ConstantValue value;
                 evaluated =
-                    evaluate_node(state, semantics.items(first)[i], value);
+                    evaluate_node(state, semantics.nodes(first)[i], value);
             }
             restore(state, objects,
                     kept_elements(state, elements, returned, result));
@@ -9768,7 +9774,7 @@ Constness SemanticAnalysis::evaluate_invocation(
     if (self.kind == ConstantValue::Kind::Pointer || state.deferred_self)
         nonnull_offset = 1;
     analyse_postponed_body(f);
-    uint32_t body = entity_table[f].definition;
+    SemanticIndex body = entity_table[f].definition;
     /* ... which until C++23 it does not where its body defines a variable
        of non-literal type, executed or not ([dcl.constexpr]/3.5.3) */
     if (call_operator && !entity_table[f].constexpr_ && body &&
@@ -9779,9 +9785,9 @@ Constness SemanticAnalysis::evaluate_invocation(
             semantics[body].as<SemanticNode::Kind::FunctionBody>().block()))
         return CONST_NOT_CONSTANT_NOTE(rule_note::call_non_constexpr_function);
     uint32_t with_this = 0;
-    uint32_t deferred_self = state.deferred_self;
+    SemanticIndex deferred_self = state.deferred_self;
     bool reversed = state.reversed_operands;
-    state.deferred_self = 0;
+    state.deferred_self = {};
     state.reversed_operands = false;
     if (self.kind == ConstantValue::Kind::Pointer || deferred_self)
         with_this = 1;
@@ -9856,7 +9862,7 @@ Constness SemanticAnalysis::evaluate_invocation(
     uint32_t frame = state.frames + 1;
     /* (read at each use: evaluating may analyse a body, which moves the
        tree's lists) */
-    auto items = [&](uint32_t i) { return semantics.items(first)[i]; };
+    auto items = [&](uint32_t i) { return semantics.nodes(first)[i]; };
     uint32_t parameter_list = semantics[body]
                                   .as<SemanticNode::Kind::FunctionBody>()
                                   .parameters_first();
@@ -10073,7 +10079,8 @@ bool SemanticAnalysis::bases_construct_nothing(EntityIndex c) const
  * constructor is invoked with this pointing to the object.
  */
 Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
-                                               uint32_t node, uint32_t place)
+                                               SemanticIndex node,
+                                               uint32_t place)
 {
     const SemanticNode x = semantics[node];
     const Entity &k = entity_table[x.entity_b()];
@@ -10122,7 +10129,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
             if (x.as<SemanticNode::Kind::Construct>().arguments_count() != 1 ||
                 !c_entity || !copy_or_move_constructor(c_entity, x.entity_b()))
                 return CONST_UNKNOWN;
-            uint32_t argument = semantics.items(
+            SemanticIndex argument = semantics.nodes(
                 x.as<SemanticNode::Kind::Construct>().arguments_first())[0];
             if (semantics[argument].kind != SemanticNode::Kind::BindReference)
                 return CONST_UNKNOWN;
@@ -10296,11 +10303,12 @@ Constness SemanticAnalysis::evaluate_spaceship(
     return Constness::Constant;
 }
 
-Constness SemanticAnalysis::evaluate_variable(QualifiedType t, uint32_t init,
-                                              TokenIndex at, uint32_t &value,
+Constness SemanticAnalysis::evaluate_variable(QualifiedType t,
+                                              SemanticIndex init, TokenIndex at,
+                                              SemanticIndex &value,
                                               EntityIndex variable)
 {
-    value = 0;
+    value = {};
     ConstantEvaluation state;
     state.initialized_variable = variable;
     ConstantEvaluation::Object o;
@@ -10358,22 +10366,23 @@ Constness SemanticAnalysis::evaluate_variable(QualifiedType t, uint32_t init,
 /* [expr.const]/13: a reference (a variable or a member) bound to an object
    of static storage duration, the pointer v: the binding to the object its
    address names */
-uint32_t SemanticAnalysis::reference_tree(const ConstantEvaluation &state,
-                                          QualifiedType t,
-                                          const ConstantValue &v, TokenIndex at)
+SemanticIndex SemanticAnalysis::reference_tree(const ConstantEvaluation &state,
+                                               QualifiedType t,
+                                               const ConstantValue &v,
+                                               TokenIndex at)
 {
     QualifiedType referent = type_table[t.unqualified()].operand;
     QualifiedType address_type =
         QualifiedType::make(type_table.pointer_to(referent), cv_none);
-    uint32_t address = pointer_tree(state, address_type, v, at);
+    SemanticIndex address = pointer_tree(state, address_type, v, at);
     if (!address)
-        return 0;
+        return {};
     ExpressionMeaning lm;
     lm.type = referent;
     lm.category = ValueCategory::Lvalue;
-    uint32_t object =
+    SemanticIndex object =
         expression_node(SemanticNode::Kind::Indirection, lm, at, address);
-    uint32_t binding =
+    SemanticIndex binding =
         expression_node(SemanticNode::Kind::BindReference, lm, at, object);
     binding = semantics.with(binding,
                              [&](SemanticNode &changed) { changed.type = t; });
@@ -10566,10 +10575,10 @@ Constness SemanticAnalysis::permitted_result(const ConstantEvaluation &state,
    static variable, which the evaluation designates by the variable itself:
    &variable converted along the one non-virtual path of bases to t's
    pointee class; 0 when there is none or the base is not empty */
-uint32_t SemanticAnalysis::empty_base_pointer_tree(QualifiedType t,
-                                                   EntityIndex variable,
-                                                   uint32_t variable_node,
-                                                   TokenIndex at)
+SemanticIndex
+SemanticAnalysis::empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
+                                          SemanticIndex variable_node,
+                                          TokenIndex at)
 {
     const Entity &x = entity_table[variable];
     const struct Type &pointer = type_table[t.unqualified()];
@@ -10577,7 +10586,7 @@ uint32_t SemanticAnalysis::empty_base_pointer_tree(QualifiedType t,
     const struct Type &whole = type_table[x.type.unqualified()];
     if (target.kind != Type::Kind::ClassType ||
         whole.kind != Type::Kind::ClassType || !empty_class(target.entity))
-        return 0;
+        return {};
     /* the base entities from the variable's class down to the target,
        found depth first; a second path makes it ambiguous */
     OwnedArray<EntityIndex> path, found;
@@ -10605,15 +10614,15 @@ uint32_t SemanticAnalysis::empty_base_pointer_tree(QualifiedType t,
     };
     search(search, whole.entity);
     if (paths != 1 || found.empty())
-        return 0;
+        return {};
     for (EntityIndex step : found)
         if (entity_table[step].virtual_base)
-            return 0;
+            return {};
     ExpressionMeaning am;
     am.type = QualifiedType::make(type_table.pointer_to(x.type), cv_none);
     am.category = ValueCategory::Prvalue;
     am.evaluation = Constness::Unknown;
-    uint32_t node =
+    SemanticIndex node =
         expression_node(SemanticNode::Kind::Address, am, at, variable_node);
     for (size_t i = 0; i < found.size(); i++) {
         if (i + 1 == found.size())
@@ -10637,9 +10646,10 @@ uint32_t SemanticAnalysis::empty_base_pointer_tree(QualifiedType t,
  * 0: a pointer no such tree names (into a local, past the end, of another
  * type than the object's).
  */
-uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
-                                        QualifiedType t, const ConstantValue &v,
-                                        TokenIndex at)
+SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
+                                             QualifiedType t,
+                                             const ConstantValue &v,
+                                             TokenIndex at)
 {
     ExpressionMeaning m;
     m.type = QualifiedType::make(t.unqualified(), cv_none);
@@ -10647,21 +10657,22 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
     m.evaluation = Constness::Unknown;
     const struct Type pointer = type_table[t.unqualified()];
     if (pointer.kind != Type::Kind::Pointer)
-        return 0;
+        return {};
     if (!v.count)
         return expression_node(SemanticNode::Kind::Zero, m, at);
     if (v.extent && v.base == UINT32_MAX)
-        return 0;
+        return {};
     QualifiedType pointee = pointer.operand;
     const struct Type pointee_record = type_table[pointee.unqualified()];
     bool void_pointer = pointee_record.kind == Type::Kind::Fundamental &&
                         pointee_record.fundamental == FundamentalType::Void;
-    auto entity_object = [&](EntityIndex e, QualifiedType &type) -> uint32_t {
+    auto entity_object = [&](EntityIndex e,
+                             QualifiedType &type) -> SemanticIndex {
         const Entity &x = entity_table[e];
         if (x.kind != Entity::Kind::Variable || x.automatic ||
             x.nonstatic_member || x.gnu_flags.has(GnuFlag::Weak) ||
             x.c11_thread_local)
-            return 0;
+            return {};
         type = x.type;
         ExpressionMeaning em;
         em.type = x.type;
@@ -10669,13 +10680,13 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         em.entity = e;
         return expression_node(SemanticNode::Kind::Entity, em, at, e.index());
     };
-    uint32_t base_node = 0;
+    SemanticIndex base_node = {};
     QualifiedType base_type;
     uint32_t index = 0;
     if (!(v.first & element_place)) {
         /* a single object: the variable itself */
         if (v.first >= state.objects.size() || v.extent)
-            return 0;
+            return {};
         const ConstantEvaluation::Object &o = state.objects[v.first];
         /* a designated member of a static object: the tree of its address
            when it is a pointer of the type asked for, or converted to
@@ -10708,7 +10719,7 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         if (initialized_static_object(state, v.first)) {
             base_node = entity_object(state.initialized_variable, base_type);
             if (!base_node)
-                return 0;
+                return {};
             if (base_type.unqualified() != pointee.unqualified())
                 return empty_base_pointer_tree(t, state.initialized_variable,
                                                base_node, at);
@@ -10716,27 +10727,27 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
                                    base_node);
         }
         if (!o.entity || o.frame)
-            return 0;
+            return {};
         /* [conv.func]/1: a function's address (a lambda's __invoke, which
            no expression of the initializer names) */
         const Entity &named = entity_table[o.entity];
         if (named.kind == Entity::Kind::Function) {
             if (named.nonstatic_member ||
                 named.type.unqualified() != pointee.unqualified())
-                return 0;
+                return {};
             ExpressionMeaning fm;
             fm.type = named.type;
             fm.category = ValueCategory::Lvalue;
             fm.entity = o.entity;
-            uint32_t function = expression_node(SemanticNode::Kind::Entity, fm,
-                                                at, o.entity.index());
+            SemanticIndex function = expression_node(SemanticNode::Kind::Entity,
+                                                     fm, at, o.entity.index());
             return expression_node(SemanticNode::Kind::Conversion, m, at,
                                    function, 0,
                                    ConversionKind::FunctionToPointer);
         }
         base_node = entity_object(o.entity, base_type);
         if (!base_node)
-            return 0;
+            return {};
         if (base_type.unqualified() == pointee.unqualified()) {
             ExpressionMeaning am = m;
             return expression_node(SemanticNode::Kind::Address, am, at,
@@ -10747,25 +10758,25 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             ExpressionMeaning am = m;
             am.type =
                 QualifiedType::make(type_table.pointer_to(base_type), cv_none);
-            uint32_t addr =
+            SemanticIndex addr =
                 expression_node(SemanticNode::Kind::Address, am, at, base_node);
             return expression_node(SemanticNode::Kind::Conversion, m, at, addr,
                                    0, ConversionKind::Pointer);
         }
-        return 0;
+        return {};
     }
     /* [expr.const]/13: a member (or a member's member) of a variable of
        static storage duration, its value known (a constexpr variable's
        VectorOf(kFields) through a constructor's parameter) */
     if (!v.extent) {
         QualifiedType found;
-        uint32_t lvalue = static_subobject_tree(state, v.first & ~element_place,
-                                                UINT32_MAX, 0, found, at);
+        SemanticIndex lvalue = static_subobject_tree(
+            state, v.first & ~element_place, UINT32_MAX, 0, found, at);
         if (!lvalue)
-            return 0;
+            return {};
         ExpressionMeaning am = m;
         am.type = QualifiedType::make(type_table.pointer_to(found), cv_none);
-        uint32_t addr =
+        SemanticIndex addr =
             expression_node(SemanticNode::Kind::Address, am, at, lvalue);
         if (found.unqualified() == pointee.unqualified())
             return addr;
@@ -10773,7 +10784,7 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         if (void_pointer)
             return expression_node(SemanticNode::Kind::Conversion, m, at, addr,
                                    0, ConversionKind::Pointer);
-        return 0;
+        return {};
     }
     /* an element of the array a variable is or a string literal makes */
     index = static_cast<uint32_t>(v.offset);
@@ -10785,12 +10796,12 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             state.objects[v.base - opaque_array_base];
         QualifiedType array_type;
         if (o.frame)
-            return 0;
+            return {};
         if ((o.static_part || o.inactive_union) && o.tree) {
             const struct Type &held =
                 type_table[semantics[o.tree].type.unqualified()];
             if (held.kind != Type::Kind::Pointer)
-                return 0;
+                return {};
             array_type = held.operand;
             ExpressionMeaning lm;
             lm.type = array_type;
@@ -10804,7 +10815,7 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             type_table[array_type.unqualified()].kind != Type::Kind::Array ||
             type_table[array_type.unqualified()].operand.unqualified() !=
                 pointee.unqualified())
-            return 0;
+            return {};
         return array_element_pointer(m, base_node, index, at);
     }
     for (size_t k = 0; k < state.objects.size(); k++) {
@@ -10819,7 +10830,7 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             const TokenIndex literal_at =
                 state.literal_token(static_cast<uint32_t>(i));
             if (!literal_at)
-                return 0;
+                return {};
             array_type = QualifiedType::make(
                 type_table.array_of(pointee, v.extent), cv_none);
             ExpressionMeaning lm;
@@ -10834,9 +10845,9 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
                     Type::Kind::Array ||
                 type_table[array_type.unqualified()].operand.unqualified() !=
                     pointee.unqualified())
-                return 0;
+                return {};
         } else {
-            return 0;
+            return {};
         }
         return array_element_pointer(m, base_node, index, at);
     }
@@ -10848,18 +10859,19 @@ uint32_t SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
         type_table[array_type.unqualified()].kind != Type::Kind::Array ||
         type_table[array_type.unqualified()].operand.unqualified() !=
             pointee.unqualified())
-        return 0;
+        return {};
     return array_element_pointer(m, base_node, index, at);
 }
 
 /* the pointer of meaning m to element index of the array lvalue array:
    the array decayed, plus the index */
-uint32_t SemanticAnalysis::array_element_pointer(const ExpressionMeaning &m,
-                                                 uint32_t array, uint32_t index,
-                                                 TokenIndex at)
+SemanticIndex
+SemanticAnalysis::array_element_pointer(const ExpressionMeaning &m,
+                                        SemanticIndex array, uint32_t index,
+                                        TokenIndex at)
 {
     ExpressionMeaning dm = m;
-    uint32_t decayed =
+    SemanticIndex decayed =
         expression_node(SemanticNode::Kind::Conversion, dm, at, array, 0,
                         ConversionKind::ArrayToPointer);
     if (!index)
@@ -10870,7 +10882,8 @@ uint32_t SemanticAnalysis::array_element_pointer(const ExpressionMeaning &m,
     cm.category = ValueCategory::Prvalue;
     cm.evaluation = Constness::Constant;
     cm.value = index;
-    uint32_t offset = expression_node(SemanticNode::Kind::Constant, cm, at);
+    SemanticIndex offset =
+        expression_node(SemanticNode::Kind::Constant, cm, at);
     return expression_node(SemanticNode::Kind::Binary, m, at, decayed, offset,
                            PreprocessingOpOrPunc::Plus);
 }
@@ -10880,7 +10893,7 @@ uint32_t SemanticAnalysis::array_element_pointer(const ExpressionMeaning &m,
    elements[element], or (element UINT32_MAX) the array member whose
    elements are elements[array_first .. + array_count); its type in type.
    0 if no such variable has it */
-uint32_t SemanticAnalysis::static_subobject_tree(
+SemanticIndex SemanticAnalysis::static_subobject_tree(
     const ConstantEvaluation &state, uint32_t element, uint32_t array_first,
     uint64_t array_count, QualifiedType &type, TokenIndex at)
 {
@@ -10910,7 +10923,7 @@ uint32_t SemanticAnalysis::static_subobject_tree(
         em.type = x.type;
         em.category = ValueCategory::Lvalue;
         em.entity = named;
-        uint32_t variable =
+        SemanticIndex variable =
             expression_node(SemanticNode::Kind::Entity, em, at, named.index());
         /* whether the value has the part sought, asked before any node is
            made: an element that has not makes none */
@@ -10934,7 +10947,8 @@ uint32_t SemanticAnalysis::static_subobject_tree(
         };
         /* (arrays of arrays: each element's lvalue in turn) */
         auto search = [&](auto &self, const ConstantValue &value,
-                          QualifiedType t, uint32_t object) -> uint32_t {
+                          QualifiedType t,
+                          SemanticIndex object) -> SemanticIndex {
             const struct Type record = type_table[t.unqualified()];
             if (record.kind != Type::Kind::Array)
                 return subobject_tree(state, value, t, object, element,
@@ -10949,34 +10963,37 @@ uint32_t SemanticAnalysis::static_subobject_tree(
                     type_table.pointer_to(record.operand), cv_none);
                 pm.category = ValueCategory::Prvalue;
                 pm.evaluation = Constness::Unknown;
-                uint32_t pointer = array_element_pointer(pm, object, k, at);
+                SemanticIndex pointer =
+                    array_element_pointer(pm, object, k, at);
                 ExpressionMeaning lm;
                 lm.type = record.operand;
                 lm.category = ValueCategory::Lvalue;
-                uint32_t one = expression_node(SemanticNode::Kind::Indirection,
-                                               lm, at, pointer);
-                if (uint32_t found = self(self, state.elements[value.first + k],
-                                          record.operand, one))
+                SemanticIndex one = expression_node(
+                    SemanticNode::Kind::Indirection, lm, at, pointer);
+                if (SemanticIndex found =
+                        self(self, state.elements[value.first + k],
+                             record.operand, one))
                     return found;
             }
-            return 0;
+            return {};
         };
-        uint32_t found = search(search, o.value, x.type, variable);
+        SemanticIndex found = search(search, o.value, x.type, variable);
         if (found)
             return found;
     }
-    return 0;
+    return {};
 }
 
 /* static_subobject_tree's search in the class value whole of type t, which
    the lvalue tree object designates */
-uint32_t SemanticAnalysis::subobject_tree(
+SemanticIndex SemanticAnalysis::subobject_tree(
     const ConstantEvaluation &state, const ConstantValue &whole,
-    QualifiedType t, uint32_t object, uint32_t element, uint32_t array_first,
-    uint64_t array_count, QualifiedType &type, TokenIndex at, uint32_t depth)
+    QualifiedType t, SemanticIndex object, uint32_t element,
+    uint32_t array_first, uint64_t array_count, QualifiedType &type,
+    TokenIndex at, uint32_t depth)
 {
     if (depth > 64 || whole.kind != ConstantValue::Kind::ClassObject)
-        return 0;
+        return {};
     const Entity &k = entity_table[whole.designator];
     for (uint32_t i = 0; i < k.member_count && i < whole.count; i++) {
         EntityIndex member = class_members[k.first_member + i];
@@ -10989,7 +11006,7 @@ uint32_t SemanticAnalysis::subobject_tree(
             continue;
         uint32_t place = whole.first + i;
         if (place >= state.elements.size())
-            return 0;
+            return {};
         const ConstantValue &value = state.elements[place];
         bool here = place == element;
         bool array_here =
@@ -11002,24 +11019,24 @@ uint32_t SemanticAnalysis::subobject_tree(
         mm.type = add_cv(me.type, t.cv());
         mm.category = ValueCategory::Lvalue;
         mm.evaluation = Constness::Unknown;
-        uint32_t member_tree = expression_node(SemanticNode::Kind::Member, mm,
-                                               at, object, member.index());
+        SemanticIndex member_tree = expression_node(
+            SemanticNode::Kind::Member, mm, at, object, member.index());
         if (here || array_here) {
             type = mm.type;
             return member_tree;
         }
-        uint32_t found =
+        SemanticIndex found =
             subobject_tree(state, value, mm.type, member_tree, element,
                            array_first, array_count, type, at, depth + 1);
         if (found)
             return found;
     }
-    return 0;
+    return {};
 }
 
 /* whether the constant data at node is all there is to its object and that
    is zero bytes */
-bool SemanticAnalysis::zero_data(uint32_t node) const
+bool SemanticAnalysis::zero_data(SemanticIndex node) const
 {
     const SemanticNode &n = semantics[node];
     QualifiedType t = n.type;
@@ -11035,16 +11052,16 @@ bool SemanticAnalysis::zero_data(uint32_t node) const
         return !n.value;
     if (n.kind != SemanticNode::Kind::InitializerList)
         return false;
-    for (uint32_t i = 0; i < n.list_count(); i++)
-        if (!zero_data(semantics.items(n.list_first())[i]))
-            return false;
-    return true;
+    return std::ranges::all_of(
+        semantics.nodes(n.list_first()),
+        [&](SemanticIndex item) { return zero_data(item); });
 }
 
 /* [dcl.init]/7.2: the initializer list of array type t whose every element
    is the constant element, 0 if too long to write out */
-uint32_t SemanticAnalysis::repeated_value(QualifiedType t, uint32_t element,
-                                          TokenIndex at)
+SemanticIndex SemanticAnalysis::repeated_value(QualifiedType t,
+                                               SemanticIndex element,
+                                               TokenIndex at)
 {
     constexpr uint64_t longest = 4096;
     const struct Type array = type_table[t.unqualified()];
@@ -11053,7 +11070,7 @@ uint32_t SemanticAnalysis::repeated_value(QualifiedType t, uint32_t element,
     /* an array of zeros is one node, however long */
     if (array.bound > longest) {
         if (!zero_data(element))
-            return 0;
+            return {};
         ExpressionMeaning zero;
         zero.type = QualifiedType::make(t.unqualified(), cv_none);
         zero.category = ValueCategory::Prvalue;
@@ -11063,24 +11080,26 @@ uint32_t SemanticAnalysis::repeated_value(QualifiedType t, uint32_t element,
         zero.value = 1;
         return expression_node(SemanticNode::Kind::Zero, zero, at);
     }
-    uint32_t one = repeated_value(array.operand, element, at);
+    SemanticIndex one = repeated_value(array.operand, element, at);
     if (!one)
-        return 0;
-    OwnedArray<uint32_t> elements;
+        return {};
+    OwnedArray<SemanticIndex> elements;
     for (uint64_t i = 0; i < array.bound; i++)
         elements.append(one);
     ExpressionMeaning m;
     m.type = QualifiedType::make(t.unqualified(), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::Constant;
-    uint32_t node = expression_node(SemanticNode::Kind::InitializerList, m, at);
+    SemanticIndex node =
+        expression_node(SemanticNode::Kind::InitializerList, m, at);
     semantics.set_list(node, {elements.data(), elements.size()});
     return node;
 }
 
-uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
-                                      QualifiedType t, const ConstantValue &v,
-                                      TokenIndex at)
+SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
+                                           QualifiedType t,
+                                           const ConstantValue &v,
+                                           TokenIndex at)
 {
     /* [ext:clang_atomic] _Atomic(T) holds a T's value */
     if (type_table[t.unqualified()].kind == Type::Kind::Atomic)
@@ -11095,13 +11114,13 @@ uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
     if (is_value(v)) {
         FundamentalType f = evaluated_type(t);
         if (f == FundamentalType::None)
-            return 0;
+            return {};
         /* [basic.start.static]/2: a 128-bit integer value that 64 bits do
            not hold, built as ((unsigned __int128)high << 64) | low so
            constant_initializer and C fold it as data */
         if (!value_kept_exactly(t, v)) {
             if (v.kind != ConstantValue::Kind::Integer || !wide_integer(f))
-                return 0;
+                return {};
             QualifiedType u128 = QualifiedType::make(
                 type_table.fundamental(FundamentalType::UnsignedInt128),
                 cv_none);
@@ -11116,26 +11135,26 @@ uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
                 nm.value = bits;
                 return expression_node(SemanticNode::Kind::Constant, nm, at);
             };
-            auto cast_node = [&](QualifiedType nt, uint32_t operand) {
+            auto cast_node = [&](QualifiedType nt, SemanticIndex operand) {
                 ExpressionMeaning nm = m;
                 nm.type = nt;
                 return expression_node(SemanticNode::Kind::Conversion, nm, at,
                                        operand, 0, ConversionKind::Integral);
             };
-            auto bin_node = [&](uint32_t lhs, uint32_t rhs,
+            auto bin_node = [&](SemanticIndex lhs, SemanticIndex rhs,
                                 PreprocessingOpOrPunc op) {
                 ExpressionMeaning nm = m;
                 nm.type = u128;
                 return expression_node(SemanticNode::Kind::Binary, nm, at, lhs,
                                        rhs, static_cast<uint8_t>(op));
             };
-            uint32_t high = cast_node(
+            SemanticIndex high = cast_node(
                 u128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
-            uint32_t shifted = bin_node(high, int_node(int_t, 64),
-                                        PreprocessingOpOrPunc::LessLess);
-            uint32_t low = cast_node(
+            SemanticIndex shifted = bin_node(high, int_node(int_t, 64),
+                                             PreprocessingOpOrPunc::LessLess);
+            SemanticIndex low = cast_node(
                 u128, int_node(ull, static_cast<uint64_t>(v.integer)));
-            uint32_t combined =
+            SemanticIndex combined =
                 bin_node(shifted, low, PreprocessingOpOrPunc::Bar);
             if (m.type.unqualified() == u128.unqualified())
                 return combined;
@@ -11149,7 +11168,7 @@ uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         if (tk == Type::Kind::LvalueReference ||
             tk == Type::Kind::RvalueReference) {
             if (!v.count)
-                return 0;
+                return {};
             return reference_tree(state, t, v, at);
         }
         return pointer_tree(state, t, v, at);
@@ -11158,7 +11177,7 @@ uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
        the initializer as written is lowered) */
     if (v.kind == ConstantValue::Kind::MemberPointer) {
         if (!v.designator)
-            return 0;
+            return {};
         EntityIndex target = type_table[t.unqualified()].entity;
         EntityIndex owner = entity_table[v.designator].enclosing;
         if (target == owner)
@@ -11168,19 +11187,19 @@ uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
            or derived class's member pointer, &M::m converted along the
            path ([abi:data-member-pointers]: the offsets of its steps) */
         if (!target)
-            return 0;
+            return {};
         bool to_base = base_subobjects(owner, target) == 1;
         EntityIndex derived = owner, base = target;
         if (!to_base) {
             if (base_subobjects(target, owner) != 1)
-                return 0;
+                return {};
             derived = target;
             base = owner;
         }
         OwnedArray<EntityIndex> steps;
         if (accessible_path(at, derived, base, false, "conv.mem", steps) !=
             AnalysisResult::WellFormed)
-            return 0;
+            return {};
         uint64_t offset = 0;
         for (EntityIndex step : steps)
             offset += entity_table[step].details().offset;
@@ -11189,8 +11208,9 @@ uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             QualifiedType::make(type_table.pointer_to_member(
                                     owner, type_table[t.unqualified()].operand),
                                 cv_none);
-        uint32_t member = expression_node(SemanticNode::Kind::MemberPointer,
-                                          written, at, v.designator.index());
+        SemanticIndex member =
+            expression_node(SemanticNode::Kind::MemberPointer, written, at,
+                            v.designator.index());
         ConversionKind kind = ConversionKind::MemberPointerToDerived;
         if (to_base)
             kind = ConversionKind::MemberPointerToBase;
@@ -11205,35 +11225,37 @@ uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
     if (v.kind == ConstantValue::Kind::UnionObject) {
         if (!v.member)
             return expression_node(SemanticNode::Kind::Zero, m, at);
-        uint32_t held = value_tree(state, entity_table[v.member].type,
-                                   state.elements[v.first], at);
+        SemanticIndex held = value_tree(state, entity_table[v.member].type,
+                                        state.elements[v.first], at);
         if (!held)
-            return 0;
-        uint32_t list = expression_node(SemanticNode::Kind::InitializerList, m,
-                                        at, v.member.index());
+            return {};
+        SemanticIndex list = expression_node(
+            SemanticNode::Kind::InitializerList, m, at, v.member.index());
         semantics.set_list(list, {&held, 1});
         return list;
     }
     if (v.kind != ConstantValue::Kind::Array &&
         v.kind != ConstantValue::Kind::ClassObject)
-        return 0;
+        return {};
     const struct Type record = type_table[t.unqualified()];
-    OwnedArray<uint32_t> elements;
+    OwnedArray<SemanticIndex> elements;
     for (uint32_t i = 0; i < v.count; i++) {
         QualifiedType et = record.operand;
         if (v.kind == ConstantValue::Kind::ClassObject) {
             const Entity &x = entity_table[v.designator];
             et = entity_table[class_members[x.first_member + i]].type;
         }
-        uint32_t e = value_tree(state, et, state.elements[v.first + i], at);
+        SemanticIndex e =
+            value_tree(state, et, state.elements[v.first + i], at);
         if (!e)
-            return 0;
+            return {};
         elements.append(e);
     }
     if (record.kind == Type::Kind::Complex && elements.size() == 2)
         return expression_node(SemanticNode::Kind::ComplexValue, m, at,
                                elements[0], elements[1]);
-    uint32_t node = expression_node(SemanticNode::Kind::InitializerList, m, at);
+    SemanticIndex node =
+        expression_node(SemanticNode::Kind::InitializerList, m, at);
     semantics.set_list(node, {elements.data(), elements.size()});
     return node;
 }
@@ -11241,7 +11263,8 @@ uint32_t SemanticAnalysis::value_tree(const ConstantEvaluation &state,
 /* a condition ([stmt.pre]/1): an expression or a declaration whose
    variable's value is converted to bool, or a switch's promoted type */
 Constness SemanticAnalysis::evaluate_condition(ConstantEvaluation &state,
-                                               uint32_t node, ConstantValue &v)
+                                               SemanticIndex node,
+                                               ConstantValue &v)
 {
     Constness c;
     if (semantics[node].kind == SemanticNode::Kind::ConditionDeclaration) {
@@ -11266,14 +11289,14 @@ Constness SemanticAnalysis::evaluate_condition(ConstantEvaluation &state,
     return Constness::Constant;
 }
 
-uint32_t SemanticAnalysis::switch_target(uint32_t node, uint64_t value,
-                                         bool &found) const
+SemanticIndex SemanticAnalysis::switch_target(SemanticIndex node,
+                                              uint64_t value, bool &found) const
 {
     if (!node)
-        return 0;
+        return {};
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const SemanticNode x = semantics[node];
-    uint32_t target = 0, other = 0;
+    SemanticIndex target = {}, other = {};
     switch (x.kind) {
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
@@ -11287,7 +11310,7 @@ uint32_t SemanticAnalysis::switch_target(uint32_t node, uint64_t value,
             first = list.declarations_first();
             count = list.declarations_count();
         }
-        CheckedSpan<const uint32_t> items = semantics.items(first);
+        NodeList items = semantics.nodes(first);
         for (uint32_t i = 0; i < count && !found; i++) {
             other = switch_target(items[i], value, found);
             if (other && (found || !target))
@@ -11338,7 +11361,7 @@ uint32_t SemanticAnalysis::switch_target(uint32_t node, uint64_t value,
     }
     /* a nested switch statement's labels are its own */
     default:
-        return 0;
+        return {};
     }
 }
 
@@ -11350,7 +11373,8 @@ uint32_t SemanticAnalysis::switch_target(uint32_t node, uint64_t value,
  * a statement's condition end with it ([basic.stc.auto]/1).
  */
 Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
-                                               uint32_t node, bool &returned,
+                                               SemanticIndex node,
+                                               bool &returned,
                                                ConstantValue &result)
 {
     returned = false;
@@ -11374,7 +11398,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         case SemanticNode::Kind::DefaultLabel:
         case SemanticNode::Kind::IdentifierLabel:
             if (node == state.seek)
-                state.seek = 0;
+                state.seek = {};
             return evaluate_statement(state, x.children()[0], returned, result);
         /* [stmt.switch]/5: a label inside a selection or iteration
            statement (Duff's device): the statement entered at its
@@ -11421,7 +11445,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
             first = list.declarations_first();
             count = list.declarations_count();
         }
-        CheckedSpan<const uint32_t> items = semantics.items(first);
+        NodeList items = semantics.nodes(first);
         for (uint32_t i = 0; i < count; i++) {
             c = evaluate_statement(state, items[i], returned, result);
             if (c != Constness::Constant || returned || state.jump != JumpNone)
@@ -11434,7 +11458,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         return c;
     }
     case SemanticNode::Kind::ExpressionStatement: {
-        uint32_t expression =
+        SemanticIndex expression =
             x.as<SemanticNode::Kind::ExpressionStatement>().expression();
         ConstantValue discarded;
         /* [class.temporary]/4: a discarded prvalue of a class type with a
@@ -11501,9 +11525,9 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         o.frame = state.frame;
         auto index = state.objects.size();
         append_object(state, o);
-        uint32_t init = declared.initializer();
+        SemanticIndex init = declared.initializer();
         if (state.seek)
-            init = 0;
+            init = {};
         size_t mark = state.destructions.size();
         state.temporaries_ok++;
         c = evaluate_initialization(state, e.type, init, false, index);
@@ -11566,13 +11590,13 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
     case SemanticNode::Kind::WhileStatement:
     case SemanticNode::Kind::DoStatement:
     case SemanticNode::Kind::ForStatement: {
-        uint32_t condition = 0, body = 0, expression = 0;
+        SemanticIndex condition = {}, body = {}, expression = {};
         /* [stmt.do]/2: "The test takes place after each execution of the
            statement." */
         bool skip_test = false;
         /* entered at a label in its body: the first test (and a for
            statement's init-statement) is passed over */
-        bool entered = state.seek != 0;
+        bool entered(state.seek);
         if (x.kind == SemanticNode::Kind::WhileStatement) {
             auto loop = x.as<SemanticNode::Kind::WhileStatement>();
             condition = loop.condition();
@@ -11655,7 +11679,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         state.jump = JumpContinue;
         return c;
     case SemanticNode::Kind::ReturnStatement: {
-        uint32_t operand =
+        SemanticIndex operand =
             x.as<SemanticNode::Kind::ReturnStatement>().operand();
         result = ConstantValue();
         if (operand) {
@@ -11681,7 +11705,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         }
         ConstantValue value;
         c = evaluate_condition(state, selection.condition(), value);
-        uint32_t condition = selection.condition();
+        SemanticIndex condition = selection.condition();
         if (semantics[condition].kind ==
             SemanticNode::Kind::ConditionDeclaration)
             condition = semantics[condition]
@@ -11700,14 +11724,14 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
                label.  If no case matches and if there is no default then
                none of the statements in the switch is executed." */
             bool found = false;
-            uint32_t body = selection.substatement();
+            SemanticIndex body = selection.substatement();
             state.seek = switch_target(body, kept_of(t, value), found);
             if (state.seek)
                 c = evaluate_statement(state, body, returned, result);
             /* a label inside a statement the seek passed over */
             if (state.seek)
                 c = CONST_UNKNOWN;
-            state.seek = 0;
+            state.seek = {};
             /* [stmt.break]/1: the break ends the switch */
             if (state.jump == JumpBreak)
                 state.jump = JumpNone;
@@ -11735,7 +11759,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
     }
 }
 
-Constness SemanticAnalysis::potential_constant(uint32_t body)
+Constness SemanticAnalysis::potential_constant(SemanticIndex body)
 {
     const SemanticNode b = semantics[body];
     if (b.kind != SemanticNode::Kind::FunctionBody ||
@@ -11776,8 +11800,8 @@ Constness SemanticAnalysis::potential_constant(uint32_t body)
  * that is not a constant expression is not diagnosed").
  */
 SemanticAnalysis::ConditionAnswer SemanticAnalysis::condition_with_arguments(
-    uint32_t condition, const EntityIndex *parameters, size_t parameter_count,
-    const uint32_t *arguments)
+    SemanticIndex condition, const EntityIndex *parameters,
+    size_t parameter_count, const SemanticIndex *arguments)
 {
     ConstantEvaluation state;
     state.reads_const = true;

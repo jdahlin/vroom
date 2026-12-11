@@ -74,6 +74,26 @@ inline TypeIndex type_index_in(uint64_t field)
 /* an entity of the translation unit; 0 is no entity */
 using EntityIndex = TableIndex<struct EntityTag>;
 
+/* a node of the semantic tree (SemanticTree); 0 is no node */
+using SemanticIndex = TableIndex<struct SemanticTag>;
+
+/* one of a node's four slots, for the code that makes a node of any kind
+   (expression_node, statement_node): a child node, an entity or a number,
+   as the kind's view says */
+struct NodeSlot {
+    uint32_t bits = 0;
+    constexpr NodeSlot() = default;
+    constexpr NodeSlot(SemanticIndex node) : bits(node.index())
+    {
+    }
+    constexpr NodeSlot(EntityIndex entity) : bits(entity.index())
+    {
+    }
+    constexpr NodeSlot(uint32_t number) : bits(number)
+    {
+    }
+};
+
 /* an entity_index kept in a field that holds other things too */
 inline EntityIndex entity_index_in(uint64_t field)
 {
@@ -201,7 +221,7 @@ struct Type {
        semantic-tree node (a prvalue of integral type, evaluated once where
        the array is declared) and whose bound_known is true with bound all
        ones: the type is made once per declaration */
-    uint32_t variable_bound = 0;
+    SemanticIndex variable_bound;
     /* function: the parameter types are parameters[first_parameter ..
        first_parameter + parameter_count) */
     uint32_t first_parameter = 0, parameter_count = 0;
@@ -235,7 +255,8 @@ class Types
                                        EntityIndex parameter,
                                        uint64_t expression = 0);
     /* [ext:clang_vla] element[node], node a run-time bound */
-    TypeIndex array_of_variable_bound(QualifiedType element, uint32_t node);
+    TypeIndex array_of_variable_bound(QualifiedType element,
+                                      SemanticIndex node);
     TypeIndex function(QualifiedType result,
                        CheckedSpan<const QualifiedType> parameters,
                        bool variadic, bool non_throwing = false,
@@ -1078,7 +1099,7 @@ struct Entity {
     uint32_t first_declaration = 0, last_declaration = 0;
     /* the semantic tree of its definition: a function's
        semantic_node::Kind::FunctionBody, a variable's initializer (0: none) */
-    uint32_t definition = 0;
+    SemanticIndex definition;
     /* a non-static member function: [class.mfct.non-static]/5 the
        cv-qualifier-seq of its declarator, which qualifies `this`, and
        its ref-qualifier ([dcl.fct]/1) */
@@ -2110,7 +2131,7 @@ struct ExpressionMeaning {
     Qualifiers xvalue_lane_cv;
     /* the expression in the semantic tree, with the conversions applied to
        it so far: 0 while it has none */
-    uint32_t node = 0;
+    SemanticIndex node;
     /* [over.over]/1: the name of an overload set or of function templates
        as an operand, not yet resolved (it names no one function): the
        token of the name; node is 0, and the operand is analysed for the
@@ -2259,14 +2280,14 @@ class SemanticNode
     /* for the code that makes a node of any kind: its four slots as they
        are, and the computation type */
     struct Slots {
-        uint32_t a = 0, b = 0, c = 0, d = 0;
+        NodeSlot a, b, c, d;
     };
     void set_slots(Slots slots)
     {
-        a = slots.a;
-        b = slots.b;
-        c = slots.c;
-        d = slots.d;
+        a = slots.a.bits;
+        b = slots.b.bits;
+        c = slots.c.bits;
+        d = slots.d.bits;
     }
     /* (a node of no computation type keeps its d) */
     void set_computation(QualifiedType t)
@@ -2285,7 +2306,7 @@ class SemanticNode
 
     /* a to d, 0 where the field holds no child node of this kind (the
        kinds with a view) */
-    std::array<uint32_t, 4> children() const;
+    std::array<SemanticIndex, 4> children() const;
     /* for a walk over a node of any kind: its list (count 0 where the
        kind has none) */
     uint32_t list_first() const;
@@ -2408,20 +2429,20 @@ inline void SemanticNode::set_list_range(uint32_t first, uint32_t count)
     }
 }
 
-inline std::array<uint32_t, 4> SemanticNode::children() const
+inline std::array<SemanticIndex, 4> SemanticNode::children() const
 {
     static_assert(semantic_child_mask.size() ==
                   static_cast<size_t>(Kind::Count));
     uint8_t mask = semantic_child_mask[static_cast<size_t>(kind)];
-    std::array<uint32_t, 4> out{};
+    std::array<SemanticIndex, 4> out{};
     if (mask & 1)
-        out[0] = a;
+        out[0] = SemanticIndex(a);
     if (mask & 2)
-        out[1] = b;
+        out[1] = SemanticIndex(b);
     if (mask & 4)
-        out[2] = c;
+        out[2] = SemanticIndex(c);
     if (mask & 8)
-        out[3] = d;
+        out[3] = SemanticIndex(d);
     return out;
 }
 
@@ -2430,7 +2451,7 @@ const char *semantic_kind_name(SemanticNode::Kind kind);
 /* the operands only a few kinds have; value, when nonzero, in place of
    the meaning's */
 struct NodeOperands {
-    uint32_t c = 0, d = 0;
+    NodeSlot c, d;
     QualifiedType computation;
     uint64_t value = 0;
     /* a statement's, which has no op of its own */
@@ -2440,6 +2461,78 @@ struct NodeOperands {
    frames) */
 inline constexpr NodeOperands no_node_operands{};
 
+/* a list of the semantic tree that holds nodes (SemanticTree::nodes): its
+   items as SemanticIndex */
+class NodeList
+{
+  public:
+    NodeList() = default;
+    explicit NodeList(CheckedSpan<const uint32_t> items) : items(items)
+    {
+    }
+    /* a std::forward_iterator over the list's nodes */
+    class Iterator
+    {
+      public:
+        /* the names std::forward_iterator reads */
+        // NOLINTBEGIN(readability-identifier-naming)
+        using value_type = SemanticIndex;
+        using difference_type = std::ptrdiff_t;
+        using iterator_concept = std::forward_iterator_tag;
+        // NOLINTEND(readability-identifier-naming)
+        Iterator() = default;
+        explicit Iterator(const uint32_t *at) : at(at)
+        {
+        }
+        SemanticIndex operator*() const
+        {
+            return SemanticIndex(*at);
+        }
+        Iterator &operator++()
+        {
+            at++;
+            return *this;
+        }
+        Iterator operator++(int)
+        {
+            Iterator old = *this;
+            at++;
+            return old;
+        }
+        friend bool operator==(Iterator, Iterator) = default;
+
+      private:
+        const uint32_t *at{};
+    };
+    Iterator begin() const
+    {
+        return Iterator(items.begin());
+    }
+    Iterator end() const
+    {
+        return Iterator(items.end());
+    }
+    SemanticIndex operator[](size_t k) const
+    {
+        return SemanticIndex(items[k]);
+    }
+    uint32_t size() const
+    {
+        return items.size();
+    }
+    bool empty() const
+    {
+        return items.empty();
+    }
+    SemanticIndex back() const
+    {
+        return SemanticIndex(items[items.size() - 1]);
+    }
+
+  private:
+    CheckedSpan<const uint32_t> items;
+};
+
 class SemanticTree
 {
   public:
@@ -2447,38 +2540,49 @@ class SemanticTree
     SemanticTree(const SemanticTree &) = delete;
     SemanticTree &operator=(const SemanticTree &) = delete;
 
-    uint32_t add(const SemanticNode &n);
-    /* a list of node or entity indexes: its first index */
+    SemanticIndex add(const SemanticNode &n);
+    /* a list of numbers, tokens or entity indexes: its first index */
     uint32_t list(CheckedSpan<const uint32_t> items);
+    /* ... of nodes */
+    uint32_t list(CheckedSpan<const SemanticIndex> nodes);
     /* the list of node n, the newest: the last step of making it */
-    void set_list(uint32_t n, CheckedSpan<const uint32_t> items)
+    void set_list(SemanticIndex n, CheckedSpan<const uint32_t> items)
     {
-        if (n + 1 != nodes.size())
+        if (n.index() + 1 != records.size())
             VBUG("semantic_tree: a list set on a node made before");
-        uint32_t first = nodes[n].list_first();
+        uint32_t first = records[n].list_first();
         if (!items.empty())
             first = list(items);
-        nodes[n].set_list_range(first, items.size());
+        records[n].set_list_range(first, items.size());
+    }
+    void set_list(SemanticIndex n, CheckedSpan<const SemanticIndex> items)
+    {
+        if (n.index() + 1 != records.size())
+            VBUG("semantic_tree: a list set on a node made before");
+        uint32_t first = records[n].list_first();
+        if (!items.empty())
+            first = list(items);
+        records[n].set_list_range(first, items.size());
     }
     /* the one change of a node others already refer to: a use in a lambda's
        body, once the whole body says what it denotes (pending_uses) */
-    void resolve_use(uint32_t n, const SemanticNode &resolved)
+    void resolve_use(SemanticIndex n, const SemanticNode &resolved)
     {
-        nodes[n] = resolved;
+        records[n] = resolved;
     }
 
-    const SemanticNode &operator[](uint32_t n) const
+    const SemanticNode &operator[](SemanticIndex n) const
     {
-        return nodes[n];
+        return records[n];
     }
     /* the list that starts at first, or the rest of it from there */
-    /* nodes are not written after add: node n with a change is another
+    /* records are not written after add: node n with a change is another
        node, n itself when edit changes nothing */
     /* (out of line: the copy stays out of the recursive callers' frames) */
     template <typename Edit>
-    __attribute__((noinline)) uint32_t with(uint32_t n, Edit edit)
+    __attribute__((noinline)) SemanticIndex with(SemanticIndex n, Edit edit)
     {
-        SemanticNode changed = nodes[n];
+        SemanticNode changed = records[n];
         edit(changed);
         /* (by words: a memcmp of this size is a library call) */
         static_assert(sizeof changed % sizeof(uint32_t) == 0);
@@ -2486,7 +2590,7 @@ class SemanticTree
         for (size_t i = 0; i < sizeof changed; i += sizeof(uint32_t)) {
             uint32_t before =
                 vbytes_load_u32(static_cast<const char *>(
-                                    static_cast<const void *>(&nodes[n])) +
+                                    static_cast<const void *>(&records[n])) +
                                 i);
             uint32_t after = vbytes_load_u32(
                 static_cast<const char *>(static_cast<const void *>(&changed)) +
@@ -2501,15 +2605,25 @@ class SemanticTree
     {
         return {lists.data() + first, list_rest[first]};
     }
+    /* ... of a list of nodes */
+    NodeList nodes(uint32_t first) const
+    {
+        return NodeList(items(first));
+    }
     uint32_t size() const
     {
-        return nodes.size();
+        return records.size();
+    }
+    /* n is a node of the tree (dumps and checks of a tree in part) */
+    bool contains(SemanticIndex n) const
+    {
+        return n.index() < records.size();
     }
 
   private:
     /* stable: lowering holds references to nodes while constant
        evaluation adds more (an OwnedArray moved under them) */
-    StableArray<SemanticNode> nodes;
+    StableArray<SemanticNode, SemanticIndex> records;
     StableArray<uint32_t> lists;
     /* per element of lists: the elements from it to its list's end */
     OwnedArray<uint32_t> list_rest;
@@ -2884,25 +2998,26 @@ class SemanticAnalysis
     /* per semantic node, the index in expressions of the last expression
        appended with it as its meaning's node (UINT32_MAX: none); a stale
        one (expressions resized back) is told by its node */
-    OwnedArray<uint32_t> latest_expression_of_node;
-    void note_expression_of(uint32_t node)
+    OwnedArray<uint32_t, SemanticIndex> latest_expression_of_node;
+    void note_expression_of(SemanticIndex node)
     {
-        if (node >= latest_expression_of_node.size()) {
+        if (node.index() >= latest_expression_of_node.size()) {
             size_t was = latest_expression_of_node.size();
             size_t grown = was * 2;
-            if (grown < size_t{node} + 1)
-                grown = size_t{node} + 1024;
+            if (grown < size_t{node.index()} + 1)
+                grown = size_t{node.index()} + 1024;
             latest_expression_of_node.resize(grown);
             for (size_t i = was; i < grown; i++)
-                latest_expression_of_node[i] = UINT32_MAX;
+                latest_expression_of_node[SemanticIndex(
+                    static_cast<uint32_t>(i))] = UINT32_MAX;
         }
         latest_expression_of_node[node] = expressions.size();
     }
     /* the index of the last expression whose meaning's node is node, or
        expressions.size() if there is none */
-    size_t latest_expression(uint32_t node) const
+    size_t latest_expression(SemanticIndex node) const
     {
-        if (node < latest_expression_of_node.size()) {
+        if (node.index() < latest_expression_of_node.size()) {
             uint32_t k = latest_expression_of_node[node];
             if (k == UINT32_MAX)
                 return expressions.size();
@@ -3009,8 +3124,8 @@ class SemanticAnalysis
     /* [namespace.std]: whether scope is ::std, the namespace std of the
        global namespace */
     bool std_namespace(EntityIndex scope) const;
-    uint32_t std_identity_argument(uint32_t call) const;
-    bool constant_p_call(uint32_t node) const;
+    SemanticIndex std_identity_argument(SemanticIndex call) const;
+    bool constant_p_call(SemanticIndex node) const;
     /* class c declares a constructor template not deleted on its first
        declaration (a user-declared constructor, [impl.clang]) */
     bool has_user_constructor_template(EntityIndex c) const;
@@ -3097,9 +3212,9 @@ class SemanticAnalysis
     /* [class.copy.elision]/1.1 as clang applies it (its NRVO): the automatic
        variable a return statement's operand copies, 0 if none; the one
        every return statement of a function body returns, 0 if none */
-    EntityIndex returned_variable(uint32_t return_operand) const;
-    EntityIndex named_return_variable(uint32_t body) const;
-    void find_named_return(uint32_t statement, EntityIndex &found,
+    EntityIndex returned_variable(SemanticIndex return_operand) const;
+    EntityIndex named_return_variable(SemanticIndex body) const;
+    void find_named_return(SemanticIndex statement, EntityIndex &found,
                            bool &mixed) const;
     bool trivial_for_calls(EntityIndex c) const;
     bool passable_through_ellipsis(EntityIndex c) const;
@@ -3178,7 +3293,7 @@ class SemanticAnalysis
        constant expression; false: it is not one.  Evaluates, so no other
        thread may use the analysis meanwhile (lowering to VIR asks one at a
        time) */
-    bool integer_constant(uint32_t n, uint64_t &value);
+    bool integer_constant(SemanticIndex n, uint64_t &value);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructed(EntityIndex c, EntityIndex k) const;
@@ -3346,7 +3461,7 @@ class SemanticAnalysis
     /* the i-th type of a dynamic exception specification that allows types */
     /* the node of a placement allocation call's argument node whose value or address is kept: a
        reference parameter's object (the deallocation function binds its own reference) */
-    uint32_t placement_argument_saved(uint32_t node) const;
+    SemanticIndex placement_argument_saved(SemanticIndex node) const;
     TypeIndex exception_type(const ExceptionSpecification &allowed,
                              uint32_t i) const;
     /* [dcl.init.aggr]/4: whether the member has an element in the
@@ -3451,7 +3566,7 @@ class SemanticAnalysis
        variable that is not usable in constant expressions ([expr.const]/5.9) */
     bool not_constant_by_variable_read() const;
     __attribute__((noinline, cold)) void
-    evaluation_detail(uint32_t node, bool gave_up, const ConstantValue &v);
+    evaluation_detail(SemanticIndex node, bool gave_up, const ConstantValue &v);
     AnalysisResult not_supported(SyntaxRef n, const char *subclause,
                                  CallSite where = CallSite());
     /* whether the parser gave up on a part of the declaration */
@@ -4311,28 +4426,28 @@ class SemanticAnalysis
     AnalysisResult constexpr_compatible(SyntaxRef n, bool compatible);
     AnalysisResult defaulted_inequality(TokenIndex at,
                                         const OwnedArray<uint32_t> &parameters,
-                                        bool of_class, uint32_t &block);
+                                        bool of_class, SemanticIndex &block);
     AnalysisResult compare_subobjects(TokenIndex at, QualifiedType type,
                                       ExpressionMeaning x, ExpressionMeaning y,
                                       ExpressionMeaning &all, bool &any,
                                       bool &deleted,
-                                      OwnedArray<uint32_t> *statements,
+                                      OwnedArray<SemanticIndex> *statements,
                                       QualifiedType category, bool &constant);
     AnalysisResult three_way_step(TokenIndex at, ExpressionMeaning x,
                                   ExpressionMeaning y, bool &deleted,
-                                  OwnedArray<uint32_t> &statements,
+                                  OwnedArray<SemanticIndex> &statements,
                                   QualifiedType category, bool &constant);
     AnalysisResult defaulted_three_way_end(
         TokenIndex at, const OwnedArray<uint32_t> &parameters, bool of_class,
-        QualifiedType category, OwnedArray<uint32_t> &statements, bool constant,
-        bool equality_compatible, uint32_t &block);
+        QualifiedType category, OwnedArray<SemanticIndex> &statements,
+        bool constant, bool equality_compatible, SemanticIndex &block);
     int comparison_category(QualifiedType t);
     /* whether the && chain of comparisons node calls a function that is not
        constexpr ([dcl.fct.def.default]/3's constexpr-compatible) */
-    bool calls_non_constexpr(uint32_t node) const;
+    bool calls_non_constexpr(SemanticIndex node) const;
     AnalysisResult defaulted_equality(TokenIndex at,
                                       const OwnedArray<uint32_t> &parameters,
-                                      uint32_t &block);
+                                      SemanticIndex &block);
     EntityIndex implicit_member_equality(EntityIndex c, EntityIndex fn);
     EntityIndex defaulted_comparison_class(EntityIndex f);
     AnalysisResult defaulted_comparison_signature(SyntaxRef n, EntityIndex f,
@@ -4674,7 +4789,7 @@ class SemanticAnalysis
     bool variable_trait_type_id = false;
     /* a placeholder type's deduction ([dcl.type.auto.deduct]) is running */
     bool placeholder_deduction = false;
-    bool depends_on_run_time_state(uint32_t n) const;
+    bool depends_on_run_time_state(SemanticIndex n) const;
     /* the checks of a declaration whose type has a variable length array
        in it (declarator-meaning.cpp) */
     AnalysisResult variable_length_declaration(SyntaxRef declaration,
@@ -4741,7 +4856,7 @@ class SemanticAnalysis
     bool gnu_cleanup_takes_pointer(EntityIndex function) const;
     bool code_align_argument(TokenIndex at) const;
     AnalysisResult assume_argument(Statement n, SyntaxElement c, TokenIndex &t,
-                                   uint32_t &condition);
+                                   SemanticIndex &condition);
     StatementAttribute statement_attribute_at(TokenIndex t) const;
     bool fallthrough_statement(SyntaxElement s) const;
     bool case_or_default_label(SyntaxElement s) const;
@@ -4764,7 +4879,7 @@ class SemanticAnalysis
     }
     void record_target_features(SyntaxRef definition, EntityIndex f,
                                 TokenIndex body);
-    TokenIndex non_literal_variable(uint32_t block);
+    TokenIndex non_literal_variable(SemanticIndex block);
     AnalysisResult defer_unsupported_body(SyntaxRef n, EntityIndex f,
                                           size_t before, AnalysisResult r);
     AnalysisResult gnu_compound_literal(SyntaxRef n, ExpressionMeaning &m);
@@ -4922,7 +5037,7 @@ class SemanticAnalysis
     /* the default arguments' initializations: a function's are
        [entity::first_default .. + its parameter count), 0 for a parameter
        without one */
-    OwnedArray<uint32_t> default_argument_nodes;
+    OwnedArray<SemanticIndex> default_argument_nodes;
     /* [dcl.fct.default]/4: the other namespace whose declarations gave a
        function its present set */
     struct DefaultArgumentScope {
@@ -4938,7 +5053,8 @@ class SemanticAnalysis
        unevaluated: kept per argument's node (a range of
        default_argument_needed), marked needed by default_argument_used */
     struct DefaultArgumentNeedRange {
-        uint32_t node = 0, first = 0, count = 0;
+        SemanticIndex node;
+        uint32_t first = 0, count = 0;
     };
     OwnedArray<DefaultArgumentNeedRange> default_argument_need_ranges;
     OwnedArray<EntityIndex> default_argument_needed;
@@ -4951,7 +5067,7 @@ class SemanticAnalysis
        substituted inside the argument (a constructor's constraints in its
        overload resolution) uses nothing the argument does */
     unsigned default_argument_substituting = 0;
-    void default_argument_used(uint32_t node);
+    void default_argument_used(SemanticIndex node);
     OwnedArray<ParameterMeaning> function_parameters;
     /* [temp.variadic]/2: the name of the function parameter pack of no
        parameters function_parameters has, 0 if none */
@@ -5233,7 +5349,7 @@ class SemanticAnalysis
     AnalysisResult virtual_member(EntityIndex c, EntityIndex e,
                                   SyntaxRef declaration, TokenIndex id,
                                   bool virtual_specified);
-    uint32_t vtable_pointer_store(EntityIndex c, TokenIndex at);
+    SemanticIndex vtable_pointer_store(EntityIndex c, TokenIndex at);
     /* the destructor of c, its body empty or implicit, need not store c's
        virtual table pointer */
     bool destructor_vtable_store_unneeded(EntityIndex c);
@@ -5266,16 +5382,17 @@ class SemanticAnalysis
 
     /* ---- the semantic tree (sema/semantic-tree.cpp) ---- */
     /* a node for the expression m is now */
-    uint32_t expression_node(SemanticNode::Kind kind,
-                             const ExpressionMeaning &m, TokenIndex at,
-                             uint32_t a = 0, uint32_t b = 0, uint8_t op = 0,
-                             const NodeOperands *operands = &no_node_operands);
+    SemanticIndex
+    expression_node(SemanticNode::Kind kind, const ExpressionMeaning &m,
+                    TokenIndex at, NodeSlot a = {}, NodeSlot b = {},
+                    uint8_t op = 0,
+                    const NodeOperands *operands = &no_node_operands);
     /* the same with op an enumerator (a ConversionKind, an operator, ...) */
     template <typename Op>
         requires __is_enum
-    (Op) uint32_t
+    (Op) SemanticIndex
         expression_node(SemanticNode::Kind kind, const ExpressionMeaning &m,
-                        TokenIndex at, uint32_t a, uint32_t b, Op op)
+                        TokenIndex at, NodeSlot a, NodeSlot b, Op op)
     {
         return expression_node(kind, m, at, a, b, static_cast<uint8_t>(op));
     }
@@ -5283,10 +5400,10 @@ class SemanticAnalysis
        conversion between a class and a base goes through */
     void converted(ExpressionMeaning &m, ConversionKind kind,
                    EntityIndex step = {});
-    uint32_t statement_node(SemanticNode::Kind kind, TokenIndex at,
-                            uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
-                            uint32_t d = 0,
-                            const NodeOperands *operands = &no_node_operands);
+    SemanticIndex
+    statement_node(SemanticNode::Kind kind, TokenIndex at, NodeSlot a = {},
+                   NodeSlot b = {}, NodeSlot c = {}, NodeSlot d = {},
+                   const NodeOperands *operands = &no_node_operands);
     TokenIndex first_token(SyntaxElement c) const;
 
     /* ---- expressions ([expr]) ---- */
@@ -5368,7 +5485,7 @@ class SemanticAnalysis
            (reported, variable_capture): not named there again */
         bool not_odr_usable = false;
         TokenIndex at = 0;
-        uint32_t initialization = 0;
+        SemanticIndex initialization;
         /* an init-capture pack's name (its variables, or none, follow) */
         uint32_t pack_name = 0;
     };
@@ -5500,7 +5617,7 @@ class SemanticAnalysis
        node until the body is analysed: operand_value marks the node read,
        resolve_pending_uses captures the rest and rewrites their nodes */
     struct PendingUse {
-        uint32_t node = 0;
+        SemanticIndex node;
         EntityIndex variable = 0;
         TokenIndex at = 0;
         size_t lambda_depth = 0;
@@ -5530,7 +5647,7 @@ class SemanticAnalysis
        node: an array captured by copy ([expr.prim.lambda.capture]/15) */
     AnalysisResult copy_array(SyntaxRef at, TokenIndex t,
                               ExpressionMeaning array, QualifiedType type,
-                              uint32_t &node);
+                              SemanticIndex &node);
     /* the capture of local variable e named at t in the current lambda's
        body, and the access to its member (the odr-use of e) */
     AnalysisResult capture_variable(LambdaContext &l, TokenIndex t,
@@ -5617,7 +5734,7 @@ class SemanticAnalysis
     AnalysisResult immediate_invocation(SyntaxRef n, ExpressionMeaning &m);
     /* [expr.prim.id]/3: node, an operand that is no call's callee, names an
        immediate function outside an immediate function context */
-    AnalysisResult immediate_function_named(SyntaxRef n, uint32_t node);
+    AnalysisResult immediate_function_named(SyntaxRef n, SemanticIndex node);
     /* [expr.const]/18: the function being analysed is immediate-escalating
        and becomes immediate (well-formed); unsupported for a lambda's;
        ill-formed for any other */
@@ -5859,14 +5976,14 @@ class SemanticAnalysis
                                          bool &kept);
     /* ---- ext/gnu/labels-as-values.cpp ---- */
     AnalysisResult gnu_label_address(SyntaxRef n, ExpressionMeaning &m);
-    AnalysisResult gnu_computed_goto(SyntaxRef n, uint32_t &built);
+    AnalysisResult gnu_computed_goto(SyntaxRef n, SemanticIndex &built);
     AnalysisResult check_indirect_gotos();
     /* ---- ext/gnu/asm-statement.cpp ---- */
-    AnalysisResult gnu_asm_statement(GnuAsmStatement n, uint32_t &built);
+    AnalysisResult gnu_asm_statement(GnuAsmStatement n, SemanticIndex &built);
     /* [dcl.asm] the namespace-scope asm-declaration */
     AnalysisResult asm_declaration(AsmDeclaration n);
     AnalysisResult gnu_asm_operand(GnuAsmOperand n, bool output,
-                                   uint32_t &built);
+                                   SemanticIndex &built);
     AnalysisResult clang_convertvector(SyntaxRef n, ExpressionMeaning &m);
     bool builtin_addressof_call(SyntaxRef n);
     bool builtin_shufflevector_call(SyntaxRef n);
@@ -5895,44 +6012,43 @@ class SemanticAnalysis
     int query_builtin(EntityIndex e) const;
     AnalysisResult query_builtin_result(SyntaxRef n, EntityIndex called,
                                         int which,
-                                        const OwnedArray<uint32_t> &nodes,
+                                        const OwnedArray<SemanticIndex> &nodes,
                                         QualifiedType &result);
     AnalysisResult bit_count_arguments(SyntaxRef n, EntityIndex called,
-                                       const OwnedArray<uint32_t> &nodes);
-    AnalysisResult va_list_builtin_result(SyntaxRef n, EntityIndex called,
-                                          int which,
-                                          const OwnedArray<uint32_t> &nodes);
-    AnalysisResult overflow_builtin_result(SyntaxRef n, EntityIndex called,
-                                           const char *spelling, size_t length,
-                                           const OwnedArray<uint32_t> &nodes,
-                                           QualifiedType &result);
+                                       const OwnedArray<SemanticIndex> &nodes);
+    AnalysisResult
+    va_list_builtin_result(SyntaxRef n, EntityIndex called, int which,
+                           const OwnedArray<SemanticIndex> &nodes);
+    AnalysisResult overflow_builtin_result(
+        SyntaxRef n, EntityIndex called, const char *spelling, size_t length,
+        const OwnedArray<SemanticIndex> &nodes, QualifiedType &result);
     AnalysisResult builtin_invoke(SyntaxRef n, EntityIndex called,
                                   const OwnedArray<SyntaxElement> &written,
                                   const OwnedArray<ExpressionMeaning> &ops,
                                   ExpressionMeaning &m);
     AnalysisResult complex_result(SyntaxRef n, EntityIndex called,
-                                  const OwnedArray<uint32_t> &nodes,
+                                  const OwnedArray<SemanticIndex> &nodes,
                                   QualifiedType &result);
     AnalysisResult launder_result(SyntaxRef n, EntityIndex called,
-                                  const OwnedArray<uint32_t> &nodes,
+                                  const OwnedArray<SemanticIndex> &nodes,
                                   QualifiedType &result);
     AnalysisResult clear_padding_result(SyntaxRef n, EntityIndex called,
-                                        const OwnedArray<uint32_t> &nodes,
+                                        const OwnedArray<SemanticIndex> &nodes,
                                         QualifiedType &result);
     AnalysisResult bswapg_result(SyntaxRef n, EntityIndex called,
-                                 const OwnedArray<uint32_t> &nodes,
+                                 const OwnedArray<SemanticIndex> &nodes,
                                  QualifiedType &result);
     AnalysisResult vtable_pointer_result(SyntaxRef n, EntityIndex called,
-                                         const OwnedArray<uint32_t> &nodes,
+                                         const OwnedArray<SemanticIndex> &nodes,
                                          QualifiedType &result);
     AnalysisResult align_result(SyntaxRef n, EntityIndex called,
-                                const OwnedArray<uint32_t> &nodes,
+                                const OwnedArray<SemanticIndex> &nodes,
                                 QualifiedType &result);
     AnalysisResult stdc_bits_result(SyntaxRef n, EntityIndex called,
-                                    const OwnedArray<uint32_t> &nodes,
+                                    const OwnedArray<SemanticIndex> &nodes,
                                     QualifiedType &result);
     AnalysisResult atomic_builtin_result(SyntaxRef n, EntityIndex called,
-                                         const OwnedArray<uint32_t> &nodes,
+                                         const OwnedArray<SemanticIndex> &nodes,
                                          QualifiedType &result);
     AnalysisResult builtin_addressof(SyntaxRef n, ExpressionMeaning &m);
     AnalysisResult clang_source_location(SyntaxRef n, ExpressionMeaning &m);
@@ -5973,7 +6089,7 @@ class SemanticAnalysis
     bool direct_reference_binding = false;
     /* the node of the object the latest non-array new-expression
        initializes: its construction needs no destructor */
-    uint32_t new_object_made = 0;
+    SemanticIndex new_object_made;
     OwnedArray<DeferredNeed> deferred_needs;
     /* ... by needed */
     mutable RecordChains deferred_needs_by_needed;
@@ -5987,9 +6103,9 @@ class SemanticAnalysis
        constructor is deleted */
     bool member_initializer_failed = false;
     TokenIndex source_location_at = 0;
-    uint32_t wrap_call_site(uint32_t node, TokenIndex at,
-                            uint32_t nodes_before);
-    uint32_t bind_call_site(uint32_t node, TokenIndex call);
+    SemanticIndex wrap_call_site(SemanticIndex node, TokenIndex at,
+                                 uint32_t nodes_before);
+    SemanticIndex bind_call_site(SemanticIndex node, TokenIndex call);
     AnalysisResult clang_atomic_type(SyntaxRef n, QualifiedType &type);
     uint64_t atomic_layout(QualifiedType value, bool alignment) const;
     /* [ext:clang_pack_indexing] */
@@ -6034,9 +6150,10 @@ class SemanticAnalysis
     /* full_expression: x is one, whose temporaries' destructors it invokes
        ([except.spec]/6.2) */
     bool defaulted_member_throws(QualifiedType t);
-    AnalysisResult potentially_throwing(SyntaxRef n, uint32_t x, bool &throwing,
+    AnalysisResult potentially_throwing(SyntaxRef n, SemanticIndex x,
+                                        bool &throwing,
                                         bool full_expression = false);
-    bool temporary_destructor_throws(uint32_t x);
+    bool temporary_destructor_throws(SemanticIndex x);
     AnalysisResult conditional_void_operand(SyntaxRef n,
                                             const ExpressionMeaning &c,
                                             const ExpressionMeaning &e2,
@@ -6264,7 +6381,7 @@ class SemanticAnalysis
        assigned from the function the semantic node `node` names */
     AnalysisResult pointer_exceptions_superset(SyntaxRef at,
                                                ExceptionSpecification target,
-                                               uint32_t node);
+                                               SemanticIndex node);
     int exceptions_no_laxer(ExceptionSpecification f,
                             ExceptionSpecification overridden);
     int exception_type_allowed(TypeIndex t, ExceptionSpecification list);
@@ -6320,22 +6437,23 @@ class SemanticAnalysis
        storage it allocated and left is not a constant expression
        ([expr.const]/5.18) */
     bool whole_constant_expression = false;
-    AnalysisResult evaluate_constant(SyntaxRef at, uint32_t node,
+    AnalysisResult evaluate_constant(SyntaxRef at, SemanticIndex node,
                                      ConstantValue &v, bool &constant);
     /* ... the evaluation alone: constant with the value in v, not_constant,
        or unknown (no refusal recorded) */
-    Constness evaluate_value(uint32_t node, ConstantValue &v,
+    Constness evaluate_value(SemanticIndex node, ConstantValue &v,
                              bool manifestly_constant_evaluated = true,
                              bool refold = false);
     /* ... of an expression of type void (an immediate invocation for its
        effects): constant, not_constant or unknown */
-    Constness evaluate_effects(uint32_t node);
+    Constness evaluate_effects(SemanticIndex node);
     /* [ext:clang_vla] node's value as clang folds an array bound that is no
        constant expression and reads nothing ((long)(char *)0 + 1) */
-    Constness fold_constant(uint32_t node, ConstantValue &v);
+    Constness fold_constant(SemanticIndex node, ConstantValue &v);
     /* [expr.const]/4: whether a reference's initializer (a binding) designates
        an object of static storage duration, a core constant expression */
-    Constness evaluate_reference_binding(uint32_t node, bool automatic = false,
+    Constness evaluate_reference_binding(SemanticIndex node,
+                                         bool automatic = false,
                                          EntityIndex variable = {});
     /* whether the last evaluation's not_constant was a rule of [expr.const]/5
        that clang applies as it is */
@@ -6349,7 +6467,7 @@ class SemanticAnalysis
     /* whether the evaluator finds a rule of [expr.const]/5 clang applies as
        it is in a node the analysis folded as not constant (the fold's own
        answer is not taken) */
-    bool refuted_by_rule(uint32_t node);
+    bool refuted_by_rule(SemanticIndex node);
     /* the read of a variable not usable in constant expressions: not_constant
        with its rule, or unknown */
     Constness unusable_variable_read(const Entity &e, bool potential) const;
@@ -6359,7 +6477,7 @@ class SemanticAnalysis
        full-expressions evaluated, against [implimits] */
     struct ConstantEvaluation {
         /* a node to evaluate as though the analysis had not folded it */
-        uint32_t unfolded = 0;
+        SemanticIndex unfolded;
         /* a value-initialized object's subobjects were zero-initialized
            first ([dcl.init]/8.2): a constructor of one an implicit
            constructor runs keeps those zeros */
@@ -6460,7 +6578,7 @@ class SemanticAnalysis
             bool extended_static = false;
             /* ... and the pointer to it as an expression (the analysis's
                tree of its address), or 0 when none is known */
-            uint32_t tree = 0;
+            SemanticIndex tree;
             /* ... of this object, as this member or base: the same
                designation is the same object ([expr.eq]) */
             uint32_t part_of = 0;
@@ -6505,13 +6623,14 @@ class SemanticAnalysis
         /* a node whose object was evaluated already (E1 of E1.*E2, before
            E2, [expr.mptr.oper]/4): evaluate_object answers it with
            evaluated_object once */
-        uint32_t evaluated_node = 0, evaluated_object = 0;
+        SemanticIndex evaluated_node;
+        uint32_t evaluated_object = 0;
         /* for the next evaluate_invocation: an assignment operator's call
            in operator notation ([expr.ass]/1, [over.match.oper]/2: the
            right operand first): the arguments in reverse, or the object
            expression (this node) after the argument */
         bool reversed_operands = false;
-        uint32_t deferred_self = 0;
+        SemanticIndex deferred_self;
         /* the object the last increment or decrement evaluated wrote */
         uint32_t incremented = 0;
         /* [basic.life]/1, [expr.const]/5.8: the places whose initialization
@@ -6581,7 +6700,7 @@ class SemanticAnalysis
         uint8_t jump = 0;
         /* a switch statement's jump to this case or default label
            ([stmt.switch]/5): the statements before it are passed over */
-        uint32_t seek = 0;
+        SemanticIndex seek;
         /* potential_constant's evaluation: an unknown operand does not stop
            the evaluation of the operands beside it, nor an unknown
            condition that of both arms of a conditional */
@@ -6611,7 +6730,7 @@ class SemanticAnalysis
        state.objects[0] ([temp.arg.nontype]/2's converted argument of class
        type) */
     Constness evaluate_object_initializer(ConstantEvaluation &state,
-                                          QualifiedType t, uint32_t init);
+                                          QualifiedType t, SemanticIndex init);
     /* the object a destructor runs on at the end of its scope: the last one
        made, or the one given (a variable's initialization may make others,
        a temporary a constructor's argument stays in) */
@@ -6626,17 +6745,17 @@ class SemanticAnalysis
                           size_t elements, bool &returned,
                           ConstantValue &result, Constness c);
     Constness evaluate_union_initialization(ConstantEvaluation &state,
-                                            uint32_t init, bool zero,
-                                            uint32_t given,
-                                            const uint32_t *items,
+                                            SemanticIndex init, bool zero,
+                                            uint32_t given, NodeList items,
                                             bool read_only, uint32_t place,
                                             EntityIndex c_entity);
     void assign_value(ConstantEvaluation &state, uint32_t place,
                       const ConstantValue &v);
-    bool opaque_element_place(ConstantEvaluation &state, uint32_t node,
+    bool opaque_element_place(ConstantEvaluation &state, SemanticIndex node,
                               const ConstantValue &p, uint32_t &object);
     bool designate_static_part(ConstantEvaluation &state, uint32_t whole,
-                               uint32_t &part, uint32_t tree, EntityIndex key);
+                               uint32_t &part, SemanticIndex tree,
+                               EntityIndex key);
     Constness base_subobject_place(ConstantEvaluation &state, uint32_t place,
                                    EntityIndex base, uint32_t &out,
                                    QualifiedType pointer_type, TokenIndex at);
@@ -6654,8 +6773,9 @@ class SemanticAnalysis
     bool empty_base_of_initialized_variable(const ConstantEvaluation &state,
                                             uint32_t place,
                                             EntityIndex base) const;
-    uint32_t empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
-                                     uint32_t variable_node, TokenIndex at);
+    SemanticIndex empty_base_pointer_tree(QualifiedType t, EntityIndex variable,
+                                          SemanticIndex variable_node,
+                                          TokenIndex at);
     Constness downcast_static_base(ConstantEvaluation &state, uint32_t place,
                                    EntityIndex base, ConstantValue &v,
                                    QualifiedType pointer_type, TokenIndex at);
@@ -6664,8 +6784,9 @@ class SemanticAnalysis
                                    ConstantValue &v, QualifiedType pointer_type,
                                    TokenIndex at);
     Constness evaluate_subscript_pointer(ConstantEvaluation &state,
-                                         uint32_t node, ConstantValue &moved);
-    ConstantValue bit_field_stored(uint32_t target, ConstantValue v) const;
+                                         SemanticIndex node,
+                                         ConstantValue &moved);
+    ConstantValue bit_field_stored(SemanticIndex target, ConstantValue v) const;
     ConstantValue bit_field_member_stored(EntityIndex member,
                                           ConstantValue v) const;
     bool pointer_offset_count(QualifiedType type, const ConstantValue &i,
@@ -6680,19 +6801,21 @@ class SemanticAnalysis
     Constness virtual_target(const ConstantEvaluation &state,
                              const ConstantValue &self, EntityIndex f,
                              EntityIndex &g, ConstantValue &adjusted) const;
-    uint32_t pointer_tree(const ConstantEvaluation &state, QualifiedType t,
-                          const ConstantValue &v, TokenIndex at);
-    uint32_t array_element_pointer(const ExpressionMeaning &m, uint32_t array,
-                                   uint32_t index, TokenIndex at);
-    uint32_t static_subobject_tree(const ConstantEvaluation &state,
-                                   uint32_t element, uint32_t array_first,
-                                   uint64_t array_count, QualifiedType &type,
-                                   TokenIndex at);
-    uint32_t subobject_tree(const ConstantEvaluation &state,
-                            const ConstantValue &whole, QualifiedType t,
-                            uint32_t object, uint32_t element,
-                            uint32_t array_first, uint64_t array_count,
-                            QualifiedType &type, TokenIndex at, uint32_t depth);
+    SemanticIndex pointer_tree(const ConstantEvaluation &state, QualifiedType t,
+                               const ConstantValue &v, TokenIndex at);
+    SemanticIndex array_element_pointer(const ExpressionMeaning &m,
+                                        SemanticIndex array, uint32_t index,
+                                        TokenIndex at);
+    SemanticIndex static_subobject_tree(const ConstantEvaluation &state,
+                                        uint32_t element, uint32_t array_first,
+                                        uint64_t array_count,
+                                        QualifiedType &type, TokenIndex at);
+    SemanticIndex subobject_tree(const ConstantEvaluation &state,
+                                 const ConstantValue &whole, QualifiedType t,
+                                 SemanticIndex object, uint32_t element,
+                                 uint32_t array_first, uint64_t array_count,
+                                 QualifiedType &type, TokenIndex at,
+                                 uint32_t depth);
     bool immediate_function_address(const ConstantEvaluation &state,
                                     const ConstantValue &v) const;
     Constness permitted_result(const ConstantEvaluation &state,
@@ -6720,7 +6843,7 @@ class SemanticAnalysis
                                     const FundamentalType (&lane)[2],
                                     uint32_t count, FundamentalType out,
                                     ConstantValue &v);
-    Constness evaluate_node(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_node(ConstantEvaluation &state, SemanticIndex node,
                             ConstantValue &v);
     /* [expr.const]/5.18: ::operator new(n) and ::operator delete(p) called
        in the evaluation (handled false: the call is some other) */
@@ -6735,7 +6858,8 @@ class SemanticAnalysis
     /* the heap object an allocation's array (or its raw storage) is, among
        the evaluation's objects: p's base, or ~0u */
     Constness placement_target(const ConstantEvaluation &state,
-                               const ConstantValue &where, uint32_t argument,
+                               const ConstantValue &where,
+                               SemanticIndex argument,
                                QualifiedType made) const;
     void mark_temporaries(ConstantEvaluation &state, size_t objects_before,
                           uint32_t object, QualifiedType referred) const;
@@ -6749,7 +6873,7 @@ class SemanticAnalysis
                                    const SemanticNode &call, ConstantValue &v);
     void array_element_pointer(const ConstantEvaluation &state, uint32_t place,
                                ConstantValue &p) const;
-    Constness evaluate_statement(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_statement(ConstantEvaluation &state, SemanticIndex node,
                                  bool &returned, ConstantValue &result);
     Constness evaluate_floating_builtin(ConstantEvaluation &state,
                                         EntityIndex builtin,
@@ -6777,10 +6901,10 @@ class SemanticAnalysis
                                       ConstantValue &v);
     Constness evaluate_classify_type_builtin(const SemanticNode &call,
                                              ConstantValue &v);
-    bool effect_free(uint32_t n) const;
+    bool effect_free(SemanticIndex n) const;
     /* a value read in n that a write may change: an lvalue-to-rvalue
        conversion ([conv.lval]) of an object not const */
-    bool reads_a_value(uint32_t n) const;
+    bool reads_a_value(SemanticIndex n) const;
     Constness evaluate_object_size_builtin(ConstantEvaluation &state,
                                            const SemanticNode &call,
                                            bool dynamic, ConstantValue &v);
@@ -6798,27 +6922,28 @@ class SemanticAnalysis
                              const SemanticNode &call, ConstantValue &v);
     Constness evaluate_bswap(ConstantEvaluation &state,
                              const SemanticNode &call, ConstantValue &v);
-    Constness evaluate_call(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_call(ConstantEvaluation &state, SemanticIndex node,
                             ConstantValue &v);
     /* [impl.clang] diagnose_if: whether the condition is a constant
        expression with the value true when the parameters have the values of
        the arguments (diagnose_if_call) */
-    ConditionAnswer condition_with_arguments(uint32_t condition,
+    ConditionAnswer condition_with_arguments(SemanticIndex condition,
                                              const EntityIndex *parameters,
                                              size_t parameter_count,
-                                             const uint32_t *arguments);
+                                             const SemanticIndex *arguments);
     bool function_pointer_type(QualifiedType t) const;
-    uint32_t reference_tree(const ConstantEvaluation &state, QualifiedType t,
-                            const ConstantValue &v, TokenIndex at);
-    Constness evaluate_discarded(ConstantEvaluation &state, uint32_t node);
-    bool discarded_indirection(ConstantEvaluation &state, uint32_t node,
+    SemanticIndex reference_tree(const ConstantEvaluation &state,
+                                 QualifiedType t, const ConstantValue &v,
+                                 TokenIndex at);
+    Constness evaluate_discarded(ConstantEvaluation &state, SemanticIndex node);
+    bool discarded_indirection(ConstantEvaluation &state, SemanticIndex node,
                                Constness &c);
-    Constness accessed_member(ConstantEvaluation &state, uint32_t node,
+    Constness accessed_member(ConstantEvaluation &state, SemanticIndex node,
                               EntityIndex &member);
     bool closure_this(const Entity &e) const;
     uint32_t unknown_referent_object(ConstantEvaluation &state, EntityIndex e);
     bool captured_reference_outside(const ConstantEvaluation &state,
-                                    uint32_t node) const;
+                                    SemanticIndex node) const;
     uint64_t complete_object_of(const ConstantEvaluation &state,
                                 const ConstantValue &p) const;
     Constness converted_member_class(EntityIndex target,
@@ -6828,17 +6953,17 @@ class SemanticAnalysis
     Constness member_class_place(const ConstantEvaluation &state,
                                  uint32_t place, EntityIndex member,
                                  uint32_t &out) const;
-    Constness evaluate_object(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_object(ConstantEvaluation &state, SemanticIndex node,
                               uint32_t &object);
-    Constness evaluate_read(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_read(ConstantEvaluation &state, SemanticIndex node,
                             ConstantValue &v);
     /* [dcl.init.ref]: a reference bound to the glvalue node: the pointer
        to its object */
-    Constness evaluate_binding(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_binding(ConstantEvaluation &state, SemanticIndex node,
                                ConstantValue &v);
     /* [conv.array]: the pointer to the first element of the array glvalue */
-    Constness evaluate_array_pointer(ConstantEvaluation &state, uint32_t node,
-                                     ConstantValue &v);
+    Constness evaluate_array_pointer(ConstantEvaluation &state,
+                                     SemanticIndex node, ConstantValue &v);
     Constness first_element_pointer(ConstantEvaluation &state, uint32_t array,
                                     ConstantValue &v);
     /* [lex.string]/9: a read-only char array object of text and its zero */
@@ -6873,13 +6998,13 @@ class SemanticAnalysis
     EntityIndex pointed_variable(const ConstantEvaluation &state,
                                  const ConstantValue &p, uint64_t &offset,
                                  uint64_t &step) const;
-    Constness evaluate_pointer_binary(ConstantEvaluation &state, uint32_t node,
-                                      ConstantValue &v);
+    Constness evaluate_pointer_binary(ConstantEvaluation &state,
+                                      SemanticIndex node, ConstantValue &v);
     /* [expr.rel]/4: the order of the places a and b, designated parts of
        one object of static storage duration (designate_static_part) */
     Constness static_part_order(const ConstantEvaluation &state, uint32_t a,
                                 uint32_t b, bool relational, int &order);
-    Constness evaluate_condition(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_condition(ConstantEvaluation &state, SemanticIndex node,
                                  ConstantValue &v);
     /* the object of type t at place initialized by init (0: none, its
        value indeterminate), arrays and class objects with their elements
@@ -6889,7 +7014,7 @@ class SemanticAnalysis
        class, its non-static data members' values in elements[first ..
        first + count) */
     Constness evaluate_initialization(ConstantEvaluation &state,
-                                      QualifiedType t, uint32_t init,
+                                      QualifiedType t, SemanticIndex init,
                                       bool read_only, uint32_t place);
     /* the class of t when the evaluator models its objects: complete, no
        base classes, not a union (0: not) */
@@ -6904,7 +7029,7 @@ class SemanticAnalysis
                              bool read_only);
     /* [class.ctor]: the constructor call node initializes the object at
        place */
-    Constness evaluate_construct(ConstantEvaluation &state, uint32_t node,
+    Constness evaluate_construct(ConstantEvaluation &state, SemanticIndex node,
                                  uint32_t place);
     /* the invocation of function f (a pointer to the object for a
        non-static member function's this, or kind none), the arguments
@@ -6927,13 +7052,14 @@ class SemanticAnalysis
                                  const SemanticNode &x, FundamentalType t,
                                  const ConstantValue &p, const ConstantValue &q,
                                  ConstantValue &v);
-    Constness evaluate_variable(QualifiedType t, uint32_t init, TokenIndex at,
-                                uint32_t &value, EntityIndex variable = 0);
+    Constness evaluate_variable(QualifiedType t, SemanticIndex init,
+                                TokenIndex at, SemanticIndex &value,
+                                EntityIndex variable = {});
     /* the tree of constant and initializer_list nodes for an evaluated
        object of type t, which lowering emits as data (0: a value it cannot
        be, an indeterminate member, a pointer) */
-    uint32_t value_tree(const ConstantEvaluation &state, QualifiedType t,
-                        const ConstantValue &v, TokenIndex at);
+    SemanticIndex value_tree(const ConstantEvaluation &state, QualifiedType t,
+                             const ConstantValue &v, TokenIndex at);
     AnalysisResult thread_local_mismatch(SyntaxRef declaration);
     AnalysisResult dynamic_constinit(SyntaxRef declaration);
     AnalysisResult default_initialize_variable(SyntaxRef declaration,
@@ -6941,16 +7067,18 @@ class SemanticAnalysis
                                                QualifiedType type,
                                                bool constexpr_variable,
                                                bool &constructed);
-    bool zero_data(uint32_t node) const;
-    uint32_t repeated_value(QualifiedType t, uint32_t element, TokenIndex at);
+    bool zero_data(SemanticIndex node) const;
+    SemanticIndex repeated_value(QualifiedType t, SemanticIndex element,
+                                 TokenIndex at);
     /* the case or default label of switch body a jump with the kept value
        goes to, or 0 ([stmt.switch]/5) */
-    uint32_t switch_target(uint32_t body, uint64_t value, bool &found) const;
+    SemanticIndex switch_target(SemanticIndex body, uint64_t value,
+                                bool &found) const;
     /* [dcl.constexpr]/6: not_constant when no invocation of the
        constexpr function whose body is body can be a constant expression,
        whatever its arguments: the body evaluated with the parameters'
        values unknown fails before it depends on them */
-    Constness potential_constant(uint32_t body);
+    Constness potential_constant(SemanticIndex body);
     /* an object's place: objects[place], or elements[place & ~element_place]
        when element_place is set */
     static constexpr uint32_t element_place = 0x80000000u;
@@ -7007,7 +7135,7 @@ class SemanticAnalysis
         Constness evaluation = Constness::Unknown;
         uint64_t value = 0;
         /* the initialization in the semantic tree */
-        uint32_t node = 0;
+        SemanticIndex node;
     };
     AnalysisResult constant_initialized(SyntaxRef declaration,
                                         QualifiedType type,
@@ -7153,7 +7281,7 @@ class SemanticAnalysis
                                          EntityIndex owner,
                                          InitializedValue &one);
     void aggregate_value(SyntaxRef list, QualifiedType type, Constness all,
-                         const OwnedArray<uint32_t> &elements,
+                         const OwnedArray<SemanticIndex> &elements,
                          InitializedValue &result);
     AnalysisResult too_many_clauses(SyntaxRef list,
                                     const OwnedArray<SyntaxElement> &clauses,
@@ -7177,7 +7305,7 @@ class SemanticAnalysis
                                       const OwnedArray<SyntaxElement> &clauses,
                                       size_t &next, QualifiedType element,
                                       bool aggregate);
-    bool makes_no_effect(uint32_t n) const;
+    bool makes_no_effect(SemanticIndex n) const;
     AnalysisResult aggregate_element(SyntaxRef list,
                                      const OwnedArray<SyntaxElement> &clauses,
                                      size_t &next, QualifiedType element,
@@ -7516,7 +7644,7 @@ class SemanticAnalysis
     /* [conv.ptr]/3: the pointer m to class from as a pointer to its base
        to, of type type */
     AnalysisResult object_to_member_class(TokenIndex at, EntityIndex member,
-                                          uint32_t &object);
+                                          SemanticIndex &object);
     AnalysisResult pointer_to_base(TokenIndex at, EntityIndex from,
                                    EntityIndex to, QualifiedType type,
                                    ExpressionMeaning &m);
@@ -7556,8 +7684,8 @@ class SemanticAnalysis
     AnalysisResult static_member_initializer(SyntaxRef declarator,
                                              EntityIndex e, SyntaxElement init,
                                              const Specified &s);
-    bool aggregate_value_stored(EntityIndex c, uint32_t value) const;
-    bool aggregate_built_in_place(uint32_t value) const;
+    bool aggregate_value_stored(EntityIndex c, SemanticIndex value) const;
+    bool aggregate_built_in_place(SemanticIndex value) const;
     /* [class.union.anon]/1: the default member initializers of an anonymous
        union's (or anonymous struct's) members, run in the constructor of the
        enclosing class as clang does (the unnamed class has no constructor of
@@ -7566,10 +7694,10 @@ class SemanticAnalysis
        of its default one */
     struct DesignatedInitialization {
         EntityIndex member;
-        uint32_t statement;
+        SemanticIndex statement;
     };
     AnalysisResult default_array_initialization(TokenIndex at, EntityIndex m,
-                                                uint32_t &statement);
+                                                SemanticIndex &statement);
     bool member_designated(
         EntityIndex m,
         const OwnedArray<DesignatedInitialization> &designated) const;
@@ -7578,9 +7706,9 @@ class SemanticAnalysis
     AnalysisResult anonymous_member_initializers(
         TokenIndex at, EntityIndex anonymous,
         const OwnedArray<DesignatedInitialization> &designated,
-        uint32_t &statement);
+        SemanticIndex &statement);
     AnalysisResult default_member_initializer(TokenIndex at, EntityIndex e,
-                                              uint32_t &statement);
+                                              SemanticIndex &statement);
     /* the subobject e (a base or a non-static data member) of *this */
     AnalysisResult subobject(TokenIndex at, EntityIndex e,
                              ExpressionMeaning &m);
@@ -7592,13 +7720,14 @@ class SemanticAnalysis
        as by an assignment, a statement; initializes: value is a prvalue
        of the class that initializes the subobject itself ([dcl.init]/17.6.1,
        the assignment node's c is 1: lowering does not materialize it) */
-    uint32_t subobject_store(const ExpressionMeaning &object,
-                             QualifiedType type, TokenIndex at, uint32_t value,
-                             bool initializes = false);
+    SemanticIndex subobject_store(const ExpressionMeaning &object,
+                                  QualifiedType type, TokenIndex at,
+                                  SemanticIndex value,
+                                  bool initializes = false);
     /* a block of the statements */
-    uint32_t complete_object(uint32_t statement);
-    uint32_t block_statement(TokenIndex at,
-                             const OwnedArray<uint32_t> &statements);
+    SemanticIndex complete_object(SemanticIndex statement);
+    SemanticIndex block_statement(TokenIndex at,
+                                  const OwnedArray<SemanticIndex> &statements);
     /* the element array[array_index] of the array glvalue array (of
        elements of type element), an lvalue or (category) an xvalue, in
        the body of an array_loop */
@@ -7607,13 +7736,13 @@ class SemanticAnalysis
        or one of unknown or zero bound */
     bool flattened_array(QualifiedType type, uint64_t &count,
                          QualifiedType &element) const;
-    ExpressionMeaning array_element_at_index(TokenIndex at, uint32_t array,
+    ExpressionMeaning array_element_at_index(TokenIndex at, SemanticIndex array,
                                              QualifiedType element,
                                              ValueCategory category);
     /* an array_loop over count elements running body, last first when
        reverse */
-    uint32_t array_loop_statement(TokenIndex at, uint64_t count, bool reverse,
-                                  uint32_t body);
+    SemanticIndex array_loop_statement(TokenIndex at, uint64_t count,
+                                       bool reverse, SemanticIndex body);
     /* the classes of the bases and members (arrays' elements) of c */
     /* [class.dtor]/9: whether class c's implicit destructor is constexpr
        (it satisfies a constexpr destructor's requirements); marks it so */
@@ -7658,7 +7787,7 @@ class SemanticAnalysis
                                             QualifiedType returns);
     AnalysisResult implicit_assignment(EntityIndex c, SyntaxRef n,
                                        EntityIndex source, bool move,
-                                       OwnedArray<uint32_t> &statements);
+                                       OwnedArray<SemanticIndex> &statements);
     /* [namespace.udecl]/3: the using-declarations of constructors of class
        c's direct bases, kept until its closing } (inherit_constructors) */
     struct InheritingDeclaration {
@@ -7696,7 +7825,7 @@ class SemanticAnalysis
     AnalysisResult inherited_base_construct(TokenIndex at,
                                             const struct InheritedCall &call,
                                             EntityIndex base,
-                                            uint32_t &statement);
+                                            SemanticIndex &statement);
     /* a function whose definition analysis makes itself (an implicit
        special member, a closure type's __invoke and conversion function):
        its parameter scope, the scope it is in, its parameters (with a
@@ -7716,14 +7845,15 @@ class SemanticAnalysis
        initializations and a destructor's destructions), the definition
        recorded, the function's state left */
     void finish_synthesized(SynthesizedFunction &s, SyntaxRef declaration,
-                            TokenIndex at, uint32_t block, uint32_t members = 0,
-                            uint32_t destructions = 0);
+                            TokenIndex at, SemanticIndex block,
+                            SemanticIndex members = {},
+                            SemanticIndex destructions = {});
     AnalysisResult implicit_copy(EntityIndex c, SyntaxRef n, EntityIndex source,
-                                 uint32_t &built, bool move = false);
+                                 SemanticIndex &built, bool move = false);
     /* [class.dtor]/13: after the body of the destructor of class c, the
        destructors of its members and bases, in the reverse order of
        their construction */
-    uint32_t subobject_destructions(EntityIndex c, TokenIndex at);
+    SemanticIndex subobject_destructions(EntityIndex c, TokenIndex at);
     /* whether the destructor of a class type's temporary is usable here:
        none, or accessible (no check of it exists for temporaries yet) */
     bool result_destructible(QualifiedType t) const;
@@ -7795,7 +7925,7 @@ class SemanticAnalysis
        constructor or destructor of c */
     bool declares_special_member(EntityIndex c, SyntaxElement d) const;
     /* the node, marked */
-    uint32_t mark_value_initialization(uint32_t node);
+    SemanticIndex mark_value_initialization(SemanticIndex node);
     AnalysisResult immediate_construction(SyntaxRef at, QualifiedType type,
                                           InitializedValue &result,
                                           bool into_object);
@@ -7804,7 +7934,7 @@ class SemanticAnalysis
        object a) */
     AnalysisResult construct(
         SyntaxRef at, QualifiedType type,
-        OwnedArray<ExpressionMeaning> &arguments, uint32_t object,
+        OwnedArray<ExpressionMeaning> &arguments, SemanticIndex object,
         InitializedValue &result, bool copy = false,
         Optional<const OwnedArray<SyntaxElement> &> written_arguments = {},
         bool nested_list = false);
@@ -8321,7 +8451,7 @@ class SemanticAnalysis
     OwnedArray<UsingHiddenType> block_function_scopes;
     /* an initializer of a 128-bit integer type the evaluator finds
        constant with a value 64 bits do not hold: e keeps it (wide_value) */
-    bool keep_wide_value(EntityIndex e, uint32_t node);
+    bool keep_wide_value(EntityIndex e, SemanticIndex node);
     /* per template-parameter: a type parameter's typedef-name of its
        template_parameter type, or a non-type parameter's entity (kind
        none, so that the template's own declarator cannot use its value;
@@ -9091,12 +9221,13 @@ class SemanticAnalysis
     bool structural_member_type(QualifiedType t) const;
     AnalysisResult class_argument(SyntaxRef at, QualifiedType to,
                                   SyntaxElement written, TemplateArgument &out);
-    uint32_t parameter_object_node(const ConstantEvaluation &state,
-                                   QualifiedType type, const ConstantValue &v,
-                                   TokenIndex at);
-    bool equivalent_object_values(uint32_t a, uint32_t b) const;
-    EntityIndex template_parameter_object(QualifiedType type, uint32_t node);
-    bool names_internal_object(uint32_t node) const;
+    SemanticIndex parameter_object_node(const ConstantEvaluation &state,
+                                        QualifiedType type,
+                                        const ConstantValue &v, TokenIndex at);
+    bool equivalent_object_values(SemanticIndex a, SemanticIndex b) const;
+    EntityIndex template_parameter_object(QualifiedType type,
+                                          SemanticIndex node);
+    bool names_internal_object(SemanticIndex node) const;
     /* why a non-type template-parameter is refused: the type's kind or the
        decl-specifier, for a refusal's detail */
     const char *parameter_refusal_reason(QualifiedType t,
@@ -9884,57 +10015,62 @@ class SemanticAnalysis
                                             SyntaxElement ctor_initializer,
                                             SyntaxElement handlers);
     /* [except.pre]/1, [except.handle]: a function-try-block's handlers, a try_statement whose a is 0 */
-    AnalysisResult function_handlers(SyntaxElement handlers, uint32_t &built);
+    AnalysisResult function_handlers(SyntaxElement handlers,
+                                     SemanticIndex &built);
     AnalysisResult handlers(SyntaxElement n,
                             CheckedSpan<const SyntaxElement> parts,
-                            uint32_t &built, EntityIndex conflicts = {});
+                            SemanticIndex &built, EntityIndex conflicts = {});
     /* [class.base.init]: a constructor's member initializations, the
        statements of a block (function_body's b) */
     AnalysisResult
-    ctor_initializer(SyntaxElement list, uint32_t &built,
+    ctor_initializer(SyntaxElement list, SemanticIndex &built,
                      Optional<const struct InheritedCall &> inherited = {});
     void collect_labels(SyntaxElement s);
     /* the statement functions give the statement's node in built (when
        well-formed) */
-    AnalysisResult statement(SyntaxElement s, uint32_t &built);
-    AnalysisResult attributed_statement(Statement n, uint32_t &built);
+    AnalysisResult statement(SyntaxElement s, SemanticIndex &built);
+    AnalysisResult attributed_statement(Statement n, SemanticIndex &built);
     /* [ext:clang_musttail] musttail on the return statement built: clang's
        rules (built's op is then 1: a tail call or an error in lowering) */
-    AnalysisResult musttail_return(Statement n, uint32_t &built);
+    AnalysisResult musttail_return(Statement n, SemanticIndex &built);
     bool musttail_similar(QualifiedType a, QualifiedType b) const;
     /* a substatement ([stmt.pre]/2): a block scope of its own whose
        outermost names shall not redeclare conflicts' */
     AnalysisResult substatement(SyntaxElement s, EntityIndex conflicts,
-                                uint32_t &built);
+                                SemanticIndex &built);
     AnalysisResult compound_statement(CompoundStatement n,
-                                      EntityIndex conflicts, uint32_t &built);
-    AnalysisResult block_items(SyntaxRef n, uint32_t &built);
-    AnalysisResult expression_statement(ExpressionStatement n, uint32_t &built);
+                                      EntityIndex conflicts,
+                                      SemanticIndex &built);
+    AnalysisResult block_items(SyntaxRef n, SemanticIndex &built);
+    AnalysisResult expression_statement(ExpressionStatement n,
+                                        SemanticIndex &built);
     AnalysisResult consteval_if_statement(SelectionStatement n,
-                                          uint32_t &built);
-    AnalysisResult selection_statement(SelectionStatement n, uint32_t &built);
-    AnalysisResult iteration_statement(IterationStatement n, uint32_t &built);
+                                          SemanticIndex &built);
+    AnalysisResult selection_statement(SelectionStatement n,
+                                       SemanticIndex &built);
+    AnalysisResult iteration_statement(IterationStatement n,
+                                       SemanticIndex &built);
     /* [except.pre]: a try-block, and one of its handlers */
     bool entry_label(SyntaxElement n, bool switched) const;
-    AnalysisResult try_block(TryBlock n, uint32_t &built);
+    AnalysisResult try_block(TryBlock n, SemanticIndex &built);
     /* conflicts: a function-try-block's parameter scope, whose names the handler shall not
        redeclare ([basic.scope.block]/2) */
-    AnalysisResult handler(Handler n, uint32_t &built,
+    AnalysisResult handler(Handler n, SemanticIndex &built,
                            EntityIndex conflicts = {});
     /* [stmt.ranged]: the range-based for statement n, whose
        for-range-declaration is its child declaration */
     AnalysisResult range_based_for(SyntaxRef n, uint32_t declaration,
-                                   uint32_t &built);
+                                   SemanticIndex &built);
     AnalysisResult exposition_variable(SyntaxRef n, TokenIndex at,
                                        ExpressionMeaning &m, QualifiedType type,
-                                       bool named, uint32_t &declaration,
+                                       bool named, SemanticIndex &declaration,
                                        ExpressionMeaning &variable);
     AnalysisResult range_call(SyntaxRef n, TokenIndex at,
                               const ExpressionMeaning &range, uint32_t name,
                               bool member, ExpressionMeaning &m);
     AnalysisResult for_range_declaration(SyntaxElement d,
                                          const ExpressionMeaning &element,
-                                         uint32_t &built);
+                                         SemanticIndex &built);
     /* ---- [dcl.struct.bind] structured bindings (structured-binding.cpp) */
     /* the structured binding declaration whose ref-qualifier_opt [
        identifier-list ] starts at child first of declaration, its
@@ -9981,8 +10117,8 @@ class SemanticAnalysis
        else of static storage duration with this linkage (at namespace
        scope) */
     Entity::Linkage binding_storage = Entity::Linkage::None;
-    AnalysisResult jump_statement(JumpStatement n, uint32_t &built);
-    AnalysisResult labeled_statement(LabeledStatement n, uint32_t &built);
+    AnalysisResult jump_statement(JumpStatement n, SemanticIndex &built);
+    AnalysisResult labeled_statement(LabeledStatement n, SemanticIndex &built);
     AnalysisResult case_value(SyntaxRef n, SyntaxElement value,
                               size_t innermost, uint64_t &out);
     AnalysisResult case_label(SyntaxRef n, SyntaxElement low,
@@ -10020,12 +10156,12 @@ class SemanticAnalysis
         }
     };
     /* operand: the operand's node, initialized as the result (0: none) */
-    AnalysisResult return_statement(SyntaxRef n, uint32_t &operand);
+    AnalysisResult return_statement(SyntaxRef n, SemanticIndex &operand);
     /* the variables declared at block scope, in order, until the
        declaration statement that declares them takes them */
     OwnedArray<EntityIndex> block_variables;
     /* the declaration statement of block_variables[first ..] */
-    uint32_t declaration_statements(size_t first, TokenIndex at);
+    SemanticIndex declaration_statements(size_t first, TokenIndex at);
     SyntaxRef node_of(SyntaxElement c) const;
     /* a condition's declarator is analysed ([stmt.pre]/4) */
     bool in_condition = false;
@@ -10923,7 +11059,7 @@ class SemanticAnalysis
     struct DiagnoseIfCondition {
         TokenIndex at = 0;
         SyntaxElement source;
-        uint32_t condition = 0;
+        SemanticIndex condition;
         TokenIndex message = 0;
         bool error = false;
         EntityIndex function = 0;
@@ -10958,22 +11094,22 @@ class SemanticAnalysis
        function_parameters */
     void diagnose_if_declared(SyntaxRef declaration, EntityIndex e);
     AnalysisResult diagnose_if_call(TokenIndex at, EntityIndex f,
-                                    const uint32_t *arguments, size_t count);
+                                    const SemanticIndex *arguments,
+                                    size_t count);
     AnalysisResult deleted_use(TokenIndex at, EntityIndex f);
     /* [new.delete.placement]/1: f is a global allocation function
        taking (std::size_t, void *), the reserved placement form */
     bool reserved_placement(EntityIndex f) const;
-    AnalysisResult
-    explicit_object_call(SyntaxRef n, ExpressionMeaning &f, uint32_t object,
-                         const OwnedArray<EntityIndex> &set,
-                         const OwnedArray<SyntaxElement> &arguments,
-                         OwnedArray<ExpressionMeaning> &early,
-                         ExpressionMeaning &m);
+    AnalysisResult explicit_object_call(
+        SyntaxRef n, ExpressionMeaning &f, SemanticIndex object,
+        const OwnedArray<EntityIndex> &set,
+        const OwnedArray<SyntaxElement> &arguments,
+        OwnedArray<ExpressionMeaning> &early, ExpressionMeaning &m);
     AnalysisResult resolve_call(SyntaxRef n,
                                 const OwnedArray<SyntaxElement> &arguments,
                                 OwnedArray<ExpressionMeaning> &early,
                                 const OwnedArray<EntityIndex> &set,
-                                uint32_t object, ExpressionMeaning &f);
+                                SemanticIndex object, ExpressionMeaning &f);
     /* the token of the name of a function being called whose overload set
        overload resolution chooses from ([over.call.func]); 0 elsewhere,
        where a name of an overload set is [over.over]'s */
@@ -11021,7 +11157,7 @@ class SemanticAnalysis
        a member function's object's address object, member the function)
        with the arguments, those analysed so far in early: m */
     AnalysisResult call_with(SyntaxRef n, ExpressionMeaning &f,
-                             QualifiedType function_type, uint32_t object,
+                             QualifiedType function_type, SemanticIndex object,
                              EntityIndex member,
                              const OwnedArray<SyntaxElement> &arguments,
                              const OwnedArray<ExpressionMeaning> &early,
@@ -11316,7 +11452,7 @@ class SemanticAnalysis
     /* [ext:gnu_vector_size] node, a call that returns one scalar in every
        lane of the vector type: m, that vector as a constant; false when
        it is not such a call */
-    bool splat_call_value(SyntaxRef at, uint32_t node, QualifiedType type,
+    bool splat_call_value(SyntaxRef at, SemanticIndex node, QualifiedType type,
                           InitializedValue &m);
     /* the vector type whose every lane is v, as a constant */
     void splat_constant(SyntaxRef at, QualifiedType to, QualifiedType element,

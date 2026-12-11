@@ -455,7 +455,7 @@ uint32_t CLowering::assignment(const SemanticNode &n)
 uint32_t CLowering::stdc_bits(const SemanticNode &n, cc::AstQualifiedType t,
                               uint32_t argument)
 {
-    uint32_t callee = n.as<SemanticNode::Kind::Call>().callee();
+    SemanticIndex callee = n.as<SemanticNode::Kind::Call>().callee();
     if (node(callee).kind == SemanticNode::Kind::Conversion)
         callee = node(callee).as<SemanticNode::Kind::Conversion>().operand();
     const GnuBuiltin &row =
@@ -576,7 +576,7 @@ uint32_t CLowering::stdc_bits(const SemanticNode &n, cc::AstQualifiedType t,
     case BuiltinStdcOp::Bitreverse: {
         if (bytes == 1 &&
             record(
-                node(analysis.semantics.items(
+                node(analysis.semantics.nodes(
                          n.as<SemanticNode::Kind::Call>().arguments_first())[0])
                     .type)
                     .fundamental == FundamentalType::Bool) {
@@ -612,7 +612,7 @@ uint32_t CLowering::stdc_bits(const SemanticNode &n, cc::AstQualifiedType t,
 
 /* [ext:gnu_library_builtins] a call of a function of C language linkage with
    no definition that names an x86-64 instruction (_mm_pause, __rdtsc, ...) */
-uint32_t CLowering::x86_header_call(uint32_t function,
+uint32_t CLowering::x86_header_call(SemanticIndex function,
                                     const OwnedArray<uint32_t> &arguments)
 {
     if (node(function).kind == SemanticNode::Kind::Conversion &&
@@ -635,7 +635,7 @@ uint32_t CLowering::x86_header_call(uint32_t function,
 /* [ext:gnu_library_builtins] the name of the library function the callee is:
    the C library's (C language linkage) or a __builtin_ one,
    without the prefix; null if it is neither */
-const char *CLowering::library_name(uint32_t function, size_t &length,
+const char *CLowering::library_name(SemanticIndex function, size_t &length,
                                     bool &builtin)
 {
     if (node(function).kind == SemanticNode::Kind::Conversion &&
@@ -662,7 +662,7 @@ const char *CLowering::library_name(uint32_t function, size_t &length,
     return name;
 }
 
-uint32_t CLowering::abs_call(uint32_t function,
+uint32_t CLowering::abs_call(SemanticIndex function,
                              const OwnedArray<uint32_t> &arguments)
 {
     size_t length = 0;
@@ -673,7 +673,7 @@ uint32_t CLowering::abs_call(uint32_t function,
     return cc::ast_builder_abs_call(c, name, length, arguments[0], builtin);
 }
 
-uint32_t CLowering::forwarded_call(uint32_t function,
+uint32_t CLowering::forwarded_call(SemanticIndex function,
                                    cc::AstQualifiedType result,
                                    const OwnedArray<uint32_t> &arguments)
 {
@@ -686,7 +686,7 @@ uint32_t CLowering::forwarded_call(uint32_t function,
                                            arguments.data(), arguments.size());
 }
 
-uint32_t CLowering::math_call(uint32_t function, uint32_t call)
+uint32_t CLowering::math_call(SemanticIndex function, uint32_t call)
 {
     size_t length = 0;
     bool builtin = false;
@@ -751,7 +751,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
             return cast(cc::ast_builder_integer(
                             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0),
                         void_type, cc::AstCastVoid);
-        uint32_t arg_node = analysis.semantics.items(
+        SemanticIndex arg_node = analysis.semantics.nodes(
             n.as<SemanticNode::Kind::Call>().arguments_first())[0];
         QualifiedType ptr_type = node(arg_node).type;
         QualifiedType pointee = record(ptr_type).operand;
@@ -877,7 +877,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
            an alignment a (held when it is no constant): in unsigned long
            long, (x + (a - 1)) & ~(a - 1), x & ~(a - 1), or
            (x & (a - 1)) == 0, converted back (a pointer: from its address) */
-        uint32_t callee = n.as<SemanticNode::Kind::Call>().callee();
+        SemanticIndex callee = n.as<SemanticNode::Kind::Call>().callee();
         if (node(callee).kind == SemanticNode::Kind::Conversion)
             callee =
                 node(callee).as<SemanticNode::Kind::Conversion>().operand();
@@ -885,10 +885,10 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
             gnu_builtin_at(analysis.entity_table[node(callee).entity_a()]
                                .details()
                                .gnu_builtin_row);
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(
+        NodeList items = analysis.semantics.nodes(
             n.as<SemanticNode::Kind::Call>().arguments_first());
         bool pointer = record(node(items[0]).type).kind == Type::Kind::Pointer;
-        uint32_t alignment = items[1];
+        SemanticIndex alignment = items[1];
         while (node(alignment).kind == SemanticNode::Kind::Conversion)
             alignment =
                 node(alignment).as<SemanticNode::Kind::Conversion>().operand();
@@ -959,7 +959,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
 
 bool CLowering::unevaluated_temporaries(const SemanticNode &n)
 {
-    uint32_t callee = n.as<SemanticNode::Kind::Call>().callee();
+    SemanticIndex callee = n.as<SemanticNode::Kind::Call>().callee();
     if (node(callee).kind == SemanticNode::Kind::Conversion)
         callee = node(callee).as<SemanticNode::Kind::Conversion>().operand();
     if (n.as<SemanticNode::Kind::Call>().arguments_count() != 1 ||
@@ -976,7 +976,7 @@ bool CLowering::unevaluated_temporaries(const SemanticNode &n)
     /* (lowered to see what it would make, then forgotten) */
     size_t first = temporaries.size();
     size_t first_destruction = destructions.size();
-    uint32_t operand = expression(analysis.semantics.items(
+    uint32_t operand = expression(analysis.semantics.nodes(
         n.as<SemanticNode::Kind::Call>().arguments_first())[0]);
     bool made = operand && destructions.size() > first_destruction;
     temporaries.resize(first);
@@ -999,7 +999,7 @@ uint32_t CLowering::trivial_assignment_call(const SemanticNode &n)
     uint32_t object = expression(n.as<SemanticNode::Kind::Call>().object());
     if (!object)
         return 0;
-    uint32_t source = expression(analysis.semantics.items(
+    uint32_t source = expression(analysis.semantics.nodes(
         n.as<SemanticNode::Kind::Call>().arguments_first())[0]);
     if (!source)
         return 0;
@@ -1110,7 +1110,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     } else {
         /* [ext:gnu_library_builtins] __builtin_is_constant_evaluated()
            evaluated at run time: false ([meta.const.eval]/1) */
-        uint32_t named = call_node.callee();
+        SemanticIndex named = call_node.callee();
         if (node(named).kind == SemanticNode::Kind::Conversion &&
             static_cast<ConversionKind>(node(named).op) ==
                 ConversionKind::FunctionToPointer)
@@ -1125,8 +1125,8 @@ uint32_t CLowering::call(const SemanticNode &n)
         if (node(named).kind == SemanticNode::Kind::Entity &&
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
              GnuFlag::CoroutineBuiltin)) {
-            CheckedSpan<const uint32_t> items =
-                analysis.semantics.items(call_node.arguments_first());
+            NodeList items =
+                analysis.semantics.nodes(call_node.arguments_first());
             uint32_t seq = 0;
             uint32_t first_arg = 0;
             for (uint32_t i = 0; i < call_node.arguments_count(); i++) {
@@ -1177,8 +1177,8 @@ uint32_t CLowering::call(const SemanticNode &n)
         if (node(named).kind == SemanticNode::Kind::Entity &&
             call_node.arguments_count() == 1 &&
             analysis.cxx_library_builtin(node(named).entity_a())) {
-            CheckedSpan<const uint32_t> items =
-                analysis.semantics.items(call_node.arguments_first());
+            NodeList items =
+                analysis.semantics.nodes(call_node.arguments_first());
             uint32_t arg = expression(items[0]);
             if (!arg)
                 return 0;
@@ -1203,8 +1203,8 @@ uint32_t CLowering::call(const SemanticNode &n)
              GnuFlag::LibraryFunction)) {
             OwnedBuffer fn_name;
             spelling(node(named).entity_a(), fn_name);
-            CheckedSpan<const uint32_t> items =
-                analysis.semantics.items(call_node.arguments_first());
+            NodeList items =
+                analysis.semantics.nodes(call_node.arguments_first());
             const SemanticNode &a0 = node(items[0]);
             if (a0.kind == SemanticNode::Kind::Constant &&
                 record(a0.type).kind == Type::Kind::Fundamental &&
@@ -1263,7 +1263,7 @@ uint32_t CLowering::call(const SemanticNode &n)
                expression of a static member's call (a comma's left operand,
                [expr.ref]/1) is evaluated before the arguments, which C
                leaves unsequenced with the function designator */
-            uint32_t function = call_node.callee();
+            SemanticIndex function = call_node.callee();
             if (node(named).kind == SemanticNode::Kind::Entity)
                 direct_callee = node(named).entity_a();
             if (node(named).kind == SemanticNode::Kind::Comma) {
@@ -1292,8 +1292,7 @@ uint32_t CLowering::call(const SemanticNode &n)
             arguments.append(object);
         }
     }
-    CheckedSpan<const uint32_t> items =
-        analysis.semantics.items(call_node.arguments_first());
+    NodeList items = analysis.semantics.nodes(call_node.arguments_first());
     const struct Type &ft = record(function_type);
     CheckedSpan<const QualifiedType> parameters =
         analysis.type_table.parameters(function_type.unqualified());
