@@ -173,8 +173,8 @@ static bool pe_strip_suffix(const ld::PeChunk *c)
 {
     if (c->kind != ld::PeChunkSection || !c->is_comdat || !strchr(c->name, '$'))
         return false;
-    static const char *const p[] = {".text$",  ".data$",  ".rdata$",
-                                    ".pdata$", ".xdata$", ".eh_frame$"};
+    static constexpr const char *const p[] = {
+        ".text$", ".data$", ".rdata$", ".pdata$", ".xdata$", ".eh_frame$"};
     for (const auto *i : p)
         if (!strncmp(c->name, i, strlen(i)))
             return true;

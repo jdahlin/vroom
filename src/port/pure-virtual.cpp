@@ -13,7 +13,8 @@ extern "C" [[noreturn]] void __cxa_pure_virtual();
 // NOLINTNEXTLINE(readability-identifier-naming)
 extern "C" void __cxa_pure_virtual()
 {
-    static const char message[] = "vcc: a pure virtual function was called\n";
+    static constexpr char message[] =
+        "vcc: a pure virtual function was called\n";
     ssize_t written = write(2, message, sizeof message - 1);
     static_cast<void>(written);
     abort();

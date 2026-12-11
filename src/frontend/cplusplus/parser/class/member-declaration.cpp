@@ -336,7 +336,7 @@ void Parser::skipped_initializer()
         unparsed_group();
     } else {
         add_token();
-        static const PreprocessingOpOrPunc stops[] = {
+        static constexpr PreprocessingOpOrPunc stops[] = {
             PreprocessingOpOrPunc::Comma, PreprocessingOpOrPunc::Semicolon};
         unparsed_until(stops, 2);
     }

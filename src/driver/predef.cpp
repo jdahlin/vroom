@@ -55,7 +55,7 @@ static __attribute__((noinline, cold)) void
 predef_c23_append(driver::Buffer *pre, int darwin, int llp64)
 {
     /* char8_t and the %B/%b formats */
-    static const char *const fmt[][2] = {
+    static constexpr const char *const fmt[][2] = {
         {"SIZE", "l"},        {"UINT16", "h"},       {"UINT32", ""},
         {"UINT64", "l"},      {"UINT8", "hh"},       {"UINTMAX", "l"},
         {"UINTPTR", "l"},     {"UINT_FAST16", "h"},  {"UINT_FAST32", ""},
@@ -168,11 +168,11 @@ VPRIV void predef_build(driver::Job *job)
     else if (!job->undefine_predefined && job->standard) {
         /* the tables are for -std=gnu11 (the kernel's); other standards as clang predefines them */
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static const char *const ver[] = {[89] = nullptr,
-                                          [99] = "199901L",
-                                          [11] = "201112L",
-                                          [17] = "201710L",
-                                          [23] = "202311L"};
+        static constexpr const char *const ver[] = {[89] = nullptr,
+                                                    [99] = "199901L",
+                                                    [11] = "201112L",
+                                                    [17] = "201710L",
+                                                    [23] = "202311L"};
 
         driver::buffer_append_string(&job->predefines,
                                      "#undef __STDC_VERSION__\n");

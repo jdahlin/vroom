@@ -367,7 +367,7 @@ static const char *pe_with_sysroot(const char *p)
 }
 
 /* options lld's MinGW driver accepts and ignores */
-static const char *const pe_ignored_flags[] = {
+static constexpr const char *const pe_ignored_flags[] = {
     "start-group",
     "end-group",
     "(",
@@ -397,7 +397,7 @@ static const char *const pe_ignored_flags[] = {
     "pic-executable",
     nullptr,
 };
-static const char *const pe_ignored_values[] = {
+static constexpr const char *const pe_ignored_values[] = {
     "plugin",
     "plugin-opt",
     "threads",
@@ -771,7 +771,7 @@ static bool pe_options_parse(int argc, char **argv)
         }
         /* things lld implements that this linker does not (yet): a clear error */
         {
-            static const char *const unsupported_values[] = {
+            static constexpr const char *const unsupported_values[] = {
                 "wrap",
                 "defsym",
                 "delayload",

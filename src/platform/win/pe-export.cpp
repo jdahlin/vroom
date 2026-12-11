@@ -10,7 +10,7 @@ namespace ld
 
 static bool pe_auto_export_excluded_lib(const char *lib)
 {
-    static const char *const libs[] = {
+    static constexpr const char *const libs[] = {
         "libgcc",
         "libgcc_s",
         "libstdc++",
@@ -63,7 +63,7 @@ static bool pe_should_export(ld::PeSymbol *s)
     if ((s->kind != ld::PeSymRegular && s->kind != ld::PeSymCommon) ||
         !s->chunk || !s->file)
         return false;
-    static const char *const syms[] = {
+    static constexpr const char *const syms[] = {
         "__NULL_IMPORT_DESCRIPTOR",
         "_pei386_runtime_relocator",
         "do_pseudo_reloc",
@@ -80,7 +80,7 @@ static bool pe_should_export(ld::PeSymbol *s)
     for (uint32_t i = 0; i < cfg.nexclude_symbols; i++)
         if (!strcmp(s->name, cfg.exclude_symbols[i]))
             return false;
-    static const char *const prefixes[] = {
+    static constexpr const char *const prefixes[] = {
         "__imp_",     "__IMPORT_DESCRIPTOR_",
         "__nm_",      "__rtti_",
         "__builtin_", ".",
@@ -114,7 +114,7 @@ static bool pe_should_export(ld::PeSymbol *s)
                 return true;
         return !pe_auto_export_excluded_lib(base);
     }
-    static const char *const objs[] = {
+    static constexpr const char *const objs[] = {
         "crt0.o",     "crt1.o",    "crt1u.o", "crt2.o",  "crt2u.o",
         "dllcrt1.o",  "dllcrt2.o", "gcrt0.o", "gcrt1.o", "gcrt2.o",
         "crtbegin.o", "crtend.o",  nullptr,
@@ -394,7 +394,7 @@ static bool pe_implib_write(const char *path)
         size_t dn = strlen(dll) + 1;
         auto *name = static_cast<uint8_t *>(pe_alloc(dn + (dn & 1)));
         memcpy(name, dll, dn);
-        static const uint8_t dir[20] = {0};
+        static constexpr uint8_t dir[20] = {0};
         PeMiniSection secs[2] = {
             {.name = ".idata$2",
              .chars = ImageScnAlign4bytes | ImageScnCntInitializedData |
@@ -453,7 +453,7 @@ static bool pe_implib_write(const char *path)
     {
         memset(&mem, 0, sizeof mem);
         mem.name = dll;
-        static const uint8_t z[20] = {0};
+        static constexpr uint8_t z[20] = {0};
         PeMiniSection secs[1] = {{.name = ".idata$3",
                                   .chars = ImageScnAlign4bytes |
                                            ImageScnCntInitializedData |
@@ -476,7 +476,7 @@ static bool pe_implib_write(const char *path)
     {
         memset(&mem, 0, sizeof mem);
         mem.name = dll;
-        static const uint8_t z[8] = {0};
+        static constexpr uint8_t z[8] = {0};
         PeMiniSection secs[2] = {
             {.name = ".idata$5",
              .chars = ImageScnAlign8bytes | ImageScnCntInitializedData |

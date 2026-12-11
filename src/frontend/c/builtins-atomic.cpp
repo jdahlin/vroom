@@ -18,7 +18,7 @@ namespace cc
 static int atomic_arguments(int id)
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static const uint8_t nargs[] = {
+    static constexpr uint8_t nargs[] = {
         [cc::CcBuiltinAtomicLoadN - cc::CcBuiltinAtomicLoadN] = 2,
         [cc::CcBuiltinAtomicStoreN - cc::CcBuiltinAtomicLoadN] = 3,
         [cc::CcBuiltinAtomicExchangeN - cc::CcBuiltinAtomicLoadN] = 3,

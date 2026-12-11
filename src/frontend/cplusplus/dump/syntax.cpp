@@ -34,7 +34,7 @@ bool dump_parsing_selftest(common::Buffer *out)
     {
         /* OPTIMIZATION: simd-search.h's searches are their scalar
            definitions, on generated text with NULs inside and 64 after */
-        static const char alphabet[] = "aZ_09 \t\n\r\\?*/x$#\x80\x01";
+        static constexpr char alphabet[] = "aZ_09 \t\n\r\\?*/x$#\x80\x01";
         std::array<unsigned char, 330> text;
         uint32_t state = 1;
         auto random = [&state]() {
