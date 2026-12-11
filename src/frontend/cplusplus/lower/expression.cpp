@@ -8,11 +8,12 @@ namespace cplusplus::lowering
 /* [expr.const]/13: whether call n names an immediate function */
 bool CLowering::calls_immediate_function(const SemanticNode &n) const
 {
-    SemanticIndex callee = n.as<SemanticNode::Kind::Call>().callee();
-    while (callee && node(callee).kind == SemanticNode::Kind::Conversion)
-        callee = node(callee).as<SemanticNode::Kind::Conversion>().operand();
-    return callee && node(callee).kind == SemanticNode::Kind::Entity &&
-           analysis.entity_table[node(callee).entity_a()].immediate;
+    SemanticIndex callee = n.as<node::Call>().callee();
+    while (callee && node(callee).kind == node::Conversion)
+        callee = node(callee).as<node::Conversion>().operand();
+    return callee && node(callee).kind == node::Entity &&
+           analysis.entity_table[node(callee).as<node::Entity>().entity()]
+               .immediate;
 }
 uint32_t CLowering::expression(SemanticIndex index)
 {
@@ -26,19 +27,18 @@ uint32_t CLowering::expression(SemanticIndex index)
         result_object = {};
     const SemanticNode &n = node(index);
     switch (n.kind) {
-    case SemanticNode::Kind::Constant:
+    case node::Constant:
         return constant(n);
-    case SemanticNode::Kind::StringLiteral:
+    case node::StringLiteral:
         return string_literal(n);
-    case SemanticNode::Kind::SourceLocation:
+    case node::SourceLocation:
         return SourceLocation(n);
-    case SemanticNode::Kind::PredefinedName:
+    case node::PredefinedName:
         return predefined_name(n);
-    case SemanticNode::Kind::DefaultArgument:
+    case node::DefaultArgument:
         return default_argument(n);
-    case SemanticNode::Kind::StatementExpression: {
-        auto statement_expression_node =
-            n.as<SemanticNode::Kind::StatementExpression>();
+    case node::StatementExpression: {
+        auto statement_expression_node = n.as<node::StatementExpression>();
         /* a class that must be built where it is, with no result object
            given: a temporary ([class.temporary]/2) */
         if (statement_expression_node.result() && !at_result_object &&
@@ -49,9 +49,8 @@ uint32_t CLowering::expression(SemanticIndex index)
         OwnedArray<uint32_t> items;
         const SemanticNode &blk =
             node(statement_expression_node.substatement());
-        block_items(blk.as<SemanticNode::Kind::Block>().statements_first(),
-                    blk.as<SemanticNode::Kind::Block>().statements_count(),
-                    items);
+        block_items(blk.as<node::Block>().statements_first(),
+                    blk.as<node::Block>().statements_count(), items);
         const struct Type &rt = record(n.type);
         bool is_void = rt.kind == Type::Kind::Fundamental &&
                        rt.fundamental == FundamentalType::Void;
@@ -85,8 +84,8 @@ uint32_t CLowering::expression(SemanticIndex index)
         live.resize(mark);
         return statement_expression(void_type, block(items));
     }
-    case SemanticNode::Kind::Entity: {
-        EntityIndex e = n.entity_a();
+    case node::Entity: {
+        EntityIndex e = n.as<node::Entity>().entity();
         const Entity &x = analysis.entity_table[e];
         /* [basic.def.odr]/4: a reference usable in constant expressions
            is not odr-used: its name is the object its initializer binds,
@@ -133,8 +132,8 @@ uint32_t CLowering::expression(SemanticIndex index)
         return make(cc::AstNodeDereference, type(n.type, n.at), var, 0, 0, 0,
                     flags);
     }
-    case SemanticNode::Kind::Conversion: {
-        auto conversion_node = n.as<SemanticNode::Kind::Conversion>();
+    case node::Conversion: {
+        auto conversion_node = n.as<node::Conversion>();
         uint32_t value = conversion(n);
         /* [ext:clang_vla] a cast to a variably modified type evaluates the
            bounds its type-id writes (as C's, [expr.cast]) */
@@ -144,8 +143,8 @@ uint32_t CLowering::expression(SemanticIndex index)
                                                         value);
         return value;
     }
-    case SemanticNode::Kind::Unary: {
-        auto unary_node = n.as<SemanticNode::Kind::Unary>();
+    case node::Unary: {
+        auto unary_node = n.as<node::Unary>();
         uint32_t a = expression(unary_node.operand());
         if (!a)
             return 0;
@@ -159,8 +158,8 @@ uint32_t CLowering::expression(SemanticIndex index)
         return make(cc::AstNodeUnary, ast_unqualified_type(type(n.type, n.at)),
                     a, 0, 0, static_cast<uint16_t>(op), 0);
     }
-    case SemanticNode::Kind::Address: {
-        auto address_node = n.as<SemanticNode::Kind::Address>();
+    case node::Address: {
+        auto address_node = n.as<node::Address>();
         if (!is_glvalue(node(address_node.operand())))
             /* the implicit object argument of a prvalue: [basic.lval]/7
                the temporary it is materialized into */
@@ -170,8 +169,8 @@ uint32_t CLowering::expression(SemanticIndex index)
             return 0;
         return address_of(a, type(n.type, n.at));
     }
-    case SemanticNode::Kind::Indirection: {
-        auto indirection_node = n.as<SemanticNode::Kind::Indirection>();
+    case node::Indirection: {
+        auto indirection_node = n.as<node::Indirection>();
         uint32_t a = expression(indirection_node.operand());
         if (!a)
             return 0;
@@ -181,8 +180,8 @@ uint32_t CLowering::expression(SemanticIndex index)
         return make(cc::AstNodeDereference, type(n.type, n.at), a, 0, 0, 0,
                     flags);
     }
-    case SemanticNode::Kind::Increment: {
-        auto increment_node = n.as<SemanticNode::Kind::Increment>();
+    case node::Increment: {
+        auto increment_node = n.as<node::Increment>();
         uint32_t a = object(increment_node.operand());
         if (!a)
             return 0;
@@ -203,10 +202,10 @@ uint32_t CLowering::expression(SemanticIndex index)
         }
         return make(op, ast_unqualified_type(type_of(a)), a, 0, 0, 0, 0);
     }
-    case SemanticNode::Kind::Binary:
+    case node::Binary:
         return binary(n);
-    case SemanticNode::Kind::LogicalAnd:
-    case SemanticNode::Kind::LogicalOr: {
+    case node::LogicalAnd:
+    case node::LogicalOr: {
         uint32_t a = expression(n.children()[0]);
         conditional_depth++;
         uint32_t b = expression(n.children()[1]);
@@ -214,21 +213,21 @@ uint32_t CLowering::expression(SemanticIndex index)
         if (!a || !b)
             return 0;
         int op = cc::AstNodeLogicalAnd;
-        if (n.kind == SemanticNode::Kind::LogicalOr)
+        if (n.kind == node::LogicalOr)
             op = cc::AstNodeLogicalOr;
         return to_bool(make(op, cc::ast_builder_type_basic(cc::AstTypeInt),
                             truth(a), truth(b), 0, 0, 0));
     }
-    case SemanticNode::Kind::Assignment:
+    case node::Assignment:
         return assignment(n);
-    case SemanticNode::Kind::Conditional: {
+    case node::Conditional: {
         conditional_depth++;
         uint32_t lowered = conditional(n);
         conditional_depth--;
         return lowered;
     }
-    case SemanticNode::Kind::Comma: {
-        auto comma_node = n.as<SemanticNode::Kind::Comma>();
+    case node::Comma: {
+        auto comma_node = n.as<node::Comma>();
         cc::AstQualifiedType t = type(n.type, n.at);
         /* [expr.comma]/1, [class.copy.elision]/1: a prvalue's result object
            is the right operand's: it is no temporary of its own */
@@ -247,7 +246,7 @@ uint32_t CLowering::expression(SemanticIndex index)
         uint32_t selected = comma(pointer, a, address_of(b, pointer));
         return dereference(selected, t);
     }
-    case SemanticNode::Kind::Call:
+    case node::Call:
         /* [expr.const]/13: an immediate invocation is its value (one of
            type void has none: nothing is left of it) */
         if (n.evaluation == Constness::Constant &&
@@ -267,8 +266,8 @@ uint32_t CLowering::expression(SemanticIndex index)
         if (!at_result_object && !is_glvalue(n) && built_in_place(n.type))
             return temporary_object(index);
         return call(n);
-    case SemanticNode::Kind::Subscript: {
-        auto subscript_node = n.as<SemanticNode::Kind::Subscript>();
+    case node::Subscript: {
+        auto subscript_node = n.as<node::Subscript>();
         if (is_vector_kind(record(node(subscript_node.base()).type).kind))
             return vector_lane(n);
         uint32_t a = expression(subscript_node.base()),
@@ -278,16 +277,15 @@ uint32_t CLowering::expression(SemanticIndex index)
         return make(cc::AstNodeIndex, type(n.type, n.at), a, to_ptrdiff(b), 0,
                     0, cc::AstNodeFlagLvalue);
     }
-    case SemanticNode::Kind::Member: {
-        auto member_node = n.as<SemanticNode::Kind::Member>();
+    case node::Member: {
+        auto member_node = n.as<node::Member>();
         /* [expr.ref]/6.2: the member subobject; of a glvalue, the object
            it designates (an assignment's result is one) */
         uint32_t base = 0;
         if (is_glvalue(node(member_node.object())))
             base = object(member_node.object());
-        else if (node(member_node.object()).kind ==
-                     SemanticNode::Kind::InitializerList ||
-                 node(member_node.object()).kind == SemanticNode::Kind::Zero)
+        else if (node(member_node.object()).kind == node::InitializerList ||
+                 node(member_node.object()).kind == node::Zero)
             base = temporary_object(member_node.object());
         else
             base = expression(member_node.object());
@@ -295,11 +293,11 @@ uint32_t CLowering::expression(SemanticIndex index)
             return 0;
         return member_access(n, base);
     }
-    case SemanticNode::Kind::MemberPointer:
+    case node::MemberPointer:
         return member_pointer(index);
-    case SemanticNode::Kind::MemberPointerAccess:
+    case node::MemberPointerAccess:
         return member_pointer_object(n);
-    case SemanticNode::Kind::Zero:
+    case node::Zero:
         if (record(n.type).kind == Type::Kind::PointerToMember)
             return null_member_pointer(n.type, n.at);
         if (analysis.holds_data_member_pointer(n.type))
@@ -307,11 +305,10 @@ uint32_t CLowering::expression(SemanticIndex index)
                         "member in it",
                         n.at);
         return make(cc::AstNodeZero, type(n.type, n.at), 0, 0, 0, 0, 0);
-    case SemanticNode::Kind::InitializerList:
+    case node::InitializerList:
         return initializer_list(n);
-    case SemanticNode::Kind::CompoundLiteral: {
-        auto compound_literal_node =
-            n.as<SemanticNode::Kind::CompoundLiteral>();
+    case node::CompoundLiteral: {
+        auto compound_literal_node = n.as<node::CompoundLiteral>();
         /* [dcl.init.list]/5, [class.temporary]: an initializer_list's
            backing array whose elements have destructors: constructed in
            place and destroyed as one object, not built of temporaries
@@ -321,7 +318,7 @@ uint32_t CLowering::expression(SemanticIndex index)
             return static_array(compound_literal_node.initializer());
         if (collecting && !static_glvalue &&
             node(compound_literal_node.initializer()).kind ==
-                SemanticNode::Kind::InitializerList &&
+                node::InitializerList &&
             record(node(compound_literal_node.initializer()).type).kind ==
                 Type::Kind::Array &&
             element_destructor(node(compound_literal_node.initializer()).type,
@@ -329,8 +326,8 @@ uint32_t CLowering::expression(SemanticIndex index)
             return array_temporary(compound_literal_node.initializer());
         return compound_literal(compound_literal_node.initializer());
     }
-    case SemanticNode::Kind::VectorShuffle: {
-        auto vector_shuffle_node = n.as<SemanticNode::Kind::VectorShuffle>();
+    case node::VectorShuffle: {
+        auto vector_shuffle_node = n.as<node::VectorShuffle>();
         if (n.op >= 15) {
             NodeList operands =
                 analysis.semantics.nodes(vector_shuffle_node.lanes_first());
@@ -369,8 +366,8 @@ uint32_t CLowering::expression(SemanticIndex index)
             c, ast_unqualified_type(type(n.type, n.at)), a, b, indices.data(),
             vector_shuffle_node.lanes_count());
     }
-    case SemanticNode::Kind::ComplexValue: {
-        auto complex_value_node = n.as<SemanticNode::Kind::ComplexValue>();
+    case node::ComplexValue: {
+        auto complex_value_node = n.as<node::ComplexValue>();
         uint32_t re = expression(complex_value_node.real());
         uint32_t im = expression(complex_value_node.imaginary());
         if (!re || !im)
@@ -378,52 +375,51 @@ uint32_t CLowering::expression(SemanticIndex index)
         return cc::ast_builder_complex(
             c, ast_unqualified_type(type(n.type, n.at)), re, im);
     }
-    case SemanticNode::Kind::ComplexPart: {
-        auto complex_part_node = n.as<SemanticNode::Kind::ComplexPart>();
+    case node::ComplexPart: {
+        auto complex_part_node = n.as<node::ComplexPart>();
         uint32_t v = expression(complex_part_node.operand());
         if (!v)
             return 0;
         return cc::ast_builder_complex_part(c, v, n.op);
     }
-    case SemanticNode::Kind::BindReference:
+    case node::BindReference:
         return bind_reference(n);
-    case SemanticNode::Kind::Construct:
+    case node::Construct:
         /* [class.temporary]/4: one with a destructor is destroyed at the
            end of the full-expression */
-        if (!n.as<SemanticNode::Kind::Construct>().object() &&
-            !at_result_object &&
+        if (!n.as<node::Construct>().object() && !at_result_object &&
             analysis.entity_table[record(n.type).entity].details().destructor)
             return temporary_object(index);
         return construct(n);
-    case SemanticNode::Kind::NewObject:
+    case node::NewObject:
         return new_object(n);
-    case SemanticNode::Kind::ArraySize:
+    case node::ArraySize:
         return array_size(n);
-    case SemanticNode::Kind::VariableSize:
+    case node::VariableSize:
         /* [ext:clang_vla] */
         return cc::ast_builder_sizeof_vla(
-            c, type(n.as<SemanticNode::Kind::VariableSize>().array(), n.at));
-    case SemanticNode::Kind::DeleteObject:
+            c, type(n.as<node::VariableSize>().array(), n.at));
+    case node::DeleteObject:
         return delete_object(n);
-    case SemanticNode::Kind::ThrowException:
+    case node::ThrowException:
         return throw_expression(n);
-    case SemanticNode::Kind::ExceptionObject:
+    case node::ExceptionObject:
         return exception_object(n);
-    case SemanticNode::Kind::ArrayCount:
+    case node::ArrayCount:
         if (!count_symbol)
             return fail("an array count outside new or delete", n.at);
         return c_variable(c, count_symbol, type(n.type, n.at));
-    case SemanticNode::Kind::ArrayIndex:
+    case node::ArrayIndex:
         if (!array_index_symbol)
             return fail("an array index outside an array loop", n.at);
         return c_variable(c, array_index_symbol,
                           cc::ast_builder_type_basic(cc::AstTypeLong));
-    case SemanticNode::Kind::Allocated:
+    case node::Allocated:
         if (!allocated_symbol)
             return fail("an allocated pointer outside new or delete", n.at);
         return c_variable(c, allocated_symbol, allocated_type);
-    case SemanticNode::Kind::VaArg: {
-        auto va_arg_node = n.as<SemanticNode::Kind::VaArg>();
+    case node::VaArg: {
+        auto va_arg_node = n.as<node::VaArg>();
         uint32_t list = expression(va_arg_node.list());
         if (!list)
             return 0;
@@ -431,26 +427,26 @@ uint32_t CLowering::expression(SemanticIndex index)
                                     ast_unqualified_type(type(n.type, n.at)),
                                     list, 0, 0, 0, 0);
     }
-    case SemanticNode::Kind::LabelAddress:
+    case node::LabelAddress:
         return cc::ast_builder_label_address(
             c, label(static_cast<uint32_t>(n.value)));
-    case SemanticNode::Kind::VtablePointerStore:
+    case node::VtablePointerStore:
         return vtable_pointer_stores(n);
-    case SemanticNode::Kind::Destroy: {
-        auto destroy_node = n.as<SemanticNode::Kind::Destroy>();
+    case node::Destroy: {
+        auto destroy_node = n.as<node::Destroy>();
         uint32_t object = expression(destroy_node.object());
         if (!object)
             return 0;
         uint32_t vtt = subobject_vtt(destroy_node.object(), n.at);
         if (failure.what)
             return 0;
-        return special_call(n.entity_b(),
+        return special_call(n.as<node::Destroy>().destructor(),
                             address_of(object, pointer_to(type_of(object))), {},
                             n.at, vtt);
     }
-    case SemanticNode::Kind::DefaultMemberInitializer: {
+    case node::DefaultMemberInitializer: {
         auto default_member_initializer_node =
-            n.as<SemanticNode::Kind::DefaultMemberInitializer>();
+            n.as<node::DefaultMemberInitializer>();
         uint32_t bound = aggregate_this(n);
         if (!bound)
             return 0;
@@ -473,7 +469,7 @@ uint32_t CLowering::aggregate_this(const SemanticNode &n)
     if (!aggregate_object || !in_function)
         return fail("a default member initializer with no aggregate object",
                     n.at);
-    EntityIndex this_e = n.entity_b();
+    EntityIndex this_e = n.as<node::DefaultMemberInitializer>().this_object();
     cc::AstQualifiedType this_t = pointer_to(aggregate_type);
     uint32_t this_sym = cc::ast_builder_symbol(
         c, cc::AstSymbolVariable, "", 0, this_t, cc::AstStorageAuto, 0, 1);

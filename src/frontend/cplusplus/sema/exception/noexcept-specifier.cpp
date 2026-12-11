@@ -747,13 +747,15 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
     while (node && !f) {
         const SemanticNode &s = semantics[node];
         switch (s.kind) {
-        case SemanticNode::Kind::Conversion:
-        case SemanticNode::Kind::Address:
+        case node::Conversion:
+        case node::Address:
             node = s.children()[0];
             continue;
-        case SemanticNode::Kind::Entity:
-        case SemanticNode::Kind::MemberPointer:
-            f = s.entity_a();
+        case node::Entity:
+            f = s.as<node::Entity>().entity();
+            continue;
+        case node::MemberPointer:
+            f = s.as<node::MemberPointer>().member();
             continue;
         default:
             node = {};

@@ -724,9 +724,10 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                     a.kind = Sequence::Form::UserDefined;
                                     a.target = list_target;
                                     if (semantics[value.node].kind ==
-                                        SemanticNode::Kind::Construct)
-                                        a.function =
-                                            semantics[value.node].entity_b();
+                                        node::Construct)
+                                        a.function = semantics[value.node]
+                                                         .as<node::Construct>()
+                                                         .constructor();
                                 }
                                 a.from_list = true;
                                 a.to_initializer_list =

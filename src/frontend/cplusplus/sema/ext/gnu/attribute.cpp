@@ -1373,16 +1373,17 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
     if (r != AnalysisResult::WellFormed)
         return r;
     EnableIfTerm term, callee;
-    if (m.node && semantics[m.node].kind == SemanticNode::Kind::Call) {
-        SemanticIndex named =
-            semantics[m.node].as<SemanticNode::Kind::Call>().callee();
-        if (named && semantics[named].kind == SemanticNode::Kind::Entity &&
-            entity_table[semantics[named].entity_a()].kind ==
+    if (auto call_node = semantics.get<node::Call>(m.node);
+        m.node && call_node) {
+        SemanticIndex named = call_node.callee();
+        if (named && semantics[named].kind == node::Entity &&
+            entity_table[semantics[named].as<node::Entity>().entity()].kind ==
                 Entity::Kind::Function &&
-            !entity_table[semantics[named].entity_a()].nonstatic_member) {
+            !entity_table[semantics[named].as<node::Entity>().entity()]
+                 .nonstatic_member) {
             term.kind = EnableIfTerm::Kind::Call;
             callee.kind = EnableIfTerm::Kind::External;
-            callee.entity = semantics[named].entity_a();
+            callee.entity = semantics[named].as<node::Entity>().entity();
         }
     }
     enable_if_terms.append(term);

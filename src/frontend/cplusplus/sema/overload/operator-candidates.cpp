@@ -2444,8 +2444,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             QualifiedType::make(type_table.pointer_to(e.type), cv_none);
         address.category = ValueCategory::Prvalue;
         address.evaluation = Constness::NotConstant;
-        address.node =
-            expression_node(SemanticNode::Kind::Address, address, at, e.node);
+        address.node = make<node::Address>(address, at, {.operand = e.node});
         if (x.nonstatic_member && x.enclosing != object_class) {
             /* [over.match.funcs]/4: the implicit object argument
                designates the selected function's base class subobject. */
@@ -2461,18 +2460,16 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         if (!x.nonstatic_member) {
             /* [over.match.funcs]/4: a static member function: the object
                expression is evaluated and discarded */
-            callee.node = expression_node(SemanticNode::Kind::Entity, callee,
-                                          at, f.index());
-            callee.node = expression_node(SemanticNode::Kind::Comma, callee, at,
-                                          e.node, callee.node);
+            callee.node = make<node::Entity>(callee, at, {.entity = f});
+            callee.node = make<node::Comma>(
+                callee, at, {.left = e.node, .right = callee.node});
             object = {};
             member = {};
         }
     } else {
         /* "Otherwise, if a non-member function is selected, the expression
            is interpreted as operator @ ( x , y )" */
-        callee.node =
-            expression_node(SemanticNode::Kind::Entity, callee, at, f.index());
+        callee.node = make<node::Entity>(callee, at, {.entity = f});
     }
     /* the arguments for the parameters: a member's object is not one */
     OwnedArray<ExpressionMeaning> call_arguments;
@@ -2543,9 +2540,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         negated.category = ValueCategory::Prvalue;
         /* a constant expression where the call is one ([expr.const]) */
         negated.evaluation = m.evaluation;
-        negated.node =
-            expression_node(SemanticNode::Kind::Unary, negated, at, m.node, 0,
-                            PreprocessingOpOrPunc::Exclamation);
+        negated.node = make<node::Unary>(
+            negated, at,
+            {.operand = m.node, .op = PreprocessingOpOrPunc::Exclamation});
         m = negated;
     }
     handled = true;

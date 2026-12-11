@@ -104,8 +104,7 @@ AnalysisResult SemanticAnalysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
     m.type = t;
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::VaArg, m, n.first_token(),
-                             list.node);
+    m.node = make<node::VaArg>(m, n.first_token(), {.list = list.node});
     return AnalysisResult::WellFormed;
 }
 

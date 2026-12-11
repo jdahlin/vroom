@@ -984,12 +984,10 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         return not_supported_because(
             at, "expr.cast",
             "a cast of a function or bit-field to a reference");
-    if (m.node && semantics[m.node].kind == SemanticNode::Kind::Subscript &&
+    if (auto subscript_node = semantics.get<node::Subscript>(m.node);
+        m.node && subscript_node &&
         is_vector_kind(
-            type_table[semantics[semantics[m.node]
-                                     .as<SemanticNode::Kind::Subscript>()
-                                     .base()]
-                           .type.unqualified()]
+            type_table[semantics[subscript_node.base()].type.unqualified()]
                 .kind))
         /* [ext:gnu_vector_size] clang: a lane is no object to refer to */
         return ill_formed(at, "a reference cast of a vector element",
@@ -1138,8 +1136,7 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         QualifiedType::make(type_table.pointer_to(referenced), cv_none);
     if (temporary)
         address.type = pointer;
-    address.node =
-        expression_node(SemanticNode::Kind::Address, address, t, m.node);
+    address.node = make<node::Address>(address, t, {.operand = m.node});
     if (!temporary) {
         VTRY(r, pointer_conversion(at, pointer, address, kinds));
     }
@@ -1147,8 +1144,7 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
     m.type = referenced;
     m.category = category;
     m.evaluation = address.evaluation;
-    m.node =
-        expression_node(SemanticNode::Kind::Indirection, m, t, address.node);
+    m.node = make<node::Indirection>(m, t, {.operand = address.node});
     return AnalysisResult::WellFormed;
 }
 

@@ -154,7 +154,7 @@ AnalysisResult SemanticAnalysis::vector_against_zero(SyntaxRef n, TokenIndex at,
         type_table.fundamental(FundamentalType::Int), cv_none);
     zero.category = ValueCategory::Prvalue;
     zero.evaluation = Constness::Constant;
-    zero.node = expression_node(SemanticNode::Kind::Constant, zero, at);
+    zero.node = make<node::Constant>(zero, at);
     return vector_binary(n, at, op, v, zero, m);
 }
 

@@ -71,27 +71,23 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
             QualifiedType::make(type_table.pointer_to(object), cv_none);
         pointer.category = ValueCategory::Prvalue;
         pointer.evaluation = Constness::NotConstant;
-        pointer.node = expression_node(SemanticNode::Kind::Allocated, pointer,
-                                       n.first_token());
+        pointer.node = make<node::Allocated>(pointer, n.first_token());
         ExpressionMeaning place;
         place.type = object;
         place.category = ValueCategory::Lvalue;
         place.evaluation = Constness::NotConstant;
-        place.node = expression_node(SemanticNode::Kind::Indirection, place,
-                                     n.first_token(), pointer.node);
+        place.node = make<node::Indirection>(place, n.first_token(),
+                                             {.operand = pointer.node});
         VTRY_VALUE(value, initialize_with(n, operand, object, InitForm::Copy));
         if (value.node) {
             const SemanticNode &v = semantics[value.node];
-            if (v.kind == SemanticNode::Kind::Construct)
-                value.node =
-                    semantics.with(value.node, [&](SemanticNode &changed) {
-                        changed.edit<SemanticNode::Kind::Construct>()
-                            .set_object(place.node);
-                    });
+            if (v.kind == node::Construct)
+                value.node = semantics.edit<node::Construct>(
+                    value.node,
+                    [&](auto edited) { edited.set_object(place.node); });
             else if (k.kind == Type::Kind::ClassType &&
-                     v.kind != SemanticNode::Kind::InitializerList &&
-                     v.kind != SemanticNode::Kind::Call &&
-                     !(v.kind == SemanticNode::Kind::Conversion &&
+                     v.kind != node::InitializerList && v.kind != node::Call &&
+                     !(v.kind == node::Conversion &&
                        v.op == static_cast<uint8_t>(
                                    ConversionKind::LvalueToRvalue)))
                 /* a prvalue of the class, stored in the object it
@@ -108,11 +104,10 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
                                  cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    NodeOperands thrown = {.computation = object};
-    if (n.size() > 1)
-        thrown.value = 1;
-    m.node = expression_node(SemanticNode::Kind::ThrowException, m,
-                             n.first_token(), initialization, 0, 0, &thrown);
+    m.node = make<node::ThrowException>(m, n.first_token(),
+                                        {.initialization = initialization,
+                                         .thrown = object,
+                                         .has_operand = n.size() > 1});
     return AnalysisResult::WellFormed;
 }
 

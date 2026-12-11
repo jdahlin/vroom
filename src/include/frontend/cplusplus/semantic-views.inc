@@ -25,6 +25,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Constant>
     {
         n.value = v;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -46,6 +50,10 @@ template <> class SemanticEdit<SemanticNode::Kind::StringLiteral>
   public:
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -130,6 +138,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Conversion>
     void set_offset(uint64_t v) const
     {
         n.value = v;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -228,6 +240,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ComplexValue>
     {
         n.b = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -296,6 +312,10 @@ template <> class SemanticEdit<SemanticNode::Kind::CompoundLiteral>
     {
         n.a = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -325,6 +345,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Unary>
     void set_operand(SemanticIndex v) const
     {
         n.a = v.index();
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -356,6 +380,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Address>
     {
         n.a = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -386,6 +414,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Indirection>
     {
         n.a = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -415,6 +447,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Increment>
     void set_operand(SemanticIndex v) const
     {
         n.a = v.index();
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -454,6 +490,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Binary>
     {
         n.b = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -492,6 +532,10 @@ template <> class SemanticEdit<SemanticNode::Kind::LogicalAnd>
     {
         n.b = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -529,6 +573,10 @@ template <> class SemanticEdit<SemanticNode::Kind::LogicalOr>
     void set_right(SemanticIndex v) const
     {
         n.b = v.index();
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -594,6 +642,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Assignment>
     {
         n.d = v.bits;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -648,6 +700,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Conditional>
     {
         n.d = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -685,6 +741,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Comma>
     void set_right(SemanticIndex v) const
     {
         n.b = v.index();
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -847,6 +907,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Member>
     {
         n.c = v;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -893,6 +957,10 @@ template <> class SemanticEdit<SemanticNode::Kind::BoundMemberFunction>
     {
         n.c = v;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -922,6 +990,10 @@ template <> class SemanticEdit<SemanticNode::Kind::MemberPointer>
     void set_member(EntityIndex v) const
     {
         n.set_entity_a(v);
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -961,6 +1033,10 @@ template <> class SemanticEdit<SemanticNode::Kind::MemberPointerAccess>
     {
         n.b = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -982,6 +1058,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Zero>
   public:
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1072,6 +1152,10 @@ template <> class SemanticEdit<SemanticNode::Kind::DefaultMemberInitializer>
     {
         n.set_entity_b(v);
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1101,6 +1185,10 @@ template <> class SemanticEdit<SemanticNode::Kind::BindReference>
     void set_operand(SemanticIndex v) const
     {
         n.a = v.index();
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1207,6 +1295,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Destroy>
     {
         n.c = v;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1279,6 +1371,10 @@ template <> class SemanticEdit<SemanticNode::Kind::NewObject>
         uint64_t kept = n.value & ~(static_cast<uint64_t>(0x1u) << 63);
         n.value = kept | (static_cast<uint64_t>(v) & 0x1u) << 63;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1301,6 +1397,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Allocated>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1322,6 +1422,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ArrayCount>
   public:
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1369,6 +1473,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ArraySize>
     {
         n.d = v;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1390,6 +1498,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ArrayIndex>
   public:
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1463,6 +1575,10 @@ template <> class SemanticEdit<SemanticNode::Kind::DeleteObject>
     {
         n.d = v.bits;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1482,6 +1598,10 @@ template <> class SemanticView<SemanticNode::Kind::ThrowException>
     {
         return QualifiedType{n.d};
     }
+    bool has_operand() const
+    {
+        return n.value != 0;
+    }
 
   private:
     [[maybe_unused]] const SemanticNode &n;
@@ -1500,6 +1620,14 @@ template <> class SemanticEdit<SemanticNode::Kind::ThrowException>
     void set_thrown(QualifiedType v) const
     {
         n.d = v.bits;
+    }
+    void set_has_operand(bool v) const
+    {
+        n.value = v;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1522,6 +1650,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ExceptionObject>
   public:
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1553,6 +1685,10 @@ template <> class SemanticEdit<SemanticNode::Kind::VaArg>
     {
         n.a = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1582,6 +1718,10 @@ template <> class SemanticEdit<SemanticNode::Kind::LabelAddress>
     void set_identifier(uint64_t v) const
     {
         n.value = v;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1628,6 +1768,10 @@ template <> class SemanticEdit<SemanticNode::Kind::GnuAsmOperand>
     void set_output(uint64_t v) const
     {
         n.value = v;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1743,6 +1887,10 @@ template <> class SemanticEdit<SemanticNode::Kind::DefaultArgument>
     {
         n.set_entity_b(v);
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1781,6 +1929,10 @@ template <> class SemanticEdit<SemanticNode::Kind::VtablePointerStore>
     {
         n.set_entity_b(v);
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1810,6 +1962,10 @@ template <> class SemanticEdit<SemanticNode::Kind::VariableSize>
     void set_array(QualifiedType v) const
     {
         n.d = v.bits;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1845,6 +2001,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Block>
     {
         n.c = first;
         n.d = count;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -1892,6 +2052,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ExpressionStatement>
     {
         n.d = v;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1930,6 +2094,10 @@ template <> class SemanticEdit<SemanticNode::Kind::DeclarationStatement>
     {
         n.b = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -1964,6 +2132,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Declarations>
     {
         n.c = first;
         n.d = count;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -2073,6 +2245,10 @@ template <> class SemanticEdit<SemanticNode::Kind::WhileStatement>
     {
         n.b = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2110,6 +2286,10 @@ template <> class SemanticEdit<SemanticNode::Kind::DoStatement>
     void set_condition(SemanticIndex v) const
     {
         n.b = v.index();
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -2165,6 +2345,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ForStatement>
     {
         n.d = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2210,6 +2394,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ArrayLoop>
     void set_elements(uint64_t v) const
     {
         n.value = v;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -2265,6 +2453,10 @@ template <> class SemanticEdit<SemanticNode::Kind::SwitchStatement>
     {
         n.d = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2311,6 +2503,10 @@ template <> class SemanticEdit<SemanticNode::Kind::CaseLabel>
     {
         n.value = v;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2349,6 +2545,10 @@ template <> class SemanticEdit<SemanticNode::Kind::StatementExpression>
     {
         n.b = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2378,6 +2578,10 @@ template <> class SemanticEdit<SemanticNode::Kind::DefaultLabel>
     void set_substatement(SemanticIndex v) const
     {
         n.a = v.index();
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -2416,6 +2620,10 @@ template <> class SemanticEdit<SemanticNode::Kind::IdentifierLabel>
     void set_identifier(uint64_t v) const
     {
         n.value = v;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -2485,6 +2693,10 @@ template <> class SemanticEdit<SemanticNode::Kind::IndirectGotoStatement>
     {
         n.a = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2507,6 +2719,10 @@ template <> class SemanticEdit<SemanticNode::Kind::BreakStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2528,6 +2744,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ContinueStatement>
   public:
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -2645,6 +2865,10 @@ template <> class SemanticEdit<SemanticNode::Kind::GnuAsmStatement>
         uint64_t kept = n.value & ~(static_cast<uint64_t>(0xffffu) << 48);
         n.value = kept | (static_cast<uint64_t>(v) & 0xffffu) << 48;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2687,6 +2911,10 @@ template <> class SemanticEdit<SemanticNode::Kind::TryStatement>
     {
         n.c = first;
         n.d = count;
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -2734,6 +2962,10 @@ template <> class SemanticEdit<SemanticNode::Kind::Handler>
     {
         n.d = v.bits;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2764,6 +2996,10 @@ template <> class SemanticEdit<SemanticNode::Kind::AssumeStatement>
     {
         n.a = v.index();
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
@@ -2785,6 +3021,10 @@ template <> class SemanticEdit<SemanticNode::Kind::NullStatement>
   public:
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -2823,6 +3063,10 @@ template <> class SemanticEdit<SemanticNode::Kind::ConditionDeclaration>
     void set_condition(SemanticIndex v) const
     {
         n.b = v.index();
+    }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
     }
 
   private:
@@ -2890,10 +3134,1105 @@ template <> class SemanticEdit<SemanticNode::Kind::FunctionBody>
     {
         n.value = static_cast<uint64_t>(count) << 32 | first;
     }
+    void set_op(uint8_t v) const
+    {
+        n.op = v;
+    }
 
   private:
     [[maybe_unused]] SemanticNode &n;
 };
+
+/* per kind with a view, the fields a builder sets by name:
+   make<node::K>(at, {.name = ...}) for a statement and
+   make<node::K>(m, at, {...}) for an expression (SemanticAnalysis); a braced
+   list in a NodeItems lives to the end of the full expression only,
+   so the fields are given in the call, not kept in a variable */
+template <> struct SemanticFields<SemanticNode::Kind::Constant> {
+    uint64_t constant{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Constant> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_constant(constant);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::StringLiteral> {
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::StringLiteral> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Entity> {
+    EntityIndex entity;
+    bool forwarded{};
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Entity> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_entity(entity);
+        e.set_forwarded(forwarded);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Conversion> {
+    SemanticIndex operand;
+    EntityIndex base_subobject;
+    uint64_t offset{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Conversion> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_operand(operand);
+        e.set_base_subobject(base_subobject);
+        e.set_offset(offset);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::VectorShuffle> {
+    SemanticIndex left;
+    SemanticIndex right;
+    NodeOp builtin;
+    NodeItems lanes;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::VectorShuffle> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_left(left);
+        e.set_right(right);
+        e.set_builtin(builtin.value);
+        if (!lanes.items.empty())
+            e.set_lanes(semantic_list(tree, lanes.items), lanes.items.size());
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ComplexValue> {
+    SemanticIndex real;
+    SemanticIndex imaginary;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ComplexValue> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_real(real);
+        e.set_imaginary(imaginary);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ComplexPart> {
+    SemanticIndex operand;
+    NodeOp part;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ComplexPart> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_operand(operand);
+        e.set_part(part.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::CompoundLiteral> {
+    SemanticIndex initializer;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::CompoundLiteral> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_initializer(initializer);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Unary> {
+    SemanticIndex operand;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Unary> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_operand(operand);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Address> {
+    SemanticIndex operand;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Address> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_operand(operand);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Indirection> {
+    SemanticIndex operand;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Indirection> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_operand(operand);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Increment> {
+    SemanticIndex operand;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Increment> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_operand(operand);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Binary> {
+    SemanticIndex left;
+    SemanticIndex right;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Binary> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_left(left);
+        e.set_right(right);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::LogicalAnd> {
+    SemanticIndex left;
+    SemanticIndex right;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::LogicalAnd> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_left(left);
+        e.set_right(right);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::LogicalOr> {
+    SemanticIndex left;
+    SemanticIndex right;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::LogicalOr> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_left(left);
+        e.set_right(right);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Assignment> {
+    SemanticIndex left;
+    SemanticIndex right;
+    bool initializes{};
+    bool member_store{};
+    QualifiedType computation;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Assignment> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_left(left);
+        e.set_right(right);
+        e.set_initializes(initializes);
+        e.set_member_store(member_store);
+        e.set_computation(computation);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Conditional> {
+    SemanticIndex condition;
+    SemanticIndex when_true;
+    SemanticIndex when_false;
+    SemanticIndex omitted_operand;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Conditional> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_condition(condition);
+        e.set_when_true(when_true);
+        e.set_when_false(when_false);
+        e.set_omitted_operand(omitted_operand);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Comma> {
+    SemanticIndex left;
+    SemanticIndex right;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Comma> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_left(left);
+        e.set_right(right);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Call> {
+    SemanticIndex callee;
+    SemanticIndex object;
+    bool virtual_call{};
+    bool right_first{};
+    NodeItems arguments;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Call> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_callee(callee);
+        e.set_object(object);
+        e.set_virtual_call(virtual_call);
+        e.set_right_first(right_first);
+        if (!arguments.items.empty())
+            e.set_arguments(semantic_list(tree, arguments.items), arguments.items.size());
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Subscript> {
+    SemanticIndex base;
+    SemanticIndex index;
+    bool index_first{};
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Subscript> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_base(base);
+        e.set_index(index);
+        e.set_index_first(index_first);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Member> {
+    SemanticIndex object;
+    EntityIndex member;
+    uint32_t accessed_through{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Member> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_object(object);
+        e.set_member(member);
+        e.set_accessed_through(accessed_through);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::BoundMemberFunction> {
+    SemanticIndex object;
+    EntityIndex member;
+    uint32_t accessed_through{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::BoundMemberFunction> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_object(object);
+        e.set_member(member);
+        e.set_accessed_through(accessed_through);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::MemberPointer> {
+    EntityIndex member;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::MemberPointer> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_member(member);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::MemberPointerAccess> {
+    SemanticIndex object;
+    SemanticIndex pointer;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::MemberPointerAccess> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_object(object);
+        e.set_pointer(pointer);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Zero> {
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Zero> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::InitializerList> {
+    EntityIndex union_member;
+    NodeItems elements;
+    bool parenthesized{};
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::InitializerList> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_union_member(union_member);
+        if (!elements.items.empty())
+            e.set_elements(semantic_list(tree, elements.items), elements.items.size());
+        e.set_parenthesized(parenthesized);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::DefaultMemberInitializer> {
+    SemanticIndex initializer;
+    EntityIndex this_object;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::DefaultMemberInitializer> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_initializer(initializer);
+        e.set_this_object(this_object);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::BindReference> {
+    SemanticIndex operand;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::BindReference> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_operand(operand);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Construct> {
+    SemanticIndex object;
+    EntityIndex constructor;
+    bool zeroes_first{};
+    NodeItems arguments;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Construct> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_object(object);
+        e.set_constructor(constructor);
+        e.set_zeroes_first(zeroes_first);
+        if (!arguments.items.empty())
+            e.set_arguments(semantic_list(tree, arguments.items), arguments.items.size());
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Destroy> {
+    SemanticIndex object;
+    EntityIndex destructor;
+    bool virtual_call{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Destroy> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_object(object);
+        e.set_destructor(destructor);
+        e.set_virtual_call(virtual_call);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::NewObject> {
+    SemanticIndex allocation;
+    SemanticIndex initialization;
+    SemanticIndex element_count;
+    SemanticIndex deallocation;
+    uint32_t cookie{};
+    bool may_return_null{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::NewObject> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_allocation(allocation);
+        e.set_initialization(initialization);
+        e.set_element_count(element_count);
+        e.set_deallocation(deallocation);
+        e.set_cookie(cookie);
+        e.set_may_return_null(may_return_null);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Allocated> {
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Allocated> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ArrayCount> {
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ArrayCount> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ArraySize> {
+    SemanticIndex elements;
+    uint64_t element_size{};
+    uint32_t cookie{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ArraySize> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_elements(elements);
+        e.set_element_size(element_size);
+        e.set_cookie(cookie);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ArrayIndex> {
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ArrayIndex> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::DeleteObject> {
+    SemanticIndex operand;
+    SemanticIndex destruction;
+    SemanticIndex deallocation;
+    uint32_t virtual_destructor{};
+    uint32_t cookie{};
+    QualifiedType allocated;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::DeleteObject> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_operand(operand);
+        e.set_destruction(destruction);
+        e.set_deallocation(deallocation);
+        e.set_virtual_destructor(virtual_destructor);
+        e.set_cookie(cookie);
+        e.set_allocated(allocated);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ThrowException> {
+    SemanticIndex initialization;
+    QualifiedType thrown;
+    bool has_operand{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ThrowException> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_initialization(initialization);
+        e.set_thrown(thrown);
+        e.set_has_operand(has_operand);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ExceptionObject> {
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ExceptionObject> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::VaArg> {
+    SemanticIndex list;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::VaArg> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_list(list);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::LabelAddress> {
+    uint64_t identifier{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::LabelAddress> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_identifier(identifier);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::GnuAsmOperand> {
+    SemanticIndex expression;
+    uint32_t symbolic_name{};
+    uint64_t output{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::GnuAsmOperand> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_expression(expression);
+        e.set_symbolic_name(symbolic_name);
+        e.set_output(output);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::SourceLocation> {
+    NodeOp builtin;
+    EntityIndex function;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::SourceLocation> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_builtin(builtin.value);
+        e.set_function(function);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::PredefinedName> {
+    NodeOp form;
+    EntityIndex function;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::PredefinedName> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_form(form.value);
+        e.set_function(function);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::DefaultArgument> {
+    SemanticIndex initializer;
+    EntityIndex function;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::DefaultArgument> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_initializer(initializer);
+        e.set_function(function);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::VtablePointerStore> {
+    SemanticIndex object;
+    EntityIndex of_class;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::VtablePointerStore> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_object(object);
+        e.set_of_class(of_class);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::VariableSize> {
+    QualifiedType array;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::VariableSize> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_array(array);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Block> {
+    NodeItems statements;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Block> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (!statements.items.empty())
+            e.set_statements(semantic_list(tree, statements.items), statements.items.size());
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ExpressionStatement> {
+    SemanticIndex expression;
+    bool materializes{};
+    uint32_t variant{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ExpressionStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_expression(expression);
+        e.set_materializes(materializes);
+        e.set_variant(variant);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::DeclarationStatement> {
+    EntityIndex variable;
+    SemanticIndex initializer;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::DeclarationStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_variable(variable);
+        e.set_initializer(initializer);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Declarations> {
+    NodeItems declarations;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Declarations> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (!declarations.items.empty())
+            e.set_declarations(semantic_list(tree, declarations.items), declarations.items.size());
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::IfStatement> {
+    SemanticIndex condition;
+    SemanticIndex substatement;
+    SemanticIndex otherwise;
+    SemanticIndex init;
+    NodeOp mode;
+    uint64_t selected{};
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::IfStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_condition(condition);
+        e.set_substatement(substatement);
+        e.set_otherwise(otherwise);
+        e.set_init(init);
+        e.set_mode(mode.value);
+        e.set_selected(selected);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::WhileStatement> {
+    SemanticIndex condition;
+    SemanticIndex substatement;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::WhileStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_condition(condition);
+        e.set_substatement(substatement);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::DoStatement> {
+    SemanticIndex substatement;
+    SemanticIndex condition;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::DoStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_substatement(substatement);
+        e.set_condition(condition);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ForStatement> {
+    SemanticIndex init;
+    SemanticIndex condition;
+    SemanticIndex step;
+    SemanticIndex substatement;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ForStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_init(init);
+        e.set_condition(condition);
+        e.set_step(step);
+        e.set_substatement(substatement);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ArrayLoop> {
+    SemanticIndex substatement;
+    bool backwards{};
+    uint64_t elements{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ArrayLoop> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_substatement(substatement);
+        e.set_backwards(backwards);
+        e.set_elements(elements);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::SwitchStatement> {
+    SemanticIndex condition;
+    SemanticIndex substatement;
+    SemanticIndex constant_condition;
+    SemanticIndex init;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::SwitchStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_condition(condition);
+        e.set_substatement(substatement);
+        e.set_constant_condition(constant_condition);
+        e.set_init(init);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::CaseLabel> {
+    SemanticIndex substatement;
+    SemanticIndex range_end;
+    uint64_t low{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::CaseLabel> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_substatement(substatement);
+        e.set_range_end(range_end);
+        e.set_low(low);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::StatementExpression> {
+    SemanticIndex substatement;
+    SemanticIndex result;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::StatementExpression> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_substatement(substatement);
+        e.set_result(result);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::DefaultLabel> {
+    SemanticIndex substatement;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::DefaultLabel> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_substatement(substatement);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::IdentifierLabel> {
+    SemanticIndex substatement;
+    uint64_t identifier{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::IdentifierLabel> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_substatement(substatement);
+        e.set_identifier(identifier);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::GotoStatement> {
+    uint64_t identifier{};
+    NodeOp written_computed;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::GotoStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_identifier(identifier);
+        e.set_written_computed(written_computed.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::IndirectGotoStatement> {
+    SemanticIndex address;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::IndirectGotoStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_address(address);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::BreakStatement> {
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::BreakStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ContinueStatement> {
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ContinueStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ReturnStatement> {
+    SemanticIndex operand;
+    NodeOp musttail;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ReturnStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_operand(operand);
+        e.set_musttail(musttail.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::GnuAsmStatement> {
+    NodeItems operands;
+    uint32_t labels_first{};
+    uint32_t clobbers_first{};
+    uint32_t flags{};
+    uint32_t outputs{};
+    uint32_t clobbers_count{};
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::GnuAsmStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (!operands.items.empty())
+            e.set_operands(semantic_list(tree, operands.items), operands.items.size());
+        e.set_labels_first(labels_first);
+        e.set_clobbers_first(clobbers_first);
+        e.set_flags(flags);
+        e.set_outputs(outputs);
+        e.set_clobbers_count(clobbers_count);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::TryStatement> {
+    SemanticIndex block;
+    NodeItems handlers;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::TryStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_block(block);
+        if (!handlers.items.empty())
+            e.set_handlers(semantic_list(tree, handlers.items), handlers.items.size());
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::Handler> {
+    SemanticIndex declaration;
+    SemanticIndex block;
+    QualifiedType caught;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::Handler> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_declaration(declaration);
+        e.set_block(block);
+        e.set_caught(caught);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::AssumeStatement> {
+    SemanticIndex condition;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::AssumeStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_condition(condition);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::NullStatement> {
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::NullStatement> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::ConditionDeclaration> {
+    SemanticIndex declaration;
+    SemanticIndex condition;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::ConditionDeclaration> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_declaration(declaration);
+        e.set_condition(condition);
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+template <> struct SemanticFields<SemanticNode::Kind::FunctionBody> {
+    SemanticIndex block;
+    SemanticIndex member_initializers;
+    SemanticIndex destructions;
+    SemanticIndex handlers;
+    EntityItems parameters;
+    NodeOp op;
+    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::FunctionBody> e,
+               [[maybe_unused]] SemanticTree &tree) const
+    {
+        e.set_block(block);
+        e.set_member_initializers(member_initializers);
+        e.set_destructions(destructions);
+        e.set_handlers(handlers);
+        if (!parameters.items.empty())
+            e.set_parameters(semantic_list(tree, parameters.items), parameters.items.size());
+        if (op.value)
+            e.set_op(op.value);
+    }
+};
+
+/* the kinds by their names alone: make<node::Block>, get<node::Call> */
+namespace node {
+inline constexpr SemanticNode::Kind None = SemanticNode::Kind::None;
+inline constexpr SemanticNode::Kind Constant = SemanticNode::Kind::Constant;
+inline constexpr SemanticNode::Kind StringLiteral = SemanticNode::Kind::StringLiteral;
+inline constexpr SemanticNode::Kind Entity = SemanticNode::Kind::Entity;
+inline constexpr SemanticNode::Kind Conversion = SemanticNode::Kind::Conversion;
+inline constexpr SemanticNode::Kind VectorShuffle = SemanticNode::Kind::VectorShuffle;
+inline constexpr SemanticNode::Kind ComplexValue = SemanticNode::Kind::ComplexValue;
+inline constexpr SemanticNode::Kind ComplexPart = SemanticNode::Kind::ComplexPart;
+inline constexpr SemanticNode::Kind CompoundLiteral = SemanticNode::Kind::CompoundLiteral;
+inline constexpr SemanticNode::Kind Unary = SemanticNode::Kind::Unary;
+inline constexpr SemanticNode::Kind Address = SemanticNode::Kind::Address;
+inline constexpr SemanticNode::Kind Indirection = SemanticNode::Kind::Indirection;
+inline constexpr SemanticNode::Kind Increment = SemanticNode::Kind::Increment;
+inline constexpr SemanticNode::Kind Binary = SemanticNode::Kind::Binary;
+inline constexpr SemanticNode::Kind LogicalAnd = SemanticNode::Kind::LogicalAnd;
+inline constexpr SemanticNode::Kind LogicalOr = SemanticNode::Kind::LogicalOr;
+inline constexpr SemanticNode::Kind Assignment = SemanticNode::Kind::Assignment;
+inline constexpr SemanticNode::Kind Conditional = SemanticNode::Kind::Conditional;
+inline constexpr SemanticNode::Kind Comma = SemanticNode::Kind::Comma;
+inline constexpr SemanticNode::Kind Call = SemanticNode::Kind::Call;
+inline constexpr SemanticNode::Kind Subscript = SemanticNode::Kind::Subscript;
+inline constexpr SemanticNode::Kind Member = SemanticNode::Kind::Member;
+inline constexpr SemanticNode::Kind BoundMemberFunction = SemanticNode::Kind::BoundMemberFunction;
+inline constexpr SemanticNode::Kind MemberPointer = SemanticNode::Kind::MemberPointer;
+inline constexpr SemanticNode::Kind MemberPointerAccess = SemanticNode::Kind::MemberPointerAccess;
+inline constexpr SemanticNode::Kind Zero = SemanticNode::Kind::Zero;
+inline constexpr SemanticNode::Kind InitializerList = SemanticNode::Kind::InitializerList;
+inline constexpr SemanticNode::Kind DefaultMemberInitializer = SemanticNode::Kind::DefaultMemberInitializer;
+inline constexpr SemanticNode::Kind BindReference = SemanticNode::Kind::BindReference;
+inline constexpr SemanticNode::Kind Construct = SemanticNode::Kind::Construct;
+inline constexpr SemanticNode::Kind Destroy = SemanticNode::Kind::Destroy;
+inline constexpr SemanticNode::Kind NewObject = SemanticNode::Kind::NewObject;
+inline constexpr SemanticNode::Kind Allocated = SemanticNode::Kind::Allocated;
+inline constexpr SemanticNode::Kind ArrayCount = SemanticNode::Kind::ArrayCount;
+inline constexpr SemanticNode::Kind ArraySize = SemanticNode::Kind::ArraySize;
+inline constexpr SemanticNode::Kind ArrayIndex = SemanticNode::Kind::ArrayIndex;
+inline constexpr SemanticNode::Kind DeleteObject = SemanticNode::Kind::DeleteObject;
+inline constexpr SemanticNode::Kind ThrowException = SemanticNode::Kind::ThrowException;
+inline constexpr SemanticNode::Kind ExceptionObject = SemanticNode::Kind::ExceptionObject;
+inline constexpr SemanticNode::Kind VaArg = SemanticNode::Kind::VaArg;
+inline constexpr SemanticNode::Kind LabelAddress = SemanticNode::Kind::LabelAddress;
+inline constexpr SemanticNode::Kind GnuAsmOperand = SemanticNode::Kind::GnuAsmOperand;
+inline constexpr SemanticNode::Kind SourceLocation = SemanticNode::Kind::SourceLocation;
+inline constexpr SemanticNode::Kind PredefinedName = SemanticNode::Kind::PredefinedName;
+inline constexpr SemanticNode::Kind DefaultArgument = SemanticNode::Kind::DefaultArgument;
+inline constexpr SemanticNode::Kind VtablePointerStore = SemanticNode::Kind::VtablePointerStore;
+inline constexpr SemanticNode::Kind VariableSize = SemanticNode::Kind::VariableSize;
+inline constexpr SemanticNode::Kind Block = SemanticNode::Kind::Block;
+inline constexpr SemanticNode::Kind ExpressionStatement = SemanticNode::Kind::ExpressionStatement;
+inline constexpr SemanticNode::Kind DeclarationStatement = SemanticNode::Kind::DeclarationStatement;
+inline constexpr SemanticNode::Kind Declarations = SemanticNode::Kind::Declarations;
+inline constexpr SemanticNode::Kind IfStatement = SemanticNode::Kind::IfStatement;
+inline constexpr SemanticNode::Kind WhileStatement = SemanticNode::Kind::WhileStatement;
+inline constexpr SemanticNode::Kind DoStatement = SemanticNode::Kind::DoStatement;
+inline constexpr SemanticNode::Kind ForStatement = SemanticNode::Kind::ForStatement;
+inline constexpr SemanticNode::Kind ArrayLoop = SemanticNode::Kind::ArrayLoop;
+inline constexpr SemanticNode::Kind SwitchStatement = SemanticNode::Kind::SwitchStatement;
+inline constexpr SemanticNode::Kind CaseLabel = SemanticNode::Kind::CaseLabel;
+inline constexpr SemanticNode::Kind StatementExpression = SemanticNode::Kind::StatementExpression;
+inline constexpr SemanticNode::Kind DefaultLabel = SemanticNode::Kind::DefaultLabel;
+inline constexpr SemanticNode::Kind IdentifierLabel = SemanticNode::Kind::IdentifierLabel;
+inline constexpr SemanticNode::Kind GotoStatement = SemanticNode::Kind::GotoStatement;
+inline constexpr SemanticNode::Kind IndirectGotoStatement = SemanticNode::Kind::IndirectGotoStatement;
+inline constexpr SemanticNode::Kind BreakStatement = SemanticNode::Kind::BreakStatement;
+inline constexpr SemanticNode::Kind ContinueStatement = SemanticNode::Kind::ContinueStatement;
+inline constexpr SemanticNode::Kind ReturnStatement = SemanticNode::Kind::ReturnStatement;
+inline constexpr SemanticNode::Kind GnuAsmStatement = SemanticNode::Kind::GnuAsmStatement;
+inline constexpr SemanticNode::Kind TryStatement = SemanticNode::Kind::TryStatement;
+inline constexpr SemanticNode::Kind Handler = SemanticNode::Kind::Handler;
+inline constexpr SemanticNode::Kind AssumeStatement = SemanticNode::Kind::AssumeStatement;
+inline constexpr SemanticNode::Kind NullStatement = SemanticNode::Kind::NullStatement;
+inline constexpr SemanticNode::Kind ConditionDeclaration = SemanticNode::Kind::ConditionDeclaration;
+inline constexpr SemanticNode::Kind FunctionBody = SemanticNode::Kind::FunctionBody;
+} // namespace node
 
 /* per kind with a view: bit 0 to 3, its a to d is a child node */
 inline constexpr std::array<uint8_t, 73> semantic_child_mask = {

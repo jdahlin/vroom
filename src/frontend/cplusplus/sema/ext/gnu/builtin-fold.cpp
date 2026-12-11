@@ -67,7 +67,7 @@ Constness SemanticAnalysis::evaluate_integer_builtin(ConstantEvaluation &state,
                                                      const SemanticNode &call,
                                                      ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     std::array<ConstantValue, 2> x;
     for (uint32_t i = 0; i < invocation.arguments_count() && i < 2; i++) {
@@ -137,7 +137,7 @@ Constness SemanticAnalysis::evaluate_floating_classification(
     ConstantEvaluation &state, const GnuBuiltin &b, const SemanticNode &call,
     ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     uint32_t last = invocation.arguments_count() - 1;
     std::array<ConstantValue, 2> x;
@@ -293,7 +293,7 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
                                                     const SemanticNode &call,
                                                     ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     /* (memcmp and memchr take void pointers: the pointer is the argument
        before the conversions to void and from a more cv-qualified type,
@@ -302,14 +302,14 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
     std::array<ConstantValue, 3> x;
     for (uint32_t i = 0; i < invocation.arguments_count() && i < 3; i++) {
         nodes[i] = items[i];
-        while (semantics[nodes[i]].kind == SemanticNode::Kind::Conversion &&
-               (static_cast<ConversionKind>(semantics[nodes[i]].op) ==
-                    ConversionKind::Pointer ||
-                static_cast<ConversionKind>(semantics[nodes[i]].op) ==
-                    ConversionKind::QualificationCast))
-            nodes[i] = semantics[nodes[i]]
-                           .as<SemanticNode::Kind::Conversion>()
-                           .operand();
+        while (auto conversion_node =
+                   semantics.get<node::Conversion>(nodes[i])) {
+            if (!(semantics[nodes[i]].conversion() == ConversionKind::Pointer ||
+                  semantics[nodes[i]].conversion() ==
+                      ConversionKind::QualificationCast))
+                break;
+            nodes[i] = conversion_node.operand();
+        }
         Constness c = evaluate_node(state, nodes[i], x[i]);
         if (c != Constness::Constant)
             return c;
@@ -438,7 +438,7 @@ Constness
 SemanticAnalysis::evaluate_classify_type_builtin(const SemanticNode &call,
                                                  ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     if (invocation.arguments_count() != 1)
         return Constness::Unknown;
     QualifiedType t =
@@ -488,27 +488,27 @@ bool SemanticAnalysis::effect_free(SemanticIndex n) const
 {
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
-    case SemanticNode::Kind::Constant:
-    case SemanticNode::Kind::StringLiteral:
-    case SemanticNode::Kind::Entity:
-    case SemanticNode::Kind::Zero:
+    case node::Constant:
+    case node::StringLiteral:
+    case node::Entity:
+    case node::Zero:
         return true;
-    case SemanticNode::Kind::Conversion:
-    case SemanticNode::Kind::Unary:
-    case SemanticNode::Kind::Address:
-    case SemanticNode::Kind::Indirection:
-    case SemanticNode::Kind::Member:
+    case node::Conversion:
+    case node::Unary:
+    case node::Address:
+    case node::Indirection:
+    case node::Member:
         return effect_free(x.children()[0]);
-    case SemanticNode::Kind::Binary:
-    case SemanticNode::Kind::Subscript:
-    case SemanticNode::Kind::LogicalAnd:
-    case SemanticNode::Kind::LogicalOr:
-    case SemanticNode::Kind::Comma: {
+    case node::Binary:
+    case node::Subscript:
+    case node::LogicalAnd:
+    case node::LogicalOr:
+    case node::Comma: {
         std::array<SemanticIndex, 4> operands = x.children();
         return effect_free(operands[0]) && effect_free(operands[1]);
     }
-    case SemanticNode::Kind::Conditional: {
-        auto chosen = x.as<SemanticNode::Kind::Conditional>();
+    case node::Conditional: {
+        auto chosen = x.as<node::Conditional>();
         return effect_free(chosen.condition()) &&
                effect_free(chosen.when_true()) &&
                effect_free(chosen.when_false());
@@ -524,28 +524,27 @@ bool SemanticAnalysis::reads_a_value(SemanticIndex n) const
         return false;
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
-    case SemanticNode::Kind::Conversion:
+    case node::Conversion:
         if (x.conversion() == ConversionKind::LvalueToRvalue &&
-            !semantics[x.as<SemanticNode::Kind::Conversion>().operand()]
-                 .type.cv()
-                 .has(cv_const))
+            !semantics[x.as<node::Conversion>().operand()].type.cv().has(
+                cv_const))
             return true;
-        return reads_a_value(x.as<SemanticNode::Kind::Conversion>().operand());
-    case SemanticNode::Kind::Unary:
-    case SemanticNode::Kind::Address:
-    case SemanticNode::Kind::Indirection:
-    case SemanticNode::Kind::Member:
+        return reads_a_value(x.as<node::Conversion>().operand());
+    case node::Unary:
+    case node::Address:
+    case node::Indirection:
+    case node::Member:
         return reads_a_value(x.children()[0]);
-    case SemanticNode::Kind::Binary:
-    case SemanticNode::Kind::Subscript:
-    case SemanticNode::Kind::LogicalAnd:
-    case SemanticNode::Kind::LogicalOr:
-    case SemanticNode::Kind::Comma: {
+    case node::Binary:
+    case node::Subscript:
+    case node::LogicalAnd:
+    case node::LogicalOr:
+    case node::Comma: {
         std::array<SemanticIndex, 4> operands = x.children();
         return reads_a_value(operands[0]) || reads_a_value(operands[1]);
     }
-    case SemanticNode::Kind::Conditional: {
-        auto chosen = x.as<SemanticNode::Kind::Conditional>();
+    case node::Conditional: {
+        auto chosen = x.as<node::Conditional>();
         return reads_a_value(chosen.condition()) ||
                reads_a_value(chosen.when_true()) ||
                reads_a_value(chosen.when_false());
@@ -568,23 +567,27 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
                                                const SemanticNode &call,
                                                bool dynamic, ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     if (invocation.arguments_count() != 2)
         return Constness::Unknown;
     /* (the pointer as written, before the conversion to const void *) */
     SemanticIndex node = items[0];
-    while (semantics[node].kind == SemanticNode::Kind::Conversion &&
-           (semantics[node].conversion() == ConversionKind::Pointer ||
-            semantics[node].conversion() == ConversionKind::QualificationCast))
-        node = semantics[node].as<SemanticNode::Kind::Conversion>().operand();
+    while (auto conversion_node = semantics.get<node::Conversion>(node)) {
+        if (!(semantics[node].conversion() == ConversionKind::Pointer ||
+              semantics[node].conversion() ==
+                  ConversionKind::QualificationCast))
+            break;
+        node = conversion_node.operand();
+    }
     /* [impl.clang] the operand is not evaluated for its effects: clang
        finds the object while ignoring them (here: the right operand of a
        comma; another operand with an effect has no answer) */
     bool skipped = false;
-    while (!effect_free(node) &&
-           semantics[node].kind == SemanticNode::Kind::Comma) {
-        node = semantics[node].as<SemanticNode::Kind::Comma>().right();
+    while (auto comma_node = semantics.get<node::Comma>(node)) {
+        if (effect_free(node))
+            break;
+        node = comma_node.right();
         skipped = true;
     }
     ConstantValue pointer, type;
@@ -596,26 +599,23 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
            the minimum ones (2 and 3); __builtin_dynamic_object_size is
            left unanswered */
         SemanticIndex root = node;
-        while (semantics[root].kind == SemanticNode::Kind::Conversion ||
-               semantics[root].kind == SemanticNode::Kind::Address ||
-               semantics[root].kind == SemanticNode::Kind::Member ||
-               semantics[root].kind == SemanticNode::Kind::Indirection ||
-               semantics[root].kind == SemanticNode::Kind::Subscript)
+        while (semantics[root].kind == node::Conversion ||
+               semantics[root].kind == node::Address ||
+               semantics[root].kind == node::Member ||
+               semantics[root].kind == node::Indirection ||
+               semantics[root].kind == node::Subscript)
             root = semantics[root].children()[0];
-        if (dynamic || semantics[root].kind != SemanticNode::Kind::Call)
+        auto called = semantics.get<node::Call>(root);
+        if (dynamic || !called)
             return Constness::Unknown;
         /* (the run below is in the caller's evaluation, which the operand
            must not change: only a free function of no arguments, which
            reaches none of the caller's objects, is run or answered) */
-        SemanticIndex callee =
-            semantics[root].as<SemanticNode::Kind::Call>().callee();
-        if (semantics[callee].kind == SemanticNode::Kind::Conversion)
-            callee = semantics[callee]
-                         .as<SemanticNode::Kind::Conversion>()
-                         .operand();
-        auto called = semantics[root].as<SemanticNode::Kind::Call>();
+        SemanticIndex callee = called.callee();
+        if (auto conversion_node = semantics.get<node::Conversion>(callee))
+            callee = conversion_node.operand();
         if (called.object() || called.arguments_count() ||
-            semantics[callee].kind != SemanticNode::Kind::Entity)
+            semantics[callee].kind != node::Entity)
             return Constness::Unknown;
         if (evaluate_node(state, node, pointer) != Constness::Constant) {
             ConstantValue which;
@@ -699,7 +699,7 @@ Constness SemanticAnalysis::evaluate_overflow_builtin(ConstantEvaluation &state,
                                                       const SemanticNode &call,
                                                       ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     if (invocation.arguments_count() != 3)
         return Constness::Unknown;
@@ -771,7 +771,7 @@ Constness SemanticAnalysis::evaluate_carry_builtin(ConstantEvaluation &state,
                                                    const SemanticNode &call,
                                                    ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     if (invocation.arguments_count() != 4)
         return Constness::Unknown;

@@ -1006,8 +1006,8 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
         if (result.evaluation == Constness::Constant)
             result.evaluation = Constness::Unknown;
         if (entity_table[step].field != UINT32_MAX) {
-            result.node = expression_node(SemanticNode::Kind::Member, result,
-                                          at, m.node, step.index());
+            result.node = make<node::Member>(
+                result, at, {.object = m.node, .member = step});
         } else {
             /* an empty base, at the object's address: *(B *)&object (an
                xvalue's object, or a prvalue's temporary materialized by
@@ -1027,21 +1027,21 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
                              type_table.rvalue_reference_to(m.type), cv_none)));
                 m.category = ValueCategory::Xvalue;
                 m.evaluation = Constness::NotConstant;
-                m.node = expression_node(SemanticNode::Kind::Indirection, m, at,
-                                         bound.node);
+                m.node =
+                    make<node::Indirection>(m, at, {.operand = bound.node});
             }
             ExpressionMeaning address;
             address.type =
                 QualifiedType::make(type_table.pointer_to(m.type), cv_none);
             address.category = ValueCategory::Prvalue;
             address.evaluation = Constness::NotConstant;
-            address.node = expression_node(SemanticNode::Kind::Address, address,
-                                           at, m.node);
+            address.node =
+                make<node::Address>(address, at, {.operand = m.node});
             address.type = QualifiedType::make(
                 type_table.pointer_to(result.type), cv_none);
             converted(address, ConversionKind::DerivedToBase, step);
-            result.node = expression_node(SemanticNode::Kind::Indirection,
-                                          result, at, address.node);
+            result.node =
+                make<node::Indirection>(result, at, {.operand = address.node});
         }
         m = result;
     }
@@ -1425,8 +1425,7 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
                                         cv_none)));
         m.category = ValueCategory::Xvalue;
         m.evaluation = Constness::NotConstant;
-        m.node =
-            expression_node(SemanticNode::Kind::Indirection, m, at, bound.node);
+        m.node = make<node::Indirection>(m, at, {.operand = bound.node});
     }
     ValueCategory category = m.category;
     if (category != ValueCategory::Lvalue && category != ValueCategory::Xvalue)
@@ -1447,13 +1446,12 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
     address.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
     address.category = ValueCategory::Prvalue;
     address.evaluation = Constness::NotConstant;
-    address.node =
-        expression_node(SemanticNode::Kind::Address, address, at, m.node);
+    address.node = make<node::Address>(address, at, {.operand = m.node});
     address.type =
         QualifiedType::make(type_table.pointer_to(result.type), cv_none);
     converted(address, ConversionKind::DerivedToBase, virtual_base_of(c, v));
-    result.node = expression_node(SemanticNode::Kind::Indirection, result, at,
-                                  address.node);
+    result.node =
+        make<node::Indirection>(result, at, {.operand = address.node});
     m = result;
     return AnalysisResult::WellFormed;
 }

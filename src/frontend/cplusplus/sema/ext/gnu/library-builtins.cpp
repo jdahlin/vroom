@@ -645,13 +645,14 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
         /* (the object the lvalue-to-rvalue conversion of the argument
            reads: its cv-qualification is the argument's) */
         SemanticIndex object = nodes[i];
-        while (
-            semantics[object].kind == SemanticNode::Kind::Conversion &&
-            (semantics[object].conversion() == ConversionKind::LvalueToRvalue ||
-             semantics[object].conversion() == ConversionKind::ArrayToPointer))
-            object = semantics[object]
-                         .as<SemanticNode::Kind::Conversion>()
-                         .operand();
+        while (auto conversion_node = semantics.get<node::Conversion>(object)) {
+            if (!(semantics[object].conversion() ==
+                      ConversionKind::LvalueToRvalue ||
+                  semantics[object].conversion() ==
+                      ConversionKind::ArrayToPointer))
+                break;
+            object = conversion_node.operand();
+        }
         QualifiedType t = semantics[object].type;
         /* (a template's own va_list is dependent: analysed when it is
            instantiated) */
@@ -1106,14 +1107,14 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
        object (no reference, no pointer to what may be a base) */
     const SemanticNode &argument = semantics[nodes[0]];
     bool complete = false;
-    if (argument.kind == SemanticNode::Kind::Address &&
-        semantics[argument.as<SemanticNode::Kind::Address>().operand()].kind ==
-            SemanticNode::Kind::Entity) {
+    if (argument.kind == node::Address &&
+        semantics[argument.as<node::Address>().operand()].kind ==
+            node::Entity) {
         QualifiedType declared =
-            entity_table
-                [semantics[argument.as<SemanticNode::Kind::Address>().operand()]
-                     .entity_a()]
-                    .type;
+            entity_table[semantics[argument.as<node::Address>().operand()]
+                             .as<node::Entity>()
+                             .entity()]
+                .type;
         complete = declared.unqualified() == pointee.unqualified();
     }
     if (held.kind == Type::Kind::ClassType && !complete &&
@@ -1374,7 +1375,7 @@ Constness SemanticAnalysis::evaluate_stdc_bits(ConstantEvaluation &state,
                                                const SemanticNode &call,
                                                ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     std::array<ConstantValue, 2> x;
     for (uint32_t i = 0; i < invocation.arguments_count() && i < 2; i++) {
@@ -1422,7 +1423,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
                                            const SemanticNode &call,
                                            ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     if (invocation.arguments_count() != 2)
         return Constness::Unknown;
@@ -1657,7 +1658,7 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
     const char *name =
         tokens.pp.identifier_spelling(entity_table[builtin].name - 1, &length);
     FloatingBuiltin kind = floating_builtin_kind(name, length);
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     if (kind == FloatingBuiltin::InfinitySign ||
         kind == FloatingBuiltin::IsSignaling) {
         ConstantValue argument;
@@ -1682,12 +1683,12 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
     if (invocation.arguments_count()) {
         const SemanticNode &argument =
             semantics[semantics.nodes(invocation.arguments_first())[0]];
-        if (argument.kind != SemanticNode::Kind::Conversion ||
+        if (argument.kind != node::Conversion ||
             argument.conversion() != ConversionKind::ArrayToPointer)
             return Constness::Unknown;
         const SemanticNode &literal =
-            semantics[argument.as<SemanticNode::Kind::Conversion>().operand()];
-        if (literal.kind != SemanticNode::Kind::StringLiteral)
+            semantics[argument.as<node::Conversion>().operand()];
+        if (literal.kind != node::StringLiteral)
             return Constness::Unknown;
         OwnedBuffer payload;
         gnu_asm_string_value(tokens, literal.at, payload);
@@ -1719,7 +1720,7 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
                                                    const SemanticNode &call,
                                                    ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     ConstantValue x;
     /* clang evaluates __builtin_constant_p's operand speculatively: only
@@ -1803,7 +1804,7 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
         /* nullptr: a constant of type std::nullptr_t, no value of its own
            (evaluate_node does not model it) */
         const SemanticNode &pointer = semantics[items[1]];
-        if (pointer.kind == SemanticNode::Kind::Constant &&
+        if (pointer.kind == node::Constant &&
             fundamental_of(pointer.type) == FundamentalType::StdNullptrT) {
             p.kind = ConstantValue::Kind::Pointer;
             c = Constness::Constant;
@@ -1896,7 +1897,7 @@ Constness SemanticAnalysis::evaluate_bit_count(ConstantEvaluation &state,
                                                const SemanticNode &call,
                                                ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     ConstantValue x;
     Constness c = evaluate_node(state, items[0], x);
@@ -1950,7 +1951,7 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
                                            ConstantValue &v)
 {
     ConstantValue x;
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     Constness c = evaluate_node(
         state, semantics.nodes(invocation.arguments_first())[0], x);
     if (c != Constness::Constant)
@@ -2082,9 +2083,11 @@ SemanticAnalysis::x86_generic_call(SyntaxRef n,
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                             n.first_token(), operands[0], operands[0], kind);
-    semantics.set_list(m.node, {operands.data(), operands.size()});
+    m.node = make<node::VectorShuffle>(m, n.first_token(),
+                                       {.left = operands[0],
+                                        .right = operands[0],
+                                        .builtin = kind,
+                                        .lanes = operands});
     return AnalysisResult::WellFormed;
 }
 
@@ -2258,9 +2261,11 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                                 n.first_token(), a.node, a.node,
-                                 static_cast<uint8_t>(kind));
+        m.node =
+            make<node::VectorShuffle>(m, n.first_token(),
+                                      {.left = a.node,
+                                       .right = a.node,
+                                       .builtin = static_cast<uint8_t>(kind)});
         return AnalysisResult::WellFormed;
     }
     if (kind == 8) {
@@ -2288,9 +2293,11 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                                 n.first_token(), a.node, a.node,
-                                 static_cast<uint8_t>(kind));
+        m.node =
+            make<node::VectorShuffle>(m, n.first_token(),
+                                      {.left = a.node,
+                                       .right = a.node,
+                                       .builtin = static_cast<uint8_t>(kind)});
         return AnalysisResult::WellFormed;
     }
     if (kind >= 6)
@@ -2320,9 +2327,11 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                                 n.first_token(), a.node, b.node,
-                                 static_cast<uint8_t>(kind));
+        m.node =
+            make<node::VectorShuffle>(m, n.first_token(),
+                                      {.left = a.node,
+                                       .right = b.node,
+                                       .builtin = static_cast<uint8_t>(kind)});
         return AnalysisResult::WellFormed;
     }
     if (!is_vector_kind(vector.kind) ||
@@ -2348,9 +2357,11 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                                 n.first_token(), a.node, b.node,
-                                 static_cast<uint8_t>(kind));
+        m.node =
+            make<node::VectorShuffle>(m, n.first_token(),
+                                      {.left = a.node,
+                                       .right = b.node,
+                                       .builtin = static_cast<uint8_t>(kind)});
         return AnalysisResult::WellFormed;
     }
     for (size_t i = 2; i < clauses.size(); i++) {
@@ -2390,9 +2401,9 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
-                             n.first_token(), a.node, b.node);
-    semantics.set_list(m.node, {indices.data(), indices.size()});
+    m.node = make<node::VectorShuffle>(
+        m, n.first_token(),
+        {.left = a.node, .right = b.node, .lanes = indices});
     return AnalysisResult::WellFormed;
 }
 
@@ -2467,8 +2478,8 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
             im.evaluation == Constness::NotConstant)
             m.evaluation = Constness::NotConstant;
         m.beyond_integral_constant = true;
-        m.node = expression_node(SemanticNode::Kind::ComplexValue, m,
-                                 n.first_token(), re.node, im.node);
+        m.node = make<node::ComplexValue>(
+            m, n.first_token(), {.real = re.node, .imaginary = im.node});
         return AnalysisResult::WellFormed;
     }
     if (clauses.size() != 1)
@@ -2490,9 +2501,9 @@ AnalysisResult SemanticAnalysis::builtin_complex(SyntaxRef n,
     m.category = ValueCategory::Prvalue;
     m.evaluation = arg.evaluation;
     m.beyond_integral_constant = true;
-    m.node =
-        expression_node(SemanticNode::Kind::ComplexPart, m, n.first_token(),
-                        arg.node, 0, static_cast<uint8_t>(kind - 2));
+    m.node = make<node::ComplexPart>(
+        m, n.first_token(),
+        {.operand = arg.node, .part = static_cast<uint8_t>(kind - 2)});
     return AnalysisResult::WellFormed;
 }
 

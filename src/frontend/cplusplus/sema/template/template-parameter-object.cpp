@@ -162,18 +162,16 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
             }
         } else
             return {};
-        SemanticIndex node = expression_node(
-            SemanticNode::Kind::InitializerList, m, at, active.index());
-        semantics.set_list(node, {items.data(), items.size()});
+        SemanticIndex node = make<node::InitializerList>(
+            m, at, {.union_member = active, .elements = items});
         return node;
     }
     if (record.kind == Type::Kind::PointerToMember) {
         if (v.kind != ConstantValue::Kind::MemberPointer)
             return {};
         if (v.designator)
-            return expression_node(SemanticNode::Kind::MemberPointer, m, at,
-                                   v.designator.index());
-        return expression_node(SemanticNode::Kind::Constant, m, at);
+            return make<node::MemberPointer>(m, at, {.member = v.designator});
+        return make<node::Constant>(m, at);
     }
     if (record.kind == Type::Kind::Pointer) {
         if (v.kind != ConstantValue::Kind::Pointer || v.extent || v.literal)
@@ -187,7 +185,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                 return {};
         }
         if (!target)
-            return expression_node(SemanticNode::Kind::Constant, m, at);
+            return make<node::Constant>(m, at);
         /* /3: not "the result of a typeid expression" */
         if (v.offset || entity_table[target].automatic ||
             entity_table[target].details().typeinfo_of ||
@@ -198,8 +196,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         object.type = entity_table[target].type;
         object.category = ValueCategory::Lvalue;
         object.evaluation = Constness::Constant;
-        object.node = expression_node(SemanticNode::Kind::Entity, object, at,
-                                      target.index());
+        object.node = make<node::Entity>(object, at, {.entity = target});
         address_of_glvalue(at, object);
         return object.node;
     }
@@ -210,7 +207,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         !value_kept_exactly(type, v))
         return {};
     m.value = kept_of(f, v);
-    return expression_node(SemanticNode::Kind::Constant, m, at);
+    return make<node::Constant>(m, at);
 }
 
 /* [temp.type]/2: whether two canonical initializers of one type give
@@ -223,29 +220,28 @@ bool SemanticAnalysis::equivalent_object_values(SemanticIndex a,
     if (x.kind != y.kind)
         return false;
     switch (x.kind) {
-    case SemanticNode::Kind::InitializerList: {
-        auto initializer_list_node =
-            x.as<SemanticNode::Kind::InitializerList>();
+    case node::InitializerList: {
+        auto initializer_list_node = x.as<node::InitializerList>();
         if (initializer_list_node.union_member() !=
-                y.as<SemanticNode::Kind::InitializerList>().union_member() ||
+                y.as<node::InitializerList>().union_member() ||
             initializer_list_node.elements_count() !=
-                y.as<SemanticNode::Kind::InitializerList>().elements_count())
+                y.as<node::InitializerList>().elements_count())
             return false;
         NodeList left = semantics.nodes(initializer_list_node.elements_first());
-        NodeList right = semantics.nodes(
-            y.as<SemanticNode::Kind::InitializerList>().elements_first());
+        NodeList right =
+            semantics.nodes(y.as<node::InitializerList>().elements_first());
         for (uint32_t i = 0; i < initializer_list_node.elements_count(); i++)
             if (!equivalent_object_values(left[i], right[i]))
                 return false;
         return true;
     }
-    case SemanticNode::Kind::Address:
-        return equivalent_object_values(
-            x.as<SemanticNode::Kind::Address>().operand(),
-            y.as<SemanticNode::Kind::Address>().operand());
-    case SemanticNode::Kind::Entity:
-    case SemanticNode::Kind::MemberPointer:
-        return x.entity_a() == y.entity_a();
+    case node::Address:
+        return equivalent_object_values(x.as<node::Address>().operand(),
+                                        y.as<node::Address>().operand());
+    case node::Entity:
+    case node::MemberPointer:
+        return x.as<node::InitializerList>().union_member() ==
+               y.as<node::InitializerList>().union_member();
     default:
         return x.value == y.value;
     }
@@ -281,23 +277,24 @@ EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
 bool SemanticAnalysis::names_internal_object(SemanticIndex node) const
 {
     const SemanticNode &x = semantics[node];
-    if (x.kind == SemanticNode::Kind::InitializerList) {
-        NodeList items = semantics.nodes(
-            x.as<SemanticNode::Kind::InitializerList>().elements_first());
-        for (uint32_t i = 0;
-             i < x.as<SemanticNode::Kind::InitializerList>().elements_count();
+    if (x.kind == node::InitializerList) {
+        NodeList items =
+            semantics.nodes(x.as<node::InitializerList>().elements_first());
+        for (uint32_t i = 0; i < x.as<node::InitializerList>().elements_count();
              i++)
             if (names_internal_object(items[i]))
                 return true;
         return false;
     }
-    if (x.kind == SemanticNode::Kind::Address)
-        return names_internal_object(
-            x.as<SemanticNode::Kind::Address>().operand());
-    if (x.kind != SemanticNode::Kind::Entity &&
-        x.kind != SemanticNode::Kind::MemberPointer)
+    if (x.kind == node::Address)
+        return names_internal_object(x.as<node::Address>().operand());
+    if (x.kind != node::Entity && x.kind != node::MemberPointer)
         return false;
-    EntityIndex named = x.entity_a();
+    EntityIndex named = {};
+    if (auto name = semantics.get<node::Entity>(node))
+        named = name.entity();
+    else
+        named = x.as<node::MemberPointer>().member();
     return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
            unit_local(named);
 }

@@ -1138,8 +1138,9 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
             /* (an object the analysis takes for no constant may be one:
                [expr.const]/5's temporaries within the evaluation) */
             SemanticIndex data = {};
-            Constness c = evaluate_variable(type, value.node,
-                                            semantics[value.node].at, data);
+            Constness c =
+                evaluate_variable(type, value.node, semantics[value.node].at)
+                    .into(data);
             value.evaluation = c;
             if (c == Constness::Constant && data)
                 value.node = data;
@@ -1154,8 +1155,8 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
                 folded.type = semantics[value.node].type;
                 folded.category = ValueCategory::Prvalue;
                 evaluated_meaning(folded, v);
-                value.node = expression_node(SemanticNode::Kind::Constant,
-                                             folded, semantics[value.node].at);
+                value.node =
+                    make<node::Constant>(folded, semantics[value.node].at);
                 value.evaluation = Constness::Constant;
                 value.value = folded.value;
             }
@@ -1248,7 +1249,8 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                virtual bases is not constexpr */
             if (!entity_table[record].details().virtual_base_count)
                 c = evaluate_variable(object, value.node,
-                                      semantics[value.node].at, data, e);
+                                      semantics[value.node].at, e)
+                        .into(data);
             /* each element's value, an array's elements alike */
             if (c == Constness::Constant && data && !(object == type))
                 data = repeated_value(type, data, semantics[value.node].at);
@@ -1256,7 +1258,8 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                others: no data of one element names it */
             if (c == Constness::Constant && !data && !(object == type))
                 c = evaluate_variable(type, value.node,
-                                      semantics[value.node].at, data, e);
+                                      semantics[value.node].at, e)
+                        .into(data);
             if (c == Constness::Constant && data)
                 value.node = data;
             /* [dcl.constinit]/2: static initialization only if the
@@ -1306,8 +1309,7 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
     /* one construction, or an array's list of them */
     const SemanticNode::Kind made = semantics[value.node].kind;
     const bool array = type_table[type.unqualified()].kind == Type::Kind::Array;
-    if (made != SemanticNode::Kind::Construct &&
-        !(array && made == SemanticNode::Kind::InitializerList))
+    if (made != node::Construct && !(array && made == node::InitializerList))
         return;
     const EntityIndex record = element_class(element_type(type));
     /* [class.default.ctor]/4: a constructor of a class with virtual bases
@@ -1316,8 +1318,8 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
         entity_table[record].details().virtual_base_count)
         return;
     SemanticIndex data = {};
-    if (evaluate_variable(type, value.node, semantics[value.node].at, data,
-                          variable) != Constness::Constant ||
+    if (evaluate_variable(type, value.node, semantics[value.node].at, variable)
+                .into(data) != Constness::Constant ||
         !data)
         return;
     value.node = data;
@@ -2381,17 +2383,16 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             declared_entity);
         /* (bound through a comma: the object the evaluation found, as
            data, which lowering emits for the binding) */
-        SemanticIndex bound = semantics[value.node]
-                                  .as<SemanticNode::Kind::BindReference>()
-                                  .operand();
+        SemanticIndex bound =
+            semantics[value.node].as<node::BindReference>().operand();
         if (value.evaluation == Constness::Constant &&
-            semantics[value.node].kind == SemanticNode::Kind::BindReference &&
-            bound && semantics[bound].kind == SemanticNode::Kind::Comma &&
+            semantics[value.node].kind == node::BindReference && bound &&
+            semantics[bound].kind == node::Comma &&
             !entity_table[declared_entity].automatic) {
             SemanticIndex data = {};
             if (evaluate_variable(type, value.node, semantics[value.node].at,
-                                  data,
-                                  declared_entity) == Constness::Constant &&
+                                  declared_entity)
+                        .into(data) == Constness::Constant &&
                 data)
                 value.node = data;
         }
@@ -2412,8 +2413,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             folded.type = semantics[value.node].type;
             folded.category = ValueCategory::Prvalue;
             evaluated_meaning(folded, v);
-            value.node = expression_node(SemanticNode::Kind::Constant, folded,
-                                         semantics[value.node].at);
+            value.node = make<node::Constant>(folded, semantics[value.node].at);
             value.evaluation = Constness::Constant;
             value.value = folded.value;
         }
@@ -2464,12 +2464,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                evaluator is not asked of a constexpr constructor's
                uninitialized subobjects or union members, [dcl.constinit]/2) */
             bool defaulted_construction =
-                semantics[value.node].kind == SemanticNode::Kind::Zero ||
-                semantics[value.node].kind ==
-                    SemanticNode::Kind::InitializerList ||
-                (semantics[value.node].kind == SemanticNode::Kind::Construct &&
-                 entity_table[semantics[value.node].entity_b()].special ==
-                     Entity::SpecialMember::Constructor &&
+                semantics[value.node].kind == node::Zero ||
+                semantics[value.node].kind == node::InitializerList ||
+                (semantics[value.node].kind == node::Construct &&
+                 entity_table[semantics[value.node]
+                                  .as<node::Construct>()
+                                  .constructor()]
+                         .special == Entity::SpecialMember::Constructor &&
                  entity_table[type_table[element.unqualified()].entity]
                      .defaulted_default_constructor);
             /* (a constructor of the class's own: asked, but only a
@@ -2478,7 +2479,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                [dcl.constinit]/2, [dcl.constexpr]/4) */
             bool own_construction =
                 !defaulted_construction && !s.constexpr_ && constinit_here &&
-                semantics[value.node].kind == SemanticNode::Kind::Construct;
+                semantics[value.node].kind == node::Construct;
             /* (or an address constant: a pointer to a function, an object
                or a string literal, [expr.const]/13) */
             bool address_constant =
@@ -2490,8 +2491,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 /* (data: the value as a tree, which lowering emits; none,
                    and the initialization stays dynamic, unproved) */
                 if (evaluate_variable(type, value.node,
-                                      semantics[value.node].at, data,
-                                      declared_entity) == Constness::Constant &&
+                                      semantics[value.node].at, declared_entity)
+                            .into(data) == Constness::Constant &&
                     data) {
                     value.evaluation = Constness::Constant;
                     value.node = data;
@@ -2503,8 +2504,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                    expression: its value as data, else dynamic */
                 SemanticIndex data = {};
                 if (evaluate_variable(type, value.node,
-                                      semantics[value.node].at, data,
-                                      declared_entity) == Constness::Constant &&
+                                      semantics[value.node].at, declared_entity)
+                            .into(data) == Constness::Constant &&
                     data) {
                     value.evaluation = Constness::Constant;
                     value.node = data;
@@ -2513,9 +2514,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                        (constinit_here &&
                         (defaulted_construction || address_constant))) {
                 SemanticIndex data = {};
-                Constness c = evaluate_variable(type, value.node,
-                                                semantics[value.node].at, data,
-                                                declared_entity);
+                Constness c =
+                    evaluate_variable(type, value.node,
+                                      semantics[value.node].at, declared_entity)
+                        .into(data);
                 if (vector_constexpr) {
                     /* what the evaluator does not follow is left to the
                        check below */
@@ -2553,7 +2555,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             SemanticIndex data = {};
             Constness c =
                 evaluate_variable(type, value.node, semantics[value.node].at,
-                                  data, declared_entity);
+                                  declared_entity)
+                    .into(data);
             if (!s.constexpr_ && !constinit_here) {
                 if (c == Constness::Constant && data) {
                     value.evaluation = c;
@@ -2581,8 +2584,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 folded.type = semantics[value.node].type;
                 folded.category = ValueCategory::Prvalue;
                 evaluated_meaning(folded, v);
-                value.node = expression_node(SemanticNode::Kind::Constant,
-                                             folded, semantics[value.node].at);
+                value.node =
+                    make<node::Constant>(folded, semantics[value.node].at);
                 value.evaluation = Constness::Constant;
                 value.value = folded.value;
             } else if (s.constexpr_) {
@@ -2618,8 +2621,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             folded.type = semantics[written].type;
             folded.category = ValueCategory::Prvalue;
             evaluated_meaning(folded, v);
-            value.node = expression_node(SemanticNode::Kind::Constant, folded,
-                                         semantics[written].at);
+            value.node = make<node::Constant>(folded, semantics[written].at);
             if (c == Constness::Constant) {
                 value.evaluation = Constness::Constant;
                 value.value = folded.value;
@@ -2632,7 +2634,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        temporaries constant_only let through; one the evaluator calls not
        constant may be an error of ours) */
     if (constant_only_temporaries != temporaries_before && value.node &&
-        semantics[value.node].kind != SemanticNode::Kind::Constant)
+        semantics[value.node].kind != node::Constant)
         return not_supported_because(
             declaration, "class.temporary",
             "a constexpr initializer with temporaries that is not folded");
@@ -2684,7 +2686,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        expression is not constant-initialized, so not usable (/3) */
     if (!s.constexpr_ && value.evaluation == Constness::NotConstant &&
         type.cv().has(cv_const) && value.node &&
-        semantics[value.node].kind != SemanticNode::Kind::Constant &&
+        semantics[value.node].kind != node::Constant &&
         (is_integral(type) ||
          type_table[type.unqualified()].kind == Type::Kind::Enumeration) &&
         refuted_by_rule(value.node))
@@ -2737,12 +2739,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
          record.kind == Type::Kind::RvalueReference) &&
         !e.gnu_flags.has(GnuFlag::Weak)) {
         SemanticIndex bound = value.node;
-        if (bound && semantics[bound].kind == SemanticNode::Kind::BindReference)
-            bound = semantics[bound]
-                        .as<SemanticNode::Kind::BindReference>()
-                        .operand();
-        if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
-            EntityIndex referent = semantics[bound].entity_a();
+        if (auto bind_reference_node =
+                semantics.get<node::BindReference>(bound))
+            bound = bind_reference_node.operand();
+        if (bound && semantics[bound].kind == node::Entity) {
+            EntityIndex referent = semantics[bound].as<node::Entity>().entity();
             const Entity &r2 = entity_table[referent];
             if (r2.kind == Entity::Kind::Variable && !r2.automatic &&
                 !r2.c11_thread_local &&

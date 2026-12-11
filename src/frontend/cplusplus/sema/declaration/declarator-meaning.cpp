@@ -702,16 +702,14 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
            variable's value ([impl.clang] not folded either; in an
            instantiation reported at the template) */
         SemanticIndex read = m.node;
-        while (read && semantics[read].kind == SemanticNode::Kind::Conversion)
-            read =
-                semantics[read].as<SemanticNode::Kind::Conversion>().operand();
+        while (auto conversion_node = semantics.get<node::Conversion>(read))
+            read = conversion_node.operand();
+        auto read_name = semantics.get<node::Entity>(read);
         bool automatic_read =
-            read && semantics[read].kind == SemanticNode::Kind::Entity &&
-            semantics[read].as<SemanticNode::Kind::Entity>().entity() &&
-            entity_table[semantics[read].entity_a()].kind ==
-                Entity::Kind::Variable &&
-            entity_table[semantics[read].entity_a()].automatic &&
-            !entity_table[semantics[read].entity_a()].constexpr_;
+            read_name && read_name.entity() &&
+            entity_table[read_name.entity()].kind == Entity::Kind::Variable &&
+            entity_table[read_name.entity()].automatic &&
+            !entity_table[read_name.entity()].constexpr_;
         if (constant_required && !instantiation_depth &&
             ((evaluation_trace.not_constant_certain &&
               not_constant_by_variable_read()) ||
@@ -795,56 +793,54 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
 {
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
-    case SemanticNode::Kind::Constant:
-    case SemanticNode::Kind::Entity:
+    case node::Constant:
+    case node::Entity:
         return false;
-    case SemanticNode::Kind::Conversion:
+    case node::Conversion:
         if (x.conversion() == ConversionKind::LvalueToRvalue) {
             /* [impl.clang] a fold reads a static const integral variable's
                initializer (one not a constant expression where it appeared) */
             const SemanticNode &read =
-                semantics[x.as<SemanticNode::Kind::Conversion>().operand()];
-            if (read.kind != SemanticNode::Kind::Entity ||
-                !read.as<SemanticNode::Kind::Entity>().entity())
+                semantics[x.as<node::Conversion>().operand()];
+            if (read.kind != node::Entity || !read.as<node::Entity>().entity())
                 return true;
-            const Entity &v = entity_table[read.entity_a()];
+            const Entity &v = entity_table[read.as<node::Entity>().entity()];
             return v.kind != Entity::Kind::Variable || v.automatic ||
                    !v.definition || !v.type.cv().has(cv_const) ||
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
         }
-        return depends_on_run_time_state(
-            x.as<SemanticNode::Kind::Conversion>().operand());
-    case SemanticNode::Kind::Unary:
-    case SemanticNode::Kind::Address:
-    case SemanticNode::Kind::Member:
+        return depends_on_run_time_state(x.as<node::Conversion>().operand());
+    case node::Unary:
+    case node::Address:
+    case node::Member:
         return depends_on_run_time_state(x.children()[0]);
-    case SemanticNode::Kind::Binary:
-    case SemanticNode::Kind::LogicalAnd:
-    case SemanticNode::Kind::LogicalOr:
-    case SemanticNode::Kind::Comma:
-    case SemanticNode::Kind::Subscript:
+    case node::Binary:
+    case node::LogicalAnd:
+    case node::LogicalOr:
+    case node::Comma:
+    case node::Subscript:
         return depends_on_run_time_state(x.children()[0]) ||
                depends_on_run_time_state(x.children()[1]);
-    case SemanticNode::Kind::Conditional:
+    case node::Conditional:
         return depends_on_run_time_state(
-                   x.as<SemanticNode::Kind::Conditional>().condition()) ||
+                   x.as<node::Conditional>().condition()) ||
                depends_on_run_time_state(
-                   x.as<SemanticNode::Kind::Conditional>().when_true()) ||
+                   x.as<node::Conditional>().when_true()) ||
                depends_on_run_time_state(
-                   x.as<SemanticNode::Kind::Conditional>().when_false());
-    case SemanticNode::Kind::Call: {
-        auto call_node = x.as<SemanticNode::Kind::Call>();
+                   x.as<node::Conditional>().when_false());
+    case node::Call: {
+        auto call_node = x.as<node::Call>();
         /* a call of a function that is neither constexpr nor a builtin
            clang folds: its value is the run's */
         SemanticIndex callee = call_node.callee();
-        if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
+        if (auto conversion_node = semantics.get<node::Conversion>(callee);
+            conversion_node &&
             semantics[callee].conversion() == ConversionKind::FunctionToPointer)
-            callee = semantics[callee]
-                         .as<SemanticNode::Kind::Conversion>()
-                         .operand();
-        if (semantics[callee].kind == SemanticNode::Kind::Entity &&
-            semantics[callee].as<SemanticNode::Kind::Entity>().entity()) {
-            const Entity &f = entity_table[semantics[callee].entity_a()];
+            callee = conversion_node.operand();
+        if (auto entity_node = semantics.get<node::Entity>(callee);
+            entity_node && entity_node.entity()) {
+            const Entity &f =
+                entity_table[semantics[callee].as<node::Entity>().entity()];
             if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
                 !(f.gnu_flags &
                   (GnuFlag::CompilerBuiltin | GnuFlag::LibraryFunction)))

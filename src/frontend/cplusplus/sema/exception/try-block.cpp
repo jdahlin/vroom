@@ -71,15 +71,19 @@ bool SemanticAnalysis::entry_label(SyntaxElement n, bool switched) const
     return false;
 }
 
-AnalysisResult SemanticAnalysis::try_block(TryBlock n, SemanticIndex &built)
+Built SemanticAnalysis::try_block(TryBlock n)
 {
+    SemanticIndex built;
     if (entry_label(n, false))
-        return not_supported_because(n, "except.handle", "a labeled try block");
+        return {
+            not_supported_because(n, "except.handle", "a labeled try block"),
+            built};
     /* try compound-statement handler-seq (one handler alone is a child) */
     if (n.size() < 3 ||
         !first_element(n.elements(1)).is(SyntaxKind::CompoundStatement))
-        return not_supported_because(n, "except.pre",
-                                     "a try block of unexpected shape");
+        return {not_supported_because(n, "except.pre",
+                                      "a try block of unexpected shape"),
+                built};
     SemanticIndex body = {};
     AnalysisResult result;
     {
@@ -87,35 +91,36 @@ AnalysisResult SemanticAnalysis::try_block(TryBlock n, SemanticIndex &built)
         jump_region_parents.append(function_state.jump_region);
         ScopedValue<uint32_t> region(function_state.jump_region,
                                      jump_region_parents.size());
-        result = statement(first_element(n.elements(1)), body);
+        result = statement(first_element(n.elements(1))).into(body);
     }
     SemanticIndex handled = {};
     OwnedArray<SyntaxElement> parts;
     for (SyntaxElement part : n.elements(2))
         parts.append(part);
-    result = worse(result, handlers(n, {parts.data(), parts.size()}, handled));
-    handled = semantics.with(handled, [&](SemanticNode &changed) {
-        changed.edit<SemanticNode::Kind::TryStatement>().set_block(body);
-    });
+    result =
+        worse(result, handlers(n, {parts.data(), parts.size()}).into(handled));
+    handled = semantics.edit<node::TryStatement>(
+        handled, [&](auto edited) { edited.set_block(body); });
     built = handled;
-    return result;
+    return {result, built};
 }
 
 /* [except.pre]/1: function-try-block: try ctor-initializer_opt compound-statement handler-seq: the
    handlers of a function_body's d, in the scope of the parameters ([except.handle]/11) */
-AnalysisResult SemanticAnalysis::function_handlers(SyntaxElement handler_seq,
-                                                   SemanticIndex &built)
+Built SemanticAnalysis::function_handlers(SyntaxElement handler_seq)
 {
+    SemanticIndex built;
     SyntaxElement parts[1] = {handler_seq};
-    return handlers(handler_seq, {parts, 1}, built, current_scope);
+    return {handlers(handler_seq, {parts, 1}, current_scope).into(built),
+            built};
 }
 
 /* a try_statement (its a 0) of the handlers in parts, a handler-seq or a handler each */
-AnalysisResult
-SemanticAnalysis::handlers(SyntaxElement n,
-                           CheckedSpan<const SyntaxElement> parts,
-                           SemanticIndex &built, EntityIndex conflicts)
+Built SemanticAnalysis::handlers(SyntaxElement n,
+                                 CheckedSpan<const SyntaxElement> parts,
+                                 EntityIndex conflicts)
 {
+    SemanticIndex built;
     AnalysisResult result = AnalysisResult::WellFormed;
     OwnedArray<SemanticIndex> handled;
     OwnedArray<SyntaxElement> items;
@@ -129,10 +134,11 @@ SemanticAnalysis::handlers(SyntaxElement n,
     }
     for (size_t i = 0; i < items.size(); i++) {
         if (!items[i].is(SyntaxKind::Handler))
-            return worse(result,
-                         not_supported_because(
-                             n, "except.pre",
-                             "something other than a handler after try"));
+            return {
+                worse(result, not_supported_because(
+                                  n, "except.pre",
+                                  "something other than a handler after try")),
+                built};
         SemanticIndex one = {};
         /* [except.handle]/5: "A handler for a ... catch (...) ... shall be the last handler" */
         jump_region_parents.append(function_state.jump_region);
@@ -140,12 +146,11 @@ SemanticAnalysis::handlers(SyntaxElement n,
                                      jump_region_parents.size());
         ScopedValue<uint32_t> in_handler(function_state.jump_handler,
                                          function_state.jump_region);
-        result = worse(result, handler(Handler(items[i]), one, conflicts));
+        result = worse(result, handler(Handler(items[i]), conflicts).into(one));
         handled.append(one);
     }
-    built = statement_node(SemanticNode::Kind::TryStatement, first_token(n));
-    semantics.set_list(built, {handled.data(), handled.size()});
-    return result;
+    built = make<node::TryStatement>(first_token(n), {.handlers = handled});
+    return {result, built};
 }
 
 /*
@@ -157,14 +162,15 @@ SemanticAnalysis::handlers(SyntaxElement n,
  * of type cv T or cv T&, is initialized from the exception object, of type
  * E, as follows" (copy-initialization from an lvalue of the object's type).
  */
-AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
-                                         EntityIndex conflicts)
+Built SemanticAnalysis::handler(Handler n, EntityIndex conflicts)
 {
+    SemanticIndex built;
     if (n.size() != 5 ||
         !first_element(n.elements(2)).is(SyntaxKind::ExceptionDeclaration) ||
         !last_element(n.elements()).is(SyntaxKind::CompoundStatement))
-        return not_supported_because(n, "except.pre",
-                                     "a handler of unexpected shape");
+        return {not_supported_because(n, "except.pre",
+                                      "a handler of unexpected shape"),
+                built};
     SyntaxElement declaration = first_element(n.elements(2));
     ScopedValue in_handler(current_scope);
     open_scope(conflicts, false);
@@ -186,9 +192,10 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                 name = i + 1;
         }
         if (!spec)
-            return not_supported_because(
-                n, "except.pre",
-                "an exception-declaration with no type specifiers");
+            return {not_supported_because(
+                        n, "except.pre",
+                        "an exception-declaration with no type specifiers"),
+                    built};
         Specified s;
         result = decl_specifier_seq(part[spec - 1], s, false);
         if (result == AnalysisResult::WellFormed && name) {
@@ -202,10 +209,11 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                 result = declarator(declaration, part[name - 1], t, probe);
             }
             if (result == AnalysisResult::WellFormed && has_variable_bound(t))
-                return ill_formed(declaration,
-                                  "a handler cannot catch a variably modified "
-                                  "type",
-                                  "ext.clang");
+                return {ill_formed(declaration,
+                                   "a handler cannot catch a variably modified "
+                                   "type",
+                                   "ext.clang"),
+                        built};
             if (result == AnalysisResult::WellFormed && probe.has_id) {
                 /* [except.handle]/10: initialized from an lvalue of the exception object's type */
                 caught = decayed(t);
@@ -213,8 +221,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
                 m.type = QualifiedType::make(caught.unqualified(), cv_none);
                 m.category = ValueCategory::Lvalue;
                 m.evaluation = Constness::NotConstant;
-                m.node = expression_node(SemanticNode::Kind::ExceptionObject, m,
-                                         n.first_token());
+                m.node = make<node::ExceptionObject>(m, n.first_token());
                 result =
                     declare_with_initializer(declaration, part[name - 1],
                                              part[name - 1], true, s, false, m);
@@ -234,9 +241,10 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
            copy-initialized from the exception object": a class type by value is not analysed */
         if (result == AnalysisResult::WellFormed && !variable &&
             type_table[caught.unqualified()].kind == Type::Kind::ClassType)
-            return not_supported_because(
-                n, "except.handle",
-                "an unnamed handler catching a class by value");
+            return {not_supported_because(
+                        n, "except.handle",
+                        "an unnamed handler catching a class by value"),
+                    built};
         if (result == AnalysisResult::WellFormed &&
             abstract_class(decayed(caught)))
             result = ill_formed(declaration,
@@ -260,13 +268,14 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
         result = worse(
             result,
             compound_statement(CompoundStatement(last_element(n.elements())),
-                               handler_scope, body));
+                               handler_scope)
+                .into(body));
     }
     (void)variable;
-    const NodeOperands handled_type = {.computation = caught};
-    built = statement_node(SemanticNode::Kind::Handler, n.first_token(),
-                           declared, 0, body, 0, &handled_type);
-    return result;
+    built = make<node::Handler>(
+        n.first_token(),
+        {.declaration = declared, .block = body, .caught = caught});
+    return {result, built};
 }
 
 } // namespace cplusplus

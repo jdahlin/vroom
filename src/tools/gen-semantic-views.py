@@ -69,7 +69,7 @@ VIEWS = {
     'ArraySize': 'elements:a element_size:value cookie:#d',
     'ArrayIndex': '',
     'DeleteObject': 'operand:a destruction:b deallocation:c virtual_destructor:value@0.32 cookie:#value@32.32 allocated:type',
-    'ThrowException': 'initialization:a thrown:type',
+    'ThrowException': 'initialization:a thrown:type has_operand:?value',
     'ExceptionObject': '',
     'VaArg': 'list:a',
     'LabelAddress': 'identifier:value',
@@ -197,6 +197,29 @@ def setters(field):
              ['n.%s = v.index();' % slot[-1]])]
 
 
+def field_members(field):
+    """a field as a member of the kind's SemanticFields: (type, name, store
+    lines)"""
+    name, slot = field.split(':')
+    if slot in ('list', 'vlist'):
+        # (a list in value holds entities, not nodes)
+        items = {'list': 'NodeItems', 'vlist': 'EntityItems'}[slot]
+        return (items, name, [
+            'if (!%s.items.empty())' % name,
+            '    e.set_%s(semantic_list(tree, %s.items), %s.items.size());'
+            % (name, name, name)])
+    setter, parameters, _ = setters(field)[0]
+    type_ = parameters.rsplit(' ', 1)[0]
+    if slot == 'op':
+        return ('NodeOp', name, ['e.%s(%s.value);' % (setter, name)])
+    return (type_, name, ['e.%s(%s);' % (setter, name)])
+
+
+def has_op(fields):
+    """whether a kind names its op byte, or a part of it, as a field"""
+    return any(re.match(r'[#?]?op($|@)', f.split(':')[1]) for f in fields.split())
+
+
 def child_mask(fields):
     mask = 0
     for field in fields.split():
@@ -249,8 +272,38 @@ def generate():
                 out += ['    void %s(%s) const' % (name, parameters), '    {']
                 out += ['        ' + line for line in body]
                 out += ['    }']
+        if not has_op(VIEWS[kind]):
+            out += ['    void set_op(uint8_t v) const', '    {', '        n.op = v;', '    }']
         out += ['', '  private:', '    [[maybe_unused]] SemanticNode &n;',
                 '};', '']
+    out += ['/* per kind with a view, the fields a builder sets by name:',
+            '   make<node::K>(at, {.name = ...}) for a statement and',
+            '   make<node::K>(m, at, {...}) for an expression (SemanticAnalysis); a braced',
+            '   list in a NodeItems lives to the end of the full expression only,',
+            '   so the fields are given in the call, not kept in a variable */']
+    for kind in kinds:
+        if kind not in VIEWS:
+            continue
+        members = list(map(field_members, VIEWS[kind].split()))
+        if not has_op(VIEWS[kind]):
+            members.append(('NodeOp', 'op', ['if (op.value)', '    e.set_op(op.value);']))
+        out += ['template <> struct SemanticFields<SemanticNode::Kind::%s> {' % kind]
+        for type_, name, _ in members:
+            # (a scalar starts at 0; a class type starts empty by itself)
+            init = '{}' if type_ in ('uint32_t', 'uint8_t', 'uint64_t', 'bool') else ''
+            out.append('    %s %s%s;' % (type_, name, init))
+        out += ['    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::%s> e,' % kind,
+                '               [[maybe_unused]] SemanticTree &tree) const',
+                '    {']
+        for _, _, lines in members:
+            out += ['        ' + line for line in lines]
+        out += ['    }', '};', '']
+    out += ['/* the kinds by their names alone: make<node::Block>, get<node::Call> */',
+            'namespace node {']
+    for kind in kinds:
+        out.append('inline constexpr SemanticNode::Kind %s = SemanticNode::Kind::%s;'
+                   % (kind, kind))
+    out += ['} // namespace node', '']
     out += ['/* per kind with a view: bit 0 to 3, its a to d is a child node */',
             'inline constexpr std::array<uint8_t, %d> semantic_child_mask = {' % len(kinds)]
     for kind in kinds:

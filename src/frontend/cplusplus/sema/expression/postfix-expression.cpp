@@ -202,8 +202,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
         pointer.evaluation = Constness::Unknown;
     else
         pointer.evaluation = Constness::NotConstant;
-    pointer.node =
-        expression_node(SemanticNode::Kind::Address, pointer, at, m.node);
+    pointer.node = make<node::Address>(pointer, at, {.operand = m.node});
     pointer.type =
         QualifiedType::make(type_table.pointer_to(referenced), cv_none);
     converted(pointer, ConversionKind::DynamicCastReference);
@@ -213,8 +212,7 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
         m.evaluation = Constness::Unknown;
     else
         m.evaluation = Constness::NotConstant;
-    m.node =
-        expression_node(SemanticNode::Kind::Indirection, m, at, pointer.node);
+    m.node = make<node::Indirection>(m, at, {.operand = pointer.node});
     return AnalysisResult::WellFormed;
 }
 
@@ -330,16 +328,16 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
     m.category = ValueCategory::Lvalue;
     m.entity = object;
     m.evaluation = Constness::Constant;
-    m.node = expression_node(SemanticNode::Kind::Entity, m, n.first_token(),
-                             object.index());
+    m.node = make<node::Entity>(m, n.first_token(), {.entity = object});
     if (dynamic_operand) {
         /* the most derived object's type_info, found at run time: no
            constant, and not the static type's object */
         m.entity = {};
         m.evaluation = Constness::NotConstant;
-        m.node = expression_node(
-            SemanticNode::Kind::Conversion, m, n.first_token(), dynamic_operand,
-            0, static_cast<uint8_t>(ConversionKind::TypeIdentification));
+        m.node =
+            make<node::Conversion>(m, n.first_token(),
+                                   {.operand = dynamic_operand,
+                                    .op = ConversionKind::TypeIdentification});
     }
     return AnalysisResult::WellFormed;
 }
@@ -747,8 +745,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             m.type = QualifiedType::make(record.operand.unqualified(), cv_none);
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::Constant, m,
-                                     n.first_token());
+            m.node = make<node::Constant>(m, n.first_token());
             return vector_splat(n, m, to);
         }
         if (parenthesized && !written.list) {
@@ -763,8 +760,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             m.type = to;
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::Constant, m,
-                                     n.first_token());
+            m.node = make<node::Constant>(m, n.first_token());
             return AnalysisResult::WellFormed;
         }
         if (parenthesized) {
@@ -777,8 +773,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                         m.type = to;
                         m.evaluation = Constness::Constant;
                         m.value = 0;
-                        m.node = expression_node(SemanticNode::Kind::Constant,
-                                                 m, n.first_token());
+                        m.node = make<node::Constant>(m, n.first_token());
                         return AnalysisResult::WellFormed;
                     }
                     if (expanded.size() == 1) {
@@ -819,13 +814,12 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             /* [dcl.init.list]/3.11: T{} of a scalar is value-initialized,
                a constant like T()'s (a zero node initializes an object, and
                is no operand) */
-            if (m.node && semantics[m.node].kind == SemanticNode::Kind::Zero &&
+            if (m.node && semantics[m.node].kind == node::Zero &&
                 m.evaluation == Constness::Constant &&
                 (record.kind == Type::Kind::Fundamental ||
                  record.kind == Type::Kind::Enumeration ||
                  record.kind == Type::Kind::Pointer))
-                m.node = expression_node(SemanticNode::Kind::Constant, m,
-                                         n.first_token());
+                m.node = make<node::Constant>(m, n.first_token());
             return AnalysisResult::WellFormed;
         }
         return not_supported_because(
@@ -905,8 +899,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             m.xvalue_lane_cv = rvalue_cv;
             m.evaluation = evaluation;
             m.beyond_integral_constant = true;
-            m.node = expression_node(SemanticNode::Kind::Subscript, m,
-                                     n.first_token(), base->node, index->node);
+            m.node = make<node::Subscript>(
+                m, n.first_token(), {.base = base->node, .index = index->node});
             return AnalysisResult::WellFormed;
         }
         auto is_array = [&](const ExpressionMeaning &x) {
@@ -964,8 +958,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         m.evaluation = evaluation;
         if (m.evaluation == Constness::Constant)
             m.evaluation = Constness::Unknown;
-        m.node = expression_node(SemanticNode::Kind::Subscript, m,
-                                 n.first_token(), base->node, index->node);
+        m.node = make<node::Subscript>(
+            m, n.first_token(), {.base = base->node, .index = index->node});
         /* (op 1: written index first, `0[arr]`; [expr.sub]/1 sequences the
            written order) */
         if (base == &i)
@@ -2301,15 +2295,12 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        is a function member name" */
     SemanticIndex object = {};
     EntityIndex member = {};
-    if (f.node &&
-        semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction) {
-        object = semantics[f.node]
-                     .as<SemanticNode::Kind::BoundMemberFunction>()
-                     .object();
-        member = semantics[f.node].entity_b();
-    } else if (f.node &&
-               semantics[f.node].kind ==
-                   SemanticNode::Kind::MemberPointerAccess &&
+    if (auto bound_member_function_node =
+            semantics.get<node::BoundMemberFunction>(f.node);
+        f.node && bound_member_function_node) {
+        object = bound_member_function_node.object();
+        member = semantics[f.node].as<node::BoundMemberFunction>().member();
+    } else if (f.node && semantics[f.node].kind == node::MemberPointerAccess &&
                type_table[f.type.unqualified()].kind == Type::Kind::Function) {
         /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function,
            then that result can be used only as the operand for the
@@ -2341,9 +2332,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     /* [over.call.func]/3: the candidate functions of the name's overload
        set, one or more */
     EntityIndex named = member;
-    if (!named && f.node &&
-        semantics[f.node].kind == SemanticNode::Kind::Entity && f.entity &&
-        entity_table[f.entity].kind == Entity::Kind::Function)
+    if (!named && f.node && semantics[f.node].kind == node::Entity &&
+        f.entity && entity_table[f.entity].kind == Entity::Kind::Function)
         named = f.entity;
     OwnedArray<EntityIndex> set;
     /* [class.conv.fct]/1: a conversion-function-id names the one
@@ -2385,30 +2375,30 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             VTRY_SET(r, resolve_call(n, arguments, early, set, object, f));
         }
         function_type = f.type;
-        if (!member && f.node &&
-            semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction) {
+        if (auto bound_member_function_node =
+                semantics.get<node::BoundMemberFunction>(f.node);
+            !member && f.node && bound_member_function_node) {
             /* (resolve_call's implied (*this)) */
-            object = semantics[f.node]
-                         .as<SemanticNode::Kind::BoundMemberFunction>()
-                         .object();
-            member = semantics[f.node].entity_b();
+            object = bound_member_function_node.object();
+            member = semantics[f.node].as<node::BoundMemberFunction>().member();
         }
         if (member) {
-            if (semantics[f.node].kind ==
-                SemanticNode::Kind::BoundMemberFunction) {
-                member = semantics[f.node].entity_b();
+            if (semantics[f.node].kind == node::BoundMemberFunction) {
+                member =
+                    semantics[f.node].as<node::BoundMemberFunction>().member();
                 /* the object of a set from several bases is the derived
                    class's (member_access): the base subobject of the
                    function chosen, [class.derived]/1 */
                 VTRY_SET(r, object_to_member_class(semantics[f.node].at, member,
-                                                   object));
+                                                   object)
+                                .into(object));
             } else {
                 /* [expr.ref]/1: the object of a static member function
                    chosen is evaluated, as a comma's left operand */
                 if (object)
                     f.node =
-                        expression_node(SemanticNode::Kind::Comma, f,
-                                        semantics[f.node].at, object, f.node);
+                        make<node::Comma>(f, semantics[f.node].at,
+                                          {.left = object, .right = f.node});
                 object = {};
                 member = {};
             }
@@ -2449,9 +2439,8 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
                                          "an explicit object parameter in "
                                          "one set");
     ExpressionMeaning self;
-    if (semantics[object].kind == SemanticNode::Kind::Address) {
-        SemanticIndex operand =
-            semantics[object].as<SemanticNode::Kind::Address>().operand();
+    if (auto address_node = semantics.get<node::Address>(object)) {
+        SemanticIndex operand = address_node.operand();
         self.node = operand;
         self.type = semantics[operand].type;
         self.category = semantics[operand].category;
@@ -2462,8 +2451,8 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
         self.type = type_table[semantics[object].type.unqualified()].operand;
         self.category = ValueCategory::Lvalue;
         self.evaluation = Constness::NotConstant;
-        self.node = expression_node(SemanticNode::Kind::Indirection, self,
-                                    semantics[f.node].at, object);
+        self.node = make<node::Indirection>(self, semantics[f.node].at,
+                                            {.operand = object});
     }
     OwnedArray<ExpressionMeaning> all;
     all.append(self);
@@ -2479,9 +2468,8 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
     named_callee.category = ValueCategory::Lvalue;
     named_callee.evaluation = Constness::Constant;
     named_callee.entity = set[0];
-    named_callee.node =
-        expression_node(SemanticNode::Kind::Entity, named_callee,
-                        semantics[f.node].at, set[0].index());
+    named_callee.node = make<node::Entity>(named_callee, semantics[f.node].at,
+                                           {.entity = set[0]});
     f = named_callee;
     if (set.size() > 1) {
         ResolvingCall scope(resolving_calls);
@@ -3677,8 +3665,7 @@ SemanticAnalysis::call_function(SyntaxRef n, TokenIndex at, EntityIndex f,
     callee.category = ValueCategory::Lvalue;
     callee.evaluation = Constness::Constant;
     callee.entity = f;
-    callee.node =
-        expression_node(SemanticNode::Kind::Entity, callee, at, f.index());
+    callee.node = make<node::Entity>(callee, at, {.entity = f});
     OwnedArray<SyntaxElement> syntax;
     for (size_t i = 0; i < arguments.size(); i++)
         syntax.append(SyntaxElement{});
@@ -3687,20 +3674,21 @@ SemanticAnalysis::call_function(SyntaxRef n, TokenIndex at, EntityIndex f,
 
 /* the address node object converted to a pointer to the class of the
    non-static member function member, when that is a base of its class */
-AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
-                                                        EntityIndex member,
-                                                        SemanticIndex &object)
+Built SemanticAnalysis::object_to_member_class(TokenIndex at,
+                                               EntityIndex member,
+                                               SemanticIndex from_object)
 {
+    SemanticIndex object = from_object;
     if (!object || !entity_table[member].nonstatic_member)
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, object};
     const struct Type pointer =
         type_table[semantics[object].type.unqualified()];
     if (pointer.kind != Type::Kind::Pointer)
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, object};
     EntityIndex from = type_table[pointer.operand.unqualified()].entity;
     EntityIndex to = entity_table[member].enclosing;
     if (!from || !is_class_entity(from) || from == to || !is_class_entity(to))
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, object};
     ExpressionMeaning m;
     m.type = semantics[object].type;
     m.category = ValueCategory::Prvalue;
@@ -3712,7 +3700,7 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
         cv_none);
     VTRY(r, pointer_to_base(at, from, to, type, m));
     object = m.node;
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, object};
 }
 
 AnalysisResult
@@ -3740,22 +3728,13 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     /* a static member function named by an object expression (p->f(x)):
        the comma node of the object and the function's name carries it, with
        its default arguments */
-    if (!called && f.node &&
-        semantics[f.node].kind == SemanticNode::Kind::Comma &&
-        semantics[f.node].as<SemanticNode::Kind::Comma>().right() &&
-        semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
-                .kind == SemanticNode::Kind::Entity &&
-        semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
-            .as<SemanticNode::Kind::Entity>()
-            .entity() &&
-        entity_table[semantics[semantics[f.node]
-                                   .as<SemanticNode::Kind::Comma>()
-                                   .right()]
-                         .entity_a()]
-                .kind == Entity::Kind::Function)
-        called =
-            semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
-                .entity_a();
+    if (auto comma_node = semantics.get<node::Comma>(f.node);
+        !called && f.node && comma_node && comma_node.right()) {
+        auto named = semantics.get<node::Entity>(comma_node.right());
+        if (named && named.entity() &&
+            entity_table[named.entity()].kind == Entity::Kind::Function)
+            called = named.entity();
+    }
     if (called && entity_table[called].explicit_object &&
         explicit_object_callee != called) {
         /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
@@ -3963,8 +3942,7 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         named.category = ValueCategory::Lvalue;
         named.evaluation = Constness::Constant;
         named.entity = member;
-        callee = expression_node(SemanticNode::Kind::Entity, named,
-                                 n.first_token(), member.index());
+        callee = make<node::Entity>(named, n.first_token(), {.entity = member});
     }
     /* [class.virtual]/16: "Explicit qualification with the scope operator
        ([expr.prim.id.qual]) suppresses the virtual call mechanism" */
@@ -3978,12 +3956,11 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
              diagnose_if_call(n.first_token(), called, argument_nodes.data(),
                               argument_nodes.size()));
     }
-    uint8_t virtual_call = 0;
-    if (dispatched)
-        virtual_call = 1;
-    m.node = expression_node(SemanticNode::Kind::Call, m, n.first_token(),
-                             callee, object, virtual_call);
-    semantics.set_list(m.node, {argument_nodes.data(), argument_nodes.size()});
+    m.node = make<node::Call>(m, n.first_token(),
+                              {.callee = callee,
+                               .object = object,
+                               .virtual_call = dispatched,
+                               .arguments = argument_nodes});
     if (called && entity_table[called].immediate)
         return immediate_invocation(n, m);
     return AnalysisResult::WellFormed;
@@ -4035,14 +4012,10 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            template's specialization: whether that comparison is deleted
            is known when its definition is analysed, after the use */
         bool deferred_comparison = false;
-        if (semantics[e.node].kind == SemanticNode::Kind::Call &&
-            semantics[semantics[e.node].as<SemanticNode::Kind::Call>().callee()]
-                    .kind == SemanticNode::Kind::Entity) {
+        if (auto call_node = semantics.get<node::Call>(e.node);
+            call_node && semantics.get<node::Entity>(call_node.callee())) {
             EntityIndex callee =
-                semantics
-                    [semantics[e.node].as<SemanticNode::Kind::Call>().callee()]
-                        .as<SemanticNode::Kind::Entity>()
-                        .entity();
+                semantics.get<node::Entity>(call_node.callee()).entity();
             PreprocessingOpOrPunc implemented =
                 entity_table[callee].details().implemented;
             deferred_comparison =
@@ -4125,7 +4098,7 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
          (mt.kind == Type::Kind::Pointer &&
           type_table[mt.operand.unqualified()].kind != Type::Kind::Function))) {
         Constness c =
-            evaluate_variable(m.type, m.node, semantics[m.node].at, data);
+            evaluate_variable(m.type, m.node, semantics[m.node].at).into(data);
         /* (not constant by itself may be so in the full-expression that
            reads it, *f().p of an allocation: not decided here unless proved
            by a rule of [expr.const]/5) */
@@ -4264,10 +4237,9 @@ AnalysisResult SemanticAnalysis::immediate_function_named(SyntaxRef n,
     if (!node || unevaluated || immediate_function_context())
         return AnalysisResult::WellFormed;
     const SemanticNode &x = semantics[node];
-    if (x.kind != SemanticNode::Kind::Entity ||
-        !x.as<SemanticNode::Kind::Entity>().entity())
+    if (x.kind != node::Entity || !x.as<node::Entity>().entity())
         return AnalysisResult::WellFormed;
-    EntityIndex f = x.as<SemanticNode::Kind::Entity>().entity();
+    EntityIndex f = x.as<node::Entity>().entity();
     /* (only a specialization that escalated, of a template not declared
        consteval: whether the name is a subexpression of an immediate
        invocation or of a manifestly constant-evaluated expression is not

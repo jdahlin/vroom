@@ -336,9 +336,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 cv_none);
             str.category = ValueCategory::Lvalue;
             str.evaluation = Constness::Constant;
-            str.node = expression_node(
-                SemanticNode::Kind::PredefinedName, str, t, 0, 0,
-                static_cast<uint8_t>(PredefinedNameForm::RawLiteral));
+            str.node = make<node::PredefinedName>(
+                str, t, {.form = PredefinedNameForm::RawLiteral});
             arguments.append(str);
             AnalysisResult rr =
                 call_function(current_declaration, t, raw, arguments, m);
@@ -438,7 +437,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             return not_supported_because(
                 current_declaration, "lex.ext",
                 "a user-defined string literal whose value is not available");
-        str.node = expression_node(SemanticNode::Kind::StringLiteral, str, t);
+        str.node = make<node::StringLiteral>(str, t);
         arguments.append(str);
         arguments.append(
             integer_constant(FundamentalType::UnsignedLongInt,
@@ -490,7 +489,7 @@ AnalysisResult SemanticAnalysis::floating_literal_call(TokenIndex t,
     argument.evaluation = Constness::Constant;
     argument.beyond_integral_constant = true;
     memcpy(&argument.value, &d, sizeof d);
-    argument.node = expression_node(SemanticNode::Kind::Constant, argument, t);
+    argument.node = make<node::Constant>(argument, t);
     OwnedArray<ExpressionMeaning> arguments;
     arguments.append(argument);
     /* the call's node is the literal's own: its first token */

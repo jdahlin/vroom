@@ -23,20 +23,21 @@ namespace cplusplus
  * sequence of statements into a single statement."  [basic.scope.block]/1:
  * "A name declared in a block is local to that block".
  */
-AnalysisResult SemanticAnalysis::compound_statement(CompoundStatement n,
-                                                    EntityIndex conflicts,
-                                                    SemanticIndex &built)
+Built SemanticAnalysis::compound_statement(CompoundStatement n,
+                                           EntityIndex conflicts)
 {
+    SemanticIndex built;
     ScopedValue outer(current_scope);
     open_scope(conflicts, false);
-    AnalysisResult r = block_items(n, built);
-    return r;
+    AnalysisResult r = block_items(n).into(built);
+    return {r, built};
 }
 
 /* the statements of a block, each with the place for the claims about its
    expressions just after it */
-AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, SemanticIndex &built)
+Built SemanticAnalysis::block_items(SyntaxRef n)
 {
+    SemanticIndex built;
     OwnedArray<SyntaxElement> items;
     for (auto c : n.elements()) {
         if (c.is(PreprocessingOpOrPunc::LeftBrace,
@@ -84,12 +85,12 @@ AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, SemanticIndex &built)
             statements.append(one);
             continue;
         }
-        result = worse(result, statement(s, one));
+        result = worse(result, statement(s).into(one));
         statements.append(one);
     }
     block_defaults_restore(current_scope);
     built = block_statement(n.first_token(), statements);
-    return result;
+    return {result, built};
 }
 
 } // namespace cplusplus

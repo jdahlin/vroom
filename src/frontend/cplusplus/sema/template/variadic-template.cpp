@@ -778,7 +778,7 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
             m.category = ValueCategory::Prvalue;
             m.evaluation = Constness::Constant;
             m.value = 0;
-            m.node = expression_node(SemanticNode::Kind::Constant, m, at);
+            m.node = make<node::Constant>(m, at);
             return AnalysisResult::WellFormed;
         }
         if (op != PreprocessingOpOrPunc::AmpersandAmpersand &&
@@ -827,8 +827,8 @@ AnalysisResult SemanticAnalysis::fold(SyntaxRef n, ExpressionMeaning &m)
         out.beyond_integral_constant = true;
         out.zero_literal = false;
         out.string_literal = 0;
-        out.node = expression_node(SemanticNode::Kind::Comma, out, at, lhs.node,
-                                   rhs.node);
+        out.node =
+            make<node::Comma>(out, at, {.left = lhs.node, .right = rhs.node});
         return AnalysisResult::WellFormed;
     };
     ExpressionMeaning acc;

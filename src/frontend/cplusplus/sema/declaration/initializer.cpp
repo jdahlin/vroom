@@ -350,8 +350,8 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
                               "dcl.init.ref");
         m.category = ValueCategory::Prvalue;
         m.bit_field_width = 0;
-        m.node = expression_node(SemanticNode::Kind::Conversion, m,
-                                 at.first_token(), m.node);
+        m.node =
+            make<node::Conversion>(m, at.first_token(), {.operand = m.node});
     }
     QualifiedType t1 = r.operand, t2 = m.type;
     const struct Type x = type_table[t1.unqualified()];
@@ -902,8 +902,7 @@ void SemanticAnalysis::splat_constant(SyntaxRef at, QualifiedType to,
     folded.type = element;
     folded.category = ValueCategory::Prvalue;
     evaluated_meaning(folded, v);
-    SemanticIndex lane =
-        expression_node(SemanticNode::Kind::Constant, folded, at.first_token());
+    SemanticIndex lane = make<node::Constant>(folded, at.first_token());
     OwnedArray<SemanticIndex> lanes;
     for (uint64_t i = 0; i < type_table[to.unqualified()].bound; i++)
         lanes.append(lane);
@@ -952,8 +951,8 @@ SemanticAnalysis::reference_initialization(SyntaxRef at, ExpressionMeaning &m,
     /* the reference's own type: what lowering makes an address of */
     ExpressionMeaning bound = m;
     bound.type = type;
-    result.node = expression_node(SemanticNode::Kind::BindReference, bound,
-                                  at.first_token(), m.node);
+    result.node =
+        make<node::BindReference>(bound, at.first_token(), {.operand = m.node});
     return r;
 }
 
@@ -1727,8 +1726,9 @@ AnalysisResult SemanticAnalysis::complex_list_initialization(
     m.category = ValueCategory::Prvalue;
     m.evaluation = combined_constness(parts[0].evaluation, parts[1].evaluation);
     m.beyond_integral_constant = true;
-    m.node = expression_node(SemanticNode::Kind::ComplexValue, m,
-                             list.first_token(), parts[0].node, parts[1].node);
+    m.node = make<node::ComplexValue>(
+        m, list.first_token(),
+        {.real = parts[0].node, .imaginary = parts[1].node});
     result = InitializedValue();
     result.node = m.node;
     result.evaluation = m.evaluation;
@@ -1794,10 +1794,9 @@ AnalysisResult SemanticAnalysis::array_list_initialization(
     VTRY(r, aggregate_elements(list, clauses, next, type, result));
     /* the elements the clauses initialized, with brace elision */
     type = QualifiedType::make(
-        type_table.array_of(element,
-                            semantics[result.node]
-                                .as<SemanticNode::Kind::InitializerList>()
-                                .elements_count()),
+        type_table.array_of(element, semantics[result.node]
+                                         .as<node::InitializerList>()
+                                         .elements_count()),
         type.cv());
     result.node = semantics.with(
         result.node, [&](SemanticNode &changed) { changed.type = type; });
@@ -1838,8 +1837,7 @@ AnalysisResult SemanticAnalysis::scalar_list_initialization(
         ExpressionMeaning zero;
         zero.type = QualifiedType::make(type.unqualified(), cv_none);
         zero.evaluation = result.evaluation;
-        result.node =
-            expression_node(SemanticNode::Kind::Zero, zero, list.first_token());
+        result.node = make<node::Zero>(zero, list.first_token());
         return AnalysisResult::WellFormed;
     }
     /* (3.12) */
@@ -1879,9 +1877,9 @@ AnalysisResult SemanticAnalysis::scalar_list_initialization(
         converted.category = ValueCategory::Prvalue;
         converted.evaluation = u.evaluation;
         converted.value = u.value;
-        result.node = expression_node(SemanticNode::Kind::Conversion, converted,
-                                      list.first_token(), u.node, 0,
-                                      ConversionKind::Integral);
+        result.node = make<node::Conversion>(
+            converted, list.first_token(),
+            {.operand = u.node, .op = ConversionKind::Integral});
         return AnalysisResult::WellFormed;
     }
     /* (3.9) */
@@ -2257,15 +2255,13 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             nullp.category = ValueCategory::Prvalue;
             nullp.evaluation = Constness::Constant;
             nullp.value = 0;
-            first_node =
-                expression_node(SemanticNode::Kind::Constant, nullp, at);
+            first_node = make<node::Constant>(nullp, at);
             ExpressionMeaning zero;
             zero.type = f1;
             zero.category = ValueCategory::Prvalue;
             zero.evaluation = Constness::Constant;
             zero.value = 0;
-            second_node =
-                expression_node(SemanticNode::Kind::Constant, zero, at);
+            second_node = make<node::Constant>(zero, at);
         } else {
             QualifiedType elem_const =
                 QualifiedType::make(elem.unqualified(), elem.cv() | cv_const);
@@ -2277,15 +2273,13 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             arr_obj.type = arr_type;
             arr_obj.category = ValueCategory::Lvalue;
             arr_obj.evaluation = Constness::NotConstant;
-            SemanticIndex cl =
-                expression_node(SemanticNode::Kind::CompoundLiteral, arr_obj,
-                                at, arr_init.node);
+            SemanticIndex cl = make<node::CompoundLiteral>(
+                arr_obj, at, {.initializer = arr_init.node});
             ExpressionMeaning decayed;
             decayed.type = f0;
             decayed.category = ValueCategory::Prvalue;
             decayed.evaluation = Constness::NotConstant;
-            first_node = expression_node(SemanticNode::Kind::Conversion,
-                                         decayed, at, cl);
+            first_node = make<node::Conversion>(decayed, at, {.operand = cl});
             if (second_is_int) {
                 ExpressionMeaning sz;
                 sz.type = f1;
@@ -2293,8 +2287,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                 sz.evaluation = Constness::Constant;
                 sz.value =
                     static_cast<uint64_t>(static_cast<int64_t>(clauses.size()));
-                second_node =
-                    expression_node(SemanticNode::Kind::Constant, sz, at);
+                second_node = make<node::Constant>(sz, at);
             } else {
                 return not_supported_because(
                     list, "dcl.init.list",
@@ -2308,9 +2301,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
         out.type = type;
         out.category = ValueCategory::Prvalue;
         out.evaluation = Constness::NotConstant;
-        result.node =
-            expression_node(SemanticNode::Kind::InitializerList, out, at);
-        semantics.set_list(result.node, {items.data(), items.size()});
+        result.node = make<node::InitializerList>(out, at, {.elements = items});
         result.evaluation = Constness::NotConstant;
         return AnalysisResult::WellFormed;
     }
@@ -2342,8 +2333,10 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             if (r == AnalysisResult::WellFormed)
                 result.node = mark_value_initialization(result.node);
             if (r == AnalysisResult::WellFormed && !direct &&
-                semantics[result.node].kind == SemanticNode::Kind::Construct &&
-                entity_table[semantics[result.node].entity_b()].explicit_)
+                semantics[result.node].kind == node::Construct &&
+                entity_table
+                    [semantics[result.node].as<node::Construct>().constructor()]
+                        .explicit_)
                 /* [over.match.list]/1 */
                 return ill_formed(list,
                                   "In copy-list-initialization, if an explicit "
@@ -2637,7 +2630,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         clauses.size() == 1 && clauses[0].is(SyntaxKind::BracedInitList);
     VTRY(r, construct(list, type, arguments, {}, result, false, clauses,
                       nested_list));
-    if (semantics[result.node].kind != SemanticNode::Kind::Construct) {
+    if (semantics[result.node].kind != node::Construct) {
         /* (T{{a}}: the copy or move constructor's parameter initialized
            from {a} and elided into the object) */
         if (arguments.size() == 1 &&
@@ -2647,7 +2640,8 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");
     }
-    EntityIndex chosen = semantics[result.node].entity_b();
+    EntityIndex chosen =
+        semantics[result.node].as<node::Construct>().constructor();
     if (!chosen)
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");
@@ -3067,30 +3061,28 @@ bool SemanticAnalysis::makes_no_effect(SemanticIndex n) const
 {
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
-    case SemanticNode::Kind::Constant:
-    case SemanticNode::Kind::Zero:
-    case SemanticNode::Kind::Entity:
+    case node::Constant:
+    case node::Zero:
+    case node::Entity:
         return true;
-    case SemanticNode::Kind::InitializerList:
-        for (uint32_t i = 0;
-             i < x.as<SemanticNode::Kind::InitializerList>().elements_count();
+    case node::InitializerList:
+        for (uint32_t i = 0; i < x.as<node::InitializerList>().elements_count();
              i++)
-            if (!makes_no_effect(
-                    semantics.nodes(x.as<SemanticNode::Kind::InitializerList>()
-                                        .elements_first())[i]))
+            if (!makes_no_effect(semantics.nodes(
+                    x.as<node::InitializerList>().elements_first())[i]))
                 return false;
         return true;
-    case SemanticNode::Kind::Conversion:
-    case SemanticNode::Kind::BindReference:
+    case node::Conversion:
+    case node::BindReference:
         return makes_no_effect(x.children()[0]);
-    case SemanticNode::Kind::Call: {
-        auto call_node = x.as<SemanticNode::Kind::Call>();
+    case node::Call: {
+        auto call_node = x.as<node::Call>();
         /* [forward]: std::forward, std::move and the other library
            builtins only name their argument */
         const SemanticNode &callee = semantics[call_node.callee()];
         return !call_node.object() && call_node.arguments_count() == 1 &&
-               callee.kind == SemanticNode::Kind::Entity &&
-               cxx_library_builtin(callee.entity_a()) &&
+               callee.kind == node::Entity &&
+               cxx_library_builtin(callee.as<node::Entity>().entity()) &&
                makes_no_effect(semantics.nodes(call_node.arguments_first())[0]);
     }
     default:
@@ -3220,8 +3212,9 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     bool uses_this = false;
     for (SemanticIndex n = nodes_before; semantics.contains(n) && !uses_this;
          n++)
-        uses_this = semantics[n].kind == SemanticNode::Kind::Entity &&
-                    semantics[n].entity_a() == this_object_entity;
+        uses_this =
+            semantics[n].kind == node::Entity &&
+            semantics[n].as<node::Entity>().entity() == this_object_entity;
     if (!uses_this)
         return AnalysisResult::WellFormed;
     if (this_unsupported)
@@ -3233,9 +3226,9 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     ExpressionMeaning wrapped;
     wrapped.type = member_type;
     wrapped.evaluation = Constness::Unknown;
-    SemanticIndex node = expression_node(
-        SemanticNode::Kind::DefaultMemberInitializer, wrapped,
-        list.first_token(), one.node, this_object_entity.index());
+    SemanticIndex node = make<node::DefaultMemberInitializer>(
+        wrapped, list.first_token(),
+        {.initializer = one.node, .this_object = this_object_entity});
     one.node = node;
     one.evaluation = Constness::Unknown;
     return AnalysisResult::WellFormed;
@@ -3302,19 +3295,17 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         /* (one that names members is wrapped, with the aggregate as its
            `this`: what it initializes with is the wrapped value) */
         SemanticIndex made = one.node;
-        if (made && semantics[made].kind ==
-                        SemanticNode::Kind::DefaultMemberInitializer)
-            made = semantics[made]
-                       .as<SemanticNode::Kind::DefaultMemberInitializer>()
-                       .initializer();
+        if (auto default_member_initializer_node =
+                semantics.get<node::DefaultMemberInitializer>(made))
+            made = default_member_initializer_node.initializer();
         if (member.kind == Type::Kind::ClassType &&
             entity_table[member.entity].kind == Entity::Kind::ClassType &&
             (entity_table[member.entity].details().first_constructor ||
              destroys(member.entity)) &&
             !aggregate_value_stored(member.entity, made) &&
             !aggregate_built_in_place(made) &&
-            (!made || semantics[made].kind != SemanticNode::Kind::Construct) &&
-            !(made && semantics[made].kind == SemanticNode::Kind::Call &&
+            (!made || semantics[made].kind != node::Construct) &&
+            !(made && semantics[made].kind == node::Call &&
               semantics[made].category == ValueCategory::Prvalue &&
               semantics[made].type.unqualified() ==
                   entity_table[member.entity].type.unqualified()))
@@ -3375,8 +3366,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
     zero.type = QualifiedType::make(element.unqualified(), cv_none);
     zero.evaluation = Constness::Constant;
     one.evaluation = Constness::Constant;
-    one.node =
-        expression_node(SemanticNode::Kind::Zero, zero, list.first_token());
+    one.node = make<node::Zero>(zero, list.first_token());
     return AnalysisResult::WellFormed;
 }
 
@@ -3393,9 +3383,8 @@ void SemanticAnalysis::aggregate_value(
         is_vector_kind(type_table[type.unqualified()].kind))
         list_meaning.type = type;
     list_meaning.evaluation = all;
-    result.node = expression_node(SemanticNode::Kind::InitializerList,
-                                  list_meaning, list.first_token());
-    semantics.set_list(result.node, {elements.data(), elements.size()});
+    result.node = make<node::InitializerList>(list_meaning, list.first_token(),
+                                              {.elements = elements});
 }
 
 /*

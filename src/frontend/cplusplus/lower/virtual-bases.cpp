@@ -45,11 +45,11 @@ bool CLowering::at_this(SemanticIndex n) const
 {
     for (;;) {
         const SemanticNode &x = node(n);
-        if (x.kind == SemanticNode::Kind::Entity)
-            return structor_this && x.entity_a() == structor_this;
-        if (x.kind == SemanticNode::Kind::Address ||
-            x.kind == SemanticNode::Kind::Indirection ||
-            (x.kind == SemanticNode::Kind::Conversion &&
+        if (x.kind == node::Entity)
+            return structor_this &&
+                   x.as<node::Entity>().entity() == structor_this;
+        if (x.kind == node::Address || x.kind == node::Indirection ||
+            (x.kind == node::Conversion &&
              x.conversion() == ConversionKind::LvalueToRvalue))
             n = x.children()[0];
         else
@@ -60,18 +60,17 @@ bool CLowering::at_this(SemanticIndex n) const
 EntityIndex CLowering::base_subobject_of(SemanticIndex n) const
 {
     const SemanticNode &x = node(n);
-    if (x.kind == SemanticNode::Kind::Member &&
-        analysis.entity_table[x.entity_b()].base_subobject &&
-        at_this(x.as<SemanticNode::Kind::Member>().object()))
-        return x.entity_b();
-    if (x.kind != SemanticNode::Kind::Indirection)
+    if (x.kind == node::Member &&
+        analysis.entity_table[x.as<node::Member>().member()].base_subobject &&
+        at_this(x.as<node::Member>().object()))
+        return x.as<node::Member>().member();
+    if (x.kind != node::Indirection)
         return 0;
-    const SemanticNode &p =
-        node(x.as<SemanticNode::Kind::Indirection>().operand());
-    if (p.kind == SemanticNode::Kind::Conversion &&
+    const SemanticNode &p = node(x.as<node::Indirection>().operand());
+    if (p.kind == node::Conversion &&
         p.conversion() == ConversionKind::DerivedToBase &&
-        at_this(p.as<SemanticNode::Kind::Conversion>().operand()))
-        return p.entity_b();
+        at_this(p.as<node::Conversion>().operand()))
+        return p.as<node::Conversion>().base_subobject();
     return 0;
 }
 
@@ -146,8 +145,8 @@ uint32_t CLowering::subobject_vtt(SemanticIndex n, TokenIndex at)
 {
     if (EntityIndex b = base_subobject_of(n))
         return vtt_argument(b, at);
-    if (structor_variant != 2 ||
-        node(n).kind != SemanticNode::Kind::Indirection || !at_this(n))
+    if (structor_variant != 2 || node(n).kind != node::Indirection ||
+        !at_this(n))
         return 0;
     return c_variable(c, vtt_parameter,
                       pointer_to(cc::ast_builder_type_pointer(c, void_type)));
@@ -182,7 +181,7 @@ cc::AstQualifiedType CLowering::structor_type(EntityIndex e, TokenIndex at)
  */
 uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
 {
-    EntityIndex k = n.entity_b();
+    EntityIndex k = n.as<node::VtablePointerStore>().of_class();
     const DynamicClass *d = analysis.dynamic_of(k);
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType vpp = pointer_to(vp);
@@ -209,17 +208,15 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
         uint32_t where = 0;
         if (from_vtt && group.in_virtual_base) {
             where = virtual_base_address(
-                expression(
-                    n.as<SemanticNode::Kind::VtablePointerStore>().object()),
-                expression(
-                    n.as<SemanticNode::Kind::VtablePointerStore>().object()),
-                k, group.in_virtual_base, vppp);
+                expression(n.as<node::VtablePointerStore>().object()),
+                expression(n.as<node::VtablePointerStore>().object()), k,
+                group.in_virtual_base, vppp);
             if (where && group.offset_in_virtual)
                 where = offset_pointer(
                     where, static_cast<int64_t>(group.offset_in_virtual), vppp);
         } else {
-            uint32_t self = expression(
-                n.as<SemanticNode::Kind::VtablePointerStore>().object());
+            uint32_t self =
+                expression(n.as<node::VtablePointerStore>().object());
             if (!self)
                 return 0;
             where = cast(self, vppp, cc::AstCastPointerToPointer);
@@ -246,8 +243,7 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
                  to_ptrdiff(cc::ast_builder_integer(
                      c, cc::ast_builder_type_basic(cc::AstTypeInt), shared)),
                  0, 0, cc::AstNodeFlagLvalue);
-        SemanticIndex object =
-            n.as<SemanticNode::Kind::VtablePointerStore>().object();
+        SemanticIndex object = n.as<node::VtablePointerStore>().object();
         uint32_t where =
             virtual_base_address(expression(object), expression(object), k,
                                  vtable_layout.primary_virtual_class(k), vppp);
@@ -271,23 +267,27 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
 uint32_t CLowering::null_checked_offset(const SemanticNode &n, int64_t offset,
                                         cc::AstQualifiedType t)
 {
-    SemanticIndex operand = n.as<SemanticNode::Kind::Conversion>().operand();
+    SemanticIndex operand = n.as<node::Conversion>().operand();
     for (;;) {
         const SemanticNode &x = node(operand);
-        if (x.kind != SemanticNode::Kind::Conversion)
+        if (x.kind != node::Conversion)
             break;
         auto k = x.conversion();
         auto by = static_cast<int64_t>(
-            analysis.entity_table[x.entity_b()].details().offset);
+            analysis.entity_table[x.as<node::Conversion>().base_subobject()]
+                .details()
+                .offset);
         if (k == ConversionKind::BaseToDerived)
             by = -by;
         else if (k != ConversionKind::DerivedToBase ||
-                 analysis.entity_table[x.entity_b()].virtual_base)
+                 analysis
+                     .entity_table[x.as<node::Conversion>().base_subobject()]
+                     .virtual_base)
             break;
         offset += by;
-        operand = x.as<SemanticNode::Kind::Conversion>().operand();
+        operand = x.as<node::Conversion>().operand();
     }
-    if (node(operand).kind == SemanticNode::Kind::Address) {
+    if (node(operand).kind == node::Address) {
         uint32_t p = expression(operand);
         if (!p)
             return 0;
@@ -687,7 +687,7 @@ bool CLowering::complete_variant(EntityIndex e)
         return direct_function(e, complete, body.at, 3);
     }
     CheckedSpan<const uint32_t> items = analysis.semantics.items(
-        body.as<SemanticNode::Kind::FunctionBody>().parameters_first());
+        body.as<node::FunctionBody>().parameters_first());
     uint32_t self = symbol(entity_index_in(items[0]), body.at);
     if (!self)
         return false;
@@ -714,7 +714,7 @@ bool CLowering::complete_variant(EntityIndex e)
     structor_this = entity_index_in(items[0]);
     std::array<uint32_t, 2> statements = {
         c_statement(c, call),
-        statement(body.as<SemanticNode::Kind::FunctionBody>().destructions())};
+        statement(body.as<node::FunctionBody>().destructions())};
     in_function = false;
     structor_variant = 0;
     structor_class = 0;

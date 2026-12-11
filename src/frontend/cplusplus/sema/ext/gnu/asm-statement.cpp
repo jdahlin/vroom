@@ -83,9 +83,9 @@ AnalysisResult SemanticAnalysis::asm_declaration(AsmDeclaration n)
  * constraints a target has, and whether the operand's type suits one, is
  * the code generator's to say.
  */
-AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
-                                                 SemanticIndex &built)
+Built SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output)
 {
+    SemanticIndex built;
     uint32_t i = 0;
     TokenIndex name = 0;
     if (first_element(n.elements(i)).is(PreprocessingOpOrPunc::LeftBracket)) {
@@ -98,34 +98,41 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
     bool modifier = written.size() &&
                     (written.data()[0] == '=' || written.data()[0] == '+');
     if (output && !modifier)
-        return ill_formed(n, "an asm output constraint begins with '=' or '+'",
-                          "ext.gnu");
+        return {ill_formed(n, "an asm output constraint begins with '=' or '+'",
+                           "ext.gnu"),
+                built};
     if (!output && modifier)
-        return ill_formed(n,
-                          "an asm input constraint begins with neither '=' "
-                          "nor '+'",
-                          "ext.gnu");
+        return {ill_formed(n,
+                           "an asm input constraint begins with neither '=' "
+                           "nor '+'",
+                           "ext.gnu"),
+                built};
     ExpressionMeaning m;
     VTRY(r, expression(first_element(n.elements(i + 2)), m));
     if (!m.node || m.overload_name)
-        return not_supported_because(
-            n, "ext.gnu",
-            "an asm operand that has no value or names an overload set");
+        return {
+            not_supported_because(
+                n, "ext.gnu",
+                "an asm operand that has no value or names an overload set"),
+            built};
     if (depends_on_template_parameter(m.type))
-        return not_supported_because(n, "temp.dep.constexpr",
-                                     "an asm operand of dependent type");
+        return {not_supported_because(n, "temp.dep.constexpr",
+                                      "an asm operand of dependent type"),
+                built};
     if (output) {
         /* [basic.lval]/10: an lvalue is modifiable unless its type is
            const-qualified or is a function type; clang: "invalid lvalue in
            asm output" */
         if (m.category != ValueCategory::Lvalue || m.type.cv().has(cv_const) ||
             type_table[m.type.unqualified()].kind == Type::Kind::Function)
-            return ill_formed(n, "an asm output shall be a modifiable lvalue",
-                              "ext.gnu");
+            return {ill_formed(n, "an asm output shall be a modifiable lvalue",
+                               "ext.gnu"),
+                    built};
         /* the write back into a bit-field is not generated */
         if (m.bit_field_width)
-            return not_supported_because(
-                n, "ext.gnu", "a bit-field as an asm output operand");
+            return {not_supported_because(
+                        n, "ext.gnu", "a bit-field as an asm output operand"),
+                    built};
     } else {
         Type::Kind k = type_table[m.type.unqualified()].kind;
         if (k == Type::Kind::Array || k == Type::Kind::Function)
@@ -133,9 +140,10 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
     }
     ExpressionMeaning operand = m;
     operand.value = output;
-    built = expression_node(SemanticNode::Kind::GnuAsmOperand, operand,
-                            constraint, m.node, name.index());
-    return AnalysisResult::WellFormed;
+    built = make<node::GnuAsmOperand>(
+        operand, constraint,
+        {.expression = m.node, .symbolic_name = name.index()});
+    return {AnalysisResult::WellFormed, built};
 }
 
 /*
@@ -144,9 +152,9 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
  * "duplicate symbolic operand name").  asm goto's labels are recorded as
  * their identifiers' numbers, as a goto_statement's.
  */
-AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
-                                                   SemanticIndex &built)
+Built SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n)
 {
+    SemanticIndex built;
     uint64_t flags = 0;
     uint32_t i = 1;
     for (SyntaxElement qualifier : n.elements(1)) {
@@ -166,9 +174,10 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         }
     }
     if (i + 1 >= n.size())
-        return not_supported_because(
-            n, "ext.gnu",
-            "an asm statement that ends before its template string");
+        return {not_supported_because(
+                    n, "ext.gnu",
+                    "an asm statement that ends before its template string"),
+                built};
     TokenIndex tmpl = first_element(n.elements(i + 1)).token();
     OwnedArray<SemanticIndex> operands;
     OwnedArray<uint32_t> clobbers, labels;
@@ -183,7 +192,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         } else if (c.is_node()) {
             SemanticIndex operand = {};
             AnalysisResult r =
-                gnu_asm_operand(GnuAsmOperand(c), section == 1, operand);
+                gnu_asm_operand(GnuAsmOperand(c), section == 1).into(operand);
             if (r != AnalysisResult::WellFormed) {
                 /* the operands after it are analysed: their errors too */
                 if (result == AnalysisResult::WellFormed ||
@@ -214,34 +223,34 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         }
     }
     if (result != AnalysisResult::WellFormed)
-        return result;
+        return {result, built};
     if (labels.size())
         flags |= 4;
     if (section)
         flags |= 8;
     /* symbolic names are unique among the operands */
     for (size_t a = 0; a < operands.size(); a++) {
-        TokenIndex name{semantics[operands[a]]
-                            .as<SemanticNode::Kind::GnuAsmOperand>()
-                            .symbolic_name()};
+        TokenIndex name{
+            semantics[operands[a]].as<node::GnuAsmOperand>().symbolic_name()};
         for (size_t b = 0; name && b < a; b++) {
             TokenIndex other{semantics[operands[b]]
-                                 .as<SemanticNode::Kind::GnuAsmOperand>()
+                                 .as<node::GnuAsmOperand>()
                                  .symbolic_name()};
             if (other && tokens.identifier(other) == tokens.identifier(name))
-                return ill_formed(n, "duplicate symbolic operand name",
-                                  "ext.gnu");
+                return {
+                    ill_formed(n, "duplicate symbolic operand name", "ext.gnu"),
+                    built};
         }
     }
     /* (the node counts them in 16 bits) */
     if (outputs > UINT16_MAX || clobbers.size() > UINT16_MAX)
-        return not_supported_because(
-            n, "ext.gnu",
-            "an asm statement with more than 65535 outputs or clobbers");
-    built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl);
-    semantics.set_list(built, {operands.data(), operands.size()});
-    built = semantics.with(built, [&](SemanticNode &made) {
-        auto edited = made.edit<SemanticNode::Kind::GnuAsmStatement>();
+        return {
+            not_supported_because(
+                n, "ext.gnu",
+                "an asm statement with more than 65535 outputs or clobbers"),
+            built};
+    built = make<node::GnuAsmStatement>(tmpl, {.operands = operands});
+    built = semantics.edit<node::GnuAsmStatement>(built, [&](auto edited) {
         edited.set_flags(static_cast<uint32_t>(
             flags | static_cast<uint64_t>(labels.size()) << 8));
         edited.set_outputs(outputs);
@@ -254,7 +263,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             edited.set_labels_first(
                 semantics.list({labels.data(), labels.size()}));
     });
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, built};
 }
 
 } // namespace cplusplus

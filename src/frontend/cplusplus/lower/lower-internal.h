@@ -583,7 +583,7 @@ class CLowering : public codegen::UnitServices
        scope where the lowering is, in the order they were constructed,
        with the statements a break or continue leaves; in a destructor,
        first the destruction of its class's members and bases
-       ([class.dtor]/13), the semantic block in symbol */
+       ([class.dtor]/13), the semantic block in subobjects */
     struct ScopeRecord {
         enum class Kind : uint8_t {
             Object,
@@ -596,6 +596,8 @@ class CLowering : public codegen::UnitServices
             Constructed
         } kind = Kind::Object;
         uint32_t symbol = 0;
+        /* Subobjects: the destructions' node */
+        SemanticIndex subobjects;
         /* an object's type: a class or an array of classes */
         QualifiedType object_type;
         /* an object constructed in an operand that may not be evaluated:

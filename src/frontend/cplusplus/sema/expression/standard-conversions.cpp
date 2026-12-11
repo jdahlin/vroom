@@ -70,8 +70,7 @@ bool SemanticAnalysis::is_object_pointer(QualifiedType t) const
 AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
                                                ExpressionMeaning &m)
 {
-    if (m.node &&
-        semantics[m.node].kind == SemanticNode::Kind::BoundMemberFunction)
+    if (m.node && semantics[m.node].kind == node::BoundMemberFunction)
         /* [expr.ref]/6.3.2: "The expression can be used only as the
            left-hand operand of a member function call." */
         return ill_formed(at,
@@ -79,8 +78,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
                           "member access can be used only as the left-hand "
                           "operand of a member function call",
                           "expr.ref");
-    if (m.node &&
-        semantics[m.node].kind == SemanticNode::Kind::MemberPointerAccess &&
+    if (m.node && semantics[m.node].kind == node::MemberPointerAccess &&
         type_table[m.type.unqualified()].kind == Type::Kind::Function)
         /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function,
            then that result can be used only as the operand for the
@@ -761,7 +759,7 @@ bool SemanticAnalysis::destroyed_temporary(const ExpressionMeaning &m) const
     const struct Type t = type_table[m.type.unqualified()];
     /* (a call's result is destroyed by lowering: its temporary is the
        call's own) */
-    if (m.node && semantics[m.node].kind == SemanticNode::Kind::Call)
+    if (m.node && semantics[m.node].kind == node::Call)
         return false;
     return m.category == ValueCategory::Prvalue &&
            t.kind == Type::Kind::ClassType &&
@@ -1132,17 +1130,13 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             /* (the address of a function written out: a pointer a call's
                explicit template arguments or a deduced pack give a
                parameter is not told apart from it) */
-            if (fp.kind == Type::Kind::Function &&
-                tp.kind == Type::Kind::Function && m.node &&
-                semantics[m.node].kind == SemanticNode::Kind::Address &&
-                semantics[semantics[m.node]
-                              .as<SemanticNode::Kind::Address>()
-                              .operand()]
-                        .kind == SemanticNode::Kind::Entity &&
-                entity_table[semantics[semantics[m.node]
-                                           .as<SemanticNode::Kind::Address>()
-                                           .operand()]
-                                 .entity_a()]
+            if (auto address_node = semantics.get<node::Address>(m.node);
+                fp.kind == Type::Kind::Function &&
+                tp.kind == Type::Kind::Function && m.node && address_node &&
+                semantics[address_node.operand()].kind == node::Entity &&
+                entity_table[semantics[address_node.operand()]
+                                 .as<node::Entity>()
+                                 .entity()]
                         .kind == Entity::Kind::Function)
                 return ill_formed(at, rule, "dcl.init");
             if (fp.kind == Type::Kind::Function ||

@@ -27,39 +27,43 @@ namespace cplusplus
  *         coroutine-return-statement
  *         goto identifier ;
  */
-AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
-                                                SemanticIndex &built)
+Built SemanticAnalysis::jump_statement(JumpStatement n)
 {
+    SemanticIndex built;
     if (!n.size() || !first_element(n.elements()).is_token())
-        return not_supported_because(n, "stmt.jump",
-                                     "a jump statement with no keyword");
+        return {not_supported_because(n, "stmt.jump",
+                                      "a jump statement with no keyword"),
+                built};
     TokenIndex at = first_element(n.elements()).token();
     switch (syntax_parser.keyword_of(tokens[at])) {
     case StandardKeyword::Break:
         /* [stmt.break]/1: "The break statement shall occur only in an
            iteration-statement or a switch statement" */
         if (!function_state.breakable)
-            return ill_formed(n,
-                              "the break statement shall occur only in an "
-                              "iteration-statement or a switch statement",
-                              "stmt.break");
-        built = statement_node(SemanticNode::Kind::BreakStatement, at);
-        return AnalysisResult::WellFormed;
+            return {ill_formed(n,
+                               "the break statement shall occur only in an "
+                               "iteration-statement or a switch statement",
+                               "stmt.break"),
+                    built};
+        built = make<node::BreakStatement>(at);
+        return {AnalysisResult::WellFormed, built};
     case StandardKeyword::Continue:
         /* [stmt.cont]/1: "The continue statement shall occur only in an
            iteration-statement" */
         if (!function_state.loops)
-            return ill_formed(n,
-                              "the continue statement shall occur only in an "
-                              "iteration-statement",
-                              "stmt.cont");
-        built = statement_node(SemanticNode::Kind::ContinueStatement, at);
-        return AnalysisResult::WellFormed;
+            return {ill_formed(n,
+                               "the continue statement shall occur only in an "
+                               "iteration-statement",
+                               "stmt.cont"),
+                    built};
+        built = make<node::ContinueStatement>(at);
+        return {AnalysisResult::WellFormed, built};
     case StandardKeyword::Goto: {
         if (n.size() != 3 || !first_element(n.elements(1)).is_identifier())
             /* GNU's computed goto */
-            return not_supported_because(n, "stmt.goto",
-                                         "a goto that is not to an identifier");
+            return {not_supported_because(
+                        n, "stmt.goto", "a goto that is not to an identifier"),
+                    built};
         GotoRecord g;
         g.name = tokens.identifier(first_element(n.elements(1)).token());
         g.point.scope = current_scope;
@@ -67,21 +71,19 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
         g.point.region = function_state.jump_region;
         g.node = n;
         function_state.gotos.append(g);
-        const NodeOperands target = {.value = g.name};
-        built = statement_node(SemanticNode::Kind::GotoStatement, at, 0, 0, 0,
-                               0, &target);
-        return AnalysisResult::WellFormed;
+        built = make<node::GotoStatement>(at, {.identifier = g.name});
+        return {AnalysisResult::WellFormed, built};
     }
     case StandardKeyword::Return: {
         SemanticIndex operand = {};
-        AnalysisResult r = return_statement(n, operand);
-        built =
-            statement_node(SemanticNode::Kind::ReturnStatement, at, operand);
-        return r;
+        AnalysisResult r = return_statement(n).into(operand);
+        built = make<node::ReturnStatement>(at, {.operand = operand});
+        return {r, built};
     }
     default:
-        return not_supported_because(n, "stmt.jump",
-                                     "a jump keyword with no rules");
+        return {not_supported_because(n, "stmt.jump",
+                                      "a jump keyword with no rules"),
+                built};
     }
 }
 
@@ -96,18 +98,19 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
  * copy-initialization from the operand."  clang's -Wreturn-mismatch for
  * the first and the last, an error by default.
  */
-AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
-                                                  SemanticIndex &operand_node)
+Built SemanticAnalysis::return_statement(SyntaxRef n)
 {
+    SemanticIndex operand_node;
     if (function_state.returns_argument_dependent)
         argument_named = true;
     /* [except.handle]/13: "If a return statement appears in a handler of the function-try-block of a
        constructor, the program is ill-formed" */
     if (function_state.constructor_handler)
-        return ill_formed(n,
-                          "a return statement shall not appear in a handler "
-                          "of the function-try-block of a constructor",
-                          "except.handle");
+        return {ill_formed(n,
+                           "a return statement shall not appear in a handler "
+                           "of the function-try-block of a constructor",
+                           "except.handle"),
+                operand_node};
     QualifiedType returns = function_state.returns;
     bool returns_void = fundamental_of(returns) == FundamentalType::Void;
     /* [stmt.if]/2, [dcl.spec.auto]: a discarded return statement neither
@@ -117,8 +120,9 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         ExpressionMeaning dropped;
         if (n.size() != 3 ||
             first_element(n.elements(1)).is(SyntaxKind::BracedInitList))
-            return AnalysisResult::WellFormed;
-        return expression(first_element(n.elements(1)), dropped);
+            return {AnalysisResult::WellFormed, operand_node};
+        return {expression(first_element(n.elements(1)), dropped),
+                operand_node};
     }
     if (function_state.deducing && n.size() == 2) {
         /* [dcl.type.auto.deduct]/2: "If the return statement has no
@@ -129,41 +133,46 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
     if (function_state.deducing && n.size() == 3 &&
         first_element(n.elements(1)).is(SyntaxKind::BracedInitList))
         /* [dcl.type.auto.deduct]/3 */
-        return ill_formed(n,
-                          "if the deduction is for a return statement and E "
-                          "is a braced-init-list, the program is ill-formed",
-                          "dcl.type.auto.deduct");
+        return {ill_formed(n,
+                           "if the deduction is for a return statement and E "
+                           "is a braced-init-list, the program is ill-formed",
+                           "dcl.type.auto.deduct"),
+                operand_node};
     if (n.size() == 2) {
         if (returns_void)
-            return AnalysisResult::WellFormed;
-        return extension_used(DiagnosticId::SemaReturnWithoutValue,
-                              first_element(n.elements()).token());
+            return {AnalysisResult::WellFormed, operand_node};
+        return {extension_used(DiagnosticId::SemaReturnWithoutValue,
+                               first_element(n.elements()).token()),
+                operand_node};
     }
     if (n.size() != 3)
-        return not_supported_because(n, "stmt.return",
-                                     "a return statement of unexpected shape");
+        return {not_supported_because(n, "stmt.return",
+                                      "a return statement of unexpected shape"),
+                operand_node};
     SyntaxElement operand = first_element(n.elements(1));
     InitializedValue result;
     if (operand.is(SyntaxKind::BracedInitList)) {
         if (returns_void)
-            return ill_formed(n,
-                              "a return statement with any other operand "
-                              "shall be used only in a function whose return "
-                              "type is not cv void",
-                              "stmt.return");
+            return {ill_formed(n,
+                               "a return statement with any other operand "
+                               "shall be used only in a function whose return "
+                               "type is not cv void",
+                               "stmt.return"),
+                    operand_node};
         QualifiedType type = returns;
         /* [ext.clang] before C++11 a braced list initializes an aggregate
            or a scalar only */
         if (!tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
             type_table[type.unqualified()].kind == Type::Kind::ClassType &&
             !is_aggregate(type_table[type.unqualified()].entity))
-            return ill_formed(n,
-                              "a non-aggregate class cannot be initialized "
-                              "with an initializer list",
-                              "dcl.init.aggr");
+            return {ill_formed(n,
+                               "a non-aggregate class cannot be initialized "
+                               "with an initializer list",
+                               "dcl.init.aggr"),
+                    operand_node};
         AnalysisResult r = list_initialization(operand, type, false, result);
         operand_node = result.node;
-        return r;
+        return {r, operand_node};
     }
     /* [class.copy.elision]/3: "An implicitly movable entity is a variable
        of automatic storage duration that is either a non-volatile object
@@ -180,13 +189,14 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
            xvalue in C++23 (P2266R3), so decltype((x)) is T&&; an
            unparenthesized name yields its declared type ([dcl.type.decltype]
            /1.3) whatever its category */
-        return not_supported_because(
-            n, "class.copy.elision",
-            "decltype(auto) returning a parenthesized movable entity");
+        return {not_supported_because(
+                    n, "class.copy.elision",
+                    "decltype(auto) returning a parenthesized movable entity"),
+                operand_node};
     if (function_state.deducing) {
         AnalysisResult r = expression(operand, m);
         if (r != AnalysisResult::WellFormed)
-            return r;
+            return {r, operand_node};
         VTRY_SET(r, deduce_return(n, m, names_entity(operand)));
         returns = function_state.returns;
         returns_void = fundamental_of(returns) == FundamentalType::Void;
@@ -200,11 +210,12 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         if (is_class_entity(record) && require_complete(returns) &&
             entity_table[record].details().destructor &&
             !accessible(entity_table[record].details().destructor))
-            return ill_formed(n,
-                              "the destructor for the returned object is "
-                              "potentially invoked and it is private or "
-                              "protected",
-                              "stmt.return");
+            return {ill_formed(n,
+                               "the destructor for the returned object is "
+                               "potentially invoked and it is private or "
+                               "protected",
+                               "stmt.return"),
+                    operand_node};
     }
     Type::Kind result_kind = type_table[returns.unqualified()].kind;
     EntityIndex movable = implicitly_movable(operand);
@@ -217,9 +228,11 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         (instantiating || entity_table[function_state.function].instantiation ||
          depends_on_template_parameter(returns) ||
          depends_on_template_parameter(entity_table[movable].type)))
-        return not_supported_because(
-            n, "class.copy.elision",
-            "an implicit move into a dependent or instantiated reference");
+        return {
+            not_supported_because(
+                n, "class.copy.elision",
+                "an implicit move into a dependent or instantiated reference"),
+            operand_node};
     /* [over.over]/1: "the return value of a function" */
     AnalysisResult r = AnalysisResult::WellFormed;
     if (!function_state.deducing)
@@ -268,9 +281,10 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         if (m.type.unqualified() == returns.unqualified())
             m.category = ValueCategory::Xvalue;
         else if (!conversion_ignores_value_category(object.entity))
-            return not_supported_because(
-                n, "class.copy.elision",
-                "an implicit move that converts to another type");
+            return {not_supported_because(
+                        n, "class.copy.elision",
+                        "an implicit move that converts to another type"),
+                    operand_node};
     } else if (movable && m.category == ValueCategory::Lvalue &&
                object.kind == Type::Kind::ClassType &&
                tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
@@ -288,9 +302,10 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
         if (m.type.unqualified() == returns.unqualified())
             m.category = ValueCategory::Xvalue;
         else if (!conversion_ignores_value_category(object.entity))
-            return not_supported_because(
-                n, "class.copy.elision",
-                "an implicit move with an implicit move constructor");
+            return {not_supported_because(
+                        n, "class.copy.elision",
+                        "an implicit move with an implicit move constructor"),
+                    operand_node};
     }
     /* a void operand, or (an extension) one in a function returning void,
        is evaluated and discarded */
@@ -299,19 +314,21 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                         fundamental_of(m.type) == FundamentalType::Void;
     if (returns_void) {
         if (void_operand)
-            return AnalysisResult::WellFormed;
-        return extension_used(DiagnosticId::SemaReturnWithValue,
-                              first_element(n.elements()).token());
+            return {AnalysisResult::WellFormed, operand_node};
+        return {extension_used(DiagnosticId::SemaReturnWithValue,
+                               first_element(n.elements()).token()),
+                operand_node};
     }
     if (void_operand)
-        return ill_formed(n,
-                          "a return statement with an operand of type void "
-                          "shall be used only in a function whose return "
-                          "type is cv void",
-                          "stmt.return");
+        return {ill_formed(n,
+                           "a return statement with an operand of type void "
+                           "shall be used only in a function whose return "
+                           "type is cv void",
+                           "stmt.return"),
+                operand_node};
     r = initialize_with(n, m, returns, InitForm::Copy).into(result);
     operand_node = result.node;
-    return r;
+    return {r, operand_node};
 }
 
 bool SemanticAnalysis::template_beside_deleted_copy(EntityIndex c) const

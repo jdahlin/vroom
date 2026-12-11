@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <initializer_list>
 #include <source_location>
 
 namespace cplusplus
@@ -76,23 +77,6 @@ using EntityIndex = TableIndex<struct EntityTag>;
 
 /* a node of the semantic tree (SemanticTree); 0 is no node */
 using SemanticIndex = TableIndex<struct SemanticTag>;
-
-/* one of a node's four slots, for the code that makes a node of any kind
-   (expression_node, statement_node): a child node, an entity or a number,
-   as the kind's view says */
-struct NodeSlot {
-    uint32_t bits = 0;
-    constexpr NodeSlot() = default;
-    constexpr NodeSlot(SemanticIndex node) : bits(node.index())
-    {
-    }
-    constexpr NodeSlot(EntityIndex entity) : bits(entity.index())
-    {
-    }
-    constexpr NodeSlot(uint32_t number) : bits(number)
-    {
-    }
-};
 
 /* an entity_index kept in a field that holds other things too */
 inline EntityIndex entity_index_in(uint64_t field)
@@ -1830,6 +1814,41 @@ template <typename T> class Analysed
         return name##_analysed.result();                                       \
     auto name = name##_analysed.value()
 
+/*
+ * Built: what building a node concludes, and the node, which a construct
+ * that is not well formed may have too.
+ *
+ *     r = statement(s).into(body);      the result; body = the node
+ */
+struct [[nodiscard]] Built {
+    AnalysisResult result;
+    SemanticIndex node;
+    Built(AnalysisResult result, SemanticIndex node = {})
+        : result(result), node(node)
+    {
+    }
+    AnalysisResult into(SemanticIndex &out) const
+    {
+        out = node;
+        return result;
+    }
+};
+
+/* Evaluated: the same for a constant evaluation and the node of its value */
+struct [[nodiscard]] Evaluated {
+    Constness constness;
+    SemanticIndex node;
+    Evaluated(Constness constness, SemanticIndex node = {})
+        : constness(constness), node(node)
+    {
+    }
+    Constness into(SemanticIndex &out) const
+    {
+        out = node;
+        return constness;
+    }
+};
+
 /* the conclusion about a construct of two parts: ill-formed if either is,
    else unsupported if either is */
 inline AnalysisResult worse(AnalysisResult a, AnalysisResult b)
@@ -2231,8 +2250,55 @@ enum class IncrementKind : uint8_t {
 };
 
 class SemanticNode;
+class SemanticTree;
 template <auto K> class SemanticView;
 template <auto K> class SemanticEdit;
+/* a node's fields by name, for the builder of its kind (make<node::K>) */
+template <auto K> struct SemanticFields;
+
+/* a list field's nodes, given to a builder: a braced list, an array or a
+   span (a braced list lives to the end of the builder's full expression) */
+struct NodeItems {
+    CheckedSpan<const SemanticIndex> items;
+    NodeItems() = default;
+    NodeItems(std::initializer_list<SemanticIndex> list)
+        : items(list.begin(), list.size())
+    {
+    }
+    NodeItems(CheckedSpan<const SemanticIndex> span) : items(span)
+    {
+    }
+    NodeItems(const OwnedArray<SemanticIndex> &array)
+        : items(array.data(), array.size())
+    {
+    }
+};
+/* ... and a list of entities' indices (FunctionBody's parameters) */
+struct EntityItems {
+    CheckedSpan<const uint32_t> items;
+    EntityItems() = default;
+    EntityItems(const OwnedArray<uint32_t> &array)
+        : items(array.data(), array.size())
+    {
+    }
+};
+uint32_t semantic_list(SemanticTree &tree, CheckedSpan<const uint32_t> items);
+/* a node's op byte, given to a builder as a number or an enumerator */
+struct NodeOp {
+    uint8_t value = 0;
+    NodeOp() = default;
+    NodeOp(uint8_t value) : value(value)
+    {
+    }
+    template <typename E>
+        requires __is_enum
+    (E) NodeOp(E value) : value(static_cast<uint8_t>(value))
+    {
+    }
+};
+/* the list's first index in tree's items, items appended */
+uint32_t semantic_list(SemanticTree &tree,
+                       CheckedSpan<const SemanticIndex> items);
 
 /* 4-aligned: an 8-aligned value would pad every node */
 #pragma pack(push, 4)
@@ -2277,23 +2343,24 @@ class SemanticNode
     /* ... and set_ the same fields, on a node being changed */
     template <Kind K> SemanticEdit<K> edit();
 
-    /* for the code that makes a node of any kind: its four slots as they
-       are, and the computation type */
-    struct Slots {
-        NodeSlot a, b, c, d;
-    };
-    void set_slots(Slots slots)
+    /* the a and b slots as they are, for the checks made of an
+       expression node of any kind */
+    uint32_t first_slot() const
     {
-        a = slots.a.bits;
-        b = slots.b.bits;
-        c = slots.c.bits;
-        d = slots.d.bits;
+        return a;
     }
-    /* (a node of no computation type keeps its d) */
-    void set_computation(QualifiedType t)
+    uint32_t second_slot() const
     {
-        if (t.bits)
-            d = t.bits;
+        return b;
+    }
+    /* a node that holds node alone in a (a DefaultArgument made of a
+       copy of the node it wraps) */
+    void wrap_only(SemanticIndex node)
+    {
+        a = node.index();
+        b = 0;
+        c = 0;
+        d = 0;
     }
     /* a list's place in a node of this kind */
     void set_list_range(uint32_t first, uint32_t count);
@@ -2393,6 +2460,24 @@ template <SemanticNode::Kind K> inline SemanticEdit<K> SemanticNode::edit()
     return SemanticEdit<K>(*this);
 }
 
+/* a node read as kind K if it is one (SemanticTree::get): false for no
+   node or another kind, and then every field reads as 0 */
+template <SemanticNode::Kind K> class SemanticMatch : public SemanticView<K>
+{
+  public:
+    SemanticMatch(const SemanticNode &node, bool present)
+        : SemanticView<K>(node), present(present)
+    {
+    }
+    explicit operator bool() const
+    {
+        return present;
+    }
+
+  private:
+    bool present;
+};
+
 inline uint32_t SemanticNode::list_first() const
 {
     switch (semantic_list_place[static_cast<size_t>(kind)]) {
@@ -2447,19 +2532,6 @@ inline std::array<SemanticIndex, 4> SemanticNode::children() const
 }
 
 const char *semantic_kind_name(SemanticNode::Kind kind);
-
-/* the operands only a few kinds have; value, when nonzero, in place of
-   the meaning's */
-struct NodeOperands {
-    NodeSlot c, d;
-    QualifiedType computation;
-    uint64_t value = 0;
-    /* a statement's, which has no op of its own */
-    uint8_t op = 0;
-};
-/* (a default argument by address: no temporary in the recursive analysis'
-   frames) */
-inline constexpr NodeOperands no_node_operands{};
 
 /* a list of the semantic tree that holds nodes (SemanticTree::nodes): its
    items as SemanticIndex */
@@ -2571,6 +2643,21 @@ class SemanticTree
         records[n] = resolved;
     }
 
+    /* n, of kind K, changed by change's set_ calls (as with) */
+    template <SemanticNode::Kind K, typename Change>
+    SemanticIndex edit(SemanticIndex n, Change change)
+    {
+        return with(n,
+                    [&](SemanticNode &changed) { change(changed.edit<K>()); });
+    }
+    /* n read as kind K (if (auto call = semantics.get<node::Call>(n))) */
+    template <SemanticNode::Kind K> SemanticMatch<K> get(SemanticIndex n) const
+    {
+        static const SemanticNode none;
+        if (!n || records[n].kind != K)
+            return SemanticMatch<K>(none, false);
+        return SemanticMatch<K>(records[n], true);
+    }
     const SemanticNode &operator[](SemanticIndex n) const
     {
         return records[n];
@@ -4424,9 +4511,9 @@ class SemanticAnalysis
     bool cannot_throw_comparison(EntityIndex c);
     bool declared_constexpr = false;
     AnalysisResult constexpr_compatible(SyntaxRef n, bool compatible);
-    AnalysisResult defaulted_inequality(TokenIndex at,
-                                        const OwnedArray<uint32_t> &parameters,
-                                        bool of_class, SemanticIndex &block);
+    Built defaulted_inequality(TokenIndex at,
+                               const OwnedArray<uint32_t> &parameters,
+                               bool of_class);
     AnalysisResult compare_subobjects(TokenIndex at, QualifiedType type,
                                       ExpressionMeaning x, ExpressionMeaning y,
                                       ExpressionMeaning &all, bool &any,
@@ -4437,17 +4524,17 @@ class SemanticAnalysis
                                   ExpressionMeaning y, bool &deleted,
                                   OwnedArray<SemanticIndex> &statements,
                                   QualifiedType category, bool &constant);
-    AnalysisResult defaulted_three_way_end(
-        TokenIndex at, const OwnedArray<uint32_t> &parameters, bool of_class,
-        QualifiedType category, OwnedArray<SemanticIndex> &statements,
-        bool constant, bool equality_compatible, SemanticIndex &block);
+    Built defaulted_three_way_end(TokenIndex at,
+                                  const OwnedArray<uint32_t> &parameters,
+                                  bool of_class, QualifiedType category,
+                                  OwnedArray<SemanticIndex> &statements,
+                                  bool constant, bool equality_compatible);
     int comparison_category(QualifiedType t);
     /* whether the && chain of comparisons node calls a function that is not
        constexpr ([dcl.fct.def.default]/3's constexpr-compatible) */
     bool calls_non_constexpr(SemanticIndex node) const;
-    AnalysisResult defaulted_equality(TokenIndex at,
-                                      const OwnedArray<uint32_t> &parameters,
-                                      SemanticIndex &block);
+    Built defaulted_equality(TokenIndex at,
+                             const OwnedArray<uint32_t> &parameters);
     EntityIndex implicit_member_equality(EntityIndex c, EntityIndex fn);
     EntityIndex defaulted_comparison_class(EntityIndex f);
     AnalysisResult defaulted_comparison_signature(SyntaxRef n, EntityIndex f,
@@ -4855,8 +4942,7 @@ class SemanticAnalysis
                                         uint32_t count, GnuAttributeSet &g);
     bool gnu_cleanup_takes_pointer(EntityIndex function) const;
     bool code_align_argument(TokenIndex at) const;
-    AnalysisResult assume_argument(Statement n, SyntaxElement c, TokenIndex &t,
-                                   SemanticIndex &condition);
+    Built assume_argument(Statement n, SyntaxElement c, TokenIndex &t);
     StatementAttribute statement_attribute_at(TokenIndex t) const;
     bool fallthrough_statement(SyntaxElement s) const;
     bool case_or_default_label(SyntaxElement s) const;
@@ -5381,29 +5467,41 @@ class SemanticAnalysis
                            bool initialized, EntityIndex &declared_entity);
 
     /* ---- the semantic tree (sema/semantic-tree.cpp) ---- */
-    /* a node for the expression m is now */
-    SemanticIndex
-    expression_node(SemanticNode::Kind kind, const ExpressionMeaning &m,
-                    TokenIndex at, NodeSlot a = {}, NodeSlot b = {},
-                    uint8_t op = 0,
-                    const NodeOperands *operands = &no_node_operands);
-    /* the same with op an enumerator (a ConversionKind, an operator, ...) */
-    template <typename Op>
-        requires __is_enum
-    (Op) SemanticIndex
-        expression_node(SemanticNode::Kind kind, const ExpressionMeaning &m,
-                        TokenIndex at, NodeSlot a, NodeSlot b, Op op)
-    {
-        return expression_node(kind, m, at, a, b, static_cast<uint8_t>(op));
-    }
     /* m's node, converted to what m now is; step: the base class a
        conversion between a class and a base goes through */
     void converted(ExpressionMeaning &m, ConversionKind kind,
                    EntityIndex step = {});
-    SemanticIndex
-    statement_node(SemanticNode::Kind kind, TokenIndex at, NodeSlot a = {},
-                   NodeSlot b = {}, NodeSlot c = {}, NodeSlot d = {},
-                   const NodeOperands *operands = &no_node_operands);
+    /* a statement node of kind K at at with the fields given by name:
+       make<node::WhileStatement>(at, {.condition = c, .substatement = s}) */
+    template <SemanticNode::Kind K>
+        requires(K >= SemanticNode::Kind::Block)
+    SemanticIndex make(TokenIndex at, const SemanticFields<K> &fields = {})
+    {
+        SemanticNode n;
+        n.kind = K;
+        n.at = at;
+        fields.store(n.edit<K>(), semantics);
+        return statement_node(n);
+    }
+    SemanticIndex statement_node(const SemanticNode &n);
+    /* an expression node of kind K for the expression m is now; a field
+       kept in the node's value replaces m's */
+    template <SemanticNode::Kind K>
+    SemanticIndex make(const ExpressionMeaning &m, TokenIndex at,
+                       const SemanticFields<K> &fields = {})
+    {
+        SemanticNode n;
+        n.kind = K;
+        n.category = m.category;
+        n.evaluation = m.evaluation;
+        n.type = m.type;
+        n.at = at;
+        fields.store(n.edit<K>(), semantics);
+        if (!n.value)
+            n.value = m.value;
+        return expression_node(n);
+    }
+    SemanticIndex expression_node(const SemanticNode &n);
     TokenIndex first_token(SyntaxElement c) const;
 
     /* ---- expressions ([expr]) ---- */
@@ -5645,9 +5743,8 @@ class SemanticAnalysis
     /* the elements of the array lvalue a (of array type type) each
        initialized from the corresponding element, an initializer_list
        node: an array captured by copy ([expr.prim.lambda.capture]/15) */
-    AnalysisResult copy_array(SyntaxRef at, TokenIndex t,
-                              ExpressionMeaning array, QualifiedType type,
-                              SemanticIndex &node);
+    Built copy_array(SyntaxRef at, TokenIndex t, ExpressionMeaning array,
+                     QualifiedType type);
     /* the capture of local variable e named at t in the current lambda's
        body, and the access to its member (the odr-use of e) */
     AnalysisResult capture_variable(LambdaContext &l, TokenIndex t,
@@ -5976,14 +6073,13 @@ class SemanticAnalysis
                                          bool &kept);
     /* ---- ext/gnu/labels-as-values.cpp ---- */
     AnalysisResult gnu_label_address(SyntaxRef n, ExpressionMeaning &m);
-    AnalysisResult gnu_computed_goto(SyntaxRef n, SemanticIndex &built);
+    Built gnu_computed_goto(SyntaxRef n);
     AnalysisResult check_indirect_gotos();
     /* ---- ext/gnu/asm-statement.cpp ---- */
-    AnalysisResult gnu_asm_statement(GnuAsmStatement n, SemanticIndex &built);
+    Built gnu_asm_statement(GnuAsmStatement n);
     /* [dcl.asm] the namespace-scope asm-declaration */
     AnalysisResult asm_declaration(AsmDeclaration n);
-    AnalysisResult gnu_asm_operand(GnuAsmOperand n, bool output,
-                                   SemanticIndex &built);
+    Built gnu_asm_operand(GnuAsmOperand n, bool output);
     AnalysisResult clang_convertvector(SyntaxRef n, ExpressionMeaning &m);
     bool builtin_addressof_call(SyntaxRef n);
     bool builtin_shufflevector_call(SyntaxRef n);
@@ -7052,9 +7148,8 @@ class SemanticAnalysis
                                  const SemanticNode &x, FundamentalType t,
                                  const ConstantValue &p, const ConstantValue &q,
                                  ConstantValue &v);
-    Constness evaluate_variable(QualifiedType t, SemanticIndex init,
-                                TokenIndex at, SemanticIndex &value,
-                                EntityIndex variable = {});
+    Evaluated evaluate_variable(QualifiedType t, SemanticIndex init,
+                                TokenIndex at, EntityIndex variable = {});
     /* the tree of constant and initializer_list nodes for an evaluated
        object of type t, which lowering emits as data (0: a value it cannot
        be, an indeterminate member, a pointer) */
@@ -7643,8 +7738,8 @@ class SemanticAnalysis
                                StandardKeyword key);
     /* [conv.ptr]/3: the pointer m to class from as a pointer to its base
        to, of type type */
-    AnalysisResult object_to_member_class(TokenIndex at, EntityIndex member,
-                                          SemanticIndex &object);
+    Built object_to_member_class(TokenIndex at, EntityIndex member,
+                                 SemanticIndex from_object);
     AnalysisResult pointer_to_base(TokenIndex at, EntityIndex from,
                                    EntityIndex to, QualifiedType type,
                                    ExpressionMeaning &m);
@@ -7696,19 +7791,16 @@ class SemanticAnalysis
         EntityIndex member;
         SemanticIndex statement;
     };
-    AnalysisResult default_array_initialization(TokenIndex at, EntityIndex m,
-                                                SemanticIndex &statement);
+    Built default_array_initialization(TokenIndex at, EntityIndex m);
     bool member_designated(
         EntityIndex m,
         const OwnedArray<DesignatedInitialization> &designated) const;
     bool variant_initialized(EntityIndex m) const;
     bool default_initializer_names_later_member(EntityIndex c) const;
-    AnalysisResult anonymous_member_initializers(
+    Built anonymous_member_initializers(
         TokenIndex at, EntityIndex anonymous,
-        const OwnedArray<DesignatedInitialization> &designated,
-        SemanticIndex &statement);
-    AnalysisResult default_member_initializer(TokenIndex at, EntityIndex e,
-                                              SemanticIndex &statement);
+        const OwnedArray<DesignatedInitialization> &designated);
+    Built default_member_initializer(TokenIndex at, EntityIndex e);
     /* the subobject e (a base or a non-static data member) of *this */
     AnalysisResult subobject(TokenIndex at, EntityIndex e,
                              ExpressionMeaning &m);
@@ -7822,10 +7914,9 @@ class SemanticAnalysis
                                     EntityIndex base);
     AnalysisResult inherit_constructors(EntityIndex c, SyntaxRef n);
     void inherit_trivial_default_constructor(EntityIndex c);
-    AnalysisResult inherited_base_construct(TokenIndex at,
-                                            const struct InheritedCall &call,
-                                            EntityIndex base,
-                                            SemanticIndex &statement);
+    Built inherited_base_construct(TokenIndex at,
+                                   const struct InheritedCall &call,
+                                   EntityIndex base);
     /* a function whose definition analysis makes itself (an implicit
        special member, a closure type's __invoke and conversion function):
        its parameter scope, the scope it is in, its parameters (with a
@@ -7848,8 +7939,8 @@ class SemanticAnalysis
                             TokenIndex at, SemanticIndex block,
                             SemanticIndex members = {},
                             SemanticIndex destructions = {});
-    AnalysisResult implicit_copy(EntityIndex c, SyntaxRef n, EntityIndex source,
-                                 SemanticIndex &built, bool move = false);
+    Built implicit_copy(EntityIndex c, SyntaxRef n, EntityIndex source,
+                        bool move = false);
     /* [class.dtor]/13: after the body of the destructor of class c, the
        destructors of its members and bases, in the reverse order of
        their construction */
@@ -10015,62 +10106,49 @@ class SemanticAnalysis
                                             SyntaxElement ctor_initializer,
                                             SyntaxElement handlers);
     /* [except.pre]/1, [except.handle]: a function-try-block's handlers, a try_statement whose a is 0 */
-    AnalysisResult function_handlers(SyntaxElement handlers,
-                                     SemanticIndex &built);
-    AnalysisResult handlers(SyntaxElement n,
-                            CheckedSpan<const SyntaxElement> parts,
-                            SemanticIndex &built, EntityIndex conflicts = {});
+    Built function_handlers(SyntaxElement handlers);
+    Built handlers(SyntaxElement n, CheckedSpan<const SyntaxElement> parts,
+                   EntityIndex conflicts = {});
     /* [class.base.init]: a constructor's member initializations, the
        statements of a block (function_body's b) */
-    AnalysisResult
-    ctor_initializer(SyntaxElement list, SemanticIndex &built,
+    Built
+    ctor_initializer(SyntaxElement list,
                      Optional<const struct InheritedCall &> inherited = {});
     void collect_labels(SyntaxElement s);
     /* the statement functions give the statement's node in built (when
        well-formed) */
-    AnalysisResult statement(SyntaxElement s, SemanticIndex &built);
-    AnalysisResult attributed_statement(Statement n, SemanticIndex &built);
+    Built statement(SyntaxElement s);
+    Built attributed_statement(Statement n);
     /* [ext:clang_musttail] musttail on the return statement built: clang's
        rules (built's op is then 1: a tail call or an error in lowering) */
-    AnalysisResult musttail_return(Statement n, SemanticIndex &built);
+    Built musttail_return(Statement n, SemanticIndex returned);
     bool musttail_similar(QualifiedType a, QualifiedType b) const;
     /* a substatement ([stmt.pre]/2): a block scope of its own whose
        outermost names shall not redeclare conflicts' */
-    AnalysisResult substatement(SyntaxElement s, EntityIndex conflicts,
-                                SemanticIndex &built);
-    AnalysisResult compound_statement(CompoundStatement n,
-                                      EntityIndex conflicts,
-                                      SemanticIndex &built);
-    AnalysisResult block_items(SyntaxRef n, SemanticIndex &built);
-    AnalysisResult expression_statement(ExpressionStatement n,
-                                        SemanticIndex &built);
-    AnalysisResult consteval_if_statement(SelectionStatement n,
-                                          SemanticIndex &built);
-    AnalysisResult selection_statement(SelectionStatement n,
-                                       SemanticIndex &built);
-    AnalysisResult iteration_statement(IterationStatement n,
-                                       SemanticIndex &built);
+    Built substatement(SyntaxElement s, EntityIndex conflicts);
+    Built compound_statement(CompoundStatement n, EntityIndex conflicts);
+    Built block_items(SyntaxRef n);
+    Built expression_statement(ExpressionStatement n);
+    Built consteval_if_statement(SelectionStatement n);
+    Built selection_statement(SelectionStatement n);
+    Built iteration_statement(IterationStatement n);
     /* [except.pre]: a try-block, and one of its handlers */
     bool entry_label(SyntaxElement n, bool switched) const;
-    AnalysisResult try_block(TryBlock n, SemanticIndex &built);
+    Built try_block(TryBlock n);
     /* conflicts: a function-try-block's parameter scope, whose names the handler shall not
        redeclare ([basic.scope.block]/2) */
-    AnalysisResult handler(Handler n, SemanticIndex &built,
-                           EntityIndex conflicts = {});
+    Built handler(Handler n, EntityIndex conflicts = {});
     /* [stmt.ranged]: the range-based for statement n, whose
        for-range-declaration is its child declaration */
-    AnalysisResult range_based_for(SyntaxRef n, uint32_t declaration,
-                                   SemanticIndex &built);
-    AnalysisResult exposition_variable(SyntaxRef n, TokenIndex at,
-                                       ExpressionMeaning &m, QualifiedType type,
-                                       bool named, SemanticIndex &declaration,
-                                       ExpressionMeaning &variable);
+    Built range_based_for(SyntaxRef n, uint32_t declaration);
+    Built exposition_variable(SyntaxRef n, TokenIndex at, ExpressionMeaning &m,
+                              QualifiedType type, bool named,
+                              ExpressionMeaning &variable);
     AnalysisResult range_call(SyntaxRef n, TokenIndex at,
                               const ExpressionMeaning &range, uint32_t name,
                               bool member, ExpressionMeaning &m);
-    AnalysisResult for_range_declaration(SyntaxElement d,
-                                         const ExpressionMeaning &element,
-                                         SemanticIndex &built);
+    Built for_range_declaration(SyntaxElement d,
+                                const ExpressionMeaning &element);
     /* ---- [dcl.struct.bind] structured bindings (structured-binding.cpp) */
     /* the structured binding declaration whose ref-qualifier_opt [
        identifier-list ] starts at child first of declaration, its
@@ -10117,8 +10195,8 @@ class SemanticAnalysis
        else of static storage duration with this linkage (at namespace
        scope) */
     Entity::Linkage binding_storage = Entity::Linkage::None;
-    AnalysisResult jump_statement(JumpStatement n, SemanticIndex &built);
-    AnalysisResult labeled_statement(LabeledStatement n, SemanticIndex &built);
+    Built jump_statement(JumpStatement n);
+    Built labeled_statement(LabeledStatement n);
     AnalysisResult case_value(SyntaxRef n, SyntaxElement value,
                               size_t innermost, uint64_t &out);
     AnalysisResult case_label(SyntaxRef n, SyntaxElement low,
@@ -10156,7 +10234,7 @@ class SemanticAnalysis
         }
     };
     /* operand: the operand's node, initialized as the result (0: none) */
-    AnalysisResult return_statement(SyntaxRef n, SemanticIndex &operand);
+    Built return_statement(SyntaxRef n);
     /* the variables declared at block scope, in order, until the
        declaration statement that declares them takes them */
     OwnedArray<EntityIndex> block_variables;

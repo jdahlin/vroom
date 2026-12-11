@@ -53,18 +53,18 @@ bool SemanticAnalysis::decltype_of(const ExpressionMeaning &m, bool named,
             return true;
         }
         const SemanticNode &n = semantics[m.node];
-        if (n.kind == SemanticNode::Kind::Entity &&
-            n.as<SemanticNode::Kind::Entity>().entity()) {
-            type = entity_table[n.entity_a()].type;
+        if (n.kind == node::Entity && n.as<node::Entity>().entity()) {
+            type = entity_table[n.as<node::Entity>().entity()].type;
             /* a class template-parameter's name: its declared type, not
                its object's const one ([temp.param]/8) */
-            if (entity_table[n.entity_a()].details().template_parameter_object)
+            if (entity_table[n.as<node::Entity>().entity()]
+                    .details()
+                    .template_parameter_object)
                 type = QualifiedType::make(type.unqualified(), cv_none);
             return true;
         }
-        if (n.kind == SemanticNode::Kind::Member &&
-            n.as<SemanticNode::Kind::Member>().member()) {
-            type = entity_table[n.entity_b()].type;
+        if (n.kind == node::Member && n.as<node::Member>().member()) {
+            type = entity_table[n.as<node::Member>().member()].type;
             return true;
         }
         /* a function template-id (g<int>, one of a specialization): the
@@ -363,18 +363,16 @@ void SemanticAnalysis::collect_written_calls(SyntaxElement x, uint32_t element,
             unevaluated--;
         }
         unsupported.resize(unsupported_before);
-        if (r == AnalysisResult::WellFormed && m.node &&
-            semantics[m.node].kind == SemanticNode::Kind::Call) {
-            SemanticIndex callee =
-                semantics[m.node].as<SemanticNode::Kind::Call>().callee();
-            if (callee &&
-                semantics[callee].kind == SemanticNode::Kind::Entity) {
+        if (auto call_node = semantics.get<node::Call>(m.node);
+            r == AnalysisResult::WellFormed && m.node && call_node) {
+            SemanticIndex callee = call_node.callee();
+            if (auto entity_node = semantics.get<node::Entity>(callee);
+                callee && entity_node) {
                 WrittenBinding b;
                 SyntaxRef whole = x;
                 b.cast = whole.index().index();
                 b.element = element;
-                b.specialization =
-                    semantics[callee].as<SemanticNode::Kind::Entity>().entity();
+                b.specialization = entity_node.entity();
                 b.type = m.type;
                 found.append(b);
             }
@@ -541,16 +539,15 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         AnalysisResult r = expression(x, m);
         unevaluated--;
         unsupported.resize(unsupported_before);
-        if (r == AnalysisResult::WellFormed && m.node &&
-            semantics[m.node].kind == SemanticNode::Kind::Call) {
-            SemanticIndex callee =
-                semantics[m.node].as<SemanticNode::Kind::Call>().callee();
-            if (callee &&
-                semantics[callee].kind == SemanticNode::Kind::Entity) {
+        if (auto call_node = semantics.get<node::Call>(m.node);
+            r == AnalysisResult::WellFormed && m.node && call_node) {
+            SemanticIndex callee = call_node.callee();
+            if (callee && semantics[callee].kind == node::Entity) {
                 WrittenBinding b;
                 SyntaxRef named = called.callee();
                 b.cast = named.index().index();
-                b.specialization = semantics[callee].entity_a();
+                b.specialization =
+                    semantics[callee].as<node::Entity>().entity();
                 b.type = m.type;
                 found.append(b);
             }

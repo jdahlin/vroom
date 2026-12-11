@@ -45,9 +45,9 @@ void SemanticAnalysis::collect_labels(SyntaxElement s)
  *         attribute-specifier-seq_opt case constant-expression : statement
  *         attribute-specifier-seq_opt default : statement
  */
-AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
-                                                   SemanticIndex &built)
+Built SemanticAnalysis::labeled_statement(LabeledStatement n)
 {
+    SemanticIndex built;
     /* [stmt.label]/1: the optional attribute-specifier-seq appertains to
        the label; [dcl.attr.grammar]/6, [dcl.attr.likelihood]/1: ones that
        change nothing vcc generates, and those clang does not know, are
@@ -59,21 +59,26 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
         if (!part.is(SyntaxKind::AttributeSpecifier,
                      SyntaxKind::AttributeSpecifierSeq) ||
             !attributes_without_effect(part))
-            return not_supported_because(
-                n, "dcl.attr", "attributes of a label that change something");
+            return {not_supported_because(
+                        n, "dcl.attr",
+                        "attributes of a label that change something"),
+                    built};
         lead++;
     }
     if (lead >= n.size())
-        return not_supported_because(n, "stmt.label",
-                                     "a label with no statement parts");
+        return {not_supported_because(n, "stmt.label",
+                                      "a label with no statement parts"),
+                built};
     SyntaxTail m(n, lead);
     TokenIndex first = m[0].token();
     const Token &t = tokens[first];
     SyntaxElement last = last_element(n.elements());
     if (t.kind == TokenKind::Identifier) {
         if (m.size() != 3)
-            return not_supported_because(
-                n, "stmt.label", "an identifier label of unexpected shape");
+            return {
+                not_supported_because(
+                    n, "stmt.label", "an identifier label of unexpected shape"),
+                built};
         for (LabelRecord &l : function_state.labels)
             if (l.point.at == first) {
                 l.point.scope = current_scope;
@@ -81,16 +86,18 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
                 l.analysed = true;
             }
         SemanticIndex labelled = {};
-        AnalysisResult r = statement(last, labelled);
-        const NodeOperands label = {.value = tokens.identifier(first)};
-        built = statement_node(SemanticNode::Kind::IdentifierLabel, first,
-                               labelled, 0, 0, 0, &label);
-        return r;
+        AnalysisResult r = statement(last).into(labelled);
+        built = make<node::IdentifierLabel>(
+            first,
+            {.substatement = labelled, .identifier = tokens.identifier(first)});
+        return {r, built};
     }
     StandardKeyword k = syntax_parser.keyword_of(t);
     if (k != StandardKeyword::Case && k != StandardKeyword::Default)
-        return not_supported_because(
-            n, "stmt.label", "a label that is no identifier, case or default");
+        return {not_supported_because(
+                    n, "stmt.label",
+                    "a label that is no identifier, case or default"),
+                built};
     JumpPoint here;
     here.scope = current_scope;
     here.at = first;
@@ -103,16 +110,17 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
                             "in switch statements",
                             "stmt.label");
         SemanticIndex ignored = {};
-        return worse(result, statement(last, ignored));
+        return {worse(result, statement(last).into(ignored)), built};
     }
     size_t innermost = function_state.switches.size() - 1;
-    SemanticNode::Kind kind = SemanticNode::Kind::DefaultLabel;
+    SemanticNode::Kind kind = node::DefaultLabel;
     uint64_t lo = 0, hi = 0;
     bool is_range = false;
     if (k == StandardKeyword::Default) {
         if (m.size() != 3)
-            return not_supported_because(n, "stmt.label",
-                                         "a default label of unexpected shape");
+            return {not_supported_because(
+                        n, "stmt.label", "a default label of unexpected shape"),
+                    built};
         /* [stmt.switch]/3: "There shall be at most one label of the form
            default : within a switch statement." */
         if (function_state.switches[innermost].has_default)
@@ -129,11 +137,12 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
             high = m[3];
             is_range = true;
         } else if (m.size() != 4) {
-            return not_supported_because(n, "stmt.switch",
-                                         "a case label of unexpected shape");
+            return {not_supported_because(n, "stmt.switch",
+                                          "a case label of unexpected shape"),
+                    built};
         }
         result = case_label(n, m[1], high, innermost, lo, hi);
-        kind = SemanticNode::Kind::CaseLabel;
+        kind = node::CaseLabel;
     }
     if (result != AnalysisResult::IllFormed &&
         jump_bypasses(function_state.switches[innermost].point, here))
@@ -143,16 +152,19 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
                             "initialization",
                             "stmt.dcl");
     SemanticIndex labelled = {};
-    result = worse(result, statement(last, labelled));
+    result = worse(result, statement(last).into(labelled));
     SemanticIndex hi_node = {};
     if (is_range && result == AnalysisResult::WellFormed) {
         ExpressionMeaning hi_m = integer_constant(
             function_state.switches[innermost].type, hi, first);
         hi_node = hi_m.node;
     }
-    const NodeOperands low = {.value = lo};
-    built = statement_node(kind, first, labelled, hi_node, 0, 0, &low);
-    return result;
+    if (kind == node::CaseLabel)
+        built = make<node::CaseLabel>(
+            first, {.substatement = labelled, .range_end = hi_node, .low = lo});
+    else
+        built = make<node::DefaultLabel>(first, {.substatement = labelled});
+    return {result, built};
 }
 
 /*

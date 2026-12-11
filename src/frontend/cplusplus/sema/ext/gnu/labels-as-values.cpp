@@ -48,23 +48,22 @@ AnalysisResult SemanticAnalysis::gnu_label_address(SyntaxRef n,
     m.type = QualifiedType::make(type_table.pointer_to(pointee), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    const NodeOperands target = {.value = g.name};
-    m.node =
-        expression_node(SemanticNode::Kind::LabelAddress, m,
-                        first_element(n.elements()).token(), 0, 0, 0, &target);
+    m.node = make<node::LabelAddress>(m, first_element(n.elements()).token(),
+                                      {.identifier = g.name});
     return AnalysisResult::WellFormed;
 }
 
 /* [ext:gnu_labels_as_values] goto * expression ;: the operand is
    implicitly converted to const void*, as clang does (an integer is an
    error) */
-AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n,
-                                                   SemanticIndex &built)
+Built SemanticAnalysis::gnu_computed_goto(SyntaxRef n)
 {
+    SemanticIndex built;
     if (!function_state.active || n.size() != 4)
-        return not_supported_because(
-            n, "ext.gnu",
-            "a computed goto outside a function body or of unrecognized form");
+        return {not_supported_because(n, "ext.gnu",
+                                      "a computed goto outside a function body "
+                                      "or of unrecognized form"),
+                built};
     ExpressionMeaning m;
     VTRY(r, expression(first_element(n.elements(2)), m));
     VTRY_SET(r, operand_value(n, m));
@@ -74,7 +73,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n,
        unsupported */
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
     if (!behavior.microsoft_extensions && !behavior.microsoft_compatibility &&
-        m.node && semantics[m.node].kind == SemanticNode::Kind::LabelAddress) {
+        m.node && semantics[m.node].kind == node::LabelAddress) {
         GotoRecord direct;
         direct.name =
             static_cast<decltype(direct.name)>(semantics[m.node].value);
@@ -85,11 +84,10 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n,
         direct.computed_in_handler = function_state.jump_handler;
         function_state.gotos.append(direct);
         /* (op: still no statement of a constexpr function, as clang) */
-        const NodeOperands target = {.value = direct.name, .op = 1};
-        built = statement_node(SemanticNode::Kind::GotoStatement,
-                               first_element(n.elements()).token(), 0, 0, 0, 0,
-                               &target);
-        return r;
+        built = make<node::GotoStatement>(
+            first_element(n.elements()).token(),
+            {.identifier = direct.name, .written_computed = uint8_t{1}});
+        return {r, built};
     }
     QualifiedType pointee = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_const);
@@ -102,9 +100,9 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n,
     g.point.region = function_state.jump_region;
     g.node = n;
     function_state.indirect_gotos.append(g);
-    built = statement_node(SemanticNode::Kind::IndirectGotoStatement,
-                           first_element(n.elements()).token(), m.node);
-    return r;
+    built = make<node::IndirectGotoStatement>(
+        first_element(n.elements()).token(), {.address = m.node});
+    return {r, built};
 }
 
 /* [ext:gnu_labels_as_values] at the end of a function: each &&label names a

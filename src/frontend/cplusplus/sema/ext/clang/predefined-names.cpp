@@ -1223,8 +1223,7 @@ AnalysisResult SemanticAnalysis::predefined_name(TokenIndex t,
         cv_none);
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::Unknown;
-    m.node = expression_node(SemanticNode::Kind::PredefinedName, m, t, 0,
-                             f.index(), static_cast<uint8_t>(form));
+    m.node = make<node::PredefinedName>(m, t, {.form = form, .function = f});
     return AnalysisResult::WellFormed;
 }
 

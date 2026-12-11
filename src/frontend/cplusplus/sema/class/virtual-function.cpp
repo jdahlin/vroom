@@ -1086,9 +1086,9 @@ SemanticIndex SemanticAnalysis::vtable_pointer_store(EntityIndex c,
         type_table.fundamental(FundamentalType::Void), cv_none);
     stored.category = ValueCategory::Prvalue;
     stored.evaluation = Constness::NotConstant;
-    SemanticIndex e = expression_node(SemanticNode::Kind::VtablePointerStore,
-                                      stored, at, self.node, c.index());
-    return statement_node(SemanticNode::Kind::ExpressionStatement, at, e);
+    SemanticIndex e = make<node::VtablePointerStore>(
+        stored, at, {.object = self.node, .of_class = c});
+    return make<node::ExpressionStatement>(at, {.expression = e});
 }
 
 /*

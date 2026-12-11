@@ -52,15 +52,15 @@ void walk_constexpr_body(const SemanticTree &tree, SemanticIndex n,
         return;
     const SemanticNode &x = tree[n];
     switch (x.kind) {
-    case SemanticNode::Kind::Block:
-    case SemanticNode::Kind::Declarations: {
+    case node::Block:
+    case node::Declarations: {
         uint32_t first = 0, count = 0;
-        if (x.kind == SemanticNode::Kind::Block) {
-            auto block = x.as<SemanticNode::Kind::Block>();
+        if (x.kind == node::Block) {
+            auto block = x.as<node::Block>();
             first = block.statements_first();
             count = block.statements_count();
         } else {
-            auto list = x.as<SemanticNode::Kind::Declarations>();
+            auto list = x.as<node::Declarations>();
             first = list.declarations_first();
             count = list.declarations_count();
         }
@@ -69,17 +69,17 @@ void walk_constexpr_body(const SemanticTree &tree, SemanticIndex n,
             walk_constexpr_body(tree, items[i], found);
         return;
     }
-    case SemanticNode::Kind::ReturnStatement:
+    case node::ReturnStatement:
         found.returns = true;
         return;
-    case SemanticNode::Kind::DeclarationStatement:
+    case node::DeclarationStatement:
         found.variables.append(n);
         return;
-    case SemanticNode::Kind::GotoStatement:
-    case SemanticNode::Kind::IndirectGotoStatement:
+    case node::GotoStatement:
+    case node::IndirectGotoStatement:
         /* (a goto with op 1 was written as a computed one) */
-        if (x.kind == SemanticNode::Kind::GotoStatement &&
-            !x.as<SemanticNode::Kind::GotoStatement>().written_computed())
+        if (x.kind == node::GotoStatement &&
+            !x.as<node::GotoStatement>().written_computed())
             break;
         if (!found.computed_goto)
             found.computed_goto = x.at;
@@ -87,9 +87,9 @@ void walk_constexpr_body(const SemanticTree &tree, SemanticIndex n,
     /* (clang allows the other statements as extensions, expression
        statements too; an evaluation that modifies an object is what C++11
        cannot run, its "never produces a constant expression") */
-    case SemanticNode::Kind::WhileStatement:
-    case SemanticNode::Kind::DoStatement:
-    case SemanticNode::Kind::ForStatement:
+    case node::WhileStatement:
+    case node::DoStatement:
+    case node::ForStatement:
         if (!found.not_in_cplusplus_11)
             found.not_in_cplusplus_11 = x.at;
         break;
@@ -97,32 +97,29 @@ void walk_constexpr_body(const SemanticTree &tree, SemanticIndex n,
         break;
     }
     switch (x.kind) {
-    case SemanticNode::Kind::IfStatement: {
-        auto chosen = x.as<SemanticNode::Kind::IfStatement>();
+    case node::IfStatement: {
+        auto chosen = x.as<node::IfStatement>();
         walk_constexpr_body(tree, chosen.substatement(), found);
         walk_constexpr_body(tree, chosen.otherwise(), found);
         return;
     }
-    case SemanticNode::Kind::WhileStatement:
-        walk_constexpr_body(
-            tree, x.as<SemanticNode::Kind::WhileStatement>().substatement(),
-            found);
+    case node::WhileStatement:
+        walk_constexpr_body(tree, x.as<node::WhileStatement>().substatement(),
+                            found);
         return;
-    case SemanticNode::Kind::SwitchStatement:
-        walk_constexpr_body(
-            tree, x.as<SemanticNode::Kind::SwitchStatement>().substatement(),
-            found);
+    case node::SwitchStatement:
+        walk_constexpr_body(tree, x.as<node::SwitchStatement>().substatement(),
+                            found);
         return;
-    case SemanticNode::Kind::DoStatement:
-    case SemanticNode::Kind::CaseLabel:
-    case SemanticNode::Kind::DefaultLabel:
-    case SemanticNode::Kind::IdentifierLabel:
+    case node::DoStatement:
+    case node::CaseLabel:
+    case node::DefaultLabel:
+    case node::IdentifierLabel:
         walk_constexpr_body(tree, x.children()[0], found);
         return;
-    case SemanticNode::Kind::ForStatement:
-        walk_constexpr_body(
-            tree, x.as<SemanticNode::Kind::ForStatement>().substatement(),
-            found);
+    case node::ForStatement:
+        walk_constexpr_body(tree, x.as<node::ForStatement>().substatement(),
+                            found);
         return;
     default:
         return;
@@ -438,7 +435,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        default-initializes its bases and members as well */
     if (ctor_init ||
         entity_table[f].special == Entity::SpecialMember::Constructor)
-        result = worse(result, ctor_initializer(ctor_init, members));
+        result = worse(result, ctor_initializer(ctor_init).into(members));
     else if (entity_table[f].special == Entity::SpecialMember::Destructor &&
              !(compound.is(SyntaxKind::CompoundStatement) &&
                compound.size() == 2 &&
@@ -452,9 +449,10 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     SemanticIndex block = {};
     if (defaulted_comparison)
         result = worse(result, defaulted_equality(first_token(compound),
-                                                  parameter_entities, block));
+                                                  parameter_entities)
+                                   .into(block));
     else if (!handlers)
-        result = worse(result, block_items(compound, block));
+        result = worse(result, block_items(compound).into(block));
     else {
         /* [except.pre]/2: "A goto, break, return, or continue statement can be used to transfer control
            out of a try block or handler" only: the compound-statement a region of its own, as a
@@ -462,7 +460,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         jump_region_parents.append(function_state.jump_region);
         ScopedValue<uint32_t> region(function_state.jump_region,
                                      jump_region_parents.size());
-        result = worse(result, block_items(compound, block));
+        result = worse(result, block_items(compound).into(block));
     }
     /* [except.handle]/11: "The scope and lifetime of the parameters of a function or constructor extend
        into the handlers of a function-try-block" */
@@ -472,7 +470,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         ScopedValue<bool> in_handler(function_state.constructor_handler,
                                      entity_table[f].special ==
                                          Entity::SpecialMember::Constructor);
-        result = worse(result, function_handlers(handlers, handled));
+        result = worse(result, function_handlers(handlers).into(handled));
         /* C++11's [dcl.constexpr]/3 and /4 (until C++20): the function-body of a constexpr function or
            constructor shall not be a function-try-block; clang's extension */
         if (entity_table[f].constexpr_ &&
@@ -510,13 +508,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         destructions = subobject_destructions(owner, first_token(compound));
     }
     /* the function's semantic tree: its outermost block and parameters */
-    SemanticIndex body =
-        statement_node(SemanticNode::Kind::FunctionBody, first_token(compound),
-                       block, members, destructions, handled);
-    if (!parameter_entities.empty()) {
-        semantics.set_list(body,
-                           {&parameter_entities[0], parameter_entities.size()});
-    }
+    SemanticIndex body = make<node::FunctionBody>(
+        first_token(compound), {.block = block,
+                                .member_initializers = members,
+                                .destructions = destructions,
+                                .handlers = handled,
+                                .parameters = parameter_entities});
     entity_table[f].definition = body;
     /* [dcl.fct.def.general]/2: "The type of a parameter or the return
        type for a function definition shall not be a (possibly
@@ -781,7 +778,8 @@ TokenIndex SemanticAnalysis::non_literal_variable(SemanticIndex block)
     ConstexprBody found;
     walk_constexpr_body(semantics, block, found);
     for (SemanticIndex v : found.variables) {
-        const Entity &e = entity_table[semantics[v].entity_a()];
+        const Entity &e = entity_table
+            [semantics[v].as<node::DeclarationStatement>().variable()];
         if (e.automatic && literal_type(e.type) == Constness::NotConstant)
             return semantics[v].at;
     }
@@ -848,9 +846,11 @@ void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,
                                           SemanticIndex members,
                                           SemanticIndex destructions)
 {
-    SemanticIndex body = statement_node(SemanticNode::Kind::FunctionBody, at,
-                                        block, members, destructions);
-    semantics.set_list(body, {s.parameters.data(), s.parameters.size()});
+    SemanticIndex body =
+        make<node::FunctionBody>(at, {.block = block,
+                                      .member_initializers = members,
+                                      .destructions = destructions,
+                                      .parameters = s.parameters});
     entity_table[s.function].definition = body;
     require_parameter_destructors(s.parameters.data(), s.parameters.size());
     DefinitionRecord record;
