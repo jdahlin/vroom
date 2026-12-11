@@ -2276,6 +2276,14 @@ class SemanticNode
 
 const char *semantic_kind_name(SemanticNode::Kind kind);
 
+/* the operands only a few kinds have; value, when nonzero, in place of
+   the meaning's */
+struct NodeOperands {
+    uint32_t c = 0, d = 0;
+    QualifiedType computation;
+    uint64_t value = 0;
+};
+
 class SemanticTree
 {
   public:
@@ -5074,7 +5082,8 @@ class SemanticAnalysis
     /* a node for the expression m is now */
     uint32_t expression_node(SemanticNode::Kind kind,
                              const ExpressionMeaning &m, TokenIndex at,
-                             uint32_t a = 0, uint32_t b = 0, uint8_t op = 0);
+                             uint32_t a = 0, uint32_t b = 0, uint8_t op = 0,
+                             const NodeOperands *operands = nullptr);
     /* the same with op an enumerator (a ConversionKind, an operator, ...) */
     template <typename Op>
         requires __is_enum

@@ -189,7 +189,8 @@ bool SemanticAnalysis::pass_deferred_needs()
 uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                                            const ExpressionMeaning &m,
                                            TokenIndex at, uint32_t a,
-                                           uint32_t b, uint8_t op)
+                                           uint32_t b, uint8_t op,
+                                           const NodeOperands *operands)
 {
     if (!unevaluated) {
         EntityIndex function = 0;
@@ -287,6 +288,13 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
     n.a = a;
     n.b = b;
     n.value = m.value;
+    if (operands) {
+        n.c = operands->c;
+        n.d = operands->d;
+        n.computation = operands->computation;
+        if (operands->value)
+            n.value = operands->value;
+    }
     return semantics.add(n);
 }
 
