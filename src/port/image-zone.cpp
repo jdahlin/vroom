@@ -1,7 +1,8 @@
 /* image-zone.cpp: the zone of include/port/image-zone.h */
 #include "port/image-zone.h"
 
-#ifdef __linux__
+#if defined(__linux__) &&                                                      \
+    !defined(__FILC__) /* Fil-C: no raw .data or fixed addresses */
 
 #include <elf.h>
 #include <errno.h>
@@ -847,7 +848,7 @@ void *image_realloc_any(void *p, size_t n)
 
 } // namespace port
 
-#else /* no image on other hosts: the zone is never made */
+#else /* no image on other hosts or under Fil-C: the zone is never made */
 
 #include <errno.h>
 #include <stdlib.h>

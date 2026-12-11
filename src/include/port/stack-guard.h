@@ -16,11 +16,12 @@ void stack_guard_init();
 
 static inline int stack_guard_low()
 {
-    char here;
-
+    /* the frame, not a local's address: under Fil-C a local whose address
+       is taken lives in the collected heap */
     if (!port::stack_guard_limit) [[unlikely]]
         port::stack_guard_init();
-    return reinterpret_cast<uintptr_t>(&here) < port::stack_guard_limit;
+    return reinterpret_cast<uintptr_t>(__builtin_frame_address(0)) <
+           port::stack_guard_limit;
 }
 
 } // namespace port

@@ -507,8 +507,11 @@ static bool cxx_prefix_start(CxxPrefixWorker *w,
     posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
     posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
-    /* other requests' descriptors are open: none of them */
+    /* other requests' descriptors are open: none of them (glibc 2.34; musl
+       has no closefrom action, so there the worker inherits them) */
+#ifdef __GLIBC__
     posix_spawn_file_actions_addclosefrom_np(&actions, 4);
+#endif
     posix_spawnattr_init(&attributes);
     sigemptyset(&none);
     posix_spawnattr_setsigmask(&attributes, &none);

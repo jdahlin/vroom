@@ -15294,8 +15294,8 @@ bool Emitter::build_destroy_array(vir::Function *f)
         first = b->symbol_address(r.synthesis.object);
     cleanups.append({.object = first,
                      .destructor = r.synthesis.destructor,
-                     .step = r.synthesis.size,
-                     .count = r.synthesis.count});
+                     .count = r.synthesis.count,
+                     .step = r.synthesis.size});
     if (!leave(0, true))
         return false;
     b->return_void();
