@@ -389,8 +389,12 @@ AnalysisResult SemanticAnalysis::select_for_target(
             function = f;
         } else if (same_parameters(type_table, x.type.unqualified(),
                                    wanted_type.unqualified())) {
-            /* A return type or exception specification that differs. */
-            close = true;
+            /* An exception specification that differs, or a return type
+               still to deduce; another return type is no match */
+            QualifiedType returned = type_table[x.type.unqualified()].operand;
+            if (returned == type_table[wanted_type.unqualified()].operand ||
+                contains_placeholder(returned))
+                close = true;
         }
     }
     if (function) {
