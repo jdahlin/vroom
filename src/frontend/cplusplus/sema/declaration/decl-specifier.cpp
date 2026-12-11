@@ -1110,7 +1110,7 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
        namespace or class does not find is ill-formed, unless a declaration
        analysis does not know may declare it */
     if (!e && !found.unknown && !found.unknown_entity &&
-        !unparsed_may_declare(tokens.identifier(t))) {
+        !unparsed_may_declare_in(tokens.identifier(t), scope.entity)) {
         LookupResult any = lookup_qualified(scope.entity, tokens.identifier(t),
                                             LookupFilter::Any);
         if (!any.entity && !any.unknown && !any.unknown_entity &&
@@ -1221,7 +1221,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
         if (!e && naming && (!instantiation_depth || complete_class) &&
             (!defining_class || complete_class) &&
             !n.is(SyntaxKind::TypeRequirement) &&
-            !unparsed_may_declare(tokens.identifier(t))) {
+            !unparsed_may_declare_in(tokens.identifier(t), naming)) {
             LookupResult any = lookup_qualified(naming, tokens.identifier(t),
                                                 LookupFilter::Any);
             if (!any.entity && !any.unknown && !any.ambiguous &&

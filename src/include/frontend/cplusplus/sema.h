@@ -11243,6 +11243,10 @@ class SemanticAnalysis
     bool
     unparsed_may_declare_visible(uint32_t name,
                                  const OwnedArray<EntityIndex> &spaces) const;
+    /* ... one that may declare it as a member of nominated (a qualified
+       name's namespace or class) */
+    bool unparsed_may_declare_in(uint32_t name, EntityIndex nominated) const;
+    bool unparsed_scope_reaches(EntityIndex scope, EntityIndex target) const;
     /* every declaration not parsed that may declare the name is in error
        (UnparsedRange::erroneous), and one of them spells it */
     bool unparsed_declarers_in_error(uint32_t name) const;

@@ -467,6 +467,12 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
         if (definite && if_exists && !found.entity && !found.unknown_entity &&
             !found.unknown && !found.ambiguous)
             return AnalysisResult::WellFormed;
+        if (definite && instantiation_depth && !found.entity &&
+            !found.unknown_entity && !found.unknown && !found.ambiguous)
+            return not_supported_because(
+                n, "namespace.udecl",
+                "an instantiated using typename naming nothing, whose "
+                "attributes (using_if_exists) are not seen");
         class_member = q.entity && !is_namespace(q.entity) &&
                        entity_table[q.entity].kind == Entity::Kind::ClassType;
         if (found.entity && q.entity && is_namespace(q.entity) &&
