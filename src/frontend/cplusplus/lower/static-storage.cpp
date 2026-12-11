@@ -146,7 +146,7 @@ void CLowering::static_initialization(EntityIndex e, uint32_t init,
     OwnedArray<uint32_t> after;
     uint32_t list = init;
     if (list && node(list).kind == SemanticNode::Kind::BindReference)
-        list = node(list).a;
+        list = node(list).as<SemanticNode::Kind::BindReference>().operand();
     static_backing = nullptr;
     if (list)
         static_backing = backing_array(list);
@@ -463,13 +463,18 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         fail("a guarded local static outside a function", n.at);
         return;
     }
-    bool constant = !n.b || constants.constant_initializer(n.b);
+    bool constant =
+        !n.as<SemanticNode::Kind::DeclarationStatement>().initializer() ||
+        constants.constant_initializer(
+            n.as<SemanticNode::Kind::DeclarationStatement>().initializer());
     uint32_t s = symbol(e, n.at);
     if (!s)
         return;
     uint32_t data = 0;
-    if (n.b && constant) {
-        data = initializer(n.b);
+    if (n.as<SemanticNode::Kind::DeclarationStatement>().initializer() &&
+        constant) {
+        data = initializer(
+            n.as<SemanticNode::Kind::DeclarationStatement>().initializer());
         if (!data)
             return;
     }
@@ -493,7 +498,10 @@ void CLowering::guarded_initialization(const SemanticNode &n,
            concurrent initialization: a thread-local guard byte, set once
            the object is made */
         if (!constant && !direct_only())
-            static_initialization(e, n.b, inner, n.at);
+            static_initialization(
+                e,
+                n.as<SemanticNode::Kind::DeclarationStatement>().initializer(),
+                inner, n.at);
         if (destructor)
             static_destruction(e, inner, n.at);
         if (failure.what)
@@ -514,7 +522,9 @@ void CLowering::guarded_initialization(const SemanticNode &n,
             return;
     }
     if (!constant && !direct_only())
-        static_initialization(e, n.b, inner, n.at);
+        static_initialization(
+            e, n.as<SemanticNode::Kind::DeclarationStatement>().initializer(),
+            inner, n.at);
     if (destructor)
         static_destruction(e, inner, n.at);
     if (failure.what)

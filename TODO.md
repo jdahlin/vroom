@@ -1109,6 +1109,14 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   type need to take a lower one.  Validate: layouts against clang
   (`bench/cxx-sema.py`) and a run test under `src/test/cxx/run/`.
 
+## vir::emit's checks (2026-12-11, CodeRabbit on #1274, code of #1267)
+
+`include/vir/build.h`: `emit` with `char` or `bool` flags does not compile
+(`std::in_range`); an immediate over 32 bits is cut, not refused; a result type
+out of range is shifted by before it is rejected; `Icmp`/`Fcmp` accept operands
+of two types until the verifier.  `SPEC-vir.md` 7.5.1a says `i16x8` is for the
+listed operations "only", which 7.5.1c and the opcode table contradict.
+
 ## C++ direct builder: -Wpsabi on calls (2026-12-09)
 `-Wpsabi` for a call that passes or returns a vector over 16 bytes
 (x86-64) is found by `codegen_psabi_warn` walking the C bodies of the C

@@ -15,6 +15,21 @@ template <> class SemanticView<SemanticNode::Kind::Constant>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Constant>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_constant(uint64_t v) const
+    {
+        n.value = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::StringLiteral>
 {
   public:
@@ -24,6 +39,17 @@ template <> class SemanticView<SemanticNode::Kind::StringLiteral>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::StringLiteral>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Entity>
@@ -43,6 +69,25 @@ template <> class SemanticView<SemanticNode::Kind::Entity>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Entity>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_entity(EntityIndex v) const
+    {
+        n.set_entity_a(v);
+    }
+    void set_forwarded(bool v) const
+    {
+        n.op = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Conversion>
@@ -68,6 +113,29 @@ template <> class SemanticView<SemanticNode::Kind::Conversion>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Conversion>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operand(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_base_subobject(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+    void set_offset(uint64_t v) const
+    {
+        n.value = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::VectorShuffle>
 {
   public:
@@ -82,6 +150,10 @@ template <> class SemanticView<SemanticNode::Kind::VectorShuffle>
     {
         return n.b;
     }
+    uint8_t builtin() const
+    {
+        return n.op;
+    }
     uint32_t lanes_first() const
     {
         return n.first;
@@ -93,6 +165,34 @@ template <> class SemanticView<SemanticNode::Kind::VectorShuffle>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::VectorShuffle>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_left(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_right(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_builtin(uint8_t v) const
+    {
+        n.op = v;
+    }
+    void set_lanes(uint32_t first, uint32_t count) const
+    {
+        n.first = first;
+        n.count = count;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::ComplexValue>
@@ -114,6 +214,25 @@ template <> class SemanticView<SemanticNode::Kind::ComplexValue>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::ComplexValue>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_real(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_imaginary(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::ComplexPart>
 {
   public:
@@ -133,6 +252,25 @@ template <> class SemanticView<SemanticNode::Kind::ComplexPart>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::ComplexPart>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operand(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_part(uint8_t v) const
+    {
+        n.op = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::CompoundLiteral>
 {
   public:
@@ -146,6 +284,21 @@ template <> class SemanticView<SemanticNode::Kind::CompoundLiteral>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::CompoundLiteral>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_initializer(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Unary>
@@ -163,6 +316,21 @@ template <> class SemanticView<SemanticNode::Kind::Unary>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Unary>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operand(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::Address>
 {
   public:
@@ -176,6 +344,21 @@ template <> class SemanticView<SemanticNode::Kind::Address>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Address>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operand(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Indirection>
@@ -193,6 +376,21 @@ template <> class SemanticView<SemanticNode::Kind::Indirection>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Indirection>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operand(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::Increment>
 {
   public:
@@ -206,6 +404,21 @@ template <> class SemanticView<SemanticNode::Kind::Increment>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Increment>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operand(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Binary>
@@ -227,6 +440,25 @@ template <> class SemanticView<SemanticNode::Kind::Binary>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Binary>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_left(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_right(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::LogicalAnd>
 {
   public:
@@ -246,6 +478,25 @@ template <> class SemanticView<SemanticNode::Kind::LogicalAnd>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::LogicalAnd>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_left(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_right(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::LogicalOr>
 {
   public:
@@ -263,6 +514,25 @@ template <> class SemanticView<SemanticNode::Kind::LogicalOr>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::LogicalOr>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_left(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_right(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Assignment>
@@ -296,6 +566,37 @@ template <> class SemanticView<SemanticNode::Kind::Assignment>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Assignment>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_left(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_right(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_initializes(bool v) const
+    {
+        n.c = v;
+    }
+    void set_member_store(bool v) const
+    {
+        n.d = v;
+    }
+    void set_computation(QualifiedType v) const
+    {
+        n.computation = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::Conditional>
 {
   public:
@@ -323,6 +624,33 @@ template <> class SemanticView<SemanticNode::Kind::Conditional>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Conditional>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_condition(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_when_true(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_when_false(uint32_t v) const
+    {
+        n.c = v;
+    }
+    void set_omitted_operand(uint32_t v) const
+    {
+        n.d = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::Comma>
 {
   public:
@@ -340,6 +668,25 @@ template <> class SemanticView<SemanticNode::Kind::Comma>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Comma>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_left(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_right(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Call>
@@ -377,6 +724,38 @@ template <> class SemanticView<SemanticNode::Kind::Call>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Call>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_callee(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_object(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_virtual_call(bool v) const
+    {
+        n.c = v;
+    }
+    void set_right_first(bool v) const
+    {
+        n.d = v;
+    }
+    void set_arguments(uint32_t first, uint32_t count) const
+    {
+        n.first = first;
+        n.count = count;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::Subscript>
 {
   public:
@@ -398,6 +777,29 @@ template <> class SemanticView<SemanticNode::Kind::Subscript>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Subscript>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_base(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_index(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_index_first(bool v) const
+    {
+        n.op = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Member>
@@ -423,6 +825,29 @@ template <> class SemanticView<SemanticNode::Kind::Member>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Member>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_object(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_member(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+    void set_accessed_through(uint32_t v) const
+    {
+        n.c = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::BoundMemberFunction>
 {
   public:
@@ -437,9 +862,36 @@ template <> class SemanticView<SemanticNode::Kind::BoundMemberFunction>
     {
         return n.entity_b();
     }
+    uint32_t accessed_through() const
+    {
+        return n.c;
+    }
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::BoundMemberFunction>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_object(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_member(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+    void set_accessed_through(uint32_t v) const
+    {
+        n.c = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::MemberPointer>
@@ -455,6 +907,21 @@ template <> class SemanticView<SemanticNode::Kind::MemberPointer>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::MemberPointer>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_member(EntityIndex v) const
+    {
+        n.set_entity_a(v);
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::MemberPointerAccess>
@@ -476,6 +943,25 @@ template <> class SemanticView<SemanticNode::Kind::MemberPointerAccess>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::MemberPointerAccess>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_object(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_pointer(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::Zero>
 {
   public:
@@ -485,6 +971,17 @@ template <> class SemanticView<SemanticNode::Kind::Zero>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Zero>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::InitializerList>
@@ -514,6 +1011,30 @@ template <> class SemanticView<SemanticNode::Kind::InitializerList>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::InitializerList>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_union_member(EntityIndex v) const
+    {
+        n.set_entity_a(v);
+    }
+    void set_elements(uint32_t first, uint32_t count) const
+    {
+        n.first = first;
+        n.count = count;
+    }
+    void set_parenthesized(bool v) const
+    {
+        n.op = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::DefaultMemberInitializer>
 {
   public:
@@ -533,6 +1054,25 @@ template <> class SemanticView<SemanticNode::Kind::DefaultMemberInitializer>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::DefaultMemberInitializer>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_initializer(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_this_object(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::BindReference>
 {
   public:
@@ -546,6 +1086,21 @@ template <> class SemanticView<SemanticNode::Kind::BindReference>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::BindReference>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operand(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Construct>
@@ -579,6 +1134,34 @@ template <> class SemanticView<SemanticNode::Kind::Construct>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Construct>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_object(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_constructor(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+    void set_zeroes_first(bool v) const
+    {
+        n.op = v;
+    }
+    void set_arguments(uint32_t first, uint32_t count) const
+    {
+        n.first = first;
+        n.count = count;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::Destroy>
 {
   public:
@@ -600,6 +1183,29 @@ template <> class SemanticView<SemanticNode::Kind::Destroy>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Destroy>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_object(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_destructor(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+    void set_virtual_call(bool v) const
+    {
+        n.c = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::NewObject>
@@ -628,9 +1234,48 @@ template <> class SemanticView<SemanticNode::Kind::NewObject>
     {
         return n.value;
     }
+    uint32_t deallocation() const
+    {
+        return n.first;
+    }
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::NewObject>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_allocation(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_initialization(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_may_return_null(bool v) const
+    {
+        n.c = v;
+    }
+    void set_element_count(uint32_t v) const
+    {
+        n.d = v;
+    }
+    void set_cookie(uint64_t v) const
+    {
+        n.value = v;
+    }
+    void set_deallocation(uint32_t v) const
+    {
+        n.first = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Allocated>
@@ -644,6 +1289,17 @@ template <> class SemanticView<SemanticNode::Kind::Allocated>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Allocated>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::ArrayCount>
 {
   public:
@@ -653,6 +1309,17 @@ template <> class SemanticView<SemanticNode::Kind::ArrayCount>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::ArrayCount>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::ArraySize>
@@ -678,6 +1345,29 @@ template <> class SemanticView<SemanticNode::Kind::ArraySize>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::ArraySize>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_elements(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_element_size(uint64_t v) const
+    {
+        n.value = v;
+    }
+    void set_cookie(uint32_t v) const
+    {
+        n.d = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::ArrayIndex>
 {
   public:
@@ -687,6 +1377,17 @@ template <> class SemanticView<SemanticNode::Kind::ArrayIndex>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::ArrayIndex>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::DeleteObject>
@@ -724,6 +1425,41 @@ template <> class SemanticView<SemanticNode::Kind::DeleteObject>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::DeleteObject>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operand(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_destruction(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_deallocation(uint32_t v) const
+    {
+        n.c = v;
+    }
+    void set_cookie(uint32_t v) const
+    {
+        n.d = v;
+    }
+    void set_virtual_destructor(uint64_t v) const
+    {
+        n.value = v;
+    }
+    void set_allocated(QualifiedType v) const
+    {
+        n.computation = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::ThrowException>
 {
   public:
@@ -743,6 +1479,25 @@ template <> class SemanticView<SemanticNode::Kind::ThrowException>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::ThrowException>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_initialization(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_thrown(QualifiedType v) const
+    {
+        n.computation = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::ExceptionObject>
 {
   public:
@@ -752,6 +1507,17 @@ template <> class SemanticView<SemanticNode::Kind::ExceptionObject>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::ExceptionObject>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::VaArg>
@@ -769,6 +1535,21 @@ template <> class SemanticView<SemanticNode::Kind::VaArg>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::VaArg>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_list(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::LabelAddress>
 {
   public:
@@ -782,6 +1563,21 @@ template <> class SemanticView<SemanticNode::Kind::LabelAddress>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::LabelAddress>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_identifier(uint64_t v) const
+    {
+        n.value = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::GnuAsmOperand>
@@ -807,6 +1603,29 @@ template <> class SemanticView<SemanticNode::Kind::GnuAsmOperand>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::GnuAsmOperand>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_expression(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_symbolic_name(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_output(uint64_t v) const
+    {
+        n.value = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::SourceLocation>
 {
   public:
@@ -824,6 +1643,25 @@ template <> class SemanticView<SemanticNode::Kind::SourceLocation>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::SourceLocation>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_builtin(uint8_t v) const
+    {
+        n.op = v;
+    }
+    void set_function(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::PredefinedName>
@@ -845,6 +1683,25 @@ template <> class SemanticView<SemanticNode::Kind::PredefinedName>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::PredefinedName>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_form(uint8_t v) const
+    {
+        n.op = v;
+    }
+    void set_function(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::DefaultArgument>
 {
   public:
@@ -862,6 +1719,25 @@ template <> class SemanticView<SemanticNode::Kind::DefaultArgument>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::DefaultArgument>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_initializer(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_function(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::VtablePointerStore>
@@ -883,6 +1759,25 @@ template <> class SemanticView<SemanticNode::Kind::VtablePointerStore>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::VtablePointerStore>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_object(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_of_class(EntityIndex v) const
+    {
+        n.set_entity_b(v);
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::VariableSize>
 {
   public:
@@ -896,6 +1791,21 @@ template <> class SemanticView<SemanticNode::Kind::VariableSize>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::VariableSize>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_array(QualifiedType v) const
+    {
+        n.computation = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Block>
@@ -915,6 +1825,22 @@ template <> class SemanticView<SemanticNode::Kind::Block>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Block>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_statements(uint32_t first, uint32_t count) const
+    {
+        n.first = first;
+        n.count = count;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::ExpressionStatement>
@@ -940,6 +1866,29 @@ template <> class SemanticView<SemanticNode::Kind::ExpressionStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::ExpressionStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_expression(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_materializes(bool v) const
+    {
+        n.c = v;
+    }
+    void set_variant(uint32_t v) const
+    {
+        n.d = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::DeclarationStatement>
 {
   public:
@@ -959,6 +1908,25 @@ template <> class SemanticView<SemanticNode::Kind::DeclarationStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::DeclarationStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_variable(EntityIndex v) const
+    {
+        n.set_entity_a(v);
+    }
+    void set_initializer(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::Declarations>
 {
   public:
@@ -976,6 +1944,22 @@ template <> class SemanticView<SemanticNode::Kind::Declarations>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::Declarations>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_declarations(uint32_t first, uint32_t count) const
+    {
+        n.first = first;
+        n.count = count;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::IfStatement>
@@ -1013,6 +1997,41 @@ template <> class SemanticView<SemanticNode::Kind::IfStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::IfStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_condition(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_otherwise(uint32_t v) const
+    {
+        n.c = v;
+    }
+    void set_init(uint32_t v) const
+    {
+        n.d = v;
+    }
+    void set_mode(uint8_t v) const
+    {
+        n.op = v;
+    }
+    void set_selected(uint64_t v) const
+    {
+        n.value = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::WhileStatement>
 {
   public:
@@ -1032,6 +2051,25 @@ template <> class SemanticView<SemanticNode::Kind::WhileStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::WhileStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_condition(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::DoStatement>
 {
   public:
@@ -1049,6 +2087,25 @@ template <> class SemanticView<SemanticNode::Kind::DoStatement>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::DoStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_condition(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::ForStatement>
@@ -1078,6 +2135,33 @@ template <> class SemanticView<SemanticNode::Kind::ForStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::ForStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_init(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_condition(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_step(uint32_t v) const
+    {
+        n.c = v;
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.d = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::ArrayLoop>
 {
   public:
@@ -1099,6 +2183,29 @@ template <> class SemanticView<SemanticNode::Kind::ArrayLoop>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::ArrayLoop>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_backwards(bool v) const
+    {
+        n.b = v;
+    }
+    void set_elements(uint64_t v) const
+    {
+        n.value = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::SwitchStatement>
@@ -1128,6 +2235,33 @@ template <> class SemanticView<SemanticNode::Kind::SwitchStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::SwitchStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_condition(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_constant_condition(uint32_t v) const
+    {
+        n.c = v;
+    }
+    void set_init(uint32_t v) const
+    {
+        n.d = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::CaseLabel>
 {
   public:
@@ -1151,6 +2285,29 @@ template <> class SemanticView<SemanticNode::Kind::CaseLabel>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::CaseLabel>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_range_end(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_low(uint64_t v) const
+    {
+        n.value = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::StatementExpression>
 {
   public:
@@ -1161,9 +2318,32 @@ template <> class SemanticView<SemanticNode::Kind::StatementExpression>
     {
         return n.a;
     }
+    uint32_t result() const
+    {
+        return n.b;
+    }
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::StatementExpression>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_result(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::DefaultLabel>
@@ -1179,6 +2359,21 @@ template <> class SemanticView<SemanticNode::Kind::DefaultLabel>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::DefaultLabel>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::IdentifierLabel>
@@ -1200,6 +2395,25 @@ template <> class SemanticView<SemanticNode::Kind::IdentifierLabel>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::IdentifierLabel>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_substatement(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_identifier(uint64_t v) const
+    {
+        n.value = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::GotoStatement>
 {
   public:
@@ -1219,6 +2433,25 @@ template <> class SemanticView<SemanticNode::Kind::GotoStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::GotoStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_identifier(uint64_t v) const
+    {
+        n.value = v;
+    }
+    void set_written_computed(uint8_t v) const
+    {
+        n.op = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::IndirectGotoStatement>
 {
   public:
@@ -1234,6 +2467,21 @@ template <> class SemanticView<SemanticNode::Kind::IndirectGotoStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::IndirectGotoStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_address(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::BreakStatement>
 {
   public:
@@ -1245,6 +2493,17 @@ template <> class SemanticView<SemanticNode::Kind::BreakStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::BreakStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::ContinueStatement>
 {
   public:
@@ -1254,6 +2513,17 @@ template <> class SemanticView<SemanticNode::Kind::ContinueStatement>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::ContinueStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::ReturnStatement>
@@ -1273,6 +2543,25 @@ template <> class SemanticView<SemanticNode::Kind::ReturnStatement>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::ReturnStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operand(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_musttail(uint8_t v) const
+    {
+        n.op = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::GnuAsmStatement>
@@ -1314,6 +2603,42 @@ template <> class SemanticView<SemanticNode::Kind::GnuAsmStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::GnuAsmStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_operands(uint32_t first, uint32_t count) const
+    {
+        n.first = first;
+        n.count = count;
+    }
+    void set_outputs(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_clobbers_first(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_clobbers_count(uint32_t v) const
+    {
+        n.c = v;
+    }
+    void set_labels_first(uint32_t v) const
+    {
+        n.d = v;
+    }
+    void set_flags(uint64_t v) const
+    {
+        n.value = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::TryStatement>
 {
   public:
@@ -1335,6 +2660,26 @@ template <> class SemanticView<SemanticNode::Kind::TryStatement>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::TryStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_block(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_handlers(uint32_t first, uint32_t count) const
+    {
+        n.first = first;
+        n.count = count;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::Handler>
@@ -1360,6 +2705,29 @@ template <> class SemanticView<SemanticNode::Kind::Handler>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::Handler>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_declaration(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_block(uint32_t v) const
+    {
+        n.c = v;
+    }
+    void set_caught(QualifiedType v) const
+    {
+        n.computation = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::AssumeStatement>
 {
   public:
@@ -1375,6 +2743,21 @@ template <> class SemanticView<SemanticNode::Kind::AssumeStatement>
     [[maybe_unused]] const SemanticNode &n;
 };
 
+template <> class SemanticEdit<SemanticNode::Kind::AssumeStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_condition(uint32_t v) const
+    {
+        n.a = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::NullStatement>
 {
   public:
@@ -1384,6 +2767,17 @@ template <> class SemanticView<SemanticNode::Kind::NullStatement>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::NullStatement>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::ConditionDeclaration>
@@ -1403,6 +2797,25 @@ template <> class SemanticView<SemanticNode::Kind::ConditionDeclaration>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::ConditionDeclaration>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_declaration(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_condition(uint32_t v) const
+    {
+        n.b = v;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 template <> class SemanticView<SemanticNode::Kind::FunctionBody>
@@ -1438,6 +2851,38 @@ template <> class SemanticView<SemanticNode::Kind::FunctionBody>
 
   private:
     [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::FunctionBody>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_block(uint32_t v) const
+    {
+        n.a = v;
+    }
+    void set_member_initializers(uint32_t v) const
+    {
+        n.b = v;
+    }
+    void set_destructions(uint32_t v) const
+    {
+        n.c = v;
+    }
+    void set_handlers(uint32_t v) const
+    {
+        n.d = v;
+    }
+    void set_parameters(uint32_t first, uint32_t count) const
+    {
+        n.first = first;
+        n.count = count;
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
 };
 
 /* per kind with a view: bit 0 to 3, its a to d is a child node */
@@ -1500,7 +2945,7 @@ inline constexpr std::array<uint8_t, 73> semantic_child_mask = {
     1, /* ArrayLoop */
     15, /* SwitchStatement */
     3, /* CaseLabel */
-    1, /* StatementExpression */
+    3, /* StatementExpression */
     1, /* DefaultLabel */
     1, /* IdentifierLabel */
     0, /* GotoStatement */

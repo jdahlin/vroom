@@ -749,7 +749,7 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
         switch (s.kind) {
         case SemanticNode::Kind::Conversion:
         case SemanticNode::Kind::Address:
-            node = s.a;
+            node = s.children()[0];
             continue;
         case SemanticNode::Kind::Entity:
         case SemanticNode::Kind::MemberPointer:
