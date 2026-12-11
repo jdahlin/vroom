@@ -17,6 +17,7 @@
 #ifndef VCC_CPLUSPLUS_SEMA_H
 #define VCC_CPLUSPLUS_SEMA_H
 
+#include "common/bytes.h"
 #include "common/constant-arithmetic.h"
 #include "frontend/cplusplus/parse.h"
 #include "frontend/cplusplus/syntax.h"
@@ -25,9 +26,11 @@
 #include "frontend/cplusplus/sema/enum-properties.h"
 #include "common/fail.h"
 #include "frontend/cplusplus/flags.h"
+#include "port/cpu.h"
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <source_location>
 
 namespace cplusplus
 {
@@ -1818,16 +1821,34 @@ inline AnalysisResult worse(AnalysisResult a, AnalysisResult b)
 
 /* a construct analysis has no rules for yet */
 /* where in vcc's source a function was called from: its default argument's
-   __builtin_FILE/LINE/FUNCTION are the caller's (as std::source_location) */
+   std::source_location and port::caller_function are the caller's */
 struct CallSite {
     const char *file;
     unsigned line;
     const char *function;
-    explicit CallSite(const char *f = __builtin_FILE(),
-                      unsigned l = __builtin_LINE(),
-                      const char *fn = __builtin_FUNCTION())
-        : file(f), line(l), function(fn)
+    explicit CallSite(
+        const char *fn = port::caller_function(),
+        std::source_location where = std::source_location::current())
+        : file(where.file_name()), line(where.line()), function(fn)
     {
+    }
+};
+
+/* counts an analysed declaration of an allocation function at its scope's
+   end, unless its checks counted it */
+struct AnalysedAllocation {
+    uint32_t &count;
+    uint32_t before;
+    bool applies;
+    AnalysedAllocation(uint32_t &c, bool a) : count(c), before(c), applies(a)
+    {
+    }
+    AnalysedAllocation(const AnalysedAllocation &) = delete;
+    AnalysedAllocation &operator=(const AnalysedAllocation &) = delete;
+    ~AnalysedAllocation()
+    {
+        if (applies && count == before)
+            count++;
     }
 };
 
@@ -2429,17 +2450,13 @@ class SemanticTree
         static_assert(sizeof changed % sizeof(uint64_t) == 0);
         uint64_t differing = 0;
         for (size_t i = 0; i < sizeof changed; i += sizeof(uint64_t)) {
-            uint64_t before = 0, after = 0;
-            __builtin_memcpy(&before,
-                             static_cast<const char *>(
-                                 static_cast<const void *>(&nodes[n])) +
-                                 i,
-                             sizeof before);
-            __builtin_memcpy(
-                &after,
+            uint64_t before =
+                vbytes_load_u64(static_cast<const char *>(
+                                    static_cast<const void *>(&nodes[n])) +
+                                i);
+            uint64_t after = vbytes_load_u64(
                 static_cast<const char *>(static_cast<const void *>(&changed)) +
-                    i,
-                sizeof after);
+                i);
             differing |= before ^ after;
         }
         if (!differing)

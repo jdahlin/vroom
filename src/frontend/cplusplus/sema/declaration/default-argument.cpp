@@ -444,6 +444,22 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     }
     if (default_argument_nodes.empty())
         default_argument_nodes.append(0);
+    /* (another namespace's set of the same constants: a call passes the
+       same values whichever it sees) */
+    bool same_constants = own_set && new_set && earlier_defaults == trailing &&
+                          entity_table[f].details().first_default;
+    for (size_t i = 0; same_constants && i < count; i++) {
+        const uint32_t earlier =
+            default_argument_nodes[entity_table[f].details().first_default + i];
+        if (!earlier && !nodes[i])
+            continue;
+        same_constants =
+            earlier && nodes[i] &&
+            semantics[earlier].kind == SemanticNode::Kind::Constant &&
+            semantics[nodes[i]].kind == SemanticNode::Kind::Constant &&
+            semantics[earlier].type == semantics[nodes[i]].type &&
+            semantics[earlier].value == semantics[nodes[i]].value;
+    }
     entity_table.set(entity_table[f], &EntityDetails::first_default,
                      default_argument_nodes.size());
     for (size_t i = 0; i < count; i++)
@@ -465,7 +481,12 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         entity_table[f].unknown_defaults = true;
     /* two namespaces' sets (extern "C"): which one a call sees depends on
        its scope, which the entity's one set does not say: not judged */
-    if (own_set && new_set && earlier_defaults)
+    /* ... and a set extended after another namespace's was given */
+    if (!in_block && earlier_defaults != trailing)
+        for (const auto &given : default_argument_scopes)
+            if (given.function == f)
+                entity_table[f].unknown_defaults = true;
+    if (own_set && new_set && earlier_defaults && !same_constants)
         entity_table[f].unknown_defaults = true;
     return AnalysisResult::WellFormed;
 }

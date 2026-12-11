@@ -44,6 +44,7 @@
  * flags above; a block to rebuild is marked in its terminator's word (a terminator has no uses).
  */
 #include "../vir-internal.h"
+#include "common/checked-arithmetic.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -270,7 +271,7 @@ bool split_match(const vir::Function *f, const uint32_t *s, uint32_t q,
     if (base >= f->constant_count && f->insns[base].op == vir::Op::Ptradd &&
         address_constant(f, f->insns[base].b, &row_offset) &&
         f->insns[f->insns[base].a].op != vir::Op::Slotaddr &&
-        !__builtin_add_overflow(k, row_offset, &joined) &&
+        common::checked_add(k, row_offset, &joined) &&
         joined == static_cast<int32_t>(joined)) {
         row = base;
         base = f->insns[base].a;

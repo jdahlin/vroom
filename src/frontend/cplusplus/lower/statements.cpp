@@ -302,8 +302,8 @@ uint32_t CLowering::scoped_block(const SemanticNode &n, uint32_t prefix)
     OwnedArray<uint32_t> items;
     if (prefix)
         items.append(prefix);
-    block_items(n.as<SemanticNode::Kind::Block>().statements_first(),
-                n.as<SemanticNode::Kind::Block>().statements_count(), items);
+    /* (a Block, or the Declarations under a label) */
+    block_items(n.list_first(), n.list_count(), items);
     destroy(mark, items, n.at);
     live.resize(mark);
     return block(items);

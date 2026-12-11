@@ -221,6 +221,15 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                                      .qualified_class_head_name()
                                      .nested_name_specifier();
                 VTRY_VALUE(ns, nested_name_specifier(head));
+                /* [temp.expl.spec]/5, as for a member's definition below */
+                if (is_class_entity(ns.entity) &&
+                    !nested_explicit_specialization &&
+                    explicitly_specialized_class(ns.entity))
+                    return ill_formed(n,
+                                      "extraneous 'template<>' in the "
+                                      "definition of a member class of an "
+                                      "explicitly specialized class",
+                                      "temp.expl.spec");
                 if (is_class_entity(ns.entity) &&
                     entity_table[ns.entity].instantiation &&
                     !explicitly_specialized_class(ns.entity))

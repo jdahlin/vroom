@@ -54,12 +54,13 @@ CC_PRIVATE bool lazy_body_eligible(cc::Context *c, uint32_t s,
         a = nullptr;
     }
 
-    int off = __atomic_load_n(&cc::lazy_body_disabled, __ATOMIC_RELAXED);
+    int off =
+        std::atomic_ref(cc::lazy_body_disabled).load(std::memory_order_relaxed);
 
     if (off < 0) [[unlikely]] /* (threads race to set it: same value) */
-        __atomic_store_n(&cc::lazy_body_disabled,
-                         off = getenv("VCC_EAGER") != nullptr,
-                         __ATOMIC_RELAXED);
+        std::atomic_ref(cc::lazy_body_disabled)
+            .store(off = getenv("VCC_EAGER") != nullptr,
+                   std::memory_order_relaxed);
     if (c->nptag) /* (its parameter list declared tags the body sees: cc_function_definition_parse binds them) */
         return false;
     if (off || y->kind != cc::AstSymbolFunction ||

@@ -352,12 +352,16 @@ struct TreeChecker {
                  node.as<SemanticNode::Kind::Call>().arguments_count(),
                  TreeSort::Initializer, "argument");
             break;
-        case SemanticNode::Kind::Member:
-            child(n, node.as<SemanticNode::Kind::Member>().object(),
-                  TreeSort::Expression, false, "object");
+        case SemanticNode::Kind::Member: {
+            /* (of a value-initialized class, S().b: a zero) */
+            uint32_t object = node.as<SemanticNode::Kind::Member>().object();
+            if (!object || object >= analysis.semantics.size() ||
+                analysis.semantics[object].kind != SemanticNode::Kind::Zero)
+                child(n, object, TreeSort::Expression, false, "object");
             if (!node.as<SemanticNode::Kind::Member>().member())
                 problem(n, "no member");
             break;
+        }
         case SemanticNode::Kind::MemberPointer:
             if (!node.as<SemanticNode::Kind::MemberPointer>().member() ||
                 !analysis.entity_table[node.entity_a()].nonstatic_member)
@@ -808,24 +812,12 @@ void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
                        node.kind == SemanticNode::Kind::MemberPointer ||
                        node.kind == SemanticNode::Kind::DeclarationStatement;
     if (a_is_entity)
-        print(out, " entity #",
-              node.as<SemanticNode::Kind::FunctionBody>().block());
+        print(out, " entity #", node.entity_a().index());
     common::buffer_string_append(out, "\n");
-    uint32_t children[4] = {
-        node.as<SemanticNode::Kind::FunctionBody>().block(),
-        node.as<SemanticNode::Kind::FunctionBody>().member_initializers(),
-        node.as<SemanticNode::Kind::FunctionBody>().destructions(),
-        node.as<SemanticNode::Kind::FunctionBody>().handlers()};
-    /* a member's and a constructor call's b is an entity */
-    if (node.kind == SemanticNode::Kind::Member ||
-        node.kind == SemanticNode::Kind::Construct)
-        children[1] = 0;
-    for (unsigned i = 0; i < 4; i++) {
-        if (i == 0 && a_is_entity)
-            continue;
-        if (children[i] && children[i] < analysis.semantics.size())
-            dump_node(analysis, tokens, children[i], depth + 1, out);
-    }
+    /* (0 where a slot holds no node of this kind) */
+    for (uint32_t child : node.children())
+        if (child && child < analysis.semantics.size())
+            dump_node(analysis, tokens, child, depth + 1, out);
     if (node.kind == SemanticNode::Kind::FunctionBody) {
         for (unsigned i = 0; i <= depth; i++)
             common::buffer_string_append(out, "  ");
@@ -840,14 +832,10 @@ void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
         common::buffer_string_append(out, "\n");
         return;
     }
-    for (uint32_t i = 0;
-         i < node.as<SemanticNode::Kind::FunctionBody>().parameters_count();
-         i++)
-        dump_node(
-            analysis, tokens,
-            analysis.semantics.items(node.as<SemanticNode::Kind::FunctionBody>()
-                                         .parameters_first())[i],
-            depth + 1, out);
+    for (uint32_t i = 0; i < node.list_count(); i++)
+        dump_node(analysis, tokens,
+                  analysis.semantics.items(node.list_first())[i], depth + 1,
+                  out);
 }
 
 void dump_tree(const SemanticAnalysis &analysis, TokenStream &tokens,
