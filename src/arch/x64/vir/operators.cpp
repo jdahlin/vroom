@@ -18,6 +18,7 @@
 #include "lowering-internal.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
+#include "../../../codegen/vir/pass-table.h"
 
 namespace codegen
 {
