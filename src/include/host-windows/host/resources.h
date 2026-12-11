@@ -29,5 +29,13 @@ inline ResourceUsage resource_usage()
                          .peak_resident_bytes = counters.PeakWorkingSetSize};
 }
 
+inline double thread_cpu_seconds()
+{
+    FILETIME created, exited, kernel, user;
+
+    GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user);
+    return resource_filetime_seconds(kernel) + resource_filetime_seconds(user);
+}
+
 } // namespace port
 #endif

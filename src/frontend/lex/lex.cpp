@@ -17,11 +17,7 @@
 #include "port/fd.h"
 #include "common/fail.h"
 #include "port/reserve.h"
-#include <pthread.h>
 #include "port/sync.h"
-#ifdef __APPLE__
-#include <pthread/qos.h>
-#endif
 #include <sched.h>
 #include <atomic>
 #include <stdbool.h>
@@ -2523,9 +2519,7 @@ static size_t prefetch_queue_head, prefetch_queue_tail, prefetch_queue_capacity;
 static void *prefetch_thread_run(void *arg)
 {
     (void)arg;
-#ifdef __APPLE__
-    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-#endif
+    port::thread_prefer_interactive();
     for (;;) {
         lex::CacheEntry *e;
 

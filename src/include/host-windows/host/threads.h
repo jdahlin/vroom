@@ -105,6 +105,9 @@ inline bool thread_start(Thread *t, size_t stack_size, bool detached,
     *t = h;
     return true;
 }
+inline void thread_prefer_interactive()
+{
+}
 inline void thread_yield()
 {
     SwitchToThread();

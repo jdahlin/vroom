@@ -8,6 +8,9 @@
  */
 #include <pthread.h>
 #include <sched.h>
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
 #include <stddef.h>
 #include <unistd.h>
 
@@ -84,6 +87,12 @@ inline bool thread_start(Thread *t, size_t stack_size, bool detached,
     int rc = pthread_create(t, &at, fn, arg);
     pthread_attr_destroy(&at);
     return rc == 0;
+}
+inline void thread_prefer_interactive()
+{
+#ifdef __APPLE__
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
 }
 inline void thread_yield()
 {

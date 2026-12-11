@@ -91,6 +91,11 @@ inline void thread_detach(Thread t)
 {
     host::thread_detach(t.h);
 }
+/* ask the scheduler for interactive latency for this thread (macOS QoS; elsewhere nothing) */
+inline void thread_prefer_interactive()
+{
+    host::thread_prefer_interactive();
+}
 /* give the CPU to another runnable thread */
 inline void thread_yield()
 {

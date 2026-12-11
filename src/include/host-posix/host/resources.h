@@ -2,6 +2,7 @@
 #define VCC_HOST_RESOURCES_H
 /* port::resource_usage() for POSIX: getrusage. */
 #include <sys/resource.h>
+#include <time.h>
 
 namespace port
 {
@@ -24,6 +25,15 @@ inline ResourceUsage resource_usage()
         .minor_faults = static_cast<uint64_t>(ru.ru_minflt),
         .peak_resident_bytes =
             static_cast<uint64_t>(ru.ru_maxrss) * resident_unit};
+}
+
+inline double thread_cpu_seconds()
+{
+    timespec ts{};
+
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return static_cast<double>(ts.tv_sec) +
+           static_cast<double>(ts.tv_nsec) * 1e-9;
 }
 
 } // namespace port

@@ -14,12 +14,9 @@
  */
 #include <array>
 #include "common/cmdlib.h"
-#include <pthread.h>
-#ifdef __APPLE__
-#include <pthread/qos.h>
-#else
-#define pthread_set_qos_class_self_np(c, p) ((void)0)
-#endif
+#include "port/clock.h"
+#include "port/resources.h"
+#include "port/sync.h"
 #include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,14 +28,6 @@
 #include "port/darwin/pmc.h"
 #include "port/performance-counters.h"
 #include "common/span.h"
-
-static double lextest_clock_seconds(clockid_t c)
-{
-    timespec ts;
-
-    clock_gettime(c, &ts);
-    return ts.tv_sec + ts.tv_nsec * 1e-9;
-}
 
 /* llvm::write_escaped, as used by clang's token dump */
 static void lextest_stringify(const char *s, size_t n)
@@ -146,9 +135,9 @@ static void lextest_list_read(const char *list)
 
 static void *lextest_worker(void *arg)
 {
-    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    port::thread_prefer_interactive();
     int id = static_cast<int>(reinterpret_cast<intptr_t>(arg));
-    double c0 = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID);
+    double c0 = port::thread_cpu_seconds();
     uint64_t b = 0, t = 0;
     size_t i;
 
@@ -172,8 +161,7 @@ static void *lextest_worker(void *arg)
             t += f->ntok;
         }
     }
-    lextest_cpu_time[static_cast<size_t>(id)] =
-        lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID) - c0;
+    lextest_cpu_time[static_cast<size_t>(id)] = port::thread_cpu_seconds() - c0;
     std::atomic_fetch_add(&lextest_total_bytes, b);
     std::atomic_fetch_add(&lextest_total_tokens, t);
     return nullptr;
@@ -181,20 +169,21 @@ static void *lextest_worker(void *arg)
 
 static int lextest_bench(int nthr, const char *list)
 {
-    std::array<pthread_t, 256> th;
+    std::array<port::Thread, 256> th;
     double t0, wall, cpu = 0;
 
     lextest_list_read(list);
-    t0 = lextest_clock_seconds(CLOCK_MONOTONIC);
+    t0 = port::clock_seconds();
     if (lextest_prefetch)
         for (size_t i = 0; i < lextest_path_count; i++)
             lex::file_prefetch(lextest_paths[i], lextest_path_lengths[i]);
     for (int i = 0; i < nthr; i++)
-        pthread_create(&th[static_cast<size_t>(i)], nullptr, lextest_worker,
-                       reinterpret_cast<void *>(static_cast<intptr_t>(i)));
+        port::thread_start(&th[static_cast<size_t>(i)], 0, false,
+                           lextest_worker,
+                           reinterpret_cast<void *>(static_cast<intptr_t>(i)));
     for (auto entry : common::vspan(th.data(), nthr))
-        pthread_join(entry, nullptr);
-    wall = lextest_clock_seconds(CLOCK_MONOTONIC) - t0;
+        port::thread_join(entry);
+    wall = port::clock_seconds() - t0;
     for (int i = 0; i < nthr; i++)
         cpu += lextest_cpu_time[static_cast<size_t>(i)];
     printf("%zu files, %.1f MB, %.2f M tokens, %u identifiers\n",
@@ -249,11 +238,11 @@ static int lextest_core(const char *list, int repetitions)
         if (pmc)
             pmc_read(c0);
         v0 = port::performance_now();
-        t0 = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID);
+        t0 = port::thread_cpu_seconds();
         for (size_t i = 0; i < lextest_path_count; i++)
             if (src[i])
                 toks += lex::tokenize(src[i], sz[i], out, scratch);
-        t0 = lextest_clock_seconds(CLOCK_THREAD_CPUTIME_ID) - t0;
+        t0 = port::thread_cpu_seconds() - t0;
         v0 = port::performance_subtract(port::performance_now(), v0);
         if (v0.ins < vbest.ins) {
             vbest.ins = v0.ins;
@@ -389,7 +378,7 @@ int main(int argc, char **argv)
     }
 
     /* P cores: E-core timings are meaningless here */
-    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    port::thread_prefer_interactive();
     common::intern_init();
     int command =
         common::cmdlib_match(lextest_options, argc - 1, argv + 1, nullptr);

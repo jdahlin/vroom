@@ -18,6 +18,9 @@ struct ResourceUsage {
     uint64_t peak_resident_bytes;
 };
 
+/* CPU time the calling thread has used, in seconds (host/resources.h) */
+double thread_cpu_seconds();
+
 } // namespace port
 #include <host/resources.h>
 #endif
