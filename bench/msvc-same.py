@@ -29,7 +29,7 @@ def flags(sysroot):
 def one(vpp, sysroot, src):
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "o.o")
-        r = subprocess.run([vpp, *flags(sysroot), src, "-o", out], capture_output=True, cwd=os.path.dirname(src))
+        r = subprocess.run([vpp, *flags(sysroot), os.path.basename(src), "-o", out], capture_output=True, cwd=os.path.dirname(src))
         if r.returncode == 0 and os.path.exists(out):
             return os.path.basename(src), hashlib.sha256(open(out, "rb").read()).hexdigest()[:16]
         if os.environ.get("MSVC_SAME_SHOW"):
@@ -57,7 +57,7 @@ def link(vpp, vlink, sysroot, src):
     """vpp compiles src, vlink -r (relocatable) and a static link without libraries read it: the outputs' hashes."""
     with tempfile.TemporaryDirectory() as d:
         obj = os.path.join(d, "o.o")
-        r = subprocess.run([vpp, *flags(sysroot), src, "-o", obj], capture_output=True, cwd=os.path.dirname(src))
+        r = subprocess.run([vpp, *flags(sysroot), os.path.basename(src), "-o", obj], capture_output=True, cwd=os.path.dirname(src))
         if r.returncode != 0 or not os.path.exists(obj):
             return os.path.basename(src), f"fail:compile:{r.returncode}"
         out = []
