@@ -348,6 +348,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
            inaccessible */
         using_accesses.append(
             {.member = f, .c = c, .access = declaration_access});
+        using_conversions.append({.member = f, .c = c});
         named = true;
     }
     if (!named)

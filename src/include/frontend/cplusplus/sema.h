@@ -4352,6 +4352,14 @@ class SemanticAnalysis
         Access access = Access::Public;
     };
     OwnedArray<UsingAccess> using_accesses;
+    /* a base's conversion function that a using-declaration in class c
+       names: a declaration of c's for [class.member.lookup], hiding the
+       other bases' to the same type */
+    struct UsingConversion {
+        EntityIndex member;
+        EntityIndex c;
+    };
+    OwnedArray<UsingConversion> using_conversions;
     /* function_template_definition: the function_templates index plus one
        of the template its last declaration declared or redeclared */
     TemplateRef last_function_template;
@@ -6285,7 +6293,7 @@ class SemanticAnalysis
     bool is_integral(QualifiedType t) const;
     bool is_floating(QualifiedType t) const;
     bool is_arithmetic(QualifiedType t) const;
-    bool single_inheritance(QualifiedType t) const;
+    bool repeated_base_class(EntityIndex c) const;
     bool is_pointer(QualifiedType t) const;
     /* [conv.qual]/3: the cv-combined type of pointers to pointers */
     bool composite_multilevel(QualifiedType x, QualifiedType y,
