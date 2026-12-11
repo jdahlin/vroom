@@ -95,9 +95,9 @@ VPRIV int gnu_register_variable_number(bool x64, const char *name,
     static constexpr std::array<const char *, 8> narrow = {
         "eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi"};
     int x86_general = -1;
-    for (int i = 0; i < 8; i++)
+    for (size_t i = 0; i < wide.size(); i++)
         if (is(wide[i]) || is(narrow[i]))
-            x86_general = i;
+            x86_general = static_cast<int>(i);
     for (char suffix : {'\0', 'd'}) {
         int r = numbered("r", 15, suffix);
         if (r >= 8)
