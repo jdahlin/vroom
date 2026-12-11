@@ -259,6 +259,13 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
             /* (a definition analysis gave up in has no underlying type:
                enum_specifier takes it away, so there is none to compare) */
             const EnumProperties &was = prior.enumeration->properties();
+            /* [ext.gnu] enum E; redeclaring an unscoped enumeration
+               without an enum-base (the parser takes it only after E's
+               declaration): GCC's and clang's, it changes nothing (in a
+               class too, clang's warning) */
+            if (opaque && !scoped && !is_fixed && !was.scoped &&
+                !was.fixed_underlying && !qualifier)
+                return AnalysisResult::WellFormed;
             bool other_underlying = was.complete() && was.underlying != fixed;
             if (!was.fixed_underlying || !is_fixed || was.scoped != scoped ||
                 other_underlying)
@@ -671,6 +678,16 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
             return not_supported_because(
                 n, "basic.lookup.elab",
                 "an elaborated enum name whose lookup is unknown");
+        /* "If the elaborated-type-specifier is introduced by the enum
+           keyword and this lookup does not find a previously declared
+           type-name, the elaborated-type-specifier is ill-formed" (a
+           Microsoft extension declares it, not analysed) */
+        if (!found.entity && !found.unknown_entity &&
+            !tokens.files.behavior.microsoft_extensions)
+            return ill_formed_at_token(t,
+                                       "an elaborated enum name shall find a "
+                                       "previously declared enumeration",
+                                       "basic.lookup.elab");
         e = found.entity;
     } else if (identifier) {
         /* [basic.lookup.elab]/3: with a nested-name-specifier, qualified
