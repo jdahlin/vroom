@@ -76,10 +76,10 @@ bool Preprocessor::string_contents(const PreprocessingToken &t,
 }
 
 /* the presumed line and name start at the line after the directive */
-void Preprocessor::set_presumed_line(uint32_t line, const char *name,
-                                     size_t length)
+/* the offset in e of the new-line that ends the directive */
+static uint32_t directive_line_end(const SourceFiles::Entry &e,
+                                   SourceLocation directive_end)
 {
-    SourceFiles::Entry &e = *inclusions.back().file;
     uint32_t next = directive_end - e.base;
     while (next < e.file.size && e.file.physical_characters[next] != '\n' &&
            e.file.physical_characters[next] != '\r')
@@ -87,13 +87,25 @@ void Preprocessor::set_presumed_line(uint32_t line, const char *name,
     if (next < e.file.size && e.file.physical_characters[next] == '\r' &&
         e.file.physical_characters[next + 1] == '\n')
         next++;
-    if (!name) {
-        SourcePosition p = e.file.position(next);
-        name = p.file_name;
-        length = strlen(name);
-    }
+    return next;
+}
+
+void Preprocessor::set_presumed_line(uint32_t line, const char *name,
+                                     size_t length)
+{
+    SourceFiles::Entry &e = *inclusions.back().file;
+    uint32_t next = directive_line_end(e, directive_end);
     OwnedString copy(name, length);
     e.file.add_line_directive(next + 1, line, copy.c_str(), length);
+}
+
+/* the presumed name stays */
+void Preprocessor::set_presumed_line(uint32_t line)
+{
+    const SourceFiles::Entry &e = *inclusions.back().file;
+    const char *name =
+        e.file.position(directive_line_end(e, directive_end)).file_name;
+    set_presumed_line(line, name, strlen(name));
 }
 
 /*
@@ -154,7 +166,7 @@ void Preprocessor::directive_line(const PreprocessingToken &name)
     if (operands.size() > 1)
         set_presumed_line(number, presumed.data(), presumed.size());
     else
-        set_presumed_line(number, nullptr, 0);
+        set_presumed_line(number);
 }
 
 } // namespace cplusplus

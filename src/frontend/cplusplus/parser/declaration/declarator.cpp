@@ -264,8 +264,8 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
           at(PreprocessingOpOrPunc::LeftParenthesis, 1) ||
           at(PreprocessingOpOrPunc::LeftBracket, 1))) {
         /* ( ptr-abstract-declarator ) needs a ptr-abstract-declarator: a
-           ( before anything else is not this declarator's (int(nullptr) in
-           auto (*p)() -> int(nullptr); is an initializer) */
+           ( before anything else is not this declarator's (int(0) in
+           auto (*p)() -> int(0); is an initializer) */
         return 0;
     }
     if (at(PreprocessingOpOrPunc::LeftParenthesis) &&

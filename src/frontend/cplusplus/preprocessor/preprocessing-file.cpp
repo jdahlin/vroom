@@ -42,7 +42,7 @@ Preprocessor::Preprocessor(SourceFiles &f, const PreprocessorOptions &o)
     condition_behavior.int_width = condition_behavior.long_width =
         condition_behavior.long_long_width = 64;
     condition_file.from_memory("", "", 0);
-    condition_lexer.files = &files;
+    condition_lexer.files = files;
     memset(date, 0, sizeof date);
     memset(time_of_day, 0, sizeof time_of_day);
 }
@@ -111,7 +111,7 @@ DirectiveKind find_directive(const ImplementationDefinedBehavior &b,
 void Preprocessor::execute_definitions(SourceFiles::Entry &file)
 {
     inclusions.clear();
-    inclusions.append({.file = &file,
+    inclusions.append({.file = file,
                        .directory = -1,
                        .conditional_depth = 0,
                        .included_at = 0,
@@ -128,14 +128,15 @@ void Preprocessor::execute_definitions(SourceFiles::Entry &file)
 
 bool Preprocessor::system_header_at(SourceLocation location) const
 {
-    const SourceFiles::Entry *e = files.find(location);
+    Optional<const SourceFiles::Entry &> e = files.find(location);
     return e && e->system_header;
 }
 
 void Preprocessor::set_translation_time()
 {
     /* [cpp.predefined]/1: "The date of translation of the source file" */
-    time_t now = ::time(nullptr);
+    time_t now = 0;
+    ::time(&now);
     tm local;
     localtime_r(&now, &local);
     static constexpr auto months =
@@ -166,7 +167,7 @@ bool Preprocessor::start(const char *path)
        parser declares its names); the command line's text is then read
        before the main file's, not executed and dropped.  Without an
        #include it only defines macros: executed now. */
-    SourceFiles::Entry *command_line_file = nullptr;
+    Optional<SourceFiles::Entry &> command_line_file;
     const char *command_text = options.command_line.data();
     size_t command_length = options.command_line.size();
     /* -imacros FILE: the driver's `#__include_macros "FILE"` line and a
@@ -220,7 +221,7 @@ bool Preprocessor::start(const char *path)
         SourceFiles::Entry &command_line = files.add_text(
             "<command line>", command_text, command_length, false);
         if (memmem(command_text, command_length, "#include", 8))
-            command_line_file = &command_line;
+            command_line_file = command_line;
         else
             execute_definitions(command_line);
     }
@@ -228,7 +229,7 @@ bool Preprocessor::start(const char *path)
         /* the main file's place on the stack: include depths are the same */
         SourceFiles::Entry &pending =
             files.add_text("<main file pending>", "", 0, false);
-        inclusions.append({.file = &pending,
+        inclusions.append({.file = pending,
                            .directory = -1,
                            .conditional_depth = 0,
                            .included_at = 0,
@@ -237,7 +238,7 @@ bool Preprocessor::start(const char *path)
                            .lookahead = PreprocessingToken()});
         main_pending = true;
     } else {
-        inclusions.append({.file = nullptr,
+        inclusions.append({.file = none_value,
                            .directory = -1,
                            .conditional_depth = 0,
                            .included_at = 0,
@@ -269,7 +270,7 @@ void Preprocessor::define_after_prefix(const char *text, size_t length)
     /* the main file's place on the stack, as start() leaves it */
     SourceFiles::Entry &pending =
         files.add_text("<main file pending>", "", 0, false);
-    inclusions.append({.file = &pending,
+    inclusions.append({.file = pending,
                        .directory = -1,
                        .conditional_depth = 0,
                        .included_at = 0,
@@ -377,7 +378,7 @@ PreprocessingToken Preprocessor::read_file_token(bool header_name_permitted)
             }
             if (main_pending && inclusions.size() == 1)
                 return t;
-            SourceFiles::Entry *left = in.file;
+            Optional<SourceFiles::Entry &> left = in.file;
             leave_file();
             if (!inclusions.empty())
                 continue;

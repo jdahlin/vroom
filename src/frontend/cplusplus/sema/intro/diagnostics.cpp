@@ -331,7 +331,7 @@ DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,
     m.location = location + location_base;
     /* clang issues no warnings in system headers */
     if (severity == DiagnosticSeverity::Warning && files) {
-        const SourceFiles::Entry *e = files->find(m.location);
+        Optional<const SourceFiles::Entry &> e = files->find(m.location);
         if (e && e->system_header) {
             discarded = DiagnosticMessage{};
             return discarded;

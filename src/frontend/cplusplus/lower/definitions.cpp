@@ -2188,7 +2188,7 @@ bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why)
                 for (const Parser::UnparsedReason &r :
                      analysis.parsed().unparsed_reasons)
                     if (r.first >= node.first_token() &&
-                        r.first < node.end_token() && r.expected) {
+                        r.first < node.end_token() && *r.expected) {
                         why.parse_at = r.at;
                         why.expected = r.expected;
                         why.parse_subclause = r.subclause;

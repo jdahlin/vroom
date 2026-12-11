@@ -517,7 +517,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
         if (ns)
             tokens.spelling(ns, ns_spelling.get());
         if (standard_syntax && !ns) {
-            if (const StandardAttribute *a =
+            if (Optional<const StandardAttribute &> a =
                     find_standard_attribute(name, length)) {
                 use.rule.known = true;
                 use.rule.subclause = a->subclause;

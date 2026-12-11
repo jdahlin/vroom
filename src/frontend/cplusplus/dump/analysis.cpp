@@ -142,7 +142,7 @@ bool dump_analysis_selftest(common::Buffer *out)
             encoded.clear();
             bool written =
                 write_expression_claim(t, type, category, encoded.get());
-            if (!expected)
+            if (!*expected)
                 return analysis_check(
                     out, !written && !encoded.size(),
                     "a type without an encoding writes nothing");
@@ -167,7 +167,7 @@ bool dump_analysis_selftest(common::Buffer *out)
         ok &=
             claim(g, ValueCategory::Prvalue, "::vcc_claim::function<int(...)>");
         ok &= claim(QualifiedType::make(t.pointer_to(s), cv_none),
-                    ValueCategory::Prvalue, nullptr);
+                    ValueCategory::Prvalue, "");
     }
     return ok;
 }
@@ -553,7 +553,7 @@ static const char *binding_kind(const Entity &x, Entity::Kind k)
 static bool binding_place(TokenStream &tokens, SourceLocation at,
                           const char **file, uint32_t *offset)
 {
-    const SourceFiles::Entry *e = tokens.pp.files.find(at);
+    Optional<const SourceFiles::Entry &> e = tokens.pp.files.find(at);
     if (!e || e->scratch)
         return false;
     *file = e->name.c_str();
@@ -800,8 +800,8 @@ static void dump_bindings(const SemanticAnalysis &analysis,
        to (or a macro made) that are spelled as one of those, which a rename
        of the types must refuse; the spellings by hash, so a collision only
        writes a line more */
-    bool types_only = names && !strcmp(names, "@types");
-    bool every_name = !names || types_only;
+    bool types_only = !strcmp(names, "@types");
+    bool every_name = !*names || types_only;
     size_t entity_count = analysis.entity_table.size();
     size_t token_count = tokens.made();
     /* every binding: a token, the entity, and whether it declares it */
