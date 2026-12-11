@@ -1004,7 +1004,7 @@ AnalysisResult SemanticAnalysis::noexcept_operator(SyntaxRef n,
 /* [class.temporary]/4, [except.spec]/6.2: whether the node x is a prvalue
    of a class (or an array of one) whose temporary's destruction, at the end
    of the full-expression, can throw */
-bool SemanticAnalysis::temporary_destructor_throws(uint32_t x)
+bool SemanticAnalysis::temporary_destructor_throws(SemanticIndex x)
 {
     const SemanticNode &s = semantics[x];
     if (s.category != ValueCategory::Prvalue)
@@ -1046,17 +1046,18 @@ bool SemanticAnalysis::defaulted_member_throws(QualifiedType t)
 }
 
 /* [except.spec]/6 of the semantic node x (0: none) */
-AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
+AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
+                                                      SemanticIndex x,
                                                       bool &throwing,
                                                       bool full_expression)
 {
     /* a new-expression's initialization is of no temporary */
-    uint32_t allocated_object = 0;
-    OwnedArray<uint32_t> work;
+    SemanticIndex allocated_object = {};
+    OwnedArray<SemanticIndex> work;
     if (x)
         work.append(x);
     while (!work.empty() && !throwing) {
-        uint32_t k = work.back();
+        SemanticIndex k = work.back();
         work.resize(work.size() - 1);
         /* an operand with no node of its own (a declval<T>() of the
            traits) cannot throw */
@@ -1118,10 +1119,10 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
                 throwing = true;
             /* [expr.typeid]/3: std::bad_typeid from the indirection of a
                null pointer */
-            uint32_t converted =
+            SemanticIndex converted =
                 s.as<SemanticNode::Kind::Conversion>().operand();
             if (s.conversion() == ConversionKind::TypeIdentification) {
-                uint32_t operand = converted;
+                SemanticIndex operand = converted;
                 while (semantics[operand].kind == SemanticNode::Kind::Comma)
                     operand = semantics[operand]
                                   .as<SemanticNode::Kind::Comma>()
@@ -1164,13 +1165,13 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
         case SemanticNode::Kind::InitializerList: {
             auto list = s.as<SemanticNode::Kind::InitializerList>();
             for (uint32_t i = 0; i < list.elements_count(); i++)
-                work.append(semantics.items(list.elements_first())[i]);
+                work.append(semantics.nodes(list.elements_first())[i]);
             break;
         }
         case SemanticNode::Kind::Call: {
             /* /6.1: the callee's function type */
             auto invocation = s.as<SemanticNode::Kind::Call>();
-            uint32_t callee_node = invocation.callee();
+            SemanticIndex callee_node = invocation.callee();
             QualifiedType t = semantics[callee_node].type;
             if (type_table[t.unqualified()].kind == Type::Kind::Pointer)
                 t = type_table[t.unqualified()].operand;
@@ -1253,7 +1254,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
             if (invocation.object())
                 work.append(invocation.object());
             for (uint32_t i = 0; i < invocation.arguments_count(); i++)
-                work.append(semantics.items(invocation.arguments_first())[i]);
+                work.append(semantics.nodes(invocation.arguments_first())[i]);
             break;
         }
         case SemanticNode::Kind::Construct: {
@@ -1302,7 +1303,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
             if (built.object())
                 work.append(built.object());
             for (uint32_t i = 0; i < built.arguments_count(); i++)
-                work.append(semantics.items(built.arguments_first())[i]);
+                work.append(semantics.nodes(built.arguments_first())[i]);
             break;
         }
         case SemanticNode::Kind::MemberPointer:

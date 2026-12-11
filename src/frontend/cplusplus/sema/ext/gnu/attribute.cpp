@@ -1374,7 +1374,7 @@ AnalysisResult SemanticAnalysis::enable_if_call_terms(SyntaxElement e)
         return r;
     EnableIfTerm term, callee;
     if (m.node && semantics[m.node].kind == SemanticNode::Kind::Call) {
-        uint32_t named =
+        SemanticIndex named =
             semantics[m.node].as<SemanticNode::Kind::Call>().callee();
         if (named && semantics[named].kind == SemanticNode::Kind::Entity &&
             entity_table[semantics[named].entity_a()].kind ==

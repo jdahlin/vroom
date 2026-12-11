@@ -4838,7 +4838,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         if (value.evaluation == Constness::Unknown && value.node)
             value.evaluation = evaluate_reference_binding(value.node);
     } else if (constexpr_class && value.node && !literal_array) {
-        uint32_t data = 0;
+        SemanticIndex data = {};
         Constness c =
             evaluate_variable(type, value.node, semantics[value.node].at, data);
         if (c == Constness::Unknown)
@@ -4895,7 +4895,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     }
     x.definition = value.node;
     if (constexpr_reference && !x.gnu_flags.has(GnuFlag::Weak)) {
-        uint32_t bound = value.node;
+        SemanticIndex bound = value.node;
         if (bound && semantics[bound].kind == SemanticNode::Kind::BindReference)
             bound = semantics[bound]
                         .as<SemanticNode::Kind::BindReference>()

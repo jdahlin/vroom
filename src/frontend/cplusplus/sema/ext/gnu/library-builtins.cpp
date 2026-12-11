@@ -610,7 +610,7 @@ static bool spelled_with(const char *spelling, size_t length, const char *text)
 AnalysisResult
 SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
                                          int which,
-                                         const OwnedArray<uint32_t> &nodes)
+                                         const OwnedArray<SemanticIndex> &nodes)
 {
     size_t expected = 1;
     if (which == 4)
@@ -643,7 +643,7 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
     for (size_t i = 0; i < lists; i++) {
         /* (the object the lvalue-to-rvalue conversion of the argument
            reads: its cv-qualification is the argument's) */
-        uint32_t object = nodes[i];
+        SemanticIndex object = nodes[i];
         while (
             semantics[object].kind == SemanticNode::Kind::Conversion &&
             (semantics[object].conversion() == ConversionKind::LvalueToRvalue ||
@@ -694,7 +694,7 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
  */
 AnalysisResult SemanticAnalysis::overflow_builtin_result(
     SyntaxRef n, EntityIndex called, const char *spelling, size_t length,
-    const OwnedArray<uint32_t> &nodes, QualifiedType &result)
+    const OwnedArray<SemanticIndex> &nodes, QualifiedType &result)
 {
     if (nodes.size() != 3)
         return ill_formed(n,
@@ -771,7 +771,7 @@ AnalysisResult SemanticAnalysis::overflow_builtin_result(
  */
 AnalysisResult
 SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
-                                        const OwnedArray<uint32_t> &nodes,
+                                        const OwnedArray<SemanticIndex> &nodes,
                                         QualifiedType &result)
 {
     size_t length = 0;
@@ -1002,7 +1002,7 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
  */
 AnalysisResult
 SemanticAnalysis::complex_result(SyntaxRef n, EntityIndex called,
-                                 const OwnedArray<uint32_t> &nodes,
+                                 const OwnedArray<SemanticIndex> &nodes,
                                  QualifiedType &result)
 {
     if (nodes.size() != 2)
@@ -1041,7 +1041,7 @@ SemanticAnalysis::complex_result(SyntaxRef n, EntityIndex called,
  */
 AnalysisResult
 SemanticAnalysis::launder_result(SyntaxRef n, EntityIndex called,
-                                 const OwnedArray<uint32_t> &nodes,
+                                 const OwnedArray<SemanticIndex> &nodes,
                                  QualifiedType &result)
 {
     if (nodes.size() != 1)
@@ -1071,7 +1071,7 @@ SemanticAnalysis::launder_result(SyntaxRef n, EntityIndex called,
 /* [ext:clang_builtin_functions] void __builtin_clear_padding(T *) */
 AnalysisResult
 SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
-                                       const OwnedArray<uint32_t> &nodes,
+                                       const OwnedArray<SemanticIndex> &nodes,
                                        QualifiedType &result)
 {
     (void)called;
@@ -1133,7 +1133,7 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
  */
 AnalysisResult
 SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
-                                const OwnedArray<uint32_t> &nodes,
+                                const OwnedArray<SemanticIndex> &nodes,
                                 QualifiedType &result)
 {
     if (nodes.size() != 1)
@@ -1171,9 +1171,10 @@ SemanticAnalysis::bswapg_result(SyntaxRef n, EntityIndex called,
  * of at most the operand type's top bit; other operands are ill-formed
  * (clang's errors).
  */
-AnalysisResult SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
-                                              const OwnedArray<uint32_t> &nodes,
-                                              QualifiedType &result)
+AnalysisResult
+SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
+                               const OwnedArray<SemanticIndex> &nodes,
+                               QualifiedType &result)
 {
     const GnuBuiltin &row =
         gnu_builtin_at(entity_table[called].details().gnu_builtin_row);
@@ -1244,7 +1245,7 @@ AnalysisResult SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
  */
 AnalysisResult
 SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
-                                        const OwnedArray<uint32_t> &nodes,
+                                        const OwnedArray<SemanticIndex> &nodes,
                                         QualifiedType &result)
 {
     (void)called;
@@ -1298,7 +1299,7 @@ SemanticAnalysis::vtable_pointer_result(SyntaxRef n, EntityIndex called,
  */
 AnalysisResult
 SemanticAnalysis::stdc_bits_result(SyntaxRef n, EntityIndex called,
-                                   const OwnedArray<uint32_t> &nodes,
+                                   const OwnedArray<SemanticIndex> &nodes,
                                    QualifiedType &result)
 {
     const GnuBuiltin &row =
@@ -1373,8 +1374,7 @@ Constness SemanticAnalysis::evaluate_stdc_bits(ConstantEvaluation &state,
                                                ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     std::array<ConstantValue, 2> x;
     for (uint32_t i = 0; i < invocation.arguments_count() && i < 2; i++) {
         Constness c = evaluate_node(state, items[i], x[i]);
@@ -1422,8 +1422,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
                                            ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     if (invocation.arguments_count() != 2)
         return Constness::Unknown;
     QualifiedType t = semantics[items[0]].type;
@@ -1595,7 +1594,7 @@ static bool lock_free_decided(unsigned __int128 size, bool &free)
  */
 AnalysisResult SemanticAnalysis::query_builtin_result(
     SyntaxRef n, EntityIndex called, int which,
-    const OwnedArray<uint32_t> &nodes, QualifiedType &result)
+    const OwnedArray<SemanticIndex> &nodes, QualifiedType &result)
 {
     size_t expected = 2;
     if (which == 1 || which == 4)
@@ -1662,7 +1661,7 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
         kind == FloatingBuiltin::IsSignaling) {
         ConstantValue argument;
         Constness r = evaluate_node(
-            state, semantics.items(invocation.arguments_first())[0], argument);
+            state, semantics.nodes(invocation.arguments_first())[0], argument);
         if (r != Constness::Constant)
             return r;
         if (argument.kind != ConstantValue::Kind::Floating)
@@ -1681,7 +1680,7 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
     double number = std::numeric_limits<double>::infinity();
     if (invocation.arguments_count()) {
         const SemanticNode &argument =
-            semantics[semantics.items(invocation.arguments_first())[0]];
+            semantics[semantics.nodes(invocation.arguments_first())[0]];
         if (argument.kind != SemanticNode::Kind::Conversion ||
             argument.conversion() != ConversionKind::ArrayToPointer)
             return Constness::Unknown;
@@ -1720,8 +1719,7 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
                                                    ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     ConstantValue x;
     /* clang evaluates __builtin_constant_p's operand speculatively: only
        state made within it may be modified (place_read_only) */
@@ -1841,7 +1839,7 @@ int SemanticAnalysis::bit_count_builtin(EntityIndex e) const
    have type int after integer promotion" */
 AnalysisResult
 SemanticAnalysis::bit_count_arguments(SyntaxRef n, EntityIndex called,
-                                      const OwnedArray<uint32_t> &nodes)
+                                      const OwnedArray<SemanticIndex> &nodes)
 {
     int which = bit_count_builtin(called);
     size_t most = 2;
@@ -1898,8 +1896,7 @@ Constness SemanticAnalysis::evaluate_bit_count(ConstantEvaluation &state,
                                                ConstantValue &v)
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
-    CheckedSpan<const uint32_t> items =
-        semantics.items(invocation.arguments_first());
+    NodeList items = semantics.nodes(invocation.arguments_first());
     ConstantValue x;
     Constness c = evaluate_node(state, items[0], x);
     if (c == Constness::Constant && x.kind != ConstantValue::Kind::Integer)
@@ -1954,7 +1951,7 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
     ConstantValue x;
     auto invocation = call.as<SemanticNode::Kind::Call>();
     Constness c = evaluate_node(
-        state, semantics.items(invocation.arguments_first())[0], x);
+        state, semantics.nodes(invocation.arguments_first())[0], x);
     if (c != Constness::Constant)
         return c;
     if (x.kind != ConstantValue::Kind::Integer)
@@ -2059,7 +2056,7 @@ SemanticAnalysis::x86_generic_call(SyntaxRef n,
                                    const OwnedArray<SyntaxElement> &clauses,
                                    uint8_t kind, ExpressionMeaning &m)
 {
-    OwnedArray<uint32_t> operands;
+    OwnedArray<SemanticIndex> operands;
     QualifiedType first;
     AnalysisResult r = AnalysisResult::WellFormed;
     if (clauses.size() < 1 || clauses.size() > 3)
@@ -2333,7 +2330,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
                           "the first two arguments to __builtin_shufflevector "
                           "shall be vectors of the same type",
                           "ext.gnu");
-    OwnedArray<uint32_t> indices;
+    OwnedArray<SemanticIndex> indices;
     if (kind != 1) {
         /* __builtin_elementwise_min, _max, _add_sat and _sub_sat of
            integer vectors */

@@ -38,7 +38,7 @@ struct TreeChecker {
     common::Buffer *out;
     size_t problems = 0;
 
-    void problem(uint32_t n, const char *what)
+    void problem(SemanticIndex n, const char *what)
     {
         const SemanticNode &node = analysis.semantics[n];
         SourcePosition at = tokens.position(node.at);
@@ -78,7 +78,7 @@ struct TreeChecker {
        wanted: [expr.prim.lambda.closure]/2's closure object, which its
        captures initialize, and an aggregate's T{...} bound to a reference
        ([dcl.init.ref]/5.4: held in a temporary) (class_object) */
-    bool class_object(uint32_t c) const
+    bool class_object(SemanticIndex c) const
     {
         const SemanticNode &node = analysis.semantics[c];
         if (node.kind != SemanticNode::Kind::InitializerList)
@@ -98,8 +98,8 @@ struct TreeChecker {
     }
 
     /* the child of parent in field what, of sort, 0 allowed if optional */
-    void child(uint32_t parent, uint32_t c, TreeSort sort, bool optional,
-               const char *what)
+    void child(SemanticIndex parent, SemanticIndex c, TreeSort sort,
+               bool optional, const char *what)
     {
         if (!c) {
             if (!optional) {
@@ -109,7 +109,7 @@ struct TreeChecker {
             }
             return;
         }
-        if (c >= analysis.semantics.size()) {
+        if (!analysis.semantics.contains(c)) {
             problem(parent, "a child out of the tree");
             return;
         }
@@ -129,9 +129,9 @@ struct TreeChecker {
         walk(c);
     }
 
-    void prvalue(uint32_t parent, uint32_t c, const char *what)
+    void prvalue(SemanticIndex parent, SemanticIndex c, const char *what)
     {
-        if (!c || c >= analysis.semantics.size())
+        if (!c || !analysis.semantics.contains(c))
             return;
         if (analysis.semantics[c].category != ValueCategory::Prvalue) {
             char message[64];
@@ -140,24 +140,24 @@ struct TreeChecker {
         }
     }
 
-    void condition(uint32_t parent, uint32_t c)
+    void condition(SemanticIndex parent, SemanticIndex c)
     {
-        if (!c || c >= analysis.semantics.size())
+        if (!c || !analysis.semantics.contains(c))
             return;
         prvalue(parent, c, "condition");
         if (!is_bool(analysis.semantics[c].type))
             problem(parent, "the condition is not a bool");
     }
 
-    void list(uint32_t parent, uint32_t first, uint32_t count, TreeSort sort,
-              const char *what)
+    void list(SemanticIndex parent, uint32_t first, uint32_t count,
+              TreeSort sort, const char *what)
     {
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(first);
+        NodeList items = analysis.semantics.nodes(first);
         for (uint32_t i = 0; i < count; i++)
             child(parent, items[i], sort, false, what);
     }
 
-    void walk(uint32_t n)
+    void walk(SemanticIndex n)
     {
         const SemanticNode &node = analysis.semantics[n];
         if (is_expression(node.kind) && !node.type.unqualified())
@@ -221,8 +221,8 @@ struct TreeChecker {
             bool array_bit_cast =
                 node.conversion() == ConversionKind::BitCast &&
                 node.as<SemanticNode::Kind::Conversion>().operand() &&
-                node.as<SemanticNode::Kind::Conversion>().operand() <
-                    analysis.semantics.size() &&
+                analysis.semantics.contains(
+                    node.as<SemanticNode::Kind::Conversion>().operand()) &&
                 analysis.type_table[analysis
                                         .semantics[node.as<SemanticNode::Kind::
                                                                Conversion>()
@@ -272,8 +272,8 @@ struct TreeChecker {
                   TreeSort::Expression, false, "right operand");
             /* [ext:gnu_vector_size]: a lane of a vector object is an lvalue
                of that object, which the vector operand is */
-            if (node.as<SemanticNode::Kind::Subscript>().base() >=
-                    analysis.semantics.size() ||
+            if (!analysis.semantics.contains(
+                    node.as<SemanticNode::Kind::Subscript>().base()) ||
                 !is_vector_kind(
                     analysis
                         .type_table[analysis
@@ -354,8 +354,9 @@ struct TreeChecker {
             break;
         case SemanticNode::Kind::Member: {
             /* (of a value-initialized class, S().b: a zero) */
-            uint32_t object = node.as<SemanticNode::Kind::Member>().object();
-            if (!object || object >= analysis.semantics.size() ||
+            SemanticIndex object =
+                node.as<SemanticNode::Kind::Member>().object();
+            if (!object || !analysis.semantics.contains(object) ||
                 analysis.semantics[object].kind != SemanticNode::Kind::Zero)
                 child(n, object, TreeSort::Expression, false, "object");
             if (!node.as<SemanticNode::Kind::Member>().member())
@@ -444,8 +445,9 @@ struct TreeChecker {
                   TreeSort::Expression, false, "expression");
             if (node.value &&
                 node.as<SemanticNode::Kind::GnuAsmOperand>().expression() &&
-                node.as<SemanticNode::Kind::GnuAsmOperand>().expression() <
-                    analysis.semantics.size() &&
+                analysis.semantics.contains(
+                    node.as<SemanticNode::Kind::GnuAsmOperand>()
+                        .expression()) &&
                 analysis.semantics[node.as<SemanticNode::Kind::GnuAsmOperand>()
                                        .expression()]
                         .category != ValueCategory::Lvalue)
@@ -554,8 +556,9 @@ struct TreeChecker {
                ([class.dtor]/13) is a statement of its own */
             if (node.as<SemanticNode::Kind::ExpressionStatement>()
                     .expression() &&
-                node.as<SemanticNode::Kind::ExpressionStatement>()
-                        .expression() < analysis.semantics.size() &&
+                analysis.semantics.contains(
+                    node.as<SemanticNode::Kind::ExpressionStatement>()
+                        .expression()) &&
                 analysis.semantics
                         [node.as<SemanticNode::Kind::ExpressionStatement>()
                              .expression()]
@@ -710,7 +713,7 @@ struct TreeChecker {
         }
     }
     /* whether try_statement n is a function_body's d */
-    bool function_handlers(uint32_t n) const
+    bool function_handlers(SemanticIndex n) const
     {
         const SemanticNode &t = analysis.semantics[n];
         return t.kind == SemanticNode::Kind::TryStatement &&
@@ -741,7 +744,7 @@ size_t check_tree(const SemanticAnalysis &analysis, const SyntaxTree &tree,
             break;
         if (analysis.declarations[j].result != AnalysisResult::WellFormed)
             continue;
-        uint32_t n = x.meaning.node;
+        SemanticIndex n = x.meaning.node;
         if (!n) {
             TokenIndex at = x.at.token();
             if (!x.at.is_token())
@@ -767,7 +770,7 @@ size_t check_tree(const SemanticAnalysis &analysis, const SyntaxTree &tree,
            is left undefined (defer_unsupported_body): its tree is partial */
         if (analysis.entity_table[d.entity].details().unsupported_body)
             continue;
-        uint32_t root = analysis.entity_table[d.entity].definition;
+        SemanticIndex root = analysis.entity_table[d.entity].definition;
         if (!root) {
             SourcePosition p = tokens.position(tree[d.declaration].first_token);
             print(out, "tree ", p.file_name, ":", p.line, ":", p.column,
@@ -788,7 +791,7 @@ size_t check_tree(const SemanticAnalysis &analysis, const SyntaxTree &tree,
  * with the type in the claims' encoding (type-claims.h).
  */
 void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
-               uint32_t n, unsigned depth, common::Buffer *out)
+               SemanticIndex n, unsigned depth, common::Buffer *out)
 {
     const SemanticNode &node = analysis.semantics[n];
     for (unsigned i = 0; i < depth; i++)
@@ -815,8 +818,8 @@ void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
         print(out, " entity #", node.entity_a().index());
     common::buffer_string_append(out, "\n");
     /* (0 where a slot holds no node of this kind) */
-    for (uint32_t child : node.children())
-        if (child && child < analysis.semantics.size())
+    for (SemanticIndex child : node.children())
+        if (child && analysis.semantics.contains(child))
             dump_node(analysis, tokens, child, depth + 1, out);
     if (node.kind == SemanticNode::Kind::FunctionBody) {
         for (unsigned i = 0; i <= depth; i++)
@@ -832,17 +835,15 @@ void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
         common::buffer_string_append(out, "\n");
         return;
     }
-    for (uint32_t i = 0; i < node.list_count(); i++)
-        dump_node(analysis, tokens,
-                  analysis.semantics.items(node.list_first())[i], depth + 1,
-                  out);
+    for (SemanticIndex child : analysis.semantics.nodes(node.list_first()))
+        dump_node(analysis, tokens, child, depth + 1, out);
 }
 
 void dump_tree(const SemanticAnalysis &analysis, TokenStream &tokens,
                common::Buffer *out)
 {
     for (const SemanticAnalysis::DefinitionRecord &d : analysis.definitions) {
-        uint32_t root = analysis.entity_table[d.entity].definition;
+        SemanticIndex root = analysis.entity_table[d.entity].definition;
         print(out, "definition of entity #", d.entity.index(), "\n");
         if (root)
             dump_node(analysis, tokens, root, 1, out);
