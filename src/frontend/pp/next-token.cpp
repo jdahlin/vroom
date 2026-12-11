@@ -49,8 +49,8 @@ static __attribute__((noinline)) void token_next_slow(pp::Context *p,
 }
 
 /* t names a macro (entry e): pp_token_next's expansion path (not recording) */
-static __attribute__((noinline)) void token_next_macro(pp::Context *p,
-                                                       pp::Ptok *t, uintptr_t e)
+static __attribute__((noinline)) void
+token_next_macro(pp::Context *p, pp::Ptok *t, pp::MacroEntry e)
 {
     pp::token_expanded_next_slow(p, t, e);
     p->tokens_delivered++;
@@ -86,7 +86,7 @@ void token_next(pp::Context *p, pp::Ptok *t)
     /* a plain token with nothing owed and no macro: inline, no frame (the rest are tail calls) */
     if (p->output_mode && !p->recording.on && c->index < c->count &&
         !(c->first_flags | p->owed_spacing)) [[likely]] {
-        uintptr_t m;
+        pp::MacroEntry m;
 
         if (c->type == pp::PpContextTokens) {
             *t = c->tokens[c->index++];

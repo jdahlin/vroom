@@ -60,7 +60,8 @@ static bool header_cache_own_reads_valid(pp::Context *p,
                                          int lex_character_next)
 {
     PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, r)
-    if ((pp::macro_table_get(p, r->id) != 0) != (r->value != 0) &&
+    if (static_cast<bool>(pp::macro_table_get(p, r->id)) !=
+            static_cast<bool>(r->value) &&
         !(lex_character_next &&
           pp::header_cache_exclusion_set_has(xs, lex_character_next, r->id)))
         return false;
@@ -71,9 +72,8 @@ static bool header_cache_own_reads_valid(pp::Context *p,
         return false;
     PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp::HeaderCacheRead, r)
     {
-        uintptr_t c = pp::macro_table_get(p, r->id) &
-                      ~static_cast<uintptr_t>(1),
-                  v = r->value;
+        pp::MacroEntry c = pp::macro_table_get(p, r->id).enabled(),
+                       v = r->value;
 
         if ((v == PP_HEADER_CACHE_DEFINED ? !c : c != v) &&
             !(lex_character_next && pp::header_cache_exclusion_set_has(
@@ -147,7 +147,8 @@ VPRIV bool header_cache_entry_is_valid(pp::Context *p,
     if (e->include_level >= 0 && e->include_level != p->file_context_count)
         return false;
     PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, r)
-    if ((pp::macro_table_get(p, r->id) != 0) != (r->value != 0))
+    if (static_cast<bool>(pp::macro_table_get(p, r->id)) !=
+        static_cast<bool>(r->value))
         return false;
     for (uint32_t i = 0; i < e->once_mark_count; i++)
         if ((pp::once_file_find(p, e->once_marks[i].f) >= 0) !=
@@ -158,9 +159,8 @@ VPRIV bool header_cache_entry_is_valid(pp::Context *p,
         return false;
     PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp::HeaderCacheRead, r)
     {
-        uintptr_t c = pp::macro_table_get(p, r->id) &
-                      ~static_cast<uintptr_t>(1),
-                  v = r->value;
+        pp::MacroEntry c = pp::macro_table_get(p, r->id).enabled(),
+                       v = r->value;
 
         if (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)
             return false;

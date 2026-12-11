@@ -362,13 +362,13 @@ macro_argument_preexpand_run(pp::Context *p, pp::MacroArguments *a, uint32_t k,
             uint32_t i = c->index, e = c->count;
 
             for (; i < e; i++) {
-                uintptr_t me;
+                pp::MacroEntry me;
 
                 *w = pt[i];
                 if (pt[i].kind == lex::LexTokenIdentifier &&
                     !(pt[i].flags & pp::PpTokenFlagNoExpand) &&
                     (me = pp::macro_table_get(p, pt[i].id))) {
-                    if (!(me & 1))
+                    if (!me.disabled())
                         break; /* a macro: pp_token_expanded_next() */
                     w->flags |= pp::PpTokenFlagNoExpand;
                 }
@@ -1206,12 +1206,12 @@ static int macro_body_substitute(pp::Context *p, const pp::Macro *m,
 static bool macro_is_trivial(pp::Context *p, const pp::Macro *m)
 {
     const lex::Token *v = &m->body[0];
-    uintptr_t e;
+    pp::MacroEntry e;
 
     if (v->kind != lex::LexTokenIdentifier)
         return true;
     e = pp::macro_read(p, v->id);
-    if (e && !(e & 1) && v->id != m->name)
+    if (e && !e.disabled() && v->id != m->name)
         return false;
     if (m->kind == pp::PpMacroObjectLike)
         return true;
@@ -1221,7 +1221,7 @@ static bool macro_is_trivial(pp::Context *p, const pp::Macro *m)
 static void macro_single_token_expand(pp::Context *p, const pp::Macro *m,
                                       pp::Ptok *t, uint8_t nf, uint32_t eloc)
 {
-    uintptr_t e;
+    pp::MacroEntry e;
 
     pp::token_fill_from_lexer(t, &m->body[0], m->source, eloc);
     t->flags |= pp::PpTokenFlagFromMacro;
@@ -1229,8 +1229,7 @@ static void macro_single_token_expand(pp::Context *p, const pp::Macro *m,
                 ~(lex::LexTokenFlagLineStart | lex::LexTokenFlagSpaceBefore)) |
                nf;
     if (t->kind == lex::LexTokenIdentifier && (e = pp::macro_read(p, t->id)) &&
-        ((e & 1) || reinterpret_cast<const pp::Macro *>(
-                        e & ~static_cast<uintptr_t>(1)) == m))
+        (e.disabled() || e.macro() == m))
         t->flags |= pp::PpTokenFlagNoExpand;
 }
 

@@ -35,7 +35,8 @@
  * immutable and shared by all threads.
  */
 #define PP_HEADER_CACHE_DEFINED                                                \
-    ((uintptr_t)1) /* read: only "defined" was read, and it was */
+    (pp::MacroEntry::                                                          \
+         defined_only()) /* read: only "defined" was read, and it was */
 inline constexpr auto PP_HEADER_CACHE_NONE = 0xffffffffu;
 inline constexpr auto PP_HEADER_CACHE_LEVEL_MAX = 64;
 
@@ -44,7 +45,8 @@ namespace pp
 
 struct HeaderCacheRead {
     uint32_t id, _pad;
-    uintptr_t value; /* value at entry (enabled), or PP_HEADER_CACHE_DEFINED */
+    pp::MacroEntry
+        value; /* value at entry (enabled), or PP_HEADER_CACHE_DEFINED */
 };
 
 struct HeaderCacheOnceMark {
@@ -252,7 +254,7 @@ enum {
 
 struct HeaderCacheTouchRecord { /* a level's first touch of an id */
     uint32_t id, flags;         /* HT_* */
-    uintptr_t
+    pp::MacroEntry
         v; /* PP_HEADER_CACHE_TOUCH_READ: value at entry or PP_HEADER_CACHE_DEFINED */
     uint64_t previous_stamp; /* the id's stamp before (the enclosing levels') */
 };
