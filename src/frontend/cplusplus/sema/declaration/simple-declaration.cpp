@@ -924,6 +924,8 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                     s.alignas_lead = a;
                 return AnalysisResult::WellFormed;
             }
+            /* (a vector_size here is the decl-specifiers') */
+            ScopedValue<bool> vector(s.vector_size_allowed, true);
             return gnu_attribute_specifier(elem, s);
         };
         if (part.is(SyntaxKind::AttributeSpecifierSeq)) {
@@ -933,6 +935,17 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
         } else {
             VTRY_SET(r, apply_lead(part));
         }
+    }
+    /* [ext:gnu_vector_size] a leading one: of the specifiers' type */
+    if (s.vector_bytes) {
+        if (!s.type.unqualified() ||
+            type_table[s.type.unqualified()].kind != Type::Kind::Fundamental)
+            return not_supported_because(
+                declaration, "ext.gnu",
+                "a leading vector_size attribute on a type that is no "
+                "fundamental type");
+        VTRY(vectored, gnu_vector_type(declaration, s.vector_bytes, s.type));
+        s.vector_bytes = 0;
     }
     OwnedArray<SyntaxElement> items;
     uint32_t position = first;
