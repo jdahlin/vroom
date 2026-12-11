@@ -268,7 +268,8 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                               "another template-head",
                               "temp.over.link");
         /* [namespace.udecl]: beside a name a using-declaration brought */
-        if (!vt && entity_table.bound_by_using(outer, name))
+        if (entity_table.bound_by_using(outer, name) &&
+            entity_table[prior].enclosing != outer)
             return ill_formed(n,
                               "a variable template conflicts with the target "
                               "of a using-declaration",

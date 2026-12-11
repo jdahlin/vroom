@@ -1811,6 +1811,12 @@ AnalysisResult SemanticAnalysis::scalar_list_initialization(
     QualifiedType type, bool direct, InitializedValue &result)
 {
     const struct Type target = type_table[type.unqualified()];
+    /* [impl.clang] no clause list-initializes an _Atomic scalar */
+    if (target.kind == Type::Kind::Atomic && !clauses.empty() &&
+        type_table[target.operand.unqualified()].kind ==
+            Type::Kind::Fundamental)
+        return ill_formed(list, "illegal initializer type for an _Atomic",
+                          "dcl.init.list");
     if (target.kind != Type::Kind::Fundamental &&
         target.kind != Type::Kind::Pointer &&
         target.kind != Type::Kind::PointerToMember &&

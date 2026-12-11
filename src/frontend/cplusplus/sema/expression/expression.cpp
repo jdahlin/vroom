@@ -223,7 +223,10 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
             SemanticNode::Kind kind = SemanticNode::Kind::Constant;
             if (t.literal == LiteralKind::StringLiteral)
                 kind = SemanticNode::Kind::StringLiteral;
-            if (r == AnalysisResult::WellFormed)
+            /* (an imaginary constant made its own node, its two parts) */
+            const bool made = m.node && semantics[m.node].kind ==
+                                            SemanticNode::Kind::ComplexValue;
+            if (r == AnalysisResult::WellFormed && !made)
                 m.node = expression_node(kind, m, e.token());
             return r;
         }

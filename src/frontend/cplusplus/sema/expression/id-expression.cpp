@@ -601,6 +601,15 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
          (n.size() == 3 &&
           first_element(n.elements(1)).is(StandardKeyword::Template))))
         return qualified_template_id(n, m);
+    /* [temp.names]/5: a template argument list follows the name a
+       template keyword prefixes in an expression */
+    if (n.size() == 3 && n.nested_name_specifier() &&
+        first_element(n.elements(1)).is(StandardKeyword::Template) &&
+        last_element(n.elements()).is_identifier())
+        return ill_formed(n,
+                          "a template argument list is expected after a name "
+                          "prefixed by the template keyword",
+                          "temp.names");
     if (n.size() != 2 || !n.nested_name_specifier())
         return not_supported_because(n, "expr.prim.id.qual",
                                      "a qualified-id of an unhandled form");
