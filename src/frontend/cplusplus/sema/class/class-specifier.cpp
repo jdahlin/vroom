@@ -1104,6 +1104,17 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                                       "is no access specifier or colon"));
                 continue;
             }
+            if (member.is(SyntaxKind::Erroneous)) {
+                /* [impl.clang] a member whose syntax error was reported:
+                   dropped, the class goes on without it (parsed_completely) */
+                entity_table[c].member_ill_formed = true;
+                if (analysing && !entity_table[c].instantiation &&
+                    !instantiation_depth)
+                    record_recovered_error();
+                else
+                    result = worse(result, AnalysisResult::IllFormed);
+                continue;
+            }
             auto declaration = member.member_declaration();
             if (!declaration) {
                 /* a node the grammar does not place here (unparsed, an

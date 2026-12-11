@@ -453,8 +453,12 @@ bool SemanticAnalysis::parsed_completely(SyntaxRef n) const
         work.resize(work.size() - 1);
         if (next.is(SyntaxKind::Erroneous, SyntaxKind::Unparsed))
             return false;
+        /* [impl.clang] a member-declaration whose syntax error the parser
+           reported is an invalid member clang drops: its class is analysed
+           without it (class_specifier) */
+        bool members = next.is(SyntaxKind::MemberSpecification);
         for (SyntaxElement c : next.elements()) {
-            if (!c.is_token())
+            if (!c.is_token() && !(members && c.is(SyntaxKind::Erroneous)))
                 work.append(c);
         }
     }
