@@ -102,12 +102,13 @@ SemanticAnalysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
     variable_trait_type_id = false;
     Specified s;
     const char *forbidden = placeholder_forbidden;
-    placeholder_forbidden = {};
+    placeholder_forbidden = "";
     /* [dcl.spec.auto]/3 and [dcl.fct]/2: auto before a declarator
        with a trailing-return-type, in a type-id too (auto(*)() -> void) */
     if (count == 2 &&
         first_element(n.elements(1)).is(SyntaxKind::AbstractDeclarator) &&
-        (!forbidden || has_trailing_return_type(first_element(n.elements(1)))))
+        (!forbidden[0] ||
+         has_trailing_return_type(first_element(n.elements(1)))))
         placeholder_allowed = true;
     if (!placeholder_allowed)
         placeholder_forbidden = forbidden;

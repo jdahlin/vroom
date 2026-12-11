@@ -1628,9 +1628,10 @@ template <typename Steps> class EntityIterator
     using difference_type = std::ptrdiff_t;
     using iterator_concept = std::forward_iterator_tag;
     // NOLINTEND(readability-identifier-naming)
+    /* (a forward iterator is default constructible: singular, no source) */
     EntityIterator() = default;
     EntityIterator(const typename Steps::Source &s, typename Steps::Position p)
-        : source(&s), at(p)
+        : source(s), at(p)
     {
     }
     EntityIndex operator*() const
@@ -1654,7 +1655,7 @@ template <typename Steps> class EntityIterator
     }
 
   private:
-    const typename Steps::Source *source{};
+    Optional<const typename Steps::Source &> source;
     typename Steps::Position at{};
 };
 
@@ -5045,7 +5046,7 @@ class SemanticAnalysis
        context the decl-specifier-seq analysed next is in, when it is one
        that never allows one (a cast's type-id, sizeof's, a template
        argument, an enum-base); decl_specifier_seq clears it */
-    const char *placeholder_forbidden{};
+    const char *placeholder_forbidden = "";
     bool has_trailing_return_type(SyntaxElement d) const;
     /* a declarator's declaration whose type has a placeholder (placeholder),
        or a function's: what [dcl.spec.auto] allows of it */
