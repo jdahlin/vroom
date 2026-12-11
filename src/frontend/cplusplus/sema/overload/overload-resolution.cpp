@@ -1242,6 +1242,56 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             }
             crosswise = some_better && some_worse;
         }
+        /* [over.match.best]/2, [temp.func.order]/6: every conversion
+           alike and partial ordering known to order neither (no
+           constraints before C++20 can break the tie): ambiguous, as
+           g(T) beside g(T&) for a float lvalue */
+        bool known_tie = false;
+        if (!better(w, i) && !member_against_free && !crosswise &&
+            candidates[w].template_index && candidates[i].template_index &&
+            candidates[w].template_index != candidates[i].template_index &&
+            !candidates[w].reversed && !candidates[i].reversed &&
+            !candidates[w].rewritten && !candidates[i].rewritten &&
+            !order_unknown &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+            /* (each argument converted by a standard sequence to the same
+               type, a reference aside: an array's reference against its
+               decayed pointer is ordered by what analysis does not
+               follow yet) */
+            bool alike = true;
+            for (size_t k = 0; k < width; k++) {
+                const Sequence &a = ics[w * width + k], &b = ics[i * width + k];
+                if (a.kind != Sequence::Form::Standard ||
+                    b.kind != Sequence::Form::Standard ||
+                    a.target.unqualified() != b.target.unqualified() ||
+                    compare_conversions(a, b) != 0)
+                    alike = false;
+            }
+            const OverloadCandidate &x = candidates[w], &y = candidates[i];
+            /* (a constructor, or a template whose decltype or constraints
+               may fail substitution unseen, is left as before) */
+            for (size_t c : {w, i}) {
+                const OverloadCandidate &o = candidates[c];
+                SyntaxRef d = function_templates[o.template_index].declaration;
+                if (!o.function ||
+                    entity_table[o.function].special ==
+                        Entity::SpecialMember::Constructor ||
+                    template_head_constrained(d) || trailing_constraint(d) ||
+                    uses_decltype(d))
+                    alike = false;
+            }
+            bool tie_unknown = false;
+            int order = function_template_order(
+                x.template_index, y.template_index, n - (x.member && y.member),
+                tie_unknown, false, false, OrderingContext::Call,
+                object_inserted(x, y), object_inserted(y, x));
+            known_tie = alike && !tie_unknown && order == 0;
+        }
+        if (known_tie)
+            return ill_formed(at,
+                              "the call is ambiguous: no viable function "
+                              "is better than every other",
+                              "over.match.best");
         if (!better(w, i) && !member_against_free && !crosswise &&
             (candidates[w].template_index || candidates[i].template_index) &&
             !unconstrained_tie(w, i))
