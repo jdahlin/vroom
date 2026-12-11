@@ -6,6 +6,13 @@ struct X {
     X<T>(int);
 };
 X<int> x(1);
+// ... in a template that is instantiated
+template <class T>
+struct W {
+    W<T>(int);
+    ~W();
+};
+W<int> w(1);
 // ... and [class.copy.ctor]/1: a const result copies into no X& only class
 struct Foo {
     Foo();

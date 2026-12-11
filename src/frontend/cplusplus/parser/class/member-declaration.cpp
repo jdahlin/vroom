@@ -156,7 +156,8 @@ unsigned Parser::template_id_length(unsigned ahead)
     if (!at(PreprocessingOpOrPunc::Less, ahead))
         return 0;
     unsigned depth = 0, i = ahead;
-    for (; !at(PreprocessingOpOrPunc::Semicolon, i) &&
+    for (; !tokens.at_end(position + i) &&
+           !at(PreprocessingOpOrPunc::Semicolon, i) &&
            !at(PreprocessingOpOrPunc::LeftBrace, i);
          i++) {
         if (at(PreprocessingOpOrPunc::LeftParenthesis, i)) {

@@ -1038,6 +1038,9 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     in_member_declarator = true;
+    /* [class.ctor]/1, until C++20: X<T>(int), the class's name with its
+       template arguments */
+    ScopedValue<bool> template_id(declarator_template_id, true);
     function_parameters.clear();
     ScopedValue<bool> deferral(enable_if_deferral_allowed, true);
     ScopedValue<uint32_t> deferred(enable_ifs_deferred, 0);

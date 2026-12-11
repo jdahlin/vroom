@@ -1167,9 +1167,11 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                 !has_user_constructor_template(target.entity)) {
                 bool only_nonconst_copies = false;
                 for (EntityIndex f : constructors_of(target.entity)) {
-                    /* (a default constructor copies nothing) */
-                    if (!type_table[entity_table[f].type.unqualified()]
-                             .parameter_count)
+                    /* (a default constructor copies nothing; X(...) takes
+                       the result) */
+                    const struct Type &signature =
+                        type_table[entity_table[f].type.unqualified()];
+                    if (!signature.parameter_count && !signature.variadic)
                         continue;
                     only_nonconst_copies = false;
                     if (!copy_or_move_constructor(target.entity, f))

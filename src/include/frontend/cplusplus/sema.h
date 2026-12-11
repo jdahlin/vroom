@@ -9100,8 +9100,10 @@ class SemanticAnalysis
        position given on are its template's defaults for them */
     DefaultsMatch trailing_arguments_are_defaults(EntityIndex c,
                                                   uint32_t given);
+    /* inner_defaults false: [temp.over.link]/6's equivalence, which a
+       default template argument is no part of */
     bool same_template_parameters(uint32_t first, uint32_t other_first,
-                                  uint32_t count);
+                                  uint32_t count, bool inner_defaults = true);
     /* [temp.param]/10: a class template redeclaration's default
        template-arguments (parameters from first) merged into the record
        d's */

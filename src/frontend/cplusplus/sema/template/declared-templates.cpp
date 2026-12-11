@@ -2446,7 +2446,8 @@ SemanticAnalysis::trailing_arguments_are_defaults(EntityIndex c, uint32_t given)
 
 bool SemanticAnalysis::same_template_parameters(uint32_t first,
                                                 uint32_t other_first,
-                                                uint32_t count)
+                                                uint32_t count,
+                                                bool inner_defaults)
 {
     for (uint32_t i = 0; i < count; i++) {
         const Entity &a = entity_table[template_parameter_entities[first + i]];
@@ -2481,11 +2482,11 @@ bool SemanticAnalysis::same_template_parameters(uint32_t first,
             const FunctionTemplate y = function_templates[b.template_record];
             if (x.parameter_count != y.parameter_count ||
                 !same_template_parameters(x.first_parameter, y.first_parameter,
-                                          x.parameter_count))
+                                          x.parameter_count, inner_defaults))
                 return false;
             /* ([temp.param]/17: a default of an inner parameter that the
                other head does not repeat is not judged) */
-            for (uint32_t k = 0; k < x.parameter_count; k++) {
+            for (uint32_t k = 0; inner_defaults && k < x.parameter_count; k++) {
                 TemplateParameterParts p, q;
                 if (!template_parameter_form(
                         template_parameter_nodes[x.first_parameter + k], p) ||

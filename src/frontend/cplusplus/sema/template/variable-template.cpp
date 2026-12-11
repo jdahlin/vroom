@@ -251,9 +251,9 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                               "temp.over.link");
         /* [temp.over.link]/6: parameters of other kinds */
         if (vt && !permuted &&
-            !same_template_parameters(first,
-                                      function_templates[vt].first_parameter,
-                                      function_templates[vt].parameter_count))
+            !same_template_parameters(
+                first, function_templates[vt].first_parameter,
+                function_templates[vt].parameter_count, false))
             return ill_formed(n,
                               "a variable template is redeclared with "
                               "another template-head",
