@@ -282,7 +282,7 @@ static void pe_def_file_read(const char *path)
         if (semi)
             *semi = 0;
         /* tokens: words, '=', '@N' */
-        char *tok[16];
+        const char *tok[16];
         int nt = 0;
         for (char *p = line; *p && nt < 16;) {
             while (*p == ' ' || *p == '\t' || *p == '\r')

@@ -10,6 +10,6 @@ $env:PATH = "C:\tools\cmake-3.31.6-windows-x86_64\bin;C:\tools\ninja;$env:PATH"
 $vcvars = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
 $configure = ""
 if (-not (Test-Path build\msvc-cmake\build.ninja)) { $configure = "cmake -S src -B build\msvc-cmake -G Ninja > nul 2>&1 && " }
-cmd /c "`"$vcvars`" > nul && $configure cmake --build build\msvc-cmake > build\msvc-cmake.log 2>&1"
-Select-String -Path build\msvc-cmake.log -Pattern 'error C|FAILED|LNK' | Select-Object -First 15 | ForEach-Object { $_.Line }
+cmd /c "`"$vcvars`" > nul && $configure cmake --build build\msvc-cmake -- -k 0 > build\msvc-cmake.log 2>&1"
+Select-String -Path build\msvc-cmake.log -Pattern 'error C|FAILED|LNK' | Select-Object -First 60 | ForEach-Object { $_.Line }
 if ($args) { Invoke-Expression ($args -join ' ') }

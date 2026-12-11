@@ -40,7 +40,7 @@
 
 #include <ctype.h>
 #include <errno.h>
-#include <fnmatch.h>
+#include "port/glob.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -581,7 +581,7 @@ static bool objcopy_name_list_match(common::VspanRange<const char *> v,
         else if (p[meta] == '*' && !p[meta + 1]) /* prefix* */
             m = !strncmp(p, name, meta);
         else
-            m = fnmatch(p, name, 0) == 0;
+            m = port::glob_match(p, name);
         if (m)
             return !neg;
     }

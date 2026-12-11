@@ -489,11 +489,12 @@ VPRIV int relocatable_link(ld::Context *ctx)
         }
         if (r->rela_count) {
             sprintf(shstr + r->rela_name_offset, ".rela%s", r->name);
+            uint64_t rela_flags = ld::ShfInfoLink;
+            if (r->is_group_member)
+                rela_flags |= ld::ShfGroup;
             shd[r->rela_section_header_index] = VCC_LITERAL(
                 ld::ElfSectionHeader, .sh_name = r->rela_name_offset,
-                .sh_type = ld::ShtRela,
-                .sh_flags =
-                    ld::ShfInfoLink | (r->is_group_member ? ld::ShfGroup : 0),
+                .sh_type = ld::ShtRela, .sh_flags = rela_flags,
                 .sh_offset = r->rela_offset,
                 .sh_size = r->rela_count * sizeof(ld::ElfRela),
                 .sh_link = ctx->relocatable.symtab_index,
