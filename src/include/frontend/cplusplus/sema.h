@@ -2325,7 +2325,20 @@ class SemanticTree
     {
         SemanticNode changed = nodes[n];
         edit(changed);
-        if (!__builtin_memcmp(&changed, &nodes[n], sizeof changed))
+        /* (by words: a memcmp of this size is a library call) */
+        static_assert(sizeof changed % sizeof(uint64_t) == 0);
+        uint64_t differing = 0;
+        for (size_t i = 0; i < sizeof changed; i += sizeof(uint64_t)) {
+            uint64_t before = 0, after = 0;
+            __builtin_memcpy(&before,
+                             reinterpret_cast<const char *>(&nodes[n]) + i,
+                             sizeof before);
+            __builtin_memcpy(&after,
+                             reinterpret_cast<const char *>(&changed) + i,
+                             sizeof after);
+            differing |= before ^ after;
+        }
+        if (!differing)
             return n;
         return add(changed);
     }

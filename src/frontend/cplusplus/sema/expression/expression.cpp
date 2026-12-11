@@ -155,7 +155,7 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
         record.kind != Type::Kind::ClassType &&
         record.kind != Type::Kind::Array)
         m.type = QualifiedType::make(m.type.unqualified(), cv_none);
-    if (m.node)
+    if (m.node && semantics[m.node].type != m.type)
         m.node = semantics.with(
             m.node, [&](SemanticNode &changed) { changed.type = m.type; });
     AnalysedExpression x;
