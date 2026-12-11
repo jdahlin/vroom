@@ -3443,9 +3443,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
     /* [ext:microsoft_declspec] a property has no storage and no entity of
        its own here: the name is held, so a use of it is refused */
     if (m.gnu_flags.has(GnuFlag::MsProperty) && m.has_id && !m.qualifier &&
-        !s.typedef_ && !s.static_) {
+        !s.typedef_ && !s.static_ && !s.extern_) {
         const uint32_t name = tokens.identifier(m.id);
-        if (!entity_table.find(c, name)) {
+        /* (a name that is a type's too gets no storage here) */
+        if (entity_table.find(c, name))
+            return not_supported_because(
+                declaration, "ext.gnu",
+                "a property whose name the class already declares");
+        {
             const EntityIndex e =
                 entity_table.make(Entity::Kind::None, name, c);
             entity_table.bind(c, name, e);

@@ -7908,6 +7908,9 @@ class SemanticAnalysis
         /* a function template's declaration whose substitution failed
            while a candidate was considered ([temp.deduct]/8) */
         bool substitution_failed = false;
+        /* (that failure's stage, and whether an enable_if made it) */
+        uint8_t failed_stage = 0;
+        bool enable_if_failed = false;
         /* a function template's specialization whose definition is
            ill-formed for these arguments ([temp.inst]/1): clang marks it
            invalid, so a call of it is not a constant expression */

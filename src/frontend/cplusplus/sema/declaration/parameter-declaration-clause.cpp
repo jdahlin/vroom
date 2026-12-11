@@ -144,6 +144,8 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
         /* [ext:clang_vla] a parameter's array bound may read an earlier
            parameter (int v[n]): the array adjusts to a pointer */
         ScopedValue<bool> run_time(variable_length_declarator, true);
+        /* (a constructor's own template-id lets no parameter have one) */
+        ScopedValue<bool> no_template_id(declarator_template_id, false);
         r = declarator(n, at(1), type, m);
     }
     pack_declarator = false;

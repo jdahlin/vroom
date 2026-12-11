@@ -64,9 +64,9 @@ AnalysisResult SemanticAnalysis::complex_type(SyntaxRef seq,
         t = FundamentalType::Float16;
     else if (k.int_ == 1 && keywords == 1)
         t = FundamentalType::Int;
-    else if (k.long_ == 1 && keywords == 1 + k.int_)
+    else if (k.long_ == 1 && k.int_ <= 1 && keywords == 1 + k.int_)
         t = FundamentalType::LongInt;
-    else if (k.long_ == 2 && keywords == 2 + k.int_)
+    else if (k.long_ == 2 && k.int_ <= 1 && keywords == 2 + k.int_)
         t = FundamentalType::LongLongInt;
     else if (keywords != 0)
         return not_supported_because(

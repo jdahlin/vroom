@@ -2262,16 +2262,25 @@ bool SemanticAnalysis::same_dependent_parameter_type(SyntaxRef a, SyntaxRef b,
         ea = default_argument_start(x.default_argument) - 1;
     if (y.has_default)
         eb = default_argument_start(y.default_argument) - 1;
-    if (ea - a.first_token() != eb - b.first_token())
-        return false;
-    for (uint32_t i = 0; i < ea - a.first_token(); i++) {
-        TokenIndex p = a.first_token() + i, q = b.first_token() + i;
+    /* (each parameter's own name is optional: not compared) */
+    TokenIndex p = a.first_token(), q = b.first_token();
+    for (;;) {
+        if (x.named && p < ea && p == x.id)
+            p = p + 1;
+        if (y.named && q < eb && q == y.id)
+            q = q + 1;
+        if (!(p < ea) || !(q < eb))
+            break;
         uint32_t k = parameter_position_named(p, first, count);
         if (k != parameter_position_named(q, other_first, count))
             return false;
         if (k == count && !same_token_spelling(p, q))
             return false;
+        p = p + 1;
+        q = q + 1;
     }
+    if (p < ea || q < eb)
+        return false;
     return ea > a.first_token();
 }
 
