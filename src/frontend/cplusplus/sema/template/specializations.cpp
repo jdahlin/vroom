@@ -1052,6 +1052,10 @@ static SyntaxRef declarator_id_under_pointers(SyntaxRef d)
            first_element(first_element(d.elements()).elements())
                .is(PreprocessingOpOrPunc::Star))
         d = first_element(d.elements(1));
+    /* ... and under array bounds (template<> char v<char>[] = "x") */
+    while (d.is(SyntaxKind::NoptrDeclarator) && d.size() >= 3 &&
+           first_element(d.elements(1)).is(PreprocessingOpOrPunc::LeftBracket))
+        d = first_element(d.elements());
     return d;
 }
 
