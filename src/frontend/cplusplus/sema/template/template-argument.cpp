@@ -1401,6 +1401,21 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     out.value = entity_table[named].value;
                     return AnalysisResult::WellFormed;
                 }
+                /* [temp.class.spec.match]/2, [temp.deduct.type]/13: a
+                   partial specialization's parameter of another type
+                   (template<class T, T N> struct A<Y<T>, N> of a primary's
+                   typename T::value_type) is deduced from the argument,
+                   its type from the argument's; the deduced arguments are
+                   then substituted and matched (substitute_specialization) */
+                if (specialized_arguments && names_parameter &&
+                    !entity_table[named].held_by_template &&
+                    entity_table[named].type.unqualified()) {
+                    out.kind = TemplateArgument::KindT::Value;
+                    out.type = entity_table[named].type;
+                    out.template_entity = named;
+                    out.value = entity_table[named].value;
+                    return AnalysisResult::WellFormed;
+                }
             }
             /* [temp.class.spec]/8.2: "The type of a template parameter
                corresponding to a specialized non-type argument shall not be
