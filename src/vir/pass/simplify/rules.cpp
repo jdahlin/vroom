@@ -415,21 +415,22 @@ void float_to_integer_fold(State *S, const vir::Insn &in, uint32_t *r)
     } else {
         return;
     }
-    /* (the bounds are powers of two, exact as doubles) */
-    double t = __builtin_trunc(d);
+    /* the value truncated toward zero fits: the bounds are powers of two,
+       exact as doubles, and d + half > -1 says d > -half - 1 without
+       rounding it away at half = 2^63 */
     double half = 0x1p31;
     if (in.type == vir::Type::I64)
         half = 0x1p63;
-    bool in_range = t >= -half && t < half;
+    bool in_range = d + half > -1 && d < half;
     if (in.op == vir::Op::F2u)
-        in_range = t >= 0 && t < 2 * half;
+        in_range = d > -1 && d < 2 * half;
     if (!in_range) /* (a NaN too) */
         return;
     int64_t k = 0;
-    if (in.op == vir::Op::F2u && t >= half)
-        k = static_cast<int64_t>(static_cast<uint64_t>(t));
+    if (in.op == vir::Op::F2u && d >= half)
+        k = static_cast<int64_t>(static_cast<uint64_t>(d));
     else
-        k = static_cast<int64_t>(t);
+        k = static_cast<int64_t>(d);
     *r = constant_integer(S, in.type, k);
 }
 
