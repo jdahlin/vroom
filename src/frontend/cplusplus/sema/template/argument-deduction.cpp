@@ -1908,15 +1908,20 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
     if (failed)
         for (uint32_t i = 0; i < count && i < parameter_count; i++) {
             QualifiedType p = parameters[i];
-            /* (between scalar types alone: the conversions of classes,
-               through constructor and conversion templates, are left to
-               the call) */
+            /* (to a scalar type alone, from a scalar or a class: the
+               conversions to classes, through constructor templates, are
+               left to the call) */
             if (depends_on_template_parameter(p) ||
                 !scalar_type(p.unqualified()) ||
-                !scalar_type(arguments[i].type.unqualified()))
+                !(scalar_type(arguments[i].type.unqualified()) ||
+                  type_table[arguments[i].type.unqualified()].kind ==
+                      Type::Kind::ClassType))
                 continue;
+            /* (a class's through its conversion functions) */
+            bool of_class = type_table[arguments[i].type.unqualified()].kind ==
+                            Type::Kind::ClassType;
             ConversionSequence s =
-                implicit_conversion_sequence(arguments[i], p, false);
+                implicit_conversion_sequence(arguments[i], p, of_class);
             if (s.kind == ConversionSequence::Form::Bad) {
                 deduction_argument_failures++;
                 failed.value() = true;
