@@ -58,3 +58,4 @@ vir/print.cpp
 vir/slot-colouring.cpp
 vir/verify.cpp
 vir/vir.cpp
+port/windows/directory.cpp
