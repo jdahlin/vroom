@@ -13,7 +13,7 @@
 #define VCOLD
 #define VHIDDEN
 #define VCODE_ALIGN64
-#define VNORETURN [[noreturn]]
+#define VNORETURN __declspec(noreturn)
 #define VUNUSED
 #define VFORMAT(fmt, args)
 #define VUSE _Check_return_
