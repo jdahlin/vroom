@@ -375,10 +375,10 @@ bool clang_has_builtin(const ImplementationDefinedBehavior &b, const char *name,
 static bool builtin_is_implemented(const char *name, size_t length)
 {
     uint16_t row = 0;
-    const char *signature = nullptr, *symbol = nullptr;
+    const char *signature = "", *symbol = "";
     bool clang_encoding = false;
     if (cc::ast_builder_builtin_signature(name, length) ||
-        gnu_builtin_find(name, length, &row))
+        gnu_builtin_find(name, length, row))
         return true;
     if (length > 10 && !memcmp(name, "__builtin_", 10))
         return cc::ast_builder_library_builtin(

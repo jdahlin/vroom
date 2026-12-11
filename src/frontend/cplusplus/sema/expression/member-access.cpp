@@ -971,7 +971,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         }
         /* [ext:microsoft_declspec] a property, whose use has no rules */
         if (e && entity_table[e].kind == Entity::Kind::None &&
-            entity_table[e].details().held_because)
+            entity_table[e].details().held_because[0])
             return not_supported_because(n, "ext.gnu",
                                          "a use of a __declspec property");
         return ill_formed(n, "no member of this name in the class", "expr.ref");

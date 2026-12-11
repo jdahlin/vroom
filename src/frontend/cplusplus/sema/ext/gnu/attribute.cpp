@@ -378,9 +378,9 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     {.name = "enable_if", .flag = GnuFlag::EnableIf},
 });
 
-/* the rule of an attribute's spelling, nullptr if analysis has none */
-static const GnuAttributeRule *gnu_attribute_rule_of(const char *name,
-                                                     size_t length)
+/* the rule of an attribute's spelling, none if analysis has none */
+static Optional<const GnuAttributeRule &>
+gnu_attribute_rule_of(const char *name, size_t length)
 {
     /* "You may optionally specify attribute names with __ preceding and
        following the name." */
@@ -393,22 +393,23 @@ static const GnuAttributeRule *gnu_attribute_rule_of(const char *name,
     for (const GnuAttributeRule &r : gnu_attribute_rules)
         if (length && r.name[0] == name[0] && strlen(r.name) == length &&
             !memcmp(r.name, name, length))
-            return &r;
-    return nullptr;
+            return r;
+    return none_value;
 }
 
 /* what the parser asks of the table: whether analysis has a rule for the
    attribute's spelling (without the __ around it) ... */
 VPRIV bool gnu_attribute_has_rule(const char *name, size_t length)
 {
-    return gnu_attribute_rule_of(name, length);
+    return static_cast<bool>(gnu_attribute_rule_of(name, length));
 }
 
 /* ... and whether that rule has an effect the standard syntax's rules do
    not give already */
 VPRIV bool gnu_attribute_rule_has_effect(const char *name, size_t length)
 {
-    const GnuAttributeRule *rule = gnu_attribute_rule_of(name, length);
+    Optional<const GnuAttributeRule &> rule =
+        gnu_attribute_rule_of(name, length);
     return rule && strcmp(rule->name, "noreturn") &&
            !gnu_attribute_without_effect(rule->name);
 }
@@ -458,7 +459,8 @@ static const auto microsoft_declspec_rules =
 VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length)
 {
     AttributeRule r;
-    if (const GnuAttributeRule *rule = gnu_attribute_rule_of(name, length)) {
+    if (Optional<const GnuAttributeRule &> rule =
+            gnu_attribute_rule_of(name, length)) {
         r.known = true;
         r.subjects = rule->subjects;
         r.flag = rule->flag;
@@ -660,7 +662,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             argument = first_element(a.elements(2));
         OwnedBuffer spelling;
         tokens.spelling(name_token, spelling.get());
-        const GnuAttributeRule *rule =
+        Optional<const GnuAttributeRule &> rule =
             gnu_attribute_rule_of(spelling.data(), spelling.size());
         SyntaxRef at = n;
         if (!a.is_token())
@@ -679,7 +681,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             for (const GnuAttributeRule &r : microsoft_declspec_rules)
                 if (strlen(r.name) == spelling.size() &&
                     !memcmp(r.name, spelling.data(), spelling.size()))
-                    rule = &r;
+                    rule = r;
         /* clang's align_value(N), a hint about the alignment a pointer's
            value has: ignored in a system header, whose N is a constant it
            allows (<movdirintrin.h>) */
@@ -688,7 +690,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         if (!rule && spelling.size() == 11 &&
             !memcmp(spelling.data(), "align_value", 11) &&
             in_system_header(name_token))
-            rule = &system_hint;
+            rule = system_hint;
         if (!rule)
             return not_supported_because(
                 at, "ext.gnu", "an unrecognized GNU or __declspec attribute");

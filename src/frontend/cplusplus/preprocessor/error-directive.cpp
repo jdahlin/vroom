@@ -17,7 +17,7 @@ namespace cplusplus
    leading spaces removed */
 void Preprocessor::rest_of_line(SourceLocation from, OwnedBuffer &out)
 {
-    const SourceFiles::Entry *e = files.find(from);
+    Optional<const SourceFiles::Entry &> e = files.find(from);
     out.clear();
     if (!e)
         return;

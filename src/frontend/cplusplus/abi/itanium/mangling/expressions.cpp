@@ -145,7 +145,7 @@ bool ItaniumMangler::expr_primary_of_pattern_member(EntityIndex member)
    innermost that failed): what, in mangling_part */
 bool ItaniumMangler::refuse(const char *what)
 {
-    if (!refused) {
+    if (!refused[0]) {
         refused = what;
         refused_in = mangling_part;
     }
@@ -156,7 +156,7 @@ bool ItaniumMangler::refuse(const char *what)
    characters) and its kind */
 void ItaniumMangler::refuse_expression(SyntaxElement x)
 {
-    if (refused)
+    if (refused[0])
         return;
     refused_text.clear();
     common::buffer_string_append(refused_text.get(), "the expression '");

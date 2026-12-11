@@ -90,12 +90,13 @@ constexpr StandardAttribute standard_attributes[] = {
      .subjects = AttributeSubject::DataMember},
 };
 
-const StandardAttribute *find_standard_attribute(const char *s, size_t n)
+Optional<const StandardAttribute &> find_standard_attribute(const char *s,
+                                                            size_t n)
 {
     for (const StandardAttribute &a : standard_attributes)
         if (strlen(a.token) == n && !memcmp(a.token, s, n))
-            return &a;
-    return nullptr;
+            return a;
+    return none_value;
 }
 
 /* an attribute-token's identifier without the __ before and after that

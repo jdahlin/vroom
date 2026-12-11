@@ -221,9 +221,9 @@ class ItaniumMangler
        without L even when static */
     bool anonymous_union_variable(EntityIndex e) const;
     /* the first construct the mangler had no rule for (refuse), and the
-       part of the symbol it was in; nullptr none */
-    const char *refused = nullptr;
-    const char *refused_in = nullptr;
+       part of the symbol it was in; "" none */
+    const char *refused = "";
+    const char *refused_in = "";
     OwnedBuffer refused_text;
     /* [abi:mangling-special-vtables]: <special-name> ::= TI <type>, the
        std::type_info object of typeid(<type>) */
@@ -371,8 +371,8 @@ class ItaniumMangler
     uint32_t written_first = 0, written_count = 0;
     uint32_t pack_element = UINT32_MAX;
     /* the local parameters of the requires-expression being mangled */
-    const OwnedArray<SemanticAnalysis::RequirementParameter>
-        *requirement_parameters = nullptr;
+    Optional<const OwnedArray<SemanticAnalysis::RequirementParameter> &>
+        requirement_parameters;
     /* the requires-clause being mangled is a template-head's */
     bool in_head_constraint = false;
     /* writing a specialization's return and parameter types, whose own
@@ -606,16 +606,16 @@ class ItaniumMangler
     bool fold_of_written(SyntaxElement fold);
     bool type_of_cast(QualifiedType t);
     bool type_operand_of_cast(SyntaxElement a);
-    const SemanticAnalysis::WrittenBinding *
+    Optional<const SemanticAnalysis::WrittenBinding &>
     written_value_binding(SyntaxElement name) const;
     bool value_expansion(SyntaxElement pattern, uint32_t &count) const;
     EntityIndex written_call(SyntaxElement call) const;
     /* an initializer-list's expressions, a pattern followed by ... as
        sp <expression> */
     bool expression_list_of_written(SyntaxElement list);
-    const SemanticAnalysis::WrittenBinding *
+    Optional<const SemanticAnalysis::WrittenBinding &>
     written_binding(SyntaxElement name) const;
-    const SemanticAnalysis::WrittenBinding *
+    Optional<const SemanticAnalysis::WrittenBinding &>
     written_object_binding(SyntaxElement name) const;
     bool type_of_written_operand(SyntaxElement a, QualifiedType &t,
                                  FundamentalType &keyword_type) const;

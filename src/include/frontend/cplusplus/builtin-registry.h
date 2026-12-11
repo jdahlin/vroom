@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "frontend/cplusplus/c-builtin-fold.h"
+#include "frontend/cplusplus/optional.h"
 
 namespace cplusplus
 {
@@ -207,7 +208,8 @@ struct GnuBuiltin {
     BuiltinFold fold;
     BuiltinLowering lower;
     /* the prototype in the letters of the C front end's builtin table where
-       it is not the table's, and the library function a library_alias calls */
+       it is not the table's, and the library function a library_alias calls
+       ("": none) */
     const char *proto;
     const char *symbol;
 };
@@ -215,9 +217,9 @@ struct GnuBuiltin {
 /* the row of the builtins of form `unsupported` (they share it) */
 constexpr uint16_t gnu_builtin_unsupported_row = 2;
 
-/* the row of the builtin spelled so (rows count from 1, in row), or null */
-const GnuBuiltin *gnu_builtin_find(const char *spelling, size_t length,
-                                   uint16_t *row);
+/* the row of the builtin spelled so (rows count from 1, in row), or none */
+Optional<const GnuBuiltin &> gnu_builtin_find(const char *spelling,
+                                              size_t length, uint16_t &row);
 const GnuBuiltin &gnu_builtin_at(uint16_t row);
 /* whether a constant expression evaluates the builtin: the fold table's
    row (frontend/builtin-fold.h) for the C++ language says so; a registry row

@@ -48,7 +48,7 @@ uint32_t CLowering::vtable(EntityIndex k, TokenIndex at)
 {
     if (vtables[k])
         return vtables[k];
-    const DynamicClass *d = analysis.dynamic_of(k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     if (!d)
         return fail("the virtual table of a class that is not dynamic", at);
     /* (its vcall and vbase offsets are not laid out: the record's layout
@@ -219,8 +219,7 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                 if (!deleted_virtual) {
                     deleted_virtual = cc::ast_builder_symbol(
                         c, cc::AstSymbolFunction, "__cxa_deleted_virtual", 21,
-                        cc::ast_builder_type_function(c, void_type, nullptr, 0,
-                                                      false),
+                        cc::ast_builder_type_function(c, void_type),
                         cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
                     cc::ast_builder_toplevel(c, deleted_virtual);
                 }
@@ -229,8 +228,7 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                 if (!pure_virtual) {
                     pure_virtual = cc::ast_builder_symbol(
                         c, cc::AstSymbolFunction, "__cxa_pure_virtual", 18,
-                        cc::ast_builder_type_function(c, void_type, nullptr, 0,
-                                                      false),
+                        cc::ast_builder_type_function(c, void_type),
                         cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
                     cc::ast_builder_toplevel(c, pure_virtual);
                 }

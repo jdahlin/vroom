@@ -10,11 +10,11 @@ namespace cplusplus
 
 /* the binding of name to an instantiation's pointer or reference
    parameter, whose argument's object or function is mangled for it */
-const SemanticAnalysis::WrittenBinding *
+Optional<const SemanticAnalysis::WrittenBinding &>
 ItaniumMangler::written_object_binding(SyntaxElement name) const
 {
     if (!name.is_token() || !name.is_identifier())
-        return nullptr;
+        return none_value;
     uint32_t id = analysis.token_identifier(name.token());
     for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
@@ -26,17 +26,17 @@ ItaniumMangler::written_object_binding(SyntaxElement name) const
                 Entity::Kind::Pack &&
             analysis.entity_table[b.specialization].kind !=
                 Entity::Kind::DependentValue)
-            return &b;
+            return b;
     }
-    return nullptr;
+    return none_value;
 }
 
 /* the element being expanded of the index pack name (value_pack) */
-const SemanticAnalysis::WrittenBinding *
+Optional<const SemanticAnalysis::WrittenBinding &>
 ItaniumMangler::written_value_binding(SyntaxElement name) const
 {
     if (!name.is_token() || !name.is_identifier())
-        return nullptr;
+        return none_value;
     uint32_t id = analysis.token_identifier(name.token());
     for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
@@ -45,9 +45,9 @@ ItaniumMangler::written_value_binding(SyntaxElement name) const
             b.element == pack_element &&
             analysis.entity_table[b.specialization].kind ==
                 Entity::Kind::Enumerator)
-            return &b;
+            return b;
     }
-    return nullptr;
+    return none_value;
 }
 
 /* the number of elements the pattern of a pack expansion is expanded
@@ -124,11 +124,11 @@ EntityIndex ItaniumMangler::written_call(SyntaxElement call) const
 /* the type an alias template's instantiation bound the identifier name to,
    for the dependent_written type being mangled (the pack's element being
    mangled for a name bound to a pack) */
-const SemanticAnalysis::WrittenBinding *
+Optional<const SemanticAnalysis::WrittenBinding &>
 ItaniumMangler::written_binding(SyntaxElement name) const
 {
     if (!name.is_token() || !name.is_identifier())
-        return nullptr;
+        return none_value;
     uint32_t id = analysis.token_identifier(name.token());
     for (const auto &binding :
          analysis.written_bindings.run(written_first, written_count)) {
@@ -136,9 +136,9 @@ ItaniumMangler::written_binding(SyntaxElement name) const
         /* (a specialization: a value, no type) */
         if (b.identifier == id && !b.specialization &&
             (b.element == UINT32_MAX || b.element == pack_element))
-            return &b;
+            return b;
     }
-    return nullptr;
+    return none_value;
 }
 
 /* the <type> of a type-id written in a dependent expression: a name an
@@ -154,7 +154,7 @@ bool ItaniumMangler::type_of_written_operand(
            only_child(inner))
         inner = only_child(inner);
     if (inner.is_token()) {
-        if (const auto *b = written_binding(inner)) {
+        if (auto b = written_binding(inner)) {
             t = b->type;
             return true;
         }
@@ -598,7 +598,7 @@ ItaniumMangler::vendor_type_trait_of_written(SyntaxElement expression)
             while (a.is(SyntaxKind::TypeId, SyntaxKind::TypeSpecifierSeq) &&
                    only_child(a))
                 a = only_child(a);
-            const auto *b = written_binding(a);
+            auto b = written_binding(a);
             if (!b)
                 return written_form(false);
             if (!type(b->type))
@@ -1307,7 +1307,7 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                         return written_form(false);
                     continue;
                 }
-                if (const auto *b = written_binding(a)) {
+                if (auto b = written_binding(a)) {
                     if (!type(b->type))
                         return written_form(false);
                     continue;
@@ -1486,7 +1486,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
     }
     /* an instantiation's pointer or reference parameter: the argument,
        [abi:expressions] [ad] L _Z <encoding> E */
-    if (const auto *b = written_object_binding(expression)) {
+    if (auto b = written_object_binding(expression)) {
         if (record(b->type).kind != Type::Kind::LvalueReference)
             enc.write(ItaniumOperator::AdAddressOf);
         if (!expr_primary_external(b->specialization))
@@ -1507,7 +1507,7 @@ ItaniumMangler::primary_of_written(SyntaxElement expression)
         }
     }
     /* an element of the class's index pack: its value */
-    if (const auto *b = written_value_binding(expression))
+    if (auto b = written_value_binding(expression))
         return written_form(expr_primary_of_enumerator(b->specialization));
     /* [expr.prim.id] a non-static data member named in a member's
        signature, (*this).name: dt de fpT <source-name> */

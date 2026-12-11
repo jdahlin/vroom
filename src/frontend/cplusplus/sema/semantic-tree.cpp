@@ -167,7 +167,7 @@ bool SemanticAnalysis::virtual_table_needed(EntityIndex c) const
         if (x.member_definition_needed && (x.defined || x.implicit))
             return true;
     }
-    const DynamicClass *d = dynamic_of(c);
+    Optional<const DynamicClass &> d = dynamic_of(c);
     return d && d->key_function && entity_table[d->key_function].defined;
 }
 

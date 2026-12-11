@@ -1924,9 +1924,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         TokenIndex t = adl_token;
         uint32_t name = adl_name;
         OwnedArray<EntityIndex> declared;
-        collected_names = &declared;
+        collected_names = declared;
         LookupResult x = lookup_unqualified(name, LookupFilter::Any);
-        collected_names = nullptr;
+        collected_names = none_value;
         /* [namespace.udir]/6: functions of several namespaces (nominated by
            using-directives) are one overload set */
         bool several = functions_of_several_namespaces(x, declared);
@@ -2818,8 +2818,7 @@ AnalysisResult SemanticAnalysis::template_callee_parts(
             OwnedArray<EntityIndex> declared;
             size_t uses_before = name_uses.size();
             {
-                ScopedValue<OwnedArray<EntityIndex> *> collecting(
-                    collected_names, &declared);
+                ScopedValue collecting(collected_names, declared);
                 lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
             }
             name_uses.resize(uses_before);
@@ -3267,9 +3266,7 @@ AnalysisResult SemanticAnalysis::template_call(
             n, "basic.lookup.argdep",
             "argument-dependent lookup for a template call that failed");
     OwnedArray<TemplateArgument> &deduced = specified;
-    const ExpressionMeaning *meanings = nullptr;
-    if (!early.empty())
-        meanings = &early[0];
+    CheckedSpan<const ExpressionMeaning> meanings(early.data(), early.size());
     OwnedArray<TemplateRef> group;
     if (!adl_only)
         function_template_overloads(function_templates[function_template].name,
@@ -3294,8 +3291,7 @@ AnalysisResult SemanticAnalysis::template_call(
         OwnedArray<EntityIndex> declared;
         size_t uses_before = name_uses.size();
         {
-            ScopedValue<OwnedArray<EntityIndex> *> collecting(collected_names,
-                                                              &declared);
+            ScopedValue collecting(collected_names, declared);
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
         }
         name_uses.resize(uses_before);
@@ -3403,8 +3399,7 @@ AnalysisResult SemanticAnalysis::template_call(
         OwnedArray<EntityIndex> declared;
         size_t uses_before = name_uses.size();
         {
-            ScopedValue<OwnedArray<EntityIndex> *> collecting(collected_names,
-                                                              &declared);
+            ScopedValue collecting(collected_names, declared);
             lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
         }
         name_uses.resize(uses_before);
@@ -3453,7 +3448,7 @@ AnalysisResult SemanticAnalysis::template_call(
             given_expansion = written_expansion;
         }
         VTRY(added,
-             template_candidates(n, group, {meanings, early.size()}, candidates,
+             template_candidates(n, group, meanings, candidates,
                                  first_arguments, all, given_written,
                                  written_at, none_value, given_expansion));
         if (candidates.empty()) {
@@ -3507,8 +3502,8 @@ AnalysisResult SemanticAnalysis::template_call(
         uint32_t constraint_failures = deduction_constraint_failures;
         uint32_t mismatches = deduction_value_type_mismatches;
         uint32_t argument_failures = deduction_argument_failures;
-        VTRY(r, deduce_from_call(n, function_template, {meanings, early.size()},
-                                 deduced, failed));
+        VTRY(r,
+             deduce_from_call(n, function_template, meanings, deduced, failed));
         /* [over.match]/3: the only candidate's deduction failed by an
            argument that does not convert to its non-dependent parameter */
         if (failed && !substituting &&

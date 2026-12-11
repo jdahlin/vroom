@@ -57,7 +57,7 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
          "availability", "trivial_abi", "nomerge", "not_tail_called",
          /* -Wunsafe-buffer-usage */
          "unsafe_buffer_usage"});
-    if (!ns) {
+    if (!ns_length) {
         for (const char *s : standard)
             if (name_is(name, length, s))
                 return true;
@@ -164,14 +164,13 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
     auto ignorable = [&](const char *ns, size_t ns_length, const char *name,
                          size_t length) {
         /* clang::reinitializes: for use-after-move checkers only */
-        bool reinitializes = in_member_declaration && ns &&
+        bool reinitializes = in_member_declaration &&
                              name_is(ns, ns_length, "clang") &&
                              name_is(name, length, "reinitializes");
         /* [impl.clang] clang::musttail (and gnu::) promises a tail call, which
            code generation does not give everywhere: never ignored, though
            __has_cpp_attribute may answer 0 for it */
-        if (ns &&
-            (name_is(ns, ns_length, "clang") ||
+        if ((name_is(ns, ns_length, "clang") ||
              name_is(ns, ns_length, "_Clang") ||
              name_is(ns, ns_length, "gnu")) &&
             name_is(name, length, "musttail"))
@@ -204,7 +203,7 @@ bool SemanticAnalysis::attributes_as_gnu(SyntaxElement n, GnuFlags &flags) const
                 flags |= GnuFlag::NoUniqueAddress;
                 continue;
             }
-            if (!ignorable(nullptr, 0, name, length))
+            if (!ignorable("", 0, name, length))
                 return false;
             continue;
         }
@@ -517,7 +516,7 @@ void SemanticAnalysis::attribute_uses(SyntaxElement c,
         if (ns)
             tokens.spelling(ns, ns_spelling.get());
         if (standard_syntax && !ns) {
-            if (const StandardAttribute *a =
+            if (Optional<const StandardAttribute &> a =
                     find_standard_attribute(name, length)) {
                 use.rule.known = true;
                 use.rule.subclause = a->subclause;

@@ -296,18 +296,18 @@ NodeIndex Parser::lambda_declarator(ScopeIndex *parameters)
     bool seen_mutable = false, seen_constexpr = false, seen_consteval = false,
          seen_static = false;
     for (;;) {
-        bool *seen = nullptr;
+        Optional<bool &> seen;
         if (at(StandardKeyword::Mutable)) {
-            seen = &seen_mutable;
+            seen = seen_mutable;
         } else if (at(StandardKeyword::Consteval)) {
-            seen = &seen_consteval;
+            seen = seen_consteval;
         } else if (at(StandardKeyword::Constexpr)) {
             if (!b.has(LanguageFeature::ConstexprLambdas))
                 return beyond_this_step();
-            seen = &seen_constexpr;
+            seen = seen_constexpr;
         } else if (at(StandardKeyword::Static)) {
             /* P1169R4 (C++23): static; the analysis has no rules for it */
-            seen = &seen_static;
+            seen = seen_static;
         } else {
             break;
         }
