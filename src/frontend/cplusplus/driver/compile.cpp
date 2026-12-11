@@ -651,7 +651,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     if (phase == DumpPhase::Lexing) {
         OwnedBuffer storage;
         SourceFiles where(behavior, diagnostics);
-        where.directory = o->directory;
+        if (o->directory)
+            where.directory = o->directory;
         if (!dump_raw_tokens(where.on_disk(o->path, storage), behavior,
                              diagnostics, out.get(), messages.get())) {
             dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
@@ -665,14 +666,15 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     /* (SourceFiles keeps a reference) */
     OwnedObject<SourceFiles> files_object(behavior, diagnostics);
     SourceFiles &files = *files_object;
-    files.directory = o->directory;
-    diagnostics.files = &files;
+    if (o->directory)
+        files.directory = o->directory;
+    diagnostics.files = files;
     files.file_options.preprocessed_input = o->preprocessed_input != 0;
     OwnedObject<PreprocessorOptions> options_object;
     PreprocessorOptions &options = *options_object;
     options.predefined_macros = false;
-    options.dependency = compile_dependency;
-    options.dependency_context = p;
+    options.dependency = PreprocessorHook<const char *, bool>{
+        .call = compile_dependency, .context = p};
     compile_predefines(o, options);
     if (*prefix && phase != DumpPhase::None) {
         dprintf(o->errfd, "vcc: error: -fcxx-prefix= takes no -fcxx-dump=\n");
@@ -685,8 +687,9 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         memcpy(options.command_line.extend(line.size()), line.data(),
                line.size());
         options.stop_before_main = true;
-        options.probe = o->probe;
-        options.probe_context = o->probe_context;
+        if (o->probe)
+            options.probe = PreprocessorHook<const char *>{
+                .call = o->probe, .context = o->probe_context};
     }
     compile_search_path(o->search, options);
     for (auto &embed_directory :
@@ -737,7 +740,8 @@ static int compile_from_image(const CplusplusCompileOptions *o, pp::Context *p,
     UnitFrame &f = *static_cast<UnitFrame *>(port::image_root_get(0));
     OwnedBuffer out, messages;
     Optional<cc::Context &> lowered;
-    f.pp_options->dependency_context = p;
+    f.pp_options->dependency = PreprocessorHook<const char *, bool>{
+        .call = compile_dependency, .context = p};
     /* the unit's include path (the writer's strings are not here) */
     f.pp_options->include_directories.clear();
     compile_search_path(o->search, *f.pp_options);
@@ -745,7 +749,9 @@ static int compile_from_image(const CplusplusCompileOptions *o, pp::Context *p,
     for (const char *embed_directory :
          common::vspan(o->embed_directories, o->embed_directory_count))
         f.pp_options->embed_directories.append(embed_directory);
-    f.tokens->pp.files.directory = o->directory;
+    f.tokens->pp.files.directory = "";
+    if (o->directory)
+        f.tokens->pp.files.directory = o->directory;
     int status = finish_translation_unit(f, {.o = o,
                                              .p = p,
                                              .co = co,

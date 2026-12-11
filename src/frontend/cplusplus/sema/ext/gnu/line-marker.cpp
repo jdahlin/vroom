@@ -55,7 +55,7 @@ void Preprocessor::gnu_line_marker(const PreprocessingToken &digits)
     if (operands.size() > 1)
         set_presumed_line(number, presumed.data(), presumed.size());
     else
-        set_presumed_line(number, nullptr, 0);
+        set_presumed_line(number);
 }
 
 } // namespace cplusplus

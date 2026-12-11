@@ -1005,15 +1005,15 @@ def alternative_views_of(G, kind_type, nt_type):
                         slot_name = slot_name[seen.get(b, 0)]
                     seen[b] = seen.get(b, 0) + 1
                     if b in G.g:
-                        accepts = 'nullptr'
+                        accepts = None
                         known = sorted(set().union(*[G.member_kinds(x) for x in KNOWN_CHILDREN.get(nt, ())])
                                        - G.member_kinds(b))
                         if G.member_kinds(b) and known:
                             # a child the parser puts here (KNOWN_CHILDREN)
-                            accepts = '[](SyntaxKind k) { return %s::accepts(k) || %s; }' % (
+                            accepts = '*+[](SyntaxKind k) { return %s::accepts(k) || %s; }' % (
                                 nt_type[b], ' || '.join('k == SyntaxKind::%s' % enumerator(x) for x in known))
                         elif G.member_kinds(b):
-                            accepts = '&%s::accepts' % nt_type[b]
+                            accepts = '%s::accepts' % nt_type[b]
                         elif not G.derives_token(b):
                             sys.exit('gen-syntax-views.py: %s in %r makes no node of its own' % (b, a))
                         slot_name = slot_name or snake(b)
@@ -1022,7 +1022,7 @@ def alternative_views_of(G, kind_type, nt_type):
                         token = 'true' if G.derives_token(b) else 'false'
                     elif b in PUNCTUATOR_CLASSES:
                         what, value, token = 'PunctuatorAny', '0', 'false'
-                        accepts = 'nullptr'
+                        accepts = None
                         slot_name = slot_name or snake(b)
                     elif b in EXTENSION_KEYWORDS:
                         # (a keyword token whose kind the parser's table has)
@@ -1035,19 +1035,23 @@ def alternative_views_of(G, kind_type, nt_type):
                         what, enum = tables[b]
                         value = 'static_cast<uint8_t>(%s)' % enum
                         token = 'false'
-                        accepts = 'nullptr'
+                        accepts = None
                     else:
                         sys.exit('gen-syntax-views.py: token %r of %r is no punctuator or keyword' % (b, a))
                     if (b in ('identifier', 'string-literal') or b in PUNCTUATOR_CLASSES
                             or b in EXTENSION_KEYWORDS):
-                        accepts = 'nullptr'
+                        accepts = None
                     slot = -1
                     if slot_name:
                         if slot_name not in slots:
                             slots.append(slot_name)
                         slot = slots.index(slot_name)
-                    items.append('{SyntaxPatternItem::What::%s, %s, %s, %s, %d, %s}' % (
-                        what, 'true' if optional else 'false', token, value, slot, accepts))
+                    # an item no node matches leaves accepts at its default
+                    tail = ''
+                    if accepts is not None:
+                        tail = ', ' + accepts
+                    items.append('{SyntaxPatternItem::What::%s, %s, %s, %s, %d%s}' % (
+                        what, 'true' if optional else 'false', token, value, slot, tail))
                 patterns.append(items)
                 # the first token item whose position is fixed: the items
                 # before it required, each one child

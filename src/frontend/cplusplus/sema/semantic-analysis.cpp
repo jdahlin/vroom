@@ -420,7 +420,7 @@ bool SemanticAnalysis::in_main_file(TokenIndex at) const
 {
     if (!diagnostics.files)
         return true;
-    const SourceFiles::Entry *file = diagnostics.files->find(
+    Optional<const SourceFiles::Entry &> file = diagnostics.files->find(
         tokens.location(at) + diagnostics.location_base);
     return !file || file->main;
 }
@@ -856,7 +856,7 @@ void SemanticAnalysis::analyse_unused_templates()
                own arguments */
             if (!ft.is_class || !ft.pattern_count)
                 continue;
-            const SourceFiles::Entry *home = tokens.pp.files.find(
+            Optional<const SourceFiles::Entry &> home = tokens.pp.files.find(
                 tokens[ft.declaration.first_token()].location);
             if (!home || home->system_header)
                 continue;
@@ -876,7 +876,7 @@ void SemanticAnalysis::analyse_unused_templates()
         if (!ft.parameter_count)
             continue;
         /* (a library's templates are not the refactoring's) */
-        const SourceFiles::Entry *file =
+        Optional<const SourceFiles::Entry &> file =
             tokens.pp.files.find(tokens[ft.declaration.first_token()].location);
         if (!file || file->system_header)
             continue;
@@ -905,7 +905,7 @@ void SemanticAnalysis::analyse_unused_templates()
     ScopedValue<uint32_t> complete(require_complete_class, 1);
     for (size_t k = 0; k < deferred_member_classes.size();) {
         const DeferredMemberClass d = deferred_member_classes[k];
-        const SourceFiles::Entry *file =
+        Optional<const SourceFiles::Entry &> file =
             tokens.pp.files.find(tokens[d.specifier.first_token()].location);
         if (!file || file->system_header) {
             k++;

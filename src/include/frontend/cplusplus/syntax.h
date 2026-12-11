@@ -66,7 +66,7 @@ struct SyntaxContext {
 
 /* the context the views read with: the thread's current analysis' (a view
    carries no context of its own, so it is 4 bytes and can be stored) */
-inline constinit thread_local const SyntaxContext *syntax_ambient = nullptr;
+inline constinit thread_local Optional<const SyntaxContext &> syntax_ambient;
 
 /* makes ctx the thread's context for as long as it lives */
 class SyntaxScope
@@ -74,12 +74,12 @@ class SyntaxScope
   public:
     explicit SyntaxScope(const SyntaxContext &ctx) : saved(syntax_ambient)
     {
-        syntax_ambient = &ctx;
+        syntax_ambient = ctx;
     }
     /* ... or none (a parse while the analysis' arrays may move) */
     explicit SyntaxScope(NoneT) : saved(syntax_ambient)
     {
-        syntax_ambient = nullptr;
+        syntax_ambient = none_value;
     }
     ~SyntaxScope()
     {
@@ -89,7 +89,7 @@ class SyntaxScope
     SyntaxScope &operator=(const SyntaxScope &) = delete;
 
   private:
-    const SyntaxContext *saved;
+    Optional<const SyntaxContext &> saved;
 };
 
 /* whether a view of type From converts to the sum To (syntax-views.inc) */
@@ -423,22 +423,20 @@ class SyntaxElements
         const SyntaxChild *at;
     };
     SyntaxElements() = default;
-    SyntaxElements(const SyntaxChild *first, uint32_t count)
-        : first(first), count(count)
+    SyntaxElements(const SyntaxChild *first, uint32_t count) : run(first, count)
     {
     }
     Iterator begin() const
     {
-        return Iterator(first);
+        return Iterator(run.begin());
     }
     Iterator end() const
     {
-        return Iterator(first + count);
+        return Iterator(run.end());
     }
 
   private:
-    const SyntaxChild *first = nullptr;
-    uint32_t count = 0;
+    CheckedSpan<const SyntaxChild> run;
 };
 
 /* the children of a list, or the one child that is no list, without the
@@ -480,34 +478,33 @@ class SyntaxItems
         const SyntaxChild *end;
     };
     SyntaxItems() = default;
-    SyntaxItems(const SyntaxChild *first, uint32_t count)
-        : first(first), count(count)
+    SyntaxItems(const SyntaxChild *first, uint32_t count) : run(first, count)
     {
     }
-    explicit SyntaxItems(SyntaxChild one) : single(one), count(1)
+    explicit SyntaxItems(SyntaxChild one) : single(one), one(true)
     {
     }
     Iterator begin() const
     {
-        const SyntaxChild *at = start();
-        return {at, at + count};
+        CheckedSpan<const SyntaxChild> c = children();
+        return {c.begin(), c.end()};
     }
     Iterator end() const
     {
-        const SyntaxChild *at = start();
-        return {at + count, at + count};
+        CheckedSpan<const SyntaxChild> c = children();
+        return {c.end(), c.end()};
     }
 
   private:
-    const SyntaxChild *start() const
+    CheckedSpan<const SyntaxChild> children() const
     {
-        if (first)
-            return first;
-        return &single;
+        if (one)
+            return {&single, 1};
+        return run;
     }
-    const SyntaxChild *first = nullptr;
+    CheckedSpan<const SyntaxChild> run;
     SyntaxChild single = {};
-    uint32_t count = 0;
+    bool one = false;
 };
 
 /* a node's children from the first-th on (after its leading attributes):
@@ -624,35 +621,34 @@ template <class T> class SyntaxRange
         const SyntaxChild *end;
     };
     SyntaxRange() = default;
-    SyntaxRange(const SyntaxChild *first, uint32_t count)
-        : first(first), count(count)
+    SyntaxRange(const SyntaxChild *first, uint32_t count) : run(first, count)
     {
     }
     /* the one element c */
-    explicit SyntaxRange(SyntaxChild c) : single(c), count(1)
+    explicit SyntaxRange(SyntaxChild c) : single(c), one(true)
     {
     }
     Iterator begin() const
     {
-        const SyntaxChild *at = start();
-        return Iterator(at, at + count);
+        CheckedSpan<const SyntaxChild> c = children();
+        return Iterator(c.begin(), c.end());
     }
     Iterator end() const
     {
-        const SyntaxChild *at = start();
-        return Iterator(at + count, at + count);
+        CheckedSpan<const SyntaxChild> c = children();
+        return Iterator(c.end(), c.end());
     }
 
   private:
-    const SyntaxChild *start() const
+    CheckedSpan<const SyntaxChild> children() const
     {
-        if (first)
-            return first;
-        return &single;
+        if (one)
+            return {&single, 1};
+        return run;
     }
-    const SyntaxChild *first = nullptr;
+    CheckedSpan<const SyntaxChild> run;
     SyntaxChild single = {};
-    uint32_t count = 0;
+    bool one = false;
 };
 
 /* one callable from several lambdas, for visit:
@@ -867,6 +863,12 @@ template <> struct SyntaxExtra<FunctionDefinition> : SyntaxExtraBase {
  * a kind its view accepts, or a token where the parser lets one stand for
  * it (an identifier, a literal, this).
  */
+/* SyntaxPatternItem::accepts of an item that no node matches */
+inline bool syntax_accepts_nothing(SyntaxKind)
+{
+    return false;
+}
+
 struct SyntaxPatternItem {
     enum class What : uint8_t {
         Punctuator, /* value: preprocessing_op_or_punc */
@@ -881,14 +883,15 @@ struct SyntaxPatternItem {
            whose kind the parser's table has */
         AnyKeyword,
     };
-    What what;
-    bool optional;
+    What what = What::Punctuator;
+    bool optional = false;
     /* nonterminal: a token other than a punctuator may stand for it */
-    bool token;
-    uint8_t value;
+    bool token = false;
+    uint8_t value = 0;
     /* the slot of the view the item fills, or -1 */
-    int8_t slot;
-    bool (*accepts)(SyntaxKind);
+    int8_t slot = -1;
+    /* nonterminal: the node kinds that may stand for it (none: no node) */
+    bool (&accepts)(SyntaxKind) = syntax_accepts_nothing;
 };
 
 inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
@@ -920,7 +923,7 @@ inline bool syntax_pattern_item_matches(const SyntaxPatternItem &p,
         if (c.is_token())
             return p.token && syntax_ambient->tokens[c.token()].kind !=
                                   TokenKind::OperatorOrPunctuator;
-        return p.accepts && p.accepts(c.kind());
+        return p.accepts(c.kind());
     }
     return false;
 }

@@ -294,7 +294,7 @@ void Preprocessor::directive_pragma(const PreprocessingToken &name)
     /* where the directive's new-line is, after any comment: clang's end of
        a directive, where some of its pragma diagnostics are */
     pragma_end = directive_end;
-    if (const SourceFiles::Entry *e = files.find(directive_end)) {
+    if (Optional<const SourceFiles::Entry &> e = files.find(directive_end)) {
         uint32_t at = directive_end - e->base;
         while (at < e->file.size && e->file.physical_characters[at] != '\n' &&
                e->file.physical_characters[at] != '\r')

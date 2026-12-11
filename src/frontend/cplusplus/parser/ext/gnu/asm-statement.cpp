@@ -103,13 +103,13 @@ NodeIndex Parser::gnu_asm_statement()
     add_token(); /* asm */
     bool seen_volatile = false, seen_inline = false, seen_goto = false;
     for (;;) {
-        bool *seen = nullptr;
+        Optional<bool &> seen;
         if (at(StandardKeyword::Volatile))
-            seen = &seen_volatile;
+            seen = seen_volatile;
         else if (at(StandardKeyword::Inline))
-            seen = &seen_inline;
+            seen = seen_inline;
         else if (at(StandardKeyword::Goto))
-            seen = &seen_goto;
+            seen = seen_goto;
         if (!seen)
             break;
         if (*seen)

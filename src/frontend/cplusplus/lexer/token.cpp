@@ -69,8 +69,8 @@ Token Lexer::convert(const PreprocessingToken &pp)
             out.kind = TokenKind::Keyword;
             out.keyword = static_cast<int16_t>(k);
             /* [lex.bool]/1: "The Boolean literals are the keywords false and
-               true."  [lex.nullptr]/1: "The pointer literal is the keyword
-               nullptr." */
+               true." */
+            /* [lex.nullptr]/1: the pointer literal is the keyword */
             if (k == true_keyword)
                 out.literal = LiteralKind::BooleanLiteral,
                 out.type = FundamentalType::Bool, add_value(out).value = 1,
