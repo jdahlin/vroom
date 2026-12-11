@@ -5149,7 +5149,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
     uint32_t statement = 0;
     if (!r.unit->asm_statement(n, &statement))
         return refuse("an asm statement without a record");
-    auto label_count = static_cast<uint32_t>(assembled.flags() >> 8);
+    auto label_count = assembled.flags() >> 8;
     if (label_count && !jump_allowed())
         return false;
     bool x64 = r.target == vir::Target::X8664linux;

@@ -232,6 +232,11 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
                                   "ext.gnu");
         }
     }
+    /* (the node counts them in 16 bits) */
+    if (outputs > UINT16_MAX || clobbers.size() > UINT16_MAX)
+        return not_supported_because(
+            n, "ext.gnu",
+            "an asm statement with more than 65535 outputs or clobbers");
     built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl);
     semantics.set_list(built, {operands.data(), operands.size()});
     built = semantics.with(built, [&](SemanticNode &made) {
