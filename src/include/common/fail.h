@@ -37,12 +37,11 @@
 namespace common
 {
 
-extern _Thread_local jmp_buf *job_jb; /* the job's exit, NULL outside a job */
-extern _Thread_local int
+extern thread_local jmp_buf *job_jb; /* the job's exit, NULL outside a job */
+extern thread_local int
     job_fail_fd; /* where vjob_fail reports: the job's diagnostics (2) */
-extern _Thread_local const char
-    *job_name; /* what the job compiles (messages) */
-extern _Thread_local bool
+extern thread_local const char *job_name; /* what the job compiles (messages) */
+extern thread_local bool
     job_internal_error; /* the job ended in VBUG: its status is 70 */
 /* the exit status of vcc when it is wrong, not the program (sysexits' EX_SOFTWARE) */
 inline constexpr int internal_error_status = 70;

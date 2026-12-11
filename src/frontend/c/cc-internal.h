@@ -511,7 +511,7 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
 extern uint8_t keyword_class[cc::KwEnd];
 /* identifier id -> the keyword it is in this TU (0: none): C23 spellings map to the
  * GNU ones (bool -> _Bool...), so only -std=c23/gnu23 TUs see them (cc_translation_unit_run sets it) */
-extern _Thread_local const uint16_t *keyword_map;
+extern thread_local const uint16_t *keyword_map;
 extern uint16_t keyword_map_gnu[cc::KwEnd], keyword_map_c23[cc::KwEnd],
     keyword_map_iso[cc::KwEnd];
 CC_PRIVATE void keyword_table_init();
@@ -979,7 +979,7 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                                                  uint32_t first, uint32_t nops);
 CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c);
 /* record-parse.c */
-extern _Thread_local cc::RecordScratch record_scratch_thread;
+extern thread_local cc::RecordScratch record_scratch_thread;
 CC_PRIVATE __attribute__((noinline)) void record_body_parse(cc::Context *c,
                                                             uint32_t ti);
 CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
@@ -1148,14 +1148,14 @@ static inline bool token_is_nullability(const cc::Context *c, const pp::Ptok *t)
             t->id == c->id_null[2] || t->id == c->id_null[3]);
 }
 
-_Static_assert(offsetof(pp::Ptok, kind) == offsetof(pp::Ptok, loc) + 4 &&
-                   offsetof(pp::Ptok, flags) == offsetof(pp::Ptok, loc) + 5 &&
-                   offsetof(pp::Ptok, ctr) == offsetof(pp::Ptok, loc) + 6 &&
-                   offsetof(pp::Ptok, loc) % 8 == 0,
-               "next(): ptok's loc..ctr");
-_Static_assert(offsetof(cc::Context, prevflags) ==
-                   offsetof(cc::Context, prevloc) + 5,
-               "next(): cc's prev*");
+static_assert(offsetof(pp::Ptok, kind) == offsetof(pp::Ptok, loc) + 4 &&
+                  offsetof(pp::Ptok, flags) == offsetof(pp::Ptok, loc) + 5 &&
+                  offsetof(pp::Ptok, ctr) == offsetof(pp::Ptok, loc) + 6 &&
+                  offsetof(pp::Ptok, loc) % 8 == 0,
+              "next(): ptok's loc..ctr");
+static_assert(offsetof(cc::Context, prevflags) ==
+                  offsetof(cc::Context, prevloc) + 5,
+              "next(): cc's prev*");
 
 static inline __attribute__((always_inline)) void next(cc::Context *c)
 {

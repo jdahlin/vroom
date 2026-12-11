@@ -362,8 +362,8 @@ const pp::DiagRecord *diag_records_first(const pp::Context *p);
  * a __FILE_NAME__:__LINE__ argument or a thread-local store there changed
  * the hot paths' code (+0.6 % / +1.5 % pp).
  */
-extern _Thread_local const void *diag_report_site_pc;
-extern _Thread_local const char *diag_next_id;
+extern thread_local const void *diag_report_site_pc;
+extern thread_local const char *diag_next_id;
 const char *diag_format_id_find(const char *fmt);
 /* level name as clang prints it ("error", "fatal error", ...) */
 const char *diag_level_name(int level);

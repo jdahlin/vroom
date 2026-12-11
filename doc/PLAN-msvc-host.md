@@ -24,11 +24,23 @@ compile-speed reference for vcc (the VM of `env/windows/` is where it runs).
 - Language extensions (GNU attributes, `__builtin_*`, `__int128`) go through
   `common/` macros and functions, one definition each, per compiler.
 
+## GCC: a second opinion, not a target
+
+vcc stays a clang-built tree.  GCC (Linux x86-64, `bench/host-syntax.py
+--compiler gcc`) is a second compiler for the host layer, beside MSVC: a layer
+that both accept, and that clang accepts, is not written around one compiler's
+extensions.  Its scope is `port/`, `common/` and `include/host-*`; the rest of
+the tree (clang-only builtins and traits in the C++ front end, GNU designated
+array initializers, `__builtin_shufflevector`, ...) is not ported for GCC.
+Portable spellings found on the way are taken when they are small and clang
+keeps its code (`thread_local`, `static_assert`, `std::is_*_v`, a portable
+bit reverse); nothing is added for GCC alone.
+
 ## Measure
 
-`bench/msvc-syntax.py` (run on Windows: `uv run bench\msvc-syntax.py`): `cl
+`bench/host-syntax.py` (run on Windows: `uv run bench\host-syntax.py`): `cl
 /Zs` on every `.cpp` outside `test/`, the first error of each file grouped.
-Baseline (2026-12-11, 767 files): 8 compile.
+Baseline (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after the portable spellings above).
 
 ## Steps
 

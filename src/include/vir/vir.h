@@ -401,8 +401,7 @@ struct Insn {
     uint32_t a, b,
         c; /* per op: a value, an immediate, a table index or an extra offset */
 };
-_Static_assert(sizeof(vir::Insn) == 16,
-               "vir_ins is 16 bytes (SPEC-vir.md 3.1)");
+static_assert(sizeof(vir::Insn) == 16, "vir_ins is 16 bytes (SPEC-vir.md 3.1)");
 
 inline IntCondition int_condition(const vir::Insn *in)
 {

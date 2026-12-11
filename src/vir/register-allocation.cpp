@@ -52,7 +52,7 @@ struct AllocParallelMove {
 
 /* the thread's arrays; functions reach them through a->x (`ax`): a thread-local
  * access costs a call on Darwin */
-static _Thread_local struct Actx {
+static thread_local struct Actx {
     bool init;
     /* per value */
     uint64_t *

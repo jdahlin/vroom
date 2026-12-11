@@ -14,10 +14,10 @@
 namespace common
 {
 
-_Thread_local jmp_buf *job_jb;
-_Thread_local int job_fail_fd = 2;
-_Thread_local const char *job_name;
-_Thread_local bool job_internal_error;
+thread_local jmp_buf *job_jb;
+thread_local int job_fail_fd = 2;
+thread_local const char *job_name;
+thread_local bool job_internal_error;
 std::atomic<int> tables_full;
 
 int job_failure_status()

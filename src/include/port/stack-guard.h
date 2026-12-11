@@ -10,7 +10,7 @@ inline constexpr auto VSTACK_GUARD_RESERVE = 128u << 10;
 
 namespace port
 {
-extern _Thread_local uintptr_t stack_guard_limit;
+extern thread_local uintptr_t stack_guard_limit;
 void stack_guard_init();
 
 static inline int stack_guard_low()

@@ -23,7 +23,11 @@ namespace port
 /* the CPU's cycle counter: differences only, for --stats timings */
 inline uint64_t cycle_counter()
 {
+#if defined(__x86_64__)
+    return __builtin_ia32_rdtsc(); // gcc has no __builtin_readcyclecounter
+#else
     return __builtin_readcyclecounter();
+#endif
 }
 
 /* the unqualified name of the function that calls the one whose default

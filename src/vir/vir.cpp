@@ -29,7 +29,7 @@ namespace vir
 
 /* ---------------- the thread's reservations (22.2) ---------------- */
 
-static _Thread_local vir::Context *context_thread;
+static thread_local vir::Context *context_thread;
 
 vir::Context *context_get()
 {

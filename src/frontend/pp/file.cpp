@@ -119,9 +119,8 @@ static uint32_t directive_kind_find(const lex::File *f, uint32_t i,
  * word load while scanning every token for preprocessing directives. */
 static inline bool token_starts_directive(const lex::Token *t)
 {
-    _Static_assert(offsetof(lex::Token, flags) ==
-                       offsetof(lex::Token, kind) + 1,
-                   "token header layout");
+    static_assert(offsetof(lex::Token, flags) == offsetof(lex::Token, kind) + 1,
+                  "token header layout");
     uint16_t tag;
     memcpy(&tag,
            reinterpret_cast<const unsigned char *>(t) +

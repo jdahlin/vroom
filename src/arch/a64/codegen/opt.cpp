@@ -56,8 +56,8 @@ enum {
      OpTail) /* reads()/writes() beyond the operand fields */
 
 /* the function's raw text, for the registers of inline asm (A64_RAW_HAS_REGISTER_MASKS) */
-static _Thread_local const char *rawp;
-static _Thread_local RecordRegisterMask retreads;
+static thread_local const char *rawp;
+static thread_local RecordRegisterMask retreads;
 /* control */
 enum { BrNone, BrUncond, BrCond, BrEnd, BrIndirect };
 
@@ -323,7 +323,7 @@ static inline RecordRegisterMask writes(const A64Record *i, unsigned ro)
 }
 
 /* scratch, per thread: grows to the largest function */
-static _Thread_local struct {
+static thread_local struct {
     RecordRegisterMask *la; /* per record: live after it */
     RecordRegisterMask *rr,
         *ww; /* per record: registers read, written (OP_ALL: rr GPRS), kept up to date by the rewrites */
@@ -611,7 +611,7 @@ static bool backward(CodegenContext *e, uint32_t k)
  * stops there) and anything may read it (no store goes).  An untagged
  * address turns the pass off for the function.
  */
-static _Thread_local struct {
+static thread_local struct {
     RecordSlotCells cells;
     int32_t *rc; /* per record: its cell, or -1 */
     uint32_t caprc;
@@ -823,7 +823,7 @@ struct Xf {
 }; /* z[r], then s[r] at z[32 + r] */
 #define XS(f) ((f)->z + 32)
 
-static _Thread_local struct {
+static thread_local struct {
     Xf *in; /* per block */
     uint8_t *
         vis; /* per block: 0 in not set, 1 set, 2 changed since the block was gone through */
@@ -2408,9 +2408,9 @@ static inline bool sets_flags(unsigned op)
 #define MIXED (UINT32_MAX - 1)
 static void flags(CodegenContext *e)
 {
-    static _Thread_local uint32_t *ls,
+    static thread_local uint32_t *ls,
         *lp; /* per label: the compare branches bring (NOCMP, MIXED); its record */
-    static _Thread_local uint32_t cap;
+    static thread_local uint32_t cap;
     A64Record *in = e->records;
     uint32_t c = NOCMP, nl = e->label_count;
     bool fall = true; /* the previous record falls through */
@@ -2592,8 +2592,8 @@ static constexpr const char *const rp_names[A64RecordPassCount] = {
     [A64RecordPassFrameRewrite] = "frame_rewrite",
     [A64RecordPassTestBranchRelax] = "tbz_relax",
 };
-static _Thread_local A64Record *rp_buf;
-static _Thread_local uint32_t rp_cap, rp_n;
+static thread_local A64Record *rp_buf;
+static thread_local uint32_t rp_cap, rp_n;
 
 /* the records before a pass (only with VCC_REC_STATS) */
 VPRIV void rp_snap(CodegenContext *e)

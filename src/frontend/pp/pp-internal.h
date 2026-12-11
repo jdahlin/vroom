@@ -528,8 +528,8 @@ VPRIV void line_marker_builtin_count(pp::Context *p);
 VPRIV void line_marker_file_enter(pp::Context *p, const pp::FileEntry *e);
 VPRIV void line_marker_file_rename(pp::Context *p, const char *name,
                                    uint32_t nlen, uint32_t line);
-extern _Thread_local char *output_spare;
-extern _Thread_local size_t output_spare_capacity;
+extern thread_local char *output_spare;
+extern thread_local size_t output_spare_capacity;
 VPRIV void output_reserve(pp::Context *p, size_t n);
 static inline void output_append(pp::Context *p, const char *s, size_t n);
 static inline void output_append_character(pp::Context *p, char ch);
@@ -751,9 +751,9 @@ VPRIV void header_cache_serve_token(pp::Context *p, pp::PpContext *c,
                                     pp::Ptok *t);
 VPRIV void header_cache_token_record(pp::Context *p, const pp::Ptok *t);
 VPRIV bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k);
-extern _Thread_local pp::Ptok *recording_spare_tokens;
-extern _Thread_local char *recording_spare_spellings;
-extern _Thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
+extern thread_local pp::Ptok *recording_spare_tokens;
+extern thread_local char *recording_spare_spellings;
+extern thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
 VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k);
 VPRIV void header_cache_region_end(pp::Context *p);
 VPRIV void header_cache_child_attach(pp::Context *p,

@@ -35,8 +35,8 @@ constexpr auto SLOT_BITS_MAX = 24;
 
 namespace common
 {
-_Static_assert(MAX_ENT <= (1u << VINTERN_ID_BITS),
-               "ids must fit the id-indexed tables");
+static_assert(MAX_ENT <= (1u << VINTERN_ID_BITS),
+              "ids must fit the id-indexed tables");
 
 #define CL8(n) ((n) < 0 ? 0 : (n) > 8 ? 8 : (n))
 #define BM(n)                                                                  \
@@ -342,7 +342,7 @@ void intern_init()
 
 common::InternCache *intern_local()
 {
-    static _Thread_local common::InternCache *c;
+    static thread_local common::InternCache *c;
 
     if (!c)
         c = static_cast<common::InternCache *>(reserve(sizeof(*c)));

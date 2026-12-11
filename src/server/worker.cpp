@@ -22,7 +22,7 @@ namespace vccd
 /* the request buffers of this thread: mmap'ed once, kept for its life */
 static vccd::Worker *worker_buffers_get()
 {
-    static _Thread_local vccd::Worker w;
+    static thread_local vccd::Worker w;
 
     if (!w.raw) {
         w.raw = static_cast<char *>(

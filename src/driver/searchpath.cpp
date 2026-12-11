@@ -41,7 +41,7 @@ static __attribute__((noinline)) int
 searchpath_environment_split(const char *v, const char **all, int n, int nquote,
                              int slot)
 {
-    static _Thread_local char *copy[2];
+    static thread_local char *copy[2];
     char *s, *t;
 
     if (!v || !*v)
@@ -72,8 +72,8 @@ searchpath_environment_split(const char *v, const char **all, int n, int nquote,
 VPRIV void searchpath_alloc(driver::Job *job, int argc,
                             const driver::Environment *env)
 {
-    static _Thread_local const char **dirv;
-    static _Thread_local size_t dircap;
+    static thread_local const char **dirv;
+    static thread_local size_t dircap;
     job->cpath_value = driver::environment_get(env, "CPATH"),
     job->c_include_path_value = driver::environment_get(env, "C_INCLUDE_PATH");
     size_t nenvd =

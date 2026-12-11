@@ -17,8 +17,8 @@
 
 // RUN: %clang_cc1 -std=c++98 -DFutureKeyword -fsyntax-only -Wc++11-compat -Wc++20-compat -verify=cxx98 %s
 
-#define IS_KEYWORD(NAME) _Static_assert(!__is_identifier(NAME), #NAME)
-#define NOT_KEYWORD(NAME) _Static_assert(__is_identifier(NAME), #NAME)
+#define IS_KEYWORD(NAME) static_assert(!__is_identifier(NAME), #NAME)
+#define NOT_KEYWORD(NAME) static_assert(__is_identifier(NAME), #NAME)
 #define IS_TYPE(NAME) void is_##NAME##_type() { int f(NAME); }
 
 #if defined(CXX20)

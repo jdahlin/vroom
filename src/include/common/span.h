@@ -24,6 +24,7 @@
 #define VCC_COMMON_SPAN_H
 
 #include <stddef.h>
+#include <type_traits>
 
 #include "common/fail.h"
 
@@ -89,8 +90,8 @@ template <class T> struct VspanRange {
 /* the count is an integer, not an index type or an enumerator that happens
    to convert */
 template <class T, class N>
-    requires __is_integral
-(N) constexpr VspanRange<T> vspan(T *p, N n)
+    requires std::is_integral_v<N>
+constexpr VspanRange<T> vspan(T *p, N n)
 {
     if constexpr (static_cast<N>(-1) < static_cast<N>(0)) {
         if (n < 0)

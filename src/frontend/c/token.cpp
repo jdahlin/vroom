@@ -9,7 +9,7 @@ namespace cc
 uint8_t keyword_class[cc::KwEnd];
 uint16_t keyword_map_gnu[cc::KwEnd], keyword_map_c23[cc::KwEnd],
     keyword_map_iso[cc::KwEnd];
-_Thread_local const uint16_t *keyword_map = cc::keyword_map_gnu;
+thread_local const uint16_t *keyword_map = cc::keyword_map_gnu;
 
 CC_PRIVATE void keyword_table_init()
 {

@@ -81,9 +81,9 @@ void pch_prefix_close(PchPrefix *p);
 unsigned long long pch_recipe_current(const char *cwd, const char *path);
 
 /* the client's umask for files a job creates (-1: the process's own) */
-extern _Thread_local int client_umask;
+extern thread_local int client_umask;
 /* vccd: the client's connection; a job whose client has gone writes no output */
-extern _Thread_local int client_connection;
+extern thread_local int client_connection;
 
 /* one -E job; argv[0] is ignored.  Returns the exit status. */
 int job_run(int argc, char **argv, const driver::Environment *env);
@@ -115,7 +115,7 @@ enum {
     DriverPhaseObject,
     DriverPhaseCount
 };
-extern _Thread_local port::Perf phase_counters[driver::DriverPhaseCount];
+extern thread_local port::Perf phase_counters[driver::DriverPhaseCount];
 static inline void phase_add(int ph, port::Perf t0)
 {
     port::Perf d = port::performance_subtract(port::performance_now(), t0);

@@ -199,8 +199,8 @@ static void pch_arguments(Buffer *b, int argc, char **argv)
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
                     const char *output, int argc, char **argv)
 {
-    static _Thread_local const char **names;
-    static _Thread_local size_t cap;
+    static thread_local const char **names;
+    static thread_local size_t cap;
     size_t n;
     std::array<char, 4096> real;
     std::array<char, 512> text;
@@ -852,7 +852,7 @@ static bool pch_prefix_line(int argc, char **argv, const PchRecipe *r,
             continue;
         v[n++] = argv[i];
     }
-    static _Thread_local std::array<char, 4200> prefix;
+    static thread_local std::array<char, 4200> prefix;
 
     snprintf(prefix.data(), prefix.size(), "-fcxx-prefix=%s", r->header.data());
     v[n++] = prefix.data();

@@ -23,7 +23,7 @@ namespace vccd
    diagnostics go to the client too.  Its records replace the TU's in the
    build's store (diagnostics-store.c).  src[0..len): the input `-` when vccd has read it
    already (NULL: fd 0). */
-static _Thread_local int compile_capture_fd = -1;
+static thread_local int compile_capture_fd = -1;
 
 VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
                              size_t len, bool final)

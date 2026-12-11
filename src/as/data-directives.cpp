@@ -22,7 +22,7 @@ namespace as
 
 /* ---------------------------------------------------------------- data */
 
-static _Thread_local uint32_t
+static thread_local uint32_t
     data_relocation_type; /* x86 data with sym@MOD: the relocation type as_value_emit uses */
 
 VPRIV int value_emit(as::Context *a, int size, as::Value *v)

@@ -1113,11 +1113,11 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
 }
 
 /* the 0/1 flags packed .. noinstr are 18 contiguous bytes after the u32 fields */
-_Static_assert(offsetof(Attrs, packed) % sizeof(uint32_t) == 0 &&
-                   offsetof(Attrs, noinstr) == offsetof(Attrs, packed) + 17 &&
-                   offsetof(Attrs, pure) == offsetof(Attrs, noinstr) + 1 &&
-                   offsetof(Attrs, unavail) == offsetof(Attrs, pure) + 1,
-               "attrs layout");
+static_assert(offsetof(Attrs, packed) % sizeof(uint32_t) == 0 &&
+                  offsetof(Attrs, noinstr) == offsetof(Attrs, packed) + 17 &&
+                  offsetof(Attrs, pure) == offsetof(Attrs, noinstr) + 1 &&
+                  offsetof(Attrs, unavail) == offsetof(Attrs, pure) + 1,
+              "attrs layout");
 
 CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
 {

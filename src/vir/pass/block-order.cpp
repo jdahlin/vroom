@@ -15,7 +15,7 @@ namespace vir::block_order
 namespace
 {
 
-_Thread_local vir::Block *placed_blocks;
+thread_local vir::Block *placed_blocks;
 
 } // namespace
 

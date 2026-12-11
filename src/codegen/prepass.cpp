@@ -133,8 +133,8 @@ struct CodegenPrepassState {
 };
 
 /* the direct calls of the function being walked, until codegen_function_walk_ensure publishes them */
-static _Thread_local CodegenCallEdge *codegen_prepass_calls;
-static _Thread_local uint32_t codegen_prepass_call_capacity;
+static thread_local CodegenCallEdge *codegen_prepass_calls;
+static thread_local uint32_t codegen_prepass_call_capacity;
 
 /* a local is read or written here: count it for register allocation (8x per loop level) */
 static void codegen_prepass_local_note(CodegenPrepassState *P, uint32_t s)

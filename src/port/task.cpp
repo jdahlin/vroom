@@ -84,10 +84,10 @@ static size_t jobq_head, jobq_tail, jobq_cap; /* ring, cap a power of two */
 static size_t stack_size;
 static bool stack_fixed;
 
-static _Thread_local port::TaskThread *self;
-static _Thread_local int counted; /* this thread is in running */
-static _Thread_local int blocking_depth;
-static _Thread_local bool
+static thread_local port::TaskThread *self;
+static thread_local int counted; /* this thread is in running */
+static thread_local int blocking_depth;
+static thread_local bool
     blocking_released; /* the outermost region gave the slot back */
 
 /* ---------------- the machine ---------------- */

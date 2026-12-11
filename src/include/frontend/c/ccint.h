@@ -316,8 +316,8 @@ struct Context {
     /* ast-builder.cpp: the location its nodes get (0: none) */
     uint32_t builder_location;
 };
-_Static_assert(offsetof(struct cc::Context, ast) == 0,
-               "struct ast is struct cc's first member");
+static_assert(offsetof(struct cc::Context, ast) == 0,
+              "struct ast is struct cc's first member");
 _Static_assert(sizeof(Ast) < 504, "struct ast stays within ldp's reach");
 
 enum {

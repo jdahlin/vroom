@@ -76,7 +76,7 @@ static uintptr_t stack_main_low()
 }
 #endif
 
-_Thread_local uintptr_t stack_guard_limit;
+thread_local uintptr_t stack_guard_limit;
 
 void stack_guard_init()
 {

@@ -7,15 +7,15 @@ namespace pp
 
 /* ---------------- tokens ---------------- */
 
-_Static_assert(offsetof(lex::Token, id) == offsetof(lex::Token, len) + 4 &&
-                   offsetof(pp::Ptok, id) == offsetof(pp::Ptok, len) + 4 &&
-                   offsetof(lex::Token, flags) ==
-                       offsetof(lex::Token, kind) + 1 &&
-                   offsetof(pp::Ptok, kind) == offsetof(pp::Ptok, loc) + 4 &&
-                   offsetof(pp::Ptok, flags) == offsetof(pp::Ptok, kind) + 1 &&
-                   offsetof(pp::Ptok, ctr) == offsetof(pp::Ptok, kind) + 2 &&
-                   sizeof(lex::Token) == offsetof(lex::Token, kind) + 4,
-               "vfill's layout");
+static_assert(offsetof(lex::Token, id) == offsetof(lex::Token, len) + 4 &&
+                  offsetof(pp::Ptok, id) == offsetof(pp::Ptok, len) + 4 &&
+                  offsetof(lex::Token, flags) ==
+                      offsetof(lex::Token, kind) + 1 &&
+                  offsetof(pp::Ptok, kind) == offsetof(pp::Ptok, loc) + 4 &&
+                  offsetof(pp::Ptok, flags) == offsetof(pp::Ptok, kind) + 1 &&
+                  offsetof(pp::Ptok, ctr) == offsetof(pp::Ptok, kind) + 2 &&
+                  sizeof(lex::Token) == offsetof(lex::Token, kind) + 4,
+              "vfill's layout");
 
 static inline void token_eof_make(pp::Ptok *t)
 {

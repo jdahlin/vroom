@@ -124,7 +124,7 @@ VPRIV int directive_prefalign(as::Context *a, const char *p, const char *e)
 }
 
 /* sizes before the variable items are final: offsets with the current estimates */
-static _Thread_local const uint64_t *
+static thread_local const uint64_t *
     variable_sizes_previous; /* sizes of the previous relaxation pass (MC's stale offsets), or NULL */
 
 /* Section ids grow upwards, continuation/subsection ids downwards. Keep the

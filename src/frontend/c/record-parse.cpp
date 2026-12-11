@@ -8,7 +8,7 @@
 namespace cc
 {
 
-_Thread_local cc::RecordScratch record_scratch_thread;
+thread_local cc::RecordScratch record_scratch_thread;
 
 static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
 {

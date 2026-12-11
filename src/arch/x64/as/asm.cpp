@@ -1305,7 +1305,7 @@ VPRIV int x64_as_instruction_assemble(as::Context *a, const char *p,
     }
     if (a->register_alias_count) {
         /* register aliases (name = %reg) written out as their registers */
-        static _Thread_local char rb[4096];
+        static thread_local char rb[4096];
         size_t n = 0;
         int sub = 0;
 

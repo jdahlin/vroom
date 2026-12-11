@@ -47,7 +47,7 @@ using vir::snapshot::predecessor;
 using vir::snapshot::terminator;
 
 /* per value: its uses */
-_Thread_local uint32_t *use_counts;
+thread_local uint32_t *use_counts;
 
 void use_counts_reserve()
 {

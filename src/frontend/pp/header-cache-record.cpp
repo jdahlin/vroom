@@ -282,9 +282,9 @@ VPRIV void header_cache_child_attach(pp::Context *p,
         VCC_LITERAL(pp::HeaderCacheRecordedChild, e, x0, n);
     pp::header_cache_child_writes_mark(p, e);
 }
-_Thread_local pp::Ptok *recording_spare_tokens;
-_Thread_local char *recording_spare_spellings;
-_Thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
+thread_local pp::Ptok *recording_spare_tokens;
+thread_local char *recording_spare_spellings;
+thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
 
 /* the region's file was just entered (top of the stack) */
 VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)

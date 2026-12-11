@@ -27,7 +27,7 @@
 #include "common/span.h"
 #include "port/cpu.h"
 
-_Thread_local A64VirThreadState a64_vir_thread_state_instance;
+thread_local A64VirThreadState a64_vir_thread_state_instance;
 
 /* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
 

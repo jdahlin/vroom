@@ -11,7 +11,7 @@ namespace cc
 
 /* the per-TU tables, mapped once and reused (cc_translation_unit_init takes a set, cc_translation_unit_free gives it back) */
 static port::JobRegionPool region_pool = VJOB_REGION_POOL_INIT(22);
-static _Thread_local port::JobRegion *regions;
+static thread_local port::JobRegion *regions;
 
 /* ASan: keep at least half a window past end poisoned (common/region.h does the same) */
 static void heap_poison_ahead(cc::Context *c, char *end)

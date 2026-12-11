@@ -18,8 +18,8 @@ namespace driver
 static __attribute__((noinline, cold)) int
 input_stdin_read(int fd, int errfd, const char **src, size_t *len)
 {
-    static _Thread_local char *ib;
-    static _Thread_local size_t icap;
+    static thread_local char *ib;
+    static thread_local size_t icap;
     size_t n = 0;
 
     for (;;) {

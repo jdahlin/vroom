@@ -480,10 +480,10 @@ static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
                                  common::VspanRange<const CodegenChunk> ch)
 {
     /* per function, written before read: reserved once per thread */
-    static _Thread_local uint32_t *wb, *lsym, *lser, ser;
-    static _Thread_local CodegenCommitLabel *lab;
-    static _Thread_local CodegenCommitPendingBranch *pend;
-    static _Thread_local CodegenCommitPatch *pt;
+    static thread_local uint32_t *wb, *lsym, *lser, ser;
+    static thread_local CodegenCommitLabel *lab;
+    static thread_local CodegenCommitPendingBranch *pend;
+    static thread_local CodegenCommitPatch *pt;
     size_t need = static_cast<size_t>(codegen_symbol_count(c)) + c->nstr +
                   codegen_label_count(c) + 192;
     CodegenCommitContext R = {
@@ -1069,7 +1069,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         if (!E.errors && write_out && !*again && o->emit == 2) {
             if (E.object_text) {
                 /* the text, gathered once, through the assembler */
-                static _Thread_local common::Tbuf all;
+                static thread_local common::Tbuf all;
                 const char *msg;
 
                 if (!all.p)
@@ -1092,7 +1092,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 E.errors++;
             }
         } else if (!E.errors && write_out && !*again) {
-            static _Thread_local common::Tbuf all, mo;
+            static thread_local common::Tbuf all, mo;
 
             if (CODEGEN_IS_DARWIN(c)) {
                 /* -S for Mach-O: the text in Apple's dialect (darwin.c) */

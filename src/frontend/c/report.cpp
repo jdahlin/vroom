@@ -121,9 +121,9 @@ CC_PRIVATE const char *punctuator_spelling(int k)
         "<<=", ">", ">>", ">=", ">>=", "^",  "^=", "|",   "||", "|=",
         "?",   ":", "::", ";",  "=",   "==", ",",  "#",   "##",
     });
-    _Static_assert(std::size(s) ==
-                       lex::LexTokenKindCount - lex::LexTokenLeftSquare,
-                   "punctuators");
+    static_assert(std::size(s) ==
+                      lex::LexTokenKindCount - lex::LexTokenLeftSquare,
+                  "punctuators");
     if (k >= lex::LexTokenLeftSquare && k < lex::LexTokenKindCount) {
         return s[static_cast<size_t>(k - lex::LexTokenLeftSquare)];
     }

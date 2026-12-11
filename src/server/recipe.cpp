@@ -46,8 +46,8 @@ struct RecipeContext {
 };
 
 /* per thread: the request a recipe's tool call is turned into */
-static _Thread_local char *recipe_request_buffer;
-static _Thread_local char **recipe_request_strings;
+static thread_local char *recipe_request_buffer;
+static thread_local char **recipe_request_strings;
 
 static int recipe_tool_run(void *ctx, char **argv, char **assign,
                            const int fds[3])

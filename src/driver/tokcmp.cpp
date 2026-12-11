@@ -188,7 +188,7 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
     VAUTOCLOSE int fd = open(refpath, O_RDONLY);
     struct stat st;
     lex::File A, B;
-    static _Thread_local char *ba, *bb;
+    static thread_local char *ba, *bb;
     uint64_t rh = 0;
     int r, cached;
 

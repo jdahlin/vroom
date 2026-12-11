@@ -349,8 +349,8 @@ snapshot_ancestor_find(const driver::SnapshotNode *n)
     return nullptr;
 }
 
-static _Thread_local char *snapshot_image_buffer;
-static _Thread_local size_t snapshot_image_capacity;
+static thread_local char *snapshot_image_buffer;
+static thread_local size_t snapshot_image_capacity;
 
 static driver::Snapshot *snapshot_take(const cc::Context *c,
                                        const driver::SnapshotNode *n,

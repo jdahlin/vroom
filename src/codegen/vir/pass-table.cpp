@@ -535,8 +535,8 @@ static const VirbuildPass virbuild_passes[] = {
 };
 #define VIRBUILD_PASS_COUNT                                                    \
     ((uint32_t)(sizeof virbuild_passes / sizeof *virbuild_passes))
-_Static_assert(sizeof virbuild_passes / sizeof *virbuild_passes < 64,
-               "virbuild_pass_switch keeps a bit per row");
+static_assert(sizeof virbuild_passes / sizeof *virbuild_passes < 64,
+              "virbuild_pass_switch keeps a bit per row");
 
 #undef O
 #undef P
@@ -553,7 +553,7 @@ VPRIV const VirbuildPass *virbuild_pass_list(uint32_t *n)
 
 static uint64_t
     virbuild_pass_read_cost; /* instructions of a vperformance_now pair (time) */
-static _Thread_local uint64_t
+static thread_local uint64_t
     virbuild_pass_overhead; /* instructions this thread spent timing passes, not yet taken */
 static port::Once virbuild_pass_read_cost_once = PORT_ONCE_INIT;
 

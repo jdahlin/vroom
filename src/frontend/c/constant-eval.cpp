@@ -298,7 +298,7 @@ struct ConstantEvalGuard {
     uint32_t sym;
     cc::Context *owner;
 };
-static _Thread_local cc::ConstantEvalGuard *constant_eval_path;
+static thread_local cc::ConstantEvalGuard *constant_eval_path;
 
 /* Aggregate copies keep a reference to the source object in the AST. Follow
    only certified constant objects, with the same cycle guard as evaluation. */

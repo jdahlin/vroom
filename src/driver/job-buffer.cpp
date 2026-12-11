@@ -15,7 +15,7 @@ constexpr auto DRIVER_BUFFER_REGION_SIZE = 1u << 24;
 namespace driver
 {
 port::JobRegionPool buffer_pool = VJOB_REGION_POOL_INIT(4);
-_Thread_local port::JobRegion *buffer_region; /* this job's (driver_job_run) */
+thread_local port::JobRegion *buffer_region; /* this job's (driver_job_run) */
 
 VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n)
 {

@@ -10,8 +10,8 @@ namespace pp
 /* ---------------- -E text ---------------- */
 
 /* the -E buffer of this thread's last pp, kept for the next one (no unmap, no page faults) */
-_Thread_local char *output_spare;
-_Thread_local size_t output_spare_capacity;
+thread_local char *output_spare;
+thread_local size_t output_spare_capacity;
 
 VPRIV void output_reserve(pp::Context *p, size_t n)
 {

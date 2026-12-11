@@ -953,7 +953,7 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     job->start_time = driver::clock_seconds();
     { /* pp_open lexes the main file: a full identifier table there ends the job too
 		   (the pp it was opening is lost: a leak, as rare as the table filling) */
-        static _Thread_local jmp_buf jo;
+        static thread_local jmp_buf jo;
 
         if (setjmp(jo)) {
             common::job_jb = nullptr;

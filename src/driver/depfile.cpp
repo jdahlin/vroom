@@ -23,8 +23,8 @@ VPRIV int depfile_write(const pp::Context *p, const char *cwd,
                         int phony, const char *first, const char *out,
                         int outfd, int errfd)
 {
-    static _Thread_local const char **names;
-    static _Thread_local size_t cap;
+    static thread_local const char **names;
+    static thread_local size_t cap;
     size_t n, col;
 
     /* grown until every file fits (a full table may have been cut short) */

@@ -777,7 +777,7 @@ static uint32_t a64_commit_relax(common::VspanRange<const A64Record> in,
                                  uint32_t *wb, uint32_t at, uint32_t *loff,
                                  CodegenCommitPatch *pt, uint32_t npt)
 {
-    static _Thread_local uint32_t
+    static thread_local uint32_t
         *cum; /* cum[j]: relaxed branches among pt[0..j) */
     uint32_t nl = 0, s;
     bool grew = true;

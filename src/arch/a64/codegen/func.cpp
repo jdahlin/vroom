@@ -13,7 +13,7 @@
  * (as LLVM's leaf functions: sub sp, saves from sp, add sp); and with no slot below the
  * record, sp is x29 all along and the epilogue needs no mov sp, x29.
  */
-static _Thread_local struct {
+static thread_local struct {
     bool
         is_stack_pointer_leaf; /* the first: sp-relative saves, frame_size bytes below the incoming sp */
     bool no_move; /* the second */

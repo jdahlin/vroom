@@ -128,7 +128,7 @@ struct Arrays {
         *blocks; /* per block: the blocks while they are put in that order */
     uint32_t *variables; /* -g: the variables a vectorized loop assigns */
 };
-_Thread_local Arrays vectorize_arrays;
+thread_local Arrays vectorize_arrays;
 
 void vectorize_arrays_init()
 {
@@ -361,7 +361,7 @@ Info *info_touch(State *S, uint32_t v)
 /* v's record; a value from outside the loop gets one on first sight */
 Info *info_get(State *S, uint32_t v)
 {
-    static _Thread_local Info bad;
+    static thread_local Info bad;
     const vir::Function *f = S->f;
     Info *x;
 
@@ -3528,7 +3528,7 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
     if (!vir::cfg_build(f))
         return false;
     vectorize_arrays_init();
-    static _Thread_local State S;
+    static thread_local State S;
     S = State{.f = f,
               .ctx = ctx,
               .infos = vectorize_arrays.infos,

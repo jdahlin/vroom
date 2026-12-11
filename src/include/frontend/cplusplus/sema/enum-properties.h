@@ -6,6 +6,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_ENUM_PROPERTIES_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_ENUM_PROPERTIES_H
 
+#include <type_traits>
 #include "frontend/cplusplus/cplusplus.h"
 
 namespace cplusplus
@@ -46,8 +47,8 @@ struct EnumProperties {
 };
 
 /* a record moves to an arena as it is: no owner, no destructor to run */
-static_assert(__is_trivially_destructible(EnumProperties) &&
-                  __is_trivially_copyable(EnumProperties),
+static_assert(std::is_trivially_destructible_v<EnumProperties> &&
+                  std::is_trivially_copyable_v<EnumProperties>,
               "EnumProperties is a plain record");
 
 } // namespace cplusplus

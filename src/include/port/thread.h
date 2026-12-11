@@ -11,6 +11,7 @@
  * Compile jobs belong on the pool (port/task.h), which keeps them inside
  * the CPU budget; this is for threads with their own life.
  */
+#include <type_traits>
 #include <stddef.h>
 #include <stdlib.h>
 #include "common/fail.h"
@@ -21,9 +22,6 @@ namespace port
 
 namespace detail
 {
-template <class T> struct decay {
-    using type = __decay(T);
-};
 /* our own placement new: <new> is the C++ library's */
 struct Place {
     void *at;
@@ -51,7 +49,7 @@ class thread
     thread() noexcept = default;
 
     template <class F, class... A>
-        requires(!__is_same(typename detail::decay<F>::type, thread))
+        requires(!std::is_same_v<std::decay_t<F>, thread>)
     explicit thread(F &&f, A &&...a)
     {
         start(

@@ -36,7 +36,12 @@ template <class T> static inline T vbytes_big_(T v)
 /* v with its 64 bits in the opposite order (bit 0 becomes bit 63) */
 static inline uint64_t vbits_reverse_u64(uint64_t v)
 {
-    return __builtin_bitreverse64(v);
+    /* swap bits, pairs and nibbles, then the bytes: clang and gcc turn the
+       idiom into the CPU's bit-reverse where there is one */
+    v = ((v >> 1) & 0x5555555555555555u) | ((v & 0x5555555555555555u) << 1);
+    v = ((v >> 2) & 0x3333333333333333u) | ((v & 0x3333333333333333u) << 2);
+    v = ((v >> 4) & 0x0f0f0f0f0f0f0f0fu) | ((v & 0x0f0f0f0f0f0f0f0fu) << 4);
+    return __builtin_bswap64(v);
 }
 
 #define VBYTES_ACCESS_(bits)                                                   \

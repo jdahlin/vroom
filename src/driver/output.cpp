@@ -46,8 +46,8 @@ VPRIV int output_write_all(int fd, const char *p, size_t n)
 
 /* outputs go to a temporary next to the target, renamed over it when complete:
    an interrupted or failed job leaves the old file or none, never a torn one */
-_Thread_local int client_umask = -1;
-_Thread_local int client_connection = -1;
+thread_local int client_umask = -1;
+thread_local int client_connection = -1;
 
 /* the client closed its end (it was killed, or make was interrupted): the
  * request is all it sends, so anything readable now is the EOF */
@@ -127,7 +127,7 @@ VPRIV int output_write(const char *cwd, const char *out, int outfd,
 /* phase times over all -c jobs (ns): front end + codegen, assembler, finish + write */
 std::atomic<unsigned long long> compile_nanoseconds, emit_nanoseconds,
     object_nanoseconds, object_bytes, tokens_taken, tokens_skipped;
-_Thread_local port::Perf phase_counters[driver::DriverPhaseCount];
+thread_local port::Perf phase_counters[driver::DriverPhaseCount];
 
 VPRIV unsigned long long clock_nanoseconds()
 {
@@ -143,9 +143,9 @@ VPRIV unsigned long long clock_nanoseconds()
  * process-wide pool, so it outlives threads (vpp --batch starts some per pass)
  */
 
-_Thread_local as::Context *assembler;
-_Thread_local obj::ElfObj *object;
-_Thread_local uint8_t *object_buffer;
+thread_local as::Context *assembler;
+thread_local obj::ElfObj *object;
+thread_local uint8_t *object_buffer;
 #define DRIVER_OBJECT_BUFFER_CAPACITY ((size_t)1 << 32)
 
 struct ObjectState;
@@ -155,7 +155,7 @@ static struct ObjectState {
     uint8_t *buffer;
     driver::ObjectState *next;
 } *object_state_free_list;
-static _Thread_local driver::ObjectState *object_state_current;
+static thread_local driver::ObjectState *object_state_current;
 static port::Mutex object_state_lock = PORT_MUTEX_INIT;
 
 VPRIV void object_state_acquire()

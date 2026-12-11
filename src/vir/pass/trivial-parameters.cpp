@@ -98,7 +98,7 @@ uint32_t brif_collapses(const vir::Function *f, uint32_t t)
 }
 
 /* a rebuilt br's arguments: one per parameter its target keeps */
-_Thread_local uint32_t *arguments;
+thread_local uint32_t *arguments;
 
 } // namespace
 

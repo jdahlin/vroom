@@ -156,7 +156,7 @@ void ValidSuffixInvalidValue(void) {
   // the width of BITINT_MAXWIDTH. When this value changes in the future, the
   // test cases should pick a new value that can't be represented by a _BitInt,
   // but also add a test case that a 129-bit literal still behaves as-expected.
-  _Static_assert(__BITINT_MAXWIDTH__ <= 128,
+  static_assert(__BITINT_MAXWIDTH__ <= 128,
 	             "Need to pick a bigger constant for the test case below.");
   0xFFFF'FFFF'FFFF'FFFF'FFFF'FFFF'FFFF'FFFF'1__wb; // expected-error {{integer literal is too large to be represented in any signed integer type}}
   0xFFFF'FFFF'FFFF'FFFF'FFFF'FFFF'FFFF'FFFF'1__uwb; // expected-error {{integer literal is too large to be represented in any integer type}}
@@ -164,15 +164,15 @@ void ValidSuffixInvalidValue(void) {
 
 void TestTypes(void) {
   // 2 value bits, one sign bit
-  _Static_assert(__is_same(decltype(3__wb), _BitInt(3)));
+  static_assert(__is_same(decltype(3__wb), _BitInt(3)));
   // 2 value bits, one sign bit
-  _Static_assert(__is_same(decltype(-3__wb), _BitInt(3)));
+  static_assert(__is_same(decltype(-3__wb), _BitInt(3)));
   // 2 value bits, no sign bit
-  _Static_assert(__is_same(decltype(3__uwb), unsigned _BitInt(2)));
+  static_assert(__is_same(decltype(3__uwb), unsigned _BitInt(2)));
   // 4 value bits, one sign bit
-  _Static_assert(__is_same(decltype(0xF__wb), _BitInt(5)));
+  static_assert(__is_same(decltype(0xF__wb), _BitInt(5)));
   // 4 value bits, one sign bit
-  _Static_assert(__is_same(decltype(-0xF__wb), _BitInt(5)));
+  static_assert(__is_same(decltype(-0xF__wb), _BitInt(5)));
   // 4 value bits, no sign bit
-  _Static_assert(__is_same(decltype(0xF__uwb), unsigned _BitInt(4)));
+  static_assert(__is_same(decltype(0xF__uwb), unsigned _BitInt(4)));
 }

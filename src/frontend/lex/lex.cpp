@@ -982,7 +982,7 @@ size_t scratch_size(size_t size)
            (size + 2) * sizeof(uint32_t);
 }
 
-_Thread_local int identifiers_not_interned;
+thread_local int identifiers_not_interned;
 static port::Once tables_once = PORT_ONCE_INIT;
 
 /*
@@ -1853,7 +1853,7 @@ size_t token_spell(const char *s, const lex::Token *t, char *buf)
 /* ---- token cache ---------------------------------------------------- */
 
 /* per-thread bump arena: virtual reservations, pages faulted on use */
-static _Thread_local char *region_cursor, *region_end;
+static thread_local char *region_cursor, *region_end;
 
 static void *region_allocate(size_t n)
 {
@@ -1886,8 +1886,8 @@ static void region_trim(void *p, size_t used)
         static_cast<char *>(p) + ((used + 63) & ~static_cast<size_t>(63));
 }
 
-static _Thread_local void *scratch;
-static _Thread_local size_t scratch_bytes;
+static thread_local void *scratch;
+static thread_local size_t scratch_bytes;
 
 /*
  * The file's bytes, read into the arena with 128 zero bytes after them (the

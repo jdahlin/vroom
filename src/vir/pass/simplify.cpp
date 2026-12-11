@@ -46,7 +46,7 @@ struct Arrays {
     bool
         ready; /* every array reserved (a failed reservation ends the job half way) */
 };
-_Thread_local Arrays simplify_arrays;
+thread_local Arrays simplify_arrays;
 
 template <typename T> T *reserve(size_t count)
 {

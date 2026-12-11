@@ -79,7 +79,7 @@ static void builtin_macros_init()
 
 /* a TU's tables, reused from one TU to the next (pp_open takes a set, pp_close gives it back) */
 static port::JobRegionPool translation_unit_pool = VJOB_REGION_POOL_INIT(8);
-static _Thread_local port::JobRegion *translation_unit_regions;
+static thread_local port::JobRegion *translation_unit_regions;
 
 /* the main file from stdin (pp_opts.main_src): lexed here as <built-in> is, its bytes immortal like a cached file's */
 static __attribute__((noinline, cold)) const lex::File *
