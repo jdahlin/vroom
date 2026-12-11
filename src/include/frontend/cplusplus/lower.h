@@ -11,17 +11,18 @@ namespace cplusplus
 {
 
 /* why a translation unit was not lowered: the first construct lowering has
-   no rule for, at a token */
+   no rule for, at a token ("" if none: the unit was lowered) */
 struct LoweringFailure {
-    const char *what = nullptr;
+    const char *what = "";
     TokenIndex at = 0;
     /* a declaration the analysis does not support: the subclause whose
-       rules are missing (unsupported_construct), at its first token */
-    const char *subclause = nullptr;
+       rules are missing (unsupported_construct), at its first token, ""
+       if none */
+    const char *subclause = "";
     /* ... and the check in vcc that refused it (unsupported_construct) */
-    const char *file = nullptr;
+    const char *file = "";
     uint32_t line = 0;
-    const char *function = nullptr;
+    const char *function = "";
     /* ... and the construct's form, when the subclause alone is too general
        (unsupported_construct::detail), "" if none */
     const char *detail = "";
@@ -33,9 +34,10 @@ struct LoweringFailure {
     const char *cause_file = "";
     uint32_t cause_line = 0;
     /* a declaration kept as tokens: where the parse stopped and what it
-       expected there (parser::unparsed_reason), at 0 if not known */
+       expected there (parser::unparsed_reason), at 0 if not known; ""
+       if none */
     TokenIndex parse_at = 0;
-    const char *expected = nullptr, *parse_subclause = nullptr;
+    const char *expected = "", *parse_subclause = "";
     bool later_step = false;
     /* the analysis's (analysis_complete), not code generation's */
     bool front_end = false;
@@ -61,7 +63,7 @@ bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why);
    attribute decides */
 bool lower_translation_unit(SemanticAnalysis &analysis, TokenStream &tokens,
                             cc::Context *c, int target, LoweringFailure &why,
-                            const char *main_path = nullptr, bool rtti = false,
+                            const char *main_path = "", bool rtti = false,
                             bool inlines_hidden = false,
                             int default_visibility = 0);
 

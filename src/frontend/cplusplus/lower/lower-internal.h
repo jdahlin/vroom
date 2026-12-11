@@ -262,10 +262,10 @@ class CLowering : public codegen::UnitServices
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
              guard_abort = 0, guard_release = 0, noop_coro_symbol = 0;
-    uint32_t runtime_call(uint32_t &slot, const char *name,
-                          cc::AstQualifiedType result,
-                          const cc::AstQualifiedType *parameters,
-                          const uint32_t *arguments, uint32_t count);
+    uint32_t
+    runtime_call(uint32_t &slot, const char *name, cc::AstQualifiedType result,
+                 CheckedSpan<const cc::AstQualifiedType> parameters = {},
+                 CheckedSpan<const uint32_t> arguments = {});
     /* __cxa_atexit(d, object, &__dso_handle): d a function of type f */
     uint32_t destructor_registration(uint32_t d, cc::AstQualifiedType f,
                                      uint32_t object,
@@ -505,7 +505,7 @@ class CLowering : public codegen::UnitServices
     uint32_t noop_coroutine_handle(cc::AstQualifiedType result);
     /* each __builtin_object_size call lowered, and its C node */
     struct ObjectSizeRecord {
-        const SemanticNode *node = nullptr;
+        Optional<const SemanticNode &> node;
         uint32_t made = 0;
     };
     OwnedArray<ObjectSizeRecord> object_sizes;
@@ -722,7 +722,7 @@ class CLowering : public codegen::UnitServices
        the function called destroys, cleared by hand_over_arguments as it is called */
     OwnedArray<uint32_t> handed_guards;
     uint32_t hand_over_arguments(size_t first, OwnedArray<uint32_t> &arguments,
-                                 uint32_t *callee);
+                                 Optional<uint32_t &> callee = {});
     uint32_t saved_frame = 0, saved_frame_pointer = 0;
     cc::AstQualifiedType saved_frame_type = 0;
     bool placement_arguments_save(const SemanticNode &n, cc::AstQualifiedType t,
@@ -759,7 +759,7 @@ class CLowering : public codegen::UnitServices
     uint32_t each_element(uint32_t s, cc::AstQualifiedType array,
                           cc::AstQualifiedType element, uint64_t bound,
                           bool reverse, EntityIndex e, TokenIndex at,
-                          const SemanticNode *construct = nullptr,
+                          Optional<const SemanticNode &> construct = {},
                           QualifiedType built_type = QualifiedType());
 
     /* declaring every function's symbol, which uses none */
@@ -773,7 +773,7 @@ class CLowering : public codegen::UnitServices
                          const OwnedBuffer &why);
     uint32_t fail(const char *what, TokenIndex at)
     {
-        if (!failure.what) {
+        if (!*failure.what) {
             failure.what = what;
             failure.at = at;
         }
@@ -1010,7 +1010,7 @@ class CLowering : public codegen::UnitServices
     /* [class.temporary]/6: the prvalue whose temporary lives as long as
        the reference it initializes (a declared variable's), not to the
        end of the full-expression */
-    const SemanticNode *extended_temporary = nullptr;
+    Optional<const SemanticNode &> extended_temporary;
     /* the same for the reference members an aggregate's braced list
        initializes */
     OwnedArray<const SemanticNode *> extended_members;
@@ -1018,14 +1018,14 @@ class CLowering : public codegen::UnitServices
     void extend_members(uint32_t list);
     /* the prvalue whose temporary a reference binds, through the members
        naming its subobjects */
-    const SemanticNode *bound_temporary(uint32_t reference) const;
+    const SemanticNode &bound_temporary(uint32_t reference) const;
     /* [dcl.init.list]/6: the backing array of the std::initializer_list a
        variable is (or is bound to by reference): the array's initializer,
-       0 if init makes none */
-    const SemanticNode *backing_array(uint32_t init) const;
+       none if init makes none */
+    Optional<const SemanticNode &> backing_array(uint32_t init) const;
     /* ... of a variable of static storage being initialized: its array
        has static storage too */
-    const SemanticNode *static_backing = nullptr;
+    Optional<const SemanticNode &> static_backing;
     void declare_atexit(bool thread_local_var);
     uint32_t reference_temporary_symbol(cc::AstQualifiedType t, TokenIndex at);
     uint32_t static_array(uint32_t n);
@@ -1130,6 +1130,10 @@ class CLowering : public codegen::UnitServices
     uint32_t block(const OwnedArray<uint32_t> &items)
     {
         return block(items.data(), items.size());
+    }
+    uint32_t block()
+    {
+        return block(OwnedArray<uint32_t>());
     }
     cc::AstQualifiedType type_of(uint32_t n);
     /* C23's <stdbit.h> functions and __builtin_bitreverseg at run time */
@@ -1267,7 +1271,7 @@ class CLowering : public codegen::UnitServices
     uint32_t asm_statement(const SemanticNode &n, bool detached = false);
     /* each asm statement lowered, and the code generator's record of it */
     struct AsmRecord {
-        const SemanticNode *node = nullptr;
+        Optional<const SemanticNode &> node;
         uint32_t index = 0;
     };
     OwnedArray<AsmRecord> asm_records;

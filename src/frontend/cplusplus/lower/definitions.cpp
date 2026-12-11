@@ -153,9 +153,9 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
                  i++)
                 define_static_locals(catches[i]);
         }
-        if (failure.what)
+        if (*failure.what)
             return false;
-        uint32_t empty = block(nullptr, 0);
+        uint32_t empty = block();
         cc::ast_builder_node_location(
             c, empty,
             tokens.location(
@@ -181,14 +181,14 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         /* (in the scope the destructions are in) */
         guard_subobjects(
             body.as<SemanticNode::Kind::FunctionBody>().destructions(), ending);
-        if (failure.what)
+        if (*failure.what)
             return false;
     }
     if (body.as<SemanticNode::Kind::FunctionBody>().member_initializers()) {
         member_initializations(
             body.as<SemanticNode::Kind::FunctionBody>().member_initializers(),
             initializations);
-        if (failure.what)
+        if (*failure.what)
             return false;
     }
     uint32_t block_node = scoped_block(
@@ -212,7 +212,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     }
     destruction_guards.clear();
     if (body.as<SemanticNode::Kind::FunctionBody>().handlers() &&
-        !failure.what) {
+        !*failure.what) {
         /* [except.pre]/1: a function-try-block's handlers around the member initializations, the body and
            a destructor's destruction of the subobjects; [except.handle]/11: in the parameters' scope.
            [except.ctor]/3: the subobjects constructed are destroyed while unwinding, before the handler
@@ -245,7 +245,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     made.count = throwing_callees.size();
     for (EntityIndex callee : throwing_callees)
         throw_record_callees.append(callee);
-    if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
+    if (!*failure.what && (body_may_throw || !throwing_callees.empty()) &&
         cc::ast_builder_exceptions_enabled(c) &&
         (x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
          x.exceptions.unexpected_on_violation)) {
@@ -253,7 +253,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         if (!block_node)
             return false;
     }
-    if (!failure.what && (body_may_throw || !throwing_callees.empty()) &&
+    if (!*failure.what && (body_may_throw || !throwing_callees.empty()) &&
         cc::ast_builder_exceptions_enabled(c) && record(x.type).non_throwing &&
         !x.exceptions.unexpected_on_violation) {
         made.guarded = block_node;
@@ -269,7 +269,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     structor_class = 0;
     structor_this = 0;
     vtt_parameter = 0;
-    if (failure.what)
+    if (*failure.what)
         return false;
     /* -g: the function's own line is its body's '{' */
     cc::ast_builder_node_location(
@@ -290,7 +290,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
    declarations would */
 void CLowering::define_static_locals(uint32_t n)
 {
-    if (!n || failure.what || n >= analysis.semantics.size())
+    if (!n || *failure.what || n >= analysis.semantics.size())
         return;
     using Kind = SemanticNode::Kind;
     const SemanticNode &x = node(n);
@@ -372,7 +372,7 @@ void CLowering::define_static_locals(uint32_t n)
    ([ext:gnu_statement_expressions]), through the operators that hold them */
 void CLowering::define_static_locals_in(uint32_t n)
 {
-    if (!n || failure.what || n >= analysis.semantics.size())
+    if (!n || *failure.what || n >= analysis.semantics.size())
         return;
     using Kind = SemanticNode::Kind;
     const SemanticNode &x = node(n);
@@ -404,7 +404,7 @@ bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
     if (!mode)
         return true;
     /* (a failure path that did not say why: an internal defect to find) */
-    if (!why)
+    if (!why || !*why)
         why = "internal: the direct builder refused without a reason";
     if (o->vir_aid.report) {
         /* -fvir-report: why the C lowering compiles it */
@@ -461,8 +461,7 @@ bool CLowering::eh_symbols(uint32_t *personality, uint32_t *begin_catch,
                                       terminate);
     *end_catch = cc::ast_builder_end_catch_function(l->c);
     if (!l->cxa_rethrow)
-        l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type, nullptr,
-                        nullptr, 0);
+        l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type);
     *rethrow = l->cxa_rethrow;
     return true;
 }
@@ -478,18 +477,17 @@ bool CLowering::throw_symbols(const SemanticNode *n, codegen::ThrowSymbols *out)
                             cc::AstCastIntegerToPointer);
     std::array<uint32_t, 3> nulls = {null, null, null};
     /* (the calls are made for their declarations; the nodes are not used) */
-    l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type, nullptr,
-                    nullptr, 0);
+    l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type);
     out->rethrow = l->cxa_rethrow;
     if (!n)
         return out->rethrow != 0;
     uint32_t bytes = cc::ast_builder_integer(l->c, size, 0);
     l->runtime_call(l->cxa_allocate_exception, "__cxa_allocate_exception", v,
-                    &size, &bytes, 1);
+                    {&size, 1}, {&bytes, 1});
     l->runtime_call(l->cxa_free_exception, "__cxa_free_exception", l->void_type,
-                    pointers.data(), nulls.data(), 1);
-    l->runtime_call(l->cxa_throw, "__cxa_throw", l->void_type, pointers.data(),
-                    nulls.data(), 3);
+                    {pointers.data(), 1}, {nulls.data(), 1});
+    l->runtime_call(l->cxa_throw, "__cxa_throw", l->void_type,
+                    {pointers.data(), 3}, {nulls.data(), 3});
     out->allocate = l->cxa_allocate_exception;
     out->free = l->cxa_free_exception;
     out->thrown = l->cxa_throw;
@@ -520,8 +518,7 @@ codegen::SymbolIndex CLowering::cpu_symbol(const char *name, uint32_t words)
     for (const CpuSymbol &x : l->cpu_symbols)
         if (!strcmp(x.name, name))
             return {.index = x.symbol};
-    cc::AstQualifiedType t =
-        cc::ast_builder_type_function(l->c, l->void_type, nullptr, 0, false);
+    cc::AstQualifiedType t = cc::ast_builder_type_function(l->c, l->void_type);
     int kind = cc::AstSymbolFunction;
     if (words) {
         kind = cc::AstSymbolVariable;
@@ -554,7 +551,7 @@ bool CLowering::asm_statement(const SemanticNode &n, uint32_t *index)
 {
     CLowering *l = this;
     for (size_t i = l->asm_records.size(); i-- > 0;)
-        if (l->asm_records[i].node == &n) {
+        if (l->asm_records[i].node == n) {
             *index = l->asm_records[i].index;
             return true;
         }
@@ -590,7 +587,7 @@ bool CLowering::filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
                 l->c, cc::ast_builder_type_basic(cc::AstTypeUnsignedLong), 0),
             v, cc::AstCastIntegerToPointer);
         l->runtime_call(l->call_unexpected_function, "__cxa_call_unexpected",
-                        l->void_type, &v, &null, 1);
+                        l->void_type, {&v, 1}, {&null, 1});
     }
     *unexpected = l->call_unexpected_function;
     return *unexpected != 0;
@@ -610,9 +607,9 @@ bool CLowering::instrument_symbols(uint32_t *enter, uint32_t *exit)
     /* (made for their declarations of the symbols; the nodes are not
        used) */
     l->runtime_call(l->enter_hook, "__cyg_profile_func_enter", l->void_type,
-                    parameters.data(), arguments.data(), 2);
+                    {parameters.data(), 2}, {arguments.data(), 2});
     l->runtime_call(l->exit_hook, "__cyg_profile_func_exit", l->void_type,
-                    parameters.data(), arguments.data(), 2);
+                    {parameters.data(), 2}, {arguments.data(), 2});
     *enter = l->enter_hook;
     *exit = l->exit_hook;
     return *enter && *exit;
@@ -722,8 +719,8 @@ codegen::SymbolIndex CLowering::memset_symbol()
         cc::ast_builder_integer(l->c, parameters[1], 0),
         cc::ast_builder_integer(l->c, size, 0)};
     /* (made for its declaration of the symbol; the node is not used) */
-    l->runtime_call(l->memset_function, "memset", v, parameters.data(),
-                    arguments.data(), 3);
+    l->runtime_call(l->memset_function, "memset", v, {parameters.data(), 3},
+                    {arguments.data(), 3});
     return {.index = l->memset_function};
 }
 
@@ -745,8 +742,8 @@ codegen::SymbolIndex CLowering::nan_symbol(bool single)
         result = cc::AstTypeFloat;
     }
     /* (made for its declaration of the symbol; the node is not used) */
-    l->runtime_call(*slot, name, cc::ast_builder_type_basic(result), &text,
-                    &argument, 1);
+    l->runtime_call(*slot, name, cc::ast_builder_type_basic(result), {&text, 1},
+                    {&argument, 1});
     return {.index = *slot};
 }
 
@@ -768,9 +765,9 @@ bool CLowering::machine_asm(const char *text, uint32_t outputs, bool input,
         operands[count].expr = c_variable(l->c, c_local(l->c, word), word);
         count++;
     }
-    uint32_t made = cc::ast_builder_asm(
-        l->c, {.text = text, .length = strlen(text)}, true, false, true,
-        operands.data(), outputs, count, nullptr, 0);
+    uint32_t made =
+        cc::ast_builder_asm(l->c, {.text = text, .length = strlen(text)}, true,
+                            false, true, operands.data(), outputs, count);
     *index = cc::ast_builder_ast(l->c)->nodes[made].a;
     return true;
 }
@@ -778,23 +775,22 @@ bool CLowering::machine_asm(const char *text, uint32_t outputs, bool input,
 bool CLowering::thread_pointer_asm(uint32_t *index)
 {
     CLowering *l = this;
-    const char *tmpl = nullptr;
+    const char *tmpl = "";
     auto target = cc::ast_builder_options(l->c)->target;
     if (target == pp::PpLinuxX8664)
         tmpl = "movq %%fs:0, %0";
     else if (target == pp::PpLinuxAarch64)
         tmpl = "mrs %0, TPIDR_EL0";
-    if (!tmpl)
+    if (!*tmpl)
         return false;
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
     uint32_t result = c_local(l->c, v);
     cc::AstBuilderAsmOperand output;
-    output.name.text = nullptr;
     output.constraint = {.text = "=r", .length = 2};
     output.expr = c_variable(l->c, result, v);
     uint32_t made =
         cc::ast_builder_asm(l->c, {.text = tmpl, .length = strlen(tmpl)}, false,
-                            false, true, &output, 1, 1, nullptr, 0);
+                            false, true, &output, 1, 1);
     *index = cc::ast_builder_ast(l->c)->nodes[made].a;
     return true;
 }
@@ -856,7 +852,7 @@ bool CLowering::object_size(const SemanticNode &n, uint64_t *size)
 {
     CLowering *l = this;
     for (size_t i = l->object_sizes.size(); i-- > 0;)
-        if (l->object_sizes[i].node == &n)
+        if (l->object_sizes[i].node == n)
             return cc::ast_builder_integer_value(l->c, l->object_sizes[i].made,
                                                  size);
     return false;
@@ -912,7 +908,7 @@ bool CLowering::stencil(const SemanticNode &n, EntityIndex e,
         ast_unqualified_type(l->type(l->record(f.type).operand, n.at));
     out->record = cc::ast_builder_builtin_call(
         l->c, name, length, result, arguments.data(), operands.count);
-    if (l->failure.what || !out->record)
+    if (*l->failure.what || !out->record)
         return false;
     out->op = ::codegen::x64_operator_of(l->c, out->record, l->direct_built);
     return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
@@ -938,7 +934,7 @@ bool CLowering::generic_stencil(const SemanticNode &n, codegen::Stencil *out)
     out->record = cc::ast_builder_x86_generic(
         l->c, SemanticAnalysis::x86_generic_builtin(n.op), arguments.data(),
         operands.count);
-    if (l->failure.what || !out->record)
+    if (*l->failure.what || !out->record)
         return false;
     out->op = ::codegen::x64_operator_of(l->c, out->record, l->direct_built);
     return ::codegen::x64_stencil_operands(l->c, out->record, &out->in_block);
@@ -1058,11 +1054,10 @@ bool CLowering::dynamic_cast_symbols(TypeIndex source, TypeIndex target,
     arguments[3] = cc::ast_builder_integer(l->c, ptrdiff, 0);
     /* (made for its declaration of the symbol; the node is not used) */
     l->runtime_call(l->cxa_dynamic_cast, "__dynamic_cast", vp,
-                    parameters.data(), arguments.data(), 4);
+                    {parameters.data(), 4}, {arguments.data(), 4});
     *function = l->cxa_dynamic_cast;
     /* [expr.dynamic.cast]/9 (made for its declaration too) */
-    l->runtime_call(l->cxa_bad_cast, "__cxa_bad_cast", l->void_type, nullptr,
-                    nullptr, 0);
+    l->runtime_call(l->cxa_bad_cast, "__cxa_bad_cast", l->void_type);
     *bad_cast = l->cxa_bad_cast;
     return *function != 0 && *bad_cast != 0;
 }
@@ -1189,15 +1184,13 @@ bool CLowering::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     /* (what the walker does around a body the builder does not yet: Windows
        x64's prologues) */
     vir::Target target = vir::Target::A64Linux;
-    const char *declined = nullptr;
     if (o->target == pp::PpLinuxX8664)
         target = vir::Target::X8664linux;
     else if (o->target == pp::PpDarwin)
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
-        declined = "a target other than arm64 and x86-64 Linux, Apple arm64";
-    if (declined)
-        return direct_declined(e, declined, at);
+        return direct_declined(
+            e, "a target other than arm64 and x86-64 Linux, Apple arm64", at);
     codegen::FunctionRequest request;
     request.analysis = &analysis;
     request.behavior = &tokens.files.behavior;
@@ -1243,7 +1236,7 @@ bool CLowering::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
                           (!around || !analysis.entity_table[around].enclosing);
     }
     vir::Function f;
-    const char *why = nullptr;
+    const char *why = "";
     if (codegen::build_function(request, &f, &why)) {
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
         return true;
@@ -1269,7 +1262,7 @@ bool CLowering::function_definition_or_drop(EntityIndex e)
     }
     if (function_definition(e))
         return true;
-    if (!failure.what || used)
+    if (!*failure.what || used)
         return false;
     DroppedFunction d;
     d.entity = e;
@@ -2072,9 +2065,9 @@ bool CLowering::translation_unit()
         !direct_function(EntityIndex(), noop_coro_symbol, TokenIndex(), 0,
                          {.kind = codegen::Synthesis::Kind::Calls}))
         return false;
-    if (!failure.what)
+    if (!*failure.what)
         non_throwing_inference();
-    return !failure.what;
+    return !*failure.what;
 }
 
 void CLowering::note_call_may_throw(EntityIndex callee,
@@ -2124,21 +2117,21 @@ namespace cplusplus
 
 using lowering::CLowering;
 
-/* the first refusal of the declaration holder, 0 if there is none */
-static const UnsupportedConstruct *
+/* the first refusal of the declaration holder, none if there is none */
+static Optional<const UnsupportedConstruct &>
 refusal_of_holder(const SemanticAnalysis &analysis, SyntaxRef holder)
 {
     for (const AnalysedDeclaration &d : analysis.declarations)
         if (d.has_unsupported && d.node.first_token() == holder.first_token() &&
             d.node.end_token() == holder.end_token())
-            return &analysis.unsupported[d.first_unsupported];
+            return analysis.unsupported[d.first_unsupported];
     for (size_t i = 1; i < analysis.unsupported.size(); i++) {
         const UnsupportedConstruct &u = analysis.unsupported[i];
         if (u.node.first_token() >= holder.first_token() &&
             u.node.first_token() < holder.end_token())
-            return &u;
+            return u;
     }
-    return nullptr;
+    return none_value;
 }
 
 /* follows the holders from u to the refusal the others come from */
@@ -2148,11 +2141,11 @@ static void root_cause(const SemanticAnalysis &analysis,
     const UnsupportedConstruct *root = &u;
     /* (a bound: holders could name each other) */
     for (unsigned step = 0; step < 8 && root->holder; step++) {
-        const UnsupportedConstruct *next =
+        Optional<const UnsupportedConstruct &> next =
             refusal_of_holder(analysis, root->holder);
-        if (!next || next == root)
+        if (!next || &*next == root)
             break;
-        root = next;
+        root = &*next;
     }
     if (root == &u)
         return;
@@ -2191,7 +2184,8 @@ bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why)
                         r.first < node.end_token() && r.expected) {
                         why.parse_at = r.at;
                         why.expected = r.expected;
-                        why.parse_subclause = r.subclause;
+                        if (r.subclause)
+                            why.parse_subclause = r.subclause;
                         why.later_step = r.later_step;
                         break;
                     }

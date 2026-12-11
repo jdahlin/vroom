@@ -310,8 +310,9 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
     OwnedArray<int32_t> widths;
     OwnedArray<uint64_t> offsets;
     /* the generated names (__base, __pad), NUL-separated, for the fields
-       whose names[] is null */
+       generated_fields lists, in its order */
     OwnedBuffer generated;
+    OwnedArray<size_t> generated_fields;
     cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
     uint64_t end = 0;
     auto add = [&](cc::AstQualifiedType t, const char *n, size_t length,
@@ -322,6 +323,11 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         aligned.append(align);
         packed.append(pack);
         widths.append(width);
+    };
+    auto add_generated = [&](cc::AstQualifiedType t, uint32_t align, bool pack,
+                             int32_t width) {
+        generated_fields.append(fields.size());
+        add(t, "", 0, align, pack, width);
     };
     const DynamicClass *dynamic = analysis.dynamic_of(e);
     if (dynamic && !dynamic->primary_base) {
@@ -334,8 +340,8 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
     auto padding = [&](uint64_t bytes) {
         print(generated.get(), "__pad", fields.size());
         common::buffer_append(generated.get(), "", 1);
-        add(cc::ast_builder_type_array(c, byte, bytes, true), nullptr, 0, 0,
-            false, -1);
+        add_generated(cc::ast_builder_type_array(c, byte, bytes, true), 0,
+                      false, -1);
         offsets.append(UINT64_MAX);
     };
     OwnedArray<EntityIndex> member_order;
@@ -402,8 +408,8 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
                field no C name can refer to */
             print(generated.get(), "__base", i);
             common::buffer_append(generated.get(), "", 1);
-            add(t, nullptr, 0, field_align, m.gnu_flags.has(GnuFlag::Packed),
-                width);
+            add_generated(t, field_align, m.gnu_flags.has(GnuFlag::Packed),
+                          width);
         } else if (!m.name) {
             /* an unnamed bit-field */
             add(t, "", 0, field_align, m.gnu_flags.has(GnuFlag::Packed), width);
@@ -456,8 +462,9 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
             padding(v.details().offset - end);
         print(generated.get(), "__vbase", i);
         common::buffer_append(generated.get(), "", 1);
-        add(cc::ast_builder_type_array(c, byte, of.details().nv_size, true),
-            nullptr, 0, of.details().nv_alignment, false, -1);
+        add_generated(
+            cc::ast_builder_type_array(c, byte, of.details().nv_size, true),
+            of.details().nv_alignment, false, -1);
         offsets.append(v.details().offset);
         end = v.details().offset + of.details().nv_size;
     }
@@ -480,9 +487,8 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         if (data_only || rounded < whole)
             padding(whole - end);
     }
-    for (size_t i = 0, at_name = 0; i < names.size(); i++) {
-        if (names[i])
-            continue;
+    size_t at_name = 0;
+    for (size_t i : generated_fields) {
         names[i] = generated.data() + at_name;
         lengths[i] = strlen(names[i]);
         at_name += lengths[i] + 1;

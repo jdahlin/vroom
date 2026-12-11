@@ -145,12 +145,12 @@ static void report_failure(int fd, TokenStream &tokens,
                            const LoweringFailure &why)
 {
     SourcePosition at = tokens.position(why.at);
-    if (why.subclause && why.detail && *why.detail)
+    if (*why.subclause && *why.detail)
         dprintf(fd,
                 "%s:%u:%u: error: the rules of [%s] are not implemented "
                 "yet: %s\n",
                 at.file_name, at.line, at.column, why.subclause, why.detail);
-    else if (why.subclause)
+    else if (*why.subclause)
         dprintf(fd,
                 "%s:%u:%u: error: the rules of [%s] are not implemented "
                 "yet\n",
@@ -177,7 +177,7 @@ static void report_failure(int fd, TokenStream &tokens,
         dprintf(fd, "%s:%u:%u: note: declared here\n", declared.file_name,
                 declared.line, declared.column);
     }
-    if (why.file && *why.file) {
+    if (*why.file) {
         const char *file = under_src(why.file);
         dprintf(fd, "%s:%u:%u: note: refused by vcc's %s:%u (%s)\n",
                 at.file_name, at.line, at.column, file, why.line, why.function);
@@ -189,7 +189,7 @@ static void report_failure(int fd, TokenStream &tokens,
                 cause.file_name, cause.line, cause.column, why.cause_subclause,
                 under_src(why.cause_file), why.cause_line, why.cause_detail);
     }
-    if (why.expected) {
+    if (*why.expected) {
         /* where the parse of a declaration kept as tokens stopped: the
            grammar a later step parses, or tokens it could not read */
         SourcePosition stop = tokens.position(why.parse_at);
@@ -202,7 +202,7 @@ static void report_failure(int fd, TokenStream &tokens,
             dprintf(fd, "grammar it does not parse yet");
         else
             dprintf(fd, "expected %s", why.expected);
-        if (why.parse_subclause && *why.parse_subclause)
+        if (*why.parse_subclause)
             dprintf(fd, " ([%s])", why.parse_subclause);
         dprintf(fd, "\n");
     }

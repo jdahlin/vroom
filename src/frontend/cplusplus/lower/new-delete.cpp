@@ -49,7 +49,7 @@ uint32_t CLowering::new_object(const SemanticNode &n)
         QualifiedType object = record(n.type).operand;
         uint32_t guard = allocation_guard(n, symbol, t, items);
         saved_arguments.clear();
-        if (failure.what)
+        if (*failure.what)
             return 0;
         Allocation bound(*this, symbol, t, count_symbol);
         uint32_t done = initialize_into(
@@ -163,7 +163,7 @@ uint32_t CLowering::zero_elements(QualifiedType element, uint32_t first,
         cast(c_variable(c, first, pointer), v, cc::AstCastPointerToPointer),
         cc::ast_builder_integer(c, parameters[1], 0), bytes};
     uint32_t call = runtime_call(memset_function, "memset", v,
-                                 parameters.data(), arguments.data(), 3);
+                                 {parameters.data(), 3}, {arguments.data(), 3});
     if (!call)
         return 0;
     return cast(call, void_type, cc::AstCastVoid);
@@ -202,7 +202,7 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
        before their storage is freed */
     uint32_t guard = allocation_guard(n, raw, bytes, items);
     saved_arguments.clear();
-    if (failure.what)
+    if (*failure.what)
         return 0;
     auto variable = [&](uint32_t s, cc::AstQualifiedType st) {
         return c_variable(c, s, st);
@@ -327,7 +327,7 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
         guard = deallocation_guard(delete_object_node.deallocation(),
                                    delete_object_node.cookie() != 0, raw, bytes,
                                    body);
-        if (failure.what)
+        if (*failure.what)
             return 0;
     }
     if (delete_object_node.destruction()) {
@@ -459,7 +459,7 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
         saved_arguments.empty()) {
         guard = deallocation_guard(delete_object_node.deallocation(), false,
                                    freed, t, guarded);
-        if (failure.what)
+        if (*failure.what)
             return 0;
     }
     Allocation bound(*this, freed, t, count_symbol);
