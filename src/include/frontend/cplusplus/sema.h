@@ -5533,8 +5533,8 @@ class SemanticAnalysis
     AnalysisResult capture_variable(LambdaContext &l, TokenIndex t,
                                     EntityIndex e, ExpressionMeaning &m);
     /* the lambda whose compound-statement is analysed now (its body, not a
-       local class's member function in it), nullptr if none */
-    LambdaContext *current_lambda();
+       local class's member function in it), if any */
+    Optional<LambdaContext &> current_lambda();
     AnalysisResult lambda_expression(LambdaExpression n, ExpressionMeaning &m);
     AnalysisResult lambda_expression_analysed(LambdaExpression n,
                                               ExpressionMeaning &m);

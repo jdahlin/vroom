@@ -22,8 +22,7 @@ namespace cplusplus
 {
 
 #define ROW(n, f, w, k)                                                        \
-    {n,       BuiltinForm::f, w, BuiltinFold::k, BuiltinLowering::Node,        \
-     nullptr, nullptr}
+    {n, BuiltinForm::f, w, BuiltinFold::k, BuiltinLowering::Node, "", ""}
 /* a builtin of the C++ front end alone: its lowering, prototype and library
    function */
 #define ROWL(n, f, w, k, l, p, s)                                              \
@@ -40,16 +39,16 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
     /* the builtins of the C front end's table that are calls of the C
        library function (library-builtins.cpp, library_function_builtin) */
     /* clang's builtins of no C front end node */
-    ROWL("__builtin_verbose_trap", Signature, 0, None, Trap, "vSS", nullptr),
+    ROWL("__builtin_verbose_trap", Signature, 0, None, Trap, "vSS", ""),
     ROWL("__builtin_assume_dereferenceable", Signature, 0, None, Discard, "vPz",
-         nullptr),
+         ""),
     ROWL("__builtin_memcpy_inline", LibraryAlias, 0, None, Node, "vpPz",
          "memcpy"),
     ROWL("__builtin_char_memchr", LibraryAlias, 4, String, Node, "sSiz",
          "memchr"),
-    ROWL("__builtin_launder", Launder, 0, Identity, Identity, nullptr, nullptr),
-    ROWL("__builtin_clear_padding", ClearPadding, 0, None, ClearPadding,
-         nullptr, nullptr),
+    ROWL("__builtin_launder", Launder, 0, Identity, Identity, "", ""),
+    ROWL("__builtin_clear_padding", ClearPadding, 0, None, ClearPadding, "",
+         ""),
     ROW("__builtin_addcb", Carry, 1, Carry),
     ROW("__builtin_addcs", Carry, 1, Carry),
     ROW("__builtin_addc", Carry, 1, Carry),
@@ -75,10 +74,10 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
        a constant expression of a pointer is refused when lowered),
        __builtin_get_vtable_pointer, __builtin_invoke */
 #define CXX_BUILTIN(name, form, which, fold, lowering)                         \
-    ROWL(name, form, which, fold, lowering, nullptr, nullptr),
+    ROWL(name, form, which, fold, lowering, "", ""),
 #include "frontend/cxx-builtins.inc"
 #undef CXX_BUILTIN
-    ROWL("__builtin_bswapg", Bswapg, 0, Bswap, Bswap, nullptr, nullptr),
+    ROWL("__builtin_bswapg", Bswapg, 0, Bswap, Bswap, "", ""),
 /* the builtins a constant expression folds: the integer operations,
        the floating ones, the string functions; a `library` row is a call
        of the C library function (library_function_builtin) */
@@ -175,11 +174,11 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
        its bit counts; the counts are the rows above */
 #define STDC_NODE(name, op, id, flags, signature)                              \
     ROWL(name, StdcBits, static_cast<uint8_t>(BuiltinStdcOp::op), StdcBits,    \
-         Node, nullptr, nullptr),
+         Node, "", ""),
 #define STDC_BODY(name, op, flags, signature)
 #define STDC_OP(name, op)                                                      \
     ROWL(name, StdcBits, static_cast<uint8_t>(BuiltinStdcOp::op), StdcBits,    \
-         StdcBits, nullptr, nullptr),
+         StdcBits, "", ""),
 #include "frontend/stdc-builtins.inc"
 #undef STDC_NODE
 #undef STDC_BODY
@@ -221,8 +220,8 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
 #undef ROW
 #undef ROWL
 
-const GnuBuiltin *gnu_builtin_find(const char *spelling, size_t length,
-                                   uint16_t *row)
+Optional<const GnuBuiltin &> gnu_builtin_find(const char *spelling,
+                                              size_t length, uint16_t &row)
 {
     const size_t count = sizeof builtin_registry / sizeof builtin_registry[0];
     /* (row 0 is the atomic builtins' own) */
@@ -230,15 +229,15 @@ const GnuBuiltin *gnu_builtin_find(const char *spelling, size_t length,
     for (size_t i = 2; i < count; i++) {
         const GnuBuiltin &b = builtin_registry[i];
         if (strlen(b.name) == length && !memcmp(b.name, spelling, length)) {
-            *row = static_cast<uint16_t>(i + 1);
-            return &b;
+            row = static_cast<uint16_t>(i + 1);
+            return b;
         }
     }
     if (cc::ast_builder_atomic_shape(spelling, length, &written, &shape)) {
-        *row = 1;
-        return &builtin_registry[0];
+        row = 1;
+        return builtin_registry[0];
     }
-    return nullptr;
+    return none_value;
 }
 
 const GnuBuiltin &gnu_builtin_at(uint16_t row)

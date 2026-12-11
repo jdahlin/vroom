@@ -337,7 +337,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
 {
     how = SetSelection::None;
     function = 0;
-    template_index = nullptr;
+    template_index = {};
     why = "over.over";
     if (depends_on_template_parameter(ft)) {
         how = SetSelection::Unknown;

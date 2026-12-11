@@ -123,10 +123,10 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                 .text(full.data(), full.size());
             return -1;
         }
-        auto seen = std::to_array<bool *>({nullptr, &p.has_limit, &p.has_prefix,
-                                           &p.has_suffix, &p.has_if_empty,
-                                           &p.has_offset});
-        if (*seen[which]) {
+        auto seen =
+            std::to_array<bool *>({&p.has_limit, &p.has_prefix, &p.has_suffix,
+                                   &p.has_if_empty, &p.has_offset});
+        if (*seen[which - 1]) {
             OwnedBuffer full;
             if (scope.size()) {
                 common::buffer_append(full.get(), scope.data(), scope.size());
@@ -137,7 +137,7 @@ int Preprocessor::parse_embed_parameters(const PreprocessingToken *t, size_t n,
                 .text(full.data(), full.size());
             return -1;
         }
-        *seen[which] = true;
+        *seen[which - 1] = true;
         if (!parenthesized) {
             diagnostics.issue(DiagnosticId::ErrPpExpectedAfter, at)
                 << "embed parameter"
