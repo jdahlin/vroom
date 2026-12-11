@@ -4586,11 +4586,15 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
                           "'static' can only be specified inside the class "
                           "definition",
                           "class.static");
-    if (!definition || s.typedef_ || s.extern_)
+    if (s.typedef_)
+        return ill_formed(declaration,
+                          "a typedef declarator cannot be qualified",
+                          "dcl.meaning");
+    if (!definition || s.extern_)
         return not_supported_because(
             declaration, "class.mfct",
             "an out-of-class member function that is no definition or is "
-            "typedef or extern");
+            "extern");
     EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
     if (e && entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(declaration, "over",
