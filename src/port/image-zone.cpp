@@ -1,8 +1,9 @@
 /* image-zone.cpp: the zone of include/port/image-zone.h */
 #include "port/image-zone.h"
 
-#if defined(__linux__) &&                                                      \
-    !defined(__FILC__) /* Fil-C: no raw .data or fixed addresses */
+/* glibc's: __data_start comes from its start files; not under Fil-C, which
+   has no raw .data or fixed addresses */
+#if defined(__linux__) && defined(__GLIBC__) && !defined(__FILC__)
 
 #include <elf.h>
 #include <errno.h>
@@ -848,7 +849,7 @@ void *image_realloc_any(void *p, size_t n)
 
 } // namespace port
 
-#else /* no image on other hosts or under Fil-C: the zone is never made */
+#else /* no image on other hosts, musl or Fil-C: the zone is never made */
 
 #include <errno.h>
 #include <stdlib.h>
