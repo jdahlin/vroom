@@ -509,8 +509,8 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
     while (answers.size() < answer_count)
         answers.append({});
     const uint32_t flags = complete_contexts << 2 |
-                           uint32_t(ignoring_non_types) << 1 |
-                           uint32_t(ignoring_non_scopes);
+                           static_cast<uint32_t>(ignoring_non_types) << 1 |
+                           static_cast<uint32_t>(ignoring_non_scopes);
     Answer &answer =
         answers[(name * 31 + current_scope.index()) % answer_count];
     if (answer.name != name || answer.from != current_scope.index() ||
@@ -546,7 +546,7 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
         }
         answer = {.name = name,
                   .from = current_scope.index(),
-                  .journal = static_cast<uint32_t>(journal.size()),
+                  .journal = journal.size(),
                   .epoch = epoch,
                   .flags = flags};
         if (d) {
