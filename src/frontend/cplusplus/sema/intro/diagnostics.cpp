@@ -316,6 +316,23 @@ void DiagnosticConsumer::discard_since(size_t count)
     messages.resize(count);
 }
 
+/* clang issues no warnings in system headers, including one -Werror
+ * promoted to an error: the suppression goes by the diagnostic's own
+ * class, not by what -Werror turned it into */
+bool DiagnosticConsumer::system_header_suppressed(DiagnosticId id,
+                                                  SourceLocation location) const
+{
+    DiagnosticClass dclass = descriptions[id].kind;
+    if (dclass != DiagnosticClass::Warning &&
+        dclass != DiagnosticClass::Extension &&
+        dclass != DiagnosticClass::ExtensionWarning)
+        return false;
+    if (!files)
+        return false;
+    const SourceFiles::Entry *e = files->find(location + location_base);
+    return e && e->system_header;
+}
+
 DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,
                                                 SourceLocation location,
                                                 DiagnosticSeverity severity)
@@ -329,19 +346,9 @@ DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,
     m.id = id;
     m.severity = severity;
     m.location = location + location_base;
-    /* clang issues no warnings in system headers, including one -Werror
-     * promoted to an error: the suppression goes by the diagnostic's own
-     * class, not by what -Werror turned it into */
-    DiagnosticClass dclass = descriptions[id].kind;
-    if ((dclass == DiagnosticClass::Warning ||
-        dclass == DiagnosticClass::Extension ||
-        dclass == DiagnosticClass::ExtensionWarning) &&
-        files) {
-        const SourceFiles::Entry *e = files->find(m.location);
-        if (e && e->system_header) {
-            discarded = DiagnosticMessage{};
-            return discarded;
-        }
+    if (system_header_suppressed(id, location)) {
+        discarded = DiagnosticMessage{};
+        return discarded;
     }
     if (severity >= DiagnosticSeverity::Error)
         error_count++;

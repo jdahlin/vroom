@@ -330,6 +330,8 @@ AnalysisResult SemanticAnalysis::extension_used(DiagnosticId id, TokenIndex at,
                                                 const char *argument)
 {
     DiagnosticSeverity severity = diagnostics.severity_now(id);
+    if (diagnostics.system_header_suppressed(id, tokens.location(at)))
+        severity = DiagnosticSeverity::Ignored;
     DiagnosticMessage &m = diagnostics.issue(id, tokens.location(at));
     if (*argument)
         m << argument;

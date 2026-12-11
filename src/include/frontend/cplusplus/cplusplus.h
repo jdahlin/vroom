@@ -356,6 +356,10 @@ class DiagnosticConsumer
     bool map_group(const char *group, DiagnosticSeverity severity);
     /* the severity a diagnostic issued now would have */
     DiagnosticSeverity severity_now(DiagnosticId id) const;
+    /* clang issues no warning, extension or -Werror-promoted one in a system
+       header: true when issue() would drop this diagnostic for that reason */
+    bool system_header_suppressed(DiagnosticId id,
+                                  SourceLocation location) const;
     /* a diagnostic with the severity it had when the condition for it was
        met (clang's -Wunused-macros, decided at the #define) */
     DiagnosticMessage &issue_as(DiagnosticId id, SourceLocation location,

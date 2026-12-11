@@ -1159,3 +1159,8 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   (`abi.mangle-local-in-constructor`: listed under another variant).
 - Still the C lowering's: the symbol of each variable (`direct_variable` makes
   it on demand), which U2c replaces.
+- `unavailable` on a function template is accepted (the flag is kept and
+  merged on redeclaration) but a use of a specialization is not diagnosed:
+  `unavailable_use` runs only for a one-function overload set
+  (`sema/expression/postfix-expression.cpp`), not for the specialization a
+  call selects.  Validate with an ill-formed `gram` case once it is diagnosed.

@@ -181,7 +181,8 @@ struct MachoContext {
     uint32_t import_count, import_capacity;
     uint32_t got_count, stub_count;
     uint32_t *got_globals, *stub_globals; /* slot -> global */
-    bool has_tlv; /* a __thread_vars section: the header needs MH_HAS_TLV_DESCRIPTORS,
+    bool
+        has_tlv; /* a __thread_vars section: the header needs MH_HAS_TLV_DESCRIPTORS,
                      or dyld never registers the image's TLV template */
     uint64_t tlv_template_base,
         tlv_template_end; /* __thread_data/__thread_bss, contiguous: a
@@ -797,16 +798,27 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                     }
                     int64_t inplace = 0;
                     memcpy(&inplace, o->file_bytes + x->offset + a, 8);
-                    if (!pass && !t.is_import && ctx->has_tlv &&
-                        t.address >= ctx->tlv_template_base &&
-                        t.address < ctx->tlv_template_end) {
+                    bool in_template = !t.is_import && ctx->has_tlv &&
+                                       t.address >= ctx->tlv_template_base &&
+                                       t.address < ctx->tlv_template_end;
+                    bool in_descriptor =
+                        (os->flags & 0xff) == ld::SThreadLocalVariables;
+                    if (!pass && in_template && !in_descriptor) {
+                        macho_error_report(
+                            ctx,
+                            "%s: a pointer to a thread-local variable's "
+                            "template outside __thread_vars is not supported",
+                            o->path);
+                        break;
+                    }
+                    if (!pass && in_template) {
                         /* a TLV descriptor's init-offset field (the third
                          * word of __thread_vars): dyld wants this slot's
                          * value as an offset into the per-thread template
                          * (__thread_data/__thread_bss), a link-time
                          * constant, never a rebased pointer */
                         uint64_t val = t.address - ctx->tlv_template_base +
-                                      static_cast<uint64_t>(inplace);
+                                       static_cast<uint64_t>(inplace);
                         memcpy(o->file_bytes + x->offset + a, &val, 8);
                         break;
                     }
@@ -887,8 +899,9 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                     if (t.is_import) {
                         if (!pass)
                             macho_error_report(
-                                ctx, "%s: a cross-dylib TLV import is not "
-                                    "supported",
+                                ctx,
+                                "%s: a cross-dylib TLV import is not "
+                                "supported",
                                 o->path);
                         break;
                     }
@@ -911,11 +924,12 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                         }
                         uint32_t rt = ins & 0x1f, rn = (ins >> 5) & 0x1f;
                         macho_u32_store(
-                            loc, 0x91000000u | rt | rn << 5 |
-                                     static_cast<uint32_t>(
-                                         (t.address + static_cast<uint64_t>(A)) &
-                                         0xfff)
-                                         << 10);
+                            loc,
+                            0x91000000u | rt | rn << 5 |
+                                static_cast<uint32_t>(
+                                    (t.address + static_cast<uint64_t>(A)) &
+                                    0xfff)
+                                    << 10);
                     }
                     break;
                 case ld::RGotPage21:
@@ -1329,13 +1343,24 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     uint32_t *order = static_cast<uint32_t *>(macho_alloc(
                  ctx, (ctx->output_section_count + 1) * sizeof(uint32_t))),
              nord = 0;
+    /* __thread_data ends the file-backed sections and __thread_bss starts the
+     * zerofill ones, so the two are adjacent: the TLV template is one range */
     for (int seg = 0; seg < ld::SegLinkedit; seg++)
         for (int zf = 0; zf < 2; zf++)
-            for (uint32_t i = 0; i < ctx->output_section_count; i++)
-                if (ctx->output_sections[i].segment_index == seg &&
-                    ctx->output_sections[i].zerofill == zf &&
-                    ctx->output_sections[i].size)
-                    order[nord++] = i;
+            for (int tls_pass = 0; tls_pass < 2; tls_pass++)
+                for (uint32_t i = 0; i < ctx->output_section_count; i++) {
+                    const MachoOutputSection &os = ctx->output_sections[i];
+                    uint32_t type = os.flags & 0xff;
+                    bool tls = type == ld::SThreadLocalRegular ||
+                               type == ld::SThreadLocalZerofill;
+                    /* zerofill: the TLS section first; else it goes last */
+                    int tls_at = 1;
+                    if (zf == 1)
+                        tls_at = 0;
+                    if (os.segment_index == seg && os.zerofill == zf &&
+                        os.size && tls == (tls_pass == tls_at))
+                        order[nord++] = i;
+                }
 
     /* load commands: sizes first */
     const char *dylinker = "/usr/lib/dyld",
@@ -1422,15 +1447,15 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
 
     if (ctx->has_tlv) {
         ctx->tlv_template_base = UINT64_MAX;
-        for (auto &os : common::vspan(ctx->output_sections,
-                                      ctx->output_section_count)) {
+        for (auto &os :
+             common::vspan(ctx->output_sections, ctx->output_section_count)) {
             uint32_t t = os.flags & 0xff;
             if (t != ld::SThreadLocalRegular && t != ld::SThreadLocalZerofill)
                 continue;
-            if (os.address < ctx->tlv_template_base)
-                ctx->tlv_template_base = os.address;
-            if (os.address + os.size > ctx->tlv_template_end)
-                ctx->tlv_template_end = os.address + os.size;
+            ctx->tlv_template_base =
+                std::min(ctx->tlv_template_base, os.address);
+            ctx->tlv_template_end =
+                std::max(ctx->tlv_template_end, os.address + os.size);
         }
     }
 
@@ -1726,16 +1751,18 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     /* ---- the image ---- */
     auto *img = static_cast<uint8_t *>(macho_alloc(ctx, filesize));
     MachoBuffer lc = {.bytes = nullptr};
+    uint32_t header_flags = 0x1 | 0x4 | 0x80 | 0x200000;
+    if (ctx->has_tlv)
+        header_flags |= 0x800000u;
     {
-        std::array<uint32_t, 8> mh = {
-            ld::MhMagic64,
-            ld::CpuArm64,
-            0,
-            ld::MhExecute,
-            ncmds,
-            sizeofcmds,
-            0x1 | 0x4 | 0x80 | 0x200000 | (ctx->has_tlv ? 0x800000u : 0),
-            0}; /* NOUNDEFS DYLDLINK TWOLEVEL PIE (TLV: MH_HAS_TLV_DESCRIPTORS,
+        std::array<uint32_t, 8> mh = {ld::MhMagic64,
+                                      ld::CpuArm64,
+                                      0,
+                                      ld::MhExecute,
+                                      ncmds,
+                                      sizeofcmds,
+                                      header_flags,
+                                      0}; /* NOUNDEFS DYLDLINK TWOLEVEL PIE (TLV: MH_HAS_TLV_DESCRIPTORS,
                    or dyld never registers the image's TLV template) */
         macho_buffer_append(ctx, &lc, mh.data(), sizeof mh);
     }
