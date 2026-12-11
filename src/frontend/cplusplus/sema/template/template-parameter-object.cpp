@@ -223,20 +223,29 @@ bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
         return false;
     switch (x.kind) {
     case SemanticNode::Kind::InitializerList: {
-        if (x.a != y.a || x.count != y.count)
+        auto initializer_list_node =
+            x.as<SemanticNode::Kind::InitializerList>();
+        if (initializer_list_node.union_member() !=
+                y.as<SemanticNode::Kind::InitializerList>().union_member() ||
+            initializer_list_node.elements_count() !=
+                y.as<SemanticNode::Kind::InitializerList>().elements_count())
             return false;
-        CheckedSpan<const uint32_t> left = semantics.items(x.first);
-        CheckedSpan<const uint32_t> right = semantics.items(y.first);
-        for (uint32_t i = 0; i < x.count; i++)
+        CheckedSpan<const uint32_t> left =
+            semantics.items(initializer_list_node.elements_first());
+        CheckedSpan<const uint32_t> right = semantics.items(
+            y.as<SemanticNode::Kind::InitializerList>().elements_first());
+        for (uint32_t i = 0; i < initializer_list_node.elements_count(); i++)
             if (!equivalent_object_values(left[i], right[i]))
                 return false;
         return true;
     }
     case SemanticNode::Kind::Address:
-        return equivalent_object_values(x.a, y.a);
+        return equivalent_object_values(
+            x.as<SemanticNode::Kind::Address>().operand(),
+            y.as<SemanticNode::Kind::Address>().operand());
     case SemanticNode::Kind::Entity:
     case SemanticNode::Kind::MemberPointer:
-        return x.a == y.a;
+        return x.entity_a() == y.entity_a();
     default:
         return x.value == y.value;
     }
@@ -273,18 +282,22 @@ bool SemanticAnalysis::names_internal_object(uint32_t node) const
 {
     const SemanticNode &x = semantics[node];
     if (x.kind == SemanticNode::Kind::InitializerList) {
-        CheckedSpan<const uint32_t> items = semantics.items(x.first);
-        for (uint32_t i = 0; i < x.count; i++)
+        CheckedSpan<const uint32_t> items = semantics.items(
+            x.as<SemanticNode::Kind::InitializerList>().elements_first());
+        for (uint32_t i = 0;
+             i < x.as<SemanticNode::Kind::InitializerList>().elements_count();
+             i++)
             if (names_internal_object(items[i]))
                 return true;
         return false;
     }
     if (x.kind == SemanticNode::Kind::Address)
-        return names_internal_object(x.a);
+        return names_internal_object(
+            x.as<SemanticNode::Kind::Address>().operand());
     if (x.kind != SemanticNode::Kind::Entity &&
         x.kind != SemanticNode::Kind::MemberPointer)
         return false;
-    EntityIndex named = entity_index_in(x.a);
+    EntityIndex named = x.entity_a();
     return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
            unit_local(named);
 }

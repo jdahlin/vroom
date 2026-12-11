@@ -53,10 +53,12 @@ uint32_t ConstantData::constant_reference_referent(EntityIndex e) const
         (x.automatic || x.c11_thread_local || x.nonstatic_member))
         return 0;
     const SemanticNode &d = node(x.definition);
-    if (d.kind != SemanticNode::Kind::BindReference || !d.a ||
-        !is_glvalue(node(d.a)) || !static_lvalue(d.a))
+    if (d.kind != SemanticNode::Kind::BindReference)
         return 0;
-    return d.a;
+    uint32_t referent = d.as<SemanticNode::Kind::BindReference>().operand();
+    if (!referent || !is_glvalue(node(referent)) || !static_lvalue(referent))
+        return 0;
+    return referent;
 }
 
 bool ConstantData::static_lvalue(uint32_t n) const
@@ -78,19 +80,26 @@ bool ConstantData::static_lvalue(uint32_t n) const
                 !e.nonstatic_member && !e.c11_thread_local);
     }
     case SemanticNode::Kind::Member:
-        return static_lvalue(x.a);
+        return static_lvalue(x.as<SemanticNode::Kind::Member>().object());
     /* [ext:gnu_complex] __real and __imag of a glvalue: a part of it */
     case SemanticNode::Kind::ComplexPart:
-        return is_glvalue(node(x.a)) && static_lvalue(x.a);
+        return is_glvalue(
+                   node(x.as<SemanticNode::Kind::ComplexPart>().operand())) &&
+               static_lvalue(x.as<SemanticNode::Kind::ComplexPart>().operand());
     case SemanticNode::Kind::Subscript:
-        return address_constant(x.a) && constant_offset(x.b);
+        return address_constant(x.as<SemanticNode::Kind::Subscript>().base()) &&
+               constant_offset(x.as<SemanticNode::Kind::Subscript>().index());
     case SemanticNode::Kind::Indirection:
-        return address_constant(x.a);
+        return address_constant(
+            x.as<SemanticNode::Kind::Indirection>().operand());
     /* [expr.cond]/4: a glvalue conditional whose condition is a constant
        designates one operand, known statically when both are */
-    case SemanticNode::Kind::Conditional:
-        return node(x.a).evaluation == Constness::Constant &&
-               static_lvalue(x.b) && static_lvalue(x.c);
+    case SemanticNode::Kind::Conditional: {
+        auto chosen = x.as<SemanticNode::Kind::Conditional>();
+        return node(chosen.condition()).evaluation == Constness::Constant &&
+               static_lvalue(chosen.when_true()) &&
+               static_lvalue(chosen.when_false());
+    }
     default:
         return false;
     }
@@ -119,15 +128,16 @@ bool ConstantData::address_constant(uint32_t n) const
         /* the linker resolves it ([ext:gnu_labels_as_values]) */
         return true;
     case SemanticNode::Kind::Address:
-        return static_lvalue(x.a);
-    case SemanticNode::Kind::Conversion:
+        return static_lvalue(x.as<SemanticNode::Kind::Address>().operand());
+    case SemanticNode::Kind::Conversion: {
+        uint32_t of = x.as<SemanticNode::Kind::Conversion>().operand();
         switch (x.conversion()) {
         case ConversionKind::ArrayToPointer:
         case ConversionKind::FunctionToPointer:
-            return static_lvalue(x.a);
+            return static_lvalue(of);
         case ConversionKind::LvalueToRvalue:
-            if (node(x.a).kind == SemanticNode::Kind::Entity) {
-                const Entity &e = analysis.entity_table[node(x.a).entity_a()];
+            if (node(of).kind == SemanticNode::Kind::Entity) {
+                const Entity &e = analysis.entity_table[node(of).entity_a()];
                 if (e.kind == Entity::Kind::Variable && e.constexpr_ &&
                     e.definition && address_constant(e.definition))
                     return true;
@@ -136,22 +146,24 @@ bool ConstantData::address_constant(uint32_t n) const
         case ConversionKind::Pointer:
         case ConversionKind::QualificationCast:
         case ConversionKind::PointerCast:
-            return address_constant(x.a);
+            return address_constant(of);
         case ConversionKind::DerivedToBase:
             /* a virtual base's offset is read from the virtual table */
             return !analysis.entity_table[x.entity_b()].virtual_base &&
-                   address_constant(x.a);
+                   address_constant(of);
         default:
             return false;
         }
+    }
     case SemanticNode::Kind::Binary: {
         /* E1 + E2, E1 - E2 of a pointer and a constant integer */
         if (record(x.type).kind != Type::Kind::Pointer)
             return false;
-        const SemanticNode &a = node(x.a);
+        auto sum = x.as<SemanticNode::Kind::Binary>();
+        const SemanticNode &a = node(sum.left());
         if (record(a.type).kind == Type::Kind::Pointer)
-            return address_constant(x.a) && constant_offset(x.b);
-        return address_constant(x.b) && constant_offset(x.a);
+            return address_constant(sum.left()) && constant_offset(sum.right());
+        return address_constant(sum.right()) && constant_offset(sum.left());
     }
     default:
         return false;
@@ -174,14 +186,20 @@ bool ConstantData::wide_constant_arithmetic(uint32_t n) const
          t.fundamental != FundamentalType::UnsignedInt128) ||
         x.evaluation == Constness::NotConstant)
         return false;
-    if (x.kind == SemanticNode::Kind::Conversion)
+    if (x.kind == SemanticNode::Kind::Conversion) {
+        uint32_t of = x.as<SemanticNode::Kind::Conversion>().operand();
         return x.conversion() == ConversionKind::Integral &&
-               (node(x.a).kind == SemanticNode::Kind::Constant ||
-                wide_constant_arithmetic(x.a));
+               (node(of).kind == SemanticNode::Kind::Constant ||
+                wide_constant_arithmetic(of));
+    }
     if (x.kind == SemanticNode::Kind::Unary)
-        return wide_constant_arithmetic(x.a);
-    if (x.kind == SemanticNode::Kind::Binary)
-        return wide_constant_arithmetic(x.a) && wide_constant_arithmetic(x.b);
+        return wide_constant_arithmetic(
+            x.as<SemanticNode::Kind::Unary>().operand());
+    if (x.kind == SemanticNode::Kind::Binary) {
+        auto binary = x.as<SemanticNode::Kind::Binary>();
+        return wide_constant_arithmetic(binary.left()) &&
+               wide_constant_arithmetic(binary.right());
+    }
     return false;
 }
 
@@ -196,8 +214,10 @@ bool ConstantData::constant_initializer(uint32_t n) const
     case SemanticNode::Kind::StringLiteral:
         return true;
     case SemanticNode::Kind::InitializerList: {
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
-        for (uint32_t i = 0; i < x.count; i++)
+        auto list = x.as<SemanticNode::Kind::InitializerList>();
+        CheckedSpan<const uint32_t> items =
+            analysis.semantics.items(list.elements_first());
+        for (uint32_t i = 0; i < list.elements_count(); i++)
             if (!constant_initializer(items[i]))
                 return false;
         return true;
@@ -208,6 +228,7 @@ bool ConstantData::constant_initializer(uint32_t n) const
     case SemanticNode::Kind::SourceLocation:
         return true;
     case SemanticNode::Kind::Conversion: {
+        uint32_t of = x.as<SemanticNode::Kind::Conversion>().operand();
         if (address_constant(n))
             return true;
         EntityIndex member = {};
@@ -218,31 +239,32 @@ bool ConstantData::constant_initializer(uint32_t n) const
            reinterpret_cast<T*>(1)) or pointer-to-integer cast of an address
            constant (e.g. reinterpret_cast<uintptr_t>(&fn)) is emitted as
            constant data */
-        if (record(x.type).kind == Type::Kind::Pointer && x.a &&
-            node(x.a).evaluation == Constness::Constant &&
-            record(node(x.a).type).kind == Type::Kind::Fundamental)
+        if (record(x.type).kind == Type::Kind::Pointer && of &&
+            node(of).evaluation == Constness::Constant &&
+            record(node(of).type).kind == Type::Kind::Fundamental)
             return true;
-        if (record(x.type).kind == Type::Kind::Fundamental && x.a &&
-            address_constant(x.a))
+        if (record(x.type).kind == Type::Kind::Fundamental && of &&
+            address_constant(of))
             return true;
         /* a pointer converted to another pointer type ([conv.qual]) is
            constant data when what it converts is (a constant integer
            cast to a pointer, then to const) */
-        if (record(x.type).kind == Type::Kind::Pointer && x.a &&
-            record(node(x.a).type).kind == Type::Kind::Pointer &&
+        if (record(x.type).kind == Type::Kind::Pointer && of &&
+            record(node(of).type).kind == Type::Kind::Pointer &&
             (x.conversion() == ConversionKind::Pointer ||
              x.conversion() == ConversionKind::QualificationCast ||
              x.conversion() == ConversionKind::PointerCast) &&
-            constant_initializer(x.a))
+            constant_initializer(of))
             return true;
         /* a read of a variable is code, unless read() folds it */
         return x.evaluation == Constness::Constant &&
                (x.conversion() != ConversionKind::LvalueToRvalue ||
-                folded_read(node(x.a)));
+                folded_read(node(of)));
     }
     case SemanticNode::Kind::BindReference:
         /* a reference bound to an object of static storage duration */
-        return static_lvalue(x.a);
+        return static_lvalue(
+            x.as<SemanticNode::Kind::BindReference>().operand());
     default:
         return x.evaluation == Constness::Constant || address_constant(n);
     }
@@ -251,14 +273,17 @@ bool ConstantData::constant_initializer(uint32_t n) const
 bool ConstantData::constant_extended_temporary(uint32_t binding) const
 {
     const SemanticNode &n = node(binding);
-    if (n.kind != SemanticNode::Kind::BindReference || !n.a)
+    if (n.kind != SemanticNode::Kind::BindReference)
+        return false;
+    uint32_t of = n.as<SemanticNode::Kind::BindReference>().operand();
+    if (!of)
         return false;
     uint32_t materialized = 0;
-    uint32_t prvalue = n.a;
-    if (uint32_t whole = temporary_of_member(n.a))
+    uint32_t prvalue = of;
+    if (uint32_t whole = temporary_of_member(of))
         prvalue = whole;
-    else if (is_glvalue(node(n.a)))
-        prvalue = cast_temporary(n.a, materialized);
+    else if (is_glvalue(node(of)))
+        prvalue = cast_temporary(of, materialized);
     if (!prvalue)
         return false;
     const SemanticNode &bound = node(prvalue);
@@ -285,25 +310,31 @@ uint32_t ConstantData::cast_temporary(uint32_t glvalue,
 {
     if (node(glvalue).kind != SemanticNode::Kind::Indirection)
         return 0;
-    uint32_t p = node(glvalue).a;
+    uint32_t p = node(glvalue).as<SemanticNode::Kind::Indirection>().operand();
     for (;;) {
         const SemanticNode &x = node(p);
-        if (x.kind == SemanticNode::Kind::Conversion && x.a &&
+        if (x.kind == SemanticNode::Kind::Conversion &&
             record(x.type).kind == Type::Kind::Pointer) {
-            p = x.a;
-            continue;
+            uint32_t of = x.as<SemanticNode::Kind::Conversion>().operand();
+            if (of) {
+                p = of;
+                continue;
+            }
         }
-        if (x.kind == SemanticNode::Kind::Address && x.a &&
-            node(x.a).kind == SemanticNode::Kind::Indirection) {
+        if (x.kind != SemanticNode::Kind::Address)
+            return 0;
+        uint32_t taken = x.as<SemanticNode::Kind::Address>().operand();
+        if (!taken)
+            return 0;
+        if (node(taken).kind == SemanticNode::Kind::Indirection) {
             /* (a cast of a cast: (A &)(const A &)A{1}) */
-            p = node(x.a).a;
+            p = node(taken).as<SemanticNode::Kind::Indirection>().operand();
             continue;
         }
-        if (x.kind != SemanticNode::Kind::Address || !x.a ||
-            is_glvalue(node(x.a)))
+        if (is_glvalue(node(taken)))
             return 0;
         materialized = p;
-        return x.a;
+        return taken;
     }
 }
 
@@ -318,8 +349,12 @@ uint32_t ConstantData::temporary_of_member(uint32_t glvalue) const
     uint32_t p = glvalue;
     if (node(p).kind != SemanticNode::Kind::Member)
         return 0;
-    while (node(p).kind == SemanticNode::Kind::Member && node(p).a)
-        p = node(p).a;
+    while (node(p).kind == SemanticNode::Kind::Member) {
+        uint32_t object = node(p).as<SemanticNode::Kind::Member>().object();
+        if (!object)
+            break;
+        p = object;
+    }
     if (p == glvalue || is_glvalue(node(p)))
         return 0;
     return p;
@@ -338,27 +373,29 @@ bool ConstantData::member_pointer_value(uint32_t n, EntityIndex &member,
         }
         if (x.kind != SemanticNode::Kind::Conversion)
             return false;
+        auto converted = x.as<SemanticNode::Kind::Conversion>();
         switch (x.conversion()) {
         case ConversionKind::NullMemberPointer:
             member = {};
             return true;
         case ConversionKind::LvalueToRvalue:
             /* a variable's value, for rereadable_member_pointer */
-            if (variable && node(x.a).kind == SemanticNode::Kind::Entity)
+            if (variable &&
+                node(converted.operand()).kind == SemanticNode::Kind::Entity)
                 return *variable = true;
             return false;
         case ConversionKind::MemberPointerToDerived:
-            adjustment += static_cast<int64_t>(x.value);
+            adjustment += static_cast<int64_t>(converted.offset());
             break;
         case ConversionKind::MemberPointerToBase:
-            adjustment -= static_cast<int64_t>(x.value);
+            adjustment -= static_cast<int64_t>(converted.offset());
             break;
         case ConversionKind::MemberPointerQualification:
             break;
         default:
             return false;
         }
-        n = x.a;
+        n = converted.operand();
     }
 }
 

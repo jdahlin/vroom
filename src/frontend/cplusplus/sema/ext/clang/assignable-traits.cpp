@@ -53,11 +53,11 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
         case SemanticNode::Kind::Indirection:
         case SemanticNode::Kind::BindReference:
         case SemanticNode::Kind::Member:
-            work.append(s.a);
+            work.append(s.children()[0]);
             break;
         case SemanticNode::Kind::Assignment:
-            work.append(s.a);
-            work.append(s.b);
+            work.append(s.as<SemanticNode::Kind::Assignment>().left());
+            work.append(s.as<SemanticNode::Kind::Assignment>().right());
             break;
         case SemanticNode::Kind::Call:
             /* [class.copy.assign]/12: a trivial implicit assignment is
@@ -66,6 +66,7 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
                non-trivial */
             return Triviality::NotTrivial;
         case SemanticNode::Kind::Construct: {
+            auto construct_node = s.as<SemanticNode::Kind::Construct>();
             /* the object an assignment converts its right operand to
                (T = U through a converting constructor): the constructor is
                an operation the assignment calls, trivial only where it is
@@ -76,8 +77,9 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
             const Entity &ce = a.entity_table[constructor];
             if (!ce.implicit || !a.trivial_copy_constructor(ce.enclosing))
                 return Triviality::NotTrivial;
-            CheckedSpan<const uint32_t> items = a.semantics.items(s.first);
-            for (uint32_t i = 0; i < s.count; i++)
+            CheckedSpan<const uint32_t> items =
+                a.semantics.items(construct_node.arguments_first());
+            for (uint32_t i = 0; i < construct_node.arguments_count(); i++)
                 work.append(items[i]);
             break;
         }
@@ -295,7 +297,9 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                     n, "dcl.init.ref",
                     "a reference-temporary trait whose initialization is not a "
                     "reference binding");
-            uint32_t target = semantics[made.node].a;
+            uint32_t target = semantics[made.node]
+                                  .as<SemanticNode::Kind::BindReference>()
+                                  .operand();
             /* a derived-to-base conversion of a temporary binds to it */
             while (target &&
                    (semantics[target].kind == SemanticNode::Kind::Conversion ||
@@ -303,7 +307,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                    semantics[target].category != ValueCategory::Prvalue &&
                    type_table[semantics[target].type.unqualified()].kind ==
                        Type::Kind::ClassType)
-                target = semantics[target].a;
+                target = semantics[target].children()[0];
             value =
                 target && semantics[target].category == ValueCategory::Prvalue;
         }

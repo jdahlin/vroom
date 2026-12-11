@@ -1697,6 +1697,7 @@ struct NmSymbol {
     uint64_t addr, size;
     char type;
     bool defined;
+    uint32_t input_index; /* set before sorting: the order of equal keys */
 };
 
 /* whether x sorts before y: by name, size, then address */
@@ -1706,7 +1707,9 @@ static bool nm_symbol_name_before(const NmSymbol &x, const NmSymbol &y)
         return c < 0;
     if (x.size != y.size)
         return x.size < y.size;
-    return x.addr < y.addr;
+    if (x.addr != y.addr)
+        return x.addr < y.addr;
+    return x.input_index < y.input_index;
 }
 /* whether x sorts before y: undefined first, then by address, name, size */
 static bool nm_symbol_address_before(const NmSymbol &x, const NmSymbol &y)
@@ -1717,7 +1720,9 @@ static bool nm_symbol_address_before(const NmSymbol &x, const NmSymbol &y)
         return x.addr < y.addr;
     if (int c = strcmp(x.name, y.name))
         return c < 0;
-    return x.size < y.size;
+    if (x.size != y.size)
+        return x.size < y.size;
+    return x.input_index < y.input_index;
 }
 
 static char nm_symbol_type_letter(const ObjcopyElf *e, const ld::ElfSymbol *y)
@@ -2043,6 +2048,8 @@ static void nm_symbols_print(FILE *out, NmSymbol *v, uint32_t m,
                              const NmInput *in, bool fname, bool nosort,
                              bool numeric, bool size, int width)
 {
+    for (uint32_t i = 0; i < m; i++)
+        v[i].input_index = i;
     if (!nosort && numeric)
         std::sort(v, v + m, nm_symbol_address_before);
     else if (!nosort)

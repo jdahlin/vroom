@@ -9,15 +9,11 @@ uint32_t CLowering::virtual_base_address(uint32_t p, uint32_t again,
                                          EntityIndex k, EntityIndex v,
                                          cc::AstQualifiedType t)
 {
-    const DynamicClass *d = analysis.dynamic_of(k);
-    uint32_t index = 0;
-    while (index < d->vbase_entry_count &&
-           analysis.vbase_entries[d->first_vbase_entry + index] != v)
-        index++;
-    if (index == d->vbase_entry_count)
+    uint32_t index = vtable_layout.vbase_offset_index(k, v);
+    if (!index)
         return fail("a virtual base without a vbase offset", 0);
-    /* the vbase offset: ((ptrdiff_t *)*(char **)p)[-3 - index] */
-    return table_adjusted(p, again, -3 - static_cast<int64_t>(index), t);
+    /* the vbase offset: ((ptrdiff_t *)*(char **)p)[-index] */
+    return table_adjusted(p, again, -static_cast<int64_t>(index), t);
 }
 
 /* &((char *)again)[((ptrdiff_t *)*(char **)p)[index]] as a t: p (and
@@ -55,7 +51,7 @@ bool CLowering::at_this(uint32_t n) const
             x.kind == SemanticNode::Kind::Indirection ||
             (x.kind == SemanticNode::Kind::Conversion &&
              x.conversion() == ConversionKind::LvalueToRvalue))
-            n = x.a;
+            n = x.children()[0];
         else
             return false;
     }
@@ -65,13 +61,16 @@ EntityIndex CLowering::base_subobject_of(uint32_t n) const
 {
     const SemanticNode &x = node(n);
     if (x.kind == SemanticNode::Kind::Member &&
-        analysis.entity_table[x.entity_b()].base_subobject && at_this(x.a))
+        analysis.entity_table[x.entity_b()].base_subobject &&
+        at_this(x.as<SemanticNode::Kind::Member>().object()))
         return x.entity_b();
     if (x.kind != SemanticNode::Kind::Indirection)
         return 0;
-    const SemanticNode &p = node(x.a);
+    const SemanticNode &p =
+        node(x.as<SemanticNode::Kind::Indirection>().operand());
     if (p.kind == SemanticNode::Kind::Conversion &&
-        p.conversion() == ConversionKind::DerivedToBase && at_this(p.a))
+        p.conversion() == ConversionKind::DerivedToBase &&
+        at_this(p.as<SemanticNode::Kind::Conversion>().operand()))
         return p.entity_b();
     return 0;
 }
@@ -209,13 +208,18 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
         }
         uint32_t where = 0;
         if (from_vtt && group.in_virtual_base) {
-            where = virtual_base_address(expression(n.a), expression(n.a), k,
-                                         group.in_virtual_base, vppp);
+            where = virtual_base_address(
+                expression(
+                    n.as<SemanticNode::Kind::VtablePointerStore>().object()),
+                expression(
+                    n.as<SemanticNode::Kind::VtablePointerStore>().object()),
+                k, group.in_virtual_base, vppp);
             if (where && group.offset_in_virtual)
                 where = offset_pointer(
                     where, static_cast<int64_t>(group.offset_in_virtual), vppp);
         } else {
-            uint32_t self = expression(n.a);
+            uint32_t self = expression(
+                n.as<SemanticNode::Kind::VtablePointerStore>().object());
             if (!self)
                 return 0;
             where = cast(self, vppp, cc::AstCastPointerToPointer);
@@ -227,6 +231,30 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
             return 0;
         uint32_t slot = dereference(where, vpp);
         uint32_t store = assign(vpp, slot, point);
+        if (stores)
+            store = comma(vpp, stores, store);
+        stores = store;
+    }
+    /* a primary virtual base's pointer, where another base claimed the
+       virtual base in the object being constructed */
+    uint32_t shared = UINT32_MAX;
+    if (from_vtt)
+        shared = vtable_layout.primary_virtual_vtt_index(k);
+    if (shared != UINT32_MAX) {
+        uint32_t entry =
+            make(cc::AstNodeIndex, vp, c_variable(c, vtt_parameter, vpp),
+                 to_ptrdiff(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AstTypeInt), shared)),
+                 0, 0, cc::AstNodeFlagLvalue);
+        uint32_t object =
+            n.as<SemanticNode::Kind::VtablePointerStore>().object();
+        uint32_t where =
+            virtual_base_address(expression(object), expression(object), k,
+                                 vtable_layout.primary_virtual_class(k), vppp);
+        if (!where || !entry)
+            return 0;
+        uint32_t store = assign(vpp, dereference(where, vpp),
+                                cast(entry, vpp, cc::AstCastPointerToPointer));
         if (stores)
             store = comma(vpp, stores, store);
         stores = store;
@@ -243,7 +271,7 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
 uint32_t CLowering::null_checked_offset(const SemanticNode &n, int64_t offset,
                                         cc::AstQualifiedType t)
 {
-    uint32_t operand = n.a;
+    uint32_t operand = n.as<SemanticNode::Kind::Conversion>().operand();
     for (;;) {
         const SemanticNode &x = node(operand);
         if (x.kind != SemanticNode::Kind::Conversion)
@@ -257,7 +285,7 @@ uint32_t CLowering::null_checked_offset(const SemanticNode &n, int64_t offset,
                  analysis.entity_table[x.entity_b()].virtual_base)
             break;
         offset += by;
-        operand = x.a;
+        operand = x.as<SemanticNode::Kind::Conversion>().operand();
     }
     if (node(operand).kind == SemanticNode::Kind::Address) {
         uint32_t p = expression(operand);
@@ -658,7 +686,8 @@ bool CLowering::complete_variant(EntityIndex e)
         cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
         return direct_function(e, complete, body.at, 3);
     }
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(
+        body.as<SemanticNode::Kind::FunctionBody>().parameters_first());
     uint32_t self = symbol(entity_index_in(items[0]), body.at);
     if (!self)
         return false;
@@ -683,8 +712,9 @@ bool CLowering::complete_variant(EntityIndex e)
     structor_variant = 3;
     structor_class = k;
     structor_this = entity_index_in(items[0]);
-    std::array<uint32_t, 2> statements = {c_statement(c, call),
-                                          statement(body.c)};
+    std::array<uint32_t, 2> statements = {
+        c_statement(c, call),
+        statement(body.as<SemanticNode::Kind::FunctionBody>().destructions())};
     in_function = false;
     structor_variant = 0;
     structor_class = 0;

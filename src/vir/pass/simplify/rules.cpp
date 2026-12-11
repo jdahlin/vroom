@@ -2,6 +2,7 @@
  * the pre-IR's, removed with its simplifier). */
 #include <bit>
 #include <array>
+#include "common/checked-arithmetic.h"
 #include "common/constant-arithmetic.h"
 #include "common/softfloat.h"
 #include "simplify-internal.h"
@@ -681,20 +682,20 @@ bool constant_sum_overflows(vir::Type t, int64_t c1, int64_t c2, bool is_signed)
     if (t == vir::Type::I32) {
         if (is_signed) {
             int32_t r;
-            return __builtin_add_overflow(static_cast<int32_t>(c1),
-                                          static_cast<int32_t>(c2), &r);
+            return !common::checked_add(static_cast<int32_t>(c1),
+                                        static_cast<int32_t>(c2), &r);
         }
         uint32_t r;
-        return __builtin_add_overflow(static_cast<uint32_t>(c1),
-                                      static_cast<uint32_t>(c2), &r);
+        return !common::checked_add(static_cast<uint32_t>(c1),
+                                    static_cast<uint32_t>(c2), &r);
     }
     if (is_signed) {
         int64_t r;
-        return __builtin_add_overflow(c1, c2, &r);
+        return !common::checked_add(c1, c2, &r);
     }
     uint64_t r;
-    return __builtin_add_overflow(static_cast<uint64_t>(c1),
-                                  static_cast<uint64_t>(c2), &r);
+    return !common::checked_add(static_cast<uint64_t>(c1),
+                                static_cast<uint64_t>(c2), &r);
 }
 
 /* q = (x + c1) + c2 with the inner sum of one use: x + (c1 + c2), one addition.  A no-overflow

@@ -1,4 +1,5 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
+#include <atomic>
 #include <bit>
 #include <array>
 #include "cc-internal.h"
@@ -155,7 +156,7 @@ CC_PRIVATE void attribute_table_init()
 {
     static bool done;
 
-    if (__atomic_load_n(&done, __ATOMIC_ACQUIRE))
+    if (std::atomic_ref(done).load(std::memory_order_acquire))
         return;
     for (int i = 1; i < cc::CcAttributeCount; i++) {
         char b[2][64];
@@ -184,7 +185,7 @@ CC_PRIVATE void attribute_table_init()
                                        static_cast<uint32_t>(i);
         }
     }
-    __atomic_store_n(&done, true, __ATOMIC_RELEASE);
+    std::atomic_ref(done).store(true, std::memory_order_release);
 }
 
 static int attribute_lookup(uint32_t id)
@@ -598,7 +599,7 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     cc::constant_expression_parse(c, &v, nullptr);
                     cc::token_expect(c, lex::LexTokenRightParen, "')'");
                     if (v <= 0 ||
-                        !std::has_single_bit(static_cast<uint64_t>(v)))
+                        !std::has_single_bit(static_cast<unsigned __int128>(v)))
                         cc::report_error(
                             c, loc, "requested alignment is not a power of 2");
                     else if (static_cast<uint32_t>(v) > a->aligned)

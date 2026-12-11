@@ -1,4 +1,5 @@
 /* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its BI_ id in ccint.h, its row in builtin-table.c, its typing in builtin-call.c, its folding in builtin-fold.c, and its code in the two generator switches (gen_builtin in arch/a64/codegen/builtin.cpp, wk_builtin in codegen/walk/expr.c) */
+#include <atomic>
 #include <array>
 #include "cc-internal.h"
 
@@ -1735,7 +1736,7 @@ CC_PRIVATE void builtin_table_init()
 {
     static bool done;
 
-    if (__atomic_load_n(&done, __ATOMIC_ACQUIRE))
+    if (std::atomic_ref(done).load(std::memory_order_acquire))
         return;
     /* the table is shared by all TUs; building it twice is harmless */
     for (uint32_t i = 0; cc::builtin_table[i].name; i++) {
@@ -1766,7 +1767,7 @@ CC_PRIVATE void builtin_table_init()
                              [id & (CC_DIRECTORY_PAGE - 1)] = i + 1;
         free(s);
     }
-    __atomic_store_n(&done, true, __ATOMIC_RELEASE);
+    std::atomic_ref(done).store(true, std::memory_order_release);
 }
 
 /* the stencil entry of an identifier that is a __builtin_ia32_ name */

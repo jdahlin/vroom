@@ -11,6 +11,7 @@
 #include <fcntl.h>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +20,7 @@
 #include <unistd.h>
 
 #include "common/digest.h"
+#include "port/cpu.h"
 #include "port/reserve.h"
 
 extern "C" char __data_start, _end, __executable_start;
@@ -96,7 +98,7 @@ unsigned class_of(size_t n, size_t *block)
         *block = size_t{k} * 16;
         return k;
     }
-    unsigned bits = 64 - static_cast<unsigned>(__builtin_clzll(n - 1));
+    auto bits = static_cast<unsigned>(std::bit_width(uint64_t{n - 1}));
     *block = size_t{1} << bits;
     return SMALL_CLASSES - 12 + bits; /* 2^12 = 4096 is the first */
 }
@@ -169,10 +171,9 @@ static void tls_locate()
 #if defined(__x86_64__)
             size_t size = (ph->p_memsz + ph->p_align - 1) & ~(ph->p_align - 1);
             tls_block =
-                static_cast<const char *>(__builtin_thread_pointer()) - size;
+                static_cast<const char *>(port::thread_pointer()) - size;
 #else
-            tls_block =
-                static_cast<const char *>(__builtin_thread_pointer()) + 16;
+            tls_block = static_cast<const char *>(port::thread_pointer()) + 16;
 #endif
             tls_bytes = ph->p_memsz;
         }

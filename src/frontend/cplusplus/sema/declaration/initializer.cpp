@@ -1794,7 +1794,11 @@ AnalysisResult SemanticAnalysis::array_list_initialization(
     VTRY(r, aggregate_elements(list, clauses, next, type, result));
     /* the elements the clauses initialized, with brace elision */
     type = QualifiedType::make(
-        type_table.array_of(element, semantics[result.node].count), type.cv());
+        type_table.array_of(element,
+                            semantics[result.node]
+                                .as<SemanticNode::Kind::InitializerList>()
+                                .elements_count()),
+        type.cv());
     result.node = semantics.with(
         result.node, [&](SemanticNode &changed) { changed.type = type; });
     return too_many_clauses(list, clauses, next);
@@ -3067,21 +3071,26 @@ bool SemanticAnalysis::makes_no_effect(uint32_t n) const
     case SemanticNode::Kind::Entity:
         return true;
     case SemanticNode::Kind::InitializerList:
-        for (uint32_t i = 0; i < x.count; i++)
-            if (!makes_no_effect(semantics.items(x.first)[i]))
+        for (uint32_t i = 0;
+             i < x.as<SemanticNode::Kind::InitializerList>().elements_count();
+             i++)
+            if (!makes_no_effect(
+                    semantics.items(x.as<SemanticNode::Kind::InitializerList>()
+                                        .elements_first())[i]))
                 return false;
         return true;
     case SemanticNode::Kind::Conversion:
     case SemanticNode::Kind::BindReference:
-        return makes_no_effect(x.a);
+        return makes_no_effect(x.children()[0]);
     case SemanticNode::Kind::Call: {
+        auto call_node = x.as<SemanticNode::Kind::Call>();
         /* [forward]: std::forward, std::move and the other library
            builtins only name their argument */
-        const SemanticNode &callee = semantics[x.a];
-        return !x.b && x.count == 1 &&
+        const SemanticNode &callee = semantics[call_node.callee()];
+        return !call_node.object() && call_node.arguments_count() == 1 &&
                callee.kind == SemanticNode::Kind::Entity &&
                cxx_library_builtin(callee.entity_a()) &&
-               makes_no_effect(semantics.items(x.first)[0]);
+               makes_no_effect(semantics.items(call_node.arguments_first())[0]);
     }
     default:
         return false;
@@ -3293,7 +3302,9 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         uint32_t made = one.node;
         if (made && semantics[made].kind ==
                         SemanticNode::Kind::DefaultMemberInitializer)
-            made = semantics[made].a;
+            made = semantics[made]
+                       .as<SemanticNode::Kind::DefaultMemberInitializer>()
+                       .initializer();
         if (member.kind == Type::Kind::ClassType &&
             entity_table[member.entity].kind == Entity::Kind::ClassType &&
             (entity_table[member.entity].details().first_constructor ||
@@ -3522,22 +3533,17 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
            "initializer for aggregate with no elements requires explicit
            braces"): ill-formed, so a conversion to it is no candidate
            (StringSet<>({...}) beside explicit StringSet(MallocAllocator)) */
-        if (substituting) {
-            return ill_formed(list,
-                              "a subaggregate with no elements takes no "
-                              "initializer clause",
-                              "dcl.init.aggr");
-        }
         /* [impl.clang] (written in a program, the class may have lost a
-           member to an error clang reports alone, and then no error here;
-           otherwise not claimed) */
-        if (record.kind == Type::Kind::ClassType &&
+           member to an error clang reports alone, and then no error here) */
+        if (!substituting && record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].member_ill_formed) {
             next++;
             return AnalysisResult::WellFormed;
         }
-        return not_supported_because(list, "dcl.init.aggr",
-                                     "a subaggregate with no elements");
+        return ill_formed(list,
+                          "a subaggregate with no elements takes no "
+                          "initializer clause",
+                          "dcl.init.aggr");
     }
     /* the braces elided: the subaggregate's elements from the clauses */
     return aggregate_elements(list, clauses, next, element, one);

@@ -35,6 +35,7 @@
 #ifndef VCC_PORT_JOB_REGIONS_H
 #define VCC_PORT_JOB_REGIONS_H
 
+#include <atomic>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -85,9 +86,11 @@ job_region_debug_release(port::JobRegion *r, size_t used);
 
 static inline int job_region_debug()
 {
-    int m = __atomic_load_n(
-        &port::job_region_debug_mode,
-        __ATOMIC_RELAXED); /* (threads race to set it: same value) */
+    int m =
+        std::atomic_ref(port::job_region_debug_mode)
+            .load(
+                std::
+                    memory_order_relaxed); /* (threads race to set it: same value) */
 
     if (m < 0) [[unlikely]]
         m = port::job_region_debug_init();
