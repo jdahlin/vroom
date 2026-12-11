@@ -106,6 +106,7 @@ VPRIV bool x64_vir_value_is_supported(const vir::Function *f, uint32_t v)
     case vir::Op::Shl:
     case vir::Op::Lshr:
     case vir::Op::Ashr:
+    case vir::Op::Rotl:
     case vir::Op::Bitcast:
     case vir::Op::S2f:
     case vir::Op::F2s:

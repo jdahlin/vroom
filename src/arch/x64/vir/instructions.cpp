@@ -1808,6 +1808,15 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         r->condition = !!(i->flags & vir::VirInsnFlagMs);
         return;
     }
+    case vir::Op::Rotl: {
+        int64_t count = 0;
+
+        if (!x64_vir_value_immediate(L->function, i->b, &count))
+            VBUG("x64 lowering: rotl by a count that is no immediate");
+        x64_record_emit_three_registers(e, X64OpRoli, sz, d, a, X64RegisterNone)
+            ->immediate = count;
+        return;
+    }
     case vir::Op::Shl:
     case vir::Op::Lshr:
     case vir::Op::Ashr: {
