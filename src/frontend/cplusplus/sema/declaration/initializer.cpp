@@ -353,6 +353,20 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
         m.node = expression_node(SemanticNode::Kind::Conversion, m,
                                  at.first_token(), m.node);
     }
+    /* [ext:gnu_vector_size] clang: "non-const reference cannot bind to
+       vector element", as to a bit-field */
+    if (m.category == ValueCategory::Lvalue && vector_element(m)) {
+        if (r.kind == Type::Kind::LvalueReference &&
+            (!r.operand.cv().has(cv_const) || r.operand.cv().has(cv_volatile)))
+            return ill_formed(at,
+                              "a non-const lvalue reference bound to a "
+                              "vector element",
+                              "ext.gnu");
+        /* (a const one to a temporary holding its value) */
+        m.category = ValueCategory::Prvalue;
+        m.node = expression_node(SemanticNode::Kind::Conversion, m,
+                                 at.first_token(), m.node);
+    }
     QualifiedType t1 = r.operand, t2 = m.type;
     const struct Type x = type_table[t1.unqualified()];
     const struct Type y = type_table[t2.unqualified()];

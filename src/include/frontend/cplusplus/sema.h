@@ -5516,6 +5516,9 @@ class SemanticAnalysis
     /* [expr.prim.this] */
     AnalysisResult function_this(TokenIndex t, ExpressionMeaning &m);
     bool this_outside_local_class() const;
+    AnalysisResult ext_vector_component(SyntaxRef n, TokenIndex name,
+                                        ExpressionMeaning &m);
+    bool vector_element(const ExpressionMeaning &m) const;
     void keep_restrict_this(QualifiedType variable, ExpressionMeaning &m);
     AnalysisResult this_pointer(TokenIndex t, ExpressionMeaning &m);
     /* *this, an lvalue ([expr.unary.op]/1); own: the function's own this

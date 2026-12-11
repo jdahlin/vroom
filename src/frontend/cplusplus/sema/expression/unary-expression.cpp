@@ -736,13 +736,7 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
                               "expr.unary.op");
         if (m.bit_field_width)
             return address_of_bit_field(n.first_token());
-        if (m.node && semantics[m.node].kind == SemanticNode::Kind::Subscript &&
-            is_vector_kind(
-                type_table[semantics[semantics[m.node]
-                                         .as<SemanticNode::Kind::Subscript>()
-                                         .base()]
-                               .type.unqualified()]
-                    .kind))
+        if (vector_element(m))
             /* [ext:gnu_vector_size] clang: "address of vector element
                requested" */
             return ill_formed(n, "the address of a vector element", "ext.gnu");

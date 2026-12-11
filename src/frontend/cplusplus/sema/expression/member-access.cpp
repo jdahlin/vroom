@@ -821,6 +821,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     TokenIndex callee = overloaded_callee;
     VTRY(r, member_object(n, arrow, false, m));
     const struct Type object = type_table[m.type.unqualified()];
+    if (object.kind == Type::Kind::ExtVector && !arrow && name && !qualifier)
+        return ext_vector_component(n, name, m);
     if (object.kind != Type::Kind::ClassType) {
         if (fundamental_of(m.type) == FundamentalType::None &&
             object.kind != Type::Kind::Pointer &&
@@ -1043,6 +1045,80 @@ bool SemanticAnalysis::lexically_enclosed_in(EntityIndex inner,
         if (c == outer)
             return true;
     return false;
+}
+
+/* [ext:clang_ext_vector_type] v.x: one element of an ext_vector_type
+   vector, named by x y z w, r g b a or s followed by its hexadecimal
+   index (s0 ... sF), the vector's lane as v[i] is; a name of several
+   elements (v.xy, v.hi) is a vector: not yet */
+AnalysisResult SemanticAnalysis::ext_vector_component(SyntaxRef n,
+                                                      TokenIndex name,
+                                                      ExpressionMeaning &m)
+{
+    size_t length = 0;
+    const char *text = identifier_text(tokens.identifier(name), &length);
+    const char *xyzw = "xyzw", *rgba = "rgba";
+    int64_t index = -1;
+    if (length == 1) {
+        for (int64_t k = 0; k < 4; k++)
+            if (text[0] == xyzw[k] || text[0] == rgba[k])
+                index = k;
+    } else if (length == 2 && (text[0] == 's' || text[0] == 'S')) {
+        char d = text[1];
+        if (d >= '0' && d <= '9')
+            index = d - '0';
+        else if (d >= 'a' && d <= 'f')
+            index = d - 'a' + 10;
+        else if (d >= 'A' && d <= 'F')
+            index = d - 'A' + 10;
+    }
+    if (index < 0)
+        return not_supported_because(
+            n, "ext.clang",
+            "an ext_vector_type access of several or unknown elements");
+    const struct Type vector = type_table[m.type.unqualified()];
+    if (static_cast<uint64_t>(index) >= vector.bound)
+        return ill_formed_at_token(name,
+                                   "a vector component access beyond the "
+                                   "vector's elements",
+                                   "ext.clang");
+    bool object = m.category == ValueCategory::Lvalue;
+    Qualifiers rvalue_cv = cv_none;
+    if (m.category == ValueCategory::Xvalue)
+        rvalue_cv = m.type.cv();
+    if (!object) {
+        VTRY(r, operand_value(n, m));
+    }
+    ExpressionMeaning i;
+    i.type = QualifiedType::make(type_table.fundamental(FundamentalType::Int),
+                                 cv_none);
+    i.category = ValueCategory::Prvalue;
+    i.evaluation = Constness::Constant;
+    i.value = static_cast<uint64_t>(index);
+    i.node = expression_node(SemanticNode::Kind::Constant, i, name);
+    ExpressionMeaning lane;
+    lane.type = QualifiedType::make(vector.operand.unqualified(), m.type.cv());
+    lane.category = ValueCategory::Prvalue;
+    if (object)
+        lane.category = ValueCategory::Lvalue;
+    lane.xvalue_lane = !object;
+    lane.xvalue_lane_cv = rvalue_cv;
+    lane.evaluation = Constness::Unknown;
+    lane.beyond_integral_constant = true;
+    lane.node = expression_node(SemanticNode::Kind::Subscript, lane,
+                                n.first_token(), m.node, i.node);
+    m = lane;
+    return AnalysisResult::WellFormed;
+}
+
+/* [ext:gnu_vector_size] whether m is a lane of a vector (v[i], v.x) */
+bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
+{
+    if (!m.node || semantics[m.node].kind != SemanticNode::Kind::Subscript)
+        return false;
+    SemanticIndex base =
+        semantics[m.node].as<SemanticNode::Kind::Subscript>().base();
+    return is_vector_kind(type_table[semantics[base].type.unqualified()].kind);
 }
 
 } // namespace cplusplus
