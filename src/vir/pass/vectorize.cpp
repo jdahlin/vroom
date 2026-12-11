@@ -47,6 +47,7 @@
  * each predecessor P that gained instructions or a new terminator; the loops' own instructions
  * are edited in place (loop constants' operands, a splat made in front).
  */
+#include <bit>
 #include <algorithm>
 #include "../vir-internal.h"
 #include "vir/edit.h"
@@ -2295,7 +2296,7 @@ bool exit_test_read(State *S, ExitTest *X)
         return vectorize_reject(S, "a step too large");
     if (c < 0)
         ac = -c;
-    bool power_of_two = !(ac & (ac - 1));
+    bool power_of_two = std::has_single_bit(static_cast<uint64_t>(ac));
     if (c > 0 && (cc == 2 || cc == 3) && !X->ui->is_unsigned)
         X->incl = cc == 3;
     else if (c < 0 && (cc == 4 || cc == 5) && !X->ui->is_unsigned)
@@ -2418,7 +2419,7 @@ uint32_t vector_count_make(State *S, uint32_t d, int64_t ac)
     if (ac != 1) {
         nv = insn_append(S, vph, vir::Op::Add, vir::Type::I64, 0, nv,
                          constant_integer(S, vph, vir::Type::I64, ac - 1), 0);
-        if (!(ac & (ac - 1))) {
+        if (std::has_single_bit(static_cast<uint64_t>(ac))) {
             uint32_t shift = 0;
             for (int64_t v = ac; v > 1; v >>= 1)
                 shift++;

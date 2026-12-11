@@ -1242,17 +1242,6 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
     return lab;
 }
 
-VPRIV int codegen_u32_compare(const void *a, const void *b)
-{
-    uint32_t x = *static_cast<const uint32_t *>(a),
-             y = *static_cast<const uint32_t *>(b);
-
-    if (x < y) {
-        return -1;
-    }
-    return static_cast<int>(x > y);
-}
-
 /* Inlining preserves a never-written pointer parameter's incoming object
    bound. No AST substitution: emission can run concurrently for other callers.
    Only direct parameters and effect-free actual arguments are covered here. */

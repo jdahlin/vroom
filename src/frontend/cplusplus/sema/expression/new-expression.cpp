@@ -296,7 +296,8 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
     return AnalysisResult::WellFormed;
 }
 
-uint32_t SemanticAnalysis::placement_argument_saved(uint32_t node) const
+SemanticIndex
+SemanticAnalysis::placement_argument_saved(SemanticIndex node) const
 {
     if (semantics[node].kind == SemanticNode::Kind::BindReference &&
         semantics[node].as<SemanticNode::Kind::BindReference>().operand())
@@ -637,7 +638,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             requested.type = size_type;
             requested.category = ValueCategory::Prvalue;
             requested.evaluation = Constness::NotConstant;
-            uint32_t counted = b.node;
+            SemanticIndex counted = b.node;
             if (elements) {
                 /* the count, held: the size's and the elements' */
                 element_count = b;
@@ -863,7 +864,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            and "The provisions of [basic.stc.dynamic] do not apply" (no
            null result): clang makes no call, the pointer is the
            allocation */
-        call.node = semantics.items(semantics[call.node]
+        call.node = semantics.nodes(semantics[call.node]
                                         .as<SemanticNode::Kind::Call>()
                                         .arguments_first())[1];
     }
@@ -1144,7 +1145,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             held.category = ValueCategory::Prvalue;
             held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
-            const uint32_t counted =
+            const SemanticIndex counted =
                 expression_node(SemanticNode::Kind::ArrayCount, held, at);
             const NodeOperands counts = {.d = static_cast<uint32_t>(cookie),
                                          .value = size};
@@ -1173,10 +1174,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     bool releasable = value.node && placement_free && !over_aligned &&
                       allocation_call.kind == SemanticNode::Kind::Call;
     /* (a copy: the analysis of the call below adds lists) */
-    OwnedArray<uint32_t> passed;
+    OwnedArray<SemanticIndex> passed;
     if (releasable) {
-        for (uint32_t k :
-             semantics.items(allocation_call.as<SemanticNode::Kind::Call>()
+        for (SemanticIndex k :
+             semantics.nodes(allocation_call.as<SemanticNode::Kind::Call>()
                                  .arguments_first()))
             passed.append(k);
         releasable =
@@ -1198,7 +1199,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         OwnedArray<ExpressionMeaning> release;
         release.append(freed);
         for (size_t k = 1; k < passed.size(); k++) {
-            uint32_t kept = placement_argument_saved(passed[k]);
+            SemanticIndex kept = placement_argument_saved(passed[k]);
             ExpressionMeaning e;
             e.type = semantics[kept].type;
             e.category = semantics[kept].category;

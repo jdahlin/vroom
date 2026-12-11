@@ -53,7 +53,7 @@ enum VasmOption {
     OptTarget
 };
 
-static const common::CmdlibOption vasm_options[] = {
+static constexpr common::CmdlibOption vasm_options[] = {
     {.id = OptBench,
      .spelling = "--bench",
      .metavar = "N",

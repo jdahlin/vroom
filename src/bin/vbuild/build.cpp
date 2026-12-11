@@ -202,8 +202,8 @@ static std::string tool_name(const std::string &argv0)
 
 static bool is_driver(const std::string &t)
 {
-    static const char *names[] = {"clang", "clang++", "gcc", "g++",
-                                  "cc",    "c++",     "vpp", "vcc"};
+    static constexpr const char *names[] = {"clang", "clang++", "gcc", "g++",
+                                            "cc",    "c++",     "vpp", "vcc"};
     for (const char *n : names) {
         if (t == n)
             return true;
@@ -264,7 +264,7 @@ static EdgeKind classify_words(const std::vector<std::string> &w)
             }
         }
     }
-    static const char *tools[] = {
+    static constexpr const char *tools[] = {
         "nm",         "llvm-nm", "objcopy",     "llvm-objcopy", "strip",
         "llvm-strip", "ranlib",  "llvm-ranlib", "cp",           "touch",
         "mkdir",      "rm",      "ln",          "true",         "python3",

@@ -273,7 +273,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
            object designated by the first expression.  If E1 is an lvalue,
            then E1.E2 is an lvalue; otherwise E1.E2 is an xvalue. ... The
            type of E1.E2 is "cq12 vq12 T"." */
-        uint32_t object = m.node;
+        SemanticIndex object = m.node;
         /* "If E2 is declared to be a mutable member, then the type of E1.E2
            is vq12 T" */
         Qualifiers object_cv = m.type.cv();
@@ -401,7 +401,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
            returning T", then E1.E2 is an lvalue; the expression designates
            the static member function."  /1: "The postfix expression before
            the dot or arrow is evaluated", first, as a comma's left operand */
-        uint32_t object = m.node;
+        SemanticIndex object = m.node;
         Constness object_evaluation = m.evaluation;
         ExpressionMeaning result;
         /* [impl.clang] with -fms-compatibility, clang takes a member enumerator named

@@ -1,4 +1,5 @@
 /* Applying fix-its to files (--fix) and the unified diff of the change. */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "../frontend/pp/pp-internal.h"
@@ -48,33 +49,17 @@ static void diag_fixit_edit_add(const pp::Context *p, DiagFixitEditList *x,
     }
 }
 
-static int diag_fixit_edit_compare(const void *a, const void *b)
+/* whether x sorts before y: by file, range, then the order of adding */
+static bool diag_fixit_edit_before(const DiagFixitEdit &x,
+                                   const DiagFixitEdit &y)
 {
-    const auto *x = static_cast<const DiagFixitEdit *>(a),
-               *y = static_cast<const DiagFixitEdit *>(b);
-
-    if (x->f != y->f) {
-        if (x->f < y->f) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->b != y->b) {
-        if (x->b < y->b) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->e != y->e) {
-        if (x->e < y->e) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->seq < y->seq) {
-        return -1;
-    }
-    return static_cast<int>(x->seq > y->seq);
+    if (x.f != y.f)
+        return x.f < y.f;
+    if (x.b != y.b)
+        return x.b < y.b;
+    if (x.e != y.e)
+        return x.e < y.e;
+    return x.seq < y.seq;
 }
 
 /* every record's fix-its (machine: only machine-applicable ones, notes' too; else a
@@ -96,7 +81,7 @@ static void diag_fixit_edits_collect(const pp::Context *p, DiagFixitEditList *x,
             }
     }
     if (x->n)
-        qsort(x->v, x->n, sizeof(*x->v), diag_fixit_edit_compare);
+        std::sort(x->v, x->v + x->n, diag_fixit_edit_before);
     for (uint32_t i = 0; i < x->n; i++) {
         const DiagFixitEdit *a = &x->v[i], *l = k ? &x->v[k - 1] : nullptr;
 

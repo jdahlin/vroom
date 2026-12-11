@@ -1,4 +1,5 @@
 /* vcc front end: -Wreturn-type, can control reach the end of a body, and the path that explains it */
+#include <algorithm>
 #include <array>
 #include "cc-internal.h"
 #include "common/span.h"
@@ -425,7 +426,7 @@ static void return_path_step_add(cc::Context *c, cc::ReturnPath *P, uint32_t b,
 {
     cc::ReturnPathStep *s;
 
-    if (P->n == static_cast<int>(sizeof P->st / sizeof P->st[0])) {
+    if (P->n == static_cast<int>(std::size(P->st))) {
         P->fail = true;
         return;
     }
@@ -660,25 +661,12 @@ static bool return_path_walk(cc::Context *c, uint32_t n, bool reach, bool brk,
     }
 }
 
-static int return_path_step_compare(const void *a, const void *b)
+/* where a step is: its quoted source, else its range */
+static uint32_t return_path_step_at(const cc::ReturnPathStep &s)
 {
-    uint32_t x;
-    if ((static_cast<const cc::ReturnPathStep *>(a))->tb) {
-        x = (static_cast<const cc::ReturnPathStep *>(a))->tb;
-    } else {
-        x = (static_cast<const cc::ReturnPathStep *>(a))->b;
-    }
-    uint32_t y;
-    if ((static_cast<const cc::ReturnPathStep *>(b))->tb) {
-        y = (static_cast<const cc::ReturnPathStep *>(b))->tb;
-    } else {
-        y = (static_cast<const cc::ReturnPathStep *>(b))->b;
-    }
-
-    if (x < y) {
-        return -1;
-    }
-    return static_cast<int>(x > y);
+    if (s.tb)
+        return s.tb;
+    return s.b;
 }
 
 /* the steps as labels "(1) 'x > 0' is false", ..., the last at the closing brace */
@@ -693,8 +681,12 @@ static void return_path_report(cc::Context *c, uint32_t body,
     f->sw = false;
     if (!cc::return_path_walk(c, body, true, false, &P) || P.fail || !P.n)
         return;
-    qsort(P.st, static_cast<size_t>(P.n), sizeof P.st[0],
-          cc::return_path_step_compare);
+    std::sort(
+        P.st, P.st + P.n,
+        [](const cc::ReturnPathStep &left, const cc::ReturnPathStep &right) {
+            return cc::return_path_step_at(left) <
+                   cc::return_path_step_at(right);
+        });
     for (i = 0; i < P.n; i++) {
         const cc::ReturnPathStep *s = &P.st[static_cast<size_t>(i)];
 

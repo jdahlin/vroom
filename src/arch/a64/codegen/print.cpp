@@ -77,7 +77,7 @@ static void a64_print_move_immediate(common::Tbuf *b, int rd, int x, uint64_t v)
         a64_print_move_immediate(b, rd, x, 0);
 }
 
-static const char a64_load_names[2][4][3][8] = {
+static constexpr char a64_load_names[2][4][3][8] = {
     {{"ldrb", "ldrsb", "ldrsb"},
      {"ldrh", "ldrsh", "ldrsh"},
      {"ldr", "ldrsw", "ldr"},
@@ -87,7 +87,7 @@ static const char a64_load_names[2][4][3][8] = {
      {"ldur", "ldursw", "ldur"},
      {"ldur", "ldur", "ldur"}},
 };
-static const char a64_store_names[2][4][8] = {
+static constexpr char a64_store_names[2][4][8] = {
     {"strb", "strh", "str", "str"}, {"sturb", "sturh", "stur", "stur"}};
 
 static inline int a64_print_load_is_wide(const A64Record *i)
@@ -143,7 +143,7 @@ static void a64_print_memory(common::Tbuf *b, const A64Record *i)
 }
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static const char a64_alu_names[][8] = {
+static constexpr char a64_alu_names[][8] = {
     [A64OpAdd] = "add",     [A64OpSub] = "sub",     [A64OpAdds] = "adds",
     [A64OpSubs] = "subs",   [A64OpAnd] = "and",     [A64OpOrr] = "orr",
     [A64OpEor] = "eor",     [A64OpAnds] = "ands",   [A64OpBic] = "bic",
@@ -304,8 +304,8 @@ VPRIV void a64_record_print(cc::Context *c, common::Tbuf *b, const A64Record *i,
     case A64OpAdcs:
     case A64OpSbcs:
         if (i->condition >= 8) { /* extended register */
-            static const char xn[8][5] = {"uxtb", "uxth", "uxtw", "uxtx",
-                                          "sxtb", "sxth", "sxtw", "sxtx"};
+            static constexpr char xn[8][5] = {"uxtb", "uxth", "uxtw", "uxtx",
+                                              "sxtb", "sxth", "sxtw", "sxtx"};
             int o = i->condition - 8;
 
             common::vtext_char_append(b, '\t'),
@@ -696,7 +696,7 @@ VPRIV void a64_record_print(cc::Context *c, common::Tbuf *b, const A64Record *i,
         return;
     case A64OpTlv: {
         /* ELF: the sequences of obj.c; x0 = the address */
-        static const char *const seq[4][7] = {
+        static constexpr const char *const seq[4][7] = {
             {"\tadrp\tx0, :vcc_tlvp:", "\n\tldr\tx0, [x0, :vcc_tlvp_lo12:",
              "]\n\tldr\tx16, [x0]\n\tblr\tx16\n"},
             {"\tmrs\tx1, TPIDR_EL0\n\tadd\tx0, x1, :tprel_hi12:",

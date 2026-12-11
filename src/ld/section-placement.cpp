@@ -1,4 +1,5 @@
 /* The header size, the input-section-name cache, committing sections to output sections, and lld's orphan section ranking. */
+#include <algorithm>
 #include <array>
 #include <bit>
 
@@ -95,22 +96,19 @@ struct SectionSortEntry {
     uint32_t section;
 };
 
-static int section_sort_entry_cmp(const void *a, const void *b)
+/* whether x sorts before y: by name (when sorting by name), key, then
+   section */
+static bool section_sort_entry_before(const ld::SectionSortEntry &x,
+                                      const ld::SectionSortEntry &y)
 {
-    const auto *x = static_cast<const ld::SectionSortEntry *>(a),
-               *y = static_cast<const ld::SectionSortEntry *>(b);
-    if (x->name || y->name) {
-        int c = strcmp(x->name, y->name);
+    if (x.name || y.name) {
+        int c = strcmp(x.name, y.name);
         if (c)
-            return c;
+            return c < 0;
     }
-    if (x->key != y->key) {
-        if (x->key < y->key) {
-            return -1;
-        }
-        return 1;
-    }
-    return (x->section > y->section) - (x->section < y->section);
+    if (x.key != y.key)
+        return x.key < y.key;
+    return x.section < y.section;
 }
 
 VPRIV void section_ids_sort(ld::Context *ctx, uint32_t *ids, uint32_t n,
@@ -130,7 +128,7 @@ VPRIV void section_ids_sort(ld::Context *ctx, uint32_t *ids, uint32_t n,
         else
             t[i].key = ld::input_section_address(ctx, ids[i], 0);
     }
-    qsort(t, n, sizeof *t, ld::section_sort_entry_cmp);
+    std::sort(t, t + n, ld::section_sort_entry_before);
     for (uint32_t i = 0; i < n; i++)
         ids[i] = t[i].section;
 }

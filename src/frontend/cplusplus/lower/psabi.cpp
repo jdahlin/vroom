@@ -154,7 +154,7 @@ void CLowering::psabi_call(const SemanticNode &n, uint32_t call)
             Type::Kind::Pointer ||
         analysis.token_in_system_header(n.at))
         return;
-    uint32_t named = n.as<SemanticNode::Kind::Call>().callee();
+    SemanticIndex named = n.as<SemanticNode::Kind::Call>().callee();
     if (node(named).kind == SemanticNode::Kind::Conversion)
         named = node(named).as<SemanticNode::Kind::Conversion>().operand();
     TokenIndex at = n.at;

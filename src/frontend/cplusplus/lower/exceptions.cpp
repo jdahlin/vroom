@@ -118,7 +118,7 @@ uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
     cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
     uint32_t exception = c_local(c, vp);
     OwnedArray<cc::AstBuilderCatch> handlers;
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(
+    NodeList items = analysis.semantics.nodes(
         n.as<SemanticNode::Kind::TryStatement>().handlers_first());
     for (uint32_t i = 0;
          i < n.as<SemanticNode::Kind::TryStatement>().handlers_count(); i++) {
@@ -550,25 +550,48 @@ uint32_t CLowering::guard_base_with_vtt(uint32_t lvalue, QualifiedType object,
     return guard;
 }
 
+/* the statements of a block of semantic statements, or the one statement */
+namespace
+{
+struct Statements {
+    NodeList list;
+    SemanticIndex single;
+    uint32_t size() const
+    {
+        if (single)
+            return 1;
+        return list.size();
+    }
+    SemanticIndex operator[](size_t i) const
+    {
+        if (single)
+            return single;
+        return list[i];
+    }
+};
+} // namespace
+
+static Statements statements_of(const SemanticAnalysis &analysis,
+                                SemanticIndex statement)
+{
+    const SemanticNode &group = analysis.semantics[statement];
+    if (group.kind == SemanticNode::Kind::Block ||
+        group.kind == SemanticNode::Kind::Declarations)
+        return {.list = analysis.semantics.nodes(group.list_first())};
+    return {.single = statement};
+}
+
 /* [except.ctor]/3: "If the compound-statement of the function-body of a constructor exits via an exception,
    ... the destructors for the fully constructed base classes and non-variant members ... are invoked"; the
    statements of block ([class.base.init]), a guard after each one that constructs a class-type base or
    member with a destructor.  A member array a loop constructs has one guard for the elements built so
    far, and then for all of them. */
-uint32_t CLowering::member_initializations(uint32_t initializations,
+uint32_t CLowering::member_initializations(SemanticIndex initializations,
                                            OwnedArray<uint32_t> &out)
 {
     uint32_t guarded = 0;
-    /* a block of the statements, or the one statement */
-    const SemanticNode &group = node(initializations);
-    uint32_t count = 1;
-    uint32_t single[1] = {initializations};
-    CheckedSpan<const uint32_t> items(single, 1);
-    if (group.kind == SemanticNode::Kind::Block ||
-        group.kind == SemanticNode::Kind::Declarations) {
-        items = analysis.semantics.items(group.list_first());
-        count = group.list_count();
-    }
+    Statements items = statements_of(analysis, initializations);
+    uint32_t count = items.size();
     for (uint32_t i = 0; i < count; i++) {
         const SemanticNode &s = node(items[i]);
         PartialArray elements;
@@ -666,36 +689,25 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
     return guarded;
 }
 
-/* the statements of a block of semantic statements (or the one statement) */
-static CheckedSpan<const uint32_t>
-statements_of(const SemanticAnalysis &analysis, const uint32_t &single)
-{
-    const SemanticNode &group = analysis.semantics[single];
-    if (group.kind == SemanticNode::Kind::Block ||
-        group.kind == SemanticNode::Kind::Declarations)
-        return {analysis.semantics.items(group.list_first()).data(),
-                group.list_count()};
-    return {&single, 1};
-}
-
 /* [except.ctor]/3: "If the initialization or destruction of an object other than by delegating constructor
    is terminated by an exception, the destructor is invoked for each of the object's direct subobjects
    and, for a complete object, virtual base class subobjects, whose initialization has completed and whose
    destructor has not yet begun execution": a destructor's guard of each subobject the destructions
    (the function_body's c, in the order of destruction) destroy, declared in out in the order of
    construction (destruction_guards) */
-void CLowering::guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out)
+void CLowering::guard_subobjects(SemanticIndex subobjects,
+                                 OwnedArray<uint32_t> &out)
 {
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function)
         return;
-    CheckedSpan<const uint32_t> items = statements_of(analysis, subobjects);
+    Statements items = statements_of(analysis, subobjects);
     for (size_t i = 0; i < items.size(); i++)
         destruction_guards.append(0);
     for (size_t i = items.size(); i-- > 0;) {
         const SemanticNode &s = node(items[i]);
         if (s.kind == SemanticNode::Kind::ArrayLoop) {
             /* a member array's elements (no virtual base) */
-            uint32_t array = destroyed_array(items[i]);
+            SemanticIndex array = destroyed_array(items[i]);
             if (!array)
                 continue;
             QualifiedType object = node(array).type, element;
@@ -749,11 +761,11 @@ void CLowering::guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out)
 
 /* [class.dtor]/13: the destructions of a destructor's subobjects, each guard cleared as its
    destruction begins */
-uint32_t CLowering::subobject_destructions(uint32_t subobjects)
+uint32_t CLowering::subobject_destructions(SemanticIndex subobjects)
 {
     if (destruction_guards.empty())
         return statement(subobjects);
-    CheckedSpan<const uint32_t> items = statements_of(analysis, subobjects);
+    Statements items = statements_of(analysis, subobjects);
     OwnedArray<uint32_t> out;
     for (size_t i = 0; i < items.size(); i++) {
         bool guarded = i < destruction_guards.size() && destruction_guards[i];
@@ -779,7 +791,7 @@ uint32_t CLowering::subobject_destructions(uint32_t subobjects)
    first ([class.dtor]/13), each with a guard of the elements before it (a pair, the first element and
    how many are left, as for an array part way through its initialization).  0: s is not the
    destruction of an array */
-uint32_t CLowering::destroyed_array(uint32_t s) const
+SemanticIndex CLowering::destroyed_array(SemanticIndex s) const
 {
     const SemanticNode &d = node(s);
     if (d.kind == SemanticNode::Kind::ArrayLoop &&
@@ -796,22 +808,23 @@ uint32_t CLowering::destroyed_array(uint32_t s) const
                       .expression())
                  .as<SemanticNode::Kind::Destroy>()
                  .object())
-            return 0;
+            return {};
         const SemanticNode &element = node(
             node(
                 each.as<SemanticNode::Kind::ExpressionStatement>().expression())
                 .children()[0]);
         if (element.kind != SemanticNode::Kind::Subscript ||
             !element.as<SemanticNode::Kind::Subscript>().base())
-            return 0;
-        uint32_t decayed = element.as<SemanticNode::Kind::Subscript>().base();
+            return {};
+        SemanticIndex decayed =
+            element.as<SemanticNode::Kind::Subscript>().base();
         if (node(decayed).kind != SemanticNode::Kind::Conversion ||
             !node(decayed).as<SemanticNode::Kind::Conversion>().operand())
-            return 0;
-        uint32_t array =
+            return {};
+        SemanticIndex array =
             node(decayed).as<SemanticNode::Kind::Conversion>().operand();
         if (record(node(array).type).kind != Type::Kind::Array)
-            return 0;
+            return {};
         return array;
     }
     if (d.kind != SemanticNode::Kind::ExpressionStatement ||
@@ -821,19 +834,19 @@ uint32_t CLowering::destroyed_array(uint32_t s) const
         !node(d.as<SemanticNode::Kind::ExpressionStatement>().expression())
              .as<SemanticNode::Kind::Destroy>()
              .object())
-        return 0;
-    uint32_t array =
+        return {};
+    SemanticIndex array =
         node(d.as<SemanticNode::Kind::ExpressionStatement>().expression())
             .as<SemanticNode::Kind::Destroy>()
             .object();
     if (record(node(array).type).kind != Type::Kind::Array)
-        return 0;
+        return {};
     return array;
 }
 
-uint32_t CLowering::member_array_destruction(uint32_t s)
+uint32_t CLowering::member_array_destruction(SemanticIndex s)
 {
-    uint32_t array = destroyed_array(s);
+    SemanticIndex array = destroyed_array(s);
     if (!array)
         return 0;
     const SemanticNode &x = node(array);
@@ -955,13 +968,13 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
         node(n.as<SemanticNode::Kind::NewObject>().allocation()).kind !=
             SemanticNode::Kind::Call)
         return true;
-    CheckedSpan<const uint32_t> passed = analysis.semantics.items(
+    NodeList passed = analysis.semantics.nodes(
         node(n.as<SemanticNode::Kind::NewObject>().allocation())
             .as<SemanticNode::Kind::Call>()
             .arguments_first());
     if (passed.size() <= 1)
         return true;
-    if (passed.size() > sizeof names / sizeof names[0]) {
+    if (passed.size() > std::size(names)) {
         fail("a placement new-expression of over 15 placement arguments", n.at);
         return false;
     }
@@ -974,7 +987,7 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
     OwnedArray<int32_t> widths;
     fields.append(t);
     for (size_t i = 1; i < passed.size(); i++) {
-        uint32_t kept = analysis.placement_argument_saved(passed[i]);
+        SemanticIndex kept = analysis.placement_argument_saved(passed[i]);
         bool address = is_glvalue(node(kept));
         uint32_t v = 0;
         size_t guarded = handed_guards.size();
@@ -1075,7 +1088,7 @@ uint32_t CLowering::allocation_guard(const SemanticNode &n, uint32_t symbol,
 
 /* the guard of allocation_guard for the deallocation call node deallocation; cookie: the storage
    starts with an array cookie, the elements' count */
-uint32_t CLowering::deallocation_guard(uint32_t deallocation, bool cookie,
+uint32_t CLowering::deallocation_guard(SemanticIndex deallocation, bool cookie,
                                        uint32_t symbol, cc::AstQualifiedType t,
                                        OwnedArray<uint32_t> &out)
 {

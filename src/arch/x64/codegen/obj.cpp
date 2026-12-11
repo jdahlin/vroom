@@ -41,6 +41,7 @@ VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
     case X64OpShli:
     case X64OpShri:
     case X64OpSari:
+    case X64OpRoli:
     case X64OpShl:
     case X64OpShr:
     case X64OpSar:
@@ -138,7 +139,7 @@ static void x64_encode_immediate(as::XOp *operand, int64_t v)
 static uint32_t x64_encode_label(CodegenCommitContext *R, uint32_t fid,
                                  uint32_t label)
 {
-    size_t index = label % (sizeof R->x64_labels / sizeof R->x64_labels[0]);
+    size_t index = label % (std::size(R->x64_labels));
     if (R->x64_labels[index].symbol && R->x64_labels[index].function == fid &&
         R->x64_labels[index].label == label)
         return R->x64_labels[index].symbol;
@@ -202,7 +203,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
     const auto *in = reinterpret_cast<const Record *>(p + 8);
     const Record *end = in + (n - 8) / sizeof *in;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static const enum as::X64Op integer_op[] = {
+    static constexpr enum as::X64Op integer_op[] = {
         [X64OpAdd] = as::X64oAdd, [X64OpAddi] = as::X64oAdd,
         [X64OpSub] = as::X64oSub, [X64OpSubi] = as::X64oSub,
         [X64OpAnd] = as::X64oAnd, [X64OpAndi] = as::X64oAnd,
@@ -211,9 +212,10 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         [X64OpAdc] = as::X64oAdc, [X64OpSbb] = as::X64oSbb,
     };
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static const char *const shift[] = {
+    static constexpr const char *const shift[] = {
         [X64OpShli] = "shl", [X64OpShri] = "shr", [X64OpSari] = "sar",
-        [X64OpShl] = "shl",  [X64OpShr] = "shr",  [X64OpSar] = "sar",
+        [X64OpRoli] = "rol", [X64OpShl] = "shl",  [X64OpShr] = "shr",
+        [X64OpSar] = "sar",
     };
     for (const Record *i = in; i != end; i++) {
         int sz = i->size, count = 2, op = -1;
@@ -383,6 +385,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         case X64OpShli:
         case X64OpShri:
         case X64OpSari:
+        case X64OpRoli:
             mn = shift[i->opcode];
             x64_encode_immediate(&o[0], i->immediate);
             break;

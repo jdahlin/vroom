@@ -8,13 +8,13 @@ namespace cplusplus::lowering
 /* [expr.const]/13: whether call n names an immediate function */
 bool CLowering::calls_immediate_function(const SemanticNode &n) const
 {
-    uint32_t callee = n.as<SemanticNode::Kind::Call>().callee();
+    SemanticIndex callee = n.as<SemanticNode::Kind::Call>().callee();
     while (callee && node(callee).kind == SemanticNode::Kind::Conversion)
         callee = node(callee).as<SemanticNode::Kind::Conversion>().operand();
     return callee && node(callee).kind == SemanticNode::Kind::Entity &&
            analysis.entity_table[node(callee).entity_a()].immediate;
 }
-uint32_t CLowering::expression(uint32_t index)
+uint32_t CLowering::expression(SemanticIndex index)
 {
     if (failure.what)
         return 0;
@@ -23,7 +23,7 @@ uint32_t CLowering::expression(uint32_t index)
             return saved_argument(i);
     at_result_object = index == result_object;
     if (at_result_object)
-        result_object = 0;
+        result_object = {};
     const SemanticNode &n = node(index);
     switch (n.kind) {
     case SemanticNode::Kind::Constant:
@@ -91,7 +91,7 @@ uint32_t CLowering::expression(uint32_t index)
         /* [basic.def.odr]/4: a reference usable in constant expressions
            is not odr-used: its name is the object its initializer binds,
            of static storage duration (clang emits no definition) */
-        if (uint32_t referent = constants.constant_reference_referent(e))
+        if (SemanticIndex referent = constants.constant_reference_referent(e))
             return object(referent);
         /* ... or, in a static initializer, a constant temporary it
            extends: its _ZGR object (&r an address constant,
@@ -332,8 +332,8 @@ uint32_t CLowering::expression(uint32_t index)
     case SemanticNode::Kind::VectorShuffle: {
         auto vector_shuffle_node = n.as<SemanticNode::Kind::VectorShuffle>();
         if (n.op >= 15) {
-            CheckedSpan<const uint32_t> operands =
-                analysis.semantics.items(vector_shuffle_node.lanes_first());
+            NodeList operands =
+                analysis.semantics.nodes(vector_shuffle_node.lanes_first());
             std::array<uint32_t, 3> values = {0, 0, 0};
             for (uint32_t i = 0; i < vector_shuffle_node.lanes_count() && i < 3;
                  i++) {
@@ -359,8 +359,8 @@ uint32_t CLowering::expression(uint32_t index)
             return cc::ast_builder_vector_saturate(c, n.op == 5, a, b);
         if (n.op)
             return cc::ast_builder_vector_minmax(c, n.op == 3, a, b);
-        CheckedSpan<const uint32_t> items =
-            analysis.semantics.items(vector_shuffle_node.lanes_first());
+        NodeList items =
+            analysis.semantics.nodes(vector_shuffle_node.lanes_first());
         std::array<int32_t, 64> indices;
         for (uint32_t i = 0; i < vector_shuffle_node.lanes_count() && i < 64;
              i++)

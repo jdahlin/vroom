@@ -96,9 +96,9 @@ template <> class SemanticView<SemanticNode::Kind::Conversion>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t operand() const
+    SemanticIndex operand() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     EntityIndex base_subobject() const
     {
@@ -119,9 +119,9 @@ template <> class SemanticEdit<SemanticNode::Kind::Conversion>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_operand(uint32_t v) const
+    void set_operand(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_base_subobject(EntityIndex v) const
     {
@@ -142,13 +142,13 @@ template <> class SemanticView<SemanticNode::Kind::VectorShuffle>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t left() const
+    SemanticIndex left() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t right() const
+    SemanticIndex right() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
     uint8_t builtin() const
     {
@@ -173,13 +173,13 @@ template <> class SemanticEdit<SemanticNode::Kind::VectorShuffle>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_left(uint32_t v) const
+    void set_left(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_right(uint32_t v) const
+    void set_right(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
     void set_builtin(uint8_t v) const
     {
@@ -201,13 +201,13 @@ template <> class SemanticView<SemanticNode::Kind::ComplexValue>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t real() const
+    SemanticIndex real() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t imaginary() const
+    SemanticIndex imaginary() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -220,13 +220,13 @@ template <> class SemanticEdit<SemanticNode::Kind::ComplexValue>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_real(uint32_t v) const
+    void set_real(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_imaginary(uint32_t v) const
+    void set_imaginary(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -239,9 +239,9 @@ template <> class SemanticView<SemanticNode::Kind::ComplexPart>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t operand() const
+    SemanticIndex operand() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     uint8_t part() const
     {
@@ -258,9 +258,9 @@ template <> class SemanticEdit<SemanticNode::Kind::ComplexPart>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_operand(uint32_t v) const
+    void set_operand(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_part(uint8_t v) const
     {
@@ -277,9 +277,9 @@ template <> class SemanticView<SemanticNode::Kind::CompoundLiteral>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t initializer() const
+    SemanticIndex initializer() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -292,9 +292,9 @@ template <> class SemanticEdit<SemanticNode::Kind::CompoundLiteral>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_initializer(uint32_t v) const
+    void set_initializer(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -307,9 +307,9 @@ template <> class SemanticView<SemanticNode::Kind::Unary>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t operand() const
+    SemanticIndex operand() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -322,9 +322,9 @@ template <> class SemanticEdit<SemanticNode::Kind::Unary>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_operand(uint32_t v) const
+    void set_operand(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -337,9 +337,9 @@ template <> class SemanticView<SemanticNode::Kind::Address>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t operand() const
+    SemanticIndex operand() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -352,9 +352,9 @@ template <> class SemanticEdit<SemanticNode::Kind::Address>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_operand(uint32_t v) const
+    void set_operand(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -367,9 +367,9 @@ template <> class SemanticView<SemanticNode::Kind::Indirection>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t operand() const
+    SemanticIndex operand() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -382,9 +382,9 @@ template <> class SemanticEdit<SemanticNode::Kind::Indirection>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_operand(uint32_t v) const
+    void set_operand(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -397,9 +397,9 @@ template <> class SemanticView<SemanticNode::Kind::Increment>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t operand() const
+    SemanticIndex operand() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -412,9 +412,9 @@ template <> class SemanticEdit<SemanticNode::Kind::Increment>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_operand(uint32_t v) const
+    void set_operand(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -427,13 +427,13 @@ template <> class SemanticView<SemanticNode::Kind::Binary>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t left() const
+    SemanticIndex left() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t right() const
+    SemanticIndex right() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -446,13 +446,13 @@ template <> class SemanticEdit<SemanticNode::Kind::Binary>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_left(uint32_t v) const
+    void set_left(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_right(uint32_t v) const
+    void set_right(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -465,13 +465,13 @@ template <> class SemanticView<SemanticNode::Kind::LogicalAnd>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t left() const
+    SemanticIndex left() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t right() const
+    SemanticIndex right() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -484,13 +484,13 @@ template <> class SemanticEdit<SemanticNode::Kind::LogicalAnd>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_left(uint32_t v) const
+    void set_left(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_right(uint32_t v) const
+    void set_right(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -503,13 +503,13 @@ template <> class SemanticView<SemanticNode::Kind::LogicalOr>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t left() const
+    SemanticIndex left() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t right() const
+    SemanticIndex right() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -522,13 +522,13 @@ template <> class SemanticEdit<SemanticNode::Kind::LogicalOr>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_left(uint32_t v) const
+    void set_left(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_right(uint32_t v) const
+    void set_right(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -541,13 +541,13 @@ template <> class SemanticView<SemanticNode::Kind::Assignment>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t left() const
+    SemanticIndex left() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t right() const
+    SemanticIndex right() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
     bool initializes() const
     {
@@ -572,13 +572,13 @@ template <> class SemanticEdit<SemanticNode::Kind::Assignment>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_left(uint32_t v) const
+    void set_left(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_right(uint32_t v) const
+    void set_right(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
     void set_initializes(bool v) const
     {
@@ -605,21 +605,21 @@ template <> class SemanticView<SemanticNode::Kind::Conditional>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t condition() const
+    SemanticIndex condition() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t when_true() const
+    SemanticIndex when_true() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
-    uint32_t when_false() const
+    SemanticIndex when_false() const
     {
-        return n.c;
+        return SemanticIndex(n.c);
     }
-    uint32_t omitted_operand() const
+    SemanticIndex omitted_operand() const
     {
-        return n.d;
+        return SemanticIndex(n.d);
     }
 
   private:
@@ -632,21 +632,21 @@ template <> class SemanticEdit<SemanticNode::Kind::Conditional>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_condition(uint32_t v) const
+    void set_condition(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_when_true(uint32_t v) const
+    void set_when_true(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
-    void set_when_false(uint32_t v) const
+    void set_when_false(SemanticIndex v) const
     {
-        n.c = v;
+        n.c = v.index();
     }
-    void set_omitted_operand(uint32_t v) const
+    void set_omitted_operand(SemanticIndex v) const
     {
-        n.d = v;
+        n.d = v.index();
     }
 
   private:
@@ -659,13 +659,13 @@ template <> class SemanticView<SemanticNode::Kind::Comma>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t left() const
+    SemanticIndex left() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t right() const
+    SemanticIndex right() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -678,13 +678,13 @@ template <> class SemanticEdit<SemanticNode::Kind::Comma>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_left(uint32_t v) const
+    void set_left(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_right(uint32_t v) const
+    void set_right(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -697,13 +697,13 @@ template <> class SemanticView<SemanticNode::Kind::Call>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t callee() const
+    SemanticIndex callee() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t object() const
+    SemanticIndex object() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
     bool virtual_call() const
     {
@@ -732,13 +732,13 @@ template <> class SemanticEdit<SemanticNode::Kind::Call>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_callee(uint32_t v) const
+    void set_callee(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_object(uint32_t v) const
+    void set_object(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
     void set_virtual_call(bool v) const
     {
@@ -766,13 +766,13 @@ template <> class SemanticView<SemanticNode::Kind::Subscript>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t base() const
+    SemanticIndex base() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t index() const
+    SemanticIndex index() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
     bool index_first() const
     {
@@ -789,13 +789,13 @@ template <> class SemanticEdit<SemanticNode::Kind::Subscript>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_base(uint32_t v) const
+    void set_base(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_index(uint32_t v) const
+    void set_index(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
     void set_index_first(bool v) const
     {
@@ -812,9 +812,9 @@ template <> class SemanticView<SemanticNode::Kind::Member>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t object() const
+    SemanticIndex object() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     EntityIndex member() const
     {
@@ -835,9 +835,9 @@ template <> class SemanticEdit<SemanticNode::Kind::Member>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_object(uint32_t v) const
+    void set_object(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_member(EntityIndex v) const
     {
@@ -858,9 +858,9 @@ template <> class SemanticView<SemanticNode::Kind::BoundMemberFunction>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t object() const
+    SemanticIndex object() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     EntityIndex member() const
     {
@@ -881,9 +881,9 @@ template <> class SemanticEdit<SemanticNode::Kind::BoundMemberFunction>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_object(uint32_t v) const
+    void set_object(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_member(EntityIndex v) const
     {
@@ -934,13 +934,13 @@ template <> class SemanticView<SemanticNode::Kind::MemberPointerAccess>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t object() const
+    SemanticIndex object() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t pointer() const
+    SemanticIndex pointer() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -953,13 +953,13 @@ template <> class SemanticEdit<SemanticNode::Kind::MemberPointerAccess>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_object(uint32_t v) const
+    void set_object(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_pointer(uint32_t v) const
+    void set_pointer(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -1045,9 +1045,9 @@ template <> class SemanticView<SemanticNode::Kind::DefaultMemberInitializer>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t initializer() const
+    SemanticIndex initializer() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     EntityIndex this_object() const
     {
@@ -1064,9 +1064,9 @@ template <> class SemanticEdit<SemanticNode::Kind::DefaultMemberInitializer>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_initializer(uint32_t v) const
+    void set_initializer(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_this_object(EntityIndex v) const
     {
@@ -1083,9 +1083,9 @@ template <> class SemanticView<SemanticNode::Kind::BindReference>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t operand() const
+    SemanticIndex operand() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -1098,9 +1098,9 @@ template <> class SemanticEdit<SemanticNode::Kind::BindReference>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_operand(uint32_t v) const
+    void set_operand(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -1113,9 +1113,9 @@ template <> class SemanticView<SemanticNode::Kind::Construct>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t object() const
+    SemanticIndex object() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     EntityIndex constructor() const
     {
@@ -1144,9 +1144,9 @@ template <> class SemanticEdit<SemanticNode::Kind::Construct>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_object(uint32_t v) const
+    void set_object(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_constructor(EntityIndex v) const
     {
@@ -1172,9 +1172,9 @@ template <> class SemanticView<SemanticNode::Kind::Destroy>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t object() const
+    SemanticIndex object() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     EntityIndex destructor() const
     {
@@ -1195,9 +1195,9 @@ template <> class SemanticEdit<SemanticNode::Kind::Destroy>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_object(uint32_t v) const
+    void set_object(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_destructor(EntityIndex v) const
     {
@@ -1218,21 +1218,21 @@ template <> class SemanticView<SemanticNode::Kind::NewObject>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t allocation() const
+    SemanticIndex allocation() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t initialization() const
+    SemanticIndex initialization() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
-    uint32_t element_count() const
+    SemanticIndex element_count() const
     {
-        return n.d;
+        return SemanticIndex(n.d);
     }
-    uint32_t deallocation() const
+    SemanticIndex deallocation() const
     {
-        return n.c;
+        return SemanticIndex(n.c);
     }
     uint32_t cookie() const
     {
@@ -1253,21 +1253,21 @@ template <> class SemanticEdit<SemanticNode::Kind::NewObject>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_allocation(uint32_t v) const
+    void set_allocation(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_initialization(uint32_t v) const
+    void set_initialization(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
-    void set_element_count(uint32_t v) const
+    void set_element_count(SemanticIndex v) const
     {
-        n.d = v;
+        n.d = v.index();
     }
-    void set_deallocation(uint32_t v) const
+    void set_deallocation(SemanticIndex v) const
     {
-        n.c = v;
+        n.c = v.index();
     }
     void set_cookie(uint32_t v) const
     {
@@ -1334,9 +1334,9 @@ template <> class SemanticView<SemanticNode::Kind::ArraySize>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t elements() const
+    SemanticIndex elements() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     uint64_t element_size() const
     {
@@ -1357,9 +1357,9 @@ template <> class SemanticEdit<SemanticNode::Kind::ArraySize>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_elements(uint32_t v) const
+    void set_elements(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_element_size(uint64_t v) const
     {
@@ -1402,17 +1402,17 @@ template <> class SemanticView<SemanticNode::Kind::DeleteObject>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t operand() const
+    SemanticIndex operand() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t destruction() const
+    SemanticIndex destruction() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
-    uint32_t deallocation() const
+    SemanticIndex deallocation() const
     {
-        return n.c;
+        return SemanticIndex(n.c);
     }
     uint32_t virtual_destructor() const
     {
@@ -1437,17 +1437,17 @@ template <> class SemanticEdit<SemanticNode::Kind::DeleteObject>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_operand(uint32_t v) const
+    void set_operand(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_destruction(uint32_t v) const
+    void set_destruction(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
-    void set_deallocation(uint32_t v) const
+    void set_deallocation(SemanticIndex v) const
     {
-        n.c = v;
+        n.c = v.index();
     }
     void set_virtual_destructor(uint32_t v) const
     {
@@ -1474,9 +1474,9 @@ template <> class SemanticView<SemanticNode::Kind::ThrowException>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t initialization() const
+    SemanticIndex initialization() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     QualifiedType thrown() const
     {
@@ -1493,9 +1493,9 @@ template <> class SemanticEdit<SemanticNode::Kind::ThrowException>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_initialization(uint32_t v) const
+    void set_initialization(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_thrown(QualifiedType v) const
     {
@@ -1534,9 +1534,9 @@ template <> class SemanticView<SemanticNode::Kind::VaArg>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t list() const
+    SemanticIndex list() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -1549,9 +1549,9 @@ template <> class SemanticEdit<SemanticNode::Kind::VaArg>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_list(uint32_t v) const
+    void set_list(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -1594,9 +1594,9 @@ template <> class SemanticView<SemanticNode::Kind::GnuAsmOperand>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t expression() const
+    SemanticIndex expression() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     uint32_t symbolic_name() const
     {
@@ -1617,9 +1617,9 @@ template <> class SemanticEdit<SemanticNode::Kind::GnuAsmOperand>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_expression(uint32_t v) const
+    void set_expression(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_symbolic_name(uint32_t v) const
     {
@@ -1716,9 +1716,9 @@ template <> class SemanticView<SemanticNode::Kind::DefaultArgument>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t initializer() const
+    SemanticIndex initializer() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     EntityIndex function() const
     {
@@ -1735,9 +1735,9 @@ template <> class SemanticEdit<SemanticNode::Kind::DefaultArgument>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_initializer(uint32_t v) const
+    void set_initializer(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_function(EntityIndex v) const
     {
@@ -1754,9 +1754,9 @@ template <> class SemanticView<SemanticNode::Kind::VtablePointerStore>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t object() const
+    SemanticIndex object() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     EntityIndex of_class() const
     {
@@ -1773,9 +1773,9 @@ template <> class SemanticEdit<SemanticNode::Kind::VtablePointerStore>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_object(uint32_t v) const
+    void set_object(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_of_class(EntityIndex v) const
     {
@@ -1857,9 +1857,9 @@ template <> class SemanticView<SemanticNode::Kind::ExpressionStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t expression() const
+    SemanticIndex expression() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     bool materializes() const
     {
@@ -1880,9 +1880,9 @@ template <> class SemanticEdit<SemanticNode::Kind::ExpressionStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_expression(uint32_t v) const
+    void set_expression(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_materializes(bool v) const
     {
@@ -1907,9 +1907,9 @@ template <> class SemanticView<SemanticNode::Kind::DeclarationStatement>
     {
         return n.entity_a();
     }
-    uint32_t initializer() const
+    SemanticIndex initializer() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -1926,9 +1926,9 @@ template <> class SemanticEdit<SemanticNode::Kind::DeclarationStatement>
     {
         n.set_entity_a(v);
     }
-    void set_initializer(uint32_t v) const
+    void set_initializer(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -1976,21 +1976,21 @@ template <> class SemanticView<SemanticNode::Kind::IfStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t condition() const
+    SemanticIndex condition() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
-    uint32_t otherwise() const
+    SemanticIndex otherwise() const
     {
-        return n.c;
+        return SemanticIndex(n.c);
     }
-    uint32_t init() const
+    SemanticIndex init() const
     {
-        return n.d;
+        return SemanticIndex(n.d);
     }
     uint8_t mode() const
     {
@@ -2011,21 +2011,21 @@ template <> class SemanticEdit<SemanticNode::Kind::IfStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_condition(uint32_t v) const
+    void set_condition(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
-    void set_otherwise(uint32_t v) const
+    void set_otherwise(SemanticIndex v) const
     {
-        n.c = v;
+        n.c = v.index();
     }
-    void set_init(uint32_t v) const
+    void set_init(SemanticIndex v) const
     {
-        n.d = v;
+        n.d = v.index();
     }
     void set_mode(uint8_t v) const
     {
@@ -2046,13 +2046,13 @@ template <> class SemanticView<SemanticNode::Kind::WhileStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t condition() const
+    SemanticIndex condition() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -2065,13 +2065,13 @@ template <> class SemanticEdit<SemanticNode::Kind::WhileStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_condition(uint32_t v) const
+    void set_condition(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -2084,13 +2084,13 @@ template <> class SemanticView<SemanticNode::Kind::DoStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t condition() const
+    SemanticIndex condition() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -2103,13 +2103,13 @@ template <> class SemanticEdit<SemanticNode::Kind::DoStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_condition(uint32_t v) const
+    void set_condition(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -2122,21 +2122,21 @@ template <> class SemanticView<SemanticNode::Kind::ForStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t init() const
+    SemanticIndex init() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t condition() const
+    SemanticIndex condition() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
-    uint32_t step() const
+    SemanticIndex step() const
     {
-        return n.c;
+        return SemanticIndex(n.c);
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.d;
+        return SemanticIndex(n.d);
     }
 
   private:
@@ -2149,21 +2149,21 @@ template <> class SemanticEdit<SemanticNode::Kind::ForStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_init(uint32_t v) const
+    void set_init(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_condition(uint32_t v) const
+    void set_condition(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
-    void set_step(uint32_t v) const
+    void set_step(SemanticIndex v) const
     {
-        n.c = v;
+        n.c = v.index();
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.d = v;
+        n.d = v.index();
     }
 
   private:
@@ -2176,9 +2176,9 @@ template <> class SemanticView<SemanticNode::Kind::ArrayLoop>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     bool backwards() const
     {
@@ -2199,9 +2199,9 @@ template <> class SemanticEdit<SemanticNode::Kind::ArrayLoop>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_backwards(bool v) const
     {
@@ -2222,21 +2222,21 @@ template <> class SemanticView<SemanticNode::Kind::SwitchStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t condition() const
+    SemanticIndex condition() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
-    uint32_t constant_condition() const
+    SemanticIndex constant_condition() const
     {
-        return n.c;
+        return SemanticIndex(n.c);
     }
-    uint32_t init() const
+    SemanticIndex init() const
     {
-        return n.d;
+        return SemanticIndex(n.d);
     }
 
   private:
@@ -2249,21 +2249,21 @@ template <> class SemanticEdit<SemanticNode::Kind::SwitchStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_condition(uint32_t v) const
+    void set_condition(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
-    void set_constant_condition(uint32_t v) const
+    void set_constant_condition(SemanticIndex v) const
     {
-        n.c = v;
+        n.c = v.index();
     }
-    void set_init(uint32_t v) const
+    void set_init(SemanticIndex v) const
     {
-        n.d = v;
+        n.d = v.index();
     }
 
   private:
@@ -2276,13 +2276,13 @@ template <> class SemanticView<SemanticNode::Kind::CaseLabel>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t range_end() const
+    SemanticIndex range_end() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
     uint64_t low() const
     {
@@ -2299,13 +2299,13 @@ template <> class SemanticEdit<SemanticNode::Kind::CaseLabel>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_range_end(uint32_t v) const
+    void set_range_end(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
     void set_low(uint64_t v) const
     {
@@ -2322,13 +2322,13 @@ template <> class SemanticView<SemanticNode::Kind::StatementExpression>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t result() const
+    SemanticIndex result() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -2341,13 +2341,13 @@ template <> class SemanticEdit<SemanticNode::Kind::StatementExpression>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_result(uint32_t v) const
+    void set_result(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -2360,9 +2360,9 @@ template <> class SemanticView<SemanticNode::Kind::DefaultLabel>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -2375,9 +2375,9 @@ template <> class SemanticEdit<SemanticNode::Kind::DefaultLabel>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -2390,9 +2390,9 @@ template <> class SemanticView<SemanticNode::Kind::IdentifierLabel>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t substatement() const
+    SemanticIndex substatement() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     uint64_t identifier() const
     {
@@ -2409,9 +2409,9 @@ template <> class SemanticEdit<SemanticNode::Kind::IdentifierLabel>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_substatement(uint32_t v) const
+    void set_substatement(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_identifier(uint64_t v) const
     {
@@ -2466,9 +2466,9 @@ template <> class SemanticView<SemanticNode::Kind::IndirectGotoStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t address() const
+    SemanticIndex address() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -2481,9 +2481,9 @@ template <> class SemanticEdit<SemanticNode::Kind::IndirectGotoStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_address(uint32_t v) const
+    void set_address(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -2540,9 +2540,9 @@ template <> class SemanticView<SemanticNode::Kind::ReturnStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t operand() const
+    SemanticIndex operand() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     uint8_t musttail() const
     {
@@ -2559,9 +2559,9 @@ template <> class SemanticEdit<SemanticNode::Kind::ReturnStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_operand(uint32_t v) const
+    void set_operand(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_musttail(uint8_t v) const
     {
@@ -2656,9 +2656,9 @@ template <> class SemanticView<SemanticNode::Kind::TryStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t block() const
+    SemanticIndex block() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
     uint32_t handlers_first() const
     {
@@ -2679,9 +2679,9 @@ template <> class SemanticEdit<SemanticNode::Kind::TryStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_block(uint32_t v) const
+    void set_block(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
     void set_handlers(uint32_t first, uint32_t count) const
     {
@@ -2699,13 +2699,13 @@ template <> class SemanticView<SemanticNode::Kind::Handler>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t declaration() const
+    SemanticIndex declaration() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t block() const
+    SemanticIndex block() const
     {
-        return n.c;
+        return SemanticIndex(n.c);
     }
     QualifiedType caught() const
     {
@@ -2722,13 +2722,13 @@ template <> class SemanticEdit<SemanticNode::Kind::Handler>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_declaration(uint32_t v) const
+    void set_declaration(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_block(uint32_t v) const
+    void set_block(SemanticIndex v) const
     {
-        n.c = v;
+        n.c = v.index();
     }
     void set_caught(QualifiedType v) const
     {
@@ -2745,9 +2745,9 @@ template <> class SemanticView<SemanticNode::Kind::AssumeStatement>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t condition() const
+    SemanticIndex condition() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
 
   private:
@@ -2760,9 +2760,9 @@ template <> class SemanticEdit<SemanticNode::Kind::AssumeStatement>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_condition(uint32_t v) const
+    void set_condition(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
 
   private:
@@ -2797,13 +2797,13 @@ template <> class SemanticView<SemanticNode::Kind::ConditionDeclaration>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t declaration() const
+    SemanticIndex declaration() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t condition() const
+    SemanticIndex condition() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
 
   private:
@@ -2816,13 +2816,13 @@ template <> class SemanticEdit<SemanticNode::Kind::ConditionDeclaration>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_declaration(uint32_t v) const
+    void set_declaration(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_condition(uint32_t v) const
+    void set_condition(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
 
   private:
@@ -2835,21 +2835,21 @@ template <> class SemanticView<SemanticNode::Kind::FunctionBody>
     explicit SemanticView(const SemanticNode &node) : n(node)
     {
     }
-    uint32_t block() const
+    SemanticIndex block() const
     {
-        return n.a;
+        return SemanticIndex(n.a);
     }
-    uint32_t member_initializers() const
+    SemanticIndex member_initializers() const
     {
-        return n.b;
+        return SemanticIndex(n.b);
     }
-    uint32_t destructions() const
+    SemanticIndex destructions() const
     {
-        return n.c;
+        return SemanticIndex(n.c);
     }
-    uint32_t handlers() const
+    SemanticIndex handlers() const
     {
-        return n.d;
+        return SemanticIndex(n.d);
     }
     uint32_t parameters_first() const
     {
@@ -2870,21 +2870,21 @@ template <> class SemanticEdit<SemanticNode::Kind::FunctionBody>
     explicit SemanticEdit(SemanticNode &node) : n(node)
     {
     }
-    void set_block(uint32_t v) const
+    void set_block(SemanticIndex v) const
     {
-        n.a = v;
+        n.a = v.index();
     }
-    void set_member_initializers(uint32_t v) const
+    void set_member_initializers(SemanticIndex v) const
     {
-        n.b = v;
+        n.b = v.index();
     }
-    void set_destructions(uint32_t v) const
+    void set_destructions(SemanticIndex v) const
     {
-        n.c = v;
+        n.c = v.index();
     }
-    void set_handlers(uint32_t v) const
+    void set_handlers(SemanticIndex v) const
     {
-        n.d = v;
+        n.d = v.index();
     }
     void set_parameters(uint32_t first, uint32_t count) const
     {

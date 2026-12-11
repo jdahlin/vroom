@@ -88,7 +88,8 @@ void TokenStream::resume()
 bool TokenStream::rebuilds_as(const PreprocessingToken &first,
                               const Token &t) const
 {
-    if (first.not_replaceable)
+    /* a length token::extent cannot hold is read from the kept one */
+    if (first.not_replaceable || first.extent != t.extent)
         return false;
     if (first.kind == PreprocessingTokenKind::PreprocessingOpOrPunc)
         return first.op_or_punc == t.op_or_punc;
@@ -198,15 +199,12 @@ bool TokenStream::at_end(TokenIndex i)
     return i.index() + 1 >= tokens.size() && complete;
 }
 
-const PreprocessingToken *TokenStream::pieces(TokenIndex i, size_t *count,
-                                              bool with_expansion)
+CheckedSpan<const TokenStream::KeptPieces>
+TokenStream::kept_of(TokenIndex i) const
 {
-    make_through(i);
-    if (i.index() >= tokens.size())
-        i = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)};
-    size_t low = 0, high = kept.size();
     if (!tokens[i].kept)
-        low = high;
+        return {};
+    size_t low = 0, high = kept.size();
     while (low < high) {
         size_t middle = low + (high - low) / 2;
         if (kept[middle].at < i)
@@ -214,9 +212,20 @@ const PreprocessingToken *TokenStream::pieces(TokenIndex i, size_t *count,
         else
             high = middle;
     }
-    if (low < kept.size() && kept[low].at == i) {
-        *count = kept[low].count;
-        return preprocessing_tokens.data() + kept[low].first;
+    if (low < kept.size() && kept[low].at == i)
+        return {&kept[low], 1};
+    return {};
+}
+
+const PreprocessingToken *TokenStream::pieces(TokenIndex i, size_t *count,
+                                              bool with_expansion)
+{
+    make_through(i);
+    if (i.index() >= tokens.size())
+        i = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)};
+    if (auto k = kept_of(i); !k.empty()) {
+        *count = k[0].count;
+        return preprocessing_tokens.data() + k[0].first;
     }
     *count = 1;
     PreprocessingToken &own = rebuilt[next_rebuilt++ % 4];
@@ -238,6 +247,8 @@ PreprocessingToken TokenStream::rebuild(TokenIndex i, bool with_expansion)
         p.op_or_punc = t.op_or_punc;
     p.location = t.location;
     p.extent = t.extent;
+    if (auto k = kept_of(i); !k.empty())
+        p.extent = preprocessing_tokens[k[0].first].extent;
     if (with_expansion)
         p.expansion = expansion(i);
     if (p.kind == PreprocessingTokenKind::Identifier) {

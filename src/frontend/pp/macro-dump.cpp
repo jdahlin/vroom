@@ -1,4 +1,5 @@
 /* vcc preprocessor: printing macros: -dM (all defined), -dD (as #define/#undef appear), predefined ones */
+#include <algorithm>
 #include "pp-internal.h"
 
 namespace pp
@@ -7,23 +8,15 @@ namespace pp
 /* -dM: every defined macro as "#define NAME[(params)] body\n", sorted by
  * name as clang prints them; builtins (__FILE__, __has_*) are left out.
  * The text is malloc'ed. */
-static int macro_name_compare(const void *a, const void *b)
+/* whether identifier x's name sorts before y's, bytewise */
+static bool macro_name_before(uint32_t x, uint32_t y)
 {
-    const common::Vident
-        *x = &common::intern_ents[*static_cast<const uint32_t *>(a)],
-        *y = &common::intern_ents[*static_cast<const uint32_t *>(b)];
-    size_t selected;
-    if (x->len < y->len) {
-        selected = x->len;
-    } else {
-        selected = y->len;
-    }
-    int c = memcmp(x->s, y->s, selected);
-
-    if (c) {
-        return c;
-    }
-    return (x->len > y->len) - (x->len < y->len);
+    const common::Vident &a = common::intern_ents[x],
+                         &b = common::intern_ents[y];
+    int c = memcmp(a.s, b.s, std::min(a.len, b.len));
+    if (c)
+        return c < 0;
+    return a.len < b.len;
 }
 
 static void macro_dump_append(char **b, size_t *n, size_t *cap, const char *s,
@@ -187,7 +180,7 @@ int macros_dump(pp::Context *p, char **out, size_t *len)
             ids[nid++] = d << PP_MACRO_PAGE_BITS | k;
         }
     }
-    qsort(ids, nid, sizeof(*ids), pp::macro_name_compare);
+    std::sort(ids, ids + nid, pp::macro_name_before);
     for (uint32_t i = 0; i < nid; i++) {
         const auto *m = pp::macro_table_get(p, ids[i]).macro();
         pp::macro_dump_one(&b, &n, &cap, ids[i], m);

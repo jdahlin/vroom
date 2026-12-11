@@ -552,16 +552,16 @@ enum FileType {
     ArFileCoffImport,
 };
 
-static const unsigned char coff_bigobj_magic[16] = {
+static constexpr unsigned char coff_bigobj_magic[16] = {
     0xc7, 0xa1, 0xba, 0xd1, 0xee, 0xba, 0xa9, 0x4b,
     0xaf, 0x20, 0xfa, 0xf6, 0x6a, 0xa4, 0xdc, 0xb8,
 };
-static const unsigned char coff_cl_gl_magic[16] = {
+static constexpr unsigned char coff_cl_gl_magic[16] = {
     /* cl.exe's /GL objects: not symbolic */
     0x38, 0xfe, 0xb3, 0x0c, 0xa5, 0xd9, 0xab, 0x4d,
     0xac, 0x9b, 0xd6, 0xb6, 0x22, 0x26, 0x53, 0xc2,
 };
-static const unsigned char coff_resource_magic[16] = {
+static constexpr unsigned char coff_resource_magic[16] = {
     /* a .res file */
     0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00,
     0xff, 0xff, 0x00, 0x00, 0xff, 0xff, 0x00, 0x00,
@@ -1042,7 +1042,7 @@ static void buffer_append_u32_le(common::Buffer *b, uint32_t v)
     common::buffer_append(b, c.data(), 4);
 }
 
-static const char zero_padding[8] = {0};
+static constexpr char zero_padding[8] = {0};
 
 /*
  * llvm-ar's Darwin (BSD) format, what it writes on macOS when an archive's

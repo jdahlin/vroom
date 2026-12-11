@@ -1207,12 +1207,13 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
 
 AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
                                             ExpressionMeaning array,
-                                            QualifiedType type, uint32_t &node)
+                                            QualifiedType type,
+                                            SemanticIndex &node)
 {
     const struct Type a = type_table[type.unqualified()];
     QualifiedType element = a.operand;
     VTRY(r, operand_value(at, array));
-    OwnedArray<uint32_t> items;
+    OwnedArray<SemanticIndex> items;
     for (uint64_t i = 0; i < a.bound; i++) {
         ExpressionMeaning index = integer_constant(FundamentalType::Int, i, t);
         ExpressionMeaning object;
@@ -1221,7 +1222,7 @@ AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
         object.node = expression_node(SemanticNode::Kind::Subscript, object, t,
                                       array.node, index.node);
         if (type_table[element.unqualified()].kind == Type::Kind::Array) {
-            uint32_t inner = 0;
+            SemanticIndex inner = {};
             VTRY_SET(r, copy_array(at, t, object, element, inner));
             items.append(inner);
             continue;
@@ -1258,7 +1259,7 @@ SemanticAnalysis::closure_object(LambdaContext &l,
                                  ExpressionMeaning &m)
 {
     TokenIndex at = l.at.first_token();
-    OwnedArray<uint32_t> elements;
+    OwnedArray<SemanticIndex> elements;
     for (const CaptureRecord &c : captures) {
         if (c.init_capture) {
             if (c.member)

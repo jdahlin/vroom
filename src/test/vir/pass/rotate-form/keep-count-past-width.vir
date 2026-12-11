@@ -1,0 +1,26 @@
+; PASSES: canon,rotate-form
+; 0x100000007 shifts an i64 by 7 (modulo the width) and is no immediate for rotl
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = shl v0, 4294967303
+  v2:i64 = lshr v0, 57
+  v3:i64 = or v1, v2
+  ret v3
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i64 = shl v0, 4294967303
+  v2:i64 = lshr v0, 57
+  v3:i64 = or v1, v2
+  ret v3
+}

@@ -124,7 +124,7 @@ struct VfoldRow {
  */
 static inline const VfoldRow *vfold_find(const char *name, size_t length)
 {
-    static const VfoldRow rows[] = {
+    static constexpr VfoldRow rows[] = {
 #define INTEGER_BUILTIN(spelling, id, flags, prototype, operation)             \
     {spelling, Vfold##operation, VFOLD_BOTH},
 #include "frontend/integer-builtins.inc"
@@ -440,7 +440,7 @@ static inline int vfold_align_integer(int kind, unsigned __int128 value,
 {
     unsigned __int128 bits, mask;
 
-    if (!alignment || (alignment & (alignment - 1)) || width > 128 ||
+    if (!std::has_single_bit(alignment) || width > 128 ||
         alignment > ((static_cast<unsigned __int128>(1)) << (width - 1)))
         return 0;
     bits = vfold_mask(value, width);

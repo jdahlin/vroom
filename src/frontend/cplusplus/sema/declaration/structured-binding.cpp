@@ -146,7 +146,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
         QualifiedType::make(m.type.unqualified(), m.type.cv()), s.type.cv());
     const struct Type a = type_table[array.unqualified()];
     QualifiedType element = a.operand;
-    OwnedArray<uint32_t> elements;
+    OwnedArray<SemanticIndex> elements;
     for (uint64_t i = 0; i < a.bound; i++) {
         ExpressionMeaning x;
         r = named_entity(at, from, x, false);
