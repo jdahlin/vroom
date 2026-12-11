@@ -2208,13 +2208,21 @@ class SemanticNode
     ValueCategory category = ValueCategory::Prvalue;
     Constness evaluation = Constness::Unknown;
     QualifiedType type;
-    /* a compound assignment's computation type */
-    QualifiedType computation;
     /* the token the node is reported at */
     TokenIndex at = 0;
+
+  private:
+    /* read and changed through the views of their kind */
+    template <auto K> friend class SemanticView;
+    template <auto K> friend class SemanticEdit;
+    /* a compound assignment's computation type */
+    QualifiedType computation;
     uint32_t a = 0, b = 0, c = 0, d = 0;
     /* a list's first index and its count */
     uint32_t first = 0, count = 0;
+
+  public:
+    /* (last: before the private fields it would pad every node) */
     uint64_t value = 0;
 
     /* the fields kind K has, by name (semantic-views.inc); the ASan build
@@ -2239,10 +2247,10 @@ class SemanticNode
     {
         computation = t;
     }
-    void clear_list()
+    void set_list_range(uint32_t list_first_, uint32_t list_count_)
     {
-        first = 0;
-        count = 0;
+        first = list_first_;
+        count = list_count_;
     }
     /* (a bound member that turns out to be an entity keeps a alone) */
     void clear_b_and_c()
@@ -2329,6 +2337,8 @@ class SemanticNode
     }
 };
 
+static_assert(sizeof(SemanticNode) == 48);
+
 #include "semantic-views.inc"
 
 template <SemanticNode::Kind K> inline SemanticView<K> SemanticNode::as() const
@@ -2391,8 +2401,9 @@ class SemanticTree
         if (n + 1 != nodes.size())
             VBUG("semantic_tree: a list set on a node made before");
         if (!items.empty())
-            nodes[n].first = list(items);
-        nodes[n].count = items.size();
+            nodes[n].set_list_range(list(items), items.size());
+        else
+            nodes[n].set_list_range(nodes[n].list_first(), 0);
     }
     /* the one change of a node others already refer to: a use in a lambda's
        body, once the whole body says what it denotes (pending_uses) */

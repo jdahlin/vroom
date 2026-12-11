@@ -747,14 +747,14 @@ const SemanticNode *CLowering::bound_temporary(uint32_t reference) const
         /* a member of a class prvalue, or of such a member (an xvalue,
            [expr.ref]/6.2): a subobject of the temporary */
         if (root->kind == SemanticNode::Kind::Member &&
-            (!is_glvalue(node(root->a)) ||
-             node(root->a).kind == SemanticNode::Kind::Member)) {
-            root = &node(root->a);
+            (!is_glvalue(node(root->children()[0])) ||
+             node(root->children()[0]).kind == SemanticNode::Kind::Member)) {
+            root = &node(root->children()[0]);
             continue;
         }
         if (root->kind != SemanticNode::Kind::Indirection)
             return root;
-        const SemanticNode &operand = node(root->a);
+        const SemanticNode &operand = node(root->children()[0]);
         /* [dcl.init.ref]/5.3: a base class subobject of the temporary,
            *(Base *)&temporary, through each base on the way: the temporary
            is what lives on */
@@ -1157,7 +1157,7 @@ uint32_t CLowering::extended_member_data(EntityIndex e, uint32_t binding,
     cc::ast_builder_symbol_body(c, s, value);
     /* the member accesses from the whole outward */
     OwnedArray<uint32_t> accesses;
-    for (uint32_t p = n.a; p != whole; p = node(p).children()[0])
+    for (uint32_t p = n.children()[0]; p != whole; p = node(p).children()[0])
         accesses.append(p);
     uint32_t object = c_variable(c, s, t);
     for (size_t i = accesses.size(); i-- > 0;) {

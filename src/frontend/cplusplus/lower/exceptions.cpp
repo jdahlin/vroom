@@ -566,8 +566,8 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
     CheckedSpan<const uint32_t> items(single, 1);
     if (group.kind == SemanticNode::Kind::Block ||
         group.kind == SemanticNode::Kind::Declarations) {
-        items = analysis.semantics.items(group.first);
-        count = group.count;
+        items = analysis.semantics.items(group.list_first());
+        count = group.list_count();
     }
     for (uint32_t i = 0; i < count; i++) {
         const SemanticNode &s = node(items[i]);
@@ -673,7 +673,8 @@ statements_of(const SemanticAnalysis &analysis, const uint32_t &single)
     const SemanticNode &group = analysis.semantics[single];
     if (group.kind == SemanticNode::Kind::Block ||
         group.kind == SemanticNode::Kind::Declarations)
-        return {analysis.semantics.items(group.first).data(), group.count};
+        return {analysis.semantics.items(group.list_first()).data(),
+                group.list_count()};
     return {&single, 1};
 }
 
@@ -799,7 +800,7 @@ uint32_t CLowering::destroyed_array(uint32_t s) const
         const SemanticNode &element = node(
             node(
                 each.as<SemanticNode::Kind::ExpressionStatement>().expression())
-                .a);
+                .children()[0]);
         if (element.kind != SemanticNode::Kind::Subscript ||
             !element.as<SemanticNode::Kind::Subscript>().base())
             return 0;

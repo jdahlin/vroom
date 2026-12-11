@@ -503,8 +503,9 @@ bool CLowering::needs_run_time(uint32_t n) const
     if (needs_run_time(x.children()[0]) || needs_run_time(x.children()[1]) ||
         needs_run_time(x.children()[2]) || needs_run_time(x.children()[3]))
         return true;
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
-    for (uint32_t i = 0; i < x.count; i++)
+    CheckedSpan<const uint32_t> items =
+        analysis.semantics.items(x.list_first());
+    for (uint32_t i = 0; i < x.list_count(); i++)
         if (needs_run_time(items[i]))
             return true;
     return false;

@@ -861,20 +861,42 @@ bool CLowering::object_size(const SemanticNode &n, uint64_t *size)
     return false;
 }
 
+namespace
+{
+
+/* what a builtin is given: a call's arguments or a shuffle's lanes */
+struct BuiltinOperands {
+    uint32_t first, count;
+};
+
+BuiltinOperands builtin_operands(const SemanticNode &n)
+{
+    if (n.kind == SemanticNode::Kind::VectorShuffle) {
+        auto shuffle = n.as<SemanticNode::Kind::VectorShuffle>();
+        return {.first = shuffle.lanes_first(), .count = shuffle.lanes_count()};
+    }
+    auto call = n.as<SemanticNode::Kind::Call>();
+    return {.first = call.arguments_first(), .count = call.arguments_count()};
+}
+
+} // namespace
+
 bool CLowering::stencil(const SemanticNode &n, EntityIndex e,
                         codegen::Stencil *out)
 {
     CLowering *l = this;
+    const BuiltinOperands operands = builtin_operands(n);
     const Entity &f = l->analysis.entity_table[e];
-    if (!f.name || n.count > 32)
+    if (!f.name || operands.count > 32)
         return false;
     size_t length = 0;
     const char *name = l->tokens.pp.identifier_spelling(f.name - 1, &length);
     if (!memmem(name, length, "_ia32_", 6))
         return false;
-    CheckedSpan<const uint32_t> items = l->analysis.semantics.items(n.first);
+    CheckedSpan<const uint32_t> items =
+        l->analysis.semantics.items(operands.first);
     OwnedArray<uint32_t> arguments;
-    for (uint32_t i = 0; i < n.count; i++) {
+    for (uint32_t i = 0; i < operands.count; i++) {
         /* a constant is itself; another stands for the value by its type */
         const SemanticNode &x = l->node(items[i]);
         cc::AstQualifiedType t = l->type(x.type, n.at);
@@ -887,8 +909,8 @@ bool CLowering::stencil(const SemanticNode &n, EntityIndex e,
     }
     cc::AstQualifiedType result =
         ast_unqualified_type(l->type(l->record(f.type).operand, n.at));
-    out->record = cc::ast_builder_builtin_call(l->c, name, length, result,
-                                               arguments.data(), n.count);
+    out->record = cc::ast_builder_builtin_call(
+        l->c, name, length, result, arguments.data(), operands.count);
     if (l->failure.what || !out->record)
         return false;
     out->op = ::codegen::x64_operator_of(l->c, out->record, l->direct_built);
@@ -898,21 +920,23 @@ bool CLowering::stencil(const SemanticNode &n, EntityIndex e,
 bool CLowering::generic_stencil(const SemanticNode &n, codegen::Stencil *out)
 {
     CLowering *l = this;
+    const BuiltinOperands operands = builtin_operands(n);
     /* (x86-64's lane bodies and stencils: other targets build the builtin
        themselves, and x86_generic_build reports an error there) */
     if (cc::ast_builder_options(l->c)->target != pp::PpLinuxX8664 ||
-        n.count > 3 || n.op < 15)
+        operands.count > 3 || n.op < 15)
         return false;
-    CheckedSpan<const uint32_t> items = l->analysis.semantics.items(n.first);
+    CheckedSpan<const uint32_t> items =
+        l->analysis.semantics.items(operands.first);
     std::array<uint32_t, 3> arguments = {0, 0, 0};
-    for (uint32_t i = 0; i < n.count; i++) {
+    for (uint32_t i = 0; i < operands.count; i++) {
         /* (a value stands for itself by its type) */
         cc::AstQualifiedType t = l->type(l->node(items[i]).type, n.at);
         arguments[i] = c_variable(l->c, c_local(l->c, t), t);
     }
     out->record = cc::ast_builder_x86_generic(
         l->c, SemanticAnalysis::x86_generic_builtin(n.op), arguments.data(),
-        n.count);
+        operands.count);
     if (l->failure.what || !out->record)
         return false;
     out->op = ::codegen::x64_operator_of(l->c, out->record, l->direct_built);
