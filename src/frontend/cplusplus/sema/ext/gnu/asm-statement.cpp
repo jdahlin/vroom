@@ -131,9 +131,10 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
         if (k == Type::Kind::Array || k == Type::Kind::Function)
             VTRY_SET(r, operand_value(n, m));
     }
-    built = expression_node(SemanticNode::Kind::GnuAsmOperand, m, constraint,
-                            m.node, name.index());
-    semantics[built].value = output;
+    ExpressionMeaning operand = m;
+    operand.value = output;
+    built = expression_node(SemanticNode::Kind::GnuAsmOperand, operand,
+                            constraint, m.node, name.index());
     return AnalysisResult::WellFormed;
 }
 
@@ -228,15 +229,16 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         }
     }
     built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl, outputs);
-    SemanticNode &made = semantics[built];
-    made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
     semantics.set_list(built, {operands.data(), operands.size()});
-    if (clobbers.size()) {
-        made.b = semantics.list({clobbers.data(), clobbers.size()});
-        made.c = clobbers.size();
-    }
-    if (labels.size())
-        made.d = semantics.list({labels.data(), labels.size()});
+    built = semantics.with(built, [&](SemanticNode &made) {
+        made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
+        if (clobbers.size()) {
+            made.b = semantics.list({clobbers.data(), clobbers.size()});
+            made.c = clobbers.size();
+        }
+        if (labels.size())
+            made.d = semantics.list({labels.data(), labels.size()});
+    });
     return AnalysisResult::WellFormed;
 }
 

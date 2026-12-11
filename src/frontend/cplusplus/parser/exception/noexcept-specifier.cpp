@@ -82,7 +82,10 @@ NodeIndex Parser::dynamic_exception_specification()
            only skips it, the second reads it with the class complete */
         static const PreprocessingOpOrPunc none[] = {
             PreprocessingOpOrPunc::RightParenthesis};
-        unparsed_until(none, 1);
+        const TokenIndex skipped = position;
+        const NodeIndex n = unparsed_until(none, 1);
+        if (deferring && !failed())
+            defer(DeferredKind::TypeIdList, n, skipped);
     } else if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
         /* ... in the second pass the class is complete */
         struct CompleteWhenMember {

@@ -248,10 +248,10 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             m.evaluation = Constness::Unknown;
         else
             m.evaluation = Constness::NotConstant;
+        const NodeOperands release = {.c = call.node,
+                                      .computation = deleted.type};
         m.node = expression_node(SemanticNode::Kind::DeleteObject, m, at,
-                                 operand.node, 0);
-        semantics[m.node].c = call.node;
-        semantics[m.node].computation = deleted.type;
+                                 operand.node, 0, 0, &release);
         return AnalysisResult::WellFormed;
     }
     if (c && destroys(c)) {
@@ -304,11 +304,12 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             held.category = ValueCategory::Prvalue;
             held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
-            bytes.node = expression_node(
-                SemanticNode::Kind::ArraySize, bytes, at,
-                expression_node(SemanticNode::Kind::ArrayCount, held, at));
-            semantics[bytes.node].value = size;
-            semantics[bytes.node].d = static_cast<uint32_t>(cookie);
+            const uint32_t counted =
+                expression_node(SemanticNode::Kind::ArrayCount, held, at);
+            const NodeOperands counts = {.d = static_cast<uint32_t>(cookie),
+                                         .value = size};
+            bytes.node = expression_node(SemanticNode::Kind::ArraySize, bytes,
+                                         at, counted, 0, 0, &counts);
             arguments.append(bytes);
         } else {
             arguments.append(
@@ -341,12 +342,6 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         m.evaluation = Constness::Unknown;
     else
         m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::DeleteObject, m, at,
-                             operand.node, destroyed);
-    if (array)
-        semantics[m.node].op = 1;
-    semantics[m.node].c = call.node;
-    semantics[m.node].computation = deleted.type;
     /* /3: "if the static type of the object to be deleted is different
        from its dynamic type ... the static type shall have a virtual
        destructor"; /10 a note: "If the static type of the object to be
@@ -354,15 +349,22 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        function ... is looked up in the dynamic type's virtual
        destructor": [abi:vtable-components] the deleting destructor in the
        slot after the complete object one destroys and deallocates */
+    NodeOperands operands = {.c = call.node,
+                             .d = static_cast<uint32_t>(cookie),
+                             .computation = deleted.type};
     if (!array && c && entity_table[c].details().destructor &&
         entity_table[entity_table[c].details().destructor].virtual_) {
         /* ... but ::delete's global deallocation function is called here,
            after the complete object destructor */
-        semantics[m.node].value = 1;
+        operands.value = 1;
         if (global)
-            semantics[m.node].value = 2;
+            operands.value = 2;
     }
-    semantics[m.node].d = static_cast<uint32_t>(cookie);
+    uint8_t form = 0;
+    if (array)
+        form = 1;
+    m.node = expression_node(SemanticNode::Kind::DeleteObject, m, at,
+                             operand.node, destroyed, form, &operands);
     return AnalysisResult::WellFormed;
 }
 

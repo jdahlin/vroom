@@ -162,7 +162,8 @@ AnalysisResult SemanticAnalysis::assignment_of(
         semantics[m.node].kind == SemanticNode::Kind::Call)
         /* [over.match.oper]/2: the operands sequenced as the built-in
            operator's, the right one first ([expr.ass]/1) */
-        semantics[m.node].d = 1;
+        m.node = semantics.with(m.node,
+                                [&](SemanticNode &changed) { changed.d = 1; });
     if (r != AnalysisResult::WellFormed || handled)
         return r;
     /* [ext:clang_atomic] an atomic object is assigned a value of its value
@@ -290,9 +291,9 @@ AnalysisResult SemanticAnalysis::assignment_of(
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
+    const NodeOperands computed = {.computation = computation};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, at, assigned,
-                             right.node, static_cast<uint8_t>(op));
-    semantics[m.node].computation = computation;
+                             right.node, static_cast<uint8_t>(op), &computed);
     return AnalysisResult::WellFormed;
 }
 
@@ -533,9 +534,10 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
+    const NodeOperands computed = {.computation = left.type};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, n.first_token(),
-                             assigned, right.node, static_cast<uint8_t>(op));
-    semantics[m.node].computation = left.type;
+                             assigned, right.node, static_cast<uint8_t>(op),
+                             &computed);
     return AnalysisResult::WellFormed;
 }
 

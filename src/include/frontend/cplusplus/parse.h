@@ -312,6 +312,9 @@ class SyntaxTree
     /* a tentative parse that failed takes back what it built: the tree as
        it was with node_count nodes */
     void truncate(size_t node_count);
+    /* the child list that holds the Unparsed node `at`, made after it,
+       holds `with` instead (class_body_once) */
+    void replace_unparsed(NodeIndex at, SyntaxChild with);
 
     /* [temp.names]/3: the '>>' (or '>=', '>>=') tokens whose first '>'
        ended a template-argument-list: such a token is the child of two
@@ -335,6 +338,7 @@ class SyntaxTree
     NodeIndex root = 0;
 
   private:
+    void retire_unparsed(NodeIndex at);
     OwnedArray<SyntaxNode> nodes;
     OwnedArray<SyntaxChild> child_lists;
     EnumArray<SyntaxKind, size_t> kind_counts;
@@ -500,6 +504,18 @@ class DeclaredNames
        ([temp.mem]/1, [temp.local]/8): searched after the member's class
        when the declarator-id put the names in its region */
     OwnedArray<ScopeIndex> template_parameters_in_effect;
+    /* the parameters of a template's head, in effect while it is read */
+    void push_template_parameters(ScopeIndex region)
+    {
+        template_parameters_in_effect.append(region);
+        epoch++;
+    }
+    void pop_template_parameters()
+    {
+        template_parameters_in_effect.resize(
+            template_parameters_in_effect.size() - 1);
+        epoch++;
+    }
     /* [basic.scope.pdecl]/7: "the smallest namespace or block scope that
        contains the declaration" */
     ScopeIndex nearest_namespace_or_block() const;
@@ -627,6 +643,13 @@ class DeclaredNames
     }
     void rollback(Mark m);
 
+    size_t declaration_count(ScopeIndex region) const
+    {
+        return scopes[region].declarations.size();
+    }
+    /* whether `name` was declared in region after its first `count` */
+    bool declared_since(ScopeIndex region, size_t count, uint32_t name) const;
+
   private:
     struct Declaration {
         uint32_t name;
@@ -678,6 +701,19 @@ class DeclaredNames
     /* each change, to undo: a declaration added (where) or a scope searched
        with another (where, with the high bit) */
     OwnedArray<uint32_t> journal;
+    /* lookup_unqualified's last answers: the parser asks most names again
+       with nothing changed.  A declaration grows the journal; every other
+       change of what a lookup sees counts in epoch */
+    struct Answer {
+        uint32_t name = 0, from = 0, journal = 0, epoch = 0;
+        uint32_t flags = 0;
+        ScopeIndex scope;
+        NameKind found = NameKind::NotDeclared;
+        bool declared = false, dependent = false;
+    };
+    static constexpr uint32_t answer_count = 2048;
+    OwnedArray<Answer> answers;
+    uint32_t epoch = 1;
     /* by name: bit 0 = member template, bit 1 = member variable template,
        bit 2 = member class or alias template, bit 3 = member function or
        variable template */
@@ -1180,7 +1216,7 @@ class Parser
       private:
         Parser &p;
         TokenIndex position;
-        size_t pending, nodes, messages, errors, lookups, splits;
+        size_t pending, nodes, messages, errors, lookups, splits, deferrals;
         bool split_active;
         Token split_rest;
         DeclaredNames::Mark names;
@@ -1426,6 +1462,38 @@ class Parser
     /* the first pass over a member-specification: only the names its
        member-declarations declare; the complete-class contexts are skipped */
     bool collecting_members = false;
+    /* a class-specifier is being parsed once: its complete-class contexts
+       are left in `deferred` and parsed when the outermost class closes
+       (class_body); collecting_members is on while they are skipped */
+    enum class DeferredKind : uint8_t {
+        FunctionBody,
+        DefaultArgument,
+        Initializer,
+        TypeId,
+        /* a throw's: not read later, the class takes two passes */
+        TypeIdList,
+    };
+    struct Deferred {
+        DeferredKind kind = DeferredKind::FunctionBody;
+        bool implicit_typename = false, member_declarator = false,
+             explicit_object = false;
+        NodeIndex node;
+        TokenIndex first, end;
+        ScopeIndex scope, parameters;
+        bool has_parameters = false;
+        uint32_t member_class_name = 0;
+        unsigned enclosing_braces = 0, complete_contexts = 0;
+        /* the scope's declarations when the part was skipped */
+        size_t declarations = 0;
+        Optional<ScopeIndex> template_scope;
+    };
+    bool deferring = false;
+    OwnedArray<Deferred> deferred;
+    void defer(DeferredKind kind, NodeIndex node, TokenIndex first,
+               bool has_parameters = false, ScopeIndex parameters = {});
+    bool parse_deferred(const Deferred &d);
+    bool class_body_once(uint32_t name, ScopeIndex region, NameKind injected);
+    void skipped_initializer();
     /* a member-declaration's declarator is being parsed: its default
        arguments are complete-class contexts */
     bool member_declarator_context = false;

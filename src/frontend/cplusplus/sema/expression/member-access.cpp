@@ -381,12 +381,13 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         result.type = entity_table[e].type;
         result.category = ValueCategory::Prvalue;
         result.evaluation = Constness::NotConstant;
-        result.node = expression_node(SemanticNode::Kind::BoundMemberFunction,
-                                      result, at, address.node, e.index());
         /* the class of the object expression as written, before the
            conversion to the member's class above: [class.protected]/1's
            check of the function chosen is made against it */
-        semantics[result.node].c = accessed_through.index();
+        const NodeOperands naming = {.c = accessed_through.index()};
+        result.node =
+            expression_node(SemanticNode::Kind::BoundMemberFunction, result, at,
+                            address.node, e.index(), 0, &naming);
         m = result;
         return AnalysisResult::WellFormed;
     }

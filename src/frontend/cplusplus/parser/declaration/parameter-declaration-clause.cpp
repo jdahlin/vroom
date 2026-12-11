@@ -226,7 +226,10 @@ NodeIndex Parser::parameter_declaration()
                 PreprocessingOpOrPunc::Comma,
                 PreprocessingOpOrPunc::RightParenthesis,
                 PreprocessingOpOrPunc::Ellipsis};
-            unparsed_until(stops, 3);
+            const TokenIndex skipped = position;
+            const NodeIndex n = unparsed_until(stops, 3);
+            if (deferring && !failed())
+                defer(DeferredKind::DefaultArgument, n, skipped);
         } else if (member_declarator_context) {
             CompleteClassContext context(names);
             initializer_clause();
