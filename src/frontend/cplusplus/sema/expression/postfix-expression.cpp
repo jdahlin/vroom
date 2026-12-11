@@ -2172,8 +2172,12 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                                       spelled_length);
                 /* (ADL found none of the associated classes' and
                    namespaces' declarations; a declaration not parsed may
-                   be the name's only where this lookup sees it) */
-                if (associated && !implementation &&
+                   be the name's only where this lookup sees it.  In an
+                   instantiation the associated namespaces may declare it
+                   later, below) */
+                bool none_later =
+                    (classes.empty() && spaces.empty()) || !instantiation_depth;
+                if (associated && !implementation && none_later &&
                     !unparsed_may_declare_visible(name, spaces))
                     return ill_formed_at_token(
                         t, "use of an undeclared identifier",
