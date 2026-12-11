@@ -265,6 +265,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         };
         int depth = 0;
         int unevaluated_depth = -1;
+        bool names_parameter = false;
         for (TokenIndex t = first; t < end; t++) {
             if (is_operator(tokens[t],
                             PreprocessingOpOrPunc::LeftParenthesis)) {
@@ -312,8 +313,10 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                     return not_supported_because(
                         p.declaration, "dcl.fct.default",
                         "a default argument naming a parameter");
-                if (unevaluated_depth >= 0)
+                if (unevaluated_depth >= 0) {
+                    names_parameter = true;
                     break;
+                }
                 return ill_formed_at_token(t,
                                            "a parameter shall not appear as "
                                            "a potentially-evaluated "
@@ -358,6 +361,21 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                     "argument unless it is the id-expression of a class "
                     "member access or forms a pointer to member",
                     "dcl.fct.default");
+            }
+        }
+        /* /9: "Parameters of a function declared before a default argument
+           are in scope": named in an unevaluated operand (CWG2082) */
+        ScopedValue outer_scope(current_scope);
+        if (names_parameter) {
+            EntityIndex scope = open_scope({}, true);
+            for (size_t q = 0; q < i; q++) {
+                const ParameterMeaning &prior = function_parameters[q];
+                if (!prior.id || prior.pack_name)
+                    continue;
+                uint32_t name = tokens.identifier(prior.id);
+                EntityIndex e =
+                    make_automatic_variable(scope, name, prior.type);
+                entity_table.bind(scope, name, e);
             }
         }
         QualifiedType type =
