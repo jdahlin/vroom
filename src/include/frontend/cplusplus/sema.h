@@ -11264,6 +11264,9 @@ class SemanticAnalysis
     /* a declaration analysis did not follow may declare an operator
        function (hold_names): what an operator means is not known */
     bool operators_held = false;
+    /* one of the declarations that hold operators is not in error (no rules
+       yet, or unparsed): a refusal for them follows no error */
+    bool operators_held_unknown = false;
     /* the declaration that held them first (operators_held_at is in it) */
     SyntaxRef operators_holder = 0;
     /* the last class definition was kept complete though a member

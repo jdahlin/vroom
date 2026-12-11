@@ -1084,6 +1084,8 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator) {
             operators_held = true;
+            if (!hold_ill_formed && !only_erroneous(declaration))
+                operators_held_unknown = true;
             if (!operators_held_at) {
                 operators_held_at = t;
                 operators_holder = declaration;
