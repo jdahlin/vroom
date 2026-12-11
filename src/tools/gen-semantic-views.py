@@ -267,10 +267,14 @@ def generate():
                 out += ['    }']
         out += ['', '  private:', '    [[maybe_unused]] SemanticNode &n;',
                 '};', '']
-    out += ['/* per kind with a view, the fields a builder sets by name:',
-            '   make<node::K>(at, {.name = ...}) (SemanticAnalysis) */']
-    for kind in kinds:
-        if kind not in VIEWS:
+    out += ['/* per statement kind, the fields a builder sets by name:',
+            '   make<node::K>(at, {.name = ...}) (SemanticAnalysis); a braced',
+            '   list in a NodeItems lives to the end of the full expression only,',
+            '   so the fields are given in the call, not kept in a variable */']
+    statements = kinds[kinds.index('Block'):]
+    for kind in statements:
+        # (a kind with a list in value has no builder: the list would be lost)
+        if kind not in VIEWS or ':vlist' in VIEWS[kind]:
             continue
         members = [m for m in map(field_members, VIEWS[kind].split()) if m]
         out += ['template <> struct SemanticFields<SemanticNode::Kind::%s> {' % kind]

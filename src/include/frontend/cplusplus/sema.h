@@ -5458,6 +5458,7 @@ class SemanticAnalysis
     /* a statement node of kind K at at with the fields given by name:
        make<node::WhileStatement>(at, {.condition = c, .substatement = s}) */
     template <SemanticNode::Kind K>
+        requires(K >= SemanticNode::Kind::Block)
     SemanticIndex make(TokenIndex at, const SemanticFields<K> &fields = {})
     {
         SemanticNode n;
