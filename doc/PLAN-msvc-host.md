@@ -56,8 +56,8 @@ Baseline (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after 
 | H4b | Language: `common/int128.h` (`Int128`/`UInt128`: `__int128` on clang/gcc, a class on MSVC), `common/checked-arithmetic.h` over `host/overflow.h`, `port/strings.h` (`string_compare_nocase`) | done |
 | H2c | `port::File` (move-only descriptor with factories, replaces `common::AutoFd`); next: `Directory`, `Path`, `MemoryMap` | in progress |
 | H4c | Language: `__typeof__`, `__builtin_*` left (`va_*`, `offsetof`, `bit_cast`, `return_address`, `setjmp`), GNU designators, statement expressions in the front end | |
-| H5 | Build: CMake with `cl`/clang-cl, link, run the unit tests | |
-| H6 | The suites that run on Windows: `bench/*-test.py`, `vcc-ctests.py` | |
+| H5 | Build: CMake with `cl`/clang-cl, link, run the unit tests | Done for `vpp`: `src/msvc.cmake` (CMake + Ninja, `cl`), 653 files, links; `bench/msvc-cmake.sh` builds in the VM. Other tools (vlink, vas, virtest, vccd) not yet |
+| H6 | The suites that run on Windows: `bench/*-test.py`, `vcc-ctests.py` | `bench/msvc-same.py`: the MSVC-built `vpp.exe` compiles `src/test/vcc` for x86_64-linux-gnu; 523/537 objects byte-identical to the Linux build, 14 differ in instruction choice (std::sort tie order between standard libraries, 128-bit and `_BitInt` tests), not yet looked at one by one |
 
 ## Keeping Windows working: the rules
 
@@ -78,3 +78,12 @@ Two nets hold what the port has fixed.
 - `bench/host-syntax.py --compiler msvc` is the compile itself: the number of
   files `cl /Zs` accepts (the fix list: first error per file in
   `build/host-syntax-msvc.json`); `bench/cl-errors.py FILE...` shows every error.
+
+
+## What this is not: the MSVC ABI
+
+The MSVC-built vcc is a host port: it compiles for the same targets as the
+Linux build, so it emits the Itanium mangling and the System V and AAPCS64
+ABIs (and MinGW's Itanium-on-Microsoft-x64 for the paused Windows target).
+Targeting `x86_64-pc-windows-msvc` (the `?f@@YAHH@Z` mangler, MSVC class and
+vtable layout, RTTI and exception tables, the CRT) is a separate plan.
