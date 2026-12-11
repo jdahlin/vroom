@@ -504,6 +504,18 @@ class DeclaredNames
        ([temp.mem]/1, [temp.local]/8): searched after the member's class
        when the declarator-id put the names in its region */
     OwnedArray<ScopeIndex> template_parameters_in_effect;
+    /* the parameters of a template's head, in effect while it is read */
+    void push_template_parameters(ScopeIndex region)
+    {
+        template_parameters_in_effect.append(region);
+        epoch++;
+    }
+    void pop_template_parameters()
+    {
+        template_parameters_in_effect.resize(
+            template_parameters_in_effect.size() - 1);
+        epoch++;
+    }
     /* [basic.scope.pdecl]/7: "the smallest namespace or block scope that
        contains the declaration" */
     ScopeIndex nearest_namespace_or_block() const;
@@ -689,6 +701,19 @@ class DeclaredNames
     /* each change, to undo: a declaration added (where) or a scope searched
        with another (where, with the high bit) */
     OwnedArray<uint32_t> journal;
+    /* lookup_unqualified's last answers: the parser asks most names again
+       with nothing changed.  A declaration grows the journal; every other
+       change of what a lookup sees counts in epoch */
+    struct Answer {
+        uint32_t name = 0, from = 0, journal = 0, epoch = 0;
+        uint32_t flags = 0;
+        ScopeIndex scope;
+        NameKind found = NameKind::NotDeclared;
+        bool declared = false, dependent = false;
+    };
+    static constexpr uint32_t answer_count = 2048;
+    OwnedArray<Answer> answers;
+    uint32_t epoch = 1;
     /* by name: bit 0 = member template, bit 1 = member variable template,
        bit 2 = member class or alias template, bit 3 = member function or
        variable template */
