@@ -241,16 +241,12 @@ void CLowering::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
         const Entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;
-        const DynamicClass *d = analysis.dynamic_of(e);
-        EntityIndex base = record(b.type).entity;
-        uint32_t index = 0;
-        while (d && index < d->vbase_entry_count &&
-               analysis.vbase_entries[d->first_vbase_entry + index] != base)
-            index++;
-        if (!d || index == d->vbase_entry_count)
+        uint32_t index =
+            vtable_layout.vbase_offset_index(e, record(b.type).entity);
+        if (!index)
             continue;
         pairs.append(type(b.type, at));
-        pairs.append((3 + index) * 8);
+        pairs.append(index * 8);
     }
     if (!pairs.empty())
         cc::ast_builder_type_record_debug_virtual_bases(c, made, pairs.data(),

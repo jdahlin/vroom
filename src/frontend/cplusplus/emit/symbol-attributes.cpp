@@ -20,7 +20,8 @@ SymbolAttributes symbol_attributes_of(const SemanticAnalysis &analysis,
                   analysis.type_table[x.type.unqualified()].non_throwing;
     /* a weak definition may be replaced at link time, an inline one too:
        a call to it stays a call, as clang's */
-    if (x.gnu_flags.has(GnuFlag::Weak)) {
+    if (x.gnu_flags.has(GnuFlag::Weak) ||
+        (x.gnu_flags.has(GnuFlag::WeakImport) && !x.defined)) {
         out.weak = true;
         out.noinline = true;
     }

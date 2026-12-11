@@ -4,6 +4,7 @@
  * glvalues ([basic.lval]/1); every object is a slot, which VIR's `promote`
  * makes SSA at -O1 and up.
  */
+#include "frontend/cplusplus/vtable-layout.h"
 #include "frontend/c/ast-builder.h"
 #include "codegen.h"
 #include "../cplusplus-internal.h"
@@ -6994,6 +6995,20 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
         }
         b->store({.address = where, .scalar = Scalar::Ptr, .align = 8}, point);
     }
+    uint32_t shared = UINT32_MAX;
+    if (from_vtt)
+        shared = VtableLayout{a}.primary_virtual_vtt_index(k);
+    if (shared != UINT32_MAX) {
+        Value point =
+            b->load({.address = b->offset(vtt_parameter, int64_t{shared} * 8),
+                     .scalar = Scalar::Ptr,
+                     .align = 8});
+        Value where =
+            vbase_adjusted(self, k, VtableLayout{a}.primary_virtual_class(k));
+        if (!where)
+            return false;
+        b->store({.address = where, .scalar = Scalar::Ptr, .align = 8}, point);
+    }
     return true;
 }
 
@@ -11288,16 +11303,12 @@ Value Emitter::virtual_base_pointer(const SemanticNode &n)
 
 Value Emitter::vbase_adjusted(Value object, EntityIndex k, EntityIndex v)
 {
-    const DynamicClass *d = a.dynamic_of(k);
-    uint32_t index = 0;
-    while (d && index < d->vbase_entry_count &&
-           a.vbase_entries[d->first_vbase_entry + index] != v)
-        index++;
-    if (!d || index == d->vbase_entry_count)
+    uint32_t index = VtableLayout{a}.vbase_offset_index(k, v);
+    if (!index)
         return refused("a virtual base without a vbase offset");
     Value table =
         b->load({.address = object, .scalar = Scalar::Ptr, .align = 8});
-    int64_t slot = -3 - int64_t{index};
+    int64_t slot = -int64_t{index};
     Value offset = b->load({.address = b->offset(table, slot * 8),
                             .scalar = Scalar::I64,
                             .align = 8});
@@ -14481,10 +14492,10 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
         GnuFlag::LibraryFunction, GnuFlag::Overloadable, GnuFlag::EnableIf,
         GnuFlag::DefaultVisibility, GnuFlag::HiddenVisibility, GnuFlag::Used,
-        GnuFlag::Weak, GnuFlag::Section, GnuFlag::Aligned, GnuFlag::AbiTag,
-        GnuFlag::ExcludeFromExplicitInstantiation, GnuFlag::Nonnull,
-        GnuFlag::NonnullAll, GnuFlag::DiagnoseIf, GnuFlag::Nodebug,
-        GnuFlag::NoInstrument, GnuFlag::NoStackProtector,
+        GnuFlag::Weak, GnuFlag::WeakImport, GnuFlag::Section, GnuFlag::Aligned,
+        GnuFlag::AbiTag, GnuFlag::ExcludeFromExplicitInstantiation,
+        GnuFlag::Nonnull, GnuFlag::NonnullAll, GnuFlag::DiagnoseIf,
+        GnuFlag::Nodebug, GnuFlag::NoInstrument, GnuFlag::NoStackProtector,
         /* (the callee keeps more registers than the
                             caller counts on) */
         GnuFlag::PreserveMost, GnuFlag::PreserveAll,

@@ -164,7 +164,6 @@ uint32_t CLowering::element_address(uint32_t s, cc::AstQualifiedType array,
  */
 bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
 {
-    const DynamicClass *d = analysis.dynamic_of(t.k);
     TableShape sh;
     vtable_layout.table_shape(t, sh);
     OwnedArray<TableEntry> entries;
@@ -174,11 +173,11 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
     auto integer = [&](uint32_t index, int64_t value) {
         entries[index] = {.value = value};
     };
-    for (uint32_t g = 0; g < d->group_count; g++) {
+    for (uint32_t g = 0; g < vtable_layout.group_count(t); g++) {
         uint32_t point = sh.points[g];
         if (point == UINT32_MAX)
             continue;
-        const VtableGroup &group = analysis.vtable_groups[d->first_group + g];
+        const VtableGroup group = vtable_layout.group(t, g);
         /* the offsets, nearest the address point first; then the offset
            to top, "the displacement to the top of the object from the
            location within the object of the virtual table pointer that

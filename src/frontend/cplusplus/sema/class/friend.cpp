@@ -1360,6 +1360,18 @@ AnalysisResult SemanticAnalysis::friend_member_function(
            its assignment operators from C++14, its destructor from C++20;
            all non-throwing (part of the type from C++17). */
         StandardEdition edition = tokens.files.behavior.edition;
+        /* [except.spec]: before C++11 the implicit member of a class with
+           no base and no member of class type is throw(), which this
+           declaration, written without it, shall repeat ([impl.clang] an
+           error there) */
+        OwnedArray<EntityIndex> subobjects;
+        subobject_classes(k, subobjects);
+        if (edition < StandardEdition::Cplusplus11 && subobjects.empty() &&
+            !m.exceptions.written)
+            return ill_formed(n,
+                              "a friend declaration of an implicit member "
+                              "is missing its exception specification",
+                              "except.spec");
         if (!trivial_special_members(k)) {
             /* (before C++11 no constexpr and no exception specification
                of the type to agree with) */

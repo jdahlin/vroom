@@ -64,6 +64,10 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     SyntaxElement width_expression = first_element(d.elements(k + 1));
     /* [dcl.stc]/8: mutable applies to a bit-field as to any non-static
        data member (LLVM's mutable bool IsSplatSet : 1) */
+    /* [class.bit]/1: a member-declarator of a non-static data member */
+    if (s.static_)
+        return ill_formed(declaration, "a static member cannot be a bit-field",
+                          "class.bit");
     if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
         s.constexpr_ || s.aligned ||
         (s.gnu_flags.without(GnuFlag::DefaultVisibility)))
