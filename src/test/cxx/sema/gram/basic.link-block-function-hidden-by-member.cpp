@@ -3,10 +3,10 @@
 // whose class has a data member of the name declares the namespace's
 // function: the member is ignored as declared outside the innermost
 // enclosing namespace scope.
-namespace A { struct S {}; void f(S); }
+namespace A { struct S {}; void f(S); } // expected-note {{declared here}}
 struct C {
   int f;
-  void test(A::S as) { void f(); f(as); } // expected-error {{too many arguments to function call}} expected-note {{declared here}}
+  void test(A::S as) { void f(); f(as); } // expected-error {{too many arguments to function call}}
   void ok() { void f(); f(); }
 };
 void f() {}
