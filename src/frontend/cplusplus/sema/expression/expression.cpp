@@ -155,8 +155,14 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
     const struct Type record = type_table[m.type.unqualified()];
     if (m.category == ValueCategory::Prvalue &&
         record.kind != Type::Kind::ClassType &&
-        record.kind != Type::Kind::Array)
-        m.type = QualifiedType::make(m.type.unqualified(), cv_none);
+        record.kind != Type::Kind::Array) {
+        /* ([ext:gnu_restrict] this of a __restrict member function stays
+           X *__restrict, as clang has it; no other prvalue keeps it) */
+        Qualifiers kept = cv_none;
+        if (e.is(StandardKeyword::This))
+            kept = m.type.cv() & cv_restrict;
+        m.type = QualifiedType::make(m.type.unqualified(), kept);
+    }
     if (m.node && semantics[m.node].type != m.type)
         m.node = semantics.with(
             m.node, [&](SemanticNode &changed) { changed.type = m.type; });
@@ -315,6 +321,20 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
     case SyntaxKind::OperatorFunctionId: {
         DeclaratorMeaning function_name;
         VTRY(r, operator_function_id(e.operator_function_id(), function_name));
+        /* [class.copy.assign]/2: an unqualified operator= that finds a
+           class's member names its implicit copy and move assignment
+           operators too, as C::operator= does */
+        if (tokens.identifier(function_name.id) ==
+            operator_name(PreprocessingOpOrPunc::Equal)) {
+            LookupResult found = lookup_unqualified(
+                tokens.identifier(function_name.id), LookupFilter::Any);
+            EntityIndex in = {};
+            if (found.entity)
+                in = entity_table[found.entity].enclosing;
+            if (in && entity_table[in].kind == Entity::Kind::ClassType) {
+                VTRY(declared, named_assignment_operators(in, e));
+            }
+        }
         return id_expression(function_name.id, m);
     }
     case SyntaxKind::ConversionFunctionId:

@@ -42,6 +42,13 @@ AnalysisResult SemanticAnalysis::using_declaration(UsingDeclaration n)
     /* (a using-declarator naming operator new or delete is analysed too:
        what it brings was counted where declared) */
     const SyntaxRef written = n;
+    /* [ext:clang_access_declarations] a using-declarator alone, C++03's
+       access declaration (C++03 11.3/1, parsed before
+       C++11 only): the using-declaration's meaning, deprecated */
+    if (!first_element(n.elements()).is(StandardKeyword::Using)) {
+        VTRY(r, extension_used(DiagnosticId::SemaDeprecatedAccessDeclaration,
+                               written.first_token(), ""));
+    }
     bool names_allocation = false;
     for (TokenIndex t = written.first_token(); t + 1 < written.end_token();
          t = t + 1) {
@@ -623,6 +630,17 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         (class_template_of(held) || alias_template_of(held) ||
          variable_template_of(held))) {
         EntityIndex prior = entity_table.find(current_scope, name);
+        /* [namespace.udecl]/14: a declaration of the name in this
+           namespace conflicts with the target (no overloading of a class,
+           alias or variable template) */
+        if (prior && prior != held &&
+            entity_table[prior].enclosing == current_scope &&
+            !entity_table.bound_by_using(current_scope, name))
+            return ill_formed(n,
+                              "the target of a using-declaration conflicts "
+                              "with a declaration of the name in the "
+                              "namespace",
+                              "namespace.udecl");
         if (prior && prior != held)
             return not_supported_because(
                 n, "namespace.udecl",
@@ -800,10 +818,20 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
     bool names_class_member =
         !is_namespace(q.entity) &&
         entity_table[q.entity].kind == Entity::Kind::ClassType;
+    /* ([ext:clang_later_edition_features] before C++20 too, in a class
+       whose base declares the enumeration: clang's "a C++20 extension") */
+    bool base_enumeration =
+        !is_namespace(q.entity) && defining_class &&
+        entity_table[q.entity].kind == Entity::Kind::Enumeration &&
+        entity_table[entity_table[q.entity].enclosing].kind ==
+            Entity::Kind::ClassType &&
+        entity_table[q.entity].enclosing != defining_class &&
+        derived_from(defining_class, entity_table[q.entity].enclosing);
     if (!is_namespace(q.entity) &&
         entity_table[q.entity].kind == Entity::Kind::Enumeration &&
         kind == Entity::Kind::Enumerator && !found.ambiguous &&
-        tokens.files.behavior.edition >= StandardEdition::Cplusplus20) {
+        (tokens.files.behavior.edition >= StandardEdition::Cplusplus20 ||
+         base_enumeration)) {
         /* [namespace.udecl]/3, [enum.udecl]: "each using-declarator shall
            either name an enumerator" (C++20: through its enumeration), the
            name introduced in the scope the declaration is in */
@@ -1152,6 +1180,17 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                  (prior_kind == Entity::Kind::ClassType ||
                   prior_kind == Entity::Kind::Enumeration) &&
                  prior != e;
+    /* [basic.scope.declarative]/4.2 (C++98 [basic.scope.hiding]/2): a
+       variable that hides the class a using-declaration brought before
+       (the target's namespace declared it since) is bound over it, the
+       class still the variable's hidden type */
+    if (is_namespace(scope) && kind == Entity::Kind::Variable &&
+        entity_table[e].details().hidden_type == prior &&
+        entity_table.bound_by_using(scope, name)) {
+        entity_table.bind(scope, name, e, true);
+        used(t, e);
+        return AnalysisResult::WellFormed;
+    }
     if ((!plain && !types) || entity_table[e].details().hidden_type ||
         entity_table[prior].details().hidden_type)
         return not_supported_because(

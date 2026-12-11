@@ -194,16 +194,27 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         }
         return of_form(Sequence::Form::Bad);
     }
+    /* C++03's null pointer constant ([diff.cpp03.expr]): an integral
+       constant expression of value zero, a literal or not (false too) */
+    bool cxx03 =
+        !tokens.files.behavior.has(LanguageFeature::ListInitialization);
+    bool prvalue = a.category == ValueCategory::Prvalue;
     bool null_pointer_constant =
-        a.zero_literal || ff == FundamentalType::StdNullptrT;
-    /* an integral constant expression of value zero that is no literal:
-       C++03's null pointer constant ([diff.cpp03.expr]), which
-       implicit_conversion does not analyse */
-    bool maybe_null =
-        fundamental_type_is_integral(ff) &&
-        !tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
-        a.evaluation != Constness::NotConstant &&
-        (a.evaluation != Constness::Constant || a.value == 0);
+        a.zero_literal || ff == FundamentalType::StdNullptrT ||
+        (cxx03 && fundamental_type_is_integral(ff) && prvalue &&
+         a.evaluation == Constness::Constant && a.value == 0);
+    /* one whose value the analysis does not know yet: a prvalue's, or
+       what reading a glvalue gives (a glvalue's evaluation is its
+       address), which is a constant expression only for a const,
+       non-volatile object ([expr.const]/2 in C++03: "const variables ...
+       of integral or enumeration types initialized with constant
+       expressions") */
+    bool maybe_null = fundamental_type_is_integral(ff) && cxx03;
+    if (prvalue)
+        maybe_null = maybe_null && a.evaluation == Constness::Unknown;
+    else
+        maybe_null = maybe_null && a.type.cv() == cv_const &&
+                     a.evaluation != Constness::NotConstant;
     if (tf == FundamentalType::StdNullptrT) {
         /* [conv.ptr]/1: "A null pointer constant of integral type can be
            converted to a prvalue of type std::nullptr_t." */
@@ -744,6 +755,29 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
                     object_sequence(a, by_function.function), best);
                 if (order < 0 || (order == 0 && every_template))
                     return by_function;
+                /* /2.2: as good, neither a template, and the function
+                   yields the class itself (its second conversion an
+                   identity, as the constructor's): neither is better,
+                   the conversion is ambiguous ([over.best.ics]/10) */
+                bool any_template = false;
+                for (size_t index : left)
+                    if (template_of[index])
+                        any_template = true;
+                QualifiedType yielded =
+                    type_table[entity_table[by_function.function]
+                                   .type.unqualified()]
+                        .operand;
+                const struct Type &yt = type_table[yielded.unqualified()];
+                if (yt.kind == Type::Kind::LvalueReference ||
+                    yt.kind == Type::Kind::RvalueReference)
+                    yielded = yt.operand;
+                if (order == 0 && unique && !any_template &&
+                    !entity_table[by_function.function].instantiation &&
+                    yielded.unqualified() == to.unqualified()) {
+                    Sequence tie = by_function;
+                    tie.ambiguous = true;
+                    return tie;
+                }
             }
             Sequence cannot_tell = of_form(Sequence::Form::Unknown);
             cannot_tell.user_defined_if_viable = true;

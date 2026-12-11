@@ -286,6 +286,10 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                 VTRY(evaluated, expression(written, e));
             }
             dynamic_operand = e.node;
+            /* [impl.clang] the operand's virtual table is used, so its
+               virtual functions are defined: an implicit destructor's
+               error is this use's ([basic.def.odr]/8) */
+            require_destructor_definition(operand);
             if (!dynamic_operand)
                 return not_supported_because(
                     n, "expr.typeid",
@@ -471,13 +475,14 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                        kind == Entity::Kind::Enumeration;
             }
             if (type) {
-                if (!accessible(e))
-                    return ill_formed_at_token(at,
-                                               "a private or protected "
-                                               "member's name can be used only "
-                                               "by members and friends of the "
-                                               "class in which it is declared",
-                                               "class.access");
+                if (!accessible(e)) {
+                    VTRY(denied, access_error(at,
+                                              "a private or protected "
+                                              "member's name can be used only "
+                                              "by members and friends of the "
+                                              "class in which it is declared",
+                                              "class.access"));
+                }
                 used(at, e);
                 if (entity_table[e].kind == Entity::Kind::ClassType) {
                     class_named = e;
@@ -931,11 +936,25 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         /* [expr.sub]/1: "The other shall be a prvalue of unscoped
            enumeration or integral type" */
         promote_enumeration(*index);
+        /* (a complete class with no conversion function converts to
+           neither: no built-in subscript takes it, [over.built]/14) */
+        auto inconvertible = [&](QualifiedType t) {
+            const struct Type &ct = type_table[t.unqualified()];
+            return ct.kind == Type::Kind::ClassType &&
+                   entity_table[ct.entity].kind == Entity::Kind::ClassType &&
+                   entity_table[ct.entity].defined &&
+                   entity_table[ct.entity].details().size &&
+                   !has_conversion_functions(ct.entity);
+        };
+        bool no_builtin =
+            inconvertible(base->type) || inconvertible(index->type);
         if (!is_pointer(base->type) || !is_integral(index->type)) {
-            if ((fundamental_of(base->type) == FundamentalType::None &&
+            bool unhandled =
+                (fundamental_of(base->type) == FundamentalType::None &&
                  !is_pointer(base->type)) ||
                 (fundamental_of(index->type) == FundamentalType::None &&
-                 !is_pointer(index->type)))
+                 !is_pointer(index->type));
+            if (unhandled && !no_builtin)
                 return not_supported_because(
                     n, "expr.sub",
                     "a subscript with operands of unhandled types");
@@ -2005,6 +2024,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             for (SyntaxElement a : arguments) {
                 ExpressionMeaning e;
                 FunctionSet named_set;
+                size_t types_before = types.size();
+                bool one_specialization = false;
                 if (named_function_set(a, named_set)) {
                     /* [basic.lookup.argdep]/2: "If an argument is the name
                        or address of an overload set, its associated
@@ -2015,7 +2036,19 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                     e.overload_name = named_set.at;
                     for (EntityIndex f2 : named_set.functions)
                         types.append(entity_table[f2].type);
+                } else if (TokenIndex at{};
+                           template_id_argument_types(a, types, at,
+                                                      one_specialization) &&
+                           !one_specialization) {
+                    /* (a template-id naming function templates: the same,
+                       its specialization chosen for the parameter; one
+                       that names a single specialization is a typed
+                       argument, below) */
+                    e.overload_name = at;
                 } else if (!a.is(SyntaxKind::BracedInitList)) {
+                    /* (the types a single specialization's template-id
+                       added: its own type is added instead) */
+                    types.resize(types_before);
                     VTRY_SET(r, passed_expression(a, e));
                     types.append(e.type);
                 }
@@ -2270,8 +2303,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
            conversion to a pointer to function: the call is of the converted
            object */
         bool surrogate_converted = false;
+        bool several = false;
         QualifiedType surrogate =
-            sole_surrogate_target(type_table[f.type.unqualified()].entity);
+            viable_surrogate_target(f, arguments.size(), several);
         if (surrogate.unqualified() &&
             arguments.size() + 1 == operands.size()) {
             VTRY_VALUE(converted,
@@ -2282,6 +2316,13 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
            conversion functions (no surrogate call functions), calling it is
            ill-formed in a substitution context */
         if (!surrogate_converted) {
+            /* (several conversions to functions: their surrogate call
+               functions are candidates together, which is not analysed) */
+            if (several)
+                return not_supported_because(
+                    n, "over.call.object",
+                    "a call of an object of a class with several surrogate "
+                    "call functions");
             if (substituting &&
                 !converts_to_callable(type_table[f.type.unqualified()].entity))
                 return ill_formed(n,
@@ -3765,6 +3806,31 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                           "a call to an explicit object member function "
                           "without an object argument",
                           "over.call.func");
+    }
+    /* [ext:gnu_library_builtins] __builtin_operator_new and
+       __builtin_operator_delete call a usual global allocation function
+       alone */
+    if (called && !operator_expression &&
+        tokens[n.first_token()].kind == TokenKind::Identifier) {
+        uint32_t written = tokens.identifier(n.first_token());
+        if (allocation_builtin(written)) {
+            size_t length = 0;
+            tokens.pp.identifier_spelling(written - 1, &length);
+            /* (__builtin_operator_delete's 25 characters) */
+            bool deallocation = length == 25;
+            if (!usual_global_allocation(called, deallocation))
+                return ill_formed(n,
+                                  "__builtin_operator_new and "
+                                  "__builtin_operator_delete call a usual "
+                                  "global allocation or deallocation "
+                                  "function",
+                                  "ext.gnu");
+            /* (the name is the builtin's, not the function's: a use of
+               no declared entity, as another builtin's) */
+            size_t k = latest_use(n.first_token());
+            if (k < name_uses.size())
+                name_uses[k].entity = {};
+        }
     }
     size_t defaults = 0;
     if (called)

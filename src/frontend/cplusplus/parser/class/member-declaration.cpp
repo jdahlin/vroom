@@ -535,6 +535,22 @@ NodeIndex Parser::member_declaration_alternative()
     if (after_attributes && at(StandardKeyword::Using, after_attributes))
         return beyond_this_step();
 
+    /* [ext:clang_access_declarations] "using-declaration:
+       using-declarator ;": C++03's access declaration, a qualified-id
+       alone (from C++11 none: the analysis rejects the declaration
+       without decl-specifiers, as clang does) */
+    if (tokens.files.behavior.edition < StandardEdition::Cplusplus11 &&
+        ((at_identifier() && at(PreprocessingOpOrPunc::ColonColon, 1)) ||
+         at(PreprocessingOpOrPunc::ColonColon))) {
+        TentativeParse attempt(*this);
+        using_declarator();
+        if (!failed() && at(PreprocessingOpOrPunc::Semicolon)) {
+            attempt.commit();
+            add_token();
+            return finish_node(SyntaxKind::UsingDeclaration, mark, first);
+        }
+    }
+
     /* attribute-specifier-seq_opt decl-specifier-seq_opt
        member-declarator-list_opt ; and function-definition */
     TokenIndex attributes_at = position;

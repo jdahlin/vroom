@@ -190,27 +190,67 @@ bool SemanticAnalysis::class_operands_convert_to(
     return false;
 }
 
-/* [over.call.object]/2-3: the pointer to function type of the one surrogate
-   call function of class c, when it has no other (a single non-explicit
-   conversion function, no template, yielding a prvalue pointer to
-   function); empty otherwise */
-QualifiedType SemanticAnalysis::sole_surrogate_target(EntityIndex c)
+/* [over.call.object]/2: "for each non-explicit conversion function ...
+   of the form operator conversion-type-id () cv-qualifier ref-qualifier
+   ... where conversion-type-id denotes the type "pointer to function of
+   (P1, ..., Pn) returning R" ... a surrogate call function" is a
+   candidate.  Those whose function takes count arguments
+   ([over.match.viable]/2, no default arguments in a function type) and
+   whose implicit object parameter binds the object ([over.match.funcs]/4,
+   /5: a ref-qualifier & binds an lvalue, or an rvalue to a const&, &&
+   an rvalue; a cv-qualifier-seq at least the object's) are viable; the
+   arguments' conversions are not compared here */
+QualifiedType
+SemanticAnalysis::viable_surrogate_target(const ExpressionMeaning &object,
+                                          size_t count, bool &several)
 {
+    several = false;
+    EntityIndex c = type_table[object.type.unqualified()].entity;
+    /* ([impl.clang] a conversion function template makes no surrogate
+       call function: converts_to_callable) */
     OwnedArray<EntityIndex> fns, templates;
-    if (!visible_conversion_functions(c, fns, templates) || !templates.empty())
+    if (!visible_conversion_functions(c, fns, templates)) {
+        several = true;
         return {};
+    }
+    Qualifiers object_qualifiers = object_cv(object.type.cv());
+    bool lvalue = object.category == ValueCategory::Lvalue;
     QualifiedType found;
+    size_t viable = 0;
     for (EntityIndex f : fns) {
-        if (entity_table[f].explicit_)
+        const Entity &x = entity_table[f];
+        if (x.explicit_)
             continue;
         ExpressionMeaning result = conversion_function_result(f);
         const struct Type &t = type_table[result.type.unqualified()];
+        if (t.kind == Type::Kind::LvalueReference ||
+            t.kind == Type::Kind::RvalueReference) {
+            /* (a reference to function or to pointer to function: not
+               analysed) */
+            several = true;
+            return {};
+        }
         if (t.kind != Type::Kind::Pointer ||
             type_table[t.operand.unqualified()].kind != Type::Kind::Function)
-            return {};
-        if (found.unqualified())
-            return {};
+            continue;
+        const struct Type &fn = type_table[t.operand.unqualified()];
+        if (count < fn.parameter_count ||
+            (count > fn.parameter_count && !fn.variadic))
+            continue;
+        Qualifiers member = object_cv(x.member_cv);
+        if ((member & object_qualifiers) != object_qualifiers)
+            continue;
+        if (x.member_ref == RefQualifier::Rvalue && lvalue)
+            continue;
+        if (x.member_ref == RefQualifier::Lvalue && !lvalue &&
+            member != cv_const)
+            continue;
+        viable++;
         found = QualifiedType::make(result.type.unqualified(), cv_none);
+    }
+    if (viable > 1) {
+        several = true;
+        return {};
     }
     return found;
 }
@@ -693,6 +733,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         AnalysisResult refused =
             not_supported_because(n, "over.match.oper", at2);
         unsupported[unsupported.size() - 1].holder = operators_holder;
+        unsupported[unsupported.size() - 1].follows_error =
+            !operators_held_unknown;
         return refused;
     }
     OwnedArray<OverloadCandidate> candidates;
@@ -1220,10 +1262,11 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         /* [over.call.object]/2: with no operator() and one conversion to a
            pointer to function, the surrogate call function is the only
            candidate: the caller converts the object and calls the result */
+        bool several = false;
         if (!exact && candidates.empty() &&
-            sole_surrogate_target(
-                type_table[operands[0].type.unqualified()].entity)
-                .unqualified())
+            (viable_surrogate_target(operands[0], operands.size() - 1, several)
+                 .unqualified() ||
+             !several))
             return AnalysisResult::WellFormed;
         if (!exact)
             return not_supported_because(
@@ -1967,6 +2010,37 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 operands.size() == 2 && syntax.size() == 2 &&
                 syntax[1].is(SyntaxKind::BracedInitList))
                 implicit_viable = false;
+            /* [namespace.udecl]/15: a base's operator= a using-declaration
+               names, whose parameter is the implicit copy assignment's
+               const X&, is hidden by it; with every candidate such, the
+               trivial implicit one is called: the built-in copy */
+            bool all_hidden = !candidates.empty();
+            for (const OverloadCandidate &k : candidates) {
+                if (!all_hidden)
+                    break;
+                const Entity &f = entity_table[k.function];
+                const struct Type &ft = type_table[f.type.unqualified()];
+                if (k.rewritten || k.reversed || k.template_index ||
+                    f.enclosing == c || ft.parameter_count != 1) {
+                    all_hidden = false;
+                    continue;
+                }
+                QualifiedType p =
+                    type_table.parameters(f.type.unqualified())[0];
+                const struct Type &pt = type_table[p.unqualified()];
+                all_hidden = pt.kind == Type::Kind::LvalueReference &&
+                             pt.operand.cv() == cv_const &&
+                             type_table[pt.operand.unqualified()].kind ==
+                                 Type::Kind::ClassType &&
+                             type_table[pt.operand.unqualified()].entity == c;
+            }
+            if (implicit_viable && all_hidden && !declares_move &&
+                !copy_assignment_deleted(c) && operands.size() == 2 &&
+                !operands[0].type.cv().has(cv_const) &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                assigned_bitwise(c))
+                return AnalysisResult::WellFormed;
             if (implicit_viable) {
                 /* (/7: one deleted for a const or reference member is a
                    candidate as the one a declared move deletes) */
@@ -2409,13 +2483,16 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     EntityIndex object_class = type_table[ordered[0].type.unqualified()].entity;
     if (c.member) {
         if (!accessible(f, object_class))
-            /* [class.access]/4: "access control is applied to the function
+        /* [class.access]/4: "access control is applied to the function
                selected by overload resolution" */
-            return ill_formed(n,
+        {
+            VTRY(denied,
+                 access_error(n,
                               "a private or protected member's name can be "
                               "used only by members and friends of the class "
                               "in which it is declared",
-                              "class.access");
+                              "class.access"));
+        }
     }
     /* [dcl.fct.def.delete]/2 */
     VTRY_SET(r, deleted_use(at, f));
@@ -2439,7 +2516,15 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     if (c.member) {
         /* [over.binary]/1: "If a member function is selected, the expression
            is interpreted as x . operator @ ( y )" */
-        ExpressionMeaning &e = ordered[0];
+        ExpressionMeaning e = ordered[0];
+        /* [class.access.base]/6: a member a using-declaration of the
+           object's class names: the object converts to the naming class,
+           and from it to the member's class regardless of the bases'
+           access (the using-declaration's own was checked) */
+        bool by_using = x.nonstatic_member && x.enclosing != object_class &&
+                        entity_table.bound_by_using(object_class, x.name);
+        if (by_using)
+            VTRY_SET(r, to_base(at, x.enclosing, e, false, true));
         ExpressionMeaning address;
         address.type =
             QualifiedType::make(type_table.pointer_to(e.type), cv_none);
@@ -2447,7 +2532,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         address.evaluation = Constness::NotConstant;
         address.node =
             expression_node(SemanticNode::Kind::Address, address, at, e.node);
-        if (x.nonstatic_member && x.enclosing != object_class) {
+        if (x.nonstatic_member && x.enclosing != object_class && !by_using) {
             /* [over.match.funcs]/4: the implicit object argument
                designates the selected function's base class subobject. */
             QualifiedType base = QualifiedType::make(

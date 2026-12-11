@@ -275,6 +275,7 @@ PRODUCTION(clang_using_declarator_attributes, "using-declaration",
            "using using-declarator-list attribute-specifier-seq ;")
 PRODUCTION(clang_using_declarator_attributes, "using-declarator-list",
            "using-declarator-list attribute-specifier-seq")
+PRODUCTION(clang_access_declarations, "using-declaration", "using-declarator ;")
 PRODUCTION(clang_deduction_guide_attributes, "deduction-guide", "attribute-specifier-seq explicit-specifier_opt template-name ( parameter-declaration-clause ) -> simple-template-id ;")
 PRODUCTION(clang_blocks, "ptr-operator", "^ attribute-specifier-seq_opt cv-qualifier-seq_opt")
 PRODUCTION(clang_bit_int, "simple-type-specifier", "clang-bit-int-type-specifier")
@@ -307,6 +308,8 @@ PRODUCTION(clang_predefined_names, "primary-expression", "__PRETTY_FUNCTION__")
 
 PRODUCTION(clang_type_traits, "primary-expression", "clang-type-trait-expression")
 PRODUCTION(clang_type_traits, "clang-type-trait-expression", "clang-type-trait ( clang-type-trait-argument-list )")
+/* __is_lvalue_expr and __is_rvalue_expr: an expression, commas too */
+PRODUCTION(clang_type_traits, "clang-type-trait-expression", "clang-type-trait ( expression )")
 PRODUCTION(clang_type_traits, "clang-type-trait-argument-list", "clang-type-trait-argument")
 PRODUCTION(clang_type_traits, "clang-type-trait-argument-list",
            "clang-type-trait-argument-list , clang-type-trait-argument")

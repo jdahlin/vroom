@@ -75,6 +75,19 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
         }
         if (similar(m.type, to))
             return ill_formed(at, rule, "dcl.init");
+        /* [dcl.fct]/6: member function types that differ in their
+           cv-qualifier-seq (or ref-qualifier, or [ext:gnu_restrict]'s
+           __restrict) alone: no conversion takes one to the other */
+        const struct Type from_pointee =
+            type_table[source.operand.unqualified()];
+        const struct Type to_pointee = type_table[target.operand.unqualified()];
+        if (from_pointee.kind == Type::Kind::Function &&
+            to_pointee.kind == Type::Kind::Function &&
+            type_table.function_qualified(source.operand.unqualified(), cv_none,
+                                          RefQualifier::None) ==
+                type_table.function_qualified(target.operand.unqualified(),
+                                              cv_none, RefQualifier::None))
+            return ill_formed(at, rule, "dcl.init");
         return not_supported_because(at, "conv.mem",
                                      "a member pointer conversion to another "
                                      "member type of the same class");
@@ -82,6 +95,15 @@ AnalysisResult SemanticAnalysis::member_pointer_conversion(SyntaxRef at,
     QualifiedType via = QualifiedType::make(
         type_table.pointer_to_member(d, source.operand), cv_none);
     require_complete(d);
+    /* [conv.mem]/2 changes the class alone, [conv.qual] the cv-qualifiers:
+       no standard conversion takes D X::* to B Y::* (CWG794; a function
+       pointer conversion of a member function, [conv.fctptr], is left as
+       before) */
+    if (via.unqualified() != to.unqualified() &&
+        !qualification_convertible(via, to) && !similar(via, to) &&
+        type_table[source.operand.unqualified()].kind != Type::Kind::Function &&
+        type_table[target.operand.unqualified()].kind != Type::Kind::Function)
+        return ill_formed(at, rule, "dcl.init");
     if ((via.unqualified() != to.unqualified() &&
          !qualification_convertible(via, to)) ||
         entity_table[d].kind != Entity::Kind::ClassType ||

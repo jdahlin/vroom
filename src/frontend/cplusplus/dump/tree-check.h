@@ -85,9 +85,10 @@ struct TreeChecker {
             return false;
         const struct Type &record =
             analysis.type_table[node.type.unqualified()];
-        /* (an array's list temporary too) */
+        /* (an array's list temporary too, and a vector's elements,
+           [ext:gnu_vector_size]) */
         return record.kind == Type::Kind::ClassType ||
-               record.kind == Type::Kind::Array;
+               record.kind == Type::Kind::Array || is_vector_kind(record.kind);
     }
 
     bool is_bool(QualifiedType t) const
@@ -201,7 +202,11 @@ struct TreeChecker {
                 operand = TreeSort::Initializer;
             child(n, node.as<SemanticNode::Kind::Conversion>().operand(),
                   operand, false, "operand");
-            if (node.category != ValueCategory::Prvalue)
+            /* ([expr.typeid]/3: the type_info of a polymorphic glvalue's
+               most derived object, an lvalue) */
+            bool type_identification =
+                node.conversion() == ConversionKind::TypeIdentification;
+            if (node.category != ValueCategory::Prvalue && !type_identification)
                 problem(n, "a conversion's value is not a prvalue");
             if (node.conversion() == ConversionKind::LvalueToRvalue &&
                 node.as<SemanticNode::Kind::Conversion>().operand() &&
@@ -229,7 +234,7 @@ struct TreeChecker {
                                                        .operand()]
                                         .type.unqualified()]
                         .kind == Type::Kind::Array;
-            if (!array_bit_cast &&
+            if (!array_bit_cast && !type_identification &&
                 node.conversion() != ConversionKind::LvalueToRvalue &&
                 node.conversion() != ConversionKind::ArrayToPointer &&
                 node.conversion() != ConversionKind::FunctionToPointer &&

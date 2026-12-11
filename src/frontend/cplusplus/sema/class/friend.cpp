@@ -291,6 +291,17 @@ AnalysisResult SemanticAnalysis::friend_type(EntityIndex c, SyntaxRef n,
     }
     if (r != AnalysisResult::WellFormed)
         return r;
+    /* [impl.clang] friend enum E; of a declared enumeration: "elaborated
+       enum specifier cannot be declared as a friend" (-Wfriend-enum), the
+       declaration ignored ([class.friend]/3 asks for a class or a type
+       naming one; a friend enumeration befriends nothing) */
+    bool elaborated_enum = false;
+    for (SyntaxElement x : seq.elements())
+        if (x.is(SyntaxKind::ElaboratedEnumSpecifier))
+            elaborated_enum = true;
+    if (s.friend_ && s.has_type && elaborated_enum && !s.declares_enumeration &&
+        type_table[s.type.unqualified()].kind == Type::Kind::Enumeration)
+        return AnalysisResult::WellFormed;
     if (!s.friend_ || !s.has_type || s.declares_class || s.declares_enumeration)
         return not_supported_because(
             n, "class.friend",
@@ -495,6 +506,16 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
             befriend(c, found.entity);
             return AnalysisResult::WellFormed;
         }
+        /* [dcl.type.elab]/3: a class-key naming an enumeration does not
+           agree with it (clang's "use of 'E' with tag type that does not
+           match previous declaration"), one a using-declaration of the
+           space binds too */
+        if (x.kind == Entity::Kind::Enumeration &&
+            (considered || found.found_in == space))
+            return ill_formed(type,
+                              "the class-key of an elaborated-type-specifier "
+                              "agrees in kind with the class",
+                              "dcl.type.elab");
         /* a name brought by a using-declaration or directive, an entity
            that is no class */
         if (!outside || local || tokens.files.behavior.microsoft_extensions)
@@ -847,6 +868,18 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                        "target of a using-declaration",
                                        "namespace.udecl");
     }
+    /* [namespace.udecl]/14 (/10 in C++98): a function's declaration in
+       the namespace whose name a using-declaration binds to a variable,
+       enumerator or class there conflicts with it (clang's "cannot befriend
+       target of using declaration") */
+    if (using_bound && !entity_table[space].unknown_names && prior &&
+        entity_table[prior].enclosing != space &&
+        (entity_table[prior].kind == Entity::Kind::Variable ||
+         entity_table[prior].kind == Entity::Kind::Enumerator))
+        return ill_formed_at_token(m.id,
+                                   "a friend function conflicts with the "
+                                   "target of a using-declaration",
+                                   "namespace.udecl");
     if (entity_table[space].unknown_names ||
         (using_bound && (!templates_held || conflicting)))
         return not_supported_because(
@@ -1367,11 +1400,25 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         OwnedArray<EntityIndex> subobjects;
         subobject_classes(k, subobjects);
         if (edition < StandardEdition::Cplusplus11 && subobjects.empty() &&
-            !m.exceptions.written)
-            return ill_formed(n,
-                              "a friend declaration of an implicit member "
-                              "is missing its exception specification",
-                              "except.spec");
+            !m.exceptions.written) {
+            /* (an error clang recovers from: the befriending class stays
+               usable, and [impl.clang] an invalid friend declaration grants
+               access to every use, as an unsupported one does
+               (SemaAccess.cpp's MatchesFriend)) */
+            entity_table[c].access_unchecked = true;
+            /* (no recovery in a substitution: the error decides it) */
+            if (!analysing || diagnostics.suppressed || substituting)
+                return ill_formed_at_token(n.first_token(),
+                                           "a friend declaration of an "
+                                           "implicit member is missing its "
+                                           "exception specification",
+                                           "except.spec");
+            return recovered_error_at(n.first_token(),
+                                      "a friend declaration of an implicit "
+                                      "member is missing its exception "
+                                      "specification",
+                                      "except.spec");
+        }
         if (!trivial_special_members(k)) {
             /* (before C++11 no constexpr and no exception specification
                of the type to agree with) */
@@ -1550,6 +1597,11 @@ EntityIndex SemanticAnalysis::lexical_parent(EntityIndex s) const
             if (friend_definitions[i - 1].function == s)
                 return friend_definitions[i - 1].granting;
     }
+    if (entity_table[s].kind == Entity::Kind::Function &&
+        entity_table[s].c_language_linkage)
+        for (size_t i = 0; i + 1 < c_linkage_definition_scopes.size(); i += 2)
+            if (c_linkage_definition_scopes[i] == s)
+                return c_linkage_definition_scopes[i + 1];
     return entity_table[s].enclosing;
 }
 

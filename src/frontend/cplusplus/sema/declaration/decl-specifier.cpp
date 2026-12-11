@@ -498,6 +498,18 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                         continue;
                     }
                 }
+                /* [temp.names]/1, [dcl.type.class.deduct]/2: a class
+                   template's name is a type only with its
+                   template-argument-list, or as a placeholder where
+                   deduction is allowed (clang's "use of class template
+                   requires template arguments") */
+                if (cand && !allow_placeholder && class_template_of(cand) &&
+                    type_argument_expected(t))
+                    return ill_formed_at_token(t,
+                                               "a class template's name is "
+                                               "no type without its "
+                                               "template arguments",
+                                               "temp.names");
                 EntityIndex unknown = e;
                 if (!unknown) {
                     AnalysisResult r = not_supported(
@@ -1124,6 +1136,19 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                                    "class after a nested-name-specifier "
                                    "names its constructor, not a type",
                                    "class.qual");
+    /* [temp.names]/1: a qualified class template's name is no type
+       without its template arguments (ns::B, clang's "use of class
+       template 'ns::B' requires template arguments") */
+    /* (not before ( or {: a functional cast's placeholder, [dcl.type.class.deduct]/2) */
+    if (!e && !allow_placeholder && found.unknown_entity &&
+        class_template_of(found.unknown_entity) &&
+        !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftParenthesis) &&
+        !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftBrace) &&
+        type_argument_expected(t))
+        return ill_formed_at_token(t,
+                                   "a class template's name is no type "
+                                   "without its template arguments",
+                                   "temp.names");
     if (!e && allow_placeholder) {
         EntityIndex cand = found.unknown_entity;
         if (!cand) {
@@ -1181,7 +1206,20 @@ AnalysisResult SemanticAnalysis::named_member_type(
                entity_table[e].kind != Entity::Kind::TypedefName)) {
         /* [temp.res]/5, [namespace.qual]: the nominated scope declares no
            such name */
-        if (!e && naming && !instantiation_depth && !defining_class &&
+        /* (in a class template's instantiation too, outside function
+           bodies, substitutions and calls' overload resolution (CWG1391:
+           a candidate may be eliminated before its class is needed), when
+           the class named is complete: its
+           members are all declared, typename T::type of a T that has
+           none) */
+        bool complete_class =
+            naming && entity_table[naming].kind == Entity::Kind::ClassType &&
+            entity_table[naming].defined &&
+            entity_table[naming].details().size && naming != defining_class &&
+            !class_defined_with_errors(naming) && !function_state.active &&
+            !substituting && !resolving_calls;
+        if (!e && naming && (!instantiation_depth || complete_class) &&
+            (!defining_class || complete_class) &&
             !n.is(SyntaxKind::TypeRequirement) &&
             !unparsed_may_declare(tokens.identifier(t))) {
             LookupResult any = lookup_qualified(naming, tokens.identifier(t),
@@ -1210,8 +1248,9 @@ AnalysisResult SemanticAnalysis::named_member_type(
                            "only by members and friends of the class in "
                            "which it is declared";
         /* (a substitution fails by it) */
-        if (instantiation_depth || substituting)
-            return ill_formed_at_token(t, rule, "class.access");
+        if (instantiation_depth || substituting) {
+            VTRY(denied, access_error(t, rule, "class.access"));
+        }
         /* [impl.clang] the type named all the same: the declaration is
            ill-formed and declares */
         static_cast<void>(recovered_error_at(t, rule, "class.access"));
@@ -1252,11 +1291,11 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, EntityIndex e,
         entity_table[declared].kind != Entity::Kind::ClassType ||
         accessible_named_in(naming, declared, access))
         return AnalysisResult::WellFormed;
-    return ill_formed_at_token(t,
-                               "a member of a base class named in a derived "
-                               "class is accessible only where it is "
-                               "accessible as a member of that class",
-                               "class.access.base");
+    return access_error(t,
+                        "a member of a base class named in a derived "
+                        "class is accessible only where it is "
+                        "accessible as a member of that class",
+                        "class.access.base");
 }
 
 /*
@@ -1351,15 +1390,91 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
     if (entity_table[e].enclosing &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
-        !accessible(e))
-        return ill_formed_at_token(id,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+        !accessible(e)) {
+        VTRY(denied, access_error(id,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     used(id, e);
     c = named;
     return AnalysisResult::WellFormed;
+}
+
+/*
+ * Whether the name at t, when it is a whole template-argument, is one of a
+ * known class or alias template's type parameters (else, a template
+ * template parameter's or a builtin template's, it may name a template:
+ * [temp.arg.template]/1).  A name that is no whole template-argument is a
+ * type where it stands.
+ */
+bool SemanticAnalysis::type_argument_expected(TokenIndex t) const
+{
+    if (!t)
+        return true;
+    auto op = [&](TokenIndex k) {
+        if (tokens[k].kind != TokenKind::OperatorOrPunctuator)
+            return PreprocessingOpOrPunc::Semicolon;
+        return preprocessing_op_or_punc_primary(tokens[k].op_or_punc);
+    };
+    PreprocessingOpOrPunc before = op(t - 1), after = op(t + 1);
+    if ((before != PreprocessingOpOrPunc::Less &&
+         before != PreprocessingOpOrPunc::Comma) ||
+        (after != PreprocessingOpOrPunc::Greater &&
+         after != PreprocessingOpOrPunc::GreaterGreater &&
+         after != PreprocessingOpOrPunc::Comma))
+        return true;
+    /* the template-argument-list's < and this argument's position */
+    uint32_t index = 0;
+    int depth = 0;
+    TokenIndex k = t;
+    TokenIndex second{1};
+    while (second < k) {
+        k--;
+        PreprocessingOpOrPunc o = op(k);
+        if (o == PreprocessingOpOrPunc::Greater ||
+            o == PreprocessingOpOrPunc::RightParenthesis ||
+            o == PreprocessingOpOrPunc::RightBracket)
+            depth++;
+        else if (o == PreprocessingOpOrPunc::GreaterGreater)
+            depth += 2;
+        else if (o == PreprocessingOpOrPunc::LeftParenthesis ||
+                 o == PreprocessingOpOrPunc::LeftBracket)
+            depth--;
+        else if (o == PreprocessingOpOrPunc::Less && depth-- == 0)
+            break;
+        else if (o == PreprocessingOpOrPunc::Comma && depth == 0)
+            index++;
+        if (depth < 0 || o == PreprocessingOpOrPunc::Semicolon ||
+            o == PreprocessingOpOrPunc::LeftBrace)
+            return false;
+    }
+    if (!k || op(k) != PreprocessingOpOrPunc::Less ||
+        tokens[k - 1].kind != TokenKind::Identifier)
+        return false;
+    LookupResult found =
+        lookup_unqualified(tokens.identifier(k - 1), LookupFilter::Any);
+    EntityIndex e = found.entity;
+    if (!e)
+        e = found.unknown_entity;
+    TemplateRef r = class_template_of(e);
+    if (!r)
+        r = alias_template_of(e);
+    if (!r || !function_templates[r].parameter_count)
+        return false;
+    const FunctionTemplate &f = function_templates[r];
+    uint32_t last = f.parameter_count - 1;
+    if (index > last) {
+        if (!template_parameter_is_pack(f.first_parameter + last))
+            return false;
+        index = last;
+    }
+    TemplateParameterParts form;
+    if (!template_parameter_form(
+            template_parameter_nodes[f.first_parameter + index], form))
+        return false;
+    return form.type && !form.template_template;
 }
 
 } // namespace cplusplus
