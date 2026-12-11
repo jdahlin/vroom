@@ -896,7 +896,7 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
    lambda's enclosing function's */
 bool SemanticAnalysis::has_this_object()
 {
-    if (LambdaContext *l = current_lambda()) {
+    if (Optional<LambdaContext &> l = current_lambda()) {
         if (!l->enclosing_this.unqualified())
             return false;
         if (l->default_capture != CaptureDefault::None)

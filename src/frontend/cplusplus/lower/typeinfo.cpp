@@ -157,8 +157,7 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     for (size_t i = 0; i < text.size(); i++)
         bytes[i] = static_cast<uint8_t>(text.data()[i]);
     bytes[text.size()] = 0;
-    cc::ast_builder_symbol_raw_data(c, ns, bytes.data(), bytes.size(), nullptr,
-                                    0);
+    cc::ast_builder_symbol_raw_data(c, ns, bytes.data(), bytes.size());
     cc::ast_builder_symbol_flags_add(c, ns, cc::AstSymbolFlagDefined);
 
     OwnedArray<TableEntry> entries;
@@ -271,7 +270,7 @@ bool CLowering::fundamental_typeinfos()
                     bytes[i] = static_cast<uint8_t>(text.data()[i]);
                 bytes[text.size()] = 0;
                 cc::ast_builder_symbol_raw_data(c, ns, bytes.data(),
-                                                bytes.size(), nullptr, 0);
+                                                bytes.size());
                 cc::ast_builder_symbol_flags_add(c, ns,
                                                  cc::AstSymbolFlagDefined);
                 OwnedArray<TableEntry> entries;

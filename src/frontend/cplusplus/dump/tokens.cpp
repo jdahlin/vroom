@@ -32,9 +32,9 @@ static void dump_escaped(common::Buffer *out, const char *s, size_t n)
 }
 
 void dump_token(common::Buffer *out, const char *name, const char *spelling,
-                size_t n, SourcePosition p, const SourceFiles *files,
+                size_t n, SourcePosition p, Optional<const SourceFiles &> files,
                 const PreprocessingToken &pp, bool raw,
-                const unsigned char *physical)
+                CheckedSpan<const unsigned char> physical)
 {
     print(out, name, " '");
     dump_escaped(out, spelling, n);
@@ -48,9 +48,9 @@ void dump_token(common::Buffer *out, const char *name, const char *spelling,
         common::buffer_string_append(out, " [StartOfLine]");
     if (pp.after_white_space && !raw)
         common::buffer_string_append(out, " [LeadingSpace]");
-    if (pp.spelling_differs && physical) {
+    if (pp.spelling_differs && !physical.empty()) {
         common::buffer_string_append(out, " [UnClean='");
-        dump_escaped(out, chars_of(physical), pp.extent);
+        dump_escaped(out, chars_of(physical.data()), physical.size());
         common::buffer_string_append(out, "']");
     }
     common::buffer_string_append(out, "\n");
@@ -130,7 +130,7 @@ bool dump_raw_tokens(const char *path,
     SourceFile file;
     if (!file.open(path))
         return false;
-    diagnostics.file = &file;
+    diagnostics.file = file;
     LexerOptions options;
     options.retain_white_space = options.retain_comments = true;
     Lexer l(file, behavior, diagnostics, options);
@@ -140,20 +140,20 @@ bool dump_raw_tokens(const char *path,
         spelling.clear();
         l.spelling(pp, spelling.get());
         dump_token(out, clang_token_name(l, pp), spelling.data(),
-                   spelling.size(), file.position(pp.location), nullptr, pp,
-                   true, file.physical_characters + pp.location);
+                   spelling.size(), file.position(pp.location), {}, pp, true,
+                   {file.physical_characters + pp.location, pp.extent});
     }
     /* the diagnostics are rendered while the file is open */
     for (const DiagnosticMessage &m : diagnostics.messages)
         diagnostics.render(m, messages);
-    diagnostics.file = nullptr;
+    diagnostics.file = none_value;
     return true;
 }
 
 /* #embed's bytes ([ext.clang]): a scratch file named <embed> */
 static bool dump_embedded(const SourceFiles &files, const PreprocessingToken &t)
 {
-    const SourceFiles::Entry *e = files.find(t.location);
+    Optional<const SourceFiles::Entry &> e = files.find(t.location);
     return e && e->scratch && !strcmp(e->name.c_str(), "<embed>");
 }
 
@@ -242,18 +242,19 @@ void dump_preprocessing(const DumpRequest &r, SourceFiles &files,
             spelling.clear();
             if (piece.kind != PreprocessingTokenKind::EndOfFile)
                 files.spelling(piece, spelling.get());
-            const SourceFiles::Entry *e = files.find(piece.location);
+            Optional<const SourceFiles::Entry &> e = files.find(piece.location);
             /* a replaced token is where its invocation is; its physical
                characters only when it is not */
             SourceLocation place = piece.location;
-            const unsigned char *physical = nullptr;
+            CheckedSpan<const unsigned char> physical;
             if (piece.expansion)
                 place = piece.expansion;
             else if (e)
-                physical =
-                    e->file.physical_characters + piece.location - e->base;
+                physical = {e->file.physical_characters + piece.location -
+                                e->base,
+                            piece.extent};
             dump_token(out, name, spelling.data(), spelling.size(),
-                       files.position(place), &files, piece, false, physical);
+                       files.position(place), files, piece, false, physical);
         }
         i += pieces - 1;
     }
@@ -290,15 +291,16 @@ void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
             spelling.clear();
             if (p.kind != PreprocessingTokenKind::EndOfFile)
                 files.spelling(p, spelling.get());
-            const SourceFiles::Entry *e = files.find(p.location);
+            Optional<const SourceFiles::Entry &> e = files.find(p.location);
             SourceLocation place = p.location;
-            const unsigned char *physical = nullptr;
+            CheckedSpan<const unsigned char> physical;
             if (p.expansion)
                 place = p.expansion;
             else if (e)
-                physical = e->file.physical_characters + p.location - e->base;
+                physical = {e->file.physical_characters + p.location - e->base,
+                            p.extent};
             dump_token(out, name, spelling.data(), spelling.size(),
-                       files.position(place), &files, p, false, physical);
+                       files.position(place), files, p, false, physical);
         }
         if (tokens.at_end(i))
             break;

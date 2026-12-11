@@ -40,7 +40,7 @@ VPRIV int program_spawn(const struct vccd::Request *r, const char *prog)
     for (i = 0; i < 3; i++)
         if (r->fds[i] >= 0)
             posix_spawn_file_actions_adddup2(&fa, r->fds[i], i);
-    posix_spawn_file_actions_addchdir(&fa, r->cwd);
+    posix_spawn_file_actions_addchdir_np(&fa, r->cwd);
     r->argv[0] = VUNCONST(char *, prog);
 #ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
     /* only 0-2 reach the child: other workers' request fds are open meanwhile */

@@ -1552,10 +1552,10 @@ AnalysisResult SemanticAnalysis::list_initialization(SyntaxRef list,
         return not_supported_because(
             list, "temp.variadic",
             "a designated or scalar list with a pack expansion");
-    const OwnedArray<uint32_t> *saved = clause_packs;
-    clause_packs = nullptr;
+    Optional<const OwnedArray<uint32_t> &> saved = clause_packs;
+    clause_packs = none_value;
     if (expanded)
-        clause_packs = &packs;
+        clause_packs = packs;
     AnalysisResult r;
     /* (an rvalue reference to a union is not followed: the constant
        evaluator misses a read of its inactive member) */

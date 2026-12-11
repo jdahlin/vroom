@@ -169,7 +169,7 @@ VPRIV CodegenValue WALK_LOWER(bitop)(
     CodegenContext *e, int bi, int size,
     CodegenValue
         a); /* CC_BUILTIN_CLZ.. CC_BUILTIN_BSWAP64: a nonzero where the builtin requires it */
-VPRIV CodegenValue WALK_LOWER(alloca)(
+VPRIV CodegenValue WALK_LOWER(stack_allocate)(
     CodegenContext *e, CodegenValue n); /* n bytes on the stack, 16-aligned */
 VPRIV int WALK_LOWER(tlsaddr)(
     CodegenContext *e, uint32_t ref,

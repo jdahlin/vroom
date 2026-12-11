@@ -74,7 +74,10 @@ VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
     /* exactly three fds (stdin, stdout, stderr); any other count closes all we got */
     if (got < 0)
         m.msg_controllen = 0;
+#pragma clang diagnostic push /* musl's CMSG_NXTHDR compares mixed signs */
+#pragma clang diagnostic ignored "-Wsign-compare"
     for (c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+#pragma clang diagnostic pop
         if (c->cmsg_len < CMSG_LEN(0)) /* (CMSG_NXTHDR would not advance) */
             break;
         if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS)

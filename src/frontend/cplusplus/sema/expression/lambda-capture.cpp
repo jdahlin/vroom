@@ -417,7 +417,7 @@ AnalysisResult SemanticAnalysis::variable_capture(SyntaxRef n, LambdaContext &l,
        odr-usable there only if that lambda captures it or has a
        capture-default.  Checked here, before this lambda's body: clang
        reports it on the capture whatever the body holds. */
-    LambdaContext *outer = current_lambda();
+    Optional<LambdaContext &> outer = current_lambda();
     if (outer && owner != function_state.function &&
         outer->default_capture == CaptureDefault::None &&
         !captured_by_name(e)) {
@@ -602,7 +602,7 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
 
 AnalysisResult SemanticAnalysis::bind_init_captures(EntityIndex scope)
 {
-    LambdaContext *l = current_lambda();
+    Optional<LambdaContext &> l = current_lambda();
     for (size_t i = l->first_capture; i < lambda_captures.size(); i++) {
         const CaptureRecord c = lambda_captures[i];
         if (!c.init_capture)

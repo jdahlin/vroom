@@ -69,7 +69,7 @@ void plan_typeinfo(const SemanticAnalysis &analysis, TypeIndex t, bool runtime,
     out.length = 2;
     out.define = true;
     EntityIndex k;
-    const DynamicClass *d = {};
+    Optional<const DynamicClass &> d;
     switch (r.kind) {
     case Type::Kind::Fundamental:
         out.library = "__fundamental_type_info";
@@ -93,8 +93,8 @@ void plan_typeinfo(const SemanticAnalysis &analysis, TypeIndex t, bool runtime,
                         [analysis.class_bases[x.details().first_base]];
                 EntityIndex be =
                     analysis.type_table[b.type.unqualified()].entity;
-                bool base_dynamic = analysis.dynamic_of(be);
-                bool is_dynamic = d;
+                bool base_dynamic = static_cast<bool>(analysis.dynamic_of(be));
+                bool is_dynamic = static_cast<bool>(d);
                 single =
                     !b.virtual_base && b.access == Access::Public &&
                     (analysis.empty_class(be) || base_dynamic == is_dynamic);

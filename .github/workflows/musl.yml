@@ -1,0 +1,54 @@
+# musl libc as vcc's host: vcc built by clang 23 on Alpine (ci/alpine.Dockerfile)
+# and the C suites run there (ci/premerge.sh musl).  The checkout runs on the
+# Ubuntu runner and the job in a container of its own, with the workspace
+# mounted: the runner's JavaScript actions need glibc, so the job cannot be a
+# `container:` job on Alpine.
+name: musl
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: musl
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Alpine image
+        run: docker build -q -t vroom-alpine -f ci/alpine.Dockerfile ci
+      # a hash of the installed packages' versions, clang, lld and QEMU:
+      # Alpine moves its packages under an unchanged Dockerfile, and a cached
+      # pass is not run again with the new linker or emulator
+      - name: Tool fingerprint
+        id: tools
+        run: |
+          fp=$(docker run --rm vroom-alpine sh -c \
+            'apk info -v | sort; clang --version; ld.lld --version; qemu-system-aarch64 --version' 2>&1 \
+            | sha256sum | cut -c1-16)
+          echo "toolfp=$fp" >> "$GITHUB_OUTPUT"
+          echo "tool fingerprint $fp"
+      # clang's reference results and vcc objects that passed (vcc-ctests.py
+      # checks their own keys)
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/linux/src/ctests/ref
+            build/linux/src/ctests/pass
+          key: ci-musl-${{ steps.tools.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-musl-${{ steps.tools.outputs.toolfp }}-
+      - name: ci/premerge.sh musl
+        env:
+          CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e CI_JOBS="$(nproc)" -e CI_FULL -e GITHUB_ACTIONS \
+            -e GITHUB_STEP_SUMMARY=/tmp/step-summary -v "$GITHUB_STEP_SUMMARY:/tmp/step-summary" \
+            -v "$PWD:$PWD" -w "$PWD" vroom-alpine ci/premerge.sh musl
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: musl-logs
+          path: build/linux/ci-logs/
+          if-no-files-found: ignore

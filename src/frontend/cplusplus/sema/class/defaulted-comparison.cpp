@@ -71,7 +71,7 @@ void SemanticAnalysis::note_defaulted_equality(EntityIndex c, EntityIndex f)
 AnalysisResult SemanticAnalysis::compare_subobjects(
     TokenIndex at, QualifiedType type, ExpressionMeaning x, ExpressionMeaning y,
     ExpressionMeaning &all, bool &any, bool &deleted,
-    OwnedArray<SemanticIndex> *statements, QualifiedType category,
+    Optional<OwnedArray<SemanticIndex> &> statements, QualifiedType category,
     bool &constant)
 {
     /* a copy: array_element interns types, which moves the table */
@@ -522,9 +522,9 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                 r = member_access(at, member, sides[k]);
             VTRY(r2, r);
         }
-        OwnedArray<SemanticIndex> *collected = nullptr;
+        Optional<OwnedArray<SemanticIndex> &> collected;
         if (three_way)
-            collected = &statements;
+            collected = statements;
         AnalysisResult r =
             compare_subobjects(at, type, sides[0], sides[1], all, any, deleted,
                                collected, category, constant);
@@ -546,7 +546,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             bool unused = true;
             AnalysisResult q = compare_subobjects(
                 at, type, sides[0], sides[1], equal_all, equal_any,
-                equal_deleted, nullptr, category, unused);
+                equal_deleted, none_value, category, unused);
             diagnostics.discard_since(before);
             if (q != AnalysisResult::WellFormed)
                 equal_known = false;

@@ -133,7 +133,7 @@ VPRIV CodegenValue virbuild_frame(CodegenContext *e, bool ret, uint32_t level)
                        .register_number = (uint8_t)r);
 }
 /* alloca, VLAs and their scopes: the stack pointer as VIR's alloca, stacksave and stackrestore */
-VPRIV CodegenValue virbuild_alloca(CodegenContext *e, CodegenValue n)
+VPRIV CodegenValue virbuild_stack_allocate(CodegenContext *e, CodegenValue n)
 {
     uint32_t size = virbuild_walker_value_get(e, &n, vir::Type::I64);
     int r;

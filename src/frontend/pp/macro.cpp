@@ -256,11 +256,10 @@ VPRIV void macro_define(pp::Context *p, pp::PpContext *c, uint32_t b,
         pp::macro_named_variadic_warn(p, c, vt, b, e);
     {
         /* -Wmacro-redefined: a different definition replacing a live one */
-        uintptr_t o = pp::macro_table_get(p, m->name);
-        const auto *om =
-            reinterpret_cast<const pp::Macro *>(o & ~static_cast<uintptr_t>(1));
+        pp::MacroEntry o = pp::macro_table_get(p, m->name);
+        const pp::Macro *om = o.macro();
 
-        if (o && !(o & 1) && om != m && !om->builtin &&
+        if (o && !o.disabled() && om != m && !om->builtin &&
             !pp::macro_is_same(om, m)) [[unlikely]] {
             uint32_t nloc = c->location + vt[b].off;
             pp::DiagSpan r = {.b = nloc, .e = nloc + vt[b].len};

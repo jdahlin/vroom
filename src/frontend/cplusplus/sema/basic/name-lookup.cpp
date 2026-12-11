@@ -149,7 +149,7 @@ const char *
 SemanticAnalysis::unknown_name_subclause(const LookupResult &r,
                                          const char *otherwise) const
 {
-    if (!r.unknown_entity && r.unknown_because)
+    if (!r.unknown_entity && r.unknown_because[0])
         return r.unknown_because;
     return unknown_name_subclause(r.unknown_entity, otherwise);
 }
@@ -161,7 +161,7 @@ SemanticAnalysis::unknown_name_subclause(EntityIndex e,
     /* a name a refused declaration held: that declaration's reason (a
        use of it must not hide it), else, for a template's name, [temp.names]/1: "A
        template specialization ... can be referred to by a template-id" */
-    if (e && entity_table[e].details().held_because)
+    if (e && entity_table[e].details().held_because[0])
         return entity_table[e].details().held_because;
     if (e && entity_table[e].held_by_template)
         return "temp.names";
@@ -173,7 +173,7 @@ void SemanticAnalysis::note_held(EntityIndex e)
     held_pending.append(e);
     /* a local declaration refused inside a body: the names after it need
        the reason now, not when the whole declaration ends */
-    if (!entity_table[e].details().held_because &&
+    if (!entity_table[e].details().held_because[0] &&
         unsupported.size() > declaration_refusals)
         entity_table.set(entity_table[e], &EntityDetails::held_because,
                          unsupported[declaration_refusals].subclause);
@@ -185,7 +185,7 @@ void SemanticAnalysis::note_unknown_scope(EntityIndex scope)
 {
     entity_table[scope].unknown_names = true;
     unknown_scopes_pending.append(scope);
-    if (!entity_table[scope].details().unknown_because &&
+    if (!entity_table[scope].details().unknown_because[0] &&
         unsupported.size() > declaration_refusals)
         entity_table.set(entity_table[scope], &EntityDetails::unknown_because,
                          unsupported[declaration_refusals].subclause);
@@ -208,7 +208,7 @@ void SemanticAnalysis::mark_unknown(LookupResult &r, const char *because,
                                     EntityDetails::HeldCause by) const
 {
     r.unknown = true;
-    if (!r.unknown_because) {
+    if (!r.unknown_because[0]) {
         r.unknown_because = because;
         r.unknown_by = by;
     }
@@ -218,7 +218,7 @@ void SemanticAnalysis::mark_unknown(LookupResult &r, const char *because,
    that made them so, else the using-directive's */
 const char *SemanticAnalysis::unknown_scope_subclause(EntityIndex s) const
 {
-    if (entity_table[s].details().unknown_because)
+    if (entity_table[s].details().unknown_because[0])
         return entity_table[s].details().unknown_because;
     return "namespace.udir";
 }

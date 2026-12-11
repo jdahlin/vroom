@@ -47,7 +47,7 @@ static const pp::Macro *expansion_find(pp::Context *p, uint32_t loc,
     const pp::FileEntry *e;
     const lex::Token *t;
     uint32_t i;
-    uintptr_t m;
+    const pp::Macro *m = nullptr;
 
     if (!pp::location_is_valid(p, loc, &e) ||
         !(t = pp::expansion_token_at(e, loc - e->location_base, &i)))
@@ -70,10 +70,10 @@ static const pp::Macro *expansion_find(pp::Context *p, uint32_t loc,
         t = &e->lex_file->tok[i - 1];
     }
     if (t->kind != lex::LexTokenIdentifier ||
-        !(m = pp::macro_table_get(p, t->id) & ~static_cast<uintptr_t>(1)))
+        !(m = pp::macro_table_get(p, t->id).macro()))
         return nullptr;
     *b = e->location_base + t->off;
-    return reinterpret_cast<const pp::Macro *>(m);
+    return m;
 }
 
 /* loc is in the expansion of an object-like macro (-Wexpansion-to-defined) */
@@ -314,15 +314,13 @@ static int expansion_chain_build(pp::Context *p, const pp::Macro *m,
     }
     for (uint32_t i = 0; i < m->body_count; i++) {
         const lex::Token *t = &m->body[i];
-        uintptr_t v;
-        const pp::Macro *x;
+        const pp::Macro *x = nullptr;
         int r;
 
         if (t->kind != lex::LexTokenIdentifier ||
             (m->parameter_indices && m->parameter_indices[i]) ||
-            !(v = pp::macro_table_get(p, t->id) & ~static_cast<uintptr_t>(1)))
+            !(x = pp::macro_table_get(p, t->id).macro()))
             continue;
-        x = reinterpret_cast<const pp::Macro *>(v);
         if (x == m || x->kind == pp::PpMacroBuiltin ||
             (x->kind == pp::PpMacroFunctionLike &&
              (i + 1 >= m->body_count ||
@@ -652,7 +650,7 @@ VPRIV bool fixit_is_in_macro(const pp::Context *p, uint32_t b, uint32_t e)
         uint32_t id = common::intern_find(s + i, j - i,
                                           common::intern_hash(s + i, j - i));
 
-        return id && (pp::macro_table_get(p, id) & ~static_cast<uintptr_t>(1));
+        return id && static_cast<bool>(pp::macro_table_get(p, id));
     }
 }
 
@@ -666,7 +664,7 @@ int macro_name_is_defined(const pp::Context *p, const char *name)
     size_t n = strlen(name);
     uint32_t id = common::intern_find(name, n, common::intern_hash(name, n));
 
-    return id && (pp::macro_table_get(p, id) & ~static_cast<uintptr_t>(1));
+    return id && static_cast<bool>(pp::macro_table_get(p, id));
 }
 
 VPRIV void expansion_notes_adjust(pp::Context *p, pp::DiagRecord *top,

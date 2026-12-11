@@ -69,7 +69,7 @@ struct DiagnosticsSuppressedIf {
 
 /* a pp-number read by the grammars of [lex.icon] and [lex.fcon] */
 struct Lexer::PpNumberAnalysis {
-    const char *spelling = nullptr;
+    const char *spelling = "";
     size_t length = 0;
     /* [lex.icon]/1 Table 7: the base N of the digits (10 for a decimal
        floating-point-literal, 16 for a hexadecimal one) */

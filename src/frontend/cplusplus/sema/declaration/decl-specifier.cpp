@@ -85,9 +85,9 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     bool allow_placeholder = placeholder_allowed;
     placeholder_allowed = false;
     const char *forbidden = placeholder_forbidden;
-    placeholder_forbidden = {};
+    placeholder_forbidden = "";
     if (allow_placeholder)
-        forbidden = {};
+        forbidden = "";
     /* [dcl.spec.auto]/6: a placeholder where none is allowed */
     auto placeholder_not_allowed = [&](TokenIndex at) {
         std::array<char, 160> text;
@@ -108,7 +108,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     TypeIndex named = 0;
     bool declares_class = false, declares_enumeration = false;
     TokenIndex named_at = 0, duplicate = 0;
-    const char *duplicate_spelling = nullptr;
+    const char *duplicate_spelling = "";
     auto count = [&](unsigned &n, TokenIndex t, const char *spelling) {
         if (n++ && !duplicate) {
             duplicate = t;
@@ -365,7 +365,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     bool decltype_auto =
                         !final_part.is_token() ||
                         final_part.keyword() != StandardKeyword::Auto;
-                    if (!allow_placeholder && forbidden)
+                    if (!allow_placeholder && forbidden[0])
                         return placeholder_not_allowed(
                             final_part.first_token());
                     if (!allow_placeholder ||
@@ -726,7 +726,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             }
             /* [dcl.spec.auto]/1: a placeholder-type-specifier; where the
                context does not take one, the detail says which */
-            if (!allow_placeholder && forbidden)
+            if (!allow_placeholder && forbidden[0])
                 return placeholder_not_allowed(t);
             if (!allow_placeholder) {
                 const char *context = "in a declaration that takes none";

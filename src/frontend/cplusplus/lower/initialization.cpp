@@ -127,7 +127,7 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
             return assign(t, object, dereference(arguments[0], t));
         }
     }
-    uint32_t before = hand_over_arguments(guarded, arguments, nullptr);
+    uint32_t before = hand_over_arguments(guarded, arguments);
     uint32_t call = special_call(
         n.entity_b(), address_of(object, pointer_to(type_of(object))),
         {arguments.data(),
@@ -202,7 +202,7 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
             return construct_at(x, object, 0, x.at);
         /* [dcl.init]/7.2: each element, first to last */
         uint32_t loop = each_element(s, t, type(element, x.at), count, false,
-                                     x.entity_b(), x.at, &x, element);
+                                     x.entity_b(), x.at, x, element);
         if (!loop)
             return 0;
         return statement_expression(void_type, block(&loop, 1));
@@ -294,7 +294,7 @@ uint32_t CLowering::zero_in_place(const SemanticNode &x,
         cc::ast_builder_integer(c, parameters[1], 0),
         cc::ast_builder_integer(c, size_type, static_cast<int64_t>(size))};
     uint32_t call = runtime_call(memset_function, "memset", v,
-                                 parameters.data(), arguments.data(), 3);
+                                 {parameters.data(), 3}, {arguments.data(), 3});
     if (!call)
         return 0;
     return cast(call, void_type, cc::AstCastVoid);
@@ -565,13 +565,14 @@ uint32_t CLowering::temporary_object(SemanticIndex n)
     return dereference(comma(pointer, made, address_of(variable, pointer)), t);
 }
 
-const SemanticNode *CLowering::backing_array(SemanticIndex init) const
+Optional<const SemanticNode &>
+CLowering::backing_array(SemanticIndex init) const
 {
     const SemanticNode &x = node(init);
     if (x.kind != SemanticNode::Kind::InitializerList ||
         x.as<SemanticNode::Kind::InitializerList>().elements_count() != 2 ||
         record(x.type).kind != Type::Kind::ClassType)
-        return nullptr;
+        return none_value;
     /* (the initializer_list's pointer: its conversion is marked as a read
        of the array's compound literal) */
     const SemanticNode &first = node(analysis.semantics.nodes(
@@ -580,10 +581,10 @@ const SemanticNode *CLowering::backing_array(SemanticIndex init) const
         first.conversion() != ConversionKind::LvalueToRvalue ||
         node(first.as<SemanticNode::Kind::Conversion>().operand()).kind !=
             SemanticNode::Kind::CompoundLiteral)
-        return nullptr;
-    return &node(node(first.as<SemanticNode::Kind::Conversion>().operand())
-                     .as<SemanticNode::Kind::CompoundLiteral>()
-                     .initializer());
+        return none_value;
+    return node(node(first.as<SemanticNode::Kind::Conversion>().operand())
+                    .as<SemanticNode::Kind::CompoundLiteral>()
+                    .initializer());
 }
 
 /* the object _ZGR<static_owner>_ of type t
@@ -653,8 +654,8 @@ uint32_t CLowering::static_array(SemanticIndex n)
     uint32_t s = reference_temporary_symbol(t, x.at);
     if (!s)
         return 0;
-    const SemanticNode *outer = static_backing;
-    static_backing = nullptr;
+    Optional<const SemanticNode &> outer = static_backing;
+    static_backing = none_value;
     size_t entry = static_storage.size();
     static_storage.append({.owner = static_owner, .temporary = s});
     uint32_t made = initialize_into(s, x.type, t, n);
@@ -677,7 +678,7 @@ uint32_t CLowering::static_array(SemanticIndex n)
                 analysis.entity_table[static_owner].c11_thread_local))
             return 0;
         uint32_t registered = destructor_registration(
-            f, cc::ast_builder_type_function(c, void_type, nullptr, 0, false),
+            f, cc::ast_builder_type_function(c, void_type),
             cast(cc::ast_builder_integer(
                      c, cc::ast_builder_type_basic(cc::AstTypeLong), 0),
                  pointer_to(void_type), cc::AstCastIntegerToPointer),
@@ -729,8 +730,8 @@ uint32_t CLowering::full_expression_temporary(cc::AstQualifiedType t)
 
 bool CLowering::take_extended(const SemanticNode &n)
 {
-    if (&n == extended_temporary) {
-        extended_temporary = nullptr;
+    if (extended_temporary == n) {
+        extended_temporary = none_value;
         return true;
     }
     for (const SemanticNode *m : extended_members)
@@ -739,7 +740,7 @@ bool CLowering::take_extended(const SemanticNode &n)
     return false;
 }
 
-const SemanticNode *CLowering::bound_temporary(SemanticIndex reference) const
+const SemanticNode &CLowering::bound_temporary(SemanticIndex reference) const
 {
     const SemanticNode *root = &node(
         node(reference).as<SemanticNode::Kind::BindReference>().operand());
@@ -754,7 +755,7 @@ const SemanticNode *CLowering::bound_temporary(SemanticIndex reference) const
             continue;
         }
         if (root->kind != SemanticNode::Kind::Indirection)
-            return root;
+            return *root;
         const SemanticNode &operand = node(root->children()[0]);
         /* [dcl.init.ref]/5.3: a base class subobject of the temporary,
            *(Base *)&temporary, through each base on the way: the temporary
@@ -778,7 +779,7 @@ const SemanticNode *CLowering::bound_temporary(SemanticIndex reference) const
             const SemanticNode &designated =
                 node(operand.as<SemanticNode::Kind::Address>().operand());
             if (!is_glvalue(designated))
-                return &designated;
+                return designated;
             if (designated.kind == SemanticNode::Kind::Indirection) {
                 root = &designated;
                 continue;
@@ -787,8 +788,8 @@ const SemanticNode *CLowering::bound_temporary(SemanticIndex reference) const
         /* the temporary a class prvalue is materialized into */
         if (through_base && !is_glvalue(operand) &&
             record(operand.type).kind == Type::Kind::ClassType)
-            return &operand;
-        return root;
+            return operand;
+        return *root;
     }
 }
 
@@ -806,7 +807,7 @@ void CLowering::extend_members(SemanticIndex list)
          i < x.as<SemanticNode::Kind::InitializerList>().elements_count();
          i++) {
         if (node(items[i]).kind == SemanticNode::Kind::BindReference)
-            extended_members.append(bound_temporary(items[i]));
+            extended_members.append(&bound_temporary(items[i]));
         else
             extend_members(items[i]);
     }
@@ -884,7 +885,7 @@ uint32_t CLowering::class_argument(SemanticIndex argument,
    call, which then only reads them (0: nothing guarded) */
 uint32_t CLowering::hand_over_arguments(size_t first,
                                         OwnedArray<uint32_t> &arguments,
-                                        uint32_t *callee)
+                                        Optional<uint32_t &> callee)
 {
     if (handed_guards.size() == first)
         return 0;
@@ -1352,11 +1353,12 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
            object's virtual table pointer is part of its value, no
            constructor storing it: the address point, in the complete
            object's table, of the group at this subobject */
-        const DynamicClass *dynamic = analysis.dynamic_of(ce);
+        Optional<const DynamicClass &> dynamic = analysis.dynamic_of(ce);
         if (dynamic && !dynamic->primary_base) {
             if (analysis.entity_table[complete].details().virtual_base_count)
                 return fail("a constant object with virtual bases", n.at);
-            const DynamicClass *whole = analysis.dynamic_of(complete);
+            Optional<const DynamicClass &> whole =
+                analysis.dynamic_of(complete);
             uint32_t group = 0;
             while (group < whole->group_count &&
                    analysis.vtable_groups[whole->first_group + group].offset !=

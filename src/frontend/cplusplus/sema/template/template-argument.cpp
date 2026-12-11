@@ -805,7 +805,7 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
             held = found.unknown_entity;
         if (held && alias_template_of(held) &&
             written_type_arguments(spec_node, alias_arguments,
-                                   &alias_template_names))
+                                   alias_template_names))
             alias = id + 1;
     }
     if (r == AnalysisResult::WellFormed && alias &&
@@ -882,7 +882,7 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
    (its own unsupported records left out); false if one is not */
 bool SemanticAnalysis::written_type_arguments(
     SyntaxElement id, OwnedArray<QualifiedType> &out,
-    OwnedArray<EntityIndex> *template_names)
+    Optional<OwnedArray<EntityIndex> &> template_names)
 {
     OwnedArray<SyntaxElement> written;
     template_arguments_written(id, written);

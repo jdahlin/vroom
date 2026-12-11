@@ -77,29 +77,16 @@ static bool has_trailing_requires(SyntaxElement declaration, SyntaxElement d)
     return bool(trailing_requires_clause(declaration, d));
 }
 
-/* the subclause of a class declared in class c's scope: a nested class
-   ([class.nest]) or, c in a block, a local one ([class.local]); none for
-   a class of namespace scope */
-const char *SemanticAnalysis::inner_class_rule(EntityIndex scope) const
-{
-    if (is_namespace(scope))
-        return nullptr;
-    if (entity_table[scope].kind == Entity::Kind::ClassType)
-        return "class.nest";
-    return "class.local";
-}
-
-/* "class.local" for a class within a block scope, directly or as a class
+/* whether c is a class within a block scope, directly or as a class
    nested in such a class ([class.local]: its members have <local-name>
-   symbols, which have no rules yet); none for a class of namespace scope or
-   nested in one */
-const char *SemanticAnalysis::local_class_rule(EntityIndex c) const
+   symbols); not a class of namespace scope or nested in one */
+bool SemanticAnalysis::is_local_class(EntityIndex c) const
 {
     for (EntityIndex s = entity_table[c].enclosing; s;
          s = entity_table[s].enclosing)
         if (!is_namespace(s) && entity_table[s].kind != Entity::Kind::ClassType)
-            return "class.local";
-    return nullptr;
+            return true;
+    return false;
 }
 
 /*
@@ -1152,7 +1139,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     {
         ScopedValue members_first(defining_members_first, spec.first_token());
         ScopedValue members_end(defining_members_end, spec.end_token());
-        ScopedValue in_bodies(defining_bodies, &bodies);
+        ScopedValue in_bodies(defining_bodies, bodies);
         ScopedValue bodies_class(defining_bodies_class, c);
         for (auto member : spec.elements()) {
             if (member.is_token()) {
@@ -1249,10 +1236,10 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (result == AnalysisResult::WellFormed)
         result = dynamic_class_record(c, n);
     const char *layout_rule = itanium_class_layout(*this, c);
-    if (!layout_rule && result == AnalysisResult::WellFormed)
+    if (!layout_rule[0] && result == AnalysisResult::WellFormed)
         dynamic_class_offsets(c);
     resume_outer();
-    if (layout_rule && result == AnalysisResult::WellFormed)
+    if (layout_rule[0] && result == AnalysisResult::WellFormed)
         result = not_supported_because(n, layout_rule,
                                        "a class whose layout is not computed");
     /* [over.match.funcs]/4: a ref-qualified defaulted assignment is told
@@ -1347,7 +1334,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* (a static constexpr member function they call, whose body is
            among the class's, is defined on demand: abseil's
            noexcept(NoexceptCopyable())) */
-        ScopedValue<OwnedArray<SyntaxRef> *> waiting(defining_bodies, &bodies);
+        ScopedValue waiting(defining_bodies, bodies);
         ScopedValue<EntityIndex> waiting_class(defining_bodies_class, c);
         result = worse(result, member_noexcept_specifiers(c));
     }
@@ -1448,7 +1435,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         /* [dcl.spec.auto]/11: a body that needs the type of a member
            declared with a placeholder further down analyses that one first
            (deduce_member_body_now) */
-        ScopedValue<OwnedArray<SyntaxRef> *> waiting(defining_bodies, &bodies);
+        ScopedValue waiting(defining_bodies, bodies);
         ScopedValue<EntityIndex> waiting_class(defining_bodies_class, c);
         for (SyntaxRef body : bodies) {
             if (!body || queue_body_until_used(c, body))
@@ -1480,7 +1467,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 SyntaxRef taken = body;
                 for (SyntaxRef &other : bodies)
                     if (other == taken)
-                        other = nullptr;
+                        other = {};
                 /* the outcome is kept on the member (defined, unsupported_body) */
                 (void)instantiated_member_body(c, taken);
                 current_declaration = outer_declaration;
@@ -1521,7 +1508,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         bool quiet = entity_table[c].instantiation != 0;
         bodies_only_ill_formed = result == AnalysisResult::WellFormed;
         /* (a specialization's, as above) */
-        ScopedValue<OwnedArray<SyntaxRef> *> waiting(defining_bodies, &bodies);
+        ScopedValue waiting(defining_bodies, bodies);
         ScopedValue<EntityIndex> waiting_class(defining_bodies_class, c);
         /* [class.mem]/6: the bodies of the class and of its nested
            classes are analysed in the order they are written ([impl.clang]
@@ -1566,7 +1553,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             if (queue_body_until_used(c, body))
                 continue;
             if (quiet) {
-                queued = nullptr;
+                queued = {};
                 /* the outcome is kept on the member (defined, unsupported_body) */
                 (void)instantiated_member_body(c, body);
             } else
@@ -4113,7 +4100,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
            static_member_initializer) */
         if (s.constexpr_)
             type = add_cv(type, cv_const);
-        if (local_class_rule(c))
+        if (is_local_class(c))
             /* [class.local]/4: "A local class cannot have static data
                members" (a class nested in one neither) */
             return not_supported_because(

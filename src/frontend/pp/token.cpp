@@ -299,16 +299,16 @@ static bool next_is_left_paren(const pp::Context *p)
 
 /* pp_token_expanded_next() from an identifier t whose entry e is a macro (or disabled) */
 VPRIV __attribute__((noinline)) void
-token_expanded_next_slow(pp::Context *p, pp::Ptok *t, uintptr_t e)
+token_expanded_next_slow(pp::Context *p, pp::Ptok *t, pp::MacroEntry e)
 {
     for (;;) {
         const pp::Macro *m;
 
-        if (e & 1) {
+        if (e.disabled()) {
             t->flags |= pp::PpTokenFlagNoExpand;
             return;
         }
-        m = reinterpret_cast<const pp::Macro *>(e);
+        m = e.macro();
         if (m->kind == pp::PpMacroFunctionLike && !pp::next_is_left_paren(p))
             return;
         switch (pp::macro_expand(p, m, t)) {
