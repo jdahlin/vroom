@@ -211,10 +211,27 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
     /* [class.union.anon]/1: at block scope an anonymous union variable of
        automatic storage duration */
     bool in_block = entity_table[c].kind == Entity::Kind::BlockScope;
+    /* (clang's unnamed struct is only for a class member: one in a
+       namespace or a block is its error, [impl.clang]) */
+    if ((in_block || in_namespace) && record.kind == Type::Kind::ClassType &&
+        !entity_table[record.entity].union_)
+        return ill_formed(n,
+                          "an anonymous struct or class shall be a class "
+                          "member",
+                          "class.union.anon");
     if (in_namespace && !s.static_ && !within_unnamed_namespace(c))
         return ill_formed(n,
                           "an anonymous union declared in a namespace shall "
                           "be declared static",
+                          "class.union.anon");
+    /* [class.union.anon]/3: "A storage class is not allowed in a
+       declaration of an anonymous union in a class scope" */
+    if (!in_namespace && !in_block && (s.static_ || s.extern_ || s.mutable_) &&
+        record.kind == Type::Kind::ClassType &&
+        entity_table[record.entity].union_)
+        return ill_formed(n,
+                          "an anonymous union in a class scope shall have no "
+                          "storage class",
                           "class.union.anon");
     if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
         s.inline_ || s.constexpr_ || s.type.cv().without(cv_const) ||
@@ -237,9 +254,6 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
         return not_supported_because(n, "class.union.anon",
                                      "a block-scope anonymous struct or "
                                      "union with a non-trivial member");
-    if (in_namespace && !x.union_)
-        return not_supported_because(n, "class.union.anon",
-                                     "a namespace-scope anonymous struct");
     for (EntityIndex f = u + 1; f.index() < entity_table.size(); f++) {
         const Entity &member = entity_table[f];
         if (member.enclosing == u && member.kind == Entity::Kind::Variable &&
