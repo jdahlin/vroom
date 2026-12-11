@@ -429,6 +429,13 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         entity_table[e].kind == Entity::Kind::TypedefName)
         return ill_formed_at_token(
             at, "a type member cannot be named with . or ->", "expr.ref");
+    /* [over.over]/1: no target selects from an overload set named through
+       an object expression: only a call does */
+    if (entity_table[e].kind == Entity::Kind::Function &&
+        at != overloaded_callee)
+        return ill_formed_at_token(
+            at, "an overloaded member function named without a call",
+            "over.over");
     /* an enumerator, an overloaded static member function */
     return not_supported_because(
         current_declaration, "expr.ref",
