@@ -260,6 +260,14 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
             VTRY(r, misplaced_function_qualifiers(op, type, false));
             type = QualifiedType::make(type_table.pointer_to(type), cv_none);
         } else if (c.is(Punct::Caret)) {
+            /* [ext:clang_blocks] only with -fblocks: clang's "blocks
+               support disabled", after which the declaration goes on */
+            if (!tokens.files.behavior.has(Extension::ClangBlocks)) {
+                VTRY(r, recovered_error_at(op.first_token(),
+                                           "a block pointer needs blocks "
+                                           "support (-fblocks)",
+                                           "ext.clang"));
+            }
             /* [ext:clang_blocks] "a block pointer to function type"; clang
                rejects one to any other type */
             if (type_table[type.unqualified()].kind != Type::Kind::Function)

@@ -2367,7 +2367,10 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                f.category != ValueCategory::Lvalue) {
         VTRY_SET(r, operand_value(n, f));
         const struct Type pointer = type_table[f.type.unqualified()];
-        if (pointer.kind == Type::Kind::Pointer &&
+        /* ([ext:clang_blocks] a block pointer is called as a pointer to
+           its function type is) */
+        if ((pointer.kind == Type::Kind::Pointer ||
+             pointer.kind == Type::Kind::BlockPointer) &&
             type_table[pointer.operand.unqualified()].kind ==
                 Type::Kind::Function) {
             function_type = pointer.operand;

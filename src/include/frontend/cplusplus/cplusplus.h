@@ -112,6 +112,8 @@ struct ImplementationDefinedBehavior {
     bool gnu_extensions = true;
     bool microsoft_extensions = false;
     bool microsoft_compatibility = false;
+    /* [ext:clang_blocks] -fblocks, on by default on Darwin as in clang */
+    bool blocks = false;
     /* not -fno-exceptions or -fno-cxx-exceptions */
     bool exceptions = true;
     /* -pedantic-errors: an extension clang only warns about otherwise is
