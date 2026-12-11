@@ -103,8 +103,7 @@ uint32_t CLowering::generated_function(const char *base)
 
 uint32_t CLowering::local_function(const char *name, size_t length)
 {
-    cc::AstQualifiedType f =
-        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
+    cc::AstQualifiedType f = cc::ast_builder_type_function(c, void_type);
     uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolFunction, name, length,
                                         f, cc::AstStorageStatic, 0, 0);
     OwnedBuffer written;
@@ -147,14 +146,14 @@ void CLowering::static_initialization(EntityIndex e, uint32_t init,
     uint32_t list = init;
     if (list && node(list).kind == SemanticNode::Kind::BindReference)
         list = node(list).as<SemanticNode::Kind::BindReference>().operand();
-    static_backing = nullptr;
+    static_backing = none_value;
     if (list)
         static_backing = backing_array(list);
     /* [class.temporary]/6: a local static reference's temporary has static
        storage as a namespace-scope one's does */
     bool local = !static_owner && init &&
                  (node(init).kind == SemanticNode::Kind::BindReference ||
-                  static_backing);
+                  static_backing.has_value());
     if (local) {
         static_owner = e;
         static_temporaries = 0;
@@ -166,7 +165,7 @@ void CLowering::static_initialization(EntityIndex e, uint32_t init,
         static_owner = 0;
         static_root = 0;
     }
-    static_backing = nullptr;
+    static_backing = none_value;
     collected(k, out, after);
     if (!done)
         return;
@@ -177,13 +176,16 @@ void CLowering::static_initialization(EntityIndex e, uint32_t init,
 
 /* a call of the run time's function name (declared on first use, in
    slot) */
-uint32_t CLowering::runtime_call(uint32_t &slot, const char *name,
-                                 cc::AstQualifiedType result,
-                                 const cc::AstQualifiedType *parameters,
-                                 const uint32_t *arguments, uint32_t count)
+uint32_t
+CLowering::runtime_call(uint32_t &slot, const char *name,
+                        cc::AstQualifiedType result,
+                        CheckedSpan<const cc::AstQualifiedType> parameters,
+                        CheckedSpan<const uint32_t> arguments)
 {
-    cc::AstQualifiedType ft =
-        cc::ast_builder_type_function(c, result, parameters, count, false);
+    uint32_t count = arguments.size();
+    check_element(parameters.size() == count);
+    cc::AstQualifiedType ft = cc::ast_builder_type_function(
+        c, result, parameters.data(), count, false);
     if (!slot) {
         slot = cc::ast_builder_symbol(c, cc::AstSymbolFunction, name,
                                       strlen(name), ft, cc::AstStorageNone,
@@ -283,7 +285,7 @@ void CLowering::static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
         if (!direct_destroy_array(f, s, x.type, at, x.c11_thread_local))
             return;
         registered = destructor_registration(
-            f, cc::ast_builder_type_function(c, void_type, nullptr, 0, false),
+            f, cc::ast_builder_type_function(c, void_type),
             cast(cc::ast_builder_integer(
                      c, cc::ast_builder_type_basic(cc::AstTypeLong), 0),
                  pointer_to(void_type), cc::AstCastIntegerToPointer),
@@ -321,10 +323,10 @@ uint32_t CLowering::destructor_registration(uint32_t d, cc::AstQualifiedType f,
     if (thread_local_var)
         return runtime_call(cxa_thread_atexit, "__cxa_thread_atexit",
                             cc::ast_builder_type_basic(cc::AstTypeInt),
-                            parameters.data(), arguments.data(), 3);
+                            {parameters.data(), 3}, {arguments.data(), 3});
     return runtime_call(cxa_atexit, "__cxa_atexit",
                         cc::ast_builder_type_basic(cc::AstTypeInt),
-                        parameters.data(), arguments.data(), 3);
+                        {parameters.data(), 3}, {arguments.data(), 3});
 }
 
 /* [abi:guards]: the guard variable of local static e (in function), made
@@ -405,17 +407,17 @@ bool CLowering::guarded_static_symbols(EntityIndex e)
     cc::AstQualifiedType i64p = pointer_to(i64);
     cc::AstQualifiedType int_type = cc::ast_builder_type_basic(cc::AstTypeInt);
     uint32_t argument = address_of(c_variable(c, guard, i64), i64p);
-    runtime_call(guard_release, "__cxa_guard_release", void_type, &i64p,
-                 &argument, 1);
+    runtime_call(guard_release, "__cxa_guard_release", void_type, {&i64p, 1},
+                 {&argument, 1});
     argument = address_of(c_variable(c, guard, i64), i64p);
-    runtime_call(guard_acquire, "__cxa_guard_acquire", int_type, &i64p,
-                 &argument, 1);
+    runtime_call(guard_acquire, "__cxa_guard_acquire", int_type, {&i64p, 1},
+                 {&argument, 1});
     cc::AstQualifiedType vp = pointer_to(void_type);
     uint32_t none = cast(cc::ast_builder_integer(c, int_type, 0), vp,
                          cc::AstCastIntegerToPointer);
     if (cc::ast_builder_exceptions_enabled(c))
-        runtime_call(guard_abort, "__cxa_guard_abort", void_type, &vp, &none,
-                     1);
+        runtime_call(guard_abort, "__cxa_guard_abort", void_type, {&vp, 1},
+                     {&none, 1});
     QualifiedType element;
     if (element_destructor(analysis.entity_table[e].type, element)) {
         cc::AstQualifiedType dt =
@@ -433,10 +435,10 @@ bool CLowering::guarded_static_symbols(EntityIndex e)
         std::array<uint32_t, 3> arguments = {none, none, none};
         if (analysis.entity_table[e].c11_thread_local)
             runtime_call(cxa_thread_atexit, "__cxa_thread_atexit", int_type,
-                         parameters.data(), arguments.data(), 3);
+                         {parameters.data(), 3}, {arguments.data(), 3});
         else
             runtime_call(cxa_atexit, "__cxa_atexit", int_type,
-                         parameters.data(), arguments.data(), 3);
+                         {parameters.data(), 3}, {arguments.data(), 3});
     }
     return true;
 }
@@ -504,7 +506,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
                 inner, n.at);
         if (destructor)
             static_destruction(e, inner, n.at);
-        if (failure.what)
+        if (*failure.what)
             return;
         inner.append(
             c_statement(c, assign(i64, c_variable(c, guard, i64),
@@ -527,18 +529,18 @@ void CLowering::guarded_initialization(const SemanticNode &n,
             inner, n.at);
     if (destructor)
         static_destruction(e, inner, n.at);
-    if (failure.what)
+    if (*failure.what)
         return;
     if (aborting) {
         inner.append(c_statement(c, guard_clear(aborting)));
     }
     uint32_t argument = guard_address();
     uint32_t release = runtime_call(guard_release, "__cxa_guard_release",
-                                    void_type, &i64p, &argument, 1);
+                                    void_type, {&i64p, 1}, {&argument, 1});
     inner.append(c_statement(c, release));
     argument = guard_address();
     uint32_t acquire = runtime_call(guard_acquire, "__cxa_guard_acquire",
-                                    int_type, &i64p, &argument, 1);
+                                    int_type, {&i64p, 1}, {&argument, 1});
     uint32_t acquired =
         if_statement(make(cc::AstNodeBinary, int_type, acquire,
                           cc::ast_builder_integer(c, int_type, 0), 0,
@@ -588,12 +590,12 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
     }
     /* [basic.start.term]/3: registered with __cxa_atexit once
        constructed ([abi:dso-dtor]) */
-    if (!failure.what)
+    if (!*failure.what)
         static_destruction(e, statements, init.at);
     if (direct_only() && statements.empty())
-        statements.append(block(nullptr, 0));
+        statements.append(block());
     in_function = false;
-    if (failure.what || statements.empty())
+    if (*failure.what || statements.empty())
         return false;
     uint32_t guarded_by = 0;
     if (x.inline_ && x.linkage_of_name != Entity::Linkage::Internal &&
@@ -634,8 +636,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
     cc::ast_builder_symbol_body(c, f, block(statements));
     cc::ast_builder_symbol_flags_add(
         c, f, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
-    cc::AstQualifiedType ft =
-        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
+    cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
     uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
                            pointer_to(ft), cc::AstCastFunctionDecay);
     /* [basic.start.static]/2: a constexpr variable is constant-initialized,
@@ -727,8 +728,7 @@ uint32_t CLowering::thread_symbol(EntityIndex e, const char *prefix,
 
 uint32_t CLowering::call_void(uint32_t f)
 {
-    cc::AstQualifiedType ft =
-        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
+    cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
     cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
     uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
                            pointer_to(ft), cc::AstCastFunctionDecay);
@@ -774,17 +774,15 @@ size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
     uint32_t s = symbol(e, at);
     cc::AstQualifiedType t = type(x.type, at);
     cc::AstQualifiedType result = thread_result(e, t);
-    cc::AstQualifiedType ft =
-        cc::ast_builder_type_function(c, void_type, nullptr, 0, false);
+    cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
     bool initialized = !x.defined || needs_thread_wrapper(e);
     ThreadSymbols made;
     made.variable = e;
     made.init = 0;
     if (initialized)
         made.init = thread_symbol(e, "_ZTH", ft, at);
-    made.wrapper = thread_symbol(
-        e, "_ZTW", cc::ast_builder_type_function(c, result, nullptr, 0, false),
-        at);
+    made.wrapper =
+        thread_symbol(e, "_ZTW", cc::ast_builder_type_function(c, result), at);
     if (!s || (initialized && !made.init) || !made.wrapper)
         return SIZE_MAX;
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
@@ -853,8 +851,7 @@ uint32_t CLowering::thread_wrapper(EntityIndex e, TokenIndex at)
     uint32_t f = thread_variables[i].wrapper;
     cc::AstQualifiedType result =
         thread_result(e, type(analysis.entity_table[e].type, at));
-    cc::AstQualifiedType ft =
-        cc::ast_builder_type_function(c, result, nullptr, 0, false);
+    cc::AstQualifiedType ft = cc::ast_builder_type_function(c, result);
     cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
     uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
                            pointer_to(ft), cc::AstCastFunctionDecay);
@@ -907,10 +904,10 @@ bool CLowering::thread_initializer(EntityIndex e)
         if (static_temporaries)
             fail("a temporary bound to a thread_local reference", at);
     }
-    if (!failure.what)
+    if (!*failure.what)
         static_destruction(e, statements, at);
     in_function = false;
-    if (failure.what)
+    if (*failure.what)
         return false;
     cc::ast_builder_symbol_body(c, f, block(statements));
     cc::ast_builder_symbol_flags_add(

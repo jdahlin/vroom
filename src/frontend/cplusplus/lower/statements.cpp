@@ -62,7 +62,7 @@ void CLowering::block_items(uint32_t first, uint32_t count,
     CheckedSpan<const uint32_t> items = analysis.semantics.items(first);
     /* (a statement expression's declarations, inside an initializer: what
        that initializer's variable extends is kept) */
-    const SemanticNode *outer_temporary = extended_temporary;
+    Optional<const SemanticNode &> outer_temporary = extended_temporary;
     OwnedArray<const SemanticNode *> outer_members(std::move(extended_members));
     /* after a return, up to a statement that may hold a label */
     bool returned = false;
@@ -235,7 +235,7 @@ void CLowering::initialized_variable(const SemanticNode &n,
         uint32_t list = declaration_statement_node.initializer();
         if (node(list).kind == SemanticNode::Kind::BindReference)
             list = node(list).as<SemanticNode::Kind::BindReference>().operand();
-        if (const SemanticNode *array = backing_array(list))
+        if (Optional<const SemanticNode &> array = backing_array(list))
             extended_temporary = array;
     }
     if (!x.automatic &&
@@ -859,9 +859,8 @@ uint32_t CLowering::asm_statement(const SemanticNode &n, bool detached)
     for (uint32_t i = 0; i < gnu_asm_statement_node.operands_count(); i++) {
         const SemanticNode &o = node(items[i]);
         cc::AstBuilderAsmOperand made;
-        made.name = text(1 + 2 * i);
-        if (!o.as<SemanticNode::Kind::GnuAsmOperand>().symbolic_name())
-            made.name.text = nullptr;
+        if (o.as<SemanticNode::Kind::GnuAsmOperand>().symbolic_name())
+            made.name = text(1 + 2 * i);
         made.constraint = text(2 + 2 * i);
         /* an output is the object itself, an input the value read (an
            lvalue stays one for the code generator to give in memory) */
@@ -891,7 +890,7 @@ uint32_t CLowering::asm_statement(const SemanticNode &n, bool detached)
         gnu_asm_statement_node.operands_count(), clobber_text.data(),
         gnu_asm_statement_node.clobbers_count(), targets.data(), label_count);
     asm_records.append(
-        {.node = &n, .index = cc::ast_builder_ast(c)->nodes[made].a});
+        {.node = n, .index = cc::ast_builder_ast(c)->nodes[made].a});
     OwnedArray<uint32_t> before, after;
     if (detached)
         return made;
@@ -954,7 +953,7 @@ uint32_t CLowering::array_loop(const SemanticNode &n)
 
 uint32_t CLowering::statement(uint32_t index)
 {
-    if (failure.what || !index)
+    if (*failure.what || !index)
         return 0;
     const SemanticNode &n = node(index);
     Located here(c, tokens.location(n.at));

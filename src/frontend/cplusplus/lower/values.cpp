@@ -590,13 +590,12 @@ uint32_t CLowering::conversion(const SemanticNode &n)
             cast(operand, vp, cc::AstCastPointerToPointer), src_ti, dst_ti,
             cc::ast_builder_integer(c, ptrdiff, -1)};
         uint32_t call = runtime_call(cxa_dynamic_cast, "__dynamic_cast", vp,
-                                     params.data(), args.data(), 4);
+                                     {params.data(), 4}, {args.data(), 4});
         cc::AstQualifiedType result = ast_unqualified_type(t);
         uint32_t found = full_expression_temporary(result);
         uint32_t set = assign(result, c_variable(c, found, result),
                               cast(call, result, cc::AstCastPointerToPointer));
-        uint32_t bad = runtime_call(cxa_bad_cast, "__cxa_bad_cast", void_type,
-                                    nullptr, nullptr, 0);
+        uint32_t bad = runtime_call(cxa_bad_cast, "__cxa_bad_cast", void_type);
         uint32_t checked = make(
             cc::AstNodeConditional, result, truth(c_variable(c, found, result)),
             c_variable(c, found, result),
@@ -648,7 +647,7 @@ uint32_t CLowering::conversion(const SemanticNode &n)
         std::array<uint32_t, 4> args = {
             sub, src_ti, dst_ti, cc::ast_builder_integer(c, ptrdiff, -1)};
         uint32_t call = runtime_call(cxa_dynamic_cast, "__dynamic_cast", vp,
-                                     params.data(), args.data(), 4);
+                                     {params.data(), 4}, {args.data(), 4});
         uint32_t null_src =
             cast(cc::ast_builder_integer(c, ptrdiff, 0),
                  type(node(conversion_node.operand()).type, n.at),

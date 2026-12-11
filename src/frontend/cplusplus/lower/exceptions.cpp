@@ -18,8 +18,7 @@ uint32_t CLowering::throw_expression(const SemanticNode &n)
         return fail("a throw-expression without exceptions", n.at);
     cc::AstQualifiedType vp = pointer_to(void_type);
     if (!throw_exception_node.initialization())
-        return runtime_call(cxa_rethrow, "__cxa_rethrow", void_type, nullptr,
-                            nullptr, 0);
+        return runtime_call(cxa_rethrow, "__cxa_rethrow", void_type);
     QualifiedType object = throw_exception_node.thrown();
     cc::AstQualifiedType t = type(object, n.at), pointer = pointer_to(t);
     cc::AstQualifiedType size_type =
@@ -32,7 +31,7 @@ uint32_t CLowering::throw_expression(const SemanticNode &n)
         c, size_type, static_cast<int64_t>(analysis.size_of_type(object)));
     uint32_t memory =
         runtime_call(cxa_allocate_exception, "__cxa_allocate_exception", vp,
-                     &size_type, &bytes, 1);
+                     {&size_type, 1}, {&bytes, 1});
     if (!memory)
         return 0;
     uint32_t p = c_local(c, pointer);
@@ -67,8 +66,9 @@ uint32_t CLowering::throw_expression(const SemanticNode &n)
     std::array<uint32_t, 3> arguments = {
         cast(c_variable(c, p, pointer), vp, cc::AstCastPointerToPointer), info,
         function};
-    uint32_t thrown = runtime_call(cxa_throw, "__cxa_throw", void_type,
-                                   parameters.data(), arguments.data(), 3);
+    uint32_t thrown =
+        runtime_call(cxa_throw, "__cxa_throw", void_type,
+                     {parameters.data(), 3}, {arguments.data(), 3});
     if (!thrown)
         return 0;
     items.append(c_statement(c, thrown));
@@ -134,7 +134,7 @@ uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
         OwnedArray<uint32_t> out;
         uint32_t argument = c_variable(c, exception, vp);
         uint32_t begun = runtime_call(cxa_begin_catch, "__cxa_begin_catch", vp,
-                                      &vp, &argument, 1);
+                                      {&vp, 1}, {&argument, 1});
         if (!begun)
             return 0;
         uint32_t held = c_local(c, vp);
@@ -156,8 +156,8 @@ uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
             out.append(inner);
             destroy(mark, out, h.at);
             if (rethrown) {
-                uint32_t again = runtime_call(cxa_rethrow, "__cxa_rethrow",
-                                              void_type, nullptr, nullptr, 0);
+                uint32_t again =
+                    runtime_call(cxa_rethrow, "__cxa_rethrow", void_type);
                 if (!again)
                     return 0;
                 out.append(c_statement(c, again));
@@ -186,10 +186,10 @@ uint32_t CLowering::terminating_body(uint32_t block_node, TokenIndex at)
     cc::AstQualifiedType vp = pointer_to(void_type);
     uint32_t exception = c_local(c, vp);
     uint32_t argument = c_variable(c, exception, vp);
-    uint32_t begun = runtime_call(cxa_begin_catch, "__cxa_begin_catch", vp, &vp,
-                                  &argument, 1);
-    uint32_t terminate = runtime_call(terminate_function, "_ZSt9terminatev",
-                                      void_type, nullptr, nullptr, 0);
+    uint32_t begun = runtime_call(cxa_begin_catch, "__cxa_begin_catch", vp,
+                                  {&vp, 1}, {&argument, 1});
+    uint32_t terminate =
+        runtime_call(terminate_function, "_ZSt9terminatev", void_type);
     if (!begun || !terminate)
         return fail("a call of std::terminate", at);
     std::array<uint32_t, 2> handled = {c_statement(c, begun),
@@ -241,7 +241,7 @@ uint32_t CLowering::unexpected_filter(uint32_t block_node,
     uint32_t argument = c_variable(c, exception, vp);
     uint32_t unexpected =
         runtime_call(call_unexpected_function, "__cxa_call_unexpected",
-                     void_type, &vp, &argument, 1);
+                     void_type, {&vp, 1}, {&argument, 1});
     if (!unexpected)
         return fail("a call of __cxa_call_unexpected", at);
     cc::AstBuilderCatch filter = {};
@@ -276,7 +276,7 @@ uint32_t CLowering::abort_guard(uint32_t guard_address,
         cc::ast_builder_symbol_flags_add(c, g, cc::AstSymbolFlagParameter);
         uint32_t argument = dereference(c_variable(c, g, vpp), vp);
         uint32_t call = runtime_call(guard_abort, "__cxa_guard_abort",
-                                     void_type, &vp, &argument, 1);
+                                     void_type, {&vp, 1}, {&argument, 1});
         if (!call)
             return 0;
         uint32_t guarded =
@@ -598,7 +598,7 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
         member_array = elements;
         uint32_t lowered = statement(items[i]);
         member_array = PartialArray();
-        if (failure.what)
+        if (*failure.what)
             return 0;
         out.append(lowered);
         if (elements.guard) {
@@ -647,7 +647,7 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
         /* (a base with virtual bases is destroyed by its base object
            destructor; a member is a complete object) */
         uint32_t vtt = subobject_vtt(x.children()[0], x.at);
-        if (failure.what)
+        if (*failure.what)
             return 0;
         uint32_t guard = 0;
         if (vtt)
@@ -736,7 +736,7 @@ void CLowering::guard_subobjects(uint32_t subobjects, OwnedArray<uint32_t> &out)
             return;
         uint32_t vtt =
             subobject_vtt(x.as<SemanticNode::Kind::Destroy>().object(), x.at);
-        if (failure.what)
+        if (*failure.what)
             return;
         if (vtt)
             destruction_guards[i] =
@@ -762,7 +762,7 @@ uint32_t CLowering::subobject_destructions(uint32_t subobjects)
         uint32_t lowered = 0;
         if (guarded)
             lowered = member_array_destruction(items[i]);
-        if (failure.what)
+        if (*failure.what)
             return 0;
         if (!lowered)
             lowered = statement(items[i]);

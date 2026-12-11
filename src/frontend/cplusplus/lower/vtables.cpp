@@ -220,8 +220,7 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                 if (!deleted_virtual) {
                     deleted_virtual = cc::ast_builder_symbol(
                         c, cc::AstSymbolFunction, "__cxa_deleted_virtual", 21,
-                        cc::ast_builder_type_function(c, void_type, nullptr, 0,
-                                                      false),
+                        cc::ast_builder_type_function(c, void_type),
                         cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
                     cc::ast_builder_toplevel(c, deleted_virtual);
                 }
@@ -230,8 +229,7 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
                 if (!pure_virtual) {
                     pure_virtual = cc::ast_builder_symbol(
                         c, cc::AstSymbolFunction, "__cxa_pure_virtual", 18,
-                        cc::ast_builder_type_function(c, void_type, nullptr, 0,
-                                                      false),
+                        cc::ast_builder_type_function(c, void_type),
                         cc::AstStorageNone, cc::AstSymbolFlagGlobal, 0);
                     cc::ast_builder_toplevel(c, pure_virtual);
                 }
