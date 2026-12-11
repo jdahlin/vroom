@@ -1875,6 +1875,9 @@ struct UnsupportedConstruct {
        that declaration (-fcxx-dump=unsupported's held= field, its first
        token's place, which bench/cxx-sema.py --why follows), 0 if none */
     SyntaxRef holder = 0;
+    /* the holder is a declaration in error (ill-formed, or a syntax error
+       reported and nothing unparsed): the refusal follows that error */
+    bool follows_error = false;
     /* refused inside an instantiation in a construct that named a
        template argument (semantic_analysis::argument_named) */
     bool argument_dependent = false;
@@ -3465,6 +3468,8 @@ class SemanticAnalysis
                                  CallSite where = CallSite());
     /* whether the parser gave up on a part of the declaration */
     bool parsed_completely(SyntaxRef n) const;
+    /* n has a syntax error reported and no part kept unparsed */
+    bool only_erroneous(SyntaxRef n) const;
 
     /* the node at, or its first token, violates a rule: the diagnostic,
        naming the subclause */

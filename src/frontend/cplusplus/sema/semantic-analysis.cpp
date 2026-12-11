@@ -251,8 +251,33 @@ void SemanticAnalysis::last_unsupported_detail(const char *text, size_t size)
 
 void SemanticAnalysis::last_unsupported_held_by(EntityIndex e)
 {
-    if (e)
-        unsupported[unsupported.size() - 1].holder = entity_table[e].holder;
+    if (!e)
+        return;
+    UnsupportedConstruct &u = unsupported[unsupported.size() - 1];
+    u.holder = entity_table[e].holder;
+    EntityDetails::HeldCause by = entity_table[e].details().held_by;
+    u.follows_error = by == EntityDetails::HeldCause::IllFormed ||
+                      (by == EntityDetails::HeldCause::NotParsed &&
+                       u.holder.index() && only_erroneous(u.holder));
+}
+
+bool SemanticAnalysis::only_erroneous(SyntaxRef n) const
+{
+    bool erroneous = false;
+    OwnedArray<SyntaxRef> work;
+    work.append(n);
+    while (!work.empty()) {
+        SyntaxRef next = work.back();
+        work.resize(work.size() - 1);
+        if (next.is(SyntaxKind::Unparsed))
+            return false;
+        if (next.is(SyntaxKind::Erroneous))
+            erroneous = true;
+        for (SyntaxElement c : next.elements())
+            if (!c.is_token())
+                work.append(c);
+    }
+    return erroneous;
 }
 
 void SemanticAnalysis::instantiation_detail(const UnsupportedConstruct &in)
@@ -531,6 +556,21 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         d.refused_instantiation && d.result == AnalysisResult::WellFormed;
     if (refused_use)
         d.result = AnalysisResult::Unsupported;
+    /* [impl.clang] a declaration refused only for names that declarations
+       in error hold: a follow-on of their errors, which clang does not
+       report (an invalid declaration's uses are silent); ill-formed, the
+       translation unit has its error already */
+    if (d.result == AnalysisResult::Unsupported && !refused_use &&
+        diagnostics.error_count && unsupported.size() > unsupported_before) {
+        bool follows = true;
+        for (size_t i = unsupported_before; i < unsupported.size() && follows;
+             i++)
+            follows = unsupported[i].follows_error;
+        if (follows) {
+            unsupported.resize(unsupported_before);
+            d.result = AnalysisResult::IllFormed;
+        }
+    }
     if (d.result == AnalysisResult::Unsupported)
         d.first_unsupported = static_cast<uint32_t>(unsupported_before);
     if (d.result == AnalysisResult::Unsupported &&
