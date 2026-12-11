@@ -18,6 +18,7 @@
 #include <array>
 #include <stdint.h>
 
+#include "vir/build.h"
 #include "vir/vir.h"
 
 namespace codegen::gen
@@ -81,18 +82,7 @@ bool scalar_is_float(Scalar s);
 vir::Type scalar_type(Scalar s);
 
 /* an SSA value; id 0 is none */
-struct Value {
-    uint32_t id = 0;
-    vir::Type type = vir::Type::Void;
-    Value() = default;
-    Value(uint32_t value, vir::Type value_type) : id(value), type(value_type)
-    {
-    }
-    explicit operator bool() const
-    {
-        return id != 0;
-    }
-};
+using Value = vir::TypedValue;
 
 /* a place in memory: an address and what is there */
 struct Place {
@@ -107,6 +97,11 @@ struct Place {
 
 struct Label {
     uint32_t id = 0;
+    /* a branch's operand (the label's block once finish maps it) */
+    operator vir::BlockId() const
+    {
+        return {id};
+    }
 };
 
 /* one arm of a switch: the selector values lo..hi (inclusive, unsigned at
@@ -537,9 +532,22 @@ class FunctionBuilder
   private:
     Value divide_by_power_of_two(vir::Op o, Value a, Value b);
     void open_block();
-    uint32_t insn(vir::Op op, vir::Type t, uint32_t flags, uint32_t a,
-                  uint32_t b, uint32_t c);
-    void terminate(uint32_t i);
+    /* vir::emit and vir::emit_of into the open block; after a return or a
+       jump, a block of its own nothing reaches, which canon removes */
+    template <vir::Op O, typename... A> Value emit(const A &...operands)
+    {
+        if (terminated)
+            open_block();
+        return vir::emit<O>(f, operands...);
+    }
+    template <vir::Op... Os, typename... A>
+    Value emit_of(vir::Op op, const A &...operands)
+    {
+        if (terminated)
+            open_block();
+        return vir::emit_of<Os...>(f, op, operands...);
+    }
+    void terminate(Value branch);
     uint16_t memory_flags(const Place &p) const;
     Place unit_piece(const Place &p, uint32_t done);
     Value next_argument_darwin(Value list, const Passing &p);
@@ -550,8 +558,8 @@ class FunctionBuilder
     Value align_up(Value pointer, uint32_t align);
     /* the call or, with an unwind label, invoke of a signature and values;
        leaves the block the result is defined in open */
-    uint32_t call_instruction(vir::Type t, Value callee, Signature &signature,
-                              const Value *arguments, uint32_t count);
+    Value call_instruction(vir::Type t, Value callee, Signature &signature,
+                           const Value *arguments, uint32_t count);
 
     vir::Function *f;
     Array<uint32_t> label_blocks; /* label id - 1 -> block + 1 (0: unplaced) */

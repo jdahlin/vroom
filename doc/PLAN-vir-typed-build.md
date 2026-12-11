@@ -1,6 +1,6 @@
 # VIR built through typed interfaces
 
-Status: **started** (2026-12-11): TB0 done; TB1-TB5 proposed.
+Status: **started** (2026-12-11): TB0 and TB1 done; TB2-TB5 proposed.
 
 Goal: an instruction that the verifier (`vir/verify.cpp`, SPEC-vir.md 12)
 would reject cannot be written in the builders' source, wherever the source
@@ -81,41 +81,49 @@ and compared); a duplicated row fails to compile; build, `cplusplus-check`,
 `cxx-run.py -O0123` pass; `quality.py` and `cxx-lint.py` add nothing over
 main.
 
-### TB1: distinct operand handles
+### TB1: operand handles and a checked emit (done 2026-12-11)
 
-Strong types for what an operand can be, each one `uint32_t` wide:
+`include/vir/build.h`: `vir::emit<Op::X>(f, [type,] flags, operands...)`
+takes the row's non-empty operands in order, each as its kind asks:
+`vir::TypedValue` (id and type; `codegen::Value` is now this type), an
+integer for an immediate, `vir::BlockId` (a `Label` converts),
+`vir::Extra` (lists, signatures, groups), `vir::AsmTemplate`,
+`vir::SymbolRef`.  A wrong count or kind does not compile (a `requires` on
+`OperandsFit`, read from the `constexpr` table of TB0); an opcode with one
+result type (`icmp`, `ptradd`, `br`, ...) takes no type and gives its own.
+`vir::emit_of<Ops...>(f, op, ...)` is the same for an opcode chosen at run
+time, each of `Ops` taking those operands.  What depends on values is
+checked with `VCHECK` as the instruction is made: the result type against
+the row (T1), each value's type against its kind with the verifier's own
+`vir::operand_type_fits` (T2), the flags against the row's mask (T3).
 
-```cpp
-namespace vir {
-struct ValueId  { uint32_t id; };   // an instruction's result
-struct BlockId  { uint32_t id; };
-struct SlotId   { uint32_t id; };
-struct SymbolRef{ uint32_t id; };
-struct ExtraOffset { uint32_t at; };
-struct Immediate { uint32_t bits; };
-}
-```
+Changed from the proposal: no `SlotId` (a slot is an immediate of
+`slotaddr`, a constant `FunctionBuilder` makes through `constant_add`) and
+no `Flags<O>`: every flag word `FunctionBuilder` passes is computed
+(`memory_flags`, a condition code), so a compile-time type would only wrap
+them; the run-time check covers them.
 
-and a checked emit over the table's operand kinds:
-
-```cpp
-template <Op O, typename... Operands>
-    requires operands_fit<O, Operands...>      // count and kind per row
-ValueId emit(Function *f, Type t, Flags<O> fl, Operands... operands);
-```
-
-`Flags<O>` accepts only the bits of the row's `flags_mask` (the family types
-`ArithmeticFlags`, `MemoryFlags`, `CallFlags`, ...).  When `t` is a
-template argument too (`emit<Op::Add, Type::I32>`) T1 is a `static_assert`;
-otherwise the emit checks it at run time (TB5; the 30% of calls whose type
-is computed).  `vir::insn_add` stays as the one
-untyped path, for the parser and for passes that copy an instruction.
-
-First user: `FunctionBuilder::insn`'s 85 calls.  Done when they all go
-through `emit`, a negative test (`src/test/vir/compile-fail/`, a
-`bench/vir-test.py` mode that expects the compile to fail with a
-`requires` message) covers each rejected shape, and the line count does not
-grow.
+Result:
+- `FunctionBuilder`'s 84 instruction sites go through `emit` (75) and
+  `emit_of` (9); `insn` is gone.  function-builder.cpp 2011 -> 1976 lines,
+  gen.h +8; build.h is 249 new lines, which TB3 and TB4 reuse.
+- Found: the C++ front end built `asm` and `proj` of type `i16x8` (an
+  `int16x8_t` output of `<arm_neon.h>`'s zip; `vcc/neon_zip` as C++), which
+  T1 rejects: main compiles it without `-fvir-verify` and fails with it.  The
+  arm64 lowering handles it, so the table now allows `i16x8` there
+  (SPEC-vir.md 7.5.1a; test `src/test/vir/ops-asm-i16x8.vir`, which main's
+  verifier rejects).
+- Tests: `src/test/vir/compile-fail/` (nine shapes: a value as a block, an
+  extra as a block, a number as an extra list, an index without its type,
+  a symbol as a template, an operand missing or one too many, a type for
+  `icmp`, `emit_of` over opcodes with other operands), each compiled as it
+  is and with `-DWRONG`, which must fail (`bench/vir-test.py`).
+- Verified: `cxx-run.py -O 0123` 11088 passed, `cxx-c-suites.py` as main
+  (the same 10 regressions against its passing list, which main has too),
+  Stockfish -O2 node count = clang++'s, `vcc-ctests.py` -O0/-O2/-O3 with
+  `-fvir-verify -fvir-check`, `vir-test.py` 460, `vir-shape.py`,
+  `cplusplus-check`; user instructions over 300 `cxx/run` compiles at -O0
+  +0.2% (the checks).
 
 ### TB2: typed values where the type is static
 
