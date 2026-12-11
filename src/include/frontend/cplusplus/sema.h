@@ -1940,13 +1940,13 @@ struct ConstantValue {
         MemberPointer,
     };
 
-    Kind kind = Kind::None;
+    /* (first, and the one-byte members last: 64 bytes, not 96) */
     unsigned __int128 integer = 0;
     double floating = 0;
-    /* pointer and lvalue: the entity designated, 0 for a null pointer;
-       the byte offset in it */
-    EntityIndex designator = 0;
+    /* pointer and lvalue: the byte offset in the entity designated, and
+       that entity, 0 for a null pointer */
     uint64_t offset = 0;
+    EntityIndex designator = 0;
     /* array, class_object, union_object: the values of the elements or
        members are elements[first .. first + count); union_object: count 1,
        member the active member, first its slot among those of all the
@@ -1961,6 +1961,7 @@ struct ConstantValue {
     /* pointer to a single object: its serial (constant_evaluation::object),
        0: none kept */
     uint32_t stamp = 0;
+    Kind kind = Kind::None;
     /* pointer into a string literal's array ([lex.string]/9) */
     bool literal = false;
     /* integer or floating: every lane of a vector has this value
@@ -1971,6 +1972,7 @@ struct ConstantValue {
        stored in it through a pointer or reference */
     bool inactive = false;
 };
+static_assert(sizeof(ConstantValue) == 64);
 
 /* [implimits]/2's quantities for constant evaluation, the bracketed
    numbers: "Recursive constexpr function invocations [512]",
