@@ -1968,6 +1968,37 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 operands.size() == 2 && syntax.size() == 2 &&
                 syntax[1].is(SyntaxKind::BracedInitList))
                 implicit_viable = false;
+            /* [namespace.udecl]/15: a base's operator= a using-declaration
+               names, whose parameter is the implicit copy assignment's
+               const X&, is hidden by it; with every candidate such, the
+               trivial implicit one is called: the built-in copy */
+            bool all_hidden = !candidates.empty();
+            for (const OverloadCandidate &k : candidates) {
+                if (!all_hidden)
+                    break;
+                const Entity &f = entity_table[k.function];
+                const struct Type &ft = type_table[f.type.unqualified()];
+                if (k.rewritten || k.reversed || k.template_index ||
+                    f.enclosing == c || ft.parameter_count != 1) {
+                    all_hidden = false;
+                    continue;
+                }
+                QualifiedType p =
+                    type_table.parameters(f.type.unqualified())[0];
+                const struct Type &pt = type_table[p.unqualified()];
+                all_hidden = pt.kind == Type::Kind::LvalueReference &&
+                             pt.operand.cv() == cv_const &&
+                             type_table[pt.operand.unqualified()].kind ==
+                                 Type::Kind::ClassType &&
+                             type_table[pt.operand.unqualified()].entity == c;
+            }
+            if (implicit_viable && all_hidden && !declares_move &&
+                !copy_assignment_deleted(c) && operands.size() == 2 &&
+                !operands[0].type.cv().has(cv_const) &&
+                operands[1].type.unqualified() ==
+                    operands[0].type.unqualified() &&
+                assigned_bitwise(c))
+                return AnalysisResult::WellFormed;
             if (implicit_viable) {
                 /* (/7: one deleted for a const or reference member is a
                    candidate as the one a declared move deletes) */
