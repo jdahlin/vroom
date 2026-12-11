@@ -5690,12 +5690,24 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
            base class subobject, as the declaration T t(x) is); C++20's
            parenthesized aggregate initialization is not analysed */
         bool ambiguous = false;
-        if (arguments.size() != 1 ||
-            (arguments[0].type.unqualified() != type.unqualified() &&
-             (type_table[arguments[0].type.unqualified()].kind !=
-                  Type::Kind::ClassType ||
-              !base_step(type_table[arguments[0].type.unqualified()].entity, c,
-                         ambiguous)))) {
+        /* (one of a class with conversion functions: T t(x) chooses the
+           copy constructor with x converted, [over.match.copy] as
+           direct-initialization does) */
+        bool converts = false;
+        if (arguments.size() == 1) {
+            const struct Type &from =
+                type_table[arguments[0].type.unqualified()];
+            converts = from.kind == Type::Kind::ClassType &&
+                       entity_table[from.entity].defined &&
+                       has_conversion_functions(from.entity);
+        }
+        if (!converts &&
+            (arguments.size() != 1 ||
+             (arguments[0].type.unqualified() != type.unqualified() &&
+              (type_table[arguments[0].type.unqualified()].kind !=
+                   Type::Kind::ClassType ||
+               !base_step(type_table[arguments[0].type.unqualified()].entity, c,
+                          ambiguous))))) {
             if (is_aggregate(c) && written_arguments &&
                 tokens.files.behavior.has(
                     LanguageFeature::ThreeWayComparisonOperator)) {
