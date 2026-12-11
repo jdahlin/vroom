@@ -5478,7 +5478,8 @@ class SemanticAnalysis
     AnalysisResult
     member_template_specialization(SyntaxRef n, SyntaxElement id, TokenIndex t,
                                    OwnedArray<TemplateRef> &group,
-                                   EntityIndex &e);
+                                   EntityIndex &e,
+                                   bool class_member_access = false);
     /* [namespace.udecl]: the qualified-ids naming a member through a
        member using-declaration, by token, and their naming class, whose
        access the declaration gives */

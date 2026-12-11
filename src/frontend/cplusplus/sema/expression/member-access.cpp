@@ -984,7 +984,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
             function_template_overloads(member_templates_of(e), group);
             EntityIndex specialization = {};
             VTRY(sr, member_template_specialization(n, written_id, name, group,
-                                                    specialization));
+                                                    specialization, true));
             if (entity_table[specialization].nonstatic_member)
                 return not_supported_because(
                     n, "expr.ref",
