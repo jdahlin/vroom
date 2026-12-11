@@ -1,0 +1,41 @@
+; PASSES: canon,simplify
+; CHANGES: yes
+; f2s and f2u of a constant fold when the value truncated toward zero fits: -2147483648.5,
+; -0.5 and i64's -2^63 do, -2147483649.0 and 2^32 stay
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = f2s -0x1.000000010p+31:f64
+  v2:i32 = f2s -0x1.00000002p+31:f64
+  v3:i32 = f2u -0x1p-1:f64
+  v4:i32 = f2u 0x1p+32:f64
+  v5:i64 = f2s -0x1p+63:f64
+  v6:i32 = add v1, v2
+  v7:i32 = add v6, v3
+  v8:i32 = add v7, v4
+  v9:i64 = ext.4s v8
+  v10:i64 = add v9, v5
+  v11:i64 = add v10, v0
+  ret v11
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 {
+b0:
+  v0:i64 = param 0.0
+  v1:i32 = f2s -0x1.00000002p+31:f64
+  v2:i32 = f2u 0x1p+32:f64
+  v3:i32 = add v1, -2147483648
+  v4:i32 = add v3, v2
+  v5:i64 = ext.4s v4
+  v6:i64 = add v5, -9223372036854775808
+  v7:i64 = add v6, v0
+  ret v7
+}
+; pass simplify @f: changed, 7 instructions

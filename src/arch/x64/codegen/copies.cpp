@@ -38,6 +38,7 @@ static unsigned x64_copy_fields(const Record *i)
     case X64OpShli:
     case X64OpShri:
     case X64OpSari:
+    case X64OpRoli:
     case X64OpNeg:
     case X64OpNot:
     case X64OpCmpi:

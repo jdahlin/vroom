@@ -1102,6 +1102,8 @@ class Emitter
     Value binary(const SemanticNode &n);
     Value logical(const SemanticNode &n);
     Value conditional(const SemanticNode &n);
+    bool holds_bit_field(uint32_t index) const;
+    Value conditional_read(uint32_t index);
     Value virtual_call(const SemanticNode &n, const Address *into);
     Value call(const SemanticNode &n, const Address *into = nullptr);
     Value builtin(const SemanticNode &n, TokenIndex name, const Address *into,
@@ -3148,14 +3150,26 @@ bool Emitter::switch_statement(const SemanticNode &n)
     /* [impl.clang]: a constant condition (c) is the condition's value */
     if (chosen.constant_condition())
         selector = chosen.constant_condition();
+    /* [ext:gnu_int128] an __int128 condition: its two words, each case compared
+       with both (the case values are analysis's 64 bits, extended) */
+    Wide w = wide_kind(node(selector).type);
+    bool is_wide = is_int128(w);
     Scalar s = Scalar::I64;
-    if (!scalar_of(node(selector).type, s) ||
-        ::codegen::gen::scalar_is_float(s))
+    if (!is_wide && (!scalar_of(node(selector).type, s) ||
+                     ::codegen::gen::scalar_is_float(s)))
         return refuse("a switch condition that is not an integer");
-    Value v;
+    Value v, high;
     {
         FullExpression whole(*this);
-        v = value(selector);
+        if (is_wide) {
+            Address x;
+            if (!wide_operand(selector, x))
+                return false;
+            v = word_at(x, 0);
+            high = word_at(x, 1);
+        } else {
+            v = value(selector);
+        }
         if (!v || !whole.end())
             return false;
     }
@@ -3167,7 +3181,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
     for (uint32_t i = first; i < last; i++)
         if (node(case_targets[i].node).kind == node::DefaultLabel)
             fallback = case_targets[i].label;
-    bool dispatched = last - first >= SWITCH_ARMS_MIN &&
+    bool dispatched = !is_wide && last - first >= SWITCH_ARMS_MIN &&
                       switch_dispatch(v, s, fallback, first, last);
     for (uint32_t i = first; i < last && !dispatched; i++) {
         const SemanticNode &c = node(case_targets[i].node);
@@ -3175,6 +3189,8 @@ bool Emitter::switch_statement(const SemanticNode &n)
             continue;
         auto label = c.as<node::CaseLabel>();
         auto lo = static_cast<int64_t>(label.low());
+        if (is_wide && label.range_end())
+            return refuse("a GNU case range in a switch on a 128-bit integer");
         /* an empty GNU range lo ... hi matches nothing */
         if (label.range_end()) {
             auto top = node(label.range_end()).value;
@@ -3197,6 +3213,21 @@ bool Emitter::switch_statement(const SemanticNode &n)
                                      b->integer(t, lo), false, false);
             hit = b->compare(::codegen::gen::Compare::Le, offset,
                              b->integer(t, width), false);
+        } else if (is_wide) {
+            /* (64 bits cannot say whether an unsigned case above 2^63 had
+               high bits set) */
+            if (w == Wide::Unsigned128 && lo < 0)
+                return refuse("a case above 2^63 in a switch on an unsigned "
+                              "128-bit integer");
+            uint64_t top = 0;
+            if (lo < 0)
+                top = ~uint64_t{0};
+            hit = b->compare(
+                ::codegen::gen::Compare::Eq,
+                op(::codegen::gen::Binary::Or,
+                   op(::codegen::gen::Binary::Xor, v, word(label.low())),
+                   op(::codegen::gen::Binary::Xor, high, word(top))),
+                word(0), false);
         } else {
             hit = b->compare(::codegen::gen::Compare::Eq, v, b->integer(t, lo),
                              false);
@@ -10982,6 +11013,8 @@ Value Emitter::conversion(const SemanticNode &n)
                 }
             }
         }
+        if (holds_bit_field(read))
+            return conditional_read(read);
         Place p;
         if (!place(read, p))
             return {};
@@ -11404,6 +11437,63 @@ Value Emitter::pointer_arithmetic(const SemanticNode &n, Scalar left,
     return advance(y, node(binary_node.right()).type, x, left, false);
 }
 
+/* a glvalue conditional one of whose operands is a bit-field ([expr.cond]/4:
+   `x ? p->a : p->b`, an lvalue of the field's type) */
+bool Emitter::holds_bit_field(uint32_t index) const
+{
+    const SemanticNode &n = node(index);
+    if (n.kind == SemanticNode::Kind::Member)
+        return a.entity_table[n.entity_b()].bit_field;
+    if (n.kind != SemanticNode::Kind::Conditional ||
+        n.category == ValueCategory::Prvalue)
+        return false;
+    auto chosen = n.as<SemanticNode::Kind::Conditional>();
+    return chosen.when_true() && (holds_bit_field(chosen.when_true()) ||
+                                  holds_bit_field(chosen.when_false()));
+}
+
+/* the value a glvalue holds, a conditional's read on the path of each
+   operand: a bit-field has no address for the conditional to choose */
+Value Emitter::conditional_read(uint32_t index)
+{
+    const SemanticNode &n = node(index);
+    if (n.kind != SemanticNode::Kind::Conditional ||
+        n.category == ValueCategory::Prvalue ||
+        !n.as<SemanticNode::Kind::Conditional>().when_true()) {
+        Place p;
+        if (!place(index, p))
+            return {};
+        return b->load(p);
+    }
+    Counted conditionally(branches);
+    /* read before condition(): folding can add semantic nodes and move n */
+    auto chosen = n.as<SemanticNode::Kind::Conditional>();
+    const uint32_t test = chosen.condition(), first = chosen.when_true(),
+                   second = chosen.when_false();
+    Scalar s = Scalar::I64;
+    if (!scalar_of(n.type, s))
+        return refused("a conditional bit-field read that is not a scalar");
+    Label done;
+    Place slot;
+    temporary(s, done, slot);
+    Label then = b->label(), otherwise = b->label();
+    if (!condition(test, then, otherwise))
+        return {};
+    b->place(then);
+    Value x = conditional_read(first);
+    if (!x)
+        return {};
+    b->store(slot, x);
+    b->branch(done);
+    b->place(otherwise);
+    Value y = conditional_read(second);
+    if (!y)
+        return {};
+    b->store(slot, y);
+    b->place(done);
+    return b->load(slot);
+}
+
 /* a slot for a value chosen by control flow, and the label after it */
 Value Emitter::temporary(Scalar s, Label &done, Place &slot)
 {
@@ -11452,6 +11542,17 @@ Value Emitter::conditional(const SemanticNode &n)
 {
     auto conditional_node = n.as<node::Conditional>();
     Counted conditionally(branches);
+    /* a constant condition: only the operand it chooses is built, as
+       clang's ConstantFoldsToSimpleInteger, at -O0 too (the other may
+       name what is never defined: the kernel's _IOC_TYPECHECK) */
+    uint64_t chosen = 0;
+    if (conditional_node.when_true() &&
+        node(conditional_node.condition()).evaluation == Constness::Constant &&
+        r.unit->integer_value(conditional_node.condition(), &chosen)) {
+        if (chosen)
+            return value(conditional_node.when_true());
+        return value(conditional_node.when_false());
+    }
     Scalar s = Scalar::I64;
     scalar_of(n.type, s);
     Label done;
