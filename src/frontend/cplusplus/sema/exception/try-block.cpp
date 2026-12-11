@@ -261,9 +261,9 @@ AnalysisResult SemanticAnalysis::handler(Handler n, uint32_t &built,
                                handler_scope, body));
     }
     (void)variable;
+    const NodeOperands handled_type = {.computation = caught};
     built = statement_node(SemanticNode::Kind::Handler, n.first_token(),
-                           declared, 0, body);
-    semantics[built].computation = caught;
+                           declared, 0, body, 0, &handled_type);
     return result;
 }
 

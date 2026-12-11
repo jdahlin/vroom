@@ -82,9 +82,9 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
             }
         uint32_t labelled = 0;
         AnalysisResult r = statement(last, labelled);
+        const NodeOperands label = {.value = tokens.identifier(first)};
         built = statement_node(SemanticNode::Kind::IdentifierLabel, first,
-                               labelled);
-        semantics[built].value = tokens.identifier(first);
+                               labelled, 0, 0, 0, &label);
         return r;
     }
     StandardKeyword k = syntax_parser.keyword_of(t);
@@ -150,8 +150,8 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
             function_state.switches[innermost].type, hi, first);
         hi_node = hi_m.node;
     }
-    built = statement_node(kind, first, labelled, hi_node);
-    semantics[built].value = lo;
+    const NodeOperands low = {.value = static_cast<uint64_t>(lo)};
+    built = statement_node(kind, first, labelled, hi_node, 0, 0, &low);
     return result;
 }
 

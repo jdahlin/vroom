@@ -131,9 +131,10 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
         if (k == Type::Kind::Array || k == Type::Kind::Function)
             VTRY_SET(r, operand_value(n, m));
     }
-    built = expression_node(SemanticNode::Kind::GnuAsmOperand, m, constraint,
-                            m.node, name.index());
-    semantics[built].value = output;
+    ExpressionMeaning operand = m;
+    operand.value = output;
+    built = expression_node(SemanticNode::Kind::GnuAsmOperand, operand,
+                            constraint, m.node, name.index());
     return AnalysisResult::WellFormed;
 }
 

@@ -313,7 +313,8 @@ void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind,
 
 uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
                                           TokenIndex at, uint32_t a, uint32_t b,
-                                          uint32_t c, uint32_t d)
+                                          uint32_t c, uint32_t d,
+                                          const NodeOperands *operands)
 {
     if (kind == SemanticNode::Kind::DeclarationStatement)
         require_destructor_definition(entity_table[entity_index_in(a)].type);
@@ -324,6 +325,11 @@ uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
     n.b = b;
     n.c = c;
     n.d = d;
+    if (operands) {
+        n.op = operands->op;
+        n.value = operands->value;
+        n.computation = operands->computation;
+    }
     return semantics.add(n);
 }
 

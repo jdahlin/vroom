@@ -2282,6 +2282,8 @@ struct NodeOperands {
     uint32_t c = 0, d = 0;
     QualifiedType computation;
     uint64_t value = 0;
+    /* a statement's, which has no op of its own */
+    uint8_t op = 0;
 };
 
 class SemanticTree
@@ -5099,7 +5101,8 @@ class SemanticAnalysis
                    EntityIndex step = {});
     uint32_t statement_node(SemanticNode::Kind kind, TokenIndex at,
                             uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
-                            uint32_t d = 0);
+                            uint32_t d = 0,
+                            const NodeOperands *operands = nullptr);
     TokenIndex first_token(SyntaxElement c) const;
 
     /* ---- expressions ([expr]) ---- */
