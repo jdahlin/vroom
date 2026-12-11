@@ -25,6 +25,7 @@
  * is written.  vcc -S's Darwin output reaches here through the assembler after
  * apple-dialect-translate.c has turned it into the GNU dialect.
  */
+#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -555,27 +556,6 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     obj::elf_error(o, "Mach-O: unsupported relocation type %u", t);
 }
 
-static _Thread_local obj::ElfObj
-    *sort_o; /* qsort has no context: per thread (vccd, vpp --batch) */
-static int name_cmp(const void *pa, const void *pb)
-{
-    const obj::ElfSym *a = obj::elf_symp(sort_o,
-                                         *static_cast<const uint32_t *>(pa)),
-                      *b = obj::elf_symp(sort_o,
-                                         *static_cast<const uint32_t *>(pb));
-    uint32_t n;
-    if (a->len < b->len) {
-        n = a->len;
-    } else {
-        n = b->len;
-    }
-    int r = memcmp(a->name, b->name, n);
-    if (r) {
-        return r;
-    }
-    return static_cast<int>(a->len) - static_cast<int>(b->len);
-}
-
 static uint64_t al(uint64_t v, uint64_t a)
 {
     return (v + a - 1) & ~(a - 1);
@@ -738,9 +718,16 @@ size_t macho_finish(obj::ElfObj *o)
                 continue;
             m->nl[n++] = i;
         }
-        sort_o = o;
         if (pass > 0)
-            qsort(m->nl + first, n - first, sizeof(uint32_t), name_cmp);
+            std::sort(m->nl + first, m->nl + n, [o](uint32_t x, uint32_t y) {
+                const obj::ElfSym *a = obj::elf_symp(o, x),
+                                  *b = obj::elf_symp(o, y);
+                if (int c = memcmp(a->name, b->name, std::min(a->len, b->len)))
+                    return c < 0;
+                if (a->len != b->len)
+                    return a->len < b->len;
+                return x < y; /* the symbol table's order */
+            });
         if (pass == 0)
             m->nlocal = n - first;
         else if (pass == 1)

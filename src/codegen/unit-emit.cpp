@@ -8,12 +8,13 @@
  * inputs did not change (codegen_keep_make, reuse).  In a round the roots (non-static functions and objects)
  * are queued; workers (or vtask_parallel_for slots) take items, generate each into its own ecx
  * (buffers from pools: nothing is allocated per function), and note_ref queues what they reference.
- * At the end chunks are sorted by key (codegen_chunk_compare) so the output never depends on thread timing, and
+ * At the end chunks are sorted by key so the output never depends on thread timing, and
  * either written as text or replayed into the object (replay, obj.c).  Diagnostics from workers are
  * serialised with E->emu.  Errors that cannot continue longjmp to the item's e->bail and fail that
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "codegen-internal.h"
@@ -318,17 +319,6 @@ static void *codegen_worker_run(void *arg)
 static void codegen_drain_slot_run(void *arg, size_t i)
 {
     codegen_worker_run(&(static_cast<CodegenContext *>(arg))[i]);
-}
-
-static int codegen_chunk_compare(const void *a, const void *b)
-{
-    const auto *x = static_cast<const CodegenChunk *>(a),
-               *y = static_cast<const CodegenChunk *>(b);
-
-    if (x->key < y->key) {
-        return -1;
-    }
-    return static_cast<int>(x->key > y->key);
 }
 
 /* The functions in the order clang emits them: a function that is emitted only because something
@@ -856,7 +846,10 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     free(E.once);
     E.once = nullptr;
     /* stitch */
-    qsort(E.chunks, E.chunk_count, sizeof(CodegenChunk), codegen_chunk_compare);
+    std::sort(E.chunks, E.chunks + E.chunk_count,
+              [](const CodegenChunk &x, const CodegenChunk &y) {
+                  return x.key < y.key;
+              });
     codegen::function_chunks_order(&E, c);
     common::vtext_region_init(&hdr, &er[12], static_cast<size_t>(1) << 26,
                               "emit.hdr");
@@ -944,7 +937,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             for (const auto &context : common::vspan(ctx, nthr))
                 for (uint32_t j = 0; j < context.weak_reference_count; j++)
                     w[nw++] = context.weak_references[j];
-            qsort(w, nw, sizeof(uint32_t), codegen_u32_compare);
+            std::sort(w, w + nw, [](uint32_t x, uint32_t y) { return x < y; });
             for (auto entry : common::vspan(w, nw)) {
                 SymbolInfo weak = SymbolInfo::of(c, entry, false);
                 if (!E.claimed[entry] && weak.name &&

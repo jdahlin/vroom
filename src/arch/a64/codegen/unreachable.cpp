@@ -21,7 +21,7 @@ VPRIV void a64_unreachable_remove(CodegenContext *e)
 	 */
 #define A64_NEXT(op) [op] = RecordFlowNext
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static const uint8_t flow[A64OpStf + 1] = {
+    static constexpr uint8_t flow[A64OpStf + 1] = {
         [A64OpB] = RecordFlowStop,
         [A64OpRet] = RecordFlowStop,
         [A64OpTail] = RecordFlowStop,

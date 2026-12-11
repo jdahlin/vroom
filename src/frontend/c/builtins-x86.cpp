@@ -72,7 +72,7 @@ struct X86InstructionName {
     const char *name, *signature;
 };
 
-static const X86InstructionName x86_instruction_names[] = {
+static constexpr X86InstructionName x86_instruction_names[] = {
 #define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
     {name, signature},
 #include "frontend/x86-instructions.inc"

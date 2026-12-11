@@ -758,7 +758,7 @@ void SemanticAnalysis::begin_translation_unit()
     /* [impl.clang] a typedef-name every translation unit starts with
        (the parser's names know it too) */
     {
-        static const char name[] = "__builtin_va_list";
+        static constexpr char name[] = "__builtin_va_list";
         uint32_t id = tokens.pp.identifier(name, sizeof name - 1) + 1;
         TypeIndex va_list =
             type_table.fundamental(FundamentalType::BuiltinVaList);

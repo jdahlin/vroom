@@ -411,7 +411,7 @@ namespace codegen
 {
 VPRIV void x64_debugtrap(CodegenContext *e, uint32_t immediate)
 {
-    static const char text[] = "\tint3\n";
+    static constexpr char text[] = "\tint3\n";
     Record *r = x64_record_emit(e, X64OpRaw);
 
     (void)immediate;

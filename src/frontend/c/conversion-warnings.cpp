@@ -189,7 +189,8 @@ static void conversion_error_report(cc::Context *c, uint32_t n,
         snprintf(msg, sizeof msg, "%s assigning to '%s' from '%s'%s]", what, t,
                  f, fl);
     }
-    static const char *const ipt[] = {"incompatible-pointer-types", nullptr};
+    static constexpr const char *const ipt[] = {"incompatible-pointer-types",
+                                                nullptr};
 
     if (c->o->conv_warn & bit) {
         /* -Wno-error=...: clang's warning (the message without its flag, which diag_warning_report adds) */
@@ -324,7 +325,8 @@ static void conversion_qualifiers_discarded_report(cc::Context *c, uint32_t n,
                                                    cc::AstQualifiedType to,
                                                    bool nested)
 {
-    static const char *const g[] = {"incompatible-pointer-types", nullptr};
+    static constexpr const char *const g[] = {"incompatible-pointer-types",
+                                              nullptr};
 
     const char *what;
     if (nested) {
@@ -393,7 +395,7 @@ CC_PRIVATE uint32_t conversion_check(cc::Context *c, uint32_t n,
                  !cc::type_is_compatible(
                      c, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, to)->base),
                      AST_QUALIFIED_TYPE_UNQUALIFIED(AST_TYPE(c, from)->base))) {
-            static const char *const g[] = {"pointer-sign", nullptr};
+            static constexpr const char *const g[] = {"pointer-sign", nullptr};
 
             conv_warn(c, n, to, "pointer-sign", g,
                       "converts between pointers to integer types with "
@@ -759,9 +761,9 @@ CC_PRIVATE void conversion_bitfield_constant_check(cc::Context *c,
                                                    const cc::Field *f,
                                                    uint32_t v, uint32_t op)
 {
-    static const char *const g[] = {"bitfield-constant-conversion",
-                                    "constant-conversion", "conversion",
-                                    nullptr};
+    static constexpr const char *const g[] = {"bitfield-constant-conversion",
+                                              "constant-conversion",
+                                              "conversion", nullptr};
     cc::Value cv;
     int w = f->width;
     bool sg = cc::type_is_signed(c, f->ty);

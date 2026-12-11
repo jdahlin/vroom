@@ -471,7 +471,7 @@ SemanticAnalysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
     entity_table[x.specialization].defined = false;
     /* (no definition: what the failed analysis made of its body is not
        its semantic tree) */
-    entity_table[x.specialization].definition = 0;
+    entity_table[x.specialization].definition = {};
     size_t kept = 0;
     for (size_t i = 0; i < definitions.size(); i++)
         if (definitions[i].entity != x.specialization)

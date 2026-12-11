@@ -293,7 +293,7 @@ VPRIV bool a64_vir_test_branch_fold(A64VirContext *L, uint32_t b, uint32_t i)
     L->flag_value = j - 1;
     L->zero_test_register = -1, L->test_bit = -1;
     L->folded_low = i, L->folded_high = j;
-    if (!(m & (m - 1)) &&
+    if (std::has_single_bit(m) &&
         a64_vir_register_is_kept(L, L->operand_registers[0], j)) {
         L->zero_test_register =
             a64_vir_general_register(L->operand_registers[0]);

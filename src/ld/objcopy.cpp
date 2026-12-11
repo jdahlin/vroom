@@ -21,6 +21,8 @@
  * (name, size, address); symbols that llvm-nm treats as format specific
  * (null, FILE, SECTION, $d/$x mapping symbols) are not printed.
  */
+#include <bit>
+#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "common/cmdlib.h"
@@ -168,7 +170,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
         if (s->sh_type != ld::ShtNobits && s->sh_type != ld::ShtNull &&
             !common::checked_range(s->sh_offset, s->sh_size, e->size))
             return false;
-        if (s->sh_addralign & (s->sh_addralign - 1))
+        if (std::popcount(s->sh_addralign) > 1)
             return false;
     }
     const ld::ElfSectionHeader *ss = &e->section_headers[h->e_shstrndx];
@@ -355,28 +357,18 @@ struct ObjcopySortEntry {
     uint32_t length;
     ObjcopyStringEntry *entry;
 };
-static int objcopy_string_table_cmp(const void *a, const void *b)
+/* whether p sorts before q: by key, then the rest of the reversed name,
+   descending, so that a suffix comes after the string it ends */
+static bool objcopy_string_table_before(const ObjcopySortEntry &p,
+                                        const ObjcopySortEntry &q)
 {
-    const auto *p = static_cast<const ObjcopySortEntry *>(a),
-               *q = static_cast<const ObjcopySortEntry *>(b);
-    if (p->key != q->key) {
-        if (p->key < q->key) {
-            return 1;
-        }
-        return -1;
-    }
-    uint32_t n;
-    if (p->length < q->length) {
-        n = p->length;
-    } else {
-        n = q->length;
-    }
-    if (n > 8) {
-        int c = memcmp(p->reversed_name + 8, q->reversed_name + 8, n - 8);
-        if (c)
-            return -c;
-    }
-    return (p->length < q->length) - (p->length > q->length);
+    if (p.key != q.key)
+        return p.key > q.key;
+    uint32_t n = std::min(p.length, q.length);
+    if (n > 8)
+        if (int c = memcmp(p.reversed_name + 8, q.reversed_name + 8, n - 8))
+            return c > 0;
+    return p.length > q.length;
 }
 static void objcopy_string_table_finalize(ObjcopyStringTable *t)
 {
@@ -424,7 +416,7 @@ static void objcopy_string_table_finalize(ObjcopyStringTable *t)
         for (j = i + 1; j < t->count && p[j].key == p[i].key; j++)
             ;
         if (j - i > 1 && p[i].length >= 8)
-            qsort(p + i, j - i, sizeof *p, objcopy_string_table_cmp);
+            std::sort(p + i, p + j, objcopy_string_table_before);
     }
     t->size = 1;
     const ObjcopyStringEntry *prev = nullptr;
@@ -1705,43 +1697,32 @@ struct NmSymbol {
     uint64_t addr, size;
     char type;
     bool defined;
+    uint32_t input_index; /* set before sorting: the order of equal keys */
 };
 
-static int nm_symbol_name_cmp(const void *a, const void *b)
+/* whether x sorts before y: by name, size, then address */
+static bool nm_symbol_name_before(const NmSymbol &x, const NmSymbol &y)
 {
-    const auto *x = static_cast<const NmSymbol *>(a),
-               *y = static_cast<const NmSymbol *>(b);
-    int c = strcmp(x->name, y->name);
-    if (c)
-        return c;
-    if (x->size != y->size) {
-        if (x->size < y->size) {
-            return -1;
-        }
-        return 1;
-    }
-    return (x->addr > y->addr) - (x->addr < y->addr);
+    if (int c = strcmp(x.name, y.name))
+        return c < 0;
+    if (x.size != y.size)
+        return x.size < y.size;
+    if (x.addr != y.addr)
+        return x.addr < y.addr;
+    return x.input_index < y.input_index;
 }
-static int nm_symbol_address_cmp(const void *a, const void *b)
+/* whether x sorts before y: undefined first, then by address, name, size */
+static bool nm_symbol_address_before(const NmSymbol &x, const NmSymbol &y)
 {
-    const auto *x = static_cast<const NmSymbol *>(a),
-               *y = static_cast<const NmSymbol *>(b);
-    if (x->defined != y->defined) {
-        if (x->defined) {
-            return 1;
-        }
-        return -1;
-    }
-    if (x->addr != y->addr) {
-        if (x->addr < y->addr) {
-            return -1;
-        }
-        return 1;
-    }
-    int c = strcmp(x->name, y->name);
-    if (c)
-        return c;
-    return (x->size > y->size) - (x->size < y->size);
+    if (x.defined != y.defined)
+        return y.defined;
+    if (x.addr != y.addr)
+        return x.addr < y.addr;
+    if (int c = strcmp(x.name, y.name))
+        return c < 0;
+    if (x.size != y.size)
+        return x.size < y.size;
+    return x.input_index < y.input_index;
 }
 
 static char nm_symbol_type_letter(const ObjcopyElf *e, const ld::ElfSymbol *y)
@@ -2067,9 +2048,12 @@ static void nm_symbols_print(FILE *out, NmSymbol *v, uint32_t m,
                              const NmInput *in, bool fname, bool nosort,
                              bool numeric, bool size, int width)
 {
-    if (!nosort)
-        qsort(v, m, sizeof *v,
-              numeric ? nm_symbol_address_cmp : nm_symbol_name_cmp);
+    for (uint32_t i = 0; i < m; i++)
+        v[i].input_index = i;
+    if (!nosort && numeric)
+        std::sort(v, v + m, nm_symbol_address_before);
+    else if (!nosort)
+        std::sort(v, v + m, nm_symbol_name_before);
     char pfx[8192] = "";
     if (fname && in->is_member)
         snprintf(pfx, sizeof pfx, "%s:%s: ", in->archive, in->label);

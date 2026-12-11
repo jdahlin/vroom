@@ -78,7 +78,7 @@ uint32_t CLowering::member_access(const SemanticNode &n, uint32_t object)
     return dereference(pointer, type(n.type, n.at));
 }
 
-uint32_t CLowering::object(uint32_t n)
+uint32_t CLowering::object(SemanticIndex n)
 {
     if (node(n).kind == SemanticNode::Kind::Member &&
         !is_glvalue(node(node(n).as<SemanticNode::Kind::Member>().object()))) {
@@ -129,7 +129,7 @@ uint32_t CLowering::object(uint32_t n)
     return dereference(address, t);
 }
 
-uint32_t CLowering::read(uint32_t n)
+uint32_t CLowering::read(SemanticIndex n)
 {
     const SemanticNode &x = node(n);
     cc::AstQualifiedType t = type(x.type, x.at);
@@ -173,13 +173,13 @@ uint32_t CLowering::read(uint32_t n)
 
 /* [expr.context]/2: a discarded-value expression, evaluated for its
    effects; a glvalue comma or conditional selects no object then */
-uint32_t CLowering::discard_written(uint32_t n)
+uint32_t CLowering::discard_written(SemanticIndex n)
 {
     materialize_discarded = true;
     return discard(n);
 }
 
-uint32_t CLowering::discard(uint32_t n)
+uint32_t CLowering::discard(SemanticIndex n)
 {
     const SemanticNode &x = node(n);
     bool materialize = materialize_discarded;

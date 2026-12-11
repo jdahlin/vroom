@@ -38,7 +38,7 @@ namespace pp
 
 VPRIV void diag_json_string_append(common::Buffer *b, const char *s, size_t n)
 {
-    static const char hex[] = "0123456789abcdef";
+    static constexpr char hex[] = "0123456789abcdef";
 
     common::buffer_string_append(b, "\"");
     for (size_t i = 0; i < n; i++) {

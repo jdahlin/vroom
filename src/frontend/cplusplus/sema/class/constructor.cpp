@@ -175,7 +175,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         if (only && only.is(SyntaxKind::ClassSpecifier)) {
             EntityIndex saved = current_scope, saved_class = defining_class;
             current_scope = c;
-            defining_class = 0;
+            defining_class = {};
             AnalysisResult r = class_template_definition(n, only);
             current_scope = saved;
             defining_class = saved_class;
@@ -283,7 +283,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
                variable template, its declarator a template-id */
             AnalysisResult r;
             if (SyntaxRef id = variable_specialization_id(inner))
-                r = variable_partial_specialization(n, inner, id, 0);
+                r = variable_partial_specialization(n, inner, id, {});
             else
                 r = variable_template_definition(n, inner);
             return r;
@@ -429,7 +429,7 @@ AnalysisResult SemanticAnalysis::constructor_template_declarator(
  * trivial ([class.copy.ctor]/11, [class.dtor]/8).
  */
 bool SemanticAnalysis::aggregate_value_stored(EntityIndex c,
-                                              uint32_t value) const
+                                              SemanticIndex value) const
 {
     const SemanticNode &n = semantics[value];
     /* [class.base.init]/9.1: a constructor call initializes the member
@@ -457,7 +457,7 @@ bool SemanticAnalysis::aggregate_value_stored(EntityIndex c,
  * array with an initializer for each element, whose elements of class type
  * are constructor calls or such lists.
  */
-bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
+bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
 {
     const SemanticNode &n = semantics[value];
     if (n.kind != SemanticNode::Kind::InitializerList)
@@ -474,7 +474,7 @@ bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
                    t.bound) {
         return false;
     }
-    CheckedSpan<const uint32_t> items = semantics.items(
+    NodeList items = semantics.nodes(
         n.as<SemanticNode::Kind::InitializerList>().elements_first());
     for (uint32_t i = 0;
          i < n.as<SemanticNode::Kind::InitializerList>().elements_count();
@@ -482,7 +482,7 @@ bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
         /* [dcl.init.aggr]/5.1: an element initialized from its default
            member initializer, the initializer's value (the lowering
            builds it in the element as it does a list's) */
-        uint32_t element = items[i];
+        SemanticIndex element = items[i];
         if (semantics[element].kind ==
             SemanticNode::Kind::DefaultMemberInitializer)
             element = semantics[element]
@@ -526,7 +526,7 @@ bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
    ([dcl.init]/7.2); statement is left 0 for any other member */
 AnalysisResult
 SemanticAnalysis::default_array_initialization(TokenIndex at, EntityIndex m,
-                                               uint32_t &statement)
+                                               SemanticIndex &statement)
 {
     const struct Type &record = type_table[entity_table[m].type.unqualified()];
     if (record.kind != Type::Kind::Array || !record.bound_known ||
@@ -579,9 +579,10 @@ bool SemanticAnalysis::member_designated(
 
 AnalysisResult SemanticAnalysis::anonymous_member_initializers(
     TokenIndex at, EntityIndex anonymous,
-    const OwnedArray<DesignatedInitialization> &designated, uint32_t &statement)
+    const OwnedArray<DesignatedInitialization> &designated,
+    SemanticIndex &statement)
 {
-    OwnedArray<uint32_t> statements;
+    OwnedArray<SemanticIndex> statements;
     uint32_t first = entity_table[anonymous].first_member;
     uint32_t count = entity_table[anonymous].member_count;
     /* [class.base.init]/9: no other variant member is initialized when
@@ -598,11 +599,11 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
             continue;
         const struct Type record =
             type_table[entity_table[m].type.unqualified()];
-        EntityIndex inner = 0;
+        EntityIndex inner = {};
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].details().anonymous_object == m)
             inner = record.entity;
-        uint32_t made = 0;
+        SemanticIndex made = {};
         for (const DesignatedInitialization &d : designated)
             if (d.member == m)
                 made = d.statement;
@@ -663,9 +664,9 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
  * constructed in place, or, when its initializer is an aggregate's value
  * (aggregate_value_stored), stored; an array has no rules here yet.
  */
-AnalysisResult SemanticAnalysis::default_member_initializer(TokenIndex at,
-                                                            EntityIndex e,
-                                                            uint32_t &statement)
+AnalysisResult
+SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
+                                             SemanticIndex &statement)
 {
     QualifiedType type = entity_table[e].type;
     /* a copy: the initializer below can grow type_table */
@@ -1036,7 +1037,7 @@ EntityIndex SemanticAnalysis::class_or_reference_to(QualifiedType t) const
         record->kind == Type::Kind::RvalueReference)
         record = &type_table[record->operand.unqualified()];
     if (record->kind != Type::Kind::ClassType)
-        return 0;
+        return {};
     return record->entity;
 }
 
@@ -1807,7 +1808,7 @@ bool SemanticAnalysis::copy_argument_candidate(
 /* [dcl.init]/8.2: a value-initialization by an X() = default that is not
    public, an entity for its access, zero-initializes the object first (op 1):
    it is not user-provided */
-uint32_t SemanticAnalysis::mark_value_initialization(uint32_t node)
+SemanticIndex SemanticAnalysis::mark_value_initialization(SemanticIndex node)
 {
     const SemanticNode &made = semantics[node];
     if (made.kind != SemanticNode::Kind::Construct ||
@@ -1835,7 +1836,7 @@ SemanticAnalysis::immediate_construction(SyntaxRef at, QualifiedType type,
                                          InitializedValue &result,
                                          bool into_object)
 {
-    uint32_t data = 0;
+    SemanticIndex data = {};
     Constness c =
         evaluate_variable(type, result.node, semantics[result.node].at, data);
     /* (evaluated without the object it constructs: a value that keeps
@@ -1868,7 +1869,7 @@ SemanticAnalysis::immediate_construction(SyntaxRef at, QualifiedType type,
 
 AnalysisResult SemanticAnalysis::construct(
     SyntaxRef at, QualifiedType type, OwnedArray<ExpressionMeaning> &arguments,
-    uint32_t object, InitializedValue &result, bool copy,
+    SemanticIndex object, InitializedValue &result, bool copy,
     Optional<const OwnedArray<SyntaxElement> &> written_arguments,
     bool nested_list)
 {
@@ -2077,7 +2078,7 @@ AnalysisResult SemanticAnalysis::construct(
        sequences are not considered" */
     /* (/4's last case: the second phase of [over.match.list] with one
        element that is itself an initializer list) */
-    EntityIndex list_class = 0;
+    EntityIndex list_class = {};
     if (nested_list)
         list_class = c;
     /* [over.match.ref]/1.1 through [over.match.ctor]: in direct-initialization
@@ -2212,7 +2213,7 @@ AnalysisResult SemanticAnalysis::construct(
     size_t n = arguments.size();
     CheckedSpan<const QualifiedType> p =
         type_table.parameters(entity_table[chosen].type.unqualified());
-    OwnedArray<uint32_t> nodes;
+    OwnedArray<SemanticIndex> nodes;
     for (size_t i = 0; i < n; i++) {
         /* [over.match.ctor]: each parameter copy-initialized from its
            argument ([expr.call]/7) */
@@ -2224,7 +2225,7 @@ AnalysisResult SemanticAnalysis::construct(
                 return not_supported_because(
                     at, "expr.call", "a braced list passed for an ellipsis");
             VTRY(read, operand_value(at, arguments[i]));
-            VTRY(passed, ellipsis_argument(at, arguments[i], 0));
+            VTRY(passed, ellipsis_argument(at, arguments[i], {}));
             one.node = arguments[i].node;
         } else if (written_arguments && written_arguments.value()[i].is(
                                             SyntaxKind::BracedInitList)) {
@@ -2299,7 +2300,7 @@ AnalysisResult SemanticAnalysis::construct(
             return not_supported_because(at, "expr.const",
                                          "an immediate construction into an "
                                          "object");
-        object = 0;
+        object = {};
     }
     result.node = expression_node(SemanticNode::Kind::Construct, made,
                                   at.first_token(), object, chosen.index());
@@ -2330,7 +2331,7 @@ AnalysisResult SemanticAnalysis::construct(
  * initialization for the members analysis has.
  */
 AnalysisResult SemanticAnalysis::ctor_initializer(
-    SyntaxElement list, uint32_t &built,
+    SyntaxElement list, SemanticIndex &built,
     Optional<const struct InheritedCall &> inherited)
 {
     EntityIndex c = current_class();
@@ -2377,12 +2378,12 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     bool delegating_item =
         sole_id && sole_id.is_identifier() &&
         tokens.identifier(sole_id.token()) == entity_table[c].name;
-    TokenIndex delegating_id = 0;
+    TokenIndex delegating_id = {};
     if (sole && !delegating_item &&
         sole_id.is(SyntaxKind::SimpleTemplateId, SyntaxKind::ClassOrDecltype)) {
         /* (the class sole_id by its template-id, numpunct_byname<char>(...)
            in numpunct_byname<char>'s constructor: the same type) */
-        EntityIndex named_class = 0;
+        EntityIndex named_class = {};
         VTRY(r, base_class_name(sole_id, sole, named_class, delegating_id));
         delegating_item = named_class == c;
     }
@@ -2415,7 +2416,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     "a delegating mem-initializer of an unhandled form");
             }
             ScopedValue<bool> delegating(constructing_base, true);
-            VTRY(r, construct(item, entity_table[c].type, arguments, 0, value,
+            VTRY(r, construct(item, entity_table[c].type, arguments, {}, value,
                               false, listed_arguments));
         }
         ExpressionMeaning ptr;
@@ -2440,9 +2441,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         }
         if (semantics[value.node].type.unqualified() ==
             entity_table[c].type.unqualified()) {
-            uint32_t copy = expression_node(SemanticNode::Kind::Assignment,
-                                            self, id, self.node, value.node,
-                                            PreprocessingOpOrPunc::Equal);
+            SemanticIndex copy = expression_node(
+                SemanticNode::Kind::Assignment, self, id, self.node, value.node,
+                PreprocessingOpOrPunc::Equal);
             built = statement_node(SemanticNode::Kind::ExpressionStatement, id,
                                    copy);
             return AnalysisResult::WellFormed;
@@ -2462,16 +2463,17 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     for (EntityIndex e : subobjects)
         if (entity_table[e].base_subobject)
             base_count++;
-    OwnedArray<uint32_t> initialized;
+    OwnedArray<SemanticIndex> initialized;
     initialized.resize(subobjects.size());
-    for (uint32_t &i : initialized)
-        i = 0;
+    for (SemanticIndex &i : initialized)
+        i = {};
     /* [class.base.init]/2: the distinct members of an anonymous struct
        share its unnamed object's slot: their initializations are collected,
        and run with those of the members not named (below) */
     OwnedArray<DesignatedInitialization> designated;
-    EntityIndex designated_member = 0;
-    auto set_slot = [&](size_t slot, TokenIndex where, uint32_t statement) {
+    EntityIndex designated_member = {};
+    auto set_slot = [&](size_t slot, TokenIndex where,
+                        SemanticIndex statement) {
         if (designated_member && designated_member != subobjects[slot])
             designated.append(
                 {.member = designated_member, .statement = statement});
@@ -2479,7 +2481,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             initialized[slot] = statement;
             return;
         }
-        OwnedArray<uint32_t> both;
+        OwnedArray<SemanticIndex> both;
         both.append(initialized[slot]);
         both.append(statement);
         initialized[slot] = block_statement(where, both);
@@ -2500,12 +2502,12 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         }
         for (uint32_t exp_k = 0; exp_k < times; exp_k++) {
             ExpansionScope scope(*this, item_expands[idx], exp_k);
-            TokenIndex id = 0;
+            TokenIndex id = {};
             uint32_t name = 0;
-            EntityIndex e = 0;
+            EntityIndex e = {};
             /* a class-or-decltype with a nested-name-specifier: the class it
            names ([basic.lookup.qual]) */
-            EntityIndex qualified_class = 0;
+            EntityIndex qualified_class = {};
             SyntaxElement written_id = first_element(item.elements());
             if (written_id.is(SyntaxKind::SimpleTemplateId,
                               SyntaxKind::ClassOrDecltype)) {
@@ -2537,7 +2539,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             EntityIndex found_name = e;
             EntityIndex named_base = {};
             if (e && entity_table[e].kind == Entity::Kind::TypedefName)
-                e = 0;
+                e = {};
             if (!e) {
                 /* [class.base.init]/3: "A mem-initializer-list can initialize
                a base class using any class-or-decltype that denotes that
@@ -2550,7 +2552,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                                 [&] { return lookup(name); });
                         /* a constructor template's own type parameter
                            ([temp.local]), which no class scope holds */
-                        EntityIndex own = 0;
+                        EntityIndex own = {};
                         if (!found_name)
                             own = lookup(name);
                         if (own &&
@@ -2563,7 +2565,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     entity_table[base].kind == Entity::Kind::TypedefName) {
                     const struct Type &alias =
                         type_table[entity_table[base].type.unqualified()];
-                    base = 0;
+                    base = {};
                     if (alias.kind == Type::Kind::ClassType)
                         base = alias.entity;
                 }
@@ -2780,7 +2782,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                      SemanticNode::Kind::ExpressionStatement,
                                      id, listed.node));
                         if (entity_table[e].virtual_base)
-                            initialized[slot] = initialized[slot] =
+                            initialized[slot] =
                                 complete_object(initialized[slot]);
                         continue;
                     }
@@ -3226,16 +3228,16 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
     /* [class.cdtor]/4: from the members' initialization on, a virtual
        call finds this class's final overriders: its virtual table pointer
        stored after the bases ([abi:vtable-ctor]) */
-    OwnedArray<uint32_t> statements;
+    OwnedArray<SemanticIndex> statements;
     for (uint32_t i = 0; i < initialized.size(); i++) {
         if (i == base_count)
-            if (uint32_t store = vtable_pointer_store(c, at))
+            if (SemanticIndex store = vtable_pointer_store(c, at))
                 statements.append(store);
         if (initialized[i])
             statements.append(initialized[i]);
     }
     if (initialized.size() == base_count)
-        if (uint32_t store = vtable_pointer_store(c, at))
+        if (SemanticIndex store = vtable_pointer_store(c, at))
             statements.append(store);
     built = block_statement(at, statements);
     return AnalysisResult::WellFormed;
@@ -3297,9 +3299,11 @@ void SemanticAnalysis::construction_order(EntityIndex c,
             order.append(member_index);
 }
 
-uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
-                                           QualifiedType type, TokenIndex at,
-                                           uint32_t value, bool initializes)
+SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
+                                                QualifiedType type,
+                                                TokenIndex at,
+                                                SemanticIndex value,
+                                                bool initializes)
 {
     /* [dcl.attr.nouniqueaddr]: an empty subobject may share its address with
        another member; do not write its padding byte */
@@ -3313,15 +3317,15 @@ uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
     ExpressionMeaning stored = object;
     stored.type = QualifiedType::make(type.unqualified(), cv_none);
     stored.evaluation = Constness::NotConstant;
-    stored.entity = 0;
+    stored.entity = {};
     /* d: a member's store of its initialization (the constant evaluator's
        places under initialization) */
     /* (c: Assignment's bits, initializes 1 and member_store 2) */
     NodeOperands store = {.c = 2};
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
     if (initializes || semantics[value].kind == SemanticNode::Kind::Zero)
-        store.c |= 1;
-    uint32_t assigned = expression_node(
+        store.c.bits |= 1;
+    SemanticIndex assigned = expression_node(
         SemanticNode::Kind::Assignment, stored, at, object.node, value,
         static_cast<uint8_t>(PreprocessingOpOrPunc::Equal), &store);
     return statement_node(SemanticNode::Kind::ExpressionStatement, at,
@@ -3331,7 +3335,7 @@ uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
 /* statement, run by the complete object constructor or destructor only
    ([abi:mangling-special-ctor-dtor] C1, D1): a virtual base's
    ([class.base.init]/13.1, [class.dtor]/13) */
-uint32_t SemanticAnalysis::complete_object(uint32_t statement)
+SemanticIndex SemanticAnalysis::complete_object(SemanticIndex statement)
 {
     return semantics.with(statement, [](SemanticNode &changed) {
         changed.edit<SemanticNode::Kind::ExpressionStatement>().set_variant(
@@ -3339,11 +3343,11 @@ uint32_t SemanticAnalysis::complete_object(uint32_t statement)
     });
 }
 
-uint32_t
+SemanticIndex
 SemanticAnalysis::block_statement(TokenIndex at,
-                                  const OwnedArray<uint32_t> &statements)
+                                  const OwnedArray<SemanticIndex> &statements)
 {
-    uint32_t built = statement_node(SemanticNode::Kind::Block, at);
+    SemanticIndex built = statement_node(SemanticNode::Kind::Block, at);
     if (!statements.empty()) {
         semantics.set_list(built, {&statements[0], statements.size()});
     }
@@ -3351,7 +3355,7 @@ SemanticAnalysis::block_statement(TokenIndex at,
 }
 
 ExpressionMeaning
-SemanticAnalysis::array_element_at_index(TokenIndex at, uint32_t array,
+SemanticAnalysis::array_element_at_index(TokenIndex at, SemanticIndex array,
                                          QualifiedType element,
                                          ValueCategory category)
 {
@@ -3393,8 +3397,10 @@ bool SemanticAnalysis::flattened_array(QualifiedType type, uint64_t &count,
     return element != type;
 }
 
-uint32_t SemanticAnalysis::array_loop_statement(TokenIndex at, uint64_t count,
-                                                bool reverse, uint32_t body)
+SemanticIndex SemanticAnalysis::array_loop_statement(TokenIndex at,
+                                                     uint64_t count,
+                                                     bool reverse,
+                                                     SemanticIndex body)
 {
     const NodeOperands counted = {.value = count};
     return statement_node(SemanticNode::Kind::ArrayLoop, at, body, reverse, 0,
@@ -4169,7 +4175,7 @@ AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
                                                   EntityIndex base)
 {
     EntityIndex c = defining_class;
-    EntityIndex b = 0;
+    EntityIndex b = {};
     for (EntityIndex k : bases_of(c)) {
         if (entity_table[k].type.unqualified() ==
             entity_table[base].type.unqualified())
@@ -4266,7 +4272,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
         if (!user_declared && !has_default &&
             !entity_table[c].implicit_default_deleted &&
             (default_constructor_deleted(base_class) ||
-             inheriting_constructor_deleted(c, 0)))
+             inheriting_constructor_deleted(c, {})))
             entity_table[c].implicit_default_deleted = true;
         if (!user_declared && !has_default &&
             !entity_table[c].implicit_default_deleted)
@@ -4402,7 +4408,7 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
 {
     EntityIndex owner = entity_table[chosen].enclosing;
     /* the direct base that has it: its own, or one that inherits it */
-    EntityIndex through = 0;
+    EntityIndex through = {};
     for (const InheritingDeclaration &d : inheriting) {
         if (d.c != c)
             continue;
@@ -4477,14 +4483,14 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
  */
 AnalysisResult SemanticAnalysis::inherited_base_construct(
     TokenIndex at, const struct InheritedCall &call, EntityIndex base,
-    uint32_t &statement)
+    SemanticIndex &statement)
 {
     ExpressionMeaning object;
     VTRY(r, subobject(at, base, object));
     QualifiedType base_type = entity_table[base].type;
     EntityIndex chosen = call.constructor;
     QualifiedType function = entity_table[chosen].type;
-    OwnedArray<uint32_t> nodes;
+    OwnedArray<SemanticIndex> nodes;
     for (uint32_t i = 0; i < call.parameters->size(); i++) {
         EntityIndex p = (*call.parameters)[i];
         QualifiedType declared = entity_table[p].type;
@@ -4521,8 +4527,8 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
     made.type = QualifiedType::make(base_type.unqualified(), cv_none);
     made.category = ValueCategory::Prvalue;
     made.evaluation = Constness::Unknown;
-    uint32_t built = expression_node(SemanticNode::Kind::Construct, made, at,
-                                     object.node, chosen.index());
+    SemanticIndex built = expression_node(SemanticNode::Kind::Construct, made,
+                                          at, object.node, chosen.index());
     if (!nodes.empty())
         semantics.set_list(built, {&nodes[0], nodes.size()});
     statement =
@@ -4710,7 +4716,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
                                 entity_table[c].type.unqualified(), cv_none)),
                             cv_none));
     const struct Type &ft = type_table[entity_table[f].type.unqualified()];
-    EntityIndex source = 0;
+    EntityIndex source = {};
     OwnedArray<EntityIndex> forwarded;
     if (entity_table[f].details().inherited_constructor) {
         for (uint32_t i = 0; i < ft.parameter_count; i++)
@@ -4724,7 +4730,7 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
             true);
     AnalysisResult r = AnalysisResult::WellFormed;
     member_initializer_failed = false;
-    uint32_t members = 0, destructions = 0;
+    SemanticIndex members = {}, destructions = {};
     if (entity_table[f].special == Entity::SpecialMember::Destructor) {
         /* [class.cdtor]/4: the destructor's virtual table pointer */
         if (!destructor_vtable_store_unneeded(c))
@@ -4818,12 +4824,12 @@ AnalysisResult SemanticAnalysis::implicit_definitions(EntityIndex c,
    from the corresponding one of the source (the parameter, a const X&) */
 AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
                                                EntityIndex source,
-                                               uint32_t &built, bool move)
+                                               SemanticIndex &built, bool move)
 {
     TokenIndex at = n.first_token();
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
-    OwnedArray<uint32_t> statements;
+    OwnedArray<SemanticIndex> statements;
     for (EntityIndex e : order) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
@@ -4873,7 +4879,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
             if (r != AnalysisResult::WellFormed)
                 return r;
             /* (a trivial constructor selected: the element's bytes) */
-            uint32_t element = value.node;
+            SemanticIndex element = value.node;
             if (element == arguments[0].node)
                 element = subobject_store(dst_elem, et, at, element);
             else
@@ -4949,7 +4955,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
     }
     /* [class.cdtor]/4: the copy's virtual table pointer is its class's,
        not the source's */
-    if (uint32_t store = vtable_pointer_store(c, at))
+    if (SemanticIndex store = vtable_pointer_store(c, at))
         statements.append(store);
     built = block_statement(at, statements);
     return AnalysisResult::WellFormed;
@@ -4964,14 +4970,15 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
  * the reverse order of the completion of their constructor": a block of
  * the calls, 0 if none.
  */
-uint32_t SemanticAnalysis::subobject_destructions(EntityIndex c, TokenIndex at)
+SemanticIndex SemanticAnalysis::subobject_destructions(EntityIndex c,
+                                                       TokenIndex at)
 {
     /* a union's members are all variant members: none is destroyed */
     if (entity_table[c].union_)
-        return 0;
+        return {};
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
-    OwnedArray<uint32_t> statements;
+    OwnedArray<SemanticIndex> statements;
     for (size_t i = order.size(); i-- > 0;) {
         const struct Type r =
             type_table[entity_table[order[i]].type.unqualified()];
@@ -4995,7 +5002,7 @@ uint32_t SemanticAnalysis::subobject_destructions(EntityIndex c, TokenIndex at)
                     .destructor;
             ExpressionMeaning arr;
             if (subobject(at, order[i], arr) != AnalysisResult::WellFormed)
-                return 0;
+                return {};
             /* [class.dtor]/13: "the elements of an array are destroyed in
                reverse order of their construction" */
             ExpressionMeaning elem =
@@ -5005,7 +5012,7 @@ uint32_t SemanticAnalysis::subobject_destructions(EntityIndex c, TokenIndex at)
                 type_table.fundamental(FundamentalType::Void), cv_none);
             call.category = ValueCategory::Prvalue;
             call.evaluation = Constness::NotConstant;
-            uint32_t destroyed =
+            SemanticIndex destroyed =
                 expression_node(SemanticNode::Kind::Destroy, call, at,
                                 elem.node, destructor.index());
             statements.append(array_loop_statement(
@@ -5027,13 +5034,13 @@ uint32_t SemanticAnalysis::subobject_destructions(EntityIndex c, TokenIndex at)
         EntityIndex destructor = entity_table[r.entity].details().destructor;
         ExpressionMeaning object;
         if (subobject(at, order[i], object) != AnalysisResult::WellFormed)
-            return 0;
+            return {};
         ExpressionMeaning call;
         call.type = QualifiedType::make(
             type_table.fundamental(FundamentalType::Void), cv_none);
         call.category = ValueCategory::Prvalue;
         call.evaluation = Constness::NotConstant;
-        uint32_t destroyed =
+        SemanticIndex destroyed =
             expression_node(SemanticNode::Kind::Destroy, call, at, object.node,
                             destructor.index());
         statements.append(statement_node(
@@ -5042,7 +5049,7 @@ uint32_t SemanticAnalysis::subobject_destructions(EntityIndex c, TokenIndex at)
             statements.back() = complete_object(statements.back());
     }
     if (statements.empty())
-        return 0;
+        return {};
     return block_statement(at, statements);
 }
 
@@ -5259,7 +5266,7 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         Specified s;
         s.constexpr_ = constexpr_specified;
         s.inline_ = inline_specified;
-        EntityIndex e = 0;
+        EntityIndex e = {};
         VTRY_SET(r, declare_specialization(n, m.id, type, s, m.exceptions, e));
         if (!body.plain())
             return not_supported_because(
@@ -5278,14 +5285,14 @@ AnalysisResult SemanticAnalysis::special_member_definition(SyntaxRef n,
         Specified s;
         s.constexpr_ = constexpr_specified;
         s.inline_ = inline_specified;
-        EntityIndex e = 0;
+        EntityIndex e = {};
         VTRY_SET(r, declare_specialization(n, m.id, type, s, m.exceptions, e));
         last_declared = e;
         AnalysisResult br = special_member_body(n, body);
         last_declared = e;
         return br;
     }
-    EntityIndex e = 0;
+    EntityIndex e = {};
     if (conversion) {
         /* [class.conv.fct]: the conversion function of the declared type
            and cv-qualifiers (its cv-qualifier-seq is const here, unlike a
@@ -5391,7 +5398,7 @@ AnalysisResult SemanticAnalysis::added_special_defaults(SyntaxRef n,
 /* the prvalue of class type type whose result object the node
    initializes */
 static void class_prvalue(QualifiedType type, Constness evaluation,
-                          uint32_t node, ExpressionMeaning &m)
+                          SemanticIndex node, ExpressionMeaning &m)
 {
     m = ExpressionMeaning();
     m.type = QualifiedType::make(type.unqualified(), cv_none);
@@ -5704,7 +5711,7 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
         for (EntityIndex member_index : members_of(x))
             if (!entity_table[member_index].details().default_initializer)
                 overwritten = false;
-        r = construct(n, type, arguments, 0, value, false, written_arguments);
+        r = construct(n, type, arguments, {}, value, false, written_arguments);
         if (r == AnalysisResult::WellFormed && !overwritten) {
             if (semantics[value.node].kind != SemanticNode::Kind::Construct)
                 return not_supported_because(
@@ -5729,7 +5736,7 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                 "a parenthesized aggregate initialization");
         }
     } else {
-        r = construct(n, type, arguments, 0, value, false, written_arguments);
+        r = construct(n, type, arguments, {}, value, false, written_arguments);
         if (r == AnalysisResult::WellFormed && arguments.empty())
             value.node = mark_value_initialization(value.node);
     }

@@ -365,7 +365,7 @@ void SemanticAnalysis::collect_written_calls(SyntaxElement x, uint32_t element,
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed && m.node &&
             semantics[m.node].kind == SemanticNode::Kind::Call) {
-            uint32_t callee =
+            SemanticIndex callee =
                 semantics[m.node].as<SemanticNode::Kind::Call>().callee();
             if (callee &&
                 semantics[callee].kind == SemanticNode::Kind::Entity) {
@@ -543,7 +543,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed && m.node &&
             semantics[m.node].kind == SemanticNode::Kind::Call) {
-            uint32_t callee =
+            SemanticIndex callee =
                 semantics[m.node].as<SemanticNode::Kind::Call>().callee();
             if (callee &&
                 semantics[callee].kind == SemanticNode::Kind::Entity) {

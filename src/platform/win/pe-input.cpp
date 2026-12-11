@@ -58,7 +58,7 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
     *size = static_cast<size_t>(st.st_size);
     if (!*size) {
         close(fd);
-        static const uint8_t empty[1] = {0};
+        static constexpr uint8_t empty[1] = {0};
         return empty;
     }
     void *p = mmap(nullptr, *size, PROT_READ, MAP_PRIVATE, fd, 0);
@@ -478,7 +478,7 @@ static bool pe_obj_validate(ld::PeFile *f)
         }
         f->strtab = reinterpret_cast<const char *>(st);
     } else {
-        static const char empty[4] = {0};
+        static constexpr char empty[4] = {0};
         f->strtab = empty;
         f->strtab_size = 4;
     }

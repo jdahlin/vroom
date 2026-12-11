@@ -42,7 +42,7 @@ uint32_t Types::hash(const Type &t,
                                     static_cast<uint32_t>(t.function_cv.raw())
                                             << 8 |
                                         static_cast<uint32_t>(t.function_ref),
-                                    t.variable_bound};
+                                    t.variable_bound.index()};
     uint32_t h = common::hash_string(object_bytes(key.data()), sizeof key);
     if (t.parameter_count)
         h ^= common::hash_string(object_bytes(parameters.data()),
@@ -171,7 +171,8 @@ TypeIndex Types::array_of_parameter_bound(QualifiedType element,
 
 /* [ext:clang_vla] a variable length array: the bound is a node, whose
    value no table knows */
-TypeIndex Types::array_of_variable_bound(QualifiedType element, uint32_t node)
+TypeIndex Types::array_of_variable_bound(QualifiedType element,
+                                         SemanticIndex node)
 {
     Type t;
     t.kind = Type::Kind::Array;

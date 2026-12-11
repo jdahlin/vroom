@@ -45,7 +45,7 @@ enum class Builtin : uint8_t {
 
 inline const char *code(Terminal t)
 {
-    static const char *const codes[] = {
+    static constexpr const char *const codes[] = {
 #define ITANIUM_TERMINAL(name, code) code,
 #include "productions.inc"
 #undef ITANIUM_TERMINAL
@@ -55,7 +55,7 @@ inline const char *code(Terminal t)
 
 inline const char *code(OperatorName o)
 {
-    static const char *const codes[] = {
+    static constexpr const char *const codes[] = {
 #define ITANIUM_OPERATOR(name, code, arity, token) code,
 #include "operators.inc"
 #undef ITANIUM_OPERATOR
@@ -65,7 +65,7 @@ inline const char *code(OperatorName o)
 
 inline const char *code(Builtin b)
 {
-    static const char *const codes[] = {
+    static constexpr const char *const codes[] = {
 #define ITANIUM_BUILTIN_TYPE(type, code) code,
 #include "builtin-types.inc"
 #undef ITANIUM_BUILTIN_TYPE

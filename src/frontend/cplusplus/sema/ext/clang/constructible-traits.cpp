@@ -280,7 +280,7 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
     }
     if (arguments.size() > elements.size())
         return AnalysisResult::WellFormed;
-    OwnedArray<uint32_t> nodes;
+    OwnedArray<SemanticIndex> nodes;
     /* an element left to value-initialization that cannot be, or throws */
     bool rest = true;
     for (size_t i = 0; i < elements.size(); i++) {
@@ -347,7 +347,7 @@ AnalysisResult SemanticAnalysis::aggregate_paren_initialization(
     value = rest;
     if (!value || !nothrow)
         return AnalysisResult::WellFormed;
-    for (uint32_t node : nodes) {
+    for (SemanticIndex node : nodes) {
         bool throwing = false;
         VTRY(r, potentially_throwing(n, node, throwing));
         if (throwing)
@@ -554,7 +554,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     value = true;
     if (!nothrow)
         return AnalysisResult::WellFormed;
-    uint32_t node = made.node;
+    SemanticIndex node = made.node;
     if (is_class)
         node = m.node;
     bool throwing = false;

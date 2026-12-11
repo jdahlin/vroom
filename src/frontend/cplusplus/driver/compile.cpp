@@ -108,7 +108,7 @@ static void compile_predefines(const CplusplusCompileOptions *o,
         const char *next = end;
         if (eol)
             next = eol + 1;
-        static const char define[] = "#define ";
+        static constexpr char define[] = "#define ";
         const char *name = s + sizeof define - 1;
         bool own =
             s < builtin_end && name < next &&

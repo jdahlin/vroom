@@ -34,7 +34,7 @@ bool dump_parsing_selftest(common::Buffer *out)
     {
         /* OPTIMIZATION: simd-search.h's searches are their scalar
            definitions, on generated text with NULs inside and 64 after */
-        static const char alphabet[] = "aZ_09 \t\n\r\\?*/x$#\x80\x01";
+        static constexpr char alphabet[] = "aZ_09 \t\n\r\\?*/x$#\x80\x01";
         std::array<unsigned char, 330> text;
         uint32_t state = 1;
         auto random = [&state]() {
@@ -277,7 +277,7 @@ static void dump_expression_claims(const SyntaxTree &tree, TokenStream &tokens,
         s.kind != SyntaxKind::QualifiedId) {
         const SyntaxNode &d = tree[declaration];
         SourcePosition end = tokens.position(d.end_token - 1);
-        uint32_t extent = tokens[d.end_token - 1].extent;
+        uint32_t extent = tokens.preprocessing(d.end_token - 1).extent;
         OwnedBuffer written, parenthesized;
         dump_spelled_tokens(tokens, s.first_token, s.end_token, written.get());
         dump_parenthesized(tree, tokens, n, parenthesized.get());
@@ -389,7 +389,8 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
                            its last token ends */
                         SourcePosition a = tokens.position(x.first_token);
                         SourcePosition b = tokens.position(x.end_token - 1);
-                        uint32_t extent = tokens[x.end_token - 1].extent;
+                        uint32_t extent =
+                            tokens.preprocessing(x.end_token - 1).extent;
                         if (opaque.size())
                             common::buffer_string_append(opaque.get(), ",");
                         print(opaque.get(), a.line, ":", a.column, "-", b.line,

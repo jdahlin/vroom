@@ -357,11 +357,9 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             const char *v3 = a + 5 + (a[5] == 'g' ? 5 : 3);
             size_t k;
 
-            for (k = 0;
-                 k < sizeof(stds) / sizeof(stds[0]) && strcmp(v3, stds[k].s);
-                 k++)
+            for (k = 0; k < std::size(stds) && strcmp(v3, stds[k].s); k++)
                 ;
-            if (k == sizeof(stds) / sizeof(stds[0])) {
+            if (k == std::size(stds)) {
                 dprintf(job->errfd, "error: invalid value '%s' in '%s'\n",
                         a + 5, a);
                 job->status = 1;
@@ -447,11 +445,9 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
             const char *v2 = a + 5;
             size_t k;
 
-            for (k = 0;
-                 k < sizeof(stds) / sizeof(stds[0]) && strcmp(v2, stds[k].s);
-                 k++)
+            for (k = 0; k < std::size(stds) && strcmp(v2, stds[k].s); k++)
                 ;
-            if (k == sizeof(stds) / sizeof(stds[0])) {
+            if (k == std::size(stds)) {
                 dprintf(job->errfd, "error: invalid value '%s' in '%s'\n", v2,
                         a); /* clang, without its notes */
                 job->status = 1;

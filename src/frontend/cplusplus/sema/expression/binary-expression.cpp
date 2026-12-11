@@ -1458,7 +1458,7 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
                 continue;
             }
         }
-        uint32_t previous = m.node;
+        SemanticIndex previous = m.node;
         if (any) {
             /* a discarded class prvalue is not "constant" as a value
                (class_prvalue), though it may be evaluated in a constant

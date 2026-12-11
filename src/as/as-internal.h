@@ -306,7 +306,7 @@ enum {
     AsCharOperandStart = 64
 }; /* AS_CHAR_BLANK: blanks ws() skips; AS_CHAR_OPERAND_START: starts an immediate operand */
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static const uint8_t char_class[256] = {
+static constexpr uint8_t char_class[256] = {
     ['0' ... '9'] = as::AsCharDigit | as::AsCharHex | as::AsCharIdentifier |
                     as::AsCharOperandStart,
     ['#'] = as::AsCharOperandStart,
@@ -423,7 +423,7 @@ VPRIV int directive_coff(as::Context *a, as::Text w, const char *p,
 /* COFF (AllowAtInName): '@' is part of a name unless what follows is a relocation specifier (sym@IMGREL) */
 static inline int at_is_specifier(const char *p, const char *e)
 {
-    static const char *const names[] = {
+    static constexpr const char *const names[] = {
         "plt",       "gotpcrel",  "gotpcrel_norelax", "tpoff",    "gottpoff",
         "tlsgd",     "tlsld",     "tlsldm",           "dtpoff",   "ntpoff",
         "gotntpoff", "indntpoff", "gotoff",           "got",      "gotpc",

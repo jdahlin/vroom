@@ -1,5 +1,6 @@
 /* arm64 lowering of VIR: failing out, registers and constants, the allocator's moves, spills and reloads, labels and the edges of branches. */
 
+#include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
 
@@ -375,8 +376,7 @@ VPRIV uint32_t a64_vir_successor_label(A64VirContext *L, uint32_t b, uint32_t k,
 
     if (g == VIR_BLOCK_NONE || !o->edge[g].count)
         return a64_vir_block_label(L, a64_vir_block_chase(L, to));
-    if (L->edge_branch_count ==
-        sizeof L->edge_branches / sizeof L->edge_branches[0])
+    if (L->edge_branch_count == std::size(L->edge_branches))
         a64_vir_fail(L, VIRBUILD_FAILURE(too_many_edge_moves));
     L->edge_branches[L->edge_branch_count].l = a64_label_new(L->context);
     L->edge_branches[L->edge_branch_count].e = g;

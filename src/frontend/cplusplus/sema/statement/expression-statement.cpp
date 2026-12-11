@@ -16,7 +16,7 @@ namespace cplusplus
 /* [stmt.expr]/1: "The expression is a discarded-value expression"; an
    expression-statement without the expression is a null statement */
 AnalysisResult SemanticAnalysis::expression_statement(ExpressionStatement n,
-                                                      uint32_t &built)
+                                                      SemanticIndex &built)
 {
     if (n.size() == 1) {
         built =

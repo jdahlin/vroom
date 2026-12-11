@@ -551,7 +551,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     if (deleted_body) {
                         entity_table[match].deleted = true;
                         entity_table[match].defined = true;
-                        entity_table[match].definition = 0;
+                        entity_table[match].definition = {};
                         return AnalysisResult::WellFormed;
                     }
                     if (!defines) {
@@ -563,7 +563,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         return AnalysisResult::WellFormed;
                     }
                     entity_table[match].defined = false;
-                    entity_table[match].definition = 0;
+                    entity_table[match].definition = {};
                     /* [temp.expl.spec]/12, [dcl.constexpr]/1 */
                     entity_table[match].inline_ = ms.inline_ || ms.constexpr_;
                     ScopedValue<EntityIndex> specialized(specialized_member,
@@ -654,7 +654,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 if (entity_table[v].details().explicitly_instantiated !=
                     EntityDetails::InstantiationKind::Specialization) {
                     entity_table[v].defined = false;
-                    entity_table[v].definition = 0;
+                    entity_table[v].definition = {};
                     /* [temp.static]/2: a member the class declares an array of
                        unknown bound has the specialization's bound, not the
                        one the template's definition gave it */

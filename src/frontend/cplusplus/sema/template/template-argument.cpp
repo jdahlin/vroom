@@ -2128,7 +2128,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
     VTRY(r, target_expression(written, to, m));
     /* [expr.const]/10: the name of a constexpr variable that was
        initialized with &C::m has that value: its initializer's node */
-    uint32_t value_node = m.node;
+    SemanticIndex value_node = m.node;
     UnaryOperationPrefix prefixed = written.unary_operation().prefix();
     bool written_address =
         prefixed && prefixed.op().is(PreprocessingOpOrPunc::Ampersand);
