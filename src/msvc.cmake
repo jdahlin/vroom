@@ -10,6 +10,14 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/msvc-vpp-sources.txt" msvc_vpp_sources
 list(FILTER msvc_vpp_sources INCLUDE REGEX "\\.cpp$")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS msvc-vpp-sources.txt)
 
+# the flags are all ours: no build type adds /RTC1, /Od or /EHsc
+foreach(lang C CXX)
+  set(CMAKE_${lang}_FLAGS "" CACHE STRING "" FORCE)
+  foreach(cfg DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set(CMAKE_${lang}_FLAGS_${cfg} "" CACHE STRING "" FORCE)
+  endforeach()
+endforeach()
+
 add_executable(vpp ${msvc_vpp_sources})
 target_include_directories(vpp PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/include/host-windows"
