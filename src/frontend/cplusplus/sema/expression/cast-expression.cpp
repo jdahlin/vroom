@@ -1179,7 +1179,10 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
     address.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
     address.category = ValueCategory::Prvalue;
     address.evaluation = Constness::Unknown;
-    if (m.evaluation == Constness::NotConstant)
+    /* (a temporary's binding is not constant as a value, but its object
+       may be read in a constant expression: the evaluator decides,
+       static_cast<A &&>(A{1}).n) */
+    if (m.evaluation == Constness::NotConstant && !temporary)
         address.evaluation = Constness::NotConstant;
     QualifiedType pointer =
         QualifiedType::make(type_table.pointer_to(referenced), cv_none);
