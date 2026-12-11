@@ -1108,18 +1108,46 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         for (auto c : declaration.elements())
             if (c.is(SyntaxKind::FunctionBody))
                 end = c.first_token();
-    for (TokenIndex t = declaration.first_token(); t < end; t++)
-        if (tokens[t].kind == TokenKind::Keyword &&
-            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator &&
-            !qualified_operator(declaration.first_token(), t)) {
-            operators_held = true;
-            if (!hold_ill_formed && !only_erroneous(declaration))
-                operators_held_unknown = true;
-            if (!operators_held_at) {
-                operators_held_at = t;
-                operators_holder = declaration;
-            }
+    for (TokenIndex t = declaration.first_token(); t < end; t++) {
+        if (tokens[t].kind != TokenKind::Keyword ||
+            syntax_parser.keyword_of(tokens[t]) != StandardKeyword::Operator ||
+            qualified_operator(declaration.first_token(), t))
+            continue;
+        /* [class.conv.fct]/1: a conversion function is a member, which an
+           unqualified conversion-function-id declares in the body of a
+           class the declaration defines (one concerning objects of that
+           class alone, whose name the declaration holds too) or nowhere
+           (a conversion type that is a name or a keyword, no class or
+           enumeration it may define) */
+        StandardKeyword next = StandardKeyword::None;
+        if (t + 1 < end && tokens[t + 1].kind == TokenKind::Keyword)
+            next = syntax_parser.keyword_of(tokens[t + 1]);
+        bool conversion_type =
+            t + 1 < end && (tokens[t + 1].kind == TokenKind::Identifier ||
+                            tokens[t + 1].kind == TokenKind::Keyword);
+        switch (next) {
+        case StandardKeyword::New:
+        case StandardKeyword::Delete:
+        case StandardKeyword::CoAwait:
+        case StandardKeyword::Class:
+        case StandardKeyword::Struct:
+        case StandardKeyword::Union:
+        case StandardKeyword::Enum:
+            conversion_type = false;
+            break;
+        default:
+            break;
         }
+        if (conversion_type)
+            continue;
+        operators_held = true;
+        if (!hold_ill_formed && !only_erroneous(declaration))
+            operators_held_unknown = true;
+        if (!operators_held_at) {
+            operators_held_at = t;
+            operators_holder = declaration;
+        }
+    }
     if (declaration.is(SyntaxKind::LinkageSpecification)) {
         /* extern "C" { ... }: the declarations in it are the scope's */
         for (auto c : declaration.elements()) {
