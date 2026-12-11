@@ -1,4 +1,5 @@
 /* vcc front end: the parser's token window over pp_token_next, and the diagnostics of a missing token */
+#include "port/cpu.h"
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -181,7 +182,7 @@ CC_PRIVATE VNOINLINE void token_next_shift(cc::Context *c)
 CC_PRIVATE const char *token_spelling(const pp::Ptok *t, char *buf, size_t cap)
 {
     size_t n;
-    char tmp[t->len + 1];
+    char *tmp = VALLOCA(char, t->len + 1);
     const char *s;
 
     if (t->kind == lex::LexTokenEof)

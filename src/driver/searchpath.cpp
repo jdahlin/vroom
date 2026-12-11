@@ -139,7 +139,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
     if (job->darwin && !job->no_standard_includes && job->cxx &&
         !job->no_standard_cxx_includes) {
         /* clang++ on Darwin: the SDK's libc++ (<sdk>/usr/include/c++/v1) first */
-        static __thread char cxxdir[1024];
+        static thread_local char cxxdir[1024];
 
         for (const auto *darwin_system_dir :
              common::vspan(darwin_system_dirs, nsys)) {
@@ -170,7 +170,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
         (job->dependency_print_mode || job->depfile || job->show_includes)) {
         /* clang reads the SDK's SDKSettings.json (the default sysroot: the SDK
 		   of the system directories), and it is the first dependency */
-        static __thread char sdk[1024];
+        static thread_local char sdk[1024];
 
         for (size_t k = 0; k < nsys && !job->depfile_first_input; k++) {
             const char *d = darwin_system_dirs[k],
@@ -225,7 +225,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
     else if (job->hosted && !job->darwin && !job->no_standard_includes) {
         if (job->cxx && job->cxx_libcxx && !job->no_standard_cxx_includes) {
             /* clang++ -stdlib=libc++: <llvm>/bin/../include/c++/v1 first, spelled as clang does */
-            static __thread char cxxdir[512];
+            static thread_local char cxxdir[512];
             const char *r = VCC_RESDIR, *e = strstr(r, "/lib/clang/");
 
             if (e &&

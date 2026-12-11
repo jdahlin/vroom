@@ -38,8 +38,8 @@ static bool local_symbol_is_kept(ld::Context *ctx, const ld::Object *o,
 VPRIV void local_symbols_count(void *arg, size_t i)
 {
     auto *ctx = static_cast<ld::Context *>(arg);
-    static __thread uint32_t (*ld_local_symbols_scratch)[2];
-    static __thread uint32_t ld_local_symbols_scratch_capacity;
+    static thread_local uint32_t (*ld_local_symbols_scratch)[2];
+    static thread_local uint32_t ld_local_symbols_scratch_capacity;
     ld::Object *o = ctx->inputs.objects.v[i];
     uint32_t n = 0, end = o->first_global_index < o->symbol_count
                               ? o->first_global_index

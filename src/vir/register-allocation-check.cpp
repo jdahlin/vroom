@@ -511,7 +511,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
 #if defined(__x86_64__) && defined(__has_attribute)
 #if __has_attribute(code_align)
                         /* Keep the hot state-merge path within one cache line. */
-                        __attribute__((code_align(64)))
+                        VCODE_ALIGN64
 #endif
 #endif
                         for (uint32_t l = 0; l < c->location_count; l++)

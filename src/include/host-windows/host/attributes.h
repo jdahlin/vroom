@@ -11,7 +11,9 @@
 #define VNOINLINE __declspec(noinline)
 #define VALWAYS_INLINE __forceinline
 #define VCOLD
-#define VNORETURN __declspec(noreturn)
+#define VHIDDEN
+#define VCODE_ALIGN64
+#define VNORETURN [[noreturn]]
 #define VUNUSED
 #define VFORMAT(fmt, args)
 #define VUSE _Check_return_

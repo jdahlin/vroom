@@ -1,4 +1,5 @@
 /* vcc preprocessor: directives: conditionals, #pragma, #line, the dispatcher */
+#include "port/cpu.h"
 #include <array>
 #include "common/attributes.h"
 #include "pp-internal.h"
@@ -283,7 +284,7 @@ static uint32_t pragma_macro_name_read(const char *s, size_t n)
     if (!q || q == s)
         return 0;
     {
-        char b[q - s + 17];
+        char *b = VALLOCA(char, static_cast<size_t>(q - s) + 17);
 
         memcpy(b, s, static_cast<size_t>(q - s));
         memset(b + (q - s), 0, 17);
@@ -518,7 +519,7 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
     m->line = static_cast<uint32_t>(v.v);
     m->name = nullptr;
     if (f.kind == lex::LexTokenString) {
-        char tmp[f.len + 1], *w;
+        char *tmp = VALLOCA(char, f.len + 1), *w;
         size_t l;
         const char *s = pp::token_spell(&f, tmp, &l);
 

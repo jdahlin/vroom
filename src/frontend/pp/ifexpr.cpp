@@ -585,7 +585,7 @@ VPRIV bool if_evaluate(pp::Context *p, const pp::PpContext *fc, uint32_t b,
                            .nfx = 0,
                            .ms = nullptr,
                            .mlen = 0};
-        char tmp[E.lookahead.len + 1];
+        char *tmp = VALLOCA(char, E.lookahead.len + 1);
         size_t ml;
 
         if (E.lookahead.flags &

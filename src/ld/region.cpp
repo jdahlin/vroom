@@ -19,10 +19,10 @@ struct RegionBlock {
 };
 static ld::RegionBlock *region_blocks; /* all blocks, freed after the link */
 static port::Mutex region_blocks_lock = PORT_MUTEX_INIT;
-static __thread uint8_t *region_current, *region_end;
+static thread_local uint8_t *region_current, *region_end;
 static std::atomic<unsigned>
     region_generation; /* bumped when all arenas are freed */
-static __thread unsigned region_thread_generation;
+static thread_local unsigned region_thread_generation;
 
 /* set by main for the last link of the process: exit tears the mappings down
  * in bulk, cheaper than ~900 munmap calls */

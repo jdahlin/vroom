@@ -58,3 +58,23 @@ Baseline (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after 
 | H4c | Language: `__typeof__`, `__builtin_*` left (`va_*`, `offsetof`, `bit_cast`, `return_address`, `setjmp`), GNU designators, statement expressions in the front end | |
 | H5 | Build: CMake with `cl`/clang-cl, link, run the unit tests | |
 | H6 | The suites that run on Windows: `bench/*-test.py`, `vcc-ctests.py` | |
+
+## Keeping Windows working: the rules
+
+Two nets hold what the port has fixed.
+
+- `bench/host-portability.py` (text rules, `--check` in CI once wired): GNU
+  attributes, `__int128`, `__typeof__`, `__thread`, inline asm, case ranges,
+  array designators, `?:`, statement expressions, flexible and zero-length
+  arrays, `#pragma GCC/clang`, POSIX headers outside the host layer, host
+  macros (`__linux__`, `__x86_64__`, ...), `long` in sizes and formats,
+  hard-coded `/tmp`, `/dev/null`, `/proc`, POSIX-only calls.  A rule is
+  ENFORCED when its count is zero; the others are the to-do list.
+- `.clang-tidy` custom checks `win-*` (AST): `win-no-vla`,
+  `win-no-gnu-conditional`, `win-no-statement-expression` are on;
+  `win-no-long`, `win-no-posix-only-call`, `win-no-label-address`,
+  `win-no-asm`, `win-no-flexible-or-zero-array` are defined and join
+  `Checks` in the commit that fixes their last finding.
+- `bench/host-syntax.py --compiler msvc` is the compile itself: the number of
+  files `cl /Zs` accepts (the fix list: first error per file in
+  `build/host-syntax-msvc.json`); `bench/cl-errors.py FILE...` shows every error.

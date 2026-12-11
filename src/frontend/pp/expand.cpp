@@ -1,4 +1,5 @@
 /* vcc preprocessor: macro expansion: arguments, stringizing, token pasting, substitution */
+#include "port/cpu.h"
 #include <array>
 #include "common/attributes.h"
 #include "pp-internal.h"
@@ -442,7 +443,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                   (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart)))
             *w++ = ' ';
         if (pp::kind_is_string_literal(t[i].kind)) {
-            char tmp[t[i].len + 1];
+            char *tmp = VALLOCA(char, t[i].len + 1);
             size_t l;
             const char *s = pp::token_spell(&t[i], tmp, &l);
 
@@ -724,7 +725,7 @@ static int paste_result_classify(const char *s, size_t n, int rkind)
 
 static bool paste_is_valid(const pp::Ptok *l, const pp::Ptok *r)
 {
-    char b[l->len + r->len + 1], *w = pp::token_spell_to(b, l);
+    char *b = VALLOCA(char, l->len + r->len + 1), *w = pp::token_spell_to(b, l);
 
     w = pp::token_spell_to(w, r);
     return pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind) >=

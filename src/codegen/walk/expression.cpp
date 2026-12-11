@@ -11,6 +11,7 @@
  * the walker has allocated and must free (walk_value_free); getting this ownership wrong leaks a register.  Folding agrees with the hardware through codegen_integer_truncate and
  * the opt/ recipes, and is gated by -O1 (cc_options.opt) where clang does it only with optimisation.
  */
+#include "common/nonzero-or.h"
 #include "common/indexed-table.h"
 #include "common/int128.h"
 #include <bit>
@@ -2388,12 +2389,14 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
         (op == lex::LexTokenPlus || op == lex::LexTokenMinus))
         return walk_pointer_add_t<Target>(
             e, a, b, rt,
-            static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)) ?: 1,
+            common::nonzero_or<int64_t>(
+                static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)), 1),
             op == lex::LexTokenMinus);
     if (codegen_type_is_pointer(c, rt) && op == lex::LexTokenPlus)
         return walk_pointer_add_t<Target>(
             e, b, a, lt,
-            static_cast<int64_t>(codegen_type_size(c, T(c, rt)->base)) ?: 1,
+            common::nonzero_or<int64_t>(
+                static_cast<int64_t>(codegen_type_size(c, T(c, rt)->base)), 1),
             false);
     /* Wide integer values are addresses; shift helpers need a scalar count. */
     if ((op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater) &&
@@ -2846,7 +2849,9 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
         } else if (codegen_type_is_pointer(c, lt)) {
             v = walk_pointer_add_t<Target>(
                 e, a, b, rt,
-                static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)) ?: 1,
+                common::nonzero_or<int64_t>(
+                    static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)),
+                    1),
                 x->aux == lex::LexTokenMinus);
         } else {
             cc::AstQualifiedType ct =
@@ -2986,8 +2991,10 @@ static CodegenValue walk_atomic_read_modify_write_t(CodegenContext *e,
             } else if (codegen_type_is_pointer(c, lt)) {
                 v = walk_pointer_add_t<Target>(
                     e, a, b, rt,
-                    static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base))
-                        ?: 1,
+                    common::nonzero_or<int64_t>(
+                        static_cast<int64_t>(
+                            codegen_type_size(c, T(c, lt)->base)),
+                        1),
                     x->aux == lex::LexTokenMinus);
             } else {
                 cc::AstQualifiedType ct =
@@ -3728,7 +3735,10 @@ VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
         em_abi(e, ft);
         Target::op_classify(e, f->base, &r, false);
         r.slot = walk_slot_temporary_t<Target>(
-            e, (r.size + 7) & ~static_cast<uint64_t>(7) ?: 8, r.align);
+            e,
+            common::nonzero_or<uint64_t>(
+                (r.size + 7) & ~static_cast<uint64_t>(7), 8),
+            r.align);
         r.destination = into;
     }
     e->has_calls = true;
@@ -4853,8 +4863,8 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         /* lane by lane through a frame object (vectors are addresses) */
         cc::AstQualifiedType at = N(arg[0])->ty, ae = T(c, at)->base,
                              re = T(c, x->ty)->base;
-        int64_t na = T(c, at)->ext ?: T(c, at)->n,
-                nr = T(c, x->ty)->ext ?: T(c, x->ty)->n;
+        auto na = common::nonzero_or<int64_t>(T(c, at)->ext, T(c, at)->n);
+        auto nr = common::nonzero_or<int64_t>(T(c, x->ty)->ext, T(c, x->ty)->n);
         bool sh = x->aux == cc::CcBuiltinShufflevector;
         CodegenValue a = walk_value_emit_t<Target>(e, arg[0]),
                      bv = sh ? walk_right_operand_emit_t<Target>(

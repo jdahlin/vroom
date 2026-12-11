@@ -9,6 +9,8 @@
 #define VNOINLINE __attribute__((noinline))
 #define VALWAYS_INLINE __attribute__((always_inline))
 #define VCOLD __attribute__((cold))
+#define VHIDDEN __attribute__((visibility("hidden")))
+#define VCODE_ALIGN64 __attribute__((code_align(64)))
 #define VNORETURN __attribute__((noreturn))
 #define VUNUSED __attribute__((unused))
 #define VFORMAT(fmt, args) __attribute__((format(printf, fmt, args)))

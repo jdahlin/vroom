@@ -593,7 +593,7 @@ static VNOINLINE VCOLD void declaration_specifiers_clash_report(
                 : "struct");
     cc::next(c);
     if (kw == cc::KW_struct || kw == cc::KW_union || kw == cc::KW_enum) {
-        Attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {};
 
         cc::attribute_list_parse(c, &a);
         if (cc::token_is(c, lex::LexTokenIdentifier) &&
@@ -1003,8 +1003,7 @@ again:
                 kind = cc::AstTypeEnum;
             }
             uint32_t loc = t->loc, name = 0, ti;
-            Attrs pre = {.x86_features.bits[0] = 0},
-                  post = {.x86_features.bits[0] = 0};
+            Attrs pre = {}, post = {};
             bool body;
 
             if (base && !have_named) [[unlikely]] {

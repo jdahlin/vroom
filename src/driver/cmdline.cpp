@@ -615,7 +615,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         }
         if ((!strcmp(a, "-MT") || !strcmp(a, "-MQ")) && i + 1 < argc) {
             /* targets joined by spaces; -MQ quoted for make: $ -> $$, space -> \ space */
-            static __thread char q[4096];
+            static thread_local char q[4096];
             const char *t = argv[++i];
             size_t k;
             if (job->dependency_target) {

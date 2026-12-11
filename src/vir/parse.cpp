@@ -256,8 +256,9 @@ struct ParseState {
     uint32_t function_signature_offset;
 };
 
-static void parse_error_at(vir::ParseState *p, uint32_t line, uint32_t col,
-                           const char *fmt, ...) VNORETURN VFORMAT(4, 5);
+VNORETURN static void parse_error_at(vir::ParseState *p, uint32_t line,
+                                     uint32_t col, const char *fmt, ...)
+    VFORMAT(4, 5);
 static void parse_error_at(vir::ParseState *p, uint32_t line, uint32_t col,
                            const char *fmt, ...)
 {

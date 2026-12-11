@@ -80,6 +80,9 @@ Checks: >
   cppcoreguidelines-use-enum-class,
   custom-struct-all-public,
   custom-no-raw-builtin,
+  custom-win-no-vla,
+  custom-win-no-gnu-conditional,
+  custom-win-no-statement-expression,
   custom-class-has-private,
   google-build-using-namespace,
   misc-multiple-inheritance,
@@ -180,4 +183,67 @@ CustomChecks:
     Diagnostic:
       - BindName: x
         Message: std::sort without a comparator of its own (or with std::less) links against the C++ library; pass a lambda or a named "before" function
+        Level: Warning
+  # Windows portability (doc/PLAN-msvc-host.md).  win-no-vla, -gnu-conditional and
+  # -statement-expression are enabled above.  The rest are defined and NOT in
+  # Checks yet (a check goes in the commit that fixes its last finding; the
+  # counts today: no-long 18, no-posix-only-call 39 (the server's processes and
+  # sockets, H2b), no-label-address 35 (lex.cpp), no-asm 5, no-flexible 3):: what MSVC rejects or
+  # reads differently, found by clang so that the tree stays buildable by
+  # cl.  The code that is host-specific lives in include/host-*/host/.
+  - Name: win-no-vla
+    Query: |
+      match varDecl(hasType(variableArrayType()),unless(isExpansionInFileMatching("include/host-|/test/|/headers/|/runtime/|/tools/"))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: "a variable-length array; MSVC has none: VALLOCA(T, n) (port/cpu.h) or a fixed bound"
+        Level: Warning
+  - Name: win-no-gnu-conditional
+    Query: |
+      match binaryConditionalOperator(unless(isExpansionInFileMatching("include/host-|/test/|/headers/|/runtime/|/tools/"))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: "GNU a ?: b; common::nonzero_or(a, b)"
+        Level: Warning
+  - Name: win-no-statement-expression
+    Query: |
+      match stmtExpr(unless(isExpansionInFileMatching("include/host-|/test/|/headers/|/runtime/|/tools/"))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: "a GNU statement expression ({ ... }); a lambda or a named helper"
+        Level: Warning
+  - Name: win-no-long
+    Query: |
+      match valueDecl(anyOf(hasType(asString("long")),hasType(asString("unsigned long")),hasType(asString("const long")),hasType(asString("const unsigned long"))),unless(isImplicit()),unless(parmVarDecl(hasAncestor(functionDecl(isVariadic())))),unless(isExpansionInFileMatching("include/host-|/test/|/headers/|/runtime/|/tools/"))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: "long is 32 bits on Windows (LLP64); int32_t, int64_t, intptr_t or size_t says which"
+        Level: Warning
+  - Name: win-no-label-address
+    Query: |
+      match stmt(anyOf(addrLabelExpr(),gotoStmt(hasDescendant(expr()))),unless(isExpansionInFileMatching("include/host-|/test/|/headers/|/runtime/|/tools/"))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: "a GNU label address or computed goto; MSVC has neither: a switch"
+        Level: Warning
+  - Name: win-no-posix-only-call
+    Query: |
+      match callExpr(callee(functionDecl(hasAnyName("::fork","::vfork","::execv","::execve","::execvp","::execl","::execlp","::waitpid","::wait","::pipe","::pipe2","::dup","::dup2","::kill","::sigaction","::sigprocmask","::pthread_sigmask","::posix_spawn","::posix_spawnp","::socket","::bind","::listen","::accept","::connect","::poll","::epoll_create1","::epoll_ctl","::epoll_wait","::kqueue","::kevent","::signalfd","::fcntl","::ioctl","::mmap","::munmap","::mprotect","::madvise","::mincore","::mlock","::getrlimit","::setrlimit","::getrusage","::sysconf","::sched_yield","::sched_getaffinity","::dlopen","::dlsym","::dladdr","::flock","::fnmatch","::glob","::readlink","::symlink","::chown","::fchmod","::chmod","::umask","::getuid","::geteuid","::setsid","::daemon","::syscall","::writev","::readv","::pread","::pwrite","::ftruncate","::fsync","::fdatasync","::openat","::fstatat","::unlinkat","::renameat","::mkdirat","::faccessat","::opendir","::readdir","::closedir","::getpid","::getppid","::isatty","::ttyname","::tcgetattr","::tcsetattr"))),unless(isExpansionInFileMatching("include/host-|/test/|/headers/|/runtime/|/tools/")),unless(isExpansionInFileMatching("/port/|/common/|/platform/darwin/|/arch/.*/(ld|obj)/"))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: "a POSIX-only call outside the host layer; put it behind port:: (include/host-posix/host/ + include/host-windows/host/)"
+        Level: Warning
+  - Name: win-no-flexible-or-zero-array
+    Query: |
+      match fieldDecl(hasType(incompleteArrayType()),unless(isExpansionInFileMatching("include/host-|/test/|/headers/|/runtime/|/tools/"))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: "a flexible array member; MSVC takes it only as an extension: a pointer into the same allocation"
+        Level: Warning
+  - Name: win-no-asm
+    Query: |
+      match asmStmt(unless(isExpansionInFileMatching("include/host-|/test/|/headers/|/runtime/|/tools/"))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: "inline assembly; MSVC x64 has none: an intrinsic or a named wrapper in port/cpu.h"
         Level: Warning

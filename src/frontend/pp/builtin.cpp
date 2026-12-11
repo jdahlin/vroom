@@ -1,4 +1,5 @@
 /* vcc preprocessor: builtin macros and the __has_* queries */
+#include "port/cpu.h"
 #include "common/indexed-table.h"
 #include <array>
 #include "common/attributes.h"
@@ -496,7 +497,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         if (r.kind != lex::LexTokenRightParen)
             PP_ERROR(p, t->loc, "_Pragma takes a parenthesized string literal");
         {
-            char tmp[s.len + 1];
+            char *tmp = VALLOCA(char, s.len + 1);
 
             sp = pp::token_spell(&s, tmp, &l);
             while (l && *sp != '"') { /* encoding prefix */

@@ -121,9 +121,9 @@ const char *token_name(int kind)
  */
 #ifdef LEX_X86_SIMD
 #ifdef __cplusplus
-#define LEX_TABLE extern "C" __attribute__((visibility("hidden")))
+#define LEX_TABLE extern "C" VHIDDEN
 #else
-#define LEX_TABLE __attribute__((visibility("hidden")))
+#define LEX_TABLE VHIDDEN
 #endif
 #else
 #define LEX_TABLE static

@@ -646,7 +646,7 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
     if (cc::token_is_keyword(c, cc::KW___attribute__) ||
         cc::token_is_keyword(c, cc::KW___attribute) ||
         cc::token_at_standard_attribute(c)) {
-        Attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {};
 
         cc::attribute_list_parse(c, &a);
         cc::musttail_attribute_note(c, &a);
@@ -792,7 +792,7 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
 
     if (cc::token_is_keyword(c, cc::KW___attribute__) ||
         cc::token_is_keyword(c, cc::KW___attribute)) {
-        Attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {};
 
         cc::attribute_list_parse(c, &a);
         cc::musttail_attribute_note(c, &a);
@@ -858,7 +858,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
     case lex::LexTokenIdentifier:
         if (!kw && cc::token_peek(c, 1)->kind == lex::LexTokenColon) {
             uint32_t l = cc::label_reference(c, t->id, loc), n, s;
-            Attrs la = {.x86_features.bits[0] = 0};
+            Attrs la = {};
 
             cc::next(c), cc::next(c);
             cc::attribute_list_parse(c, &la);
@@ -1021,7 +1021,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
     case lex::LexTokenLeftSquare:
         if (cc::token_at_standard_attribute(
                 c)) { /* [[fallthrough]]; and friends: no effect on the statement */
-            Attrs a = {.x86_features.bits[0] = 0};
+            Attrs a = {};
 
             cc::attribute_list_parse(c, &a);
             cc::musttail_attribute_note(c, &a);
@@ -1380,7 +1380,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         return cc::asm_statement_parse(c, false);
     case cc::KW___attribute__:
     case cc::KW___attribute: {
-        Attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {};
 
         cc::attribute_list_parse(c, &a);
         if (cc::token_accept(c, lex::LexTokenSemicolon))

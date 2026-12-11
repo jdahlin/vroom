@@ -29,6 +29,7 @@
  *                  (tab separated, last column the main file); vbench.py
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
+#include "port/cpu.h"
 #include "port/resources.h"
 #include "port/clock.h"
 #include "port/fd.h"
@@ -486,7 +487,7 @@ int main(int argc, char **argv)
 
     for (int r = w ? atoi(w) : 0; r > 0; r--) {
         driver::Environment q = {.outfd = -1, .errfd = 2};
-        char *av[argc + 3];
+        char **av = VALLOCA(char *, static_cast<size_t>(argc) + 3);
         int n = 0;
 
         for (auto *entry : common::vspan(argv, argc))
