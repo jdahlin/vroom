@@ -7,3 +7,7 @@ struct C {
 };
 C c;
 void *p = new (c, 1) int; // expected-error {{no matching function}}
+// ... and a friend's redeclaration counts once
+void *operator new(size_t, int) throw(); // expected-note {{candidate}}
+struct D { friend void *operator new(size_t, int) throw(); };
+void *q = new (1, 2) int; // expected-error {{no matching function}}

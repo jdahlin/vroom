@@ -481,6 +481,11 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         entity_table[f].unknown_defaults = true;
     /* two namespaces' sets (extern "C"): which one a call sees depends on
        its scope, which the entity's one set does not say: not judged */
+    /* ... and a set extended after another namespace's was given */
+    if (!in_block && earlier_defaults != trailing)
+        for (const auto &given : default_argument_scopes)
+            if (given.function == f)
+                entity_table[f].unknown_defaults = true;
     if (own_set && new_set && earlier_defaults && !same_constants)
         entity_table[f].unknown_defaults = true;
     return AnalysisResult::WellFormed;

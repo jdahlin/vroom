@@ -217,9 +217,11 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
                                                                EntityIndex f)
 {
     if (entity_table[f].details().allocation != AllocationFunction::None) {
+        const uint32_t before = allocation_declarations_analysed;
         const AnalysisResult declared = allocation_function_declaration(n, f);
         /* (an ill-formed one is analysed too: none a new may choose) */
-        if (declared == AnalysisResult::IllFormed)
+        if (declared == AnalysisResult::IllFormed &&
+            allocation_declarations_analysed == before)
             allocation_declarations_analysed++;
         return declared;
     }

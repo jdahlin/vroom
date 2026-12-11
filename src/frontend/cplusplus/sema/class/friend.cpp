@@ -781,6 +781,10 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     if (default_argument)
         for (const ParameterMeaning &parameter : function_parameters)
             defaulted_parameters.append(parameter);
+    /* (analysed once, counted once: a new-expression judges its
+       candidates; a redeclaration is counted by its checks) */
+    AnalysedAllocation counted(allocation_declarations_analysed,
+                               m.allocation != AllocationFunction::None);
     /* [basic.stc.dynamic.allocation]/1: an allocation function is a class
        member or a function of the global scope */
     if (m.allocation != AllocationFunction::None) {
@@ -789,8 +793,6 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                        "an allocation function cannot be "
                                        "declared inside a namespace",
                                        "basic.stc.dynamic.allocation");
-        /* (analysed: a new-expression judges its candidates) */
-        allocation_declarations_analysed++;
     }
     uint32_t name = tokens.identifier(m.id);
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default) &&
@@ -1247,7 +1249,16 @@ AnalysisResult SemanticAnalysis::friend_specialization(EntityIndex c,
     SyntaxElement name;
     if (id.is(SyntaxKind::SimpleTemplateId))
         name = id.simple_template_id().template_name();
-    if (name && entity_table.find(c, tokens.identifier(name.token()))) {
+    /* (a member of the class named after it, an argument's or a
+       parameter's type, is looked up there: then not passed over) */
+    bool class_names = false;
+    if (name)
+        for (TokenIndex t = name.token() + 1; t < n.end_token(); t = t + 1)
+            if (tokens[t].kind == TokenKind::Identifier &&
+                entity_table.find(c, tokens.identifier(t)))
+                class_names = true;
+    if (name && !class_names &&
+        entity_table.find(c, tokens.identifier(name.token()))) {
         scope = enclosing_namespace(c);
         in_class = EntityIndex{};
     }

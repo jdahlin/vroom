@@ -944,7 +944,9 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 declaration, "ext.gnu",
                 "a leading vector_size attribute on a type that is no "
                 "fundamental type");
+        const Qualifiers cv = s.type.cv();
         VTRY(vectored, gnu_vector_type(declaration, s.vector_bytes, s.type));
+        s.type = QualifiedType::make(s.type.unqualified(), cv);
         s.vector_bytes = 0;
     }
     OwnedArray<SyntaxElement> items;
