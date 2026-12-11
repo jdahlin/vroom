@@ -1621,7 +1621,10 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                what the name denotes is not known from here on */
             if (!declared_by(found, declaration) &&
                 !(hold_ill_formed &&
-                  entity_table[found].kind == Entity::Kind::Function)) {
+                  (entity_table[found].kind == Entity::Kind::Function ||
+                   /* [impl.clang] an ill-formed partial specialization
+                      leaves the class template as it was */
+                   (class_template && class_template_of(found))))) {
                 entity_table[found].kind = Entity::Kind::None;
                 if (by_template)
                     entity_table[found].held_by_template = true;
