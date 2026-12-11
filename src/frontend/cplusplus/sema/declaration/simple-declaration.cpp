@@ -2022,6 +2022,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "ext.gnu");
         entity_table.set(x, &EntityDetails::gnu_priority, gnu_priority);
     }
+    if (r == AnalysisResult::WellFormed && pass_object_size_seen &&
+        declared_entity &&
+        entity_table[declared_entity].kind == Entity::Kind::Function)
+        entity_table[declared_entity].gnu_flags |= GnuFlag::PassObjectSize;
+    pass_object_size_seen = false;
     if (r == AnalysisResult::WellFormed && !s.typedef_ &&
         (aligned || gnu_flags || object_alignment)) {
         Entity &x = entity_table[declared_entity];

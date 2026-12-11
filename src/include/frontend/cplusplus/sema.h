@@ -554,6 +554,9 @@ enum class GnuFlag : uint64_t {
     /* [ext:microsoft_declspec] __declspec(property(get=, put=)): a member
        that names accessor functions and has no storage */
     MsProperty = 1ull << 39,
+    /* clang's pass_object_size on a parameter, recorded on the function: its
+       type has information (ExtParameterInfo) no type spelling carries */
+    PassObjectSize = 1ull << 40,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
@@ -4350,6 +4353,9 @@ class SemanticAnalysis
            specializations are friends */
         EntityIndex template_entity = 0;
     };
+    /* a parameter with pass_object_size was analysed since the last
+       function declaration took its flags */
+    bool pass_object_size_seen = false;
     OwnedArray<FriendRecord> friends;
     /* a member function that a using-declaration in class c made more
        accessible than it is declared ([namespace.udecl]/19) */

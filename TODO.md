@@ -1168,3 +1168,5 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   (`abi.mangle-local-in-constructor`: listed under another variant).
 - Still the C lowering's: the symbol of each variable (`direct_variable` makes
   it on demand), which U2c replaces.
+
+- C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with bench/cxx-mangle-unit.py.

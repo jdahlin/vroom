@@ -122,6 +122,11 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     /* [ext:gnu_attributes] among a parameter's decl-specifiers: noreturn
        changes the type of the function it points to, the others have no
        rules for a parameter */
+    if (s.gnu_flags.has(GnuFlag::PassObjectSize)) {
+        pass_object_size_seen = true;
+        s.gnu_flags = GnuFlags::from_raw(
+            s.gnu_flags.raw() & ~GnuFlags(GnuFlag::PassObjectSize).raw());
+    }
     if (s.gnu_flags || s.aligned || s.section)
         return not_supported_because(
             n, "ext.gnu", "a GNU attribute in a parameter's specifiers");
@@ -167,6 +172,11 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     /* [ext:gnu_attributes] an attribute on a parameter: noreturn changes
        the type of the function it points to, the others have no rules for
        a parameter */
+    if (m.gnu_flags.has(GnuFlag::PassObjectSize)) {
+        pass_object_size_seen = true;
+        m.gnu_flags = GnuFlags::from_raw(
+            m.gnu_flags.raw() & ~GnuFlags(GnuFlag::PassObjectSize).raw());
+    }
     if (r == AnalysisResult::WellFormed &&
         (m.gnu_flags || m.aligned || m.section || m.asm_label))
         return not_supported_because(
