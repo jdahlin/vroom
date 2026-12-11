@@ -783,7 +783,7 @@ uint32_t CLowering::asm_statement(const SemanticNode &n, bool detached)
        (clang: "cannot jump from this asm goto statement to one of its
        possible targets") */
     OwnedArray<uint32_t> targets;
-    auto label_count = static_cast<uint32_t>(n.value >> 8);
+    auto label_count = gnu_asm_statement_node.flags() >> 8;
     while (targets.size() < label_count) {
         uint32_t identifier = analysis.semantics.items(
             gnu_asm_statement_node.labels_first())[targets.size()];
@@ -885,8 +885,9 @@ uint32_t CLowering::asm_statement(const SemanticNode &n, bool detached)
         clobber_text.append(
             text(1 + 2 * gnu_asm_statement_node.operands_count() + i));
     uint32_t made = cc::ast_builder_asm(
-        c, text(0), n.value & 1, n.value & 2, n.value & 8, operands.data(),
-        gnu_asm_statement_node.outputs(),
+        c, text(0), gnu_asm_statement_node.flags() & 1,
+        gnu_asm_statement_node.flags() & 2, gnu_asm_statement_node.flags() & 8,
+        operands.data(), gnu_asm_statement_node.outputs(),
         gnu_asm_statement_node.operands_count(), clobber_text.data(),
         gnu_asm_statement_node.clobbers_count(), targets.data(), label_count);
     asm_records.append(

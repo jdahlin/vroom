@@ -3305,10 +3305,11 @@ uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
     stored.entity = 0;
     /* d: a member's store of its initialization (the constant evaluator's
        places under initialization) */
-    NodeOperands store = {.d = 1};
+    /* (c: Assignment's bits, initializes 1 and member_store 2) */
+    NodeOperands store = {.c = 2};
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
     if (initializes || semantics[value].kind == SemanticNode::Kind::Zero)
-        store.c = 1;
+        store.c |= 1;
     uint32_t assigned = expression_node(
         SemanticNode::Kind::Assignment, stored, at, object.node, value,
         static_cast<uint8_t>(PreprocessingOpOrPunc::Equal), &store);

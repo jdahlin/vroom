@@ -1940,13 +1940,13 @@ struct ConstantValue {
         MemberPointer,
     };
 
-    Kind kind = Kind::None;
+    /* (first, and the one-byte members last: 64 bytes, not 96) */
     unsigned __int128 integer = 0;
     double floating = 0;
-    /* pointer and lvalue: the entity designated, 0 for a null pointer;
-       the byte offset in it */
-    EntityIndex designator = 0;
+    /* pointer and lvalue: the byte offset in the entity designated, and
+       that entity, 0 for a null pointer */
     uint64_t offset = 0;
+    EntityIndex designator = 0;
     /* array, class_object, union_object: the values of the elements or
        members are elements[first .. first + count); union_object: count 1,
        member the active member, first its slot among those of all the
@@ -1961,6 +1961,7 @@ struct ConstantValue {
     /* pointer to a single object: its serial (constant_evaluation::object),
        0: none kept */
     uint32_t stamp = 0;
+    Kind kind = Kind::None;
     /* pointer into a string literal's array ([lex.string]/9) */
     bool literal = false;
     /* integer or floating: every lane of a vector has this value
@@ -1971,6 +1972,7 @@ struct ConstantValue {
        stored in it through a pointer or reference */
     bool inactive = false;
 };
+static_assert(sizeof(ConstantValue) == 64);
 
 /* [implimits]/2's quantities for constant evaluation, the bracketed
    numbers: "Recursive constexpr function invocations [512]",
@@ -2208,6 +2210,8 @@ class SemanticNode;
 template <auto K> class SemanticView;
 template <auto K> class SemanticEdit;
 
+/* 4-aligned: an 8-aligned value would pad every node */
+#pragma pack(push, 4)
 class SemanticNode
 {
   public:
@@ -2233,17 +2237,14 @@ class SemanticNode
     TokenIndex at = 0;
 
   private:
-    /* read and changed through the views of their kind */
+    /* read and changed through the views of their kind, which say what
+       each holds (gen-semantic-views.py): a list's first index and count
+       are in c and d, a computation type in d */
     template <auto K> friend class SemanticView;
     template <auto K> friend class SemanticEdit;
-    /* a compound assignment's computation type */
-    QualifiedType computation;
     uint32_t a = 0, b = 0, c = 0, d = 0;
-    /* a list's first index and its count */
-    uint32_t first = 0, count = 0;
 
   public:
-    /* (last: before the private fields it would pad every node) */
     uint64_t value = 0;
 
     /* the fields kind K has, by name (semantic-views.inc); the ASan build
@@ -2264,15 +2265,14 @@ class SemanticNode
         c = slots.c;
         d = slots.d;
     }
+    /* (a node of no computation type keeps its d) */
     void set_computation(QualifiedType t)
     {
-        computation = t;
+        if (t.bits)
+            d = t.bits;
     }
-    void set_list_range(uint32_t list_first_, uint32_t list_count_)
-    {
-        first = list_first_;
-        count = list_count_;
-    }
+    /* a list's place in a node of this kind */
+    void set_list_range(uint32_t first, uint32_t count);
     /* (a bound member that turns out to be an entity keeps a alone) */
     void clear_b_and_c()
     {
@@ -2285,14 +2285,8 @@ class SemanticNode
     std::array<uint32_t, 4> children() const;
     /* for a walk over a node of any kind: its list (count 0 where the
        kind has none) */
-    uint32_t list_first() const
-    {
-        return first;
-    }
-    uint32_t list_count() const
-    {
-        return count;
-    }
+    uint32_t list_first() const;
+    uint32_t list_count() const;
 
     /* op by kind: a Conversion's conversion, an Increment's direction, an
        operator's token; the ASan build checks the kind where it is one */
@@ -2358,7 +2352,8 @@ class SemanticNode
     }
 };
 
-static_assert(sizeof(SemanticNode) == 48);
+#pragma pack(pop)
+static_assert(sizeof(SemanticNode) == 36);
 
 #include "semantic-views.inc"
 
@@ -2372,6 +2367,42 @@ template <SemanticNode::Kind K> inline SemanticEdit<K> SemanticNode::edit()
 {
     check_payload(kind == K);
     return SemanticEdit<K>(*this);
+}
+
+inline uint32_t SemanticNode::list_first() const
+{
+    switch (semantic_list_place[static_cast<size_t>(kind)]) {
+    case 1:
+        return c;
+    case 2:
+        return static_cast<uint32_t>(value);
+    default:
+        return 0;
+    }
+}
+
+inline uint32_t SemanticNode::list_count() const
+{
+    switch (semantic_list_place[static_cast<size_t>(kind)]) {
+    case 1:
+        return d;
+    case 2:
+        return static_cast<uint32_t>(value >> 32);
+    default:
+        return 0;
+    }
+}
+
+inline void SemanticNode::set_list_range(uint32_t first, uint32_t count)
+{
+    uint8_t place = semantic_list_place[static_cast<size_t>(kind)];
+    check_payload(place != 0);
+    if (place == 1) {
+        c = first;
+        d = count;
+    } else {
+        value = static_cast<uint64_t>(count) << 32 | first;
+    }
 }
 
 inline std::array<uint32_t, 4> SemanticNode::children() const
@@ -2421,10 +2452,10 @@ class SemanticTree
     {
         if (n + 1 != nodes.size())
             VBUG("semantic_tree: a list set on a node made before");
+        uint32_t first = nodes[n].list_first();
         if (!items.empty())
-            nodes[n].set_list_range(list(items), items.size());
-        else
-            nodes[n].set_list_range(nodes[n].list_first(), 0);
+            first = list(items);
+        nodes[n].set_list_range(first, items.size());
     }
     /* the one change of a node others already refer to: a use in a lambda's
        body, once the whole body says what it denotes (pending_uses) */
@@ -2447,14 +2478,14 @@ class SemanticTree
         SemanticNode changed = nodes[n];
         edit(changed);
         /* (by words: a memcmp of this size is a library call) */
-        static_assert(sizeof changed % sizeof(uint64_t) == 0);
-        uint64_t differing = 0;
-        for (size_t i = 0; i < sizeof changed; i += sizeof(uint64_t)) {
-            uint64_t before =
-                vbytes_load_u64(static_cast<const char *>(
+        static_assert(sizeof changed % sizeof(uint32_t) == 0);
+        uint32_t differing = 0;
+        for (size_t i = 0; i < sizeof changed; i += sizeof(uint32_t)) {
+            uint32_t before =
+                vbytes_load_u32(static_cast<const char *>(
                                     static_cast<const void *>(&nodes[n])) +
                                 i);
-            uint64_t after = vbytes_load_u64(
+            uint32_t after = vbytes_load_u32(
                 static_cast<const char *>(static_cast<const void *>(&changed)) +
                 i);
             differing |= before ^ after;
