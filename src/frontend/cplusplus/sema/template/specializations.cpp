@@ -296,7 +296,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                A<int>::B<U>::f() {...}: a member of the member class
                template B of the implicit instantiation A<int>, whose
                template-head is the inner one */
-            if (d.noptr && d.qualifier() &&
+            if (d.noptr && d.qualifier() && !nested_explicit_specialization &&
                 def.is(SyntaxKind::FunctionDefinition)) {
                 QualifierSegments path{SyntaxRef(d.qualifier())};
                 if (!path.global && path.names.size() == 2 &&

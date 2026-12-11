@@ -2051,9 +2051,23 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
     if (r == AnalysisResult::WellFormed && constructor) {
         held = entity_table[c].details().constructor_templates;
     } else if (r == AnalysisResult::WellFormed && m.has_id) {
-        held = entity_table.find(c, tokens.identifier(m.id));
+        EntityIndex named = entity_table.find(c, tokens.identifier(m.id));
+        held = named;
         if (held)
             held = member_templates_of(held);
+        /* [dcl.meaning]/1: of a defined class, a name it has no member
+           template of (none at all, or no template) is no previously
+           declared member; one whose declaration was not analysed stays
+           unjudged */
+        if (!held && !recorded && entity_table[c].defined &&
+            (!named || (entity_table[named].kind == Entity::Kind::Function &&
+                        !entity_table[named].held_by_template)))
+            return ill_formed_at_token(m.id,
+                                       "when the declarator-id is qualified, "
+                                       "the declaration shall refer to a "
+                                       "previously declared member of the "
+                                       "class",
+                                       "dcl.meaning");
     }
     if (!held)
         return member_definition_unsupported(declaration, recorded,
