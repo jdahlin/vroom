@@ -4229,6 +4229,19 @@ AnalysisResult SemanticAnalysis::member_declarator(
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].kind != Entity::Kind::ClassType) {
             uint32_t inst = entity_table[record.entity].instantiation.number();
+            /* [temp.inst]/1: a member of a specialization whose implicit
+               instantiation is ill-formed: a follow-on of the error
+               reported there (clang drops the specialization's bad
+               members and keeps the class, which is not modelled) */
+            if (inst && instantiations[InstantiationRef::from_number(inst)]
+                            .class_ill_formed) {
+                auto refused = not_supported_because(
+                    declaration, "temp.inst",
+                    "a data member of a class specialization whose "
+                    "instantiation is ill-formed");
+                unsupported[unsupported.size() - 1].follows_error = true;
+                return refused;
+            }
             if (inst && instantiations[InstantiationRef::from_number(inst)]
                             .has_failure) {
                 unsupported.append(
