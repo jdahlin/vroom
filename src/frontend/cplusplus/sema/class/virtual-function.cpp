@@ -131,14 +131,23 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
             b.variadic, b.non_throwing, b.function_cv,
             b.function_ref) != function)
         return false;
+    /* (the pointers themselves equally qualified: a* g() does not
+       override a* const g(), clang's "different qualifiers") */
+    if (b.operand.cv() != d.operand.cv())
+        return false;
     QualifiedType bc = br.operand, dc = dr.operand;
     if (dc.cv().without(bc.cv()))
         return false;
     const struct Type &bt = type_table[bc.unqualified()];
     const struct Type &dt = type_table[dc.unqualified()];
-    if (bt.kind != Type::Kind::ClassType || dt.kind != Type::Kind::ClassType ||
-        bt.entity == dt.entity)
+    if (bt.kind != Type::Kind::ClassType || dt.kind != Type::Kind::ClassType)
         return false;
+    /* [class.virtual]/8.2, /8.3: "the class in the return type of B::f is
+       the same class as the class in the return type of D::f", with the
+       same or less cv-qualification: no adjustment (CWG1250: complete or
+       not) */
+    if (bt.entity == dt.entity)
+        return true;
     /* (a class template's specialization still to instantiate is not
        analysed: its errors would be this declaration's) */
     if (!entity_table[dt.entity].details().size &&
