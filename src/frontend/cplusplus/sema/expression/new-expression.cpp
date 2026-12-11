@@ -134,8 +134,8 @@ AnalysisResult SemanticAnalysis::allocation_functions(
                     templates.value() = member_templates_of(found.entity);
             }
             overload_set(found.entity, set);
-            /* (one whose declaration was in error takes no part: when
-               none is left, the global ones are looked up, as clang) */
+            /* [impl.clang] one whose declaration was in error takes no
+               part: when none is left, the global ones are looked up */
             size_t kept = 0;
             for (size_t i = 0; i < set.size(); i++)
                 if (!entity_table[set[i]].invalid_allocation)

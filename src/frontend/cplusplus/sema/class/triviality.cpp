@@ -435,10 +435,14 @@ bool SemanticAnalysis::destroys_in(EntityIndex c,
 {
     if (entity_table[c].details().destructor)
         return true;
-    for (EntityIndex s : seen)
-        if (s == c)
-            return false;
-    seen.append(c);
+    /* (only a class with virtual bases is met again: one of them is a
+       base of several of its subobjects) */
+    if (entity_table[c].details().virtual_base_count) {
+        for (EntityIndex s : seen)
+            if (s == c)
+                return false;
+        seen.append(c);
+    }
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     for (EntityIndex k : classes)

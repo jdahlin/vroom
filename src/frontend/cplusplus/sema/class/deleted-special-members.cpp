@@ -69,10 +69,14 @@ bool SemanticAnalysis::destructor_deleted(EntityIndex c) const
 bool SemanticAnalysis::destructor_deleted_in(
     EntityIndex c, OwnedArray<EntityIndex> &seen) const
 {
-    for (EntityIndex s : seen)
-        if (s == c)
-            return false;
-    seen.append(c);
+    /* (only a class with virtual bases is met again: one of them is a
+       base of several of its subobjects) */
+    if (entity_table[c].details().virtual_base_count) {
+        for (EntityIndex s : seen)
+            if (s == c)
+                return false;
+        seen.append(c);
+    }
     const Entity &x = entity_table[c];
     /* an anonymous union's destructor is never invoked: its owner's
        checks its variant members (below) */
