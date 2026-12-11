@@ -307,7 +307,8 @@ void Parser::skipped_initializer()
     }
 }
 
-/* the part d left unread, read in place of its Unparsed node */
+/* [class.mem]/6: the complete-class context d left unread, read in place of
+   its Unparsed node */
 bool Parser::parse_deferred(const Deferred &d)
 {
     position = d.first;

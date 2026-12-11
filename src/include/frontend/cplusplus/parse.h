@@ -1440,14 +1440,15 @@ class Parser
         TypeIdList,
     };
     struct Deferred {
-        DeferredKind kind;
-        bool implicit_typename, member_declarator, explicit_object;
+        DeferredKind kind = DeferredKind::FunctionBody;
+        bool implicit_typename = false, member_declarator = false,
+             explicit_object = false;
         NodeIndex node;
         TokenIndex first, end;
         ScopeIndex scope, parameters;
-        bool has_parameters;
-        uint32_t member_class_name;
-        unsigned enclosing_braces, complete_contexts;
+        bool has_parameters = false;
+        uint32_t member_class_name = 0;
+        unsigned enclosing_braces = 0, complete_contexts = 0;
         Optional<ScopeIndex> template_scope;
     };
     bool deferring = false;
