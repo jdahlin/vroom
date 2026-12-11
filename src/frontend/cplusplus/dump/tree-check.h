@@ -726,14 +726,21 @@ struct TreeChecker {
     }
 };
 
-/* the result of each declaration of declarations, by its node */
-AnalysisResult declaration_result(const SemanticAnalysis &analysis,
-                                  NodeIndex declaration)
+/* whether the declaration's tree is complete: well-formed, with no
+   construct refused inside it (a template-declaration's in-class explicit
+   specialization whose body analysis could not decide is one that is) */
+bool declaration_complete(const SemanticAnalysis &analysis,
+                          NodeIndex declaration)
 {
+    /* (one refused later, when a class that holds it was instantiated, is
+       recorded against the declaration's node) */
+    for (const UnsupportedConstruct &u : analysis.unsupported)
+        if (u.node.index() == declaration)
+            return false;
     for (const AnalysedDeclaration &d : analysis.declarations)
         if (d.node == declaration)
-            return d.result;
-    return AnalysisResult::Unsupported;
+            return d.result == AnalysisResult::WellFormed && !d.has_unsupported;
+    return false;
 }
 
 size_t check_tree(const SemanticAnalysis &analysis, const SyntaxTree &tree,
@@ -747,7 +754,8 @@ size_t check_tree(const SemanticAnalysis &analysis, const SyntaxTree &tree,
             j++;
         if (j == analysis.declarations.size())
             break;
-        if (analysis.declarations[j].result != AnalysisResult::WellFormed)
+        if (analysis.declarations[j].result != AnalysisResult::WellFormed ||
+            analysis.declarations[j].has_unsupported)
             continue;
         SemanticIndex n = x.meaning.node;
         if (!n) {
@@ -768,8 +776,7 @@ size_t check_tree(const SemanticAnalysis &analysis, const SyntaxTree &tree,
                                "expression's");
     }
     for (const SemanticAnalysis::DefinitionRecord &d : analysis.definitions) {
-        if (declaration_result(analysis, d.declaration) !=
-            AnalysisResult::WellFormed)
+        if (!declaration_complete(analysis, d.declaration))
             continue;
         /* a system header's inline function whose body is not supported
            is left undefined (defer_unsupported_body): its tree is partial */

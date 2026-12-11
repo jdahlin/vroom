@@ -9,7 +9,7 @@
  "decl_we_reject": 692,
  "declared_refuted": 10,
  "declared_verified": 31649,
- "known_failures": 521,
+ "known_failures": 423,
  "layout_refuted": 0,
  "layout_verified": 25837,
  "lookup_refuted": 19,
