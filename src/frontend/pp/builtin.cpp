@@ -215,7 +215,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto q =
-        common::indexed_table<char *, (pp::PpBuiltinBuildingModule) + 1>(
+        common::indexed_table<const char *, (pp::PpBuiltinBuildingModule) + 1>(
             {{pp::PpBuiltinHasAttribute, "__has_attribute"},
              {pp::PpBuiltinHasBuiltin, "__has_builtin"},
              {pp::PpBuiltinHasFeature, "__has_feature"},

@@ -751,7 +751,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
             s);
     /* text has no relaxation (the object writer's a64_commit_relax): in a function that
 	 * may pass b.cond/cbz's +-1 MB, every one is the inverted branch over a b */
-    bool far = e->record_count > (1u << 17);
+    bool needs_far_branches = e->record_count > (1u << 17);
 
     for (uint32_t k = 0; k <= e->record_count; k++) {
         uint32_t selected_2;
@@ -848,8 +848,9 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         codegen::debug_rows_append(e, b, s, &dj, k);
         if (k == kpro)
             continue; /* (the marker) */
-        if (far && ((i->opcode == A64OpBc && i->condition < 14) ||
-                    i->opcode == A64OpCbz || i->opcode == A64OpCbnz)) {
+        if (needs_far_branches &&
+            ((i->opcode == A64OpBc && i->condition < 14) ||
+             i->opcode == A64OpCbz || i->opcode == A64OpCbnz)) {
             A64Record n = *i;
 
             if (n.opcode == A64OpBc)

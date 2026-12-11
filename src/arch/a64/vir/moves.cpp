@@ -1,5 +1,6 @@
 /* arm64 lowering of VIR: failing out, registers and constants, the allocator's moves, spills and reloads, labels and the edges of branches. */
 
+#include "port/jump.h"
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -9,7 +10,7 @@ VPRIV VNORETURN VCOLD void a64_vir_fail(A64VirContext *L, const char *why)
 {
     L->context->vir_failure_reason =
         why; /* (in ecx: L is not volatile across the jump) */
-    _longjmp(L->context->bail_jump, 3);
+    VLONGJMP(L->context->bail_jump, 3);
 }
 
 /* constant v into general register rd */

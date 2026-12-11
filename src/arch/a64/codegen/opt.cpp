@@ -2578,7 +2578,7 @@ static void copies(CodegenContext *e)
 /* ---------------- VCC_REC_STATS: the clean-up passes' counters ---------------- */
 
 static constexpr auto rp_names =
-    common::indexed_table<char *, A64RecordPassCount>(
+    common::indexed_table<const char *, A64RecordPassCount>(
         {{A64RecordPassFunction, "functions"},
          {A64RecordPassUnreachable, "unreachable"},
          {A64RecordPassFallthrough, "fallthrough"},

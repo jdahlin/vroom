@@ -1,4 +1,5 @@
 /* vcc preprocessor: #if expressions */
+#include "port/cpu.h"
 #include "pp-internal.h"
 
 namespace pp
@@ -6,7 +7,7 @@ namespace pp
 
 VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
 {
-    char tmp[t->len + 1];
+    char *tmp = VALLOCA(char, t->len + 1);
     size_t n, i = 0;
     const char *s = pp::token_spell(t, tmp, &n);
     unsigned base = 10;
@@ -65,7 +66,7 @@ VPRIV pp::IfValue number_parse(pp::Context *p, const pp::Ptok *t)
 
 static pp::IfValue character_constant_parse(pp::Context *p, const pp::Ptok *t)
 {
-    char tmp[t->len + 1];
+    char *tmp = VALLOCA(char, t->len + 1);
     size_t n;
     const char *s = pp::token_spell(t, tmp, &n), *e;
     uint64_t v = 0;

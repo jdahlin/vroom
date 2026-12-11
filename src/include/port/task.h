@@ -24,7 +24,6 @@
 #ifndef VCC_PORT_TASK_H
 #define VCC_PORT_TASK_H
 
-#include <pthread.h>
 #include "port/sync.h"
 #include <stddef.h>
 

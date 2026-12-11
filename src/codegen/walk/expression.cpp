@@ -70,7 +70,7 @@ walk_unsupported_fail(CodegenContext *e, uint32_t n, const char *what)
 template <class Target> static const char *walk_node_kind_name_t(unsigned op)
 {
     static constexpr auto nm =
-        common::indexed_table<char *, cc::AstNodeKindCount>(
+        common::indexed_table<const char *, cc::AstNodeKindCount>(
             {{cc::AstNodeNone, "an empty expression"},
              {cc::AstNodeNumber, "an integer constant"},
              {cc::AstNodeFloatNumber, "a floating constant"},

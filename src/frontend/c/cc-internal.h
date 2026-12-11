@@ -17,6 +17,7 @@
  * pointer constants depend on the difference: __is_constexpr), and the
  * types of builtins.
  */
+#include "port/jump.h"
 #include "common/indexed-table.h"
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -564,7 +565,7 @@ static inline VALWAYS_INLINE void token_expect_match(cc::Context *c, int k,
 enum { CcRecoveryBlock, CcRecoveryTopLevel, CcRecoveryForHead };
 CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r,
                                  int mode);
-#define CC_RECOVERY_ARM(c, r) (cc::recovery_save(c, r), _setjmp((r)->jb))
+#define CC_RECOVERY_ARM(c, r) (cc::recovery_save(c, r), VSETJMP((r)->jb))
 #define CC_RECOVERY_POP(c, r) ((c)->rec = (r)->prev)
 static inline VALWAYS_INLINE void token_expect(cc::Context *c, int kind,
                                                const char *what);

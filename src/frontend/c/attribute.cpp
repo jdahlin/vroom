@@ -86,7 +86,7 @@ enum {
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 static constexpr auto attribute_names =
-    common::indexed_table<char *, cc::CcAttributeCount>(
+    common::indexed_table<const char *, cc::CcAttributeCount>(
         {{cc::CcAttributeInterrupt, "interrupt"},
          {cc::CcAttributeMsStruct, "ms_struct"},
          {cc::CcAttributeAligned, "aligned"},

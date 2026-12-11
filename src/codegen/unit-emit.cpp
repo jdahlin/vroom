@@ -14,6 +14,7 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include "port/jump.h"
 #include <sys/uio.h>
 #include "port/clock.h"
 #include "port/memory.h"
@@ -87,7 +88,7 @@ VNORETURN VPRIV void codegen_fatal_report(CodegenContext *e, uint32_t loc,
         va_end(ap);
     }
     e->unit->errors++;
-    _longjmp(e->bail_jump, 1);
+    VLONGJMP(e->bail_jump, 1);
 }
 
 /* ---------------- the work queue and threads ---------------- */

@@ -11,6 +11,7 @@
  * parameters to the arguments, and its returns go to a label (wkinl); the prepass (prepass.c) says
  * whether a function may be inlined.
  */
+#include "port/jump.h"
 #include <array>
 #include "port/memory.h"
 #include "common/vector.h"
@@ -2576,7 +2577,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     e->has_calls = false;
     e->current_location = y->loc;
     Target::op_begin(e, s);
-    if (_setjmp(e->bail_jump)) {
+    if (VSETJMP(e->bail_jump)) {
         if (pa != pabuf)
             free(pa);
         return; /* efatal: the function is not emitted, the error counted */

@@ -7,6 +7,8 @@
  * lets `printf ... | xargs TOOL` become one TOOL call with the words
  * appended.
  */
+#include <algorithm>
+#include "port/cpu.h"
 #include <stddef.h>
 #include <array>
 #include "port/fd.h"
@@ -334,7 +336,8 @@ static bool command_parse(utils::Token *t, int n, utils::Script *sc,
                           const struct utils::Callbacks *ops,
                           common::Buffer *pipe_in, common::Buffer *pipe_out)
 {
-    utils::Token w[n > 0 ? n : 1];
+    utils::Token *w =
+        VALLOCA(utils::Token, static_cast<size_t>(std::max(n, 1)));
     const char *redir = nullptr, *name;
     int nw = 0, nasg = 0, i;
     utils::Command *c;

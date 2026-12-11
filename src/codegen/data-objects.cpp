@@ -12,6 +12,7 @@
  * statics it points to get emitted too.  Errors (an object too large, a non-constant initializer)
  * longjmp to e->bail and drop this object only.
  */
+#include "port/jump.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -588,7 +589,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool zero;
 
-    if (_setjmp(e->bail_jump))
+    if (VSETJMP(e->bail_jump))
         return;
     e->data.n = 0;
     e->relocation_count = 0, e->relocation_end = 0;

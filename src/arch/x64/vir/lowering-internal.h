@@ -3,6 +3,7 @@
 #ifndef VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 #define VCC_ARCH_X64_VIR_LOWERING_INTERNAL_H
 
+#include "port/jump.h"
 #include "common/attributes.h"
 #include "../codegen/x64-internal.h"
 #include "../../../codegen/walk/proto.h"
@@ -89,7 +90,7 @@ static inline VNORETURN VCOLD void x64_vir_fail(X64VirContext *L,
 {
     L->context->vir_failure_reason =
         why; /* (in ecx: L is not volatile across the jump) */
-    _longjmp(L->context->bail_jump, 3);
+    VLONGJMP(L->context->bail_jump, 3);
 }
 
 #include "common/vector.h"

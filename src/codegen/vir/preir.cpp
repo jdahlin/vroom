@@ -1,4 +1,5 @@
 /* The pre-IR: instructions and blocks, constants, terminators (PLAN-vir.md V2). */
+#include "port/jump.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -20,7 +21,7 @@ VPRIV VNORETURN VCOLD void virbuild_fail(CodegenContext *e, const char *why)
 {
     if (!e->vir_failure_reason)
         e->vir_failure_reason = why;
-    _longjmp(e->bail_jump, 1);
+    VLONGJMP(e->bail_jump, 1);
 }
 
 /* Each request invalidates earlier views into this worker's scratch storage. */

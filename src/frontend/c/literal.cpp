@@ -1,4 +1,5 @@
 /* vcc front end: literals: numbers, characters, strings */
+#include "port/cpu.h"
 #include <array>
 #include <bit>
 #include "common/attributes.h"
@@ -42,13 +43,13 @@ static uint32_t literal_number_parse_text(cc::Context *c, const pp::Ptok *t,
 static VNOINLINE uint32_t literal_number_parse_slow(cc::Context *c,
                                                     const pp::Ptok *t)
 {
-    char tmp[t->len + 1];
+    char *tmp = VALLOCA(char, t->len + 1);
     size_t n;
     const char *s = pp::token_spell(t, tmp, &n);
 
     for (size_t k = n; k > 0 && strchr("fFlLuUiIjJ", s[k - 1]); k--) {
         if (strchr("iIjJ", s[k - 1])) {
-            char b[n];
+            char *b = VALLOCA(char, n);
             uint32_t v;
 
             memcpy(b, s, k - 1);
@@ -840,7 +841,7 @@ CC_PRIVATE uint32_t literal_string_build(
 CC_PRIVATE I128 literal_character_value(cc::Context *c, const pp::Ptok *t,
                                         cc::AstQualifiedType *out_ty)
 {
-    char tmp[t->len + 1];
+    char *tmp = VALLOCA(char, t->len + 1);
     size_t sl;
     const char *s = pp::token_spell(t, tmp, &sl), *e = s + sl - 1;
     int kind = t->kind;

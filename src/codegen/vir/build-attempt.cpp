@@ -15,6 +15,7 @@
  *   -fvir-passes=ITEMS     time, leave out or check the builder's passes by name
  *                          (pass-table.c); its lines are printed with -fvir-stats's
  */
+#include "port/jump.h"
 #include "port/sync.h"
 #include <array>
 #include "common/literal.h"
@@ -382,7 +383,7 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
         canon++;
     /* a failure in the passes or the lowering (virbuild_fail) comes back
        here, as to the walker's, and virbuild_function_try reports it */
-    if (_setjmp(e->bail_jump))
+    if (VSETJMP(e->bail_jump))
         return true;
     if (!virbuild_function_emit(e, canon) && !e->vir_failure_reason)
         e->vir_failure_reason = VIRBUILD_FAILURE(build_failed);

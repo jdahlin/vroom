@@ -219,13 +219,14 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
                                                       {X64OpSbb, as::X64oSbb}});
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static constexpr auto shift =
-        common::indexed_table<char *, (X64OpSar) + 1>({{X64OpShli, "shl"},
-                                                       {X64OpShri, "shr"},
-                                                       {X64OpSari, "sar"},
-                                                       {X64OpRoli, "rol"},
-                                                       {X64OpShl, "shl"},
-                                                       {X64OpShr, "shr"},
-                                                       {X64OpSar, "sar"}});
+        common::indexed_table<const char *, (X64OpSar) + 1>(
+            {{X64OpShli, "shl"},
+             {X64OpShri, "shr"},
+             {X64OpSari, "sar"},
+             {X64OpRoli, "rol"},
+             {X64OpShl, "shl"},
+             {X64OpShr, "shr"},
+             {X64OpSar, "sar"}});
     for (const Record *i = in; i != end; i++) {
         int sz = i->size, count = 2, op = -1;
         const char *mn = nullptr;

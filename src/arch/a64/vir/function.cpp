@@ -19,6 +19,7 @@
  * go into a small block after the branch's own (a label, the moves, a jump).
  */
 
+#include "port/jump.h"
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -609,7 +610,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->function_instance = nullptr;
     e->vir_failure_reason = nullptr;
     e->vir_try = true; /* efatal, eerror: back here */
-    switch (_setjmp(e->bail_jump)) {
+    switch (VSETJMP(e->bail_jump)) {
     case 0:
         break;
     default:
