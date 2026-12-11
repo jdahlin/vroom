@@ -696,6 +696,23 @@ SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
         TokenIndex t = identifier.token();
         LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
                                               LookupFilter::Types);
+        /* (/2: none in a complete class or a namespace is ill-formed too,
+           clang's "no enum named 'Member' in 'B<int>'"; in an
+           instantiation the member's failure is not the instantiation's
+           yet: left refused) */
+        bool complete_scope =
+            q.entity &&
+            (is_namespace(q.entity) ||
+             (entity_table[q.entity].kind == Entity::Kind::ClassType &&
+              entity_table[q.entity].defined &&
+              !class_defined_with_errors(q.entity)));
+        if (!found.ambiguous && !found.unknown && !found.entity &&
+            !found.unknown_entity && complete_scope && !instantiation_depth &&
+            !unparsed_may_declare(tokens.identifier(t)))
+            return ill_formed_at_token(t,
+                                       "an elaborated enum name shall find a "
+                                       "previously declared enumeration",
+                                       "basic.lookup.elab");
         if (found.ambiguous || found.unknown || !found.entity)
             return not_supported_because(
                 n, "basic.lookup.elab",
