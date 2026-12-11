@@ -332,9 +332,9 @@ macos)
 	step task-test "$BUILD/task-test"
 	step ctests python3 bench/vcc-ctests.py -j "$J" --suite vcc
 	build vcc-asan
-	step ctests-asan env VCC_BIN="$(dirname "$BUILD")/src-asan" python3 bench/vcc-ctests.py -j "$J" --suite vcc
+	step ctests-asan env VCC_BIN="$(dirname "$BUILD")/src-asan" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc
 	build vcc-tsan
-	step ctests-tsan env VCC_BIN="$(dirname "$BUILD")/src-tsan" python3 bench/vcc-ctests.py -j "$J" --suite vcc
+	step ctests-tsan env VCC_BIN="$(dirname "$BUILD")/src-tsan" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc
 	step vlink-macho python3 bench/vlink-macho.py --base "$BUILD"
 	SEED=$(dirname "$BUILD")/self-seed
 	step self-host python3 bench/vccbuild.py -j "$J" --out "$SEED" \

@@ -796,6 +796,12 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                                            o->path, 1u << len);
                         break;
                     }
+                    if (os->zerofill) {
+                        macho_error_report(
+                            ctx, "%s: a relocation in zerofill section %.16s",
+                            o->path, x->section_name);
+                        break;
+                    }
                     int64_t inplace = 0;
                     memcpy(&inplace, o->file_bytes + x->offset + a, 8);
                     bool in_template = !t.is_import && ctx->has_tlv &&

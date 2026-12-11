@@ -22,6 +22,14 @@ brew list ninja >/dev/null 2>&1 || brew install ninja
 brew list ccache >/dev/null 2>&1 || brew install ccache
 # bench/vcc-ctests.py runs the AArch64 ELF programs of the C suites in qemu
 brew list qemu >/dev/null 2>&1 || brew install qemu
+# the oracle linker of those suites: Homebrew's llvm has no ld.lld (CI log:
+# /opt/homebrew/opt/llvm/bin/ld.lld missing), the lld formula provides it
+brew list lld >/dev/null 2>&1 || brew install lld
+LLD_PREFIX=$(brew --prefix lld)
+[ -x "$LLD_PREFIX/bin/ld.lld" ] || {
+	echo "setup-macos.sh: no ld.lld in $LLD_PREFIX/bin" >&2
+	exit 1
+}
 
 LLVM_PREFIX=$(brew --prefix llvm)
 case "$($LLVM_PREFIX/bin/clang --version | head -1)" in
@@ -35,13 +43,14 @@ esac
 if [ -n "${GITHUB_ENV:-}" ]; then
 	echo "LLVM=$LLVM_PREFIX" >> "$GITHUB_ENV"
 	echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
+	echo "$LLD_PREFIX/bin" >> "$GITHUB_PATH"
 fi
 
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
 	fp=$( {
 		cat "$0"
 		"$LLVM_PREFIX/bin/clang" --version
-		"$LLVM_PREFIX/bin/ld.lld" --version
+		"$LLD_PREFIX/bin/ld.lld" --version
 		sw_vers
 	} 2>&1 | shasum -a 256 | cut -c1-16)
 	echo "toolfp=$fp" >> "$GITHUB_OUTPUT"

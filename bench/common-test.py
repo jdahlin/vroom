@@ -33,11 +33,6 @@ def run_one(name, flags):
     # a test that says so runs without the sanitizers (port/reserve.h: their shadow memory is where it maps)
     if 'common-test: no-sanitize' in open(f'{T}/{name}.c').read():
         flags = []
-    # low_limit's RLIMIT_AS assumption only holds where the kernel charges
-    # on-demand mappings against it (Linux); Darwin does not enforce
-    # RLIMIT_AS at all (TODO.md T-darwin-reserve)
-    if name == 'reserve-test' and platform.system() == 'Darwin':
-        return name, True, 'skip (Darwin does not enforce RLIMIT_AS; TODO.md T-darwin-reserve)'
     cmd = [CC, '-x', 'c++', '-std=gnu++23', '-fno-exceptions', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
            # the tests initialize aggregates C's way
            '-Wno-missing-field-initializers', '-Wno-missing-designated-field-initializers', '-Wno-c99-designator',
