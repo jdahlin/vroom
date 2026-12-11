@@ -5195,7 +5195,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
             return refuse("an asm constraint of this form");
         const char *c = text.data();
         AsmOperand made;
-        made.output = o.value != 0;
+        made.output = o.as<SemanticNode::Kind::GnuAsmOperand>().output() != 0;
         bool early = false;
         if (made.output) {
             made.in_out = *c == '+';
@@ -5247,7 +5247,10 @@ bool Emitter::asm_statement(const SemanticNode &n)
                 return refuse("a matching asm constraint of this form");
         } else if (in_vector && !in_register) {
             made.kind = AsmKind::VectorRegister;
-        } else if (!made.output && immediate && asm_constant(o.a, held)) {
+        } else if (!made.output && immediate &&
+                   asm_constant(
+                       o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
+                       held)) {
             const char *letters = text.data();
             while (*letters && !::codegen::gen::asm_immediate_letter(
                                    r.target, *letters, held))
@@ -5321,18 +5324,23 @@ bool Emitter::asm_statement(const SemanticNode &n)
         AsmOperand &made = operands[i];
         if (made.kind == AsmKind::Immediate || made.kind == AsmKind::Zero) {
             int64_t held = 0;
-            asm_constant(o.a, held);
+            asm_constant(o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
+                         held);
             made.value = word(static_cast<uint64_t>(held));
             continue;
         }
         if (made.kind == AsmKind::Memory) {
             Address x;
-            if (node(o.a).category == ValueCategory::Prvalue ||
-                !address_of(o.a, x))
+            if (node(o.as<SemanticNode::Kind::GnuAsmOperand>().expression())
+                        .category == ValueCategory::Prvalue ||
+                !address_of(
+                    o.as<SemanticNode::Kind::GnuAsmOperand>().expression(), x))
                 return refuse("an asm memory operand that is not an lvalue");
             made.value = x.at;
         } else {
-            if (!asm_register_operand(o.a, made))
+            if (!asm_register_operand(
+                    o.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
+                    made))
                 return false;
             if (made.tied >= 0) {
                 if (operands[static_cast<uint32_t>(made.tied)].type !=
@@ -5694,14 +5702,18 @@ bool Emitter::statement(uint32_t index)
         }
         Cleanup whole;
         if (!trivial && built && !loop.backwards() &&
-            node(substatement).children()[0] == built && node(built).a &&
+            node(substatement).children()[0] == built &&
+            node(built).as<SemanticNode::Kind::Construct>().object() &&
             record(node(built).type).kind == Type::Kind::ClassType &&
-            node(node(built).a).kind == SemanticNode::Kind::Subscript) {
+            node(node(built).as<SemanticNode::Kind::Construct>().object())
+                    .kind == SemanticNode::Kind::Subscript) {
             /* element 0's address is the array's */
             Value current = array_index;
             array_index = b->integer(vir::Type::I64, 0);
             Address first_element;
-            if (!address_of(node(built).a, first_element))
+            if (!address_of(
+                    node(built).as<SemanticNode::Kind::Construct>().object(),
+                    first_element))
                 return false;
             array_index = current;
             cleanup_of(node(built).type, first_element.at, whole);
@@ -5933,7 +5945,9 @@ bool Emitter::statement(uint32_t index)
                          .as<SemanticNode::Kind::BindReference>()
                          .operand())
                         .category != ValueCategory::Prvalue)
-                call = node(call).a;
+                call = node(call)
+                           .as<SemanticNode::Kind::BindReference>()
+                           .operand();
             if (!call || node(call).kind != SemanticNode::Kind::Call)
                 return refuse("a musttail return of this form");
             tail_node = &node(call);
@@ -6110,7 +6124,8 @@ void Emitter::extend_members(uint32_t list)
             extend_members(items[i]);
             continue;
         }
-        uint32_t target = node(items[i]).a;
+        uint32_t target =
+            node(items[i]).as<SemanticNode::Kind::BindReference>().operand();
         uint32_t whole = bound_temporary(target);
         if (node(whole).category == ValueCategory::Prvalue)
             target = whole;
@@ -6261,15 +6276,17 @@ uint32_t Emitter::static_backing_literal(uint32_t init) const
     if (!init)
         return 0;
     if (node(init).kind == SemanticNode::Kind::BindReference)
-        init = node(init).a;
+        init = node(init).as<SemanticNode::Kind::BindReference>().operand();
     const SemanticNode &list = node(init);
-    if (list.kind != SemanticNode::Kind::InitializerList || list.count != 2 ||
+    if (list.kind != SemanticNode::Kind::InitializerList ||
+        list.as<SemanticNode::Kind::InitializerList>().elements_count() != 2 ||
         record(list.type).kind != Type::Kind::ClassType)
         return 0;
     const SemanticNode &first = node(a.semantics.items(
         list.as<SemanticNode::Kind::InitializerList>().elements_first())[0]);
     if (first.kind != SemanticNode::Kind::Conversion ||
-        node(first.a).kind != SemanticNode::Kind::CompoundLiteral)
+        node(first.as<SemanticNode::Kind::Conversion>().operand()).kind !=
+            SemanticNode::Kind::CompoundLiteral)
         return 0;
     return first.as<SemanticNode::Kind::Conversion>().operand();
 }
@@ -6399,12 +6416,15 @@ bool Emitter::nested_backing_array(uint32_t index) const
 {
     while (index && (node(index).kind == SemanticNode::Kind::Conversion ||
                      node(index).kind == SemanticNode::Kind::BindReference))
-        index = node(index).a;
+        index = node(index).children()[0];
     if (!index || node(index).kind != SemanticNode::Kind::InitializerList)
         return false;
     const SemanticNode &list = node(index);
-    CheckedSpan<const uint32_t> items = a.semantics.items(list.first);
-    for (uint32_t i = 0; i < list.count; i++)
+    CheckedSpan<const uint32_t> items = a.semantics.items(
+        list.as<SemanticNode::Kind::InitializerList>().elements_first());
+    for (uint32_t i = 0;
+         i < list.as<SemanticNode::Kind::InitializerList>().elements_count();
+         i++)
         if (static_backing_literal(items[i]) || nested_backing_array(items[i]))
             return true;
     return false;
@@ -6736,7 +6756,8 @@ bool Emitter::declared_variable(const SemanticNode &n)
     if (l.reference) {
         uint32_t target = declared.initializer();
         if (node(target).kind == SemanticNode::Kind::BindReference)
-            target = node(target).a;
+            target =
+                node(target).as<SemanticNode::Kind::BindReference>().operand();
         /* (a subobject bound extends the whole temporary) */
         uint32_t whole = bound_temporary(target);
         if (node(whole).category == ValueCategory::Prvalue)
@@ -6785,9 +6806,10 @@ bool Emitter::condition(uint32_t index, Label if_true, Label if_false)
     if (node(index).kind == SemanticNode::Kind::ConditionDeclaration) {
         /* [stmt.pre]/5: the variable, then the condition on it */
         const SemanticNode &d = node(index);
-        if (!declaration(node(d.a)))
+        auto declared = d.as<SemanticNode::Kind::ConditionDeclaration>();
+        if (!declaration(node(declared.declaration())))
             return false;
-        index = d.b;
+        index = declared.condition();
     }
     const SemanticNode &n = node(index);
     Scalar s = Scalar::I64;
@@ -6995,7 +7017,7 @@ bool Emitter::discard(uint32_t index)
         while (node(last).kind == SemanticNode::Kind::Binary &&
                static_cast<PreprocessingOpOrPunc>(node(last).op) ==
                    PreprocessingOpOrPunc::Comma)
-            last = node(last).b;
+            last = node(last).as<SemanticNode::Kind::Binary>().right();
         SemanticNode::Kind form = node(last).kind;
         bool read_form = form == SemanticNode::Kind::Indirection ||
                          form == SemanticNode::Kind::Entity ||
@@ -7055,7 +7077,7 @@ bool Emitter::discard(uint32_t index)
         (in_memory(n.type) || t.kind == Type::Kind::Array)) {
         /* [expr.comma]/1: both operands, in order */
         if (n.kind == SemanticNode::Kind::Comma)
-            return discard(n.a) &&
+            return discard(n.as<SemanticNode::Kind::Comma>().left()) &&
                    discard(n.as<SemanticNode::Kind::Comma>().right());
         if (n.kind == SemanticNode::Kind::Zero ||
             n.kind == SemanticNode::Kind::StatementExpression ||
@@ -7078,7 +7100,7 @@ bool Emitter::discard(uint32_t index)
             });
         /* [expr.comma]/1 */
         if (n.kind == SemanticNode::Kind::Comma)
-            return discard(n.a) &&
+            return discard(n.as<SemanticNode::Kind::Comma>().left()) &&
                    discard(n.as<SemanticNode::Kind::Comma>().right());
         /* [expr.cond]/2: both operands void */
         if (n.kind == SemanticNode::Kind::Conditional &&
@@ -8300,7 +8322,8 @@ bool Emitter::nan_literal(uint32_t argument, int fraction, bool signaling,
                           common::F128U &q) const
 {
     while (node(argument).kind == SemanticNode::Kind::Conversion)
-        argument = node(argument).a;
+        argument =
+            node(argument).as<SemanticNode::Kind::Conversion>().operand();
     std::array<char, 64> text = {};
     return node(argument).kind == SemanticNode::Kind::StringLiteral &&
            asm_string(node(argument).at, text.data(), text.size()) &&
@@ -8689,7 +8712,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         if (op == PreprocessingOpOrPunc::Spaceship &&
             record(t).kind == Type::Kind::ClassType)
             return three_way(x, t, n);
-        return vector_binary(x, t, op, n.a, n.b);
+        return vector_binary(x, t, op, n.children()[0], n.children()[1]);
     }
     case SemanticNode::Kind::Unary:
         return vector_unary(
@@ -8864,7 +8887,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
         size_t mark = locals.size();
         bool ok = (n.kind == SemanticNode::Kind::DefaultArgument ||
                    bind_aggregate_this(n)) &&
-                  initialize(x, t, n.a);
+                  initialize(x, t, n.children()[0]);
         locals.resize(mark);
         return ok;
     }
@@ -8936,13 +8959,14 @@ bool Emitter::initialize(const Address &x, QualifiedType t, uint32_t init)
 bool Emitter::vector_convert(const Address &x, QualifiedType t,
                              const SemanticNode &n)
 {
-    QualifiedType source_type = node(n.a).type;
+    const uint32_t operand = n.as<SemanticNode::Kind::Conversion>().operand();
+    QualifiedType source_type = node(operand).type;
     Scalar to = Scalar::I64, from = Scalar::I64;
     if (bool_vector(t) && vector(source_type) &&
         scalar_of(record(source_type).operand, from)) {
         /* [ext:clang_ext_vector_type] a bit per lane, set where nonzero */
         Address source;
-        if (!materialize(n.a, source))
+        if (!materialize(operand, source))
             return false;
         Value bits = b->integer(vir::Type::I64, 0);
         for (uint64_t i = 0; i < record(t).bound; i++) {
@@ -8979,7 +9003,7 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
         !scalar_of(record(source_type).operand, from))
         return refuse("a conversion of this vector");
     Address source;
-    if (!materialize(n.a, source))
+    if (!materialize(operand, source))
         return false;
     uint64_t in = ::codegen::gen::scalar_size(from);
     uint64_t out = ::codegen::gen::scalar_size(to);
@@ -9095,7 +9119,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         /* [dcl.init.aggr]/19: one member, the first or the designated one
            (n.a), at the start; the bytes beyond it zero, as C's */
         EntityIndex chosen;
-        if (n.a)
+        if (n.as<SemanticNode::Kind::InitializerList>().union_member())
             chosen = n.entity_a();
         else
             for (EntityIndex m : a.members_of(c))
@@ -9474,9 +9498,12 @@ bool Emitter::stays_inside(size_t i) const
         return true;
     for (size_t j = 0; j <= i; j++) {
         const SemanticNode &n = *tries[j].handlers;
-        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
-        for (uint32_t k = 0; k < n.count; k++)
-            if (node(items[k]).computation == QualifiedType())
+        CheckedSpan<const uint32_t> items = a.semantics.items(
+            n.as<SemanticNode::Kind::TryStatement>().handlers_first());
+        for (uint32_t k = 0;
+             k < n.as<SemanticNode::Kind::TryStatement>().handlers_count(); k++)
+            if (node(items[k]).as<SemanticNode::Kind::Handler>().caught() ==
+                QualifiedType())
                 return true;
     }
     return false;
@@ -9701,13 +9728,18 @@ bool Emitter::catch_clauses(size_t innermost, OwnedArray<uint32_t> &clauses)
 {
     for (size_t i = innermost + 1; i-- > 0;) {
         const SemanticNode &n = *tries[i].handlers;
-        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
-        for (uint32_t k = 0; k < n.count; k++) {
+        CheckedSpan<const uint32_t> items = a.semantics.items(
+            n.as<SemanticNode::Kind::TryStatement>().handlers_first());
+        for (uint32_t k = 0;
+             k < n.as<SemanticNode::Kind::TryStatement>().handlers_count();
+             k++) {
             const SemanticNode &h = node(items[k]);
             SymbolIndex type;
-            if (h.computation != QualifiedType()) {
-                type =
-                    r.unit->typeinfo_symbol(h.computation.unqualified(), h.at);
+            if (h.as<SemanticNode::Kind::Handler>().caught() !=
+                QualifiedType()) {
+                type = r.unit->typeinfo_symbol(
+                    h.as<SemanticNode::Kind::Handler>().caught().unqualified(),
+                    h.at);
                 if (!type)
                     return refuse("a handler's std::type_info object");
             }
@@ -9862,11 +9894,12 @@ bool Emitter::end_try(const SemanticNode &handlers, bool rethrown)
     for (uint32_t k = 0; k < try_statement_node.handlers_count() && !all; k++) {
         const SemanticNode &h = node(items[k]);
         Label next;
-        if (h.computation == QualifiedType()) {
+        if (h.as<SemanticNode::Kind::Handler>().caught() == QualifiedType()) {
             all = true;
         } else {
-            SymbolIndex type =
-                r.unit->typeinfo_symbol(h.computation.unqualified(), h.at);
+            SymbolIndex type = r.unit->typeinfo_symbol(
+                h.as<SemanticNode::Kind::Handler>().caught().unqualified(),
+                h.at);
             Label match = b->label();
             next = b->label();
             b->branch_if(b->selects(b->load(t.selector), type.index), match,
@@ -10288,7 +10321,8 @@ uint32_t Emitter::bound_temporary(uint32_t index) const
         if (root.kind == SemanticNode::Kind::Member &&
             (node(root.as<SemanticNode::Kind::Member>().object()).category ==
                  ValueCategory::Prvalue ||
-             node(root.a).kind == SemanticNode::Kind::Member)) {
+             node(root.as<SemanticNode::Kind::Member>().object()).kind ==
+                 SemanticNode::Kind::Member)) {
             index = root.as<SemanticNode::Kind::Member>().object();
             continue;
         }
@@ -10354,7 +10388,7 @@ Value Emitter::reference(uint32_t index)
     }
     uint32_t bound = index;
     if (n.kind == SemanticNode::Kind::BindReference)
-        bound = n.a;
+        bound = n.as<SemanticNode::Kind::BindReference>().operand();
     const SemanticNode &o = node(bound);
     if (o.category != ValueCategory::Prvalue) {
         Address x;
@@ -10494,7 +10528,7 @@ Value Emitter::value(uint32_t index)
     case SemanticNode::Kind::Address: {
         /* [expr.unary.op]/3: the address of the object or function */
         Address x;
-        if (!address_of(n.a, x))
+        if (!address_of(n.as<SemanticNode::Kind::Address>().operand(), x))
             return {};
         return x.at;
     }
@@ -10525,7 +10559,7 @@ Value Emitter::value(uint32_t index)
            `this`) */
         if (n.kind == SemanticNode::Kind::DefaultArgument ||
             bind_aggregate_this(n))
-            v = value(n.a);
+            v = value(n.children()[0]);
         locals.resize(mark);
         return v;
     }
@@ -10661,7 +10695,7 @@ bool Emitter::initialize_member_function(const Address &x, uint32_t init)
     case SemanticNode::Kind::DefaultArgument:
     case SemanticNode::Kind::DefaultMemberInitializer: {
         CallSite site(*this, n);
-        return initialize_member_function(x, n.a);
+        return initialize_member_function(x, n.children()[0]);
     }
     case SemanticNode::Kind::InitializerList: {
         auto initializer_list_node =
@@ -10821,15 +10855,16 @@ Value Emitter::member_function_call(const SemanticNode &n, const Address *into)
 {
     auto call_node = n.as<SemanticNode::Kind::Call>();
     const SemanticNode &access = node(call_node.callee());
-    QualifiedType pointer = node(access.b).type;
+    auto pointed = access.as<SemanticNode::Kind::MemberPointerAccess>();
+    QualifiedType pointer = node(pointed.pointer()).type;
     if (!member_function_pointer(pointer))
         return refused("a call through a pointer to member function");
     QualifiedType function_type = record(pointer).operand;
-    Value object = value(access.a);
+    Value object = value(pointed.object());
     if (!object)
         return {};
     Address pair;
-    if (!object_bytes(access.b, pair))
+    if (!object_bytes(pointed.pointer(), pair))
         return {};
     /* (its value before the arguments, which may assign the variable) */
     Value ptr = b->load(pair_word(pair, 0));
@@ -10910,9 +10945,9 @@ Value Emitter::conversion(const SemanticNode &n)
            comma, its left operand evaluated) */
         uint32_t read = conversion_node.operand();
         while (node(read).kind == SemanticNode::Kind::Comma) {
-            if (!discard(node(read).a))
+            if (!discard(node(read).as<SemanticNode::Kind::Comma>().left()))
                 return {};
-            read = node(read).b;
+            read = node(read).as<SemanticNode::Kind::Comma>().right();
         }
         const SemanticNode &object = node(read);
         if (this_value && object.kind == SemanticNode::Kind::Entity &&
@@ -11438,7 +11473,7 @@ Value Emitter::logical(const SemanticNode &n)
 {
     Counted conditionally(branches);
     /* read before condition(): folding can add semantic nodes and move n */
-    const uint32_t rhs = n.b;
+    const uint32_t lhs = n.children()[0], rhs = n.children()[1];
     /* [expr.log.and], [expr.log.or]: the second operand only when the first
        does not decide */
     bool is_and = n.kind == SemanticNode::Kind::LogicalAnd;
@@ -11449,9 +11484,9 @@ Value Emitter::logical(const SemanticNode &n)
     /* (&& decides when false, || when true) */
     bool first = false;
     if (is_and)
-        first = condition(n.a, second, decided);
+        first = condition(lhs, second, decided);
     else
-        first = condition(n.a, decided, second);
+        first = condition(lhs, decided, second);
     if (!first)
         return {};
     b->place(decided);
@@ -11932,7 +11967,7 @@ Value Emitter::cpu_builtin(const SemanticNode &n, Name name)
         return refused("a CPU builtin");
     uint32_t literal = a.semantics.items(call_node.arguments_first())[0];
     while (node(literal).kind == SemanticNode::Kind::Conversion)
-        literal = node(literal).a;
+        literal = node(literal).as<SemanticNode::Kind::Conversion>().operand();
     std::array<char, 64> text = {};
     cc::AstCpuQuery q;
     if (node(literal).kind != SemanticNode::Kind::StringLiteral ||
@@ -11989,7 +12024,7 @@ Value Emitter::bit_builtin(const SemanticNode &n, Name name, bool &handled)
         uint32_t operand = items[0];
         while (record(node(operand).type).kind == Type::Kind::BitInt) {
             if (node(operand).kind != SemanticNode::Kind::Conversion ||
-                !node(operand).a ||
+                !node(operand).as<SemanticNode::Kind::Conversion>().operand() ||
                 node(operand).type.unqualified() !=
                     converted.type.unqualified())
                 return {};
@@ -12142,7 +12177,8 @@ Value Emitter::va_list_address(uint32_t index)
     if (n.kind == SemanticNode::Kind::Conversion &&
         n.conversion() == ConversionKind::LvalueToRvalue &&
         (va_list_record(n.type) || apple_va_list(n.type)))
-        return va_list_address(n.a);
+        return va_list_address(
+            n.as<SemanticNode::Kind::Conversion>().operand());
     if (n.category == ValueCategory::Prvalue)
         return value(index);
     Address x;
@@ -13263,7 +13299,7 @@ bool Emitter::object_remaining(uint32_t index, uint64_t &remaining) const
     case SemanticNode::Kind::Entity: {
         uint32_t object = index;
         if (n.kind == SemanticNode::Kind::Address)
-            object = n.a;
+            object = n.as<SemanticNode::Kind::Address>().operand();
         const SemanticNode &x = node(object);
         if (x.kind != SemanticNode::Kind::Entity || x.op ||
             a.entity_table[x.entity_a()].kind != Entity::Kind::Variable)
@@ -13962,8 +13998,10 @@ bool Emitter::inline_call(const SemanticNode &n, EntityIndex e,
     if (a.takes_label_address(e))
         return false;
     const SemanticNode &body = node(f.definition);
-    if (body.kind != SemanticNode::Kind::FunctionBody || body.b || body.c ||
-        body.d)
+    if (body.kind != SemanticNode::Kind::FunctionBody ||
+        body.as<SemanticNode::Kind::FunctionBody>().member_initializers() ||
+        body.as<SemanticNode::Kind::FunctionBody>().destructions() ||
+        body.as<SemanticNode::Kind::FunctionBody>().handlers())
         return refused_here("an always_inline function of this form");
     const Type &type = record(f.type);
     uint32_t declared = type.parameter_count;
@@ -14271,7 +14309,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     if (node(named).kind == SemanticNode::Kind::Conversion &&
         static_cast<ConversionKind>(node(named).op) ==
             ConversionKind::FunctionToPointer)
-        named = node(named).a;
+        named = node(named).as<SemanticNode::Kind::Conversion>().operand();
     if (node(named).kind != SemanticNode::Kind::Entity ||
         a.entity_table[node(named).entity_a()].kind != Entity::Kind::Function) {
         if (call_node.object())
@@ -14795,7 +14833,7 @@ bool Emitter::complex_binary(const Address &x, QualifiedType t,
     auto size = static_cast<int64_t>(a.size_of_type(element));
     /* each operand's real and imaginary part, the left first */
     std::array<Value, 4> parts;
-    std::array<uint32_t, 2> operands = {n.a, n.b};
+    std::array<uint32_t, 2> operands = {n.children()[0], n.children()[1]};
     /* initializing an operand can add nodes, which moves n */
     auto written = static_cast<PreprocessingOpOrPunc>(n.op);
     for (size_t i = 0; i < 2; i++) {
@@ -14995,7 +15033,7 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
         bool read = right.kind == SemanticNode::Kind::Conversion &&
                     right.conversion() == ConversionKind::LvalueToRvalue;
         if (read)
-            source = right.a;
+            source = right.as<SemanticNode::Kind::Conversion>().operand();
         /* [expr.ass]/1: the right operand first */
         Address from;
         if (node(source).category == ValueCategory::Prvalue) {
