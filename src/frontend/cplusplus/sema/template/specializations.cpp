@@ -1354,12 +1354,23 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
         return not_supported_because(
             n, "temp.explicit",
             "a variable template instantiation with an extra specifier");
-    for (SyntaxElement part : d.elements())
+    for (SyntaxElement part : d.elements()) {
+        /* [dcl.ptr]: a pointer or reference declarator around the
+           template-id makes the type it repeats */
+        while (part.is(SyntaxKind::PtrDeclarator) && part.size() == 2 &&
+               first_element(part.elements()).ptr_operator()) {
+            DeclaratorMeaning m;
+            VTRY_SET(
+                r, pointer_operator(first_element(part.elements()), s.type, m));
+            part = last_element(part.elements());
+        }
         if (part.is(SyntaxKind::PtrDeclarator, SyntaxKind::Declarator,
                     SyntaxKind::NoptrDeclarator))
             return not_supported_because(n, "temp.explicit",
                                          "a variable template instantiation "
-                                         "with a pointer or array declarator");
+                                         "with an array or function "
+                                         "declarator");
+    }
     /* [temp.explicit]/5 (CWG 1584 wording in [temp.expl.spec]): an
        explicit instantiation of an explicit specialization has no
        effect ([impl.clang] a warning) */
