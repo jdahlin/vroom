@@ -12,6 +12,7 @@
 #ifndef VCC_AS_INTERNAL_H
 #define VCC_AS_INTERNAL_H
 
+#include "common/indexed-table.h"
 #include "port/memory.h"
 #include "common/attributes.h"
 #include "as/as.h"
@@ -304,31 +305,31 @@ enum {
     AsCharOperandStart = 64
 }; /* AS_CHAR_BLANK: blanks ws() skips; AS_CHAR_OPERAND_START: starts an immediate operand */
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static constexpr uint8_t char_class[256] = {
-    ['0' ... '9'] = as::AsCharDigit | as::AsCharHex | as::AsCharIdentifier |
-                    as::AsCharOperandStart,
-    ['#'] = as::AsCharOperandStart,
-    [':'] = as::AsCharOperandStart,
-    ['('] = as::AsCharOperandStart,
-    ['-'] = as::AsCharOperandStart,
-    ['+'] = as::AsCharOperandStart,
-    ['~'] = as::AsCharOperandStart,
-    ['a' ... 'f'] = as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier,
-    ['A' ... 'F'] = as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier,
-    ['g' ... 'z'] = as::AsCharAlpha | as::AsCharIdentifier,
-    ['G' ... 'Z'] = as::AsCharAlpha | as::AsCharIdentifier,
-    ['_'] = as::AsCharIdentifier,
-    ['.'] = as::AsCharIdentifier,
-    ['$'] = as::AsCharIdentifier,
-    [0x80 ... 0xff] = as::
-        AsCharIdentifier, /* UTF-8 in symbol names (LLVM's lexer takes any byte >= 0x80) */
-    [' '] = as::AsCharSpace | as::AsCharBlank,
-    ['\t'] = as::AsCharSpace | as::AsCharBlank,
-    ['\n'] = as::AsCharSpace,
-    ['\v'] = as::AsCharSpace | as::AsCharBlank,
-    ['\f'] = as::AsCharSpace | as::AsCharBlank,
-    ['\r'] = as::AsCharSpace | as::AsCharBlank,
-};
+static constexpr auto char_class = common::indexed_table<uint8_t, 256>(
+    {{'0', '9',
+      as::AsCharDigit | as::AsCharHex | as::AsCharIdentifier |
+          as::AsCharOperandStart},
+     {'#', as::AsCharOperandStart},
+     {':', as::AsCharOperandStart},
+     {'(', as::AsCharOperandStart},
+     {'-', as::AsCharOperandStart},
+     {'+', as::AsCharOperandStart},
+     {'~', as::AsCharOperandStart},
+     {'a', 'f', as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier},
+     {'A', 'F', as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier},
+     {'g', 'z', as::AsCharAlpha | as::AsCharIdentifier},
+     {'G', 'Z', as::AsCharAlpha | as::AsCharIdentifier},
+     {'_', as::AsCharIdentifier},
+     {'.', as::AsCharIdentifier},
+     {'$', as::AsCharIdentifier},
+     {0x80, 0xff, as::AsCharIdentifier},
+     /* UTF-8 in symbol names (LLVM's lexer takes any byte >= 0x80) */
+     {' ', as::AsCharSpace | as::AsCharBlank},
+     {'\t', as::AsCharSpace | as::AsCharBlank},
+     {'\n', as::AsCharSpace},
+     {'\v', as::AsCharSpace | as::AsCharBlank},
+     {'\f', as::AsCharSpace | as::AsCharBlank},
+     {'\r', as::AsCharSpace | as::AsCharBlank}});
 static inline int char_is_digit(int c)
 {
     return static_cast<unsigned>(c) - '0' < 10;

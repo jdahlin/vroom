@@ -1,4 +1,5 @@
 /* vcc code generator, x86-64: two-address form and the AT&T printer (x64-internal.h) */
+#include "common/indexed-table.h"
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -10,37 +11,37 @@
 /* Operand constraints indexed by the record's byte-sized opcode. */
 enum { X64Tied = 1, X64TiedCommutative };
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static constexpr uint8_t x64_two_address_kind[256] = {
-    [X64OpAdd] = X64TiedCommutative,
-    [X64OpSub] = X64Tied,
-    [X64OpAnd] = X64TiedCommutative,
-    [X64OpOr] = X64TiedCommutative,
-    [X64OpXor] = X64TiedCommutative,
-    [X64OpImul] = X64TiedCommutative,
-    [X64OpAdc] = X64Tied,
-    [X64OpSbb] = X64Tied,
-    [X64OpAddi] = X64Tied,
-    [X64OpSubi] = X64Tied,
-    [X64OpAndi] = X64Tied,
-    [X64OpOri] = X64Tied,
-    [X64OpXori] = X64Tied,
-    [X64OpShli] = X64Tied,
-    [X64OpShri] = X64Tied,
-    [X64OpSari] = X64Tied,
-    [X64OpRoli] = X64Tied,
-    [X64OpShl] = X64Tied,
-    [X64OpShr] = X64Tied,
-    [X64OpSar] = X64Tied,
-    [X64OpNeg] = X64Tied,
-    [X64OpNot] = X64Tied,
-    [X64OpBswap] = X64Tied,
-    [X64OpCrc32] = X64Tied,
-    [X64OpCmov] = X64Tied,
-    [X64OpFadd] = X64TiedCommutative,
-    [X64OpFsub] = X64Tied,
-    [X64OpFmul] = X64TiedCommutative,
-    [X64OpFdiv] = X64Tied,
-    [X64OpFxor] = X64TiedCommutative};
+static constexpr auto x64_two_address_kind =
+    common::indexed_table<uint8_t, 256>({{X64OpAdd, X64TiedCommutative},
+                                         {X64OpSub, X64Tied},
+                                         {X64OpAnd, X64TiedCommutative},
+                                         {X64OpOr, X64TiedCommutative},
+                                         {X64OpXor, X64TiedCommutative},
+                                         {X64OpImul, X64TiedCommutative},
+                                         {X64OpAdc, X64Tied},
+                                         {X64OpSbb, X64Tied},
+                                         {X64OpAddi, X64Tied},
+                                         {X64OpSubi, X64Tied},
+                                         {X64OpAndi, X64Tied},
+                                         {X64OpOri, X64Tied},
+                                         {X64OpXori, X64Tied},
+                                         {X64OpShli, X64Tied},
+                                         {X64OpShri, X64Tied},
+                                         {X64OpSari, X64Tied},
+                                         {X64OpRoli, X64Tied},
+                                         {X64OpShl, X64Tied},
+                                         {X64OpShr, X64Tied},
+                                         {X64OpSar, X64Tied},
+                                         {X64OpNeg, X64Tied},
+                                         {X64OpNot, X64Tied},
+                                         {X64OpBswap, X64Tied},
+                                         {X64OpCrc32, X64Tied},
+                                         {X64OpCmov, X64Tied},
+                                         {X64OpFadd, X64TiedCommutative},
+                                         {X64OpFsub, X64Tied},
+                                         {X64OpFmul, X64TiedCommutative},
+                                         {X64OpFdiv, X64Tied},
+                                         {X64OpFxor, X64TiedCommutative}});
 
 /*
  * r0 = r1 op r2 as x86 has it, r0 = r0 op r2: a mov in front when r0 != r1;
@@ -712,15 +713,15 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     cc::Context *c = e->compile_context;
     X64LoweringContext *X = e->x64_context;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static constexpr const char *const alu[] = {
-        [X64OpAdd] = "add",  [X64OpSub] = "sub",  [X64OpAnd] = "and",
-        [X64OpOr] = "or",    [X64OpXor] = "xor",  [X64OpImul] = "imul",
-        [X64OpAdc] = "adc",  [X64OpSbb] = "sbb",  [X64OpAddi] = "add",
-        [X64OpSubi] = "sub", [X64OpAndi] = "and", [X64OpOri] = "or",
-        [X64OpXori] = "xor", [X64OpShli] = "shl", [X64OpShri] = "shr",
-        [X64OpSari] = "sar", [X64OpShl] = "shl",  [X64OpShr] = "shr",
-        [X64OpSar] = "sar",  [X64OpRoli] = "rol", [X64OpNeg] = "neg",
-        [X64OpNot] = "not"};
+    static constexpr auto alu = common::indexed_table<char *, (X64OpNot) + 1>(
+        {{X64OpAdd, "add"},  {X64OpSub, "sub"},  {X64OpAnd, "and"},
+         {X64OpOr, "or"},    {X64OpXor, "xor"},  {X64OpImul, "imul"},
+         {X64OpAdc, "adc"},  {X64OpSbb, "sbb"},  {X64OpAddi, "add"},
+         {X64OpSubi, "sub"}, {X64OpAndi, "and"}, {X64OpOri, "or"},
+         {X64OpXori, "xor"}, {X64OpShli, "shl"}, {X64OpShri, "shr"},
+         {X64OpSari, "sar"}, {X64OpShl, "shl"},  {X64OpShr, "shr"},
+         {X64OpSar, "sar"},  {X64OpRoli, "rol"}, {X64OpNeg, "neg"},
+         {X64OpNot, "not"}});
     int64_t frame =
         (e->walk_state->frame_offset + 15) & ~static_cast<int64_t>(15);
     uint32_t A = e->walk_state->frame_alignment;
@@ -1075,15 +1076,17 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             }
             {
                 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-                static constexpr const char *const sx[] = {[1] = "\tmovsbq\t",
-                                                           [2] = "\tmovswq\t",
-                                                           [4] = "\tmovslq\t",
-                                                           [8] = "\tmovq\t"};
+                static constexpr auto sx =
+                    common::indexed_table<char *, (8) + 1>({{1, "\tmovsbq\t"},
+                                                            {2, "\tmovswq\t"},
+                                                            {4, "\tmovslq\t"},
+                                                            {8, "\tmovq\t"}});
                 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-                static constexpr const char *const zx[] = {[1] = "\tmovzbl\t",
-                                                           [2] = "\tmovzwl\t",
-                                                           [4] = "\tmovl\t",
-                                                           [8] = "\tmovq\t"};
+                static constexpr auto zx =
+                    common::indexed_table<char *, (8) + 1>({{1, "\tmovzbl\t"},
+                                                            {2, "\tmovzwl\t"},
+                                                            {4, "\tmovl\t"},
+                                                            {8, "\tmovq\t"}});
 
                 const char *selected_6;
                 if (i->condition) {
@@ -1702,11 +1705,11 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             break;
         case X64OpExt: {
             // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-            static constexpr const char *const sx[] = {
-                [1] = "\tmovsbq\t", [2] = "\tmovswq\t", [4] = "\tmovslq\t"};
+            static constexpr auto sx = common::indexed_table<char *, (4) + 1>(
+                {{1, "\tmovsbq\t"}, {2, "\tmovswq\t"}, {4, "\tmovslq\t"}});
             // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-            static constexpr const char *const zx[] = {
-                [1] = "\tmovzbl\t", [2] = "\tmovzwl\t", [4] = "\tmovl\t"};
+            static constexpr auto zx = common::indexed_table<char *, (4) + 1>(
+                {{1, "\tmovzbl\t"}, {2, "\tmovzwl\t"}, {4, "\tmovl\t"}});
 
             const char *selected_25;
             if (i->condition) {
@@ -1879,20 +1882,21 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             break;
         case X64OpX87: {
             // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-            static constexpr const char *const xn[] = {
-                [X64X87Ldt] = "fldt",
-                [X64X87Stpt] = "fstpt",
-                [X64X87Add] = "faddp\t%st, %st(1)",
-                [X64X87Sub] = "fsubrp\t%st, %st(1)",
-                [X64X87Mul] = "fmulp\t%st, %st(1)",
-                [X64X87Div] = "fdivrp\t%st, %st(1)",
-                [X64X87Chs] = "fchs",
-                [X64X87Ucomip] = "fucomip\t%st(1), %st",
-                [X64X87Pop] = "fstp\t%st(0)",
-                [X64X87Stcw] = "fnstcw",
-                [X64X87Ldcw] = "fldcw",
-                [X64X87Ldz] = "fldz",
-                [X64X87Sqrt] = "fsqrt"};
+            static constexpr auto xn =
+                common::indexed_table<char *, (X64X87Sqrt) + 1>(
+                    {{X64X87Ldt, "fldt"},
+                     {X64X87Stpt, "fstpt"},
+                     {X64X87Add, "faddp\t%st, %st(1)"},
+                     {X64X87Sub, "fsubrp\t%st, %st(1)"},
+                     {X64X87Mul, "fmulp\t%st, %st(1)"},
+                     {X64X87Div, "fdivrp\t%st, %st(1)"},
+                     {X64X87Chs, "fchs"},
+                     {X64X87Ucomip, "fucomip\t%st(1), %st"},
+                     {X64X87Pop, "fstp\t%st(0)"},
+                     {X64X87Stcw, "fnstcw"},
+                     {X64X87Ldcw, "fldcw"},
+                     {X64X87Ldz, "fldz"},
+                     {X64X87Sqrt, "fsqrt"}});
 
             common::vtext_char_append(b, '\t');
             if (i->condition == X64X87Ld || i->condition == X64X87Stp)

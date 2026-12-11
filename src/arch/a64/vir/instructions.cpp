@@ -1,5 +1,6 @@
 /* arm64 lowering of VIR: one instruction. */
 
+#include "common/indexed-table.h"
 #include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
@@ -235,21 +236,25 @@ VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
         if (in->op == vir::Op::And && a64_vir_test_branch_fold(L, b, i))
             return;
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr uint8_t rr[] = {
-            [std::to_underlying(vir::Op::Add)] = A64OpAdd,
-            [std::to_underlying(vir::Op::Sub)] = A64OpSub,
-            [std::to_underlying(vir::Op::And)] = A64OpAnd,
-            [std::to_underlying(vir::Op::Or)] = A64OpOrr,
-            [std::to_underlying(vir::Op::Xor)] = A64OpEor,
-            [std::to_underlying(vir::Op::Ptradd)] = A64OpAdd};
+        static constexpr auto rr =
+            common::indexed_table<uint8_t,
+                                  (std::to_underlying(vir::Op::Ptradd)) + 1>(
+                {{std::to_underlying(vir::Op::Add), A64OpAdd},
+                 {std::to_underlying(vir::Op::Sub), A64OpSub},
+                 {std::to_underlying(vir::Op::And), A64OpAnd},
+                 {std::to_underlying(vir::Op::Or), A64OpOrr},
+                 {std::to_underlying(vir::Op::Xor), A64OpEor},
+                 {std::to_underlying(vir::Op::Ptradd), A64OpAdd}});
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr uint8_t ri[] = {
-            [std::to_underlying(vir::Op::Add)] = A64OpAddi,
-            [std::to_underlying(vir::Op::Sub)] = A64OpSubi,
-            [std::to_underlying(vir::Op::And)] = A64OpAndi,
-            [std::to_underlying(vir::Op::Or)] = A64OpOrri,
-            [std::to_underlying(vir::Op::Xor)] = A64OpEori,
-            [std::to_underlying(vir::Op::Ptradd)] = A64OpAddi};
+        static constexpr auto ri =
+            common::indexed_table<uint8_t,
+                                  (std::to_underlying(vir::Op::Ptradd)) + 1>(
+                {{std::to_underlying(vir::Op::Add), A64OpAddi},
+                 {std::to_underlying(vir::Op::Sub), A64OpSubi},
+                 {std::to_underlying(vir::Op::And), A64OpAndi},
+                 {std::to_underlying(vir::Op::Or), A64OpOrri},
+                 {std::to_underlying(vir::Op::Xor), A64OpEori},
+                 {std::to_underlying(vir::Op::Ptradd), A64OpAddi}});
         int a = a64_vir_operand_general_register(L, 0, RX16);
 
         if (L->operand_registers[1] == vir::VirRegisterNone &&

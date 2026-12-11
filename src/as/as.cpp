@@ -2,6 +2,7 @@
  * (the input, macro and .rept expansions), the statement scanner, directive dispatch, the
  * instruction hand-off, and the lifecycle (as_new, as_begin, as_snippet_assemble, as_end).
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
+#include "common/indexed-table.h"
 #include "port/strings.h"
 #include <array>
 #include <bit>
@@ -88,8 +89,9 @@ VPRIV void frame_pop(as::Context *a)
 
 /* bytes as_statement_next must look at: newline, ';', comments, strings */
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static constexpr uint8_t statement_stop_table[256] = {
-    ['\n'] = 1, [';'] = 1, ['/'] = 1, ['"'] = 1};
+static constexpr auto statement_stop_table =
+    common::indexed_table<uint8_t, 256>(
+        {{'\n', 1}, {';', 1}, {'/', 1}, {'"', 1}});
 
 /* first byte of [p, e) in sstop (or e) */
 static inline const char *statement_stop_find(const char *p, const char *e)

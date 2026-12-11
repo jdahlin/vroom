@@ -1,4 +1,5 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
+#include "common/indexed-table.h"
 #include <array>
 #include <bit>
 #include "common/attributes.h"
@@ -2057,11 +2058,16 @@ static bool fconst(CodegenContext *e, uint32_t k)
             int64_t u = v;
             if (v < 0)
                 u = static_cast<int64_t>(0 - static_cast<uint64_t>(v));
-            static constexpr uint8_t to[] = {
-                [A64OpAdd] = A64OpAddi,   [A64OpSub] = A64OpSubi,
-                [A64OpAdds] = A64OpAddsi, [A64OpSubs] = A64OpSubsi,
-                [A64OpAnd] = A64OpAndi,   [A64OpOrr] = A64OpOrri,
-                [A64OpEor] = A64OpEori,   [A64OpAnds] = A64OpAndsi};
+            static constexpr auto to =
+                common::indexed_table<uint8_t, (A64OpAnds) + 1>(
+                    {{A64OpAdd, A64OpAddi},
+                     {A64OpSub, A64OpSubi},
+                     {A64OpAdds, A64OpAddsi},
+                     {A64OpSubs, A64OpSubsi},
+                     {A64OpAnd, A64OpAndi},
+                     {A64OpOrr, A64OpOrri},
+                     {A64OpEor, A64OpEori},
+                     {A64OpAnds, A64OpAndsi}});
 
             if (as ? v == INT64_MIN ||
                          !(u < 4096 || (!(u & 0xfff) && u < (1 << 24))) ||
@@ -2571,26 +2577,26 @@ static void copies(CodegenContext *e)
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 /* ---------------- VCC_REC_STATS: the clean-up passes' counters ---------------- */
 
-static constexpr const char *const rp_names[A64RecordPassCount] = {
-    [A64RecordPassFunction] = "functions",
-    [A64RecordPassUnreachable] = "unreachable",
-    [A64RecordPassFallthrough] = "fallthrough",
-    [A64RecordPassLiveness] = "liveness",
-    [A64RecordPassSpillPairs] = "spill_pairs",
-    [A64RecordPassCopiesFirst] = "copies_1",
-    [A64RecordPassSlots] = "slots",
-    [A64RecordPassExtensions] = "exts",
-    [A64RecordPassCopiesSecond] = "copies_2",
-    [A64RecordPassDead] = "dead",
-    [A64RecordPassFold] = "fold",
-    [A64RecordPassFlags] = "flags",
-    [A64RecordPassRegistersUsed] = "opt_regs",
-    [A64RecordPassJumpTablesExpand] = "expand_tables",
-    [A64RecordPassFrameless] = "opt_noframe",
-    [A64RecordPassTailExpand] = "tail_expand",
-    [A64RecordPassFrameRewrite] = "frame_rewrite",
-    [A64RecordPassTestBranchRelax] = "tbz_relax",
-};
+static constexpr auto rp_names =
+    common::indexed_table<char *, A64RecordPassCount>(
+        {{A64RecordPassFunction, "functions"},
+         {A64RecordPassUnreachable, "unreachable"},
+         {A64RecordPassFallthrough, "fallthrough"},
+         {A64RecordPassLiveness, "liveness"},
+         {A64RecordPassSpillPairs, "spill_pairs"},
+         {A64RecordPassCopiesFirst, "copies_1"},
+         {A64RecordPassSlots, "slots"},
+         {A64RecordPassExtensions, "exts"},
+         {A64RecordPassCopiesSecond, "copies_2"},
+         {A64RecordPassDead, "dead"},
+         {A64RecordPassFold, "fold"},
+         {A64RecordPassFlags, "flags"},
+         {A64RecordPassRegistersUsed, "opt_regs"},
+         {A64RecordPassJumpTablesExpand, "expand_tables"},
+         {A64RecordPassFrameless, "opt_noframe"},
+         {A64RecordPassTailExpand, "tail_expand"},
+         {A64RecordPassFrameRewrite, "frame_rewrite"},
+         {A64RecordPassTestBranchRelax, "tbz_relax"}});
 static thread_local A64Record *rp_buf;
 static thread_local uint32_t rp_cap, rp_n;
 

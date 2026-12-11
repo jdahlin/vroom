@@ -17,6 +17,7 @@
  * pointer constants depend on the difference: __is_constexpr), and the
  * types of builtins.
  */
+#include "common/indexed-table.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "port/stack-guard.h"
@@ -412,7 +413,8 @@ CC_PRIVATE const char *identifier_name(uint32_t id, int *len);
 CC_PRIVATE int identifier_length(uint32_t id);
 CC_PRIVATE const char *identifier_string(uint32_t id);
 /* type.c */
-extern const cc::BasicTypeLayout basic_types[cc::AstTypePointer];
+extern const common::IndexedTable<cc::BasicTypeLayout, cc::AstTypePointer>
+    basic_types;
 static inline bool type_kind_is_integer(int k);
 static inline bool type_kind_is_float(int k);
 CC_PRIVATE bool type_is_integer(cc::Context *c, cc::AstQualifiedType t);
@@ -1327,10 +1329,13 @@ static inline uint32_t conversion_apply(cc::Context *c, uint32_t n,
 static inline bool token_starts_postfix(uint8_t kind)
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static constexpr uint8_t starts[256] = {
-        [lex::LexTokenLeftSquare] = 1, [lex::LexTokenLeftParen] = 1,
-        [lex::LexTokenPeriod] = 1,     [lex::LexTokenArrow] = 1,
-        [lex::LexTokenPlusPlus] = 1,   [lex::LexTokenMinusMinus] = 1};
+    static constexpr auto starts =
+        common::indexed_table<uint8_t, 256>({{lex::LexTokenLeftSquare, 1},
+                                             {lex::LexTokenLeftParen, 1},
+                                             {lex::LexTokenPeriod, 1},
+                                             {lex::LexTokenArrow, 1},
+                                             {lex::LexTokenPlusPlus, 1},
+                                             {lex::LexTokenMinusMinus, 1}});
     return starts[kind];
 }
 

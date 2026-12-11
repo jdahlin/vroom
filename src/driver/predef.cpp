@@ -11,6 +11,7 @@
  * it byte for byte.  The Darwin system and framework directory lists live here because they come out
  * of the same generated data.
  */
+#include "common/indexed-table.h"
 #include <array>
 #include "common/attributes.h"
 #include "driver-internal.h"
@@ -169,11 +170,12 @@ VPRIV void predef_build(driver::Job *job)
     else if (!job->undefine_predefined && job->standard) {
         /* the tables are for -std=gnu11 (the kernel's); other standards as clang predefines them */
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr const char *const ver[] = {[89] = nullptr,
-                                                    [99] = "199901L",
-                                                    [11] = "201112L",
-                                                    [17] = "201710L",
-                                                    [23] = "202311L"};
+        static constexpr auto ver =
+            common::indexed_table<const char *, 100>({{89, nullptr},
+                                                      {99, "199901L"},
+                                                      {11, "201112L"},
+                                                      {17, "201710L"},
+                                                      {23, "202311L"}});
 
         driver::buffer_append_string(&job->predefines,
                                      "#undef __STDC_VERSION__\n");

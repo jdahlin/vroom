@@ -1,5 +1,6 @@
 /* x86 records -> structured assembler operands. Encoding, relocations and
  * branch relaxation belong to the existing assembler, shared with -S input. */
+#include "common/indexed-table.h"
 #include <array>
 #include "common/literal.h"
 #include "x64-internal.h"
@@ -203,20 +204,28 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
     const auto *in = reinterpret_cast<const Record *>(p + 8);
     const Record *end = in + (n - 8) / sizeof *in;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static constexpr enum as::X64Op integer_op[] = {
-        [X64OpAdd] = as::X64oAdd, [X64OpAddi] = as::X64oAdd,
-        [X64OpSub] = as::X64oSub, [X64OpSubi] = as::X64oSub,
-        [X64OpAnd] = as::X64oAnd, [X64OpAndi] = as::X64oAnd,
-        [X64OpOr] = as::X64oOr,   [X64OpOri] = as::X64oOr,
-        [X64OpXor] = as::X64oXor, [X64OpXori] = as::X64oXor,
-        [X64OpAdc] = as::X64oAdc, [X64OpSbb] = as::X64oSbb,
-    };
+    static constexpr auto integer_op =
+        common::indexed_table<as::X64Op, X64OpCount>({{X64OpAdd, as::X64oAdd},
+                                                      {X64OpAddi, as::X64oAdd},
+                                                      {X64OpSub, as::X64oSub},
+                                                      {X64OpSubi, as::X64oSub},
+                                                      {X64OpAnd, as::X64oAnd},
+                                                      {X64OpAndi, as::X64oAnd},
+                                                      {X64OpOr, as::X64oOr},
+                                                      {X64OpOri, as::X64oOr},
+                                                      {X64OpXor, as::X64oXor},
+                                                      {X64OpXori, as::X64oXor},
+                                                      {X64OpAdc, as::X64oAdc},
+                                                      {X64OpSbb, as::X64oSbb}});
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static constexpr const char *const shift[] = {
-        [X64OpShli] = "shl", [X64OpShri] = "shr", [X64OpSari] = "sar",
-        [X64OpRoli] = "rol", [X64OpShl] = "shl",  [X64OpShr] = "shr",
-        [X64OpSar] = "sar",
-    };
+    static constexpr auto shift =
+        common::indexed_table<char *, (X64OpSar) + 1>({{X64OpShli, "shl"},
+                                                       {X64OpShri, "shr"},
+                                                       {X64OpSari, "sar"},
+                                                       {X64OpRoli, "rol"},
+                                                       {X64OpShl, "shl"},
+                                                       {X64OpShr, "shr"},
+                                                       {X64OpSar, "sar"}});
     for (const Record *i = in; i != end; i++) {
         int sz = i->size, count = 2, op = -1;
         const char *mn = nullptr;

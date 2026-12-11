@@ -1,5 +1,6 @@
 /* arm64 lowering of VIR: vector instructions (NEON as encoded words). */
 
+#include "common/indexed-table.h"
 #include "lowering-internal.h"
 
 #define A64_VIR_VECTOR_WORD3(op, m, n, d)                                      \
@@ -120,13 +121,15 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
     case vir::Op::Or:
     case vir::Op::Xor: {
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr uint32_t op[] = {
-            [std::to_underlying(vir::Op::Add)] = 0x4ea08400u,
-            [std::to_underlying(vir::Op::Sub)] = 0x6ea08400u,
-            [std::to_underlying(vir::Op::Mul)] = 0x4ea09c00u,
-            [std::to_underlying(vir::Op::And)] = 0x4e201c00u,
-            [std::to_underlying(vir::Op::Or)] = 0x4ea01c00u,
-            [std::to_underlying(vir::Op::Xor)] = 0x6e201c00u};
+        static constexpr auto op =
+            common::indexed_table<uint32_t,
+                                  (std::to_underlying(vir::Op::Xor)) + 1>(
+                {{std::to_underlying(vir::Op::Add), 0x4ea08400u},
+                 {std::to_underlying(vir::Op::Sub), 0x6ea08400u},
+                 {std::to_underlying(vir::Op::Mul), 0x4ea09c00u},
+                 {std::to_underlying(vir::Op::And), 0x4e201c00u},
+                 {std::to_underlying(vir::Op::Or), 0x4ea01c00u},
+                 {std::to_underlying(vir::Op::Xor), 0x6e201c00u}});
 
         if (!vir::type_is_vector(in->type))
             return false;

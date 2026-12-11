@@ -1,4 +1,5 @@
 /* vcc code generator: object backend: records -> machine code */
+#include "common/indexed-table.h"
 #include <array>
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
@@ -163,9 +164,13 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpBic:
     case A64OpOrn: {
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr uint8_t opc[] = {[A64OpAnd] = 0, [A64OpOrr] = 1,
-                                          [A64OpEor] = 2, [A64OpAnds] = 3,
-                                          [A64OpBic] = 0, [A64OpOrn] = 1};
+        static constexpr auto opc =
+            common::indexed_table<uint8_t, (A64OpOrn) + 1>({{A64OpAnd, 0},
+                                                            {A64OpOrr, 1},
+                                                            {A64OpEor, 2},
+                                                            {A64OpAnds, 3},
+                                                            {A64OpBic, 0},
+                                                            {A64OpOrn, 1}});
 
         w[0] = a64_logic_reg(
             sf, opc[i->opcode], i->opcode == A64OpBic || i->opcode == A64OpOrn,
@@ -179,10 +184,12 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpAdcs:
     case A64OpSbcs: {
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr uint32_t b[] = {[A64OpAdc] = 0x1a000000,
-                                         [A64OpSbc] = 0x5a000000,
-                                         [A64OpAdcs] = 0x3a000000,
-                                         [A64OpSbcs] = 0x7a000000};
+        static constexpr auto b =
+            common::indexed_table<uint32_t, (A64OpSbcs) + 1>(
+                {{A64OpAdc, 0x1a000000},
+                 {A64OpSbc, 0x5a000000},
+                 {A64OpAdcs, 0x3a000000},
+                 {A64OpSbcs, 0x7a000000}});
 
         w[0] = b[i->opcode] | static_cast<uint32_t>(sf) << 31 |
                a64_encode_register_field(i->rm) << 16 |
@@ -242,10 +249,11 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpEori:
     case A64OpAndsi: {
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr uint8_t opc[] = {[A64OpAndi] = 0,
-                                          [A64OpOrri] = 1,
-                                          [A64OpEori] = 2,
-                                          [A64OpAndsi] = 3};
+        static constexpr auto opc =
+            common::indexed_table<uint8_t, (A64OpAndsi) + 1>({{A64OpAndi, 0},
+                                                              {A64OpOrri, 1},
+                                                              {A64OpEori, 2},
+                                                              {A64OpAndsi, 3}});
         uint64_t v;
         if (sf) {
             v = static_cast<uint64_t>(i->immediate);
@@ -283,11 +291,12 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpLsrv:
     case A64OpAsrv: {
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr uint8_t opc[] = {[A64OpSdiv] = 3,
-                                          [A64OpUdiv] = 2,
-                                          [A64OpLslv] = 8,
-                                          [A64OpLsrv] = 9,
-                                          [A64OpAsrv] = 10};
+        static constexpr auto opc =
+            common::indexed_table<uint8_t, (A64OpAsrv) + 1>({{A64OpSdiv, 3},
+                                                             {A64OpUdiv, 2},
+                                                             {A64OpLslv, 8},
+                                                             {A64OpLsrv, 9},
+                                                             {A64OpAsrv, 10}});
 
         w[0] = a64_dp2(sf, opc[i->opcode], a64_encode_register_field(i->rd),
                        a64_encode_register_field(i->rn),

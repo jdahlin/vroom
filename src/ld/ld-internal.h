@@ -29,6 +29,7 @@
 #define VPRIV
 #endif
 
+#include "common/indexed-table.h"
 #include "common/attributes.h"
 #include "ld/ld.h"
 #include "arch/x64/reloc.h"
@@ -755,10 +756,11 @@ inline constexpr auto DT_VERDEFNUM = 0x6ffffffdu;
 
 /* ---- process-wide state (defined in the file named) ---- */
 
-extern bool keep_mappings;                          /* region.c */
-extern int thread_count;                            /* thread-pool.c */
-extern bool standalone;                             /* thread-pool.c */
-extern const uint8_t script_character_classes[256]; /* script-lexer.c */
+extern bool keep_mappings; /* region.c */
+extern int thread_count;   /* thread-pool.c */
+extern bool standalone;    /* thread-pool.c */
+extern const common::IndexedTable<uint8_t, 256>
+    script_character_classes; /* script-lexer.c */
 
 /* ---- functions one part defines and another calls, by part ---- */
 
