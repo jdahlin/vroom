@@ -733,7 +733,10 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                 continue;
             }
             bool constant = false, value = false;
-            VTRY(r, bool_constant_expression(at, condition, constant, value));
+            AnalysisResult r =
+                bool_constant_expression(at, condition, constant, value);
+            enable_if_failed |= r != AnalysisResult::WellFormed;
+            VTRY(checked, r);
             if (!constant || !value)
                 return not_supported_because(
                     at, "ext.gnu",

@@ -3566,6 +3566,38 @@ AnalysisResult SemanticAnalysis::template_call(
                               "temp.over");
         if (failed)
             return AnalysisResult::IllFormed;
+        /* [temp.deduct]/8: the only candidate, whose signature the
+           substitution makes ill-formed, is none */
+        bool pack = false;
+        for (const auto &parameter_node : template_parameter_nodes.run(
+                 single.first_parameter, single.parameter_count)) {
+            TemplateParameterParts form;
+            if (template_parameter_form(parameter_node, form) && form.pack)
+                pack = true;
+        }
+        /* (a pack's arguments may not all be deduced here, and enable_if
+           reads default arguments) */
+        if (!substituting && !pack && !single.default_arguments &&
+            !enable_ifs_unanalysed && !enable_ifs_deferred) {
+            SubstitutionMark only = mark_substitution();
+            substituting++;
+            failed_stage = 0;
+            enable_if_failed = false;
+            AnalysisResult signature =
+                instantiate(n, function_templates[function_template].entity,
+                            &deduced[0], deduced.size(), specialization);
+            substituting--;
+            if (signature != AnalysisResult::WellFormed)
+                undo_substitution(only);
+            /* (the return type or the parameters: stages 3 and 5; an
+               enable_if's failure is none of these) */
+            if (signature == AnalysisResult::IllFormed &&
+                (failed_stage == 3 || failed_stage == 5) && !enable_if_failed)
+                return ill_formed(n,
+                                  "overload resolution fails when there is "
+                                  "no viable function",
+                                  "over.match.viable");
+        }
         VTRY_SET(r, instantiate(n, function_templates[function_template].entity,
                                 &deduced[0], deduced.size(), specialization));
         /* the only template of the name, its definition deleted

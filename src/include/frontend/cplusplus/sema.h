@@ -8256,6 +8256,12 @@ class SemanticAnalysis
        definitions instantiated meanwhile are outside the immediate
        context, their failures counted */
     unsigned substituting = 0;
+    /* the part of a template's signature the last substitution failure
+       was in (instantiate's stage) */
+    uint8_t failed_stage = 0;
+    /* an enable_if condition did not evaluate here: the failure is not
+       one of the signature's types */
+    bool enable_if_failed = false;
     bool collecting_candidates = false;
     /* [temp.res]/6, /8: the statement (or parameter) analysed in an
        instantiation has named a template argument (entity::argument_bound,

@@ -281,6 +281,7 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                type or expression, type deduction fails." (the caller
                takes the diagnostics back) */
             instantiations.at_index(index).substitution_failed = true;
+            failed_stage = static_cast<uint8_t>(stage);
             return r;
         }
         if (r != AnalysisResult::WellFormed)
