@@ -120,6 +120,85 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                         "a member function template shall not be virtual",
                         "temp.mem");
         }
+    /* [namespace.udecl]/3: a member using-declaration's
+       nested-name-specifier names a base class, never a namespace: an
+       error of the definition, the namespace being found whatever the
+       arguments (the leading name no template parameter, member of the
+       class or of a base whose members are known) */
+    if (specifier.is(SyntaxKind::ClassSpecifier)) {
+        SyntaxRef parameter_list = first_element(n.elements());
+        SyntaxRef base_clause;
+        for (SyntaxElement c : first_element(specifier.elements()).elements())
+            if (c.is(SyntaxKind::BaseClause))
+                base_clause = c;
+        auto mentioned = [&](SyntaxRef where, uint32_t identifier) {
+            for (TokenIndex t = where.first_token(); t < where.end_token(); t++)
+                if (tokens[t].kind == TokenKind::Identifier &&
+                    tokens.identifier(t) == identifier)
+                    return true;
+            return false;
+        };
+        /* every base a class whose members are known: none declares the
+           name */
+        auto bases_lack = [&](uint32_t identifier) {
+            if (!base_clause)
+                return true;
+            for (TokenIndex t = base_clause.first_token();
+                 t < base_clause.end_token(); t++) {
+                if (tokens[t].kind != TokenKind::Identifier)
+                    continue;
+                if (mentioned(parameter_list, tokens.identifier(t)))
+                    return false;
+                LookupResult b = lookup_unqualified(tokens.identifier(t),
+                                                    LookupFilter::Types);
+                if (b.unknown || b.ambiguous || !b.entity ||
+                    entity_table[b.entity].kind != Entity::Kind::ClassType ||
+                    !entity_table[b.entity].defined)
+                    return false;
+                LookupResult in =
+                    lookup_qualified(b.entity, identifier, LookupFilter::Any);
+                if (in.entity || in.unknown || in.ambiguous)
+                    return false;
+            }
+            return true;
+        };
+        for (auto member :
+             specifier.class_specifier().member_specification().elements()) {
+            if (!member.is(SyntaxKind::UsingDeclaration))
+                continue;
+            SyntaxRef u = member;
+            TokenIndex t = u.first_token();
+            if (tokens[t].kind == TokenKind::Keyword)
+                t = t + 1;
+            if (tokens[t].kind != TokenKind::Identifier ||
+                !SyntaxElement::from_token(t + 1).is(
+                    PreprocessingOpOrPunc::ColonColon))
+                continue;
+            uint32_t leading = tokens.identifier(t);
+            if (mentioned(parameter_list, leading))
+                continue;
+            bool member_named = false;
+            for (TokenIndex k = specifier.first_token();
+                 k < specifier.end_token(); k++)
+                if (tokens[k].kind == TokenKind::Identifier &&
+                    tokens.identifier(k) == leading &&
+                    !SyntaxElement::from_token(k + 1).is(
+                        PreprocessingOpOrPunc::ColonColon))
+                    member_named = true;
+            if (member_named || !bases_lack(leading))
+                continue;
+            LookupResult found =
+                lookup_unqualified(leading, LookupFilter::Scopes);
+            if (found.entity && !found.unknown && !found.ambiguous &&
+                is_namespace(found.entity))
+                return ill_formed_at_token(
+                    t,
+                    "in a using-declaration used as a member-declaration, "
+                    "each using-declarator shall have a nested-name-specifier "
+                    "naming a base class of the class being defined",
+                    "namespace.udecl");
+        }
+    }
     /* [diff.cpp14.except]/1: a dynamic-exception-specification of a member
        is an error of the template's definition (clang diagnoses it
        there), whatever the arguments; the members are analysed per
