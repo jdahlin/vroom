@@ -1,5 +1,6 @@
 /* ld -r: relocatable output. */
 
+#include "port/memory.h"
 #include "common/literal.h"
 #include "ld-internal.h"
 #include "common/span.h"
@@ -533,7 +534,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
     eh->e_shnum = static_cast<uint16_t>(ctx->relocatable.section_header_count);
     eh->e_shstrndx = static_cast<uint16_t>(ctx->relocatable.shstrtab_index);
     if (std::atomic_load(&ctx->diagnostics.error_count)) {
-        munmap(ctx->relocatable.image, fsize);
+        port::memory_unmap(ctx->relocatable.image, fsize);
         return 1;
     }
     ctx->output.image = ctx->relocatable.image;

@@ -14,6 +14,7 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "port/fd.h"
 #include "port/sync.h"
@@ -30,7 +31,7 @@
 
 VPRIV void *codegen_memory_reserve(size_t n)
 {
-    return port::vreserve(n, MAP_NORESERVE, "vcc: mmap");
+    return port::vreserve(n, "vcc: mmap");
 }
 
 VPRIV double codegen_clock_seconds()
@@ -560,10 +561,11 @@ static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
 static void codegen_keep_free(CodegenKeep *K)
 {
     if (K->indexes) {
-        munmap(K->indexes, K->index_count * sizeof(uint32_t));
-        munmap(K->entries, K->entry_count * sizeof(CodegenKeepEntry) + 64);
-        munmap(K->bytes, K->byte_count + 64);
-        munmap(K->logs, K->log_count * sizeof(uint32_t) + 64);
+        port::memory_unmap(K->indexes, K->index_count * sizeof(uint32_t));
+        port::memory_unmap(K->entries,
+                           K->entry_count * sizeof(CodegenKeepEntry) + 64);
+        port::memory_unmap(K->bytes, K->byte_count + 64);
+        port::memory_unmap(K->logs, K->log_count * sizeof(uint32_t) + 64);
     }
     memset(K, 0, sizeof(*K));
 }

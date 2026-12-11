@@ -193,6 +193,15 @@ inline int path_access(const char *path, int mode)
 {
     return _access(path, mode);
 }
+inline int path_remove_at(Dir dir, const char *path)
+{
+    char full[MAX_PATH * 4];
+    if (!detail::join_in_dir(dir, path, full, sizeof full)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    return _unlink(full);
+}
 inline int path_remove(const char *path)
 {
     return _unlink(path);
@@ -253,6 +262,45 @@ inline bool fd_map_read(int fd, size_t, const void **p)
 inline void file_unmap_read(const void *p, size_t)
 {
     UnmapViewOfFile(p);
+}
+
+/* the file's first `length` bytes copied to zeroed memory of `total` bytes
+   (the mapping a POSIX host gets from the page cache); released with
+   memory_unmap(p, total) */
+inline const void *fd_map_padded(int fd, size_t length, size_t total)
+{
+    char *at = static_cast<char *>(
+        VirtualAlloc(nullptr, total, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+    if (!at)
+        return nullptr;
+    size_t done = 0;
+    while (done < length) {
+        int got = _read(fd, at + done, static_cast<unsigned>(length - done));
+        if (got <= 0) {
+            VirtualFree(at, 0, MEM_RELEASE);
+            return nullptr;
+        }
+        done += static_cast<size_t>(got);
+    }
+    return at;
+}
+
+inline void *fd_map_write(int fd, size_t size)
+{
+    HANDLE f = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+    ULARGE_INTEGER n;
+    n.QuadPart = size;
+    HANDLE m = CreateFileMappingA(f, nullptr, PAGE_READWRITE, n.HighPart,
+                                  n.LowPart, nullptr);
+    if (!m)
+        return nullptr;
+    void *v = MapViewOfFile(m, FILE_MAP_WRITE, 0, 0, size);
+    CloseHandle(m);
+    return v;
+}
+inline bool file_unmap_write(void *p, size_t)
+{
+    return UnmapViewOfFile(p) != 0;
 }
 
 } // namespace port

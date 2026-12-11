@@ -18,7 +18,7 @@ inline void blocks_save(const vir::Function *f)
     if (!blocks)
         blocks = static_cast<vir::Block *>(port::vreserve(
             static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
-            MAP_NORESERVE, "vir: block snapshot"));
+            "vir: block snapshot"));
     memcpy(blocks, f->blocks,
            static_cast<size_t>(f->block_count) * sizeof(vir::Block));
 }

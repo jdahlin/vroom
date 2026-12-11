@@ -1,5 +1,6 @@
 /* Per-thread bump arenas that every allocation of a link comes from, and the release of big mappings. */
 
+#include "port/memory.h"
 #include "port/sync.h"
 #include "common/asan.h"
 #include "common/attributes.h"
@@ -30,15 +31,14 @@ VPRIV void region_unmap(const void *p, size_t n)
 {
     if (!ld::keep_mappings) {
         VASAN_UNPOISON(p, n);
-        munmap(VUNCONST(void *, p), n);
+        port::memory_unmap(VUNCONST(void *, p), n);
     }
 }
 
 VPRIV void *region_large_alloc(size_t n)
 {
-    void *p =
-        mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
-    if (p == MAP_FAILED) {
+    void *p = port::memory_map(n);
+    if (p == nullptr) {
         common::out_of_memory();
     }
     return p;

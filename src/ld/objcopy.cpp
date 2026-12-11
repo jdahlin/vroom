@@ -24,6 +24,7 @@
 #include <bit>
 #include <algorithm>
 #include <array>
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "common/cmdlib.h"
 #include "common/literal.h"
@@ -240,8 +241,9 @@ static int objcopy_elf_open(ObjcopyElf *e, int dirfd, const char *path)
 static void objcopy_elf_close(ObjcopyElf *e)
 {
     if (e->file_bytes)
-        munmap(const_cast<void *>(static_cast<const void *>(e->file_bytes)),
-               e->size);
+        port::memory_unmap(
+            const_cast<void *>(static_cast<const void *>(e->file_bytes)),
+            e->size);
 }
 
 /* ---------------- StringTableBuilder (ELF, optimized) ---------------- */
@@ -1259,10 +1261,8 @@ static int objcopy_run(int dirfd)
             if (lma[k] - min + s->size > total)
                 total = lma[k] - min + s->size;
         }
-        auto *b = static_cast<uint8_t *>(
-            total ? mmap(nullptr, total, PROT_READ | PROT_WRITE,
-                         MAP_ANON | MAP_PRIVATE, -1, 0)
-                  : nullptr);
+        auto *b =
+            static_cast<uint8_t *>(total ? port::memory_map(total) : nullptr);
         for (uint32_t k = 1; k < ns; k++) {
             ObjcopySection *s = &sec[k];
             if (s->removed || !(s->flags & ld::ShfAlloc) ||
@@ -1272,7 +1272,7 @@ static int objcopy_run(int dirfd)
         }
         int rc = objcopy_output_write(dirfd, b, total, 0777);
         if (b)
-            munmap(b, total);
+            port::memory_unmap(b, total);
         return rc;
     }
 
@@ -1467,8 +1467,7 @@ static int objcopy_run(int dirfd)
     uint64_t shoff = objcopy_value_align_up(off, 8);
     uint64_t total =
         shoff + static_cast<uint64_t>(nkept + 1) * sizeof(ld::ElfSectionHeader);
-    auto *b = static_cast<uint8_t *>(mmap(
-        nullptr, total, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
+    auto *b = static_cast<uint8_t *>(port::memory_map(total));
 
     /* segment bytes, then zero removed sections inside segments */
     for (const auto &segment : common::vspan(seg.get(), e.program_header_count))
@@ -1542,7 +1541,7 @@ static int objcopy_run(int dirfd)
     if (rel)
         mode = 0666;
     int rc = objcopy_output_write(dirfd, b, total, mode);
-    munmap(b, total);
+    port::memory_unmap(b, total);
     return rc;
 }
 

@@ -1,4 +1,5 @@
 /* image-zone.cpp: the zone of include/port/image-zone.h */
+#include "port/memory.h"
 #include "port/fd.h"
 #include "port/image-zone.h"
 
@@ -103,16 +104,7 @@ unsigned class_of(size_t n, size_t *block)
 
 bool map_range(uintptr_t at, size_t n)
 {
-    void *got = mmap(
-        pointer_at(at), n, PROT_READ | PROT_WRITE,
-        MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
-    if (got == MAP_FAILED)
-        return false;
-    if (got != pointer_at(at)) {
-        munmap(got, n);
-        return false;
-    }
-    return true;
+    return port::memory_map_at(pointer_at(at), n) != nullptr;
 }
 
 uintptr_t heap_start()
@@ -440,13 +432,13 @@ bool map_file_at(int fd, uintptr_t at, uint64_t size)
                          MAP_PRIVATE | MAP_FIXED_NOREPLACE, fd, 0);
         if (got != pointer_at(at)) {
             if (got != MAP_FAILED)
-                munmap(got, file_pages);
+                port::memory_unmap(got, file_pages);
             return false;
         }
     }
     if (all > file_pages && !map_range(at + file_pages, all - file_pages)) {
         if (file_pages)
-            munmap(pointer_at(at), file_pages);
+            port::memory_unmap(pointer_at(at), file_pages);
         return false;
     }
     return true;
@@ -543,7 +535,7 @@ static uint64_t image_code_id()
     if (m == MAP_FAILED)
         return 1;
     id = common::digest_xxh3(m, static_cast<size_t>(st.st_size)) | 1;
-    munmap(m, static_cast<size_t>(st.st_size));
+    port::memory_unmap(m, static_cast<size_t>(st.st_size));
     return id;
 }
 
@@ -714,7 +706,8 @@ static void unmap_files(ZoneHeader *h, const void *upto)
 {
     for (auto *f = static_cast<MappedFile *>(h->roots[IMAGE_ROOT_FILES]);
          f && f != upto; f = f->next)
-        munmap(pointer_at(f->address), round_up(f->size + 16, PAGE));
+        port::memory_unmap(pointer_at(f->address),
+                           round_up(f->size + 16, PAGE));
 }
 
 int image_load(const char *path, uint64_t id)
@@ -762,7 +755,7 @@ int image_load(const char *path, uint64_t id)
                  static_cast<off_t>(x.offset));
         if (got == MAP_FAILED || got != pointer_at(x.address)) {
             if (got != MAP_FAILED)
-                munmap(got, x.length);
+                port::memory_unmap(got, x.length);
             result = EEXIST;
             goto fail;
         }
@@ -827,7 +820,8 @@ int image_load(const char *path, uint64_t id)
 fail:
     for (unsigned i = 0; i < mapped; i++)
         if (extents[i].length)
-            munmap(pointer_at(extents[i].address), extents[i].length);
+            port::memory_unmap(pointer_at(extents[i].address),
+                               extents[i].length);
     port::fd_close(fd);
     return result;
 }

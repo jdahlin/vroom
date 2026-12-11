@@ -50,6 +50,7 @@ Baseline (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after 
 | H1 | Locks, condition variables, once, threads: `port/sync.h`, `host/threads.h`; `pthread_*` calls renamed (stack-guard, performance counters, lextest and `pthread_sigmask` stay for H3) | done |
 | H2a | File descriptors, paths, stat, directories, read-only file mappings: `port/fd.h`, `host/file.h` (a `Dir` is a descriptor on POSIX, an index into a path table on Windows; `FileStat` has the names of `struct stat`); POSIX calls renamed to `port::fd_*`, `port::path_*`; `<unistd.h>`, `<fcntl.h>`, `<sys/stat.h>` left out of the tree | done |
 | H2b | Processes, sockets, poll, signals (`spawn.h`, `poll.h`, vccd, vbuild, the shim) | |
+| H3a | Anonymous memory: `port/memory.h` (`memory_map`, `memory_map_at`, `memory_unmap`, `memory_reset`, `memory_advise_huge`, `page_size`), `fd_map_padded`, `fd_map_write`, `path_remove_at`; `vreserve` lost its flags argument; `image-zone.cpp` (heap snapshots) stays POSIX-only | done |
 | H3 | Address space (`reserve`, `mmap` flags in `job-regions.h`), stack bounds, perf counters | |
 | H4a | Attributes and scoped resources: `host/attributes.h` (`VNOINLINE`, `VALWAYS_INLINE`, `VCOLD`, `VNORETURN`, `VUNUSED`, `VFORMAT`, `VUSE`, ...), `common/startup.h` (`AtStartup`/`AtExit` for `constructor`/`destructor`), `common/scoped-cleanup.h` as RAII (`AutoFree`, `AutoFd`, `Lock`, `ScopeExit`, `port::MappedFile`) instead of `__attribute__((cleanup))` | done |
 | H4b | Language: `__builtin_*`, `__int128`, statement expressions, GNU designators | |

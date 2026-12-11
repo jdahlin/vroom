@@ -10,7 +10,7 @@ namespace ld
  */
 
 struct PeMapping {
-    void *base;
+    const void *base;
     size_t size;
 };
 static PeMapping *pe_mappings;
@@ -21,7 +21,7 @@ static uint32_t pe_archive_count, pe_archive_capacity;
 static void pe_input_reset()
 {
     for (uint32_t i = 0; i < pe_mapping_count; i++)
-        munmap(pe_mappings[i].base, pe_mappings[i].size);
+        port::file_unmap_read(pe_mappings[i].base, pe_mappings[i].size);
     free(pe_mappings);
     pe_mappings = nullptr;
     pe_mapping_count = pe_mapping_capacity = 0;
@@ -62,9 +62,10 @@ static const uint8_t *pe_file_map(const char *path, size_t *size)
         static constexpr uint8_t empty[1] = {0};
         return empty;
     }
-    void *p = mmap(nullptr, *size, PROT_READ, MAP_PRIVATE, fd, 0);
+    const void *p = nullptr;
+    bool mapped = port::fd_map_read(fd, *size, &p);
     port::fd_close(fd);
-    if (p == MAP_FAILED) {
+    if (!mapped) {
         pe_error("cannot map %s: %s", path, strerror(errno));
         return nullptr;
     }

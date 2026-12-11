@@ -17,6 +17,7 @@
 #include <string.h>
 #include <sys/mman.h>
 
+#include "port/memory.h"
 #include "obj/obj.h"
 #include "common/hash.h"
 
@@ -35,7 +36,7 @@ namespace obj
 
 static inline void *reserve(size_t n)
 {
-    return port::vreserve(n, MAP_NORESERVE, "vcc: elf: mmap");
+    return port::vreserve(n, "vcc: elf: mmap");
 }
 static inline void *rpush(common::Region *r, size_t n, size_t al)
 {

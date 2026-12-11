@@ -12,6 +12,7 @@
 #ifndef VCC_AS_INTERNAL_H
 #define VCC_AS_INTERNAL_H
 
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "as/as.h"
 #include "port/job-regions.h"
@@ -278,7 +279,7 @@ struct Context {
 
 static inline void *region_reserve(size_t n)
 {
-    return port::vreserve(n, MAP_NORESERVE, "vcc: as: mmap");
+    return port::vreserve(n, "vcc: as: mmap");
 }
 static inline void *region_alloc(common::Region *r, size_t n)
 {

@@ -7,6 +7,7 @@
  * holds.  A buffer is only ever used by the job's own thread.  Allocation failure aborts: a job has
  * no way to go on without its text.
  */
+#include "port/memory.h"
 #include "driver-internal.h"
 #include "common/fail.h"
 
@@ -36,16 +37,15 @@ VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n)
             b->capacity = DRIVER_BUFFER_REGION_SIZE;
             goto put;
         }
-        np = static_cast<char *>(mmap(nullptr, nc, PROT_READ | PROT_WRITE,
-                                      MAP_PRIVATE | MAP_ANON, -1, 0));
-        if (np == MAP_FAILED)
+        np = static_cast<char *>(port::memory_map(nc));
+        if (np == nullptr)
             common::out_of_memory();
         if (b->data) {
             memcpy(np, b->data, b->length);
             if (b->region)
                 port::job_region_release(b->region, b->length);
             else
-                munmap(b->data, b->capacity);
+                port::memory_unmap(b->data, b->capacity);
         }
         b->region = nullptr;
         b->data = np;
@@ -82,7 +82,7 @@ VPRIV void buffer_free(driver::Buffer *b)
     if (b->data && b->region)
         port::job_region_release(b->region, b->length + 256);
     else if (b->data)
-        munmap(b->data, b->capacity);
+        port::memory_unmap(b->data, b->capacity);
     b->data = nullptr;
     b->length = b->capacity = 0;
 }

@@ -18,6 +18,9 @@
  *   Dir, CURRENT_DIR, dir_open, dir_close   a directory that paths are taken from
  *   process_id, sleep_microseconds
  *   fd_map_read, file_unmap_read      a file mapped read-only
+ *   fd_map_padded                     a file read-only with zero bytes after it (memory_unmap)
+ *   fd_map_write, file_unmap_write    a file extended and mapped for writing, shared
+ *   path_remove_at                    remove a path relative to a Dir
  *
  * port/file.h builds whole-file reads, writes and mappings on these.  What a
  * host cannot do is a no-op of the same signature (OPEN_NONBLOCK is 0 on a

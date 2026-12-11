@@ -109,8 +109,7 @@ static thread_local struct Actx {
 } alloc_thread_arrays_instance;
 
 #define R(p, n, sz)                                                            \
-    p = (__typeof__(p))port::vreserve((size_t)(n) * (sz), MAP_NORESERVE,       \
-                                      "vir: alloc")
+    p = (__typeof__(p))port::vreserve((size_t)(n) * (sz), "vir: alloc")
 static void alloc_thread_arrays_init()
 {
     size_t nv = VIR_MAX_INS;
@@ -134,8 +133,8 @@ static void alloc_thread_arrays_init()
         vir::alloc_thread_arrays_instance.vfm[i] = m;
     }
     R(vir::alloc_thread_arrays_instance.nu, nv, 4);
-    vir::alloc_thread_arrays_instance.uw = static_cast<uint64_t *>(
-        port::vreserve(nv * 8, MAP_NORESERVE, "vir: alloc"));
+    vir::alloc_thread_arrays_instance.uw =
+        static_cast<uint64_t *>(port::vreserve(nv * 8, "vir: alloc"));
     R(vir::alloc_thread_arrays_instance.lend, nv, 4);
     R(vir::alloc_thread_arrays_instance.endp, nv, 4);
     R(vir::alloc_thread_arrays_instance.hint, nv, 4);
@@ -165,12 +164,12 @@ static void alloc_thread_arrays_init()
     R(vir::alloc_thread_arrays_instance.bmark, VIR_MAX_BLK, 4);
     R(vir::alloc_thread_arrays_instance.lcall, VIR_MAX_BLK, 1);
     R(vir::alloc_thread_arrays_instance.inp, VIR_MAX_BLK, 1);
-    vir::alloc_thread_arrays_instance.loop_walk = static_cast<uint32_t *>(
-        port::vreserve(VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: alloc"));
-    vir::alloc_thread_arrays_instance.loop_of = static_cast<uint32_t *>(
-        port::vreserve(VIR_MAX_BLK * 4, MAP_NORESERVE, "vir: alloc"));
-    vir::alloc_thread_arrays_instance.eff = static_cast<uint8_t *>(
-        port::vreserve(VIR_MAX_BLK, MAP_NORESERVE, "vir: alloc"));
+    vir::alloc_thread_arrays_instance.loop_walk =
+        static_cast<uint32_t *>(port::vreserve(VIR_MAX_BLK * 4, "vir: alloc"));
+    vir::alloc_thread_arrays_instance.loop_of =
+        static_cast<uint32_t *>(port::vreserve(VIR_MAX_BLK * 4, "vir: alloc"));
+    vir::alloc_thread_arrays_instance.eff =
+        static_cast<uint8_t *>(port::vreserve(VIR_MAX_BLK, "vir: alloc"));
     R(vir::alloc_thread_arrays_instance.maxp, 2 * (size_t)VIR_MAX_BLK, 4);
     R(vir::alloc_thread_arrays_instance.lendpos, VIR_MAX_BLK, 4);
     R(vir::alloc_thread_arrays_instance.lhead, VIR_MAX_BLK, 4);

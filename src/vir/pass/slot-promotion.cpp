@@ -106,8 +106,8 @@ thread_local State S;
 template <typename T> void reserve(T *&p, uint64_t n, const char *what)
 {
     if (!p)
-        p = static_cast<T *>(port::vreserve(static_cast<size_t>(n) * sizeof(T),
-                                            MAP_NORESERVE, what));
+        p = static_cast<T *>(
+            port::vreserve(static_cast<size_t>(n) * sizeof(T), what));
 }
 
 void state_reserve()

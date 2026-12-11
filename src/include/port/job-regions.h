@@ -36,12 +36,12 @@
 #define VCC_PORT_JOB_REGIONS_H
 
 #include <atomic>
+#include "port/memory.h"
 #include "port/sync.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 
 #include "common/asan.h"
 #include "common/attributes.h"
@@ -105,7 +105,7 @@ static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
     if (r->cap < n || r->busy) [[unlikely]] {
         if (r->p) {
             VASAN_UNPOISON(r->p, r->cap);
-            munmap(r->p, r->cap);
+            port::memory_unmap(r->p, r->cap);
         }
         n = (n + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);
         if (r->cap <
@@ -181,21 +181,12 @@ static inline void job_region_pool_give(port::JobRegionPool *pl,
 
 /* ---------------- reservations, regions, arenas ---------------- */
 
-/* n bytes of anonymous memory (flags: MAP_NORESERVE or 0); fails the job with msg and errno when the mapping fails */
-static inline VUSE VRETNONNULL void *vreserve(size_t n, int flags,
-                                              const char *msg)
+/* n bytes of anonymous memory fails the job with msg and errno when the mapping fails */
+static inline VUSE VRETNONNULL void *vreserve(size_t n, const char *msg)
 {
-    void *p;
+    void *p = port::vaddress_reserve(n);
 
-    if (flags & MAP_NORESERVE) {
-        p = port::vaddress_reserve(n);
-        if (!p)
-            common::job_fail_errno(msg);
-        return p;
-    }
-    p = mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | flags,
-             -1, 0);
-    if (p == MAP_FAILED)
+    if (!p)
         common::job_fail_errno(msg);
     return p;
 }

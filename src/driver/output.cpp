@@ -10,6 +10,7 @@
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
+#include "port/memory.h"
 #include "port/fd.h"
 #include "port/sync.h"
 #include <array>
@@ -177,9 +178,8 @@ VPRIV void object_state_acquire()
         s = static_cast<driver::ObjectState *>(calloc(1, sizeof(*s)));
         s->assembler = as::as_new();
         s->object = obj::elf_new();
-        s->buffer = static_cast<uint8_t *>(
-            port::vreserve(DRIVER_OBJECT_BUFFER_CAPACITY, MAP_NORESERVE,
-                           "cannot map the object buffer"));
+        s->buffer = static_cast<uint8_t *>(port::vreserve(
+            DRIVER_OBJECT_BUFFER_CAPACITY, "cannot map the object buffer"));
     }
     driver::object_state_current = s;
     driver::assembler = s->assembler, driver::object = s->object,

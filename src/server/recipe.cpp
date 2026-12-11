@@ -9,6 +9,7 @@
  * rsh does not know makes vccd_recipe_run return SHELL_DECLINE and the shim runs the real shell.  A tool call
  * too large for VCCD_PROTOCOL_PAYLOAD_MAX fails the recipe with 127.
  */
+#include "port/memory.h"
 #include <array>
 #include "port/fd.h"
 #include "vccd-internal.h"
@@ -63,14 +64,12 @@ static int recipe_tool_run(void *ctx, char **argv, char **assign,
     int st, argc = 0, envc = 0;
 
     if (!vccd::recipe_request_buffer) {
-        vccd::recipe_request_buffer = static_cast<char *>(
-            mmap(nullptr, sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX,
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+        vccd::recipe_request_buffer = static_cast<char *>(port::memory_map(
+            sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX));
         vccd::recipe_request_strings = static_cast<char **>(
-            mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
-        if (vccd::recipe_request_buffer == MAP_FAILED ||
-            vccd::recipe_request_strings == MAP_FAILED) {
+            port::memory_map(VCCD_STRINGS_MAX * sizeof(char *)));
+        if (vccd::recipe_request_buffer == nullptr ||
+            vccd::recipe_request_strings == nullptr) {
             vccd::recipe_request_buffer = nullptr;
             vccd::request_message_write(r, "%s: error: %s\n", "out of memory");
             return 127;

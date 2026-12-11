@@ -41,7 +41,7 @@ bool blocks_reverse_postorder(vir::Function *f)
     if (!placed_blocks)
         placed_blocks = static_cast<vir::Block *>(port::vreserve(
             static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
-            MAP_NORESERVE, "vir: unroll"));
+            "vir: unroll"));
     for (uint32_t b = 0; b < n; b++)
         seen[b] = 0;
     seen[0] = 1;

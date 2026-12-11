@@ -14,6 +14,7 @@
  *     (doc/quality/WORK-scheduler.md 1.4).
  * Either way a connection is served start to end on one thread: its context
  * (driver_client_connection, the request buffers) is in thread-locals. */
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "port/fd.h"
 #include "vccd-internal.h"
@@ -27,13 +28,11 @@ static vccd::Worker *worker_buffers_get()
     static thread_local vccd::Worker w;
 
     if (!w.raw) {
-        w.raw = static_cast<char *>(
-            mmap(nullptr, sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX,
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+        w.raw = static_cast<char *>(port::memory_map(
+            sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX));
         w.strings = static_cast<char **>(
-            mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
-        if (w.raw == MAP_FAILED || w.strings == MAP_FAILED) {
+            port::memory_map(VCCD_STRINGS_MAX * sizeof(char *)));
+        if (w.raw == nullptr || w.strings == nullptr) {
             perror("vccd: mmap");
             exit(1);
         }

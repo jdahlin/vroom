@@ -23,6 +23,7 @@
  * VCC_NODC=1 turns it off; VCC_DC_MAX_MB caps the memory (default 256).
  */
 #include <array>
+#include "port/memory.h"
 #include "port/sync.h"
 #include <atomic>
 #include <stdio.h>
@@ -375,15 +376,14 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
     }
     if (tot > driver::snapshot_image_capacity) {
         if (driver::snapshot_image_buffer)
-            munmap(driver::snapshot_image_buffer,
-                   driver::snapshot_image_capacity);
+            port::memory_unmap(driver::snapshot_image_buffer,
+                               driver::snapshot_image_capacity);
         driver::snapshot_image_capacity =
             (tot + (static_cast<size_t>(1) << 24)) &
             ~((static_cast<size_t>(1) << 24) - 1);
         driver::snapshot_image_buffer = static_cast<char *>(
-            mmap(nullptr, driver::snapshot_image_capacity,
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
-        if (driver::snapshot_image_buffer == MAP_FAILED) {
+            port::memory_map(driver::snapshot_image_capacity));
+        if (driver::snapshot_image_buffer == nullptr) {
             driver::snapshot_image_buffer = nullptr,
             driver::snapshot_image_capacity = 0;
             return nullptr;

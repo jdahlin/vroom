@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <sys/mman.h>
 
+#include "port/memory.h"
 #include "port/fd.h"
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/compile.h"
@@ -120,20 +121,12 @@ bool SourceFile::open(const char *path)
 
 bool SourceFile::map(int fd, size_t length)
 {
-    auto page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-    size_t file_pages = (length + page - 1) / page * page;
+    size_t page = port::page_size();
     size_t all = (length + source_file_padding + page - 1) / page * page;
     /* the whole range in zero pages, then the file over its front */
-    void *anywhere = {};
-    void *at =
-        mmap(anywhere, all, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (at == MAP_FAILED)
+    const void *at = port::fd_map_padded(fd, length, all);
+    if (!at)
         return false;
-    if (mmap(at, file_pages, PROT_READ, MAP_PRIVATE | MAP_FIXED, fd, 0) ==
-        MAP_FAILED) {
-        munmap(at, all);
-        return false;
-    }
     mapped = Mapping();
     /* reinterpret_cast: the address mmap returned, kept as a number so that
        "none" is 0 */
@@ -151,7 +144,7 @@ void SourceFile::Mapping::release()
     if (address) {
         /* reinterpret_cast: back to what mmap returned */
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-        munmap(reinterpret_cast<void *>(address), bytes);
+        port::memory_unmap(reinterpret_cast<void *>(address), bytes);
         address = 0;
         bytes = 0;
     }

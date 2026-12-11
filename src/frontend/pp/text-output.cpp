@@ -1,5 +1,6 @@
 /* vcc preprocessor: the -E printer: spacing, line markers, comments and the output buffer */
 #include <array>
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
@@ -37,7 +38,7 @@ VPRIV void output_reserve(pp::Context *p, size_t n)
     np = static_cast<char *>(pp::address_space_reserve(nc));
     if (p->output) {
         memcpy(np, p->output, p->output_length);
-        munmap(p->output, p->output_capacity);
+        port::memory_unmap(p->output, p->output_capacity);
     }
     p->output = np;
     p->output_capacity = nc;

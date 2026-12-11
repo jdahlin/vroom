@@ -41,13 +41,13 @@ void state_reserve()
 {
     if (!S.escaped)
         S.escaped = static_cast<uint8_t *>(
-            port::vreserve(VIR_MAX_SLOT, MAP_NORESERVE, "vir: dead-stores"));
+            port::vreserve(VIR_MAX_SLOT, "vir: dead-stores"));
     if (!S.read_low)
-        S.read_low = static_cast<int64_t *>(port::vreserve(
-            VIR_MAX_SLOT * sizeof(int64_t), MAP_NORESERVE, "vir: dead-stores"));
+        S.read_low = static_cast<int64_t *>(
+            port::vreserve(VIR_MAX_SLOT * sizeof(int64_t), "vir: dead-stores"));
     if (!S.read_high)
-        S.read_high = static_cast<int64_t *>(port::vreserve(
-            VIR_MAX_SLOT * sizeof(int64_t), MAP_NORESERVE, "vir: dead-stores"));
+        S.read_high = static_cast<int64_t *>(
+            port::vreserve(VIR_MAX_SLOT * sizeof(int64_t), "vir: dead-stores"));
 }
 
 } // namespace

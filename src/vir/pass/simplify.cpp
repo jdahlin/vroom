@@ -50,8 +50,7 @@ thread_local Arrays simplify_arrays;
 
 template <typename T> T *reserve(size_t count)
 {
-    return static_cast<T *>(
-        port::vreserve(count * sizeof(T), MAP_NORESERVE, "vir: simplify"));
+    return static_cast<T *>(port::vreserve(count * sizeof(T), "vir: simplify"));
 }
 
 void arrays_init()

@@ -13,6 +13,7 @@
  * flags, location, spelling and the file names (VPP_TOKCOUNT=1 only counts).
  */
 #include <array>
+#include "port/memory.h"
 #include "port/fd.h"
 #include "common/literal.h"
 #include "driver-internal.h"
@@ -35,31 +36,27 @@ namespace driver
 static lex::File tokens_lex_string(const char *s, size_t n)
 {
     lex::File f = {.path = nullptr};
-    char *src =
-        static_cast<char *>(mmap(nullptr, n + 4096, PROT_READ | PROT_WRITE,
-                                 MAP_PRIVATE | MAP_ANON, -1, 0));
+    char *src = static_cast<char *>(port::memory_map(n + 4096));
     auto *tok = static_cast<lex::Token *>(
-        mmap(nullptr, (n + 2) * sizeof(lex::Token), PROT_READ | PROT_WRITE,
-             MAP_PRIVATE | MAP_ANON, -1, 0));
+        port::memory_map((n + 2) * sizeof(lex::Token)));
     size_t sn = lex::scratch_size(n) + 4096;
-    void *scr = mmap(nullptr, sn, PROT_READ | PROT_WRITE,
-                     MAP_PRIVATE | MAP_ANON, -1, 0);
+    void *scr = port::memory_map(sn);
 
     memcpy(src, s, n);
     f.src = src;
     f.size = static_cast<uint32_t>(n);
     f.ntok = lex::tokenize(src, n, tok, scr);
     f.tok = tok;
-    munmap(scr, sn);
+    port::memory_unmap(scr, sn);
     return f;
 }
 
 static void tokens_lex_free(lex::File *f)
 {
-    munmap(const_cast<void *>(static_cast<const void *>(f->src)),
-           f->size + 4096);
-    munmap(const_cast<void *>(static_cast<const void *>(f->tok)),
-           (f->size + 2) * sizeof(lex::Token));
+    port::memory_unmap(const_cast<void *>(static_cast<const void *>(f->src)),
+                       f->size + 4096);
+    port::memory_unmap(const_cast<void *>(static_cast<const void *>(f->tok)),
+                       (f->size + 2) * sizeof(lex::Token));
 }
 
 static size_t tokens_spelling_get(const lex::File *f, const lex::Token *t,
@@ -112,8 +109,7 @@ static uint64_t tokens_hash(const lex::File *f)
     size_t cap = static_cast<size_t>(f->size) +
                  static_cast<size_t>(f->ntok) * 5 + 64,
            n = 0;
-    auto *b = static_cast<unsigned char *>(mmap(
-        nullptr, cap, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+    auto *b = static_cast<unsigned char *>(port::memory_map(cap));
     uint64_t h;
 
     for (auto &token : common::vspan(f->tok, f->ntok)) {
@@ -131,7 +127,7 @@ static uint64_t tokens_hash(const lex::File *f)
         n += 5 + l;
     }
     h = common::digest_xxh3(b, n) ^ f->ntok;
-    munmap(b, cap);
+    port::memory_unmap(b, cap);
     return h;
 }
 
@@ -219,14 +215,15 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
         return 0;
     }
     {
-        char *m = static_cast<char *>(mmap(nullptr,
-                                           static_cast<size_t>(st.st_size) + 1,
-                                           PROT_READ, MAP_PRIVATE, fd, 0));
-
+        const void *m = nullptr;
+        size_t mapped_bytes = static_cast<size_t>(st.st_size) + 1;
+        if (!port::fd_map_read(fd, mapped_bytes, &m))
+            return 2;
         fd.close();
-        B = driver::tokens_lex_string(m, static_cast<size_t>(st.st_size));
+        B = driver::tokens_lex_string(static_cast<const char *>(m),
+                                      static_cast<size_t>(st.st_size));
         lex::identifiers_not_interned = 0;
-        munmap(m, static_cast<size_t>(st.st_size) + 1);
+        port::file_unmap_read(m, mapped_bytes);
     }
     if (!cached)
         driver::tokens_hash_cache_write(refpath, &st, B.ntok,

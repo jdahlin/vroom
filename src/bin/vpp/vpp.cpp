@@ -464,11 +464,11 @@ int main(int argc, char **argv)
 
         if (fd < 0 || port::fd_stat(fd, &st))
             return 2;
-        return driver::tokens_compare(
-            static_cast<const char *>(mmap(nullptr,
-                                           static_cast<size_t>(st.st_size) + 1,
-                                           PROT_READ, MAP_PRIVATE, fd, 0)),
-            static_cast<size_t>(st.st_size), argv[3]);
+        const void *text = nullptr;
+        if (!port::fd_map_read(fd, static_cast<size_t>(st.st_size) + 1, &text))
+            return 2;
+        return driver::tokens_compare(static_cast<const char *>(text),
+                                      static_cast<size_t>(st.st_size), argv[3]);
     }
     if (argc >= 3 && command == OptBatch) {
         int nthr = port::task_jobs_from_environment(6);

@@ -9,6 +9,7 @@
 // two-field child keeps the compile's depfile and output (bench/).
 // (doc/PLAN-cxx-snapshot.md CS4.)
 #include "port/fd.h"
+#include "port/memory.h"
 #include "vbuild.h"
 
 #include <algorithm>
@@ -86,10 +87,7 @@ void collapse_memory()
         if (to <= from)
             continue;
         void *at = reinterpret_cast<void *>(from);
-        (void)madvise(at, to - from, MADV_HUGEPAGE);
-#ifdef MADV_COLLAPSE
-        (void)madvise(at, to - from, MADV_COLLAPSE);
-#endif
+        port::memory_advise_huge(at, to - from);
     }
 #endif
 }

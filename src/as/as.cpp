@@ -4,6 +4,7 @@
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
 #include <array>
 #include <bit>
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "as-internal.h"
@@ -1084,10 +1085,10 @@ void as_free(as::Context *a)
 {
     vregion_unpoison(&a->expansion_text);
     vregion_unpoison(&a->definitions);
-    munmap(a->expansion_text.base, a->expansion_text.cap);
-    munmap(a->definitions.base, a->definitions.cap);
-    munmap(a->statement_buffer.base, a->statement_buffer.cap);
-    munmap(a, sizeof *a);
+    port::memory_unmap(a->expansion_text.base, a->expansion_text.cap);
+    port::memory_unmap(a->definitions.base, a->definitions.cap);
+    port::memory_unmap(a->statement_buffer.base, a->statement_buffer.cap);
+    port::memory_unmap(a, sizeof *a);
 }
 
 void include_directory_set(as::Context *a, const char *dir)

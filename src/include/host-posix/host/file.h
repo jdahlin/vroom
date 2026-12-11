@@ -167,6 +167,10 @@ inline int path_access(const char *path, int mode)
 {
     return access(path, mode);
 }
+inline int path_remove_at(Dir dir, const char *path)
+{
+    return unlinkat(dir, path, 0);
+}
 inline int path_remove(const char *path)
 {
     return unlink(path);
@@ -219,6 +223,39 @@ inline bool fd_map_read(int fd, size_t n, const void **p)
 inline void file_unmap_read(const void *p, size_t n)
 {
     munmap(const_cast<void *>(p), n);
+}
+
+/* the file's first `length` bytes in a mapping of `total` bytes (a multiple
+   of the page size, > length) whose rest is zero, read-only; released with
+   memory_unmap(p, total); nullptr with errno set when it fails */
+inline const void *fd_map_padded(int fd, size_t length, size_t total)
+{
+    void *at =
+        mmap(nullptr, total, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (at == MAP_FAILED)
+        return nullptr;
+    auto page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+    size_t pages = (length + page - 1) / page * page;
+    if (mmap(at, pages, PROT_READ, MAP_PRIVATE | MAP_FIXED, fd, 0) ==
+        MAP_FAILED) {
+        munmap(at, total);
+        return nullptr;
+    }
+    return at;
+}
+
+/* a file of `size` bytes (already extended) mapped for writing, shared with
+   the file; released with file_unmap_write */
+inline void *fd_map_write(int fd, size_t size)
+{
+    void *m = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (m == MAP_FAILED)
+        return nullptr;
+    return m;
+}
+inline bool file_unmap_write(void *p, size_t size)
+{
+    return munmap(p, size) == 0;
 }
 
 } // namespace port

@@ -27,10 +27,11 @@ static const char *vasm_file_map(const char *path, size_t *n)
     port::FileStat st;
     port::fd_stat(fd, &st);
     *n = static_cast<size_t>(st.st_size);
-    const char *p = static_cast<const char *>(
-        *n ? mmap(nullptr, *n, PROT_READ, MAP_PRIVATE, fd, 0) : "");
+    const void *p = "";
+    if (*n && !port::fd_map_read(fd, *n, &p))
+        p = "";
     port::fd_close(fd);
-    return p;
+    return static_cast<const char *>(p);
 }
 
 static double vasm_clock_seconds()

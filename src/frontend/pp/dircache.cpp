@@ -21,6 +21,7 @@
 #include <string.h>
 #include <sys/mman.h>
 
+#include "port/memory.h"
 #include "port/fd.h"
 #include "frontend/pp/dircache.h"
 #include "common/fail.h"
@@ -86,7 +87,7 @@ static void *directory_cache_allocate(size_t n)
                                          std::memory_order_acquire))
             b0 = b;
         else
-            munmap(b, PP_DIRECTORY_CACHE_SIZE),
+            port::memory_unmap(b, PP_DIRECTORY_CACHE_SIZE),
                 b0 = z; /* the winner's; never re-read base plainly (TSan) */
     }
     off = std::atomic_fetch_add(&pp::directory_cache_used,

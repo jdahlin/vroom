@@ -8,6 +8,7 @@
 #endif
 #if defined(__x86_64__) && !defined(VLEX_SCALAR)
 #define LEX_X86_SIMD 1
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "common/startup.h"
 #include "port/fd.h"
@@ -1970,15 +1971,14 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
 
     if (need > lex::scratch_bytes) {
         if (lex::scratch)
-            munmap(lex::scratch, lex::scratch_bytes);
+            port::memory_unmap(lex::scratch, lex::scratch_bytes);
         if (need < (1u << 20)) {
             lex::scratch_bytes = (1u << 20);
         } else {
             lex::scratch_bytes = need * 2;
         }
-        lex::scratch = mmap(nullptr, lex::scratch_bytes, PROT_READ | PROT_WRITE,
-                            MAP_PRIVATE | MAP_ANON, -1, 0);
-        if (lex::scratch == MAP_FAILED)
+        lex::scratch = port::memory_map(lex::scratch_bytes);
+        if (lex::scratch == nullptr)
             common::out_of_memory();
     }
     tok = static_cast<lex::Token *>(

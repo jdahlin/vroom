@@ -15,6 +15,7 @@
  * outlive a job; the hash is CRC32C over 8-byte words (port/crc32c.h).
  */
 #include <array>
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "port/crc32c.h"
@@ -66,7 +67,7 @@ static std::atomic<uint32_t> nent = 1; /* id 0 = none */
    written front to back */
 static void *reserve(size_t n)
 {
-    return port::vreserve(n, MAP_NORESERVE, "vcc: mmap");
+    return port::vreserve(n, "vcc: mmap");
 }
 
 /* little-endian load of the first n (< 8) bytes of the word at s */

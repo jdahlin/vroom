@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/mman.h>
 
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "port/job-regions.h"
 
@@ -28,7 +29,7 @@ struct Tbuf {
 
 static inline void vtext_init(common::Tbuf *b, size_t cap)
 {
-    b->p = static_cast<char *>(port::vreserve(cap, MAP_NORESERVE, "vcc: mmap"));
+    b->p = static_cast<char *>(port::vreserve(cap, "vcc: mmap"));
     b->n = 0;
     b->cap = cap;
 }

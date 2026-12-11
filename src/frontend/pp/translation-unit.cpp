@@ -1,4 +1,5 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "port/fd.h"
 #include "port/sync.h"
@@ -362,11 +363,11 @@ void pp_close(pp::Context *p)
     if (p->output) {
         if (pp::output_spare_capacity < p->output_capacity) {
             if (pp::output_spare)
-                munmap(pp::output_spare, pp::output_spare_capacity);
+                port::memory_unmap(pp::output_spare, pp::output_spare_capacity);
             pp::output_spare = p->output,
             pp::output_spare_capacity = p->output_capacity;
         } else {
-            munmap(p->output, p->output_capacity);
+            port::memory_unmap(p->output, p->output_capacity);
         }
     }
     if (p->recording.tokens) {
@@ -374,9 +375,10 @@ void pp_close(pp::Context *p)
             pp::recording_spare_tokens = p->recording.tokens,
             pp::recording_spare_spellings = p->recording.spellings;
         } else {
-            munmap(p->recording.tokens,
-                   PP_HEADER_CACHE_TOKEN_MAX * sizeof(pp::Ptok));
-            munmap(p->recording.spellings, PP_HEADER_CACHE_SPELLING_BYTES_MAX);
+            port::memory_unmap(p->recording.tokens,
+                               PP_HEADER_CACHE_TOKEN_MAX * sizeof(pp::Ptok));
+            port::memory_unmap(p->recording.spellings,
+                               PP_HEADER_CACHE_SPELLING_BYTES_MAX);
         }
     }
     if (p->recording.touches && !pp::recording_spare_buffers.t) {
@@ -390,24 +392,27 @@ void pp_close(pp::Context *p)
         pp::recording_spare_buffers.kex = p->recording.child_exclusions,
         pp::recording_spare_buffers.lk = p->recording.lookups;
     } else if (p->recording.touches) {
-        munmap(p->recording.touches,
-               PP_HEADER_CACHE_TOUCH_MAX * sizeof(pp::HeaderCacheTouchRecord));
-        munmap(p->recording.once_marks,
-               PP_HEADER_CACHE_ONCE_MARK_MAX * sizeof(pp::HeaderCacheOnceMark));
-        munmap(p->recording.counter_positions,
-               PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX *
-                   sizeof(pp::HeaderCacheCounterPosition));
-        munmap(p->recording.counter_reads,
-               PP_HEADER_CACHE_COUNTER_READ_MAX *
-                   sizeof(pp::HeaderCacheCounterRead));
-        munmap(p->recording.segments,
-               PP_HEADER_CACHE_SEGMENT_MAX *
-                   sizeof(pp::HeaderCacheRecordedSegment));
-        munmap(p->recording.counter_provenance,
-               (PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX + 1) *
-                   sizeof(pp::HeaderCacheCounterProvenance));
-        munmap(p->recording.lookups,
-               PP_HEADER_CACHE_LOOKUP_MAX * sizeof(pp::HeaderCacheLookup));
+        port::memory_unmap(p->recording.touches,
+                           PP_HEADER_CACHE_TOUCH_MAX *
+                               sizeof(pp::HeaderCacheTouchRecord));
+        port::memory_unmap(p->recording.once_marks,
+                           PP_HEADER_CACHE_ONCE_MARK_MAX *
+                               sizeof(pp::HeaderCacheOnceMark));
+        port::memory_unmap(p->recording.counter_positions,
+                           PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX *
+                               sizeof(pp::HeaderCacheCounterPosition));
+        port::memory_unmap(p->recording.counter_reads,
+                           PP_HEADER_CACHE_COUNTER_READ_MAX *
+                               sizeof(pp::HeaderCacheCounterRead));
+        port::memory_unmap(p->recording.segments,
+                           PP_HEADER_CACHE_SEGMENT_MAX *
+                               sizeof(pp::HeaderCacheRecordedSegment));
+        port::memory_unmap(p->recording.counter_provenance,
+                           (PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX + 1) *
+                               sizeof(pp::HeaderCacheCounterProvenance));
+        port::memory_unmap(p->recording.lookups,
+                           PP_HEADER_CACHE_LOOKUP_MAX *
+                               sizeof(pp::HeaderCacheLookup));
     }
     port::job_region_release(&pp::translation_unit_regions[0],
                              sizeof(pp::Context));

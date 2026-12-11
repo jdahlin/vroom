@@ -1,6 +1,7 @@
 /* vcc preprocessor: process-wide allocation, the per-file token skeleton, arenas */
 #include <atomic>
 #include <bit>
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
@@ -33,7 +34,7 @@ VPRIV void *shared_allocate(size_t n)
                                          std::memory_order_acquire))
             b0 = b;
         else
-            munmap(b, PP_SHARED_REGION_SIZE),
+            port::memory_unmap(b, PP_SHARED_REGION_SIZE),
                 b0 = z; /* the winner's; never re-read the base plainly */
     }
     off = std::atomic_fetch_add(&pp::shared_region_used,

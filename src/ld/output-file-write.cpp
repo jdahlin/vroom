@@ -1,5 +1,6 @@
 /* Writing the output file, and the parallel build-id hash chunk. */
 
+#include "port/memory.h"
 #include "port/fd.h"
 #include "ld-internal.h"
 
@@ -27,11 +28,10 @@ VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
             ctx->options.directory_fd, temporary,
             port::OPEN_RDWR | port::OPEN_CREATE | port::OPEN_EXCL, 0777);
         if (fd >= 0) {
-            void *p = MAP_FAILED;
-            if (!port::fd_truncate(fd, static_cast<off_t>(size)))
-                p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd,
-                         0);
-            if (p != MAP_FAILED) {
+            void *p = nullptr;
+            if (!port::fd_truncate(fd, static_cast<int64_t>(size)))
+                p = port::fd_map_write(fd, size);
+            if (p) {
                 ctx->output.image_mapped = true;
                 ctx->output.image_fd = fd;
                 ctx->output.image_size = size;
@@ -39,7 +39,7 @@ VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
                 return static_cast<uint8_t *>(p);
             }
             port::fd_close(fd);
-            unlinkat(ctx->options.directory_fd, temporary, 0);
+            port::path_remove_at(ctx->options.directory_fd, temporary);
         }
     }
     return static_cast<uint8_t *>(ld::region_large_alloc(size));
@@ -50,9 +50,10 @@ VPRIV void output_image_discard(ld::Context *ctx)
 {
     if (!ctx->output.image_mapped)
         return;
-    munmap(ctx->output.image, ctx->output.image_size);
+    port::file_unmap_write(ctx->output.image, ctx->output.image_size);
     port::fd_close(ctx->output.image_fd);
-    unlinkat(ctx->options.directory_fd, ctx->output.image_temporary, 0);
+    port::path_remove_at(ctx->options.directory_fd,
+                         ctx->output.image_temporary);
     ctx->output.image_mapped = false;
     ctx->output.image = nullptr;
 }
@@ -61,7 +62,8 @@ VPRIV int output_file_write(ld::Context *ctx)
 {
     if (ctx->output.image_mapped) {
         ctx->output.image_mapped = false;
-        bool failed = munmap(ctx->output.image, ctx->output.image_size) != 0;
+        bool failed =
+            !port::file_unmap_write(ctx->output.image, ctx->output.image_size);
         failed = port::fd_close(ctx->output.image_fd) != 0 || failed;
         ctx->output.image = nullptr;
         /* (rename replaces the old file as a new inode: a reader's mapping stays) */
@@ -70,13 +72,14 @@ VPRIV int output_file_write(ld::Context *ctx)
                      ctx->options.directory_fd, ctx->options.output_path)) {
             ld::error_report(ctx, "cannot write output file %s: %s",
                              ctx->options.output_path, strerror(errno));
-            unlinkat(ctx->options.directory_fd, ctx->output.image_temporary, 0);
+            port::path_remove_at(ctx->options.directory_fd,
+                                 ctx->output.image_temporary);
             return 1;
         }
         return 0;
     }
     /* replace, don't truncate in place: the old file may be mmap'ed by a reader */
-    unlinkat(ctx->options.directory_fd, ctx->options.output_path, 0);
+    port::path_remove_at(ctx->options.directory_fd, ctx->options.output_path);
     int selected;
     if (ctx->options.relocatable) {
         selected = 0666;

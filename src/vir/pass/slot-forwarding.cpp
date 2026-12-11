@@ -95,8 +95,7 @@ thread_local State S;
 template <typename T> void reserve(T **p, uint64_t bytes)
 {
     if (!*p)
-        *p = static_cast<T *>(
-            port::vreserve(bytes, MAP_NORESERVE, "vir: slot-forwarding"));
+        *p = static_cast<T *>(port::vreserve(bytes, "vir: slot-forwarding"));
 }
 
 void state_reserve()
