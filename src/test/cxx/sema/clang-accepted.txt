@@ -1835,7 +1835,6 @@ CXX/temp/temp.decls/temp.friend/p5.cpp:254 -std=c++14
 CXX/temp/temp.decls/temp.friend/p5.cpp:254 -std=c++17
 CXX/temp/temp.decls/temp.friend/p5.cpp:254 -std=c++20
 CXX/temp/temp.decls/temp.friend/p5.cpp:254 -std=c++2c
-CXX/temp/temp.decls/temp.mem/p1.cpp:72 -std=c++20
 CXX/temp/temp.decls/temp.mem/p1.cpp:96 -std=c++20
 CXX/temp/temp.decls/temp.mem/p5.cpp:64 -std=c++20
 CXX/temp/temp.decls/temp.mem/p5.cpp:64 -std=c++23
