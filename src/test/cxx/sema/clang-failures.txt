@@ -337,14 +337,6 @@ types SemaCXX/bitfield.cpp -std=gnu++17 -Wms-bitfield-padding: 31:41: `+ ( t . n
 types SemaCXX/bitfield.cpp -std=gnu++17 -Wms-bitfield-padding: 32:41: `+ ( t . n -- )` is no `int`
 types SemaCXX/bitfield.cpp -std=gnu++17: 31:41: `+ ( t . n ++ )` is no `int`
 types SemaCXX/bitfield.cpp -std=gnu++17: 32:41: `+ ( t . n -- )` is no `int`
-types SemaCXX/complex-folding.cpp -std=c++1z: 65:52: `__real__ ( InfInf )` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<float>>`
-types SemaCXX/complex-folding.cpp -std=c++1z: 66:52: `__imag__ ( InfInf )` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<float>>`
-types SemaCXX/constant-expression-cxx11.cpp -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 1405:46: `__real test3` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<double>>`
-types SemaCXX/constant-expression-cxx11.cpp -std=c++11 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 1406:46: `__imag test3` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<double>>`
-types SemaCXX/constant-expression-cxx11.cpp -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 1405:46: `__real test3` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<double>>`
-types SemaCXX/constant-expression-cxx11.cpp -std=c++20 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 1406:46: `__imag test3` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<double>>`
-types SemaCXX/constant-expression-cxx11.cpp -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 1405:46: `__real test3` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<double>>`
-types SemaCXX/constant-expression-cxx11.cpp -std=c++23 -isystem./Inputs -Wno-string-plus-int -Wno-pointer-arith -Wno-zero-length-array -Wno-c99-designator -pedantic -Wno-comment -Wno-tautological-pointer-compare -Wno-bool-conversion -isystem /usr/lib/llvm-23/lib/clang/23/include: 1406:46: `__imag test3` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<double>>`
 types SemaCXX/decltype.cpp -std=c++17 -Wno-c99-designator: 260:36: `C :: XBitMask < 0 >` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<int>>`
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 105:41: `returned ( ) . size == 2` is not the constant 1ULL
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 84:40: `copy_list . size == 2` is not the constant 1ULL
@@ -529,7 +521,6 @@ verdict SemaCXX/explicit.cpp -std=c++2a: ill-formed for us, accepted by clang: l
 verdict SemaCXX/expression-traits.cpp -std=c++98: ill-formed for us, accepted by clang: line 348 (2 declarations)
 verdict SemaCXX/ext-int-vector.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 30 (6 declarations)
 verdict SemaCXX/ext-int.cpp -std=gnu++17 -Wimplicit-int-conversion -Wno-unused -Wunevaluated-expression: ill-formed for us, accepted by clang: line 133 (1 declarations)
-verdict SemaCXX/imaginary-constants.cpp -std=c++14 -DCXX14=1: ill-formed for us, accepted by clang: line 13 (3 declarations)
 verdict SemaCXX/implicit-exception-spec.cpp -std=c++11 -Wall -Wno-unused-local-typedefs: ill-formed for us, accepted by clang: line 59 (2 declarations)
 verdict SemaCXX/libstdcxx_common_type_hack.cpp -std=c++11 -D__GLIBCXX__=20100000L: ill-formed for us, accepted by clang: line 28 (1 declarations)
 verdict SemaCXX/ms-ctor-closure.cpp -std=c++23 -fms-extensions: ill-formed for us, accepted by clang: line 19 (1 declarations)
@@ -557,7 +548,6 @@ verdict SemaCXX/references.cpp -std=gnu++17: ill-formed for us, accepted by clan
 verdict SemaCXX/using-if-exists.cpp -std=c++20: ill-formed for us, accepted by clang: line 129 (2 declarations)
 verdict SemaCXX/vector-shuffle.cpp -std=gnu++17: ill-formed for us, accepted by clang: line 7 (1 declarations)
 verdict SemaCXX/virtual-base-used.cpp -DMSABI -std=c++98: ill-formed for us, accepted by clang: line 47 (3 declarations)
-verdict SemaCXX/warn-loop-analysis.cpp -std=c++17: ill-formed for us, accepted by clang: line 44 (1 declarations)
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++20 -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-out-of-line-def.cpp -std=c++2c -Wno-c++26-extensions: ill-formed for us, accepted by clang: line 702 (1 declarations)
 verdict SemaTemplate/concepts-recursive-inst.cpp -std=c++20 -isystem /usr/lib/llvm-23/lib/clang/23/include: ill-formed for us, accepted by clang: line 303 (1 declarations)

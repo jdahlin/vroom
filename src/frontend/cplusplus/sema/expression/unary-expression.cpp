@@ -656,8 +656,11 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
             if (ek == ExtensionKeyword::Imag)
                 part = 1;
             m = ExpressionMeaning();
-            m.type = QualifiedType::make(ot.operand.unqualified(),
-                                         operand.type.cv());
+            /* [impl.clang] the part of a const complex is not const */
+            Qualifiers cv = cv_none;
+            if (operand.type.cv().has(cv_volatile))
+                cv = cv_volatile;
+            m.type = QualifiedType::make(ot.operand.unqualified(), cv);
             m.category = operand.category;
             m.evaluation = operand.evaluation;
             m.beyond_integral_constant = true;

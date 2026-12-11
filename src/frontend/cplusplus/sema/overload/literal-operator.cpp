@@ -247,6 +247,12 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
                 "declaration");
         held_templates = found.unknown_entity;
     }
+    /* [ext:gnu_complex] clang reads 2il with no operator""il as the
+       imaginary constant */
+    if (!found.entity && !held_templates && imaginary_literal(t))
+        return not_supported_because(
+            current_declaration, "ext.gnu",
+            "an imaginary literal with a user-defined suffix");
     if (!found.entity && !held_templates)
         return ill_formed_at_token(t,
                                    "the set of declarations found by the "

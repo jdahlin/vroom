@@ -5101,6 +5101,7 @@ class SemanticAnalysis
     AnalysisResult expression_kind(SyntaxElement e, ExpressionMeaning &m);
     /* [expr.prim.literal], [lex.literal] */
     AnalysisResult literal(TokenIndex t, ExpressionMeaning &m);
+    AnalysisResult real_literal(TokenIndex t, ExpressionMeaning &m);
     /* [lex.string]: the string literal token t (its suffix, if any, not
        counted), false if its element type is none analysis has */
     bool string_literal_meaning(TokenIndex t, ExpressionMeaning &m);
