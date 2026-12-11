@@ -5368,3 +5368,58 @@ int a64_asm(const char *mn, size_t n, const A64Op *op, int nop, uint32_t *out,
     *err = "internal: unhandled class";
     return -1;
 }
+
+/* The emitter's inline encoders (a64.h) against llvm-mc's encodings of the
+   same instructions. */
+static_assert(a64_movz(1, 0, 1, 0) == 0xd2800020); /* mov x0, #1 */
+static_assert(a64_movn(0, 3, 0x1234, 1) ==
+              0x12a24683); /* movn w3, #0x1234, lsl #16 */
+static_assert(a64_movk(1, 2, 0xbeef, 3) ==
+              0xf2f7dde2); /* movk x2, #0xbeef, lsl #48 */
+static_assert(a64_addsub_imm(1, 0, 0, 0, 1, 16, 0) ==
+              0x91004020); /* add x0, x1, #16 */
+static_assert(a64_addsub_imm(0, 1, 1, 2, 3, 1, 1) ==
+              0x71400462); /* subs w2, w3, #1, lsl #12 */
+static_assert(a64_addsub_reg(1, 0, 0, 0, 1, 2, 0, 3) ==
+              0x8b020c20); /* add x0, x1, x2, lsl #3 */
+static_assert(a64_logic_reg(1, 1, 0, 0, A64_ZR, 1, 0, 0) ==
+              0xaa0103e0); /* mov x0, x1 */
+static_assert(a64_logic_reg(0, 0, 1, 4, 5, 6, 1, 2) ==
+              0x0a6608a4); /* bic w4, w5, w6, lsr #2 */
+static_assert(a64_logic_imm(1, 0, 0, 1, 0x1007) ==
+              0x92401c20); /* and x0, x1, #0xff */
+static_assert(a64_bfm(1, 2, 0, 1, 4, 7) ==
+              0xd3441c20); /* ubfx x0, x1, #4, #4 */
+static_assert(a64_madd(1, 0, 0, 1, 2, 3) ==
+              0x9b020c20); /* madd x0, x1, x2, x3 */
+static_assert(a64_madd(0, 1, 0, 1, 2, 3) ==
+              0x1b028c20);                           /* msub w0, w1, w2, w3 */
+static_assert(a64_dp2(1, 3, 0, 1, 2) == 0x9ac20c20); /* sdiv x0, x1, x2 */
+static_assert(a64_dp2(0, 8, 3, 4, 5) == 0x1ac52083); /* lsl w3, w4, w5 */
+static_assert(a64_csel(0, 0, 1, 0, A64_ZR, A64_ZR, 1) ==
+              0x1a9f17e0); /* cset w0, eq */
+static_assert(a64_csel(1, 1, 1, 1, 2, 3, 11) ==
+              0xda83b441); /* csneg x1, x2, x3, lt */
+static_assert(a64_ldst_uoff(3, 0, 1, 0, 1, 1) ==
+              0xf9400420); /* ldr x0, [x1, #8] */
+static_assert(a64_ldst_uoff(0, 0, 0, 2, 3, 4095) ==
+              0x393ffc62); /* strb w2, [x3, #4095] */
+static_assert(a64_ldst_imm9(2, 0, 1, 0, 0, 1, -4) ==
+              0xb85fc020); /* ldur w0, [x1, #-4] */
+static_assert(a64_ldst_imm9(3, 0, 0, 3, 0, A64_SP, -16) ==
+              0xf81f0fe0); /* str x0, [sp, #-16]! */
+static_assert(a64_ldstp(2, 0, 1, 1, 29, 30, A64_SP, 2) ==
+              0xa8c17bfd); /* ldp x29, x30, [sp], #16 */
+static_assert(a64_ldstp(2, 0, 3, 0, 29, 30, A64_SP, -4) ==
+              0xa9be7bfd); /* stp x29, x30, [sp, #-32]! */
+static_assert(a64_b(8) == 0x14000002);
+static_assert(a64_bl(-4) == 0x97ffffff);
+static_assert(a64_bcond(1, 12) == 0x54000061);      /* b.ne #12 */
+static_assert(a64_cbz(1, 1, 3, -8) == 0xb5ffffc3);  /* cbnz x3, #-8 */
+static_assert(a64_tbz(0, 1, 3, 16) == 0x36180081);  /* tbz w1, #3, #16 */
+static_assert(a64_tbz(1, 1, 40, -4) == 0xb747ffe1); /* tbnz x1, #40, #-4 */
+static_assert(a64_br(16) == 0xd61f0200);
+static_assert(a64_blr(8) == 0xd63f0100);
+static_assert(a64_ret(30) == 0xd65f03c0);
+static_assert(a64_adr(0, 5) == 0x30000020);
+static_assert(a64_adrp(0, 1) == 0xb0000000); /* adrp x0, one page on */
