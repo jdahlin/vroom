@@ -12,107 +12,31 @@ claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 4:61: `Fo
 claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 6:64: `OvlFoo` is no `::vcc_claim::function<int(::vcc_claim::pointer_to<void>)>`: static assertion failed due to requirement '__is_same(int (void *), int (void *))'
 claims SemaCXX/pass-object-size.cpp -std=c++11: the declaration before 95:69: `ObjSize` is no `::vcc_claim::function<void(int, ::vcc_claim::pointer_to<void>)>`: static assertion failed due to requirement '__is_same(void (int, void *), void (int, void *))'
 layout CXX/expr/expr.prim/expr.prim.general/p8-0x.cpp -std=c++11: 22: layout of `PR10127::str`: sizeof, dsize, align (1, 1, 1), clang (1, 0, 1)
-layout CXX/special/class.ctor/p5-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted: 11: layout of `Friend`: sizeof, dsize, align (1, 0, 1), clang (1, 1, 1)
-layout CXX/special/class.ctor/p5-0x.cpp -std=c++11 -Wno-deprecated-builtins -Wno-defaulted-function-deleted: 199: layout of `Trivial3`: sizeof, dsize, align (1, 0, 1), clang (1, 1, 1)
 layout SemaCXX/MicrosoftExtensions.cpp -std=c++11 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1: 473: layout of `SealedDestructor`: sizeof, dsize, align (1, 1, 1), clang (8, 8, 8)
 layout SemaCXX/MicrosoftExtensions.cpp -std=c++17 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1: 473: layout of `SealedDestructor`: sizeof, dsize, align (1, 1, 1), clang (8, 8, 8)
 layout SemaCXX/MicrosoftExtensions.cpp -std=c++98 -Wmicrosoft -Wc++11-extensions -Wno-long-long -fms-extensions -DTEST1: 473: layout of `SealedDestructor`: sizeof, dsize, align (1, 1, 1), clang (8, 8, 8)
-layout SemaCXX/address-packed.cpp -std=c++11: 119: layout of `S2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 8)
-layout SemaCXX/alignment-of-derived-class.cpp -std=c++11: 12: layout of `B1`: sizeof, dsize, align (16, 0, 16), clang (1, 0, 1)
-layout SemaCXX/alignment-of-derived-class.cpp -std=c++11: 21: layout of `B2`: sizeof, dsize, align (16, 0, 16), clang (1, 0, 1)
-layout SemaCXX/alignment-of-derived-class.cpp -std=c++11: 30: layout of `B3`: sizeof, dsize, align (16, 0, 16), clang (1, 0, 1)
-layout SemaCXX/alignment-of-derived-class.cpp -std=c++11: 39: layout of `B4`: sizeof, dsize, align (16, 0, 16), clang (1, 0, 1)
-layout SemaCXX/alignment-of-derived-class.cpp -std=c++11: 48: layout of `B5`: sizeof, dsize, align (16, 0, 16), clang (1, 0, 1)
-layout SemaCXX/alignment-of-derived-class.cpp -std=c++11: 53: layout of `B6`: sizeof, dsize, align (32, 0, 32), clang (1, 0, 1)
-layout SemaCXX/alignment-of-derived-class.cpp -std=c++11: 7: layout of `A`: sizeof, dsize, align (16, 16, 16), clang (1, 1, 1)
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=14 -Wno-invalid-offsetof: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=15 -Wno-invalid-offsetof: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=16 -Wno-invalid-offsetof: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -DCLANG_ABI_COMPAT=6 -Wno-invalid-offsetof: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=14: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=15: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=16: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof -DCLANG_ABI_COMPAT=6: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++11 -Wno-inaccessible-base -Wno-invalid-offsetof: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-c++11-extensions -Wno-invalid-offsetof: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 120: layout of `Test1::F`: base 0 Test1::A, clang base 20 Test1::A
 layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 121: layout of `Test1::G`: base 0 Test1::A, clang base 20 Test1::A
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 650: layout of `non_pod::t2`: sizeof, dsize, align (8, 8, 4), clang (12, 12, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 667: layout of `non_pod_packed::t1`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 671: layout of `non_pod_packed::t2`: sizeof, dsize, align (4, 4, 1), clang (4, 4, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 684: layout of `non_pod_packed_packed::C`: sizeof, dsize, align (7, 7, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 700: layout of `cxx11_pod::t2`: sizeof, dsize, align (8, 8, 1), clang (8, 8, 4)
-layout SemaCXX/class-layout.cpp -std=c++98 -Wno-inaccessible-base -Wno-invalid-offsetof -Wno-c++11-extensions: 88: layout of `I`: sizeof, dsize, align (5, 5, 1), clang (8, 8, 4)
 layout SemaCXX/deduced-return-type-cxx14.cpp -std=c++14 -DDELAYED_TEMPLATE_PARSING: 334: layout of `Virtual::T`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
 layout SemaCXX/deduced-return-type-cxx14.cpp -std=c++14: 334: layout of `Virtual::T`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
 layout SemaCXX/deduced-return-type-cxx14.cpp -std=c++20 -DDELAYED_TEMPLATE_PARSING: 334: layout of `Virtual::T`: sizeof, dsize, align (1, 0, 1), clang (8, 8, 8)
