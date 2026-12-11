@@ -1098,6 +1098,9 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
     }
     LookupResult found = lookup_qualified(scope.entity, tokens.identifier(t),
                                           LookupFilter::Types);
+    /* [class.member.lookup]/6 in a class */
+    if (found.ambiguous && !is_namespace(scope.entity))
+        return ambiguous_member_name(t);
     if (found.ambiguous)
         return ill_formed_at_token(t,
                                    "the use of a name is ill-formed if it "

@@ -782,6 +782,12 @@ EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
     }
     EntityIndex found = {};
     bool several = false, unsure = false;
+    /* /3: type declarations replaced by the types they designate: two that
+       designate different types (cv-qualifiers included: cwg306's X and
+       Y<const X>::X) differ */
+    bool types_only = true, distinct_types = false;
+    QualifiedType first_type{};
+    bool have_type = false;
     for (uint32_t i = 1; i < nodes.size(); i++) {
         if (!declares[i])
             continue;
@@ -804,6 +810,19 @@ EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
            Checker<T> : CheckerBase, T, taking &Checker<T>::invalidate) */
         bool own_template = d.kind == Entity::Kind::None && !designated &&
                             member_function_template_of(e);
+        bool type_declaration = !designated && !d.held_by_template &&
+                                (d.kind == Entity::Kind::TypedefName ||
+                                 d.kind == Entity::Kind::ClassType ||
+                                 d.kind == Entity::Kind::Enumeration) &&
+                                !depends_on_template_parameter(d.type);
+        if (type_declaration) {
+            if (have_type && !(first_type == d.type))
+                distinct_types = true;
+            if (!have_type)
+                first_type = d.type;
+            have_type = true;
+        } else
+            types_only = false;
         if (designated || (d.kind == Entity::Kind::None && !own_template) ||
             d.kind == Entity::Kind::TypedefName ||
             (d.kind == Entity::Kind::ClassType && d.instantiation))
@@ -813,7 +832,7 @@ EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
         if (!found)
             found = e;
     }
-    proven = several && !unsure;
+    proven = several && (!unsure || (types_only && distinct_types));
     if (several)
         return {};
     return found;
