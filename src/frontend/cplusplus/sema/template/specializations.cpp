@@ -2756,6 +2756,21 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
         of_template = true;
         return AnalysisResult::WellFormed;
     }
+    /* [temp.explicit]/3: an explicit instantiation of a member function
+       of a class template "shall not use the inline, constexpr, or
+       consteval specifiers" (before C++11 [impl.clang] accepts and ignores
+       inline: CWG 551 is applied from C++11) */
+    if (m.has_id && m.qualifier && (s.inline_ || s.constexpr_) &&
+        type_table[type.unqualified()].kind == Type::Kind::Function) {
+        if (s.inline_ && !s.constexpr_ &&
+            !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+            s.inline_ = false;
+        else
+            return ill_formed(n,
+                              "an explicit instantiation shall not use the "
+                              "inline, constexpr, or consteval specifiers",
+                              "temp.explicit");
+    }
     if (!m.has_id || !m.qualifier || m.literal_operator || defaults ||
         s.typedef_ || s.static_ || s.extern_ || s.inline_ || s.constexpr_ ||
         ((s.gnu_flags | m.gnu_flags).without(GnuFlag::DefaultVisibility)) ||
