@@ -175,7 +175,7 @@ VPRIV void virbuild_parameters_dead_remove(CodegenContext *e)
             oi = &vir::opcode_info(in->op);
             if (virbuild_value_resolve(V, x) == x && in->op != vir::Op::Br) {
                 for (int k = 0; k < 3; k++)
-                    if (virbuild_operand_kind_is_value(oi->operand_kinds[k]) &&
+                    if (vir::operand_kind_is_value(oi->operand_kinds[k]) &&
                         !(in->op == vir::Op::Brif && k > 0))
                         virbuild_parameter_live_mark(V, stk, &n, (&in->a)[k]);
                 if (vir::op_is_call(in->op) || in->op == vir::Op::Ret ||

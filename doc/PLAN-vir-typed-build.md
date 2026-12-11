@@ -1,6 +1,6 @@
 # VIR built through typed interfaces
 
-Status: **started** (2026-12-11): TB0 and TB1 done; TB2 done in `vir::emit`, its front-end half measured and not done; TB3-TB5 proposed.
+Status: **started** (2026-12-11): TB0 and TB1 done; TB2 done in `vir::emit`, its front-end half measured and not done; TB5 done; TB3 and TB4 proposed.
 
 Goal: an instruction that the verifier (`vir/verify.cpp`, SPEC-vir.md 12)
 would reject cannot be written in the builders' source, wherever the source
@@ -166,14 +166,33 @@ drop.
 `vir::Editor::insert` and the passes that make new instructions (not copies)
 use `emit`.  Done pass by pass with the pass's PR, not as one sweep.
 
-### TB5: the rest at the emit site
+### TB5: the rest at the emit site (2026-12-11: done)
 
 For what stays dynamic, a check in the untyped path: `vir::insn_add` checks
-T1-T3 against the table with `VCHECK` (`common/fail.h`, every build, as
-PLAN-robustness.md R1 asks), so a mistake fails with the builder's stack
-instead of the verifier's block and index.  Its cost is measured with
-`bench/vbench.py gate`; if it is over budget it runs only under
-`-fvir-verify`.
+T1-T3 against the table (`insn_fits_table` in `vir/vir.cpp`: the result
+type, the flags, no stray operand, each value operand of a type its kind
+takes) in every build, as PLAN-robustness.md R1 asks, so a mistake fails
+with the builder's stack instead of the verifier's block and index.  On a
+failure it asks the verifier's per-instruction check
+(`vir::insn_check`, the rules of section 12 about one instruction) for the
+rule's text and stops through `vbug`.
+
+Cost, measured on SQLite's amalgamation (`vpp -c`, instructions:u, best of
+three, against the TB2 commit; `bench/vbench.py gate` needs a kernel tree
+this machine lacks): the full `insn_check` on every instruction cost +3.1 %
+at `-O0` and +1.9 % at `-O2`, over the 1 % budget; the table check alone
+costs +0.91 % at `-O0` (3.3145 G to 3.3447 G) and +0.57 % at `-O2`, so the
+table check runs always and the rest stays with `-fvir-verify`.
+
+What it found: nothing.  The full check ran over vcc-ctests at -O0 to -O3,
+cxx-run -O0123, cxx-c-suites, vcc-x86 -O0/2/3, Stockfish -O2 and the
+suites and SQLite of `bench/vir-failures.py` without an error; every
+builder today makes instructions the table accepts (TB1 found the one
+exception, asm's i16x8).
+
+The rule "is this operand kind a value" had four private copies (vir.cpp,
+if-conversion, vectorize, the pre-IR's `virbuild_operand_kind_is_value`)
+besides the verifier's; it is now `vir::operand_kind_is_value` in vir.h.
 
 ## Measurements to report
 

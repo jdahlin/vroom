@@ -37,7 +37,7 @@ static void verify_fail(vir::VerifyState *v, const char *rule, uint32_t blk,
     va_list ap;
     std::array<char, 300> t;
 
-    if (v->error_count++ >= v->error_maximum)
+    if (v->error_count++ >= v->error_maximum || !v->output)
         return;
     common::buffer_format_append(v->output, "@%s",
                                  vir::function_name(v->unit, v->function));
@@ -128,12 +128,6 @@ bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
                (rty == vir::Type::F64 && ty == vir::Type::I64);
     }
     return false;
-}
-
-static bool verify_operand_kind_is_value(uint32_t k)
-{
-    return (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) ||
-           k == vir::VirOperandKindConstv;
 }
 
 /* ---------------- signatures ---------------- */
@@ -541,7 +535,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             }
             continue;
         }
-        if (!vir::verify_operand_kind_is_value(kd))
+        if (!vir::operand_kind_is_value(kd))
             continue;
         if (val == 0 || val >= f->insn_count ||
             (!vir::verify_type_is_value(f->insns[val].type) &&
@@ -758,6 +752,13 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             return;
         }
     }
+}
+
+bool insn_check(vir::Function *f, uint32_t idx, common::Buffer *out)
+{
+    vir::VerifyState v = {.function = f, .output = out, .error_maximum = 1};
+    vir::verify_insn_check(&v, VIR_BLOCK_NONE, VIR_BLOCK_NONE, idx);
+    return v.error_count == 0;
 }
 
 /* ---------------- phase 2 ---------------- */

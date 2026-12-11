@@ -46,12 +46,6 @@ using vir::snapshot::terminator;
 constexpr uint32_t NONE = VIR_BLOCK_NONE;
 constexpr uint32_t SELECTS_MAX = 8;
 
-bool operand_kind_is_value(uint8_t k)
-{
-    return (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) ||
-           k == vir::VirOperandKindConstv;
-}
-
 bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)
 {
     const vir::Insn *in = &f->insns[v];
@@ -113,7 +107,7 @@ struct Pass {
             return false;
         std::array<uint32_t, 3> u = {x.a, x.b, x.c}, v = {y.a, y.b, y.c};
         for (size_t k = 0; k < 3; k++) {
-            if (operand_kind_is_value(
+            if (vir::operand_kind_is_value(
                     vir::opcode_info(x.op).operand_kinds[k])) {
                 if (!same_expression(u[k], v[k], budget))
                     return false;
