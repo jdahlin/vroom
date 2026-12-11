@@ -1373,6 +1373,13 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                access to every use, as an unsupported one does
                (SemaAccess.cpp's MatchesFriend)) */
             entity_table[c].access_unchecked = true;
+            /* (no recovery in a substitution: the error decides it) */
+            if (!analysing || diagnostics.suppressed || substituting)
+                return ill_formed_at_token(n.first_token(),
+                                           "a friend declaration of an "
+                                           "implicit member is missing its "
+                                           "exception specification",
+                                           "except.spec");
             return recovered_error_at(n.first_token(),
                                       "a friend declaration of an implicit "
                                       "member is missing its exception "

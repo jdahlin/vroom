@@ -458,7 +458,17 @@ AnalysisResult SemanticAnalysis::recovered_error_at(TokenIndex at,
                                                     const char *rule,
                                                     const char *subclause)
 {
-    /* the diagnostic is issued; recovery returns well_formed */
+    /* the diagnostic is issued (once per rule and token in this
+       declaration); recovery returns well_formed */
+    for (const RecoveredError &x : recovered_errors)
+        if (x.in == current_declaration && x.at == at && x.rule == rule) {
+            record_recovered_error();
+            return AnalysisResult::WellFormed;
+        }
+    if (recovered_errors.size() >= 64)
+        recovered_errors.clear();
+    recovered_errors.append(
+        RecoveredError{.in = current_declaration, .at = at, .rule = rule});
     (void)ill_formed_at_token(at, rule, subclause);
     record_recovered_error();
     return AnalysisResult::WellFormed;

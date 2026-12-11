@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -std=c++98 -fsyntax-only -verify %s
+// expected-no-diagnostics
 // a long chain of private virtual bases: each class's destructor check
 // walks every virtual base once (the analysis was exponential).
 class t0 { virtual void f(); };

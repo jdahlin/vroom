@@ -302,13 +302,15 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
  */
 bool Parser::undeclared_for_certain(uint32_t name, bool in_template)
 {
-    if ((tree.count(SyntaxKind::Unparsed) && !deferring &&
-         unparsed_may_declare(name)) ||
-        (collecting_members && !deferring) || lookup_in_member_scope ||
+    /* (the scan of the tree's unparsed declarations last: it costs a
+       pass over the tree) */
+    if ((collecting_members && !deferring) || lookup_in_member_scope ||
         names.within_class_template_member() ||
         (!in_template && names.within_template()) ||
         names_compiler_builtin(name) ||
-        tokens.files.behavior.microsoft_compatibility)
+        tokens.files.behavior.microsoft_compatibility ||
+        (tree.count(SyntaxKind::Unparsed) && !deferring &&
+         unparsed_may_declare(name)))
         return false;
     for (uint32_t declared : friend_names)
         if (declared == name)

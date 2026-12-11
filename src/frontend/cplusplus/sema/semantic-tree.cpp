@@ -70,7 +70,10 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     if (object.kind != Type::Kind::ClassType)
         return;
     EntityIndex destructor = entity_table[object.entity].details().destructor;
-    for (size_t i = 0; i < implicit_destructor_errors.size(); i++) {
+    /* (a requirement deferred with an unused implicit member's definition,
+       mark_needed, is no first use yet: the error stays for the use) */
+    for (size_t i = 0;
+         !needs_deferred_by && i < implicit_destructor_errors.size(); i++) {
         if (implicit_destructor_errors[i] != object.entity)
             continue;
         size_t last = implicit_destructor_errors.size() - 1;

@@ -2006,6 +2006,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             for (SyntaxElement a : arguments) {
                 ExpressionMeaning e;
                 FunctionSet named_set;
+                size_t types_before = types.size();
+                bool one_specialization = false;
                 if (named_function_set(a, named_set)) {
                     /* [basic.lookup.argdep]/2: "If an argument is the name
                        or address of an overload set, its associated
@@ -2017,11 +2019,18 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                     for (EntityIndex f2 : named_set.functions)
                         types.append(entity_table[f2].type);
                 } else if (TokenIndex at{};
-                           template_id_argument_types(a, types, at)) {
+                           template_id_argument_types(a, types, at,
+                                                      one_specialization) &&
+                           !one_specialization) {
                     /* (a template-id naming function templates: the same,
-                       its specialization chosen for the parameter) */
+                       its specialization chosen for the parameter; one
+                       that names a single specialization is a typed
+                       argument, below) */
                     e.overload_name = at;
                 } else if (!a.is(SyntaxKind::BracedInitList)) {
+                    /* (the types a single specialization's template-id
+                       added: its own type is added instead) */
+                    types.resize(types_before);
                     VTRY_SET(r, passed_expression(a, e));
                     types.append(e.type);
                 }

@@ -208,8 +208,10 @@ bool SemanticAnalysis::named_function_set(SyntaxElement e,
    associated with its type template arguments" (a type whose entities
    analysis cannot follow adds nothing) */
 bool SemanticAnalysis::template_id_argument_types(
-    SyntaxElement e, OwnedArray<QualifiedType> &types, TokenIndex &at)
+    SyntaxElement e, OwnedArray<QualifiedType> &types, TokenIndex &at,
+    bool &one_specialization)
 {
+    one_specialization = false;
     auto name = without_parentheses(e);
     if (name.is(SyntaxKind::UnaryExpression) && name.size() == 2 &&
         first_element(name.elements()).is(PreprocessingOpOrPunc::Ampersand))
@@ -237,6 +239,16 @@ bool SemanticAnalysis::template_id_argument_types(
     function_template_overloads(function_templates[found].name, group);
     if (group.empty())
         group.append(found);
+    /* (one template whose parameters are all given, none a pack: the
+       template-id names one specialization, [temp.arg.explicit]/4) */
+    if (group.size() == 1) {
+        const FunctionTemplate &t = function_templates[group[0]];
+        bool pack = false;
+        for (EntityIndex p : template_parameters_of(t))
+            if (template_parameter_entity_is_pack(p))
+                pack = true;
+        one_specialization = !pack && specified.size() == t.parameter_count;
+    }
     auto add = [&](QualifiedType t) {
         OwnedArray<EntityIndex> classes, namespaces;
         if (associated_with(t, classes, namespaces, false))
