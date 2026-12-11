@@ -105,8 +105,12 @@ void CLowering::psabi_definition(EntityIndex e, uint32_t s,
 
     cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiResult, s,
                                tokens.location(result_at));
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
-    for (uint32_t i = 0; i < body.count && i < parameters.size(); i++) {
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(
+        body.as<SemanticNode::Kind::FunctionBody>().parameters_first());
+    for (uint32_t i = 0;
+         i < body.as<SemanticNode::Kind::FunctionBody>().parameters_count() &&
+         i < parameters.size();
+         i++) {
         TokenIndex at = parameter_token(entity_index_in(items[i]), first, end);
         cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiParameter,
                                    parameters[i], tokens.location(at));
@@ -146,12 +150,13 @@ void CLowering::psabi_constructor_call(TokenIndex at, uint32_t call)
 void CLowering::psabi_call(const SemanticNode &n, uint32_t call)
 {
     if (!psabi_call_wanted(call) ||
-        record(node(n.a).type).kind == Type::Kind::Pointer ||
+        record(node(n.as<SemanticNode::Kind::Call>().callee()).type).kind ==
+            Type::Kind::Pointer ||
         analysis.token_in_system_header(n.at))
         return;
-    uint32_t named = n.a;
+    uint32_t named = n.as<SemanticNode::Kind::Call>().callee();
     if (node(named).kind == SemanticNode::Kind::Conversion)
-        named = node(named).a;
+        named = node(named).as<SemanticNode::Kind::Conversion>().operand();
     TokenIndex at = n.at;
     if (node(named).at)
         at = node(named).at;

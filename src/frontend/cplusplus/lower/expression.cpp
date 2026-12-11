@@ -8,9 +8,9 @@ namespace cplusplus::lowering
 /* [expr.const]/13: whether call n names an immediate function */
 bool CLowering::calls_immediate_function(const SemanticNode &n) const
 {
-    uint32_t callee = n.a;
+    uint32_t callee = n.as<SemanticNode::Kind::Call>().callee();
     while (callee && node(callee).kind == SemanticNode::Kind::Conversion)
-        callee = node(callee).a;
+        callee = node(callee).as<SemanticNode::Kind::Conversion>().operand();
     return callee && node(callee).kind == SemanticNode::Kind::Entity &&
            analysis.entity_table[node(callee).entity_a()].immediate;
 }
@@ -49,7 +49,9 @@ uint32_t CLowering::expression(uint32_t index)
         OwnedArray<uint32_t> items;
         const SemanticNode &blk =
             node(statement_expression_node.substatement());
-        block_items(blk.first, blk.count, items);
+        block_items(blk.as<SemanticNode::Kind::Block>().statements_first(),
+                    blk.as<SemanticNode::Kind::Block>().statements_count(),
+                    items);
         const struct Type &rt = record(n.type);
         bool is_void = rt.kind == Type::Kind::Fundamental &&
                        rt.fundamental == FundamentalType::Void;
@@ -205,9 +207,9 @@ uint32_t CLowering::expression(uint32_t index)
         return binary(n);
     case SemanticNode::Kind::LogicalAnd:
     case SemanticNode::Kind::LogicalOr: {
-        uint32_t a = expression(n.a);
+        uint32_t a = expression(n.children()[0]);
         conditional_depth++;
-        uint32_t b = expression(n.b);
+        uint32_t b = expression(n.children()[1]);
         conditional_depth--;
         if (!a || !b)
             return 0;

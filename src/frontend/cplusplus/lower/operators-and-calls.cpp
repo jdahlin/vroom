@@ -455,9 +455,9 @@ uint32_t CLowering::assignment(const SemanticNode &n)
 uint32_t CLowering::stdc_bits(const SemanticNode &n, cc::AstQualifiedType t,
                               uint32_t argument)
 {
-    uint32_t callee = n.a;
+    uint32_t callee = n.as<SemanticNode::Kind::Call>().callee();
     if (node(callee).kind == SemanticNode::Kind::Conversion)
-        callee = node(callee).a;
+        callee = node(callee).as<SemanticNode::Kind::Conversion>().operand();
     const GnuBuiltin &row =
         gnu_builtin_at(analysis.entity_table[node(callee).entity_a()]
                            .details()
@@ -575,7 +575,10 @@ uint32_t CLowering::stdc_bits(const SemanticNode &n, cc::AstQualifiedType t,
     }
     case BuiltinStdcOp::Bitreverse: {
         if (bytes == 1 &&
-            record(node(analysis.semantics.items(n.first)[0]).type)
+            record(
+                node(analysis.semantics.items(
+                         n.as<SemanticNode::Kind::Call>().arguments_first())[0])
+                    .type)
                     .fundamental == FundamentalType::Bool) {
             r = x();
             break;
@@ -615,7 +618,8 @@ uint32_t CLowering::x86_header_call(uint32_t function,
     if (node(function).kind == SemanticNode::Kind::Conversion &&
         static_cast<ConversionKind>(node(function).op) ==
             ConversionKind::FunctionToPointer)
-        function = node(function).a;
+        function =
+            node(function).as<SemanticNode::Kind::Conversion>().operand();
     if (node(function).kind != SemanticNode::Kind::Entity)
         return 0;
     const Entity &f = analysis.entity_table[node(function).entity_a()];
@@ -637,7 +641,8 @@ const char *CLowering::library_name(uint32_t function, size_t &length,
     if (node(function).kind == SemanticNode::Kind::Conversion &&
         static_cast<ConversionKind>(node(function).op) ==
             ConversionKind::FunctionToPointer)
-        function = node(function).a;
+        function =
+            node(function).as<SemanticNode::Kind::Conversion>().operand();
     if (node(function).kind != SemanticNode::Kind::Entity)
         return nullptr;
     const Entity &f = analysis.entity_table[node(function).entity_a()];
@@ -742,11 +747,12 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
     case BuiltinLowering::ClearPadding: {
         /* [ext:clang_builtin_functions] zero every byte of the pointee object
            that no base or non-static data member occupies */
-        if (!n.count)
+        if (!n.as<SemanticNode::Kind::Call>().arguments_count())
             return cast(cc::ast_builder_integer(
                             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0),
                         void_type, cc::AstCastVoid);
-        uint32_t arg_node = analysis.semantics.items(n.first)[0];
+        uint32_t arg_node = analysis.semantics.items(
+            n.as<SemanticNode::Kind::Call>().arguments_first())[0];
         QualifiedType ptr_type = node(arg_node).type;
         QualifiedType pointee = record(ptr_type).operand;
         uint64_t total = cc::ast_builder_type_size(c, type(pointee, n.at));
@@ -871,18 +877,21 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
            an alignment a (held when it is no constant): in unsigned long
            long, (x + (a - 1)) & ~(a - 1), x & ~(a - 1), or
            (x & (a - 1)) == 0, converted back (a pointer: from its address) */
-        uint32_t callee = n.a;
+        uint32_t callee = n.as<SemanticNode::Kind::Call>().callee();
         if (node(callee).kind == SemanticNode::Kind::Conversion)
-            callee = node(callee).a;
+            callee =
+                node(callee).as<SemanticNode::Kind::Conversion>().operand();
         const GnuBuiltin &row =
             gnu_builtin_at(analysis.entity_table[node(callee).entity_a()]
                                .details()
                                .gnu_builtin_row);
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(
+            n.as<SemanticNode::Kind::Call>().arguments_first());
         bool pointer = record(node(items[0]).type).kind == Type::Kind::Pointer;
         uint32_t alignment = items[1];
         while (node(alignment).kind == SemanticNode::Kind::Conversion)
-            alignment = node(alignment).a;
+            alignment =
+                node(alignment).as<SemanticNode::Kind::Conversion>().operand();
         cc::AstQualifiedType wide =
             cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
         cc::AstQualifiedType narrow =
@@ -950,20 +959,25 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
 
 bool CLowering::unevaluated_temporaries(const SemanticNode &n)
 {
-    uint32_t callee = n.a;
+    uint32_t callee = n.as<SemanticNode::Kind::Call>().callee();
     if (node(callee).kind == SemanticNode::Kind::Conversion)
-        callee = node(callee).a;
-    if (n.count != 1 || node(callee).kind != SemanticNode::Kind::Entity)
+        callee = node(callee).as<SemanticNode::Kind::Conversion>().operand();
+    if (n.as<SemanticNode::Kind::Call>().arguments_count() != 1 ||
+        node(callee).kind != SemanticNode::Kind::Entity)
         return false;
-    uint16_t row = analysis.entity_table[entity_index_in(node(callee).a)]
-                       .details()
-                       .gnu_builtin_row;
+    uint16_t row =
+        analysis
+            .entity_table
+                [node(callee).as<SemanticNode::Kind::Entity>().entity()]
+            .details()
+            .gnu_builtin_row;
     if (!row || gnu_builtin_at(row).fold != BuiltinFold::ConstantP)
         return false;
     /* (lowered to see what it would make, then forgotten) */
     size_t first = temporaries.size();
     size_t first_destruction = destructions.size();
-    uint32_t operand = expression(analysis.semantics.items(n.first)[0]);
+    uint32_t operand = expression(analysis.semantics.items(
+        n.as<SemanticNode::Kind::Call>().arguments_first())[0]);
     bool made = operand && destructions.size() > first_destruction;
     temporaries.resize(first);
     destructions.resize(first_destruction);
@@ -982,16 +996,18 @@ uint32_t CLowering::trivial_assignment_call(const SemanticNode &n)
         return fail("a call of a trivial assignment operator outside a "
                     "statement",
                     n.at);
-    uint32_t object = expression(n.b);
+    uint32_t object = expression(n.as<SemanticNode::Kind::Call>().object());
     if (!object)
         return 0;
-    uint32_t source = expression(analysis.semantics.items(n.first)[0]);
+    uint32_t source = expression(analysis.semantics.items(
+        n.as<SemanticNode::Kind::Call>().arguments_first())[0]);
     if (!source)
         return 0;
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
     cc::AstQualifiedType pointer = pointer_to(t);
     uint32_t right_first = 0;
-    if (n.d && !side_effect_free(source)) {
+    if (n.as<SemanticNode::Kind::Call>().right_first() &&
+        !side_effect_free(source)) {
         /* [expr.ass]/1: an operator's right operand before its left */
         cc::AstQualifiedType st = type_of(source);
         uint32_t from = c_local(c, st);
@@ -1098,7 +1114,7 @@ uint32_t CLowering::call(const SemanticNode &n)
         if (node(named).kind == SemanticNode::Kind::Conversion &&
             static_cast<ConversionKind>(node(named).op) ==
                 ConversionKind::FunctionToPointer)
-            named = node(named).a;
+            named = node(named).as<SemanticNode::Kind::Conversion>().operand();
         if (node(named).kind == SemanticNode::Kind::Entity &&
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
              GnuFlag::IsConstantEvaluated))
@@ -1405,7 +1421,10 @@ uint32_t CLowering::conditional_omitted(const SemanticNode &n,
                                         cc::AstQualifiedType t)
 {
     if (!is_glvalue(n)) {
-        uint32_t value = expression(n.d), otherwise = expression(n.c);
+        uint32_t value = expression(
+                     n.as<SemanticNode::Kind::Conditional>().omitted_operand()),
+                 otherwise = expression(
+                     n.as<SemanticNode::Kind::Conditional>().when_false());
         if (!value || !otherwise)
             return 0;
         return make(cc::AstNodeConditional, ast_unqualified_type(t), value, 0,
@@ -1416,7 +1435,10 @@ uint32_t CLowering::conditional_omitted(const SemanticNode &n,
                     "result outside a function",
                     n.at);
     cc::AstQualifiedType pointer = pointer_to(t);
-    uint32_t first = object(n.d), second = object(n.c);
+    uint32_t first = object(
+                 n.as<SemanticNode::Kind::Conditional>().omitted_operand()),
+             second =
+                 object(n.as<SemanticNode::Kind::Conditional>().when_false());
     if (!first || !second)
         return 0;
     uint32_t symbol = c_local(c, pointer);

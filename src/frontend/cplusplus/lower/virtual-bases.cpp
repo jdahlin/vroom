@@ -55,7 +55,7 @@ bool CLowering::at_this(uint32_t n) const
             x.kind == SemanticNode::Kind::Indirection ||
             (x.kind == SemanticNode::Kind::Conversion &&
              x.conversion() == ConversionKind::LvalueToRvalue))
-            n = x.a;
+            n = x.children()[0];
         else
             return false;
     }
@@ -212,13 +212,18 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
         }
         uint32_t where = 0;
         if (from_vtt && group.in_virtual_base) {
-            where = virtual_base_address(expression(n.a), expression(n.a), k,
-                                         group.in_virtual_base, vppp);
+            where = virtual_base_address(
+                expression(
+                    n.as<SemanticNode::Kind::VtablePointerStore>().object()),
+                expression(
+                    n.as<SemanticNode::Kind::VtablePointerStore>().object()),
+                k, group.in_virtual_base, vppp);
             if (where && group.offset_in_virtual)
                 where = offset_pointer(
                     where, static_cast<int64_t>(group.offset_in_virtual), vppp);
         } else {
-            uint32_t self = expression(n.a);
+            uint32_t self = expression(
+                n.as<SemanticNode::Kind::VtablePointerStore>().object());
             if (!self)
                 return 0;
             where = cast(self, vppp, cc::AstCastPointerToPointer);
@@ -246,7 +251,7 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
 uint32_t CLowering::null_checked_offset(const SemanticNode &n, int64_t offset,
                                         cc::AstQualifiedType t)
 {
-    uint32_t operand = n.a;
+    uint32_t operand = n.as<SemanticNode::Kind::Conversion>().operand();
     for (;;) {
         const SemanticNode &x = node(operand);
         if (x.kind != SemanticNode::Kind::Conversion)
@@ -661,7 +666,8 @@ bool CLowering::complete_variant(EntityIndex e)
         cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
         return direct_function(e, complete, body.at, 3);
     }
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(
+        body.as<SemanticNode::Kind::FunctionBody>().parameters_first());
     uint32_t self = symbol(entity_index_in(items[0]), body.at);
     if (!self)
         return false;
@@ -686,8 +692,9 @@ bool CLowering::complete_variant(EntityIndex e)
     structor_variant = 3;
     structor_class = k;
     structor_this = entity_index_in(items[0]);
-    std::array<uint32_t, 2> statements = {c_statement(c, call),
-                                          statement(body.c)};
+    std::array<uint32_t, 2> statements = {
+        c_statement(c, call),
+        statement(body.as<SemanticNode::Kind::FunctionBody>().destructions())};
     in_function = false;
     structor_variant = 0;
     structor_class = 0;

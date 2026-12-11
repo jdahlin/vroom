@@ -134,7 +134,9 @@ uint32_t CLowering::read(uint32_t n)
     const SemanticNode &x = node(n);
     cc::AstQualifiedType t = type(x.type, x.at);
     if (x.kind == SemanticNode::Kind::Comma)
-        return comma(ast_unqualified_type(t), discard_written(x.a), read(x.b));
+        return comma(ast_unqualified_type(t),
+                     discard_written(x.as<SemanticNode::Kind::Comma>().left()),
+                     read(x.as<SemanticNode::Kind::Comma>().right()));
     if (x.kind == SemanticNode::Kind::Conditional &&
         x.as<SemanticNode::Kind::Conditional>().when_true())
         return make(
@@ -443,7 +445,8 @@ uint32_t CLowering::default_argument(const SemanticNode &n)
         call_site_at = n.at;
         call_site_function = n.entity_b();
     }
-    uint32_t made = expression(n.a);
+    uint32_t made =
+        expression(n.as<SemanticNode::Kind::DefaultArgument>().initializer());
     call_site_at = outer_at;
     call_site_function = outer_function;
     return made;

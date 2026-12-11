@@ -116,9 +116,10 @@ uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
     Collection each;
     if (construct) {
         each = collect(false);
-        CheckedSpan<const uint32_t> given =
-            analysis.semantics.items(construct->first);
-        argument_count = construct->count;
+        CheckedSpan<const uint32_t> given = analysis.semantics.items(
+            construct->as<SemanticNode::Kind::Construct>().arguments_first());
+        argument_count =
+            construct->as<SemanticNode::Kind::Construct>().arguments_count();
         for (uint32_t k = 0; k < argument_count; k++) {
             uint32_t a = expression(given[k]);
             if (!a)

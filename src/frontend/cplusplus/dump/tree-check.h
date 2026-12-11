@@ -709,7 +709,8 @@ struct TreeChecker {
     bool function_handlers(uint32_t n) const
     {
         const SemanticNode &t = analysis.semantics[n];
-        return t.kind == SemanticNode::Kind::TryStatement && !t.a;
+        return t.kind == SemanticNode::Kind::TryStatement &&
+               !t.as<SemanticNode::Kind::TryStatement>().block();
     }
 };
 

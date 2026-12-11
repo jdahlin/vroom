@@ -2254,6 +2254,16 @@ class SemanticNode
     /* a to d, 0 where the field holds no child node of this kind (the
        kinds with a view) */
     std::array<uint32_t, 4> children() const;
+    /* for a walk over a node of any kind: its list (count 0 where the
+       kind has none) */
+    uint32_t list_first() const
+    {
+        return first;
+    }
+    uint32_t list_count() const
+    {
+        return count;
+    }
 
     /* op by kind: a Conversion's conversion, an Increment's direction, an
        operator's token; the ASan build checks the kind where it is one */

@@ -19,7 +19,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     labels.clear();
     label_paths.clear();
     label_paths_made = false;
-    function_root = body.a;
+    function_root = body.as<SemanticNode::Kind::FunctionBody>().block();
     in_function = true;
     defining_symbol = s;
     body_may_throw = false;
@@ -29,12 +29,18 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     const struct Type &f = record(x.type);
     CheckedSpan<const QualifiedType> types =
         analysis.type_table.parameters(x.type.unqualified());
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(body.first);
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(
+        body.as<SemanticNode::Kind::FunctionBody>().parameters_first());
     /* a member function's this comes first */
     uint32_t implicit = 0;
-    if (body.count > f.parameter_count)
-        implicit = body.count - f.parameter_count;
-    for (uint32_t i = 0; i < body.count; i++) {
+    if (body.as<SemanticNode::Kind::FunctionBody>().parameters_count() >
+        f.parameter_count)
+        implicit =
+            body.as<SemanticNode::Kind::FunctionBody>().parameters_count() -
+            f.parameter_count;
+    for (uint32_t i = 0;
+         i < body.as<SemanticNode::Kind::FunctionBody>().parameters_count();
+         i++) {
         uint32_t p = 0;
         if (items[i])
             p = symbol(entity_index_in(items[i]), body.at);
@@ -87,13 +93,16 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
             result_local = c_local(c, type(f.operand, body.at));
             opening.append(c_declare(c, result_local));
         }
-        named_return = analysis.named_return_variable(body.a);
+        named_return = analysis.named_return_variable(
+            body.as<SemanticNode::Kind::FunctionBody>().block());
     }
     /* [impl.clang] the parameters destroyed here, not by the caller: after
        the body, last declared first.  An inheriting constructor hands its
        own on to the constructor it inherits, which destroys them */
     if (!x.details().inherited_constructor)
-        for (uint32_t i = implicit; i < body.count; i++) {
+        for (uint32_t i = implicit;
+             i < body.as<SemanticNode::Kind::FunctionBody>().parameters_count();
+             i++) {
             QualifiedType t = types[i - implicit];
             if (!analysis.destroyed_by_callee(t))
                 continue;
@@ -117,10 +126,10 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
             live.append(r);
         }
     size_t parameter_objects = live.size();
-    if (body.c) {
+    if (body.as<SemanticNode::Kind::FunctionBody>().destructions()) {
         ScopeRecord r;
         r.kind = ScopeRecord::Kind::Subobjects;
-        r.symbol = body.c;
+        r.symbol = body.as<SemanticNode::Kind::FunctionBody>().destructions();
         live.append(r);
     }
     OwnedArray<uint32_t> initializations, ending;
@@ -129,20 +138,28 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         cc::ast_builder_options(c)->vir_aid.cxx_skip_body) {
         /* the direct builder only: no C body, but the static locals'
            definitions (their symbols hold their initializers) */
-        define_static_locals(body.a);
+        define_static_locals(
+            body.as<SemanticNode::Kind::FunctionBody>().block());
         /* (a function-try-block's handlers, [except.pre]/1) */
-        if (body.d) {
-            const SemanticNode &handlers = node(body.d);
-            CheckedSpan<const uint32_t> catches =
-                analysis.semantics.items(handlers.first);
-            for (uint32_t i = 0; i < handlers.count; i++)
+        if (body.as<SemanticNode::Kind::FunctionBody>().handlers()) {
+            const SemanticNode &handlers =
+                node(body.as<SemanticNode::Kind::FunctionBody>().handlers());
+            CheckedSpan<const uint32_t> catches = analysis.semantics.items(
+                handlers.as<SemanticNode::Kind::TryStatement>()
+                    .handlers_first());
+            for (uint32_t i = 0;
+                 i < handlers.as<SemanticNode::Kind::TryStatement>()
+                         .handlers_count();
+                 i++)
                 define_static_locals(catches[i]);
         }
         if (failure.what)
             return false;
         uint32_t empty = block(nullptr, 0);
-        cc::ast_builder_node_location(c, empty,
-                                      tokens.location(node(body.a).at));
+        cc::ast_builder_node_location(
+            c, empty,
+            tokens.location(
+                node(body.as<SemanticNode::Kind::FunctionBody>().block()).at));
         struct cc::Node &nb = cc::ast_builder_ast(c)->nodes[empty];
         auto n = parameters.size();
         nb.a = cc::ast_builder_list(c, parameters.data(), n);
@@ -160,18 +177,22 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         psabi_definition(e, s, body, parameters);
         return direct_function(e, s, body.at, variant);
     }
-    if (body.c) {
+    if (body.as<SemanticNode::Kind::FunctionBody>().destructions()) {
         /* (in the scope the destructions are in) */
-        guard_subobjects(body.c, ending);
+        guard_subobjects(
+            body.as<SemanticNode::Kind::FunctionBody>().destructions(), ending);
         if (failure.what)
             return false;
     }
-    if (body.b) {
-        member_initializations(body.b, initializations);
+    if (body.as<SemanticNode::Kind::FunctionBody>().member_initializers()) {
+        member_initializations(
+            body.as<SemanticNode::Kind::FunctionBody>().member_initializers(),
+            initializations);
         if (failure.what)
             return false;
     }
-    uint32_t block_node = scoped_block(node(body.a), 0);
+    uint32_t block_node = scoped_block(
+        node(body.as<SemanticNode::Kind::FunctionBody>().block()), 0);
     if (!initializations.empty()) {
         /* the member initializations, then the body; the guards are
            cleared where the constructor is left normally */
@@ -182,21 +203,24 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
                     c_statement(c, guard_clear(live[i].guard)));
         block_node = block(initializations);
     }
-    if (body.c) {
+    if (body.as<SemanticNode::Kind::FunctionBody>().destructions()) {
         /* [class.dtor]/13: after the body, the members and bases */
         ending.append(block_node);
-        ending.append(subobject_destructions(body.c));
+        ending.append(subobject_destructions(
+            body.as<SemanticNode::Kind::FunctionBody>().destructions()));
         block_node = block(ending);
     }
     destruction_guards.clear();
-    if (body.d && !failure.what) {
+    if (body.as<SemanticNode::Kind::FunctionBody>().handlers() &&
+        !failure.what) {
         /* [except.pre]/1: a function-try-block's handlers around the member initializations, the body and
            a destructor's destruction of the subobjects; [except.handle]/11: in the parameters' scope.
            [except.ctor]/3: the subobjects constructed are destroyed while unwinding, before the handler
            is entered (their guards are inside the try) */
         live.resize(parameter_objects);
         block_node = guarded_by_handlers(
-            block_node, node(body.d),
+            block_node,
+            node(body.as<SemanticNode::Kind::FunctionBody>().handlers()),
             x.special == Entity::SpecialMember::Constructor ||
                 x.special == Entity::SpecialMember::Destructor);
         if (!block_node)
@@ -248,8 +272,10 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     if (failure.what)
         return false;
     /* -g: the function's own line is its body's '{' */
-    cc::ast_builder_node_location(c, block_node,
-                                  tokens.location(node(body.a).at));
+    cc::ast_builder_node_location(
+        c, block_node,
+        tokens.location(
+            node(body.as<SemanticNode::Kind::FunctionBody>().block()).at));
     struct cc::Node &b = cc::ast_builder_ast(c)->nodes[block_node];
     auto count = parameters.size();
     b.a = cc::ast_builder_list(c, parameters.data(), count);
@@ -352,17 +378,19 @@ void CLowering::define_static_locals_in(uint32_t n)
     const SemanticNode &x = node(n);
     switch (x.kind) {
     case Kind::StatementExpression:
-        define_static_locals(x.a);
-        define_static_locals_in(x.b);
+        define_static_locals(
+            x.as<SemanticNode::Kind::StatementExpression>().substatement());
+        define_static_locals_in(
+            x.as<SemanticNode::Kind::StatementExpression>().result());
         return;
     case Kind::Comma:
     case Kind::Binary:
-        define_static_locals_in(x.a);
-        define_static_locals_in(x.b);
+        define_static_locals_in(x.children()[0]);
+        define_static_locals_in(x.children()[1]);
         return;
     case Kind::Conversion:
     case Kind::Unary:
-        define_static_locals_in(x.a);
+        define_static_locals_in(x.children()[0]);
         return;
     default:
         return;
@@ -465,9 +493,12 @@ bool CLowering::throw_symbols(const SemanticNode *n, codegen::ThrowSymbols *out)
     out->allocate = l->cxa_allocate_exception;
     out->free = l->cxa_free_exception;
     out->thrown = l->cxa_throw;
-    out->type = l->typeinfo(n->computation.unqualified(), n->at);
+    out->type = l->typeinfo(
+        n->as<SemanticNode::Kind::ThrowException>().thrown().unqualified(),
+        n->at);
     QualifiedType element;
-    EntityIndex destructor = l->element_destructor(n->computation, element);
+    EntityIndex destructor = l->element_destructor(
+        n->as<SemanticNode::Kind::ThrowException>().thrown(), element);
     if (destructor) {
         out->destructor = l->special_callee(destructor, n->at);
         if (!out->destructor)
@@ -1315,7 +1346,9 @@ bool CLowering::function_definition(EntityIndex e)
         pointer_to(type(analysis.entity_table[x.enclosing].type, body.at)));
     for (uint32_t i = 0; i < f.parameter_count; i++)
         parameter_types.append(parameter_type(types[i], body.at));
-    for (uint32_t i = 0; i < body.count; i++) {
+    for (uint32_t i = 0;
+         i < body.as<SemanticNode::Kind::FunctionBody>().parameters_count();
+         i++) {
         cc::AstQualifiedType t = parameter_types[i];
         uint32_t p = c_local(c, t);
         cc::ast_builder_symbol_flags_add(c, p, cc::AstSymbolFlagParameter);
@@ -1326,14 +1359,20 @@ bool CLowering::function_definition(EntityIndex e)
     uint32_t callee = cast(make(cc::AstNodeVariable, function, s, 0, 0, 0, 0),
                            pointer_to(function), cc::AstCastFunctionDecay);
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-    uint32_t call = make(cc::AstNodeCall, void_type, callee,
-                         cc::ast_builder_list(c, arguments.data(), body.count),
-                         body.count, 0, 0);
+    uint32_t call = make(
+        cc::AstNodeCall, void_type, callee,
+        cc::ast_builder_list(
+            c, arguments.data(),
+            body.as<SemanticNode::Kind::FunctionBody>().parameters_count()),
+        body.as<SemanticNode::Kind::FunctionBody>().parameters_count(), 0, 0);
     uint32_t statement_node = c_statement(c, call);
     uint32_t thunk = block(&statement_node, 1);
     struct cc::Node &t = cc::ast_builder_ast(c)->nodes[thunk];
-    t.a = cc::ast_builder_list(c, forwarded.data(), body.count);
-    t.aux = static_cast<uint16_t>(body.count);
+    t.a = cc::ast_builder_list(
+        c, forwarded.data(),
+        body.as<SemanticNode::Kind::FunctionBody>().parameters_count());
+    t.aux = static_cast<uint16_t>(
+        body.as<SemanticNode::Kind::FunctionBody>().parameters_count());
     cc::ast_builder_symbol_body(c, complete, thunk);
     cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
     /* Apple's returns this, which the forwarding above does not: built from
@@ -1424,7 +1463,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             if (!n.as<SemanticNode::Kind::InitializerList>().elements_count())
                 return true;
             EntityIndex active;
-            if (n.a)
+            if (n.as<SemanticNode::Kind::InitializerList>().union_member())
                 active = n.entity_a();
             if (!active) {
                 for (uint32_t i = 0; i < x.member_count && !active; i++)
@@ -1439,7 +1478,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
                    raw_object_bytes(items[0], m.type, base, {}, 0, bytes,
                                     relocations);
         }
-        if (n.a)
+        if (n.as<SemanticNode::Kind::InitializerList>().union_member())
             return false;
         if (!complete) {
             complete = r.entity;
