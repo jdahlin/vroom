@@ -16,6 +16,7 @@
  * to read one that may be none.
  */
 
+#include "common/asan.h"
 #include "common/fail.h"
 #include "frontend/cplusplus/table-index.h"
 
@@ -160,14 +161,18 @@ template <typename T> class Optional<T &>
             return *stored;
         return otherwise;
     }
+    /* -> and * stand where a pointer was read: checked in an ASan build,
+       as owned.h's subscripts, and in the others a none faults as the
+       pointer did (value() is checked in every build) */
     constexpr T *operator->() const
     {
-        check_present(stored != nullptr);
+        if constexpr (VCC_ASAN)
+            check_present(stored != nullptr);
         return stored;
     }
     constexpr T &operator*() const
     {
-        return value();
+        return *operator->();
     }
     /* the same object, or both none */
     friend constexpr bool operator==(Optional, Optional) = default;
