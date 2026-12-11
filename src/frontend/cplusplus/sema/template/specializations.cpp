@@ -2323,6 +2323,17 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     size_t refusals_before = unsupported.size();
     AnalysisResult r = template_id_arguments(id, ct, arguments);
     drop_uses(uses_before);
+    /* (a default argument that fails for these arguments makes the
+       instantiation ill-formed, [temp.deduct] having no part here) */
+    SyntaxElement written = id.simple_template_id().arguments();
+    size_t given = 0;
+    if (written && written.is(SyntaxKind::TemplateArgumentList))
+        given = (written.size() + 1) / 2;
+    else if (written)
+        given = 1;
+    if (r == AnalysisResult::IllFormed &&
+        given < function_templates[ct].parameter_count)
+        return r;
     if (r != AnalysisResult::WellFormed)
         return not_supported_since(
             n, "temp.explicit",
