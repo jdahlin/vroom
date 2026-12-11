@@ -1173,6 +1173,17 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                  (prior_kind == Entity::Kind::ClassType ||
                   prior_kind == Entity::Kind::Enumeration) &&
                  prior != e;
+    /* [basic.scope.declarative]/4.2 (C++98 [basic.scope.hiding]/2): a
+       variable that hides the class a using-declaration brought before
+       (the target's namespace declared it since) is bound over it, the
+       class still the variable's hidden type */
+    if (is_namespace(scope) && kind == Entity::Kind::Variable &&
+        entity_table[e].details().hidden_type == prior &&
+        entity_table.bound_by_using(scope, name)) {
+        entity_table.bind(scope, name, e, true);
+        used(t, e);
+        return AnalysisResult::WellFormed;
+    }
     if ((!plain && !types) || entity_table[e].details().hidden_type ||
         entity_table[prior].details().hidden_type)
         return not_supported_because(
