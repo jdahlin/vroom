@@ -1712,6 +1712,70 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         "class template argument deduction in a form that has no rules");
 }
 
+/* [over.match.call]/1: the name of a set of more than one function (no
+   function template) whose address e, & name or & C::name in
+   parentheses, is a call's postfix-expression; {} for anything else */
+SyntaxElement SemanticAnalysis::address_of_overload_set(SyntaxElement e)
+{
+    if (!e.is(SyntaxKind::UnaryExpression) || e.size() != 2 ||
+        !first_element(e.elements()).is(PreprocessingOpOrPunc::Ampersand))
+        return {};
+    SyntaxElement named = last_element(e.elements());
+    while (named.is(SyntaxKind::PrimaryExpression) && named.size() == 3 &&
+           first_element(named.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis))
+        named = first_element(named.elements(1));
+    size_t uses_before = name_uses.size();
+    LookupResult x;
+    if (named.is_identifier()) {
+        x = lookup_unqualified(tokens.identifier(named.token()),
+                               LookupFilter::Any);
+    } else if (named.is(SyntaxKind::QualifiedId) && named.size() == 2 &&
+               first_element(named.elements())
+                   .is(SyntaxKind::NestedNameSpecifier) &&
+               last_element(named.elements()).is_identifier()) {
+        NominatedScope scope;
+        size_t errors = diagnostics.error_count;
+        if (nested_name_specifier(first_element(named.elements()))
+                    .into(scope) == AnalysisResult::WellFormed &&
+            scope.entity && diagnostics.error_count == errors)
+            x = lookup_qualified(
+                scope.entity,
+                tokens.identifier(last_element(named.elements()).token()),
+                LookupFilter::Any);
+    }
+    name_uses.resize(uses_before);
+    if (!x.entity || x.ambiguous || x.unknown || x.unknown_entity ||
+        entity_table[x.entity].kind != Entity::Kind::Function ||
+        !entity_table[x.entity].details().next_overload)
+        return {};
+    /* [ext:gnu_attributes] (a function with a pass_object_size parameter
+       has no address, so it is no candidate: not followed yet) */
+    auto object_size_parameter = [&](EntityIndex f) {
+        if (!entity_table[f].first_declaration)
+            return true;
+        SyntaxRef d =
+            entity_table.declaration(entity_table[f].first_declaration).node;
+        for (TokenIndex t = d.first_token(); t < d.end_token(); t++) {
+            if (tokens[t].kind != TokenKind::Identifier)
+                continue;
+            /* (pass_object_size, pass_dynamic_object_size and their
+               __...__ spellings: any name with object_size in it) */
+            size_t length = 0;
+            const char *text = identifier_text(tokens.identifier(t), &length);
+            for (size_t i = 0; i + 11 <= length; i++)
+                if (!memcmp(text + i, "object_size", 11))
+                    return true;
+        }
+        return false;
+    };
+    for (EntityIndex o : overloads_of(x.entity))
+        if (entity_table[o].held_by_template || function_template_of(o) ||
+            object_size_parameter(o))
+            return {};
+    return named;
+}
+
 /*
  * [expr.call]/1: "A function call is a postfix expression followed by
  * parentheses containing a possibly empty, comma-separated list of
@@ -1759,6 +1823,15 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         within != callee && within.is(SyntaxKind::SimpleTemplateId);
     if (within.is(SyntaxKind::QualifiedId) || parenthesized_template_id)
         callee = within;
+    /* [over.match.call]/1: "If the postfix-expression denotes the address
+       of a set of overloaded functions and/or function templates,
+       overload resolution is applied using that set": (&f)(a), (&C::f)(a)
+       of a set of more than one function, its non-static member
+       functions not among the candidates (clang's cwg162) */
+    if (SyntaxElement named = address_of_overload_set(within)) {
+        callee = named;
+        address_of_set_call = n;
+    }
     if (builtin_addressof_call(n))
         return builtin_addressof(n, m);
     if (builtin_shufflevector_call(n))
