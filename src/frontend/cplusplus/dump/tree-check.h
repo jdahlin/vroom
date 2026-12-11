@@ -293,7 +293,10 @@ struct TreeChecker {
             list(n, TreeSort::Initializer, "argument");
             break;
         case SemanticNode::Kind::Member:
-            child(n, node.a, TreeSort::Expression, false, "object");
+            /* (of a value-initialized class, S().b: a zero) */
+            if (!node.a || node.a >= analysis.semantics.size() ||
+                analysis.semantics[node.a].kind != SemanticNode::Kind::Zero)
+                child(n, node.a, TreeSort::Expression, false, "object");
             if (!node.b)
                 problem(n, "no member");
             break;
