@@ -5056,8 +5056,13 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                           "a static const volatile data member shall be "
                           "initialized out of line",
                           "class.static.data");
+    /* (C++98's const volatile integral member: its initializer is a
+       constant expression, the member none, [expr.const]/2's read of a
+       volatile glvalue) */
+    bool volatile_constant = cv.has(cv_volatile) && integral_or_enumeration &&
+                             !s.constexpr_ && !s.inline_;
     if (!constexpr_reference &&
-        (!cv.has(cv_const) || cv.has(cv_volatile) ||
+        (!cv.has(cv_const) || (cv.has(cv_volatile) && !volatile_constant) ||
          (!integral_or_enumeration && !constexpr_floating && !constexpr_class &&
           !constexpr_null)))
         return not_supported_because(
@@ -5150,6 +5155,8 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     Entity &x = entity_table[e];
     if (!wide) {
         x.usable = Constness::Constant;
+        if (volatile_constant)
+            x.usable = Constness::NotConstant;
         x.value = value.value;
     }
     x.definition = value.node;

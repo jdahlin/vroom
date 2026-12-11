@@ -614,10 +614,28 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             function_state.active && !unevaluated && cls &&
             !entity_table[cls].details().lambda &&
             entity_table[e].kind == Entity::Kind::Variable &&
-            entity_table[e].nonstatic_member && derived_from(cls, member_of))
+            entity_table[e].nonstatic_member &&
+            ((cls == member_of && !instantiation_depth) ||
+             derived_from(cls, member_of)))
             return ill_formed_at_token(
                 at, "invalid use of a member in a static member function",
                 "expr.prim.id");
+        /* [class.mfct.non-static]/3 (its implied this is a nested
+           class's): a non-static member function of an enclosing class
+           called in a member function of the nested one, its only
+           function of that name */
+        if (function_state.this_entity && !of_current && !unevaluated &&
+            entity_table[e].kind == Entity::Kind::Function &&
+            entity_table[e].nonstatic_member &&
+            !entity_table[e].details().next_overload && cls &&
+            !entity_table[cls].details().lambda &&
+            lexically_enclosed_in(cls, member_of) &&
+            !derived_from(cls, member_of))
+            return ill_formed_at_token(
+                at,
+                "a non-static member function of an enclosing class called "
+                "without an object of it",
+                "class.mfct.non-static");
         /* [expr.prim.id]/2 allows an unevaluated operand since C++11 (and a
            default member initializer has a this); before it a non-static
            data member's name is only for a member function's body, a
