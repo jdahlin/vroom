@@ -104,6 +104,17 @@ AnalysisResult SemanticAnalysis::capture_type(SyntaxRef at, QualifiedType t,
         type = reference_to(object, false);
         return AnalysisResult::WellFormed;
     }
+    /* [expr.prim.lambda.capture]/10: a class never defined (and of no
+       template) is not captured by copy */
+    if (o.kind == Type::Kind::ClassType) {
+        require_complete(o.entity);
+        const Entity &captured = entity_table[o.entity];
+        if (captured.kind == Entity::Kind::ClassType && !captured.defined &&
+            !templated_class(o.entity) &&
+            !depends_on_template_parameter(captured.type))
+            return ill_formed(at, "a capture by copy of an incomplete class",
+                              "expr.prim.lambda.capture");
+    }
     if (!size_of_type(object) && !no_bytes_type(object))
         return not_supported_because(
             at, "expr.prim.lambda.capture",

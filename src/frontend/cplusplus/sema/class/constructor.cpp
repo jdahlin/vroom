@@ -60,6 +60,34 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
     return tokens.identifier(head.token()) == entity_table[c].name;
 }
 
+/* whether the default argument is, all of it, class c's name and one
+   parenthesized group: X(...), not X(...).m() */
+bool SemanticAnalysis::names_class_call(SyntaxElement e, EntityIndex c)
+{
+    TokenIndex t = e.first_token();
+    TokenIndex end = e.end_token();
+    auto is = [&](TokenIndex k, PreprocessingOpOrPunc op) {
+        return tokens[k].kind == TokenKind::OperatorOrPunctuator &&
+               preprocessing_op_or_punc_primary(tokens[k].op_or_punc) == op;
+    };
+    if (is(t, PreprocessingOpOrPunc::Equal))
+        t++;
+    if (tokens[t].kind != TokenKind::Identifier ||
+        tokens.identifier(t) != entity_table[c].name)
+        return false;
+    t++;
+    if (!is(t, PreprocessingOpOrPunc::LeftParenthesis))
+        return false;
+    int depth = 0;
+    for (; t < end; t++) {
+        if (is(t, PreprocessingOpOrPunc::LeftParenthesis))
+            depth++;
+        else if (is(t, PreprocessingOpOrPunc::RightParenthesis) && !--depth)
+            return t + 1 == end;
+    }
+    return false;
+}
+
 /*
  * [temp.mem]/1: "A template can be declared within a class or class
  * template; such a template is called a member template."
@@ -352,6 +380,11 @@ AnalysisResult SemanticAnalysis::constructor_specifiers(SyntaxRef seq,
             s.explicit_ = true;
             continue;
         default:
+            /* [class.ctor.general]: a constructor has no return type */
+            if (x.keyword() == StandardKeyword::Void ||
+                x.keyword() == StandardKeyword::Int)
+                return ill_formed(seq, "a constructor has no return type",
+                                  "class.ctor.general");
             return not_supported_because(
                 seq, "temp.mem",
                 "a constructor template specifier other than constexpr, inline "
@@ -1125,12 +1158,33 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         if (has_defaults && f.parameter_count > 1 &&
             listed.size() == f.parameter_count && listed[1].default_argument &&
             by_reference && class_or_reference_to(parameters[0]) == c)
-            for (uint32_t i = 1; i < f.parameter_count; i++)
-                if (class_or_reference_to(parameters[i]) == c)
+            for (uint32_t i = 1; i < f.parameter_count; i++) {
+                if (class_or_reference_to(parameters[i]) != c)
+                    continue;
+                /* [dcl.fct.default]/9: a default argument X(...) is a
+                   prvalue of the class: initializing the parameter from it
+                   calls this constructor where it is copied (a reference
+                   binds a copy before C++11, a value before C++17):
+                   clang's "recursive evaluation of default argument" */
+                if (!listed[i].default_argument ||
+                    !names_class_call(listed[i].default_argument, c))
                     return not_supported_because(
                         declaration, "dcl.fct.default",
                         "a copy or move constructor with a further "
                         "parameter of its own class");
+                /* (from C++11 a move constructor, declared here or
+                   further on, may take the prvalue: not told apart) */
+                if (tokens.files.behavior.edition ==
+                        StandardEdition::Cplusplus98 &&
+                    !declares_move_constructor(c))
+                    return ill_formed_at_token(
+                        m.id, "recursive evaluation of default argument",
+                        "dcl.fct.default");
+                return not_supported_because(
+                    declaration, "dcl.fct.default",
+                    "a copy or move constructor with a further parameter of "
+                    "its own class");
+            }
         for (uint32_t i = 0; i < f.parameter_count; i++) {
             /* [class.copy.ctor]/5: "A declaration of a constructor for a
                class X is ill-formed if its first parameter is of type cv X
@@ -1830,8 +1884,16 @@ AnalysisResult SemanticAnalysis::construct(
         arguments[0].category != ValueCategory::Lvalue &&
         has_user_constructor_template(c))
         moved = true;
+    /* (a non-const lvalue binds a constructor template's T& better than the
+       deleted X(const X&): overload resolution below tells, cwg535) */
+    bool template_may_win = arguments.size() == 1 &&
+                            arguments[0].category == ValueCategory::Lvalue &&
+                            !arguments[0].type.cv().has(cv_const) &&
+                            !arguments[0].type.cv().has(cv_volatile) &&
+                            x.details().constructor_templates &&
+                            !x.details().constructor_template;
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
-        !x.defaulted_move_constructor &&
+        !template_may_win && !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
         /* (X(const X&) is the candidate for an argument that is not volatile,
            which it does not bind, unless a constructor template binds a
@@ -2048,6 +2110,12 @@ AnalysisResult SemanticAnalysis::construct(
             VTRY(inherited, inherit_specialization(at, c, chosen));
         }
     }
+    if (!chosen && template_may_win && x.implicit_copy_deleted &&
+        best == implicit_copy_index)
+        return ill_formed(at,
+                          "the implicitly-declared copy constructor is "
+                          "defined as deleted",
+                          "class.copy.ctor");
     if (!chosen) {
         bool nonconst_by_bytes =
             x.defaulted_nonconst_copy_constructor && best == nonconst_copy;
@@ -2505,6 +2573,21 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* [class.base.init]/2: a complete class that is no base,
                    in a class that is no template's */
                 /* (named by its own name: an alias is not judged) */
+                /* (a specialization only named is defined here,
+                   [temp.inst]/2) */
+                if (!e && named_base && !templated_class(c) &&
+                    entity_table[named_base].kind == Entity::Kind::ClassType)
+                    require_complete(named_base);
+                /* [class.base.init]/2: an alias of what is no class names
+                   no base */
+                if (!e && !named_base && found_name && !templated_class(c) &&
+                    entity_table[found_name].kind ==
+                        Entity::Kind::TypedefName &&
+                    type_table[entity_table[found_name].type.unqualified()]
+                            .kind == Type::Kind::Fundamental)
+                    return ill_formed_at_token(
+                        id, "a mem-initializer-id shall name a class",
+                        "class.base.init");
                 if (!e && named_base && entity_table[named_base].name == name &&
                     entity_table[named_base].kind == Entity::Kind::ClassType &&
                     entity_table[named_base].defined && !templated_class(c) &&

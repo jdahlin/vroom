@@ -93,6 +93,14 @@ AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
                               "expr.dynamic.cast");
         EntityIndex src = type_table[from_pt.unqualified()].entity;
         require_complete(src);
+        /* [expr.dynamic.cast]/1: a pointer to a complete class (one never
+           defined and of no template) */
+        if (!entity_table[src].defined &&
+            entity_table[src].kind == Entity::Kind::ClassType &&
+            !templated_class(src) &&
+            !depends_on_template_parameter(entity_table[src].type))
+            return ill_formed(n, "a dynamic_cast of an incomplete class",
+                              "expr.dynamic.cast");
         if (!entity_table[src].defined)
             return not_supported_because(
                 n, "expr.dynamic.cast",
@@ -244,7 +252,12 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
         size_t entities_before = entity_table.size();
         unevaluated++;
         unevaluated_operator++;
-        AnalysisResult r = expression(written, e);
+        AnalysisResult r = AnalysisResult::WellFormed;
+        bool outermost = !typeid_probing;
+        {
+            ScopedValue<bool> probing(typeid_probing, true);
+            r = expression(written, e);
+        }
         unevaluated_operator--;
         unevaluated--;
         if (r != AnalysisResult::WellFormed)
@@ -261,12 +274,17 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                derived object": the operand is evaluated, so analysed
                again as such (one that declared entities, a lambda's
                closure, is not analysed twice) */
-            if (entity_table.size() != entities_before ||
-                !undo_substitution(before))
-                return not_supported_because(
-                    n, "expr.typeid",
-                    "typeid of a glvalue of polymorphic class type");
-            VTRY(evaluated, expression(written, e));
+            /* (inside another typeid's analysis the operand is not
+               analysed again, which would double per level: its node
+               says what noexcept asks) */
+            if (outermost) {
+                if (entity_table.size() != entities_before ||
+                    !undo_substitution(before))
+                    return not_supported_because(
+                        n, "expr.typeid",
+                        "typeid of a glvalue of polymorphic class type");
+                VTRY(evaluated, expression(written, e));
+            }
             dynamic_operand = e.node;
             if (!dynamic_operand)
                 return not_supported_because(

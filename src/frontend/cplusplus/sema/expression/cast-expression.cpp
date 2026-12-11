@@ -1099,6 +1099,20 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             (from.operand.cv().without(into.operand.cv())))
             return ill_formed(at, "a static_cast that casts away constness",
                               "expr.static.cast");
+        /* [dcl.init.ref]/5.3: a non-const lvalue reference binds no
+           temporary: only a conversion function could give the object */
+        if (!converted_temporary && !related && !same &&
+            kinds == CastKind::Static &&
+            type_table[to.unqualified()].kind == Type::Kind::LvalueReference &&
+            !referenced.cv().has(cv_const) &&
+            into.kind == Type::Kind::ClassType &&
+            from.kind == Type::Kind::ClassType &&
+            entity_table[from.entity].defined &&
+            !has_conversion_functions(from.entity))
+            return ill_formed(at,
+                              "a static_cast to a reference of an unrelated "
+                              "class",
+                              "expr.static.cast");
         if (!converted_temporary && !adds_qualifiers && !related && !same &&
             kinds == CastKind::Static)
             /* (an explicit conversion for the temporary: not handled; a

@@ -3024,8 +3024,10 @@ class SemanticAnalysis
     EntityIndex implicitly_movable(SyntaxElement operand);
     /* [class.copy.elision]/3, a returned entity of another class */
     bool same_specifiers_but_extern(SyntaxRef a, SyntaxRef b);
+    bool names_class_call(SyntaxElement e, EntityIndex c);
     bool same_ptr_operators(SyntaxElement a, SyntaxElement b);
-    bool takes_only_lvalue_of(QualifiedType result, QualifiedType from) const;
+    bool base_class_of(QualifiedType base, QualifiedType derived);
+    bool takes_only_lvalue_of(QualifiedType result, QualifiedType from);
     AnalysisResult move_to_other_class(SyntaxRef n, ExpressionMeaning &m,
                                        QualifiedType returns);
     /* whether destroying an object of class c runs code */
@@ -4733,6 +4735,9 @@ class SemanticAnalysis
         EntityIndex function, scope;
     };
     OwnedArray<DefaultArgumentScope> default_argument_scopes;
+    /* in typeid's first analysis of an operand, which only asks its type:
+       a typeid inside is not analysed twice (it would double per level) */
+    bool typeid_probing = false;
     /* [basic.def.odr]/8, [temp.inst]/4: the functions a default argument
        names (its constructors, destructors, functions called) are needed
        by a call that uses it, not by the declaration, which analyses it

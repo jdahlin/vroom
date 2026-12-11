@@ -497,6 +497,14 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         bool first_defaults = defaults && defines && f.friend_declaration &&
                               !f.hidden_friend && !f.default_arguments &&
                               !f.definition && !s.friend_;
+        /* [dcl.fct.default]/4: only a function that is no template gains
+           default arguments in a later declaration (cwg15) */
+        if (defaults && !first_defaults && !f.friend_declaration &&
+            !f.hidden_friend && !s.friend_)
+            return ill_formed(n,
+                              "default arguments cannot be added to a "
+                              "function template already declared",
+                              "dcl.fct.default");
         bool refused =
             (defaults && !first_defaults) ||
             (f.default_arguments && (f.hidden_friend || f.friend_declaration));

@@ -422,7 +422,13 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         m = result;
         return AnalysisResult::WellFormed;
     }
-    /* a type, an enumerator, an overloaded static member function */
+    /* [expr.ref]: a member type is not named with . or -> */
+    if (entity_table[e].kind == Entity::Kind::ClassType ||
+        entity_table[e].kind == Entity::Kind::Enumeration ||
+        entity_table[e].kind == Entity::Kind::TypedefName)
+        return ill_formed_at_token(
+            at, "a type member cannot be named with . or ->", "expr.ref");
+    /* an enumerator, an overloaded static member function */
     return not_supported_because(
         current_declaration, "expr.ref",
         "a member access naming a member of an unhandled kind");
