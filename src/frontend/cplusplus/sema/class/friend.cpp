@@ -789,6 +789,8 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                        "an allocation function cannot be "
                                        "declared inside a namespace",
                                        "basic.stc.dynamic.allocation");
+        /* (analysed: a new-expression judges its candidates) */
+        allocation_declarations_analysed++;
     }
     uint32_t name = tokens.identifier(m.id);
     if (defines && explicit_body(tail[count - 1], StandardKeyword::Default) &&

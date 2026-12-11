@@ -216,8 +216,13 @@ bool only_unary(PreprocessingOpOrPunc op)
 AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
                                                                EntityIndex f)
 {
-    if (entity_table[f].details().allocation != AllocationFunction::None)
-        return allocation_function_declaration(n, f);
+    if (entity_table[f].details().allocation != AllocationFunction::None) {
+        const AnalysisResult declared = allocation_function_declaration(n, f);
+        /* (an ill-formed one is analysed too: none a new may choose) */
+        if (declared == AnalysisResult::IllFormed)
+            allocation_declarations_analysed++;
+        return declared;
+    }
     const Entity &x = entity_table[f];
     PreprocessingOpOrPunc op = x.details().implemented;
     const struct Type &function = type_table[x.type.unqualified()];
