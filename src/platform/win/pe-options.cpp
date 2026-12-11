@@ -652,7 +652,7 @@ static bool pe_options_parse(int argc, char **argv)
         }
         if ((v = pe_value(argc, argv, &i, "file-alignment"))) {
             uint64_t x;
-            if (!pe_parse_u64(v, &x) || !x || (x & (x - 1)))
+            if (!pe_parse_u64(v, &x) || !std::has_single_bit(x))
                 pe_error("--file-alignment: invalid number: %s", v);
             else
                 cfg.file_align = static_cast<uint32_t>(x);
@@ -660,7 +660,7 @@ static bool pe_options_parse(int argc, char **argv)
         }
         if ((v = pe_value(argc, argv, &i, "section-alignment"))) {
             uint64_t x;
-            if (!pe_parse_u64(v, &x) || !x || (x & (x - 1)))
+            if (!pe_parse_u64(v, &x) || !std::has_single_bit(x))
                 pe_error("--section-alignment: invalid number: %s", v);
             else
                 cfg.section_align = static_cast<uint32_t>(x);

@@ -1407,7 +1407,7 @@ static int virbuild_divide_shift(CodegenContext *e, int op,
         codegen_type_is_float(c, element) ||
         virbuild_walk_type_is_signed(c, element) ||
         !virbuild_register_constant(e, rb, &divisor) || divisor <= 0 ||
-        (divisor & (divisor - 1)))
+        !std::has_single_bit(static_cast<uint64_t>(divisor)))
         return -1;
     int shift = 0;
 
@@ -2115,7 +2115,7 @@ VPRIV bool virbuild_vector_operation(CodegenContext *e, int op,
         codegen_type_size(c, element) != 4 &&
         codegen_type_size(c, element) != 8)
         return false;
-    if (bytes <= 16 || (bytes & (bytes - 1)))
+    if (bytes <= 16 || !std::has_single_bit(bytes))
         return virbuild_vector_operation_part(e, op, vt, bytes, 0, a_vector,
                                               b_vector, ra, rb, d, unary);
     if (virbuild_wide_type(e, 64) != vir::Type::Void)

@@ -13,6 +13,7 @@
  * is declared in the global namespace with C language linkage ([dcl.link])
  * under the library's name, which is its symbol.
  */
+#include <bit>
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/c-headers.h"
@@ -1217,7 +1218,7 @@ AnalysisResult SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
                               "ext.clang");
         if (v.integer > (static_cast<unsigned __int128>(1) << (width - 1)))
             return ill_formed(n, "requested alignment is too big", "ext.clang");
-        if (v.integer & (v.integer - 1))
+        if (!std::has_single_bit(v.integer))
             return ill_formed(n, "requested alignment is not a power of 2",
                               "ext.clang");
     }
@@ -1448,7 +1449,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
        operand's type has room for, is not a constant expression */
     if ((fundamental_type_is_signed(tokens.files.behavior, g) &&
          static_cast<__int128>(a) <= 0) ||
-        !a || (a & (a - 1)) ||
+        !std::has_single_bit(a) ||
         a > (static_cast<unsigned __int128>(1) << (width - 1)))
         return Constness::NotConstant;
     if (pointer && x[0].kind == ConstantValue::Kind::Pointer && x[0].literal) {
@@ -2375,7 +2376,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         indices.append(e.node);
     }
     uint64_t lanes = indices.size();
-    if ((lanes & (lanes - 1)) || lanes * size_of_type(vector.operand) > 64)
+    if (std::popcount(lanes) > 1 || lanes * size_of_type(vector.operand) > 64)
         return not_supported_because(n, "ext.gnu",
                                      "__builtin_shufflevector result of "
                                      "non-power-of-two lanes or over 64 bytes");

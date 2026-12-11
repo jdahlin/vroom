@@ -1,4 +1,5 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
+#include <bit>
 #include <array>
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
@@ -596,7 +597,8 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
 
                     cc::constant_expression_parse(c, &v, nullptr);
                     cc::token_expect(c, lex::LexTokenRightParen, "')'");
-                    if (v <= 0 || (v & (v - 1)))
+                    if (v <= 0 ||
+                        !std::has_single_bit(static_cast<uint64_t>(v)))
                         cc::report_error(
                             c, loc, "requested alignment is not a power of 2");
                     else if (static_cast<uint32_t>(v) > a->aligned)
@@ -777,7 +779,8 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 cc::constant_expression_parse(c, &v, nullptr);
                 cc::token_expect(c, lex::LexTokenRightParen, "')'");
-                if (v <= 0 || (v & (v - 1)) || v > 1024)
+                if (v <= 0 || !std::has_single_bit(static_cast<uint64_t>(v)) ||
+                    v > 1024)
                     cc::report_error(c, loc, "invalid vector size");
                 else
                     a->vecsize = static_cast<uint32_t>(v);

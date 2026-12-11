@@ -21,6 +21,7 @@
  * (name, size, address); symbols that llvm-nm treats as format specific
  * (null, FILE, SECTION, $d/$x mapping symbols) are not printed.
  */
+#include <bit>
 #include <algorithm>
 #include <array>
 #include "common/attributes.h"
@@ -169,7 +170,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
         if (s->sh_type != ld::ShtNobits && s->sh_type != ld::ShtNull &&
             !common::checked_range(s->sh_offset, s->sh_size, e->size))
             return false;
-        if (s->sh_addralign & (s->sh_addralign - 1))
+        if (std::popcount(s->sh_addralign) > 1)
             return false;
     }
     const ld::ElfSectionHeader *ss = &e->section_headers[h->e_shstrndx];
