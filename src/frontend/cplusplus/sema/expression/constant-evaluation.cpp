@@ -10807,6 +10807,22 @@ uint32_t SemanticAnalysis::subobject_tree(
     return 0;
 }
 
+/* whether the constant data at node is all zero bytes */
+bool SemanticAnalysis::zero_data(uint32_t node) const
+{
+    const SemanticNode &n = semantics[node];
+    if (n.kind == SemanticNode::Kind::Zero)
+        return true;
+    if (n.kind == SemanticNode::Kind::Constant)
+        return !n.value;
+    if (n.kind != SemanticNode::Kind::InitializerList)
+        return false;
+    for (uint32_t i = 0; i < n.count; i++)
+        if (!zero_data(semantics.items(n.first)[i]))
+            return false;
+    return true;
+}
+
 /* [dcl.init]/7.2: the initializer list of array type t whose every element
    is the constant element, 0 if too long to write out */
 uint32_t SemanticAnalysis::repeated_value(QualifiedType t, uint32_t element,
@@ -10816,8 +10832,16 @@ uint32_t SemanticAnalysis::repeated_value(QualifiedType t, uint32_t element,
     const struct Type array = type_table[t.unqualified()];
     if (array.kind != Type::Kind::Array)
         return element;
-    if (array.bound > longest)
-        return 0;
+    /* an array of zeros is one node, however long */
+    if (array.bound > longest) {
+        if (!zero_data(element))
+            return 0;
+        ExpressionMeaning zero;
+        zero.type = QualifiedType::make(t.unqualified(), cv_none);
+        zero.category = ValueCategory::Prvalue;
+        zero.evaluation = Constness::Constant;
+        return expression_node(SemanticNode::Kind::Zero, zero, at);
+    }
     uint32_t one = repeated_value(array.operand, element, at);
     if (!one)
         return 0;
