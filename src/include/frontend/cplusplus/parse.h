@@ -696,7 +696,7 @@ class DeclaredNames
     struct Answer {
         uint32_t name = 0, from = 0, journal = 0, epoch = 0;
         uint32_t flags = 0;
-        ScopeIndex scope = 0;
+        ScopeIndex scope;
         NameKind found = NameKind::NotDeclared;
         bool declared = false, dependent = false;
     };
