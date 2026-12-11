@@ -1821,6 +1821,13 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        keep argument-dependent lookup away, [basic.lookup.argdep]/1) */
     bool parenthesized_template_id =
         within != callee && within.is(SyntaxKind::SimpleTemplateId);
+    /* (and (f)(17), f's function templates: PR10273) */
+    if (within != callee && within.is_token() && within.is_identifier() &&
+        function_template_of(
+            lookup_unqualified(tokens.identifier(within.token()),
+                               LookupFilter::Any)
+                .unknown_entity))
+        parenthesized_template_id = true;
     if (within.is(SyntaxKind::QualifiedId) || parenthesized_template_id)
         callee = within;
     /* [over.match.call]/1: "If the postfix-expression denotes the address
