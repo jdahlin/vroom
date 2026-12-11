@@ -212,7 +212,7 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
         if (body && !body.function_try_block())
             last = tree[body.index()].first_token - 1;
         SourcePosition end = tokens.position(node.end_token - 1);
-        uint32_t extent = tokens[node.end_token - 1].extent;
+        uint32_t extent = tokens.preprocessing(node.end_token - 1).extent;
         print(out, end.file_name, "\t", tokens.position(node.first_token).line,
               "-", tokens.position(last).line, "\t", end.line, ":",
               end.column + extent, "\t");
@@ -341,7 +341,7 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
         if (tokens.expansion(after))
             continue;
         SourcePosition at = tokens.position(after);
-        uint32_t extent = tokens[after].extent;
+        uint32_t extent = tokens.preprocessing(after).extent;
         print(out, at.file_name, "\t", at.line, ":", at.column + extent, "\t");
         common::buffer_append(out, spelling.data(), spelling.size());
         common::buffer_string_append(out, "\t");
