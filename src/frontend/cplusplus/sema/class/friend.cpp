@@ -291,6 +291,17 @@ AnalysisResult SemanticAnalysis::friend_type(EntityIndex c, SyntaxRef n,
     }
     if (r != AnalysisResult::WellFormed)
         return r;
+    /* [impl.clang] friend enum E; of a declared enumeration: "elaborated
+       enum specifier cannot be declared as a friend" (-Wfriend-enum), the
+       declaration ignored ([class.friend]/3 asks for a class or a type
+       naming one; a friend enumeration befriends nothing) */
+    bool elaborated_enum = false;
+    for (SyntaxElement x : seq.elements())
+        if (x.is(SyntaxKind::ElaboratedEnumSpecifier))
+            elaborated_enum = true;
+    if (s.friend_ && s.has_type && elaborated_enum && !s.declares_enumeration &&
+        type_table[s.type.unqualified()].kind == Type::Kind::Enumeration)
+        return AnalysisResult::WellFormed;
     if (!s.friend_ || !s.has_type || s.declares_class || s.declares_enumeration)
         return not_supported_because(
             n, "class.friend",
