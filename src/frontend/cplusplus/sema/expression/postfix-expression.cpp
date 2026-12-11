@@ -3626,6 +3626,7 @@ AnalysisResult SemanticAnalysis::template_call(
         uint32_t constraint_failures = deduction_constraint_failures;
         uint32_t mismatches = deduction_value_type_mismatches;
         uint32_t argument_failures = deduction_argument_failures;
+        size_t explicit_count = deduced.size();
         VTRY(r,
              deduce_from_call(n, function_template, meanings, deduced, failed));
         /* [over.match]/3: the only candidate's deduction failed by an
@@ -3678,7 +3679,13 @@ AnalysisResult SemanticAnalysis::template_call(
                 form.template_template)
                 function_argument = true;
         }
-        if (!deduced.empty())
+        /* (every template parameter given explicitly, none a pack: no
+           deduction is left, and the substitution decided) */
+        bool all_explicit = explicit_count == single.parameter_count;
+        for (uint32_t i = 0; i < single.parameter_count; i++)
+            if (template_parameter_is_pack(single.first_parameter + i))
+                all_explicit = false;
+        if (!deduced.empty() && !all_explicit)
             function_argument = true;
         if (failed && !substituting && function_argument)
             return not_supported_because(
