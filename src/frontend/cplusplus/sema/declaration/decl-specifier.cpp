@@ -1178,9 +1178,23 @@ AnalysisResult SemanticAnalysis::named_member_type(
     }
     if (!e || (entity_table[e].kind != Entity::Kind::ClassType &&
                entity_table[e].kind != Entity::Kind::Enumeration &&
-               entity_table[e].kind != Entity::Kind::TypedefName))
+               entity_table[e].kind != Entity::Kind::TypedefName)) {
+        /* [temp.res]/5, [namespace.qual]: the nominated scope declares no
+           such name */
+        if (!e && naming && !instantiation_depth &&
+            !n.is(SyntaxKind::TypeRequirement) &&
+            !unparsed_may_declare(tokens.identifier(t))) {
+            LookupResult any = lookup_qualified(naming, tokens.identifier(t),
+                                                LookupFilter::Any);
+            if (!any.entity && !any.unknown && !any.ambiguous &&
+                !any.unknown_entity)
+                return ill_formed_at_token(
+                    t, "the nominated scope has no type of this name",
+                    citation);
+        }
         return not_supported_because(
             n, citation, "a qualified name that finds no analysed type");
+    }
     /* [namespace.udecl]/19: named in the class whose using-declaration
        introduced it, with that declaration's access */
     Access introduced = Access::Public;
