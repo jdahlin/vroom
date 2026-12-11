@@ -8963,16 +8963,21 @@ class SemanticAnalysis
        it names none such */
     bool alias_template_defaulted(SyntaxRef at, EntityIndex named,
                                   TypeIndex &type, AnalysisResult &result);
-    SyntaxRef variable_specialization_id(SyntaxRef d) const;
+    SyntaxRef variable_specialization_id(SyntaxRef d,
+                                         bool references = false) const;
     /* a declarator-id, from under its pointer operators and array bounds */
-    static SyntaxRef declarator_id_under_pointers(SyntaxRef d);
+    /* (references too for an explicit instantiation, which has no
+       initializer to require) */
+    static SyntaxRef declarator_id_under_pointers(SyntaxRef d,
+                                                  bool references = false);
     /* an explicit specialization's or instantiation's declarator-id whose
        template-name only a declaration not analysed declares: refused with
        that declaration as the cause; WellFormed otherwise */
     AnalysisResult held_specialization_name(SyntaxRef n, SyntaxRef declarator,
                                             const char *rule);
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
-                                                   EntityIndex &qualifier);
+                                                   EntityIndex &qualifier,
+                                                   bool references = false);
     /* a partial specialization equivalent to another: the template not
        used */
     uint32_t equivalent_partial_specializations(uint32_t added);

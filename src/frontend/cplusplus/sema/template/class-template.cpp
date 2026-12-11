@@ -518,12 +518,25 @@ void SemanticAnalysis::template_member_elaborated_classes(
     if (!is_namespace(around))
         return;
     auto members = specifier.class_specifier().member_specification();
+    /* the class-head: the template's own name (its injected-class-name,
+       [temp.local]/1, is not registered yet), and no base clause, whose
+       non-dependent bases' member classes lookup would find
+       ([class.member.lookup]) */
+    uint32_t template_name = 0;
+    for (TokenIndex t = specifier.first_token(); t < members.first_token();
+         t++) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::Colon))
+            return;
+        if (!template_name && tokens[t].kind == TokenKind::Identifier)
+            template_name = tokens.identifier(t);
+    }
     /* the names the template itself declares as member classes, which
        [basic.lookup.elab] finds first */
     OwnedArray<uint32_t> own;
     for (auto member : members.elements()) {
-        /* class-key identifier followed by ;, { or : (a member class
-           declared or defined) */
+        /* class-key identifier followed by ;, {, : or an identifier
+           (final: a member class declared or defined; a member of that
+           type is taken as one too) */
         TokenIndex t = member.first_token();
         StandardKeyword key = syntax_parser.keyword_of(tokens[t]);
         if ((key != StandardKeyword::Class && key != StandardKeyword::Struct &&
@@ -532,13 +545,10 @@ void SemanticAnalysis::template_member_elaborated_classes(
             tokens[t + 1].kind != TokenKind::Identifier)
             continue;
         const Token &after = tokens[t + 2];
-        if (after.kind == TokenKind::OperatorOrPunctuator &&
-            (preprocessing_op_or_punc_primary(after.op_or_punc) ==
-                 PreprocessingOpOrPunc::Semicolon ||
-             preprocessing_op_or_punc_primary(after.op_or_punc) ==
-                 PreprocessingOpOrPunc::LeftBrace ||
-             preprocessing_op_or_punc_primary(after.op_or_punc) ==
-                 PreprocessingOpOrPunc::Colon))
+        if (after.kind == TokenKind::Identifier ||
+            is_operator(tokens[t + 2], PreprocessingOpOrPunc::Semicolon) ||
+            is_operator(tokens[t + 2], PreprocessingOpOrPunc::LeftBrace) ||
+            is_operator(tokens[t + 2], PreprocessingOpOrPunc::Colon))
             own.append(tokens.identifier(t + 1));
     }
     OwnedArray<SyntaxElement> work;
@@ -572,7 +582,7 @@ void SemanticAnalysis::template_member_elaborated_classes(
                 continue;
             uint32_t name =
                 tokens.identifier(last_element(x.elements()).token());
-            bool skip = false;
+            bool skip = name == template_name;
             for (uint32_t o : own)
                 if (o == name)
                     skip = true;

@@ -1437,7 +1437,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             /* a typename-specifier's simple-template-id before ::
                (typename only_int<T>::type) names a type, never what the
                declaration declares; its template-arguments neither */
-            if (tok.kind == TokenKind::Identifier && !depth && !qualified &&
+            if (tok.kind == TokenKind::Identifier && !depth &&
                 t > declaration.first_token() &&
                 syntax_parser.keyword_of(tokens[t - 1]) ==
                     StandardKeyword::Typename &&
