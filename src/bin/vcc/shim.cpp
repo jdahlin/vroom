@@ -15,6 +15,7 @@
  * (shell.c); anything vccd declines, any other argv, and a missing vccd run
  * the real shell, $VSH_REAL (default /bin/sh), with the same arguments.
  */
+#include <stddef.h>
 #include "port/fd.h"
 #include "common/attributes.h"
 #include "driver/options-help.h"
