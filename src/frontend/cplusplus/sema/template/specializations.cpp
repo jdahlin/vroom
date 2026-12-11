@@ -1102,6 +1102,7 @@ SemanticAnalysis::qualified_variable_specialization_id(SyntaxRef d,
             return 0;
         id = first_element(item.elements());
     }
+    id = declarator_id_under_pointers(id);
     if (!id.qualified_id())
         return 0;
     auto q = id.qualified_id();
