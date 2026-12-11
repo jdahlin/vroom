@@ -11,6 +11,11 @@
 # builtin-registrations, clang-builtin-reader-check, compile-commands,
 # cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
 cmake_minimum_required(VERSION 3.25)
+if(MSVC)
+  project(vcc LANGUAGES C CXX)
+  include(msvc.cmake)
+  return()
+endif()
 project(vcc LANGUAGES C CXX ASM)
 # vcc links with the C driver and no C++ library, as the Makefile does
 set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
