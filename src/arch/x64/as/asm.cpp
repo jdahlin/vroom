@@ -464,7 +464,7 @@ mem:
     }
     p = as::whitespace_skip(p, e);
     if (p < e && *p == '(') {
-        as::XOp r;
+        as::XOp r = {};
 
         o->kind = as::XkMem;
         p = as::whitespace_skip(p + 1, e);

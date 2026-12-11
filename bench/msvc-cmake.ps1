@@ -2,9 +2,10 @@
 robocopy Z:\src C:\vroom\src /MIR /XD test /NFL /NDL /NJH /NP /MT:16 | Out-Null
 robocopy Z:\src\test\vcc C:\vroom\src\test\vcc /MIR /NFL /NDL /NJH /NP | Out-Null
 robocopy Z:\src\test\vir C:\vroom\src\test\vir /MIR /NFL /NDL /NJH /NP | Out-Null
+robocopy Z:\src\test\vas-obj C:\vroom\src\test\vas-obj /MIR /NFL /NDL /NJH /NP | Out-Null
 robocopy Z:\bench C:\vroom\bench /MIR /NFL /NDL /NJH /NP | Out-Null
 if (Test-Path Z:\build\msvc-sysroot) { robocopy Z:\build\msvc-sysroot C:\vroom\build\msvc-sysroot /MIR /NFL /NDL /NJH /NP /MT:16 | Out-Null }
-if (Test-Path Z:\build\msvc-same-ref.json) { Copy-Item Z:\build\msvc-same-ref.json C:\vroom\build\msvc-same-ref.json -Force }
+Get-ChildItem Z:\build\msvc-same*-ref.json | ForEach-Object { Copy-Item $_.FullName C:\vroom\build\ -Force }
 Set-Location C:\vroom
 $env:PATH = "C:\tools\cmake-3.31.6-windows-x86_64\bin;C:\tools\ninja;$env:PATH"
 $vcvars = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
