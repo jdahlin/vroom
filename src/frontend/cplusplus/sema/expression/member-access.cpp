@@ -639,6 +639,23 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             VTRY_SET(r, to_base(at, naming, object, false, true));
         }
     }
+    /* [class.member.lookup]/6: a non-static data member found in several
+       base class subobjects of its class is an ambiguous lookup, "the
+       program is ill-formed" (a member function is chosen by overload
+       resolution first, and may be static) */
+    if (!naming && entity_table[e].kind == Entity::Kind::Variable &&
+        entity_table[e].nonstatic_member &&
+        type_table[object.type.unqualified()].entity != member_of) {
+        bool several = false;
+        (void)base_step(type_table[object.type.unqualified()].entity, member_of,
+                        several);
+        if (several)
+            return ill_formed_at_token(
+                at,
+                "a non-static member found in several base class subobjects "
+                "of the same type is an ambiguous name lookup",
+                "class.member.lookup");
+    }
     ScopedValue<bool> through_this(implicit_member_object, true);
     VTRY_SET(r, member_access(at, e, object, written_class));
     m = object;
