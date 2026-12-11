@@ -123,13 +123,43 @@ namespace
 bool range_may_declare(TokenStream &tokens, const Parser &parser,
                        TokenIndex first, TokenIndex end, uint32_t name)
 {
+    /* [namespace.udir]/2, [namespace.udecl]/1: a using-directive or
+       using-declaration in a class or block scope (inside braces that are
+       no namespace's body) brings no name into a namespace */
+    auto keyword = [&](TokenIndex t, StandardKeyword k) {
+        return tokens[t].kind == TokenKind::Keyword &&
+               parser.keyword_of(tokens[t]) == k;
+    };
+    uint32_t other_braces = 0;
+    OwnedArray<bool> opened;
     for (TokenIndex t = first; t < end; t++) {
         if (tokens[t].kind == TokenKind::Identifier &&
             tokens.identifier(t) == name)
             return true;
-        if (tokens[t].kind == TokenKind::Keyword &&
-            (parser.keyword_of(tokens[t]) == StandardKeyword::Using ||
-             parser.keyword_of(tokens[t]) == StandardKeyword::Namespace))
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftBrace)) {
+            bool body = false;
+            if (t > first && keyword(t - 1, StandardKeyword::Namespace))
+                body = true;
+            if (t > first + 1 && tokens[t - 1].kind == TokenKind::Identifier &&
+                keyword(t - 2, StandardKeyword::Namespace))
+                body = true;
+            opened.append(body);
+            if (!body)
+                other_braces++;
+            continue;
+        }
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::RightBrace)) {
+            if (opened.empty())
+                continue;
+            if (!opened.back())
+                other_braces--;
+            opened.resize(opened.size() - 1);
+            continue;
+        }
+        if (other_braces)
+            continue;
+        if (keyword(t, StandardKeyword::Using) ||
+            keyword(t, StandardKeyword::Namespace))
             return true;
     }
     return false;
