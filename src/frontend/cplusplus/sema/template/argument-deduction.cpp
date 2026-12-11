@@ -654,7 +654,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
            deduced from: a template's, dependent, is known after the
            arguments are substituted (std::swap<J>'s) */
         if (pr.variadic != ar.variadic ||
-            (pr.non_throwing != ar.non_throwing && !matching_declaration) ||
+            (pr.non_throwing != ar.non_throwing && !matching_declaration &&
+             !ordering_dependent_noexcept) ||
             pr.function_cv != ar.function_cv ||
             pr.function_ref != ar.function_ref)
             return false;

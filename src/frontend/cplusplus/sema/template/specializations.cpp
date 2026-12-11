@@ -1928,11 +1928,16 @@ AnalysisResult SemanticAnalysis::deduce_declared_template_among(
             tied = true;
             return AnalysisResult::WellFormed;
         }
+        /* [temp.deduct.decl]/2: "If ... there is ... more than one
+           match after partial ordering has been considered ...,
+           deduction fails and, in the declaration cases, the program is
+           ill-formed." */
         if (result <= 0)
-            return not_supported_because(
-                at, "temp.deduct.decl",
-                "a declaration naming overloaded function templates that "
-                "partial ordering does not separate");
+            return ill_formed(at,
+                              "a function template specialization that "
+                              "ambiguously refers to more than one function "
+                              "template",
+                              "temp.deduct.decl");
     }
     chosen = best;
     return AnalysisResult::WellFormed;

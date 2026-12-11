@@ -11033,6 +11033,9 @@ class SemanticAnalysis
     /* deduce_type matches a function declaration's type to a function
        template's ([temp.deduct.decl]) */
     bool matching_declaration = false;
+    /* deduce_type orders function templates by their types, one of whose
+       noexcept-specifiers is value-dependent: it is not compared */
+    bool ordering_dependent_noexcept = false;
     /* deduce_type matches the target type of an address of an overloaded
        function ([temp.deduct.funcaddr]): T&& takes an lvalue reference
        as T = U&, as an explicit specialization's declaration does */

@@ -493,6 +493,16 @@ bool SemanticAnalysis::function_type_at_least_as_specialized(
         values.append(TemplateArgument());
         set.append(false);
     }
+    /* [temp.deduct.type]/8: a value-dependent noexcept-specifier
+       (noexcept(noexcept(T()))) deduces nothing and is no type to compare
+       with the other's (template<class T, class U> f(U)
+       noexcept(noexcept(T())) against template<class T> f(T*) noexcept) */
+    ScopedValue<bool> dependent_noexcept(
+        ordering_dependent_noexcept,
+        entity_table[ff.entity].exceptions.allows ==
+                ExceptionSpecification::Allowance::Unknown ||
+            entity_table[gg.entity].exceptions.allows ==
+                ExceptionSpecification::Allowance::Unknown);
     return deduce_type(entity_table[gg.entity].type,
                        entity_table[ff.entity].type, values, set, true);
 }
