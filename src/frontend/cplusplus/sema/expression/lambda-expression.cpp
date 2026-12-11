@@ -66,12 +66,12 @@
 namespace cplusplus
 {
 
-SemanticAnalysis::LambdaContext *SemanticAnalysis::current_lambda()
+Optional<SemanticAnalysis::LambdaContext &> SemanticAnalysis::current_lambda()
 {
     if (lambdas.empty() || !function_state.active ||
         function_state.function != lambdas.back().call)
-        return nullptr;
-    return &lambdas.back();
+        return none_value;
+    return lambdas.back();
 }
 
 /*
@@ -218,7 +218,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
     /* the type of this where the lambda-expression is: in an enclosing
        lambda's body, the one it captured (a copy of *this is that
        lambda's member, const unless it is mutable) */
-    if (LambdaContext *outer = current_lambda()) {
+    if (Optional<LambdaContext &> outer = current_lambda()) {
         l.enclosing_this = outer->enclosing_this;
         for (size_t i = outer->first_capture; i < lambda_captures.size(); i++)
             if (lambda_captures[i].star_this) {
@@ -648,8 +648,8 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                     continue;
                 /* (names in it have the types of the members that would
                    capture them; those in the parameters do not) */
-                LambdaContext *outer_declaring = declaring_lambda;
-                declaring_lambda = &l;
+                Optional<LambdaContext &> outer_declaring = declaring_lambda;
+                declaring_lambda = l;
                 size_t claims_before = expressions.size();
                 declared_view_used = false;
                 /* [basic.scope.param]/1: the lambda-declarator's

@@ -48,7 +48,7 @@ uint32_t CLowering::vtable(EntityIndex k, TokenIndex at)
 {
     if (vtables[k])
         return vtables[k];
-    const DynamicClass *d = analysis.dynamic_of(k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     if (!d)
         return fail("the virtual table of a class that is not dynamic", at);
     /* (its vcall and vbase offsets are not laid out: the record's layout
@@ -164,7 +164,7 @@ uint32_t CLowering::element_address(uint32_t s, cc::AstQualifiedType array,
  */
 bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
 {
-    const DynamicClass *d = analysis.dynamic_of(t.k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(t.k);
     TableShape sh;
     vtable_layout.table_shape(t, sh);
     OwnedArray<TableEntry> entries;

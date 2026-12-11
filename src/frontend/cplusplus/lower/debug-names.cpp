@@ -241,7 +241,7 @@ void CLowering::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
         const Entity b = analysis.entity_table[base_index];
         if (!b.virtual_base)
             continue;
-        const DynamicClass *d = analysis.dynamic_of(e);
+        Optional<const DynamicClass &> d = analysis.dynamic_of(e);
         EntityIndex base = record(b.type).entity;
         uint32_t index = 0;
         while (d && index < d->vbase_entry_count &&

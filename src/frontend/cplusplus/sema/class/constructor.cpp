@@ -3086,7 +3086,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             continue;
         if (union_member_designated && i != union_default)
             continue;
-        const DynamicClass *dynamic = dynamic_of(c);
+        Optional<const DynamicClass &> dynamic = dynamic_of(c);
         if (entity_table[subobjects[i]].virtual_base && dynamic &&
             dynamic->abstract)
             /* [class.base.init]/9 (Note): "An abstract class is never a
@@ -4474,8 +4474,8 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
     EntityIndex chosen = call.constructor;
     QualifiedType function = entity_table[chosen].type;
     OwnedArray<uint32_t> nodes;
-    for (uint32_t i = 0; i < call.parameters->size(); i++) {
-        EntityIndex p = (*call.parameters)[i];
+    for (uint32_t i = 0; i < call.parameters.size(); i++) {
+        EntityIndex p = call.parameters[i];
         QualifiedType declared = entity_table[p].type;
         const struct Type kind = type_table[declared.unqualified()];
         ExpressionMeaning from;
@@ -4720,9 +4720,9 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
             members = vtable_pointer_store(c, at);
         destructions = subobject_destructions(c, at);
     } else if (entity_table[f].details().inherited_constructor) {
-        InheritedCall call;
-        call.constructor = entity_table[f].details().inherited_constructor;
-        call.parameters = &forwarded;
+        InheritedCall call{.constructor =
+                               entity_table[f].details().inherited_constructor,
+                           .parameters = forwarded};
         for (const InheritingDeclaration &d : inheriting)
             if (d.c == c &&
                 type_table[entity_table[d.base].type.unqualified()].entity ==

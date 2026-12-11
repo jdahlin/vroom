@@ -6953,7 +6953,7 @@ bool Emitter::vtable_pointer_stores(const SemanticNode &n)
 {
     auto stored = n.as<SemanticNode::Kind::VtablePointerStore>();
     EntityIndex k = n.entity_b();
-    const DynamicClass *d = a.dynamic_of(k);
+    Optional<const DynamicClass &> d = a.dynamic_of(k);
     bool virtual_bases = a.entity_table[k].details().virtual_base_count != 0;
     if (!d || (virtual_bases && !r.variant))
         return refuse("virtual table pointers of a class with virtual bases");
@@ -8596,7 +8596,7 @@ bool Emitter::three_way(const Address &x, QualifiedType t,
 {
     auto binary_node = n.as<SemanticNode::Kind::Binary>();
     EntityIndex category = record(t).entity;
-    const SemanticAnalysis::OrderingCategory *known =
+    Optional<const SemanticAnalysis::OrderingCategory &> known =
         a.ordering_category_values(category);
     if (!known || !known->known)
         return refuse("a three-way comparison of this category");
@@ -9197,11 +9197,11 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
 bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
                                      EntityIndex complete, uint64_t offset)
 {
-    const DynamicClass *dynamic = a.dynamic_of(k);
+    Optional<const DynamicClass &> dynamic = a.dynamic_of(k);
     /* (a primary base's list stores it) */
     if (!dynamic || dynamic->primary_base)
         return true;
-    const DynamicClass *whole = a.dynamic_of(complete);
+    Optional<const DynamicClass &> whole = a.dynamic_of(complete);
     if (!whole || a.entity_table[complete].details().virtual_base_count)
         return refuse("a constant object's virtual table pointer");
     uint32_t group = 0;
@@ -11297,7 +11297,7 @@ Value Emitter::virtual_base_pointer(const SemanticNode &n)
 
 Value Emitter::vbase_adjusted(Value object, EntityIndex k, EntityIndex v)
 {
-    const DynamicClass *d = a.dynamic_of(k);
+    Optional<const DynamicClass &> d = a.dynamic_of(k);
     uint32_t index = 0;
     while (d && index < d->vbase_entry_count &&
            a.vbase_entries[d->first_vbase_entry + index] != v)

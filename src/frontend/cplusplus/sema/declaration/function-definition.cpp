@@ -294,7 +294,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
             LanguageFeature::ConstexprWithoutConstantResult))
         entity_table[f].constexpr_ = false;
     if (result == AnalysisResult::Unsupported && unsupported.size() > before &&
-        f && !entity_table[f].details().held_because)
+        f && !entity_table[f].details().held_because[0])
         entity_table.set(entity_table[f], &EntityDetails::held_because,
                          unsupported[before].subclause);
     return result;

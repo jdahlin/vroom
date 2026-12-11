@@ -132,7 +132,7 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
 {
     auto binary_node = n.as<SemanticNode::Kind::Binary>();
     EntityIndex category = record(n.type).entity;
-    const SemanticAnalysis::OrderingCategory *known =
+    Optional<const SemanticAnalysis::OrderingCategory &> known =
         analysis.ordering_category_values(category);
     if (!known || !known->known)
         return fail("a three-way comparison of a category the program's "

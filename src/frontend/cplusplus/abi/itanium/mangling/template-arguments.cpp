@@ -50,10 +50,10 @@ bool ItaniumMangler::non_type_parameter_type(EntityIndex c, uint32_t i,
     alias_value_refused = false;
     if (type(declared))
         return true;
-    if (refused_before || !alias_value_refused)
+    if (refused_before[0] || !alias_value_refused)
         return false;
     const char *why = refused, *where = refused_in;
-    refused = nullptr;
+    refused = "";
     enc.rewind(before);
     size_t shown = enc.hide_candidates();
     uint64_t written = template_params_written;
@@ -67,7 +67,7 @@ bool ItaniumMangler::non_type_parameter_type(EntityIndex c, uint32_t i,
         refused_in = where;
         return false;
     }
-    refused = nullptr;
+    refused = "";
     return type(analysis.specialization_argument(c, i, 0));
 }
 
