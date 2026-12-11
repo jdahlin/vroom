@@ -1751,8 +1751,17 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
            that have been declared.  If the name lookup does not find a
            previously declared type-name, the elaborated-type-specifier is
            ill-formed." */
-        VTRY_VALUE(q, nested_name_specifier(parts.qualifier));
+        VTRY_VALUE(q, nested_name_specifier(parts.qualifier, true));
         TokenIndex t = parts.identifier.token();
+        /* [temp.dep.type]/9: of a dependent class (struct X<T>::Y), a
+           member of an unknown specialization, looked up when the
+           template is instantiated */
+        if (q.dependent) {
+            /* (by its class-key: struct T::X is not typename T::X, nor
+               union T::X, [temp.over.link]) */
+            type = dependent_written_type(n);
+            return AnalysisResult::WellFormed;
+        }
         LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
                                               LookupFilter::Types);
         if (found.ambiguous)
@@ -1828,7 +1837,12 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         EntityIndex scope = 0;
         bool qualified = false;
         if (parts.qualifier) {
-            VTRY_VALUE(q, nested_name_specifier(parts.qualifier));
+            VTRY_VALUE(q, nested_name_specifier(parts.qualifier, true));
+            /* [temp.dep.type]/9: struct X<T>::Y<U>, as the identifier's */
+            if (q.dependent) {
+                type = dependent_written_type(n);
+                return AnalysisResult::WellFormed;
+            }
             scope = q.entity;
             qualified = true;
         }

@@ -1140,9 +1140,18 @@ TypeIndex SemanticAnalysis::dependent_written_type(
             SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[e].value)));
         bool same =
             y.end_token() - y.first_token() == n.end_token() - n.first_token();
+        /* [dcl.type.elab]/4: class and struct are the same class-key's
+           kind (struct T::X<int> is class T::X<int>) */
+        auto class_or_struct = [&](TokenIndex token) {
+            StandardKeyword key = syntax_parser.keyword_of(tokens[token]);
+            return key == StandardKeyword::Class ||
+                   key == StandardKeyword::Struct;
+        };
         for (uint32_t i = 0; same && i < n.end_token() - n.first_token(); i++)
             same =
-                same_token_spelling(n.first_token() + i, y.first_token() + i);
+                same_token_spelling(n.first_token() + i, y.first_token() + i) ||
+                (class_or_struct(n.first_token() + i) &&
+                 class_or_struct(y.first_token() + i));
         same = same && entity_table[e].member_count == bindings.size();
         /* a binding's node (cast) is the other declaration's own: the
            same node is the one at the same tokens of the operand */

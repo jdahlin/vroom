@@ -183,7 +183,9 @@ SemanticAnalysis::out_of_class_nested(SyntaxRef definition,
         return 0;
     DeclaratorParts d(parts[static_cast<uint32_t>(at)]);
     SyntaxElement nested = d.qualifier();
-    if (!d.noptr || !nested)
+    /* ([dcl.meaning]/5: a parenthesized declarator-id, (S<T>::f)(int),
+       stands alone in its parentheses) */
+    if ((!d.noptr && d.direct) || !nested)
         return 0;
     SyntaxElement member = d.unqualified();
     /* (an operator function's name is made when the declarator is
