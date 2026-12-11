@@ -4030,6 +4030,7 @@ class SemanticAnalysis
     AnalysisResult declarator_qualifier(SyntaxRef nested, DeclaratorMeaning &m);
     bool qualified_or_qualifier(TokenIndex t, TokenIndex first,
                                 TokenIndex end) const;
+    bool qualified_operator(TokenIndex first, TokenIndex t) const;
     void hold_names(SyntaxRef declaration);
     void hold_enum_name(SyntaxRef declaration);
     /* e was just held by the declaration being analysed (a template's:

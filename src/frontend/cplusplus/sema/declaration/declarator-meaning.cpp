@@ -1060,6 +1060,23 @@ void SemanticAnalysis::hold_enum_name(SyntaxRef declaration)
     }
 }
 
+/* [dcl.meaning]/1: the operator keyword at t, from first on, is
+   qualified (A::operator X, T::template operator+): it names an operator
+   function or conversion function declared elsewhere, and declares none */
+bool SemanticAnalysis::qualified_operator(TokenIndex first, TokenIndex t) const
+{
+    if (t == first)
+        return false;
+    TokenIndex before = t - 1;
+    if (tokens[before].kind == TokenKind::Keyword &&
+        syntax_parser.keyword_of(tokens[before]) == StandardKeyword::Template) {
+        if (before == first)
+            return false;
+        before--;
+    }
+    return is_operator(tokens[before], PreprocessingOpOrPunc::ColonColon);
+}
+
 /*
  * A declaration not analysed (unsupported or not parsed) still declares
  * its names, and a later declaration of one of them is a redeclaration whose
@@ -1081,7 +1098,8 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                 end = c.first_token();
     for (TokenIndex t = declaration.first_token(); t < end; t++)
         if (tokens[t].kind == TokenKind::Keyword &&
-            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator) {
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator &&
+            !qualified_operator(declaration.first_token(), t)) {
             operators_held = true;
             if (!hold_ill_formed && !only_erroneous(declaration))
                 operators_held_unknown = true;
