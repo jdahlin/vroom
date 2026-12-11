@@ -191,18 +191,13 @@ static ld::PeChunk *pe_synth(uint8_t kind, uint32_t size, uint32_t align)
 
 /* ---------------- .idata (lld IdataContents) ---------------- */
 
-static int pe_import_name_cmp(const void *a, const void *b)
+/* whether x's import sorts before y's: by the name after __imp_, then the
+   order they were seen */
+static bool pe_import_name_before(const ld::PeFile *x, const ld::PeFile *y)
 {
-    const ld::PeFile *x = *static_cast<ld::PeFile *const *>(a),
-                     *y = *static_cast<ld::PeFile *const *>(b);
-    const char *nx = x->imp_sym->name + 6, *ny = y->imp_sym->name + 6;
-    int c = strcmp(nx, ny);
-    if (c)
-        return c;
-    if (x->order < y->order) {
-        return -1;
-    }
-    return static_cast<int>(x->order > y->order);
+    if (int c = strcmp(x->imp_sym->name + 6, y->imp_sym->name + 6))
+        return c < 0;
+    return x->order < y->order;
 }
 
 static bool pe_idata_create()
@@ -234,7 +229,7 @@ static bool pe_idata_create()
                 f->imp_sym->file == f && !strcasecmp(f->dll_name, dlls[d]))
                 group[n++] = f;
         }
-        qsort(group, n, sizeof *group, pe_import_name_cmp);
+        std::sort(group, group + n, pe_import_name_before);
         uint32_t base = pe_naddresses;
         for (uint32_t i = 0; i < n; i++) {
             ld::PeFile *f = group[i];
@@ -788,21 +783,13 @@ struct PeBaserel {
     uint8_t type;
 };
 
-static int pe_baserel_cmp(const void *a, const void *b)
-{
-    const auto *x = static_cast<const PeBaserel *>(a),
-               *y = static_cast<const PeBaserel *>(b);
-    if (x->rva < y->rva) {
-        return -1;
-    }
-    return static_cast<int>(x->rva > y->rva);
-}
-
 static void pe_baserel_blocks(PeBaserel *v, uint32_t n)
 {
     if (!n)
         return;
-    qsort(v, n, sizeof *v, pe_baserel_cmp);
+    std::sort(v, v + n, [](const PeBaserel &x, const PeBaserel &y) {
+        return x.rva < y.rva;
+    });
     uint32_t i = 0;
     while (i < n) {
         uint32_t page = v[i].rva & ~0xfffu, j = i;

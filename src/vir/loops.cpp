@@ -13,6 +13,7 @@
  * sort of the loops, one pass over the blocks.  The scratch is per thread; the result is valid
  * until the next call on that thread.
  */
+#include <algorithm>
 #include "common/literal.h"
 #include "vir-internal.h"
 #include "vir/register-allocation.h"
@@ -39,17 +40,6 @@ static void loops_thread_init()
         static_cast<size_t>(VIR_MAX_BLK) * 4, MAP_NORESERVE, "vir: loops"));
     vir::loops_thread_arrays.rng = static_cast<uint32_t (*)[2]>(port::vreserve(
         static_cast<size_t>(VIR_MAX_BLK) * 8, MAP_NORESERVE, "vir: loops"));
-}
-
-static int by_head(const void *a, const void *b)
-{
-    const auto *x = static_cast<const vir::Loop *>(a),
-               *y = static_cast<const vir::Loop *>(b);
-
-    if (x->head < y->head) {
-        return -1;
-    }
-    return static_cast<int>(x->head > y->head);
 }
 
 bool loops_build(vir::Function *f, vir::Loops *lp)
@@ -101,7 +91,9 @@ bool loops_build(vir::Function *f, vir::Loops *lp)
         vir::loops_thread_arrays.l[nl++] =
             VCC_LITERAL(vir::Loop, st[sp][0], st[sp][1], VIR_BLOCK_NONE, 0);
     }
-    qsort(vir::loops_thread_arrays.l, nl, sizeof(vir::Loop), by_head);
+    std::sort(
+        vir::loops_thread_arrays.l, vir::loops_thread_arrays.l + nl,
+        [](const vir::Loop &x, const vir::Loop &y) { return x.head < y.head; });
     /* phase 2: parents, depths and each block's innermost loop */
     sp = 0;
     for (uint32_t b = 0, i = 0; b < n; b++) {

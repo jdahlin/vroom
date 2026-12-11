@@ -1,4 +1,5 @@
 /* vcc front end: statements (asm statements and switch checks included) */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -94,18 +95,13 @@ struct SwitchCaseOrder {
     uint32_t index;
 };
 
-static int statement_case_compare(const void *ap, const void *bp)
+/* whether a sorts before b: by low value, then source order */
+static bool statement_case_before(const cc::SwitchCaseOrder &a,
+                                  const cc::SwitchCaseOrder &b)
 {
-    const auto *a = static_cast<const cc::SwitchCaseOrder *>(ap),
-               *b = static_cast<const cc::SwitchCaseOrder *>(bp);
-
-    if (a->v.lo != b->v.lo) {
-        if (a->v.lo < b->v.lo) {
-            return -1;
-        }
-        return 1;
-    }
-    return (a->index > b->index) - (a->index < b->index);
+    if (a.v.lo != b.v.lo)
+        return a.v.lo < b.v.lo;
+    return a.index < b.index;
 }
 
 static void statement_switch_duplicates_check(cc::Context *c)
@@ -123,7 +119,7 @@ static void statement_switch_duplicates_check(cc::Context *c)
         if (v.lo <= v.hi)
             a[count++] = VCC_LITERAL(cc::SwitchCaseOrder, v, i);
     }
-    qsort(a, count, sizeof(*a), cc::statement_case_compare);
+    std::sort(a, a + count, cc::statement_case_before);
     if (!count)
         return;
     high = &a[0];
