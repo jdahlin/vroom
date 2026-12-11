@@ -1522,9 +1522,15 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                           "the initialization is ill-formed if the "
                           "conversion cannot be done",
                           "dcl.init");
-    if (!same)
-        return not_supported_because(
+    if (!same) {
+        AnalysisResult refused = not_supported_because(
             at, "dcl.init", "a class initialized from this other type");
+        /* [impl.clang] a scalar to a class whose definition had errors
+           (a member it may have lacked): a follow-on of those errors */
+        if (scalar_source && class_defined_with_errors(target.entity))
+            unsupported[unsupported.size() - 1].follows_error = true;
+        return refused;
+    }
     VTRY_SET(r, operand_value(at, m));
     result.evaluation = Constness::Unknown;
     result.value = 0;
