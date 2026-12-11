@@ -104,11 +104,11 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
                                  cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::ThrowException, m,
-                             n.first_token(), initialization);
-    semantics[m.node].computation = object;
+    NodeOperands thrown = {.computation = object};
     if (n.size() > 1)
-        semantics[m.node].value = 1;
+        thrown.value = 1;
+    m.node = expression_node(SemanticNode::Kind::ThrowException, m,
+                             n.first_token(), initialization, 0, 0, &thrown);
     return AnalysisResult::WellFormed;
 }
 

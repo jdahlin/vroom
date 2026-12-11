@@ -3934,10 +3934,11 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
              diagnose_if_call(n.first_token(), called, argument_nodes.data(),
                               argument_nodes.size()));
     }
-    m.node = expression_node(SemanticNode::Kind::Call, m, n.first_token(),
-                             callee, object);
+    NodeOperands dispatch;
     if (dispatched)
-        semantics[m.node].c = 1;
+        dispatch.c = 1;
+    m.node = expression_node(SemanticNode::Kind::Call, m, n.first_token(),
+                             callee, object, 0, &dispatch);
     semantics.set_list(m.node, {argument_nodes.data(), argument_nodes.size()});
     if (called && entity_table[called].immediate)
         return immediate_invocation(n, m);

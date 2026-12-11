@@ -937,9 +937,9 @@ AnalysisResult SemanticAnalysis::conditional_void_operand(
     } else {
         m.evaluation = Constness::Unknown;
     }
+    const NodeOperands third = {.c = e3.node};
     m.node = expression_node(SemanticNode::Kind::Conditional, m,
-                             n.first_token(), c.node, e2.node);
-    semantics[m.node].c = e3.node;
+                             n.first_token(), c.node, e2.node, 0, &third);
     return AnalysisResult::WellFormed;
 }
 
@@ -1263,9 +1263,10 @@ AnalysisResult SemanticAnalysis::conditional_operands(
             } else {
                 m.evaluation = unchosen_constness(c, e2, e3);
             }
-            m.node = expression_node(SemanticNode::Kind::Conditional, m,
-                                     n.first_token(), c.node, e2.node);
-            semantics[m.node].c = e3.node;
+            const NodeOperands third = {.c = e3.node};
+            m.node =
+                expression_node(SemanticNode::Kind::Conditional, m,
+                                n.first_token(), c.node, e2.node, 0, &third);
             return AnalysisResult::WellFormed;
         }
     }
@@ -1291,9 +1292,9 @@ AnalysisResult SemanticAnalysis::conditional_operands(
         } else {
             m.evaluation = unchosen_constness(c, e2, e3);
         }
+        const NodeOperands third = {.c = e3.node};
         m.node = expression_node(SemanticNode::Kind::Conditional, m,
-                                 n.first_token(), c.node, e2.node);
-        semantics[m.node].c = e3.node;
+                                 n.first_token(), c.node, e2.node, 0, &third);
         return AnalysisResult::WellFormed;
     }
     if (is_class_type(e2.type) &&
@@ -1416,9 +1417,9 @@ AnalysisResult SemanticAnalysis::conditional_operands(
        evaluator's conditional): not decided here */
     if (m.evaluation == Constness::NotConstant && constant_p_call(c.node))
         m.evaluation = Constness::Unknown;
+    const NodeOperands third = {.c = e3.node};
     m.node = expression_node(SemanticNode::Kind::Conditional, m,
-                             n.first_token(), c.node, e2.node);
-    semantics[m.node].c = e3.node;
+                             n.first_token(), c.node, e2.node, 0, &third);
     return AnalysisResult::WellFormed;
 }
 

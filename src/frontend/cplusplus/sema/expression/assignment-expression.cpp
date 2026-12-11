@@ -290,9 +290,9 @@ AnalysisResult SemanticAnalysis::assignment_of(
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
+    const NodeOperands computed = {.computation = computation};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, at, assigned,
-                             right.node, static_cast<uint8_t>(op));
-    semantics[m.node].computation = computation;
+                             right.node, static_cast<uint8_t>(op), &computed);
     return AnalysisResult::WellFormed;
 }
 
@@ -533,9 +533,10 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     m.evaluation = Constness::NotConstant;
     m.entity = 0;
     m.beyond_integral_constant = true;
+    const NodeOperands computed = {.computation = left.type};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, n.first_token(),
-                             assigned, right.node, static_cast<uint8_t>(op));
-    semantics[m.node].computation = left.type;
+                             assigned, right.node, static_cast<uint8_t>(op),
+                             &computed);
     return AnalysisResult::WellFormed;
 }
 
