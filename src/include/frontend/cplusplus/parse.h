@@ -21,6 +21,7 @@
 #include "frontend/cplusplus/table-index.h"
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/flags.h"
+#include "port/cpu.h"
 #include <array>
 
 namespace cplusplus
@@ -1187,7 +1188,7 @@ class Parser
     NodeIndex expected(const char *what, const char *subclause);
     /* the tokens use grammar a later step writes (a template, an operator
        name, an attribute, an extension's keyword ...): returns 0 */
-    NodeIndex beyond_this_step(const char *where = __builtin_FUNCTION());
+    NodeIndex beyond_this_step(const char *where = port::caller_function());
     /* the tokens are the grammar but break a rule on its form (quoted, of
        subclause), at token at; returns 0 */
     NodeIndex violates(const char *rule, const char *subclause, TokenIndex at);

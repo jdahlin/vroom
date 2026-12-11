@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <limits>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -179,7 +180,7 @@ double half_to_double(uint32_t h)
 
     if (e == 31) {
         if (m)
-            r = __builtin_nan("");
+            r = std::numeric_limits<double>::quiet_NaN();
         else
             r = INFINITY;
     } else if (e == 0) {
@@ -787,7 +788,7 @@ bool Machine::integer(const vir::Insn *in, Value va, Value vb, Value *r)
         x = static_cast<uint64_t>(std::popcount(a));
         break;
     case vir::Op::Bswap:
-        x = __builtin_bswap64(a);
+        x = std::byteswap(a);
         if (bits == 32)
             x >>= 32;
         break;
@@ -812,7 +813,8 @@ bool Machine::integer(const vir::Insn *in, Value va, Value vb, Value *r)
 
 bool float_compare(uint32_t code, double a, double b)
 {
-    bool unordered = __builtin_isnan(a) || __builtin_isnan(b);
+    /* a NaN is the one value unequal to itself */
+    bool unordered = a != a || b != b;
 
     switch (code) {
     case 0:

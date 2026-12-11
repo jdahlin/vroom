@@ -78,6 +78,7 @@ Checks: >
   modernize-use-nullptr,
   cppcoreguidelines-use-enum-class,
   custom-struct-all-public,
+  custom-no-raw-builtin,
   custom-class-has-private,
   google-build-using-namespace,
   misc-multiple-inheritance,
@@ -143,6 +144,13 @@ CustomChecks:
     Diagnostic:
       - BindName: x
         Message: a type at global scope; it belongs in its module's namespace (PLAN-cxx-style C5)
+        Level: Warning
+  - Name: no-raw-builtin
+    Query: |
+      match callExpr(callee(functionDecl(matchesName("^::__builtin_"))), unless(isExpansionInFileMatching("include/(port/cpu|common/checked-arithmetic|common/bytes)[.]h")), unless(isExpandedFromMacro("VALLOCA")), unless(hasAncestor(functionDecl(isDefaulted())))).bind("x")
+    Diagnostic:
+      - BindName: x
+        Message: a compiler builtin called directly; use the standard library (<bit>, <limits>, std::source_location) or a named wrapper (port/cpu.h, common/checked-arithmetic.h, common/bytes.h)
         Level: Warning
   - Name: print-not-format
     Query: |

@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <limits>
 
 #include "common/softfloat.h"
 #include "vir/register-allocation.h"
@@ -19,6 +20,8 @@ namespace cplusplus::codegen
 {
 namespace
 {
+constexpr double positive_infinity = std::numeric_limits<double>::infinity();
+
 using ::codegen::gen::Binary;
 using ::codegen::gen::Compare;
 using ::codegen::gen::Field;
@@ -12499,8 +12502,8 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
     if (!v)
         return {};
     vir::Type t = ::codegen::gen::scalar_type(from);
-    Value high = b->floating(t, __builtin_huge_val());
-    Value low = b->floating(t, -__builtin_huge_val());
+    Value high = b->floating(t, positive_infinity);
+    Value low = b->floating(t, -positive_infinity);
     if (sign)
         return b->convert(
             b->binary(Binary::Sub, b->compare(Compare::Eq, v, high, false),
@@ -13240,13 +13243,13 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         scalar_of(n.type, s))
         return constant(s, 0);
     if ((is("__builtin_inff") || is("__builtin_huge_valf")) && !n.count)
-        return b->floating(vir::Type::F32, __builtin_huge_val());
+        return b->floating(vir::Type::F32, positive_infinity);
     /* (infl and huge_vall where long double is double) */
     if ((is("__builtin_inf") || is("__builtin_huge_val") ||
          ((is("__builtin_infl") || is("__builtin_huge_vall")) &&
           scalar_of(n.type, s))) &&
         !n.count)
-        return b->floating(vir::Type::F64, __builtin_huge_val());
+        return b->floating(vir::Type::F64, positive_infinity);
     /* [ext:gnu_library_builtins] the classifications, by ordered
        comparisons */
     bool infinite = is("__builtin_isinf"), finite = is("__builtin_isfinite");
@@ -13263,8 +13266,8 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                 return b->convert(
                     b->compare(Compare::Eq, v, b->floating(t, 0), false),
                     Scalar::I32, to);
-            Value high = b->floating(t, __builtin_huge_val());
-            Value low = b->floating(t, -__builtin_huge_val());
+            Value high = b->floating(t, positive_infinity);
+            Value low = b->floating(t, -positive_infinity);
             Value test;
             if (infinite)
                 test = op(Binary::Or, b->compare(Compare::Eq, v, high, false),
@@ -13325,8 +13328,8 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                   negative = b->floating(t, -least);
             Value test;
             if (normal) {
-                Value high = b->floating(t, __builtin_huge_val());
-                Value bottom = b->floating(t, -__builtin_huge_val());
+                Value high = b->floating(t, positive_infinity);
+                Value bottom = b->floating(t, -positive_infinity);
                 Value above =
                     op(Binary::And, b->compare(Compare::Ge, v, low, false),
                        b->compare(Compare::Lt, v, high, false));
