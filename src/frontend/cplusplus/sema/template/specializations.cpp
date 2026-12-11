@@ -2164,6 +2164,22 @@ AnalysisResult SemanticAnalysis::named_specialization(
                 name_lookup_detail(m.id, x);
                 return refused;
             }
+            /* [temp.explicit]/4, [temp.expl.spec]/1: the declaration names
+               a specialization of a template; a name that finds nothing,
+               or only functions that are no template, names none */
+            bool plain_functions =
+                x.entity && !x.unknown_entity &&
+                entity_table[x.entity].kind == Entity::Kind::Function &&
+                !entity_table[x.entity].held_by_template;
+            bool nothing = !x.entity && !x.unknown_entity;
+            if (!x.unknown && !x.ambiguous && !m.template_id &&
+                (plain_functions || nothing))
+                return ill_formed_at_token(
+                    m.id,
+                    "an explicit instantiation or specialization names a "
+                    "specialization of a template, and the name finds no "
+                    "function template",
+                    rule);
         }
         return not_supported_because(
             n, rule, "no function template found for the declarator-id");
