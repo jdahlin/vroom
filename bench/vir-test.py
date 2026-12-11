@@ -80,7 +80,7 @@ def compile_fail(rel):
     m = re.search(r'^// EXPECT: (.+)$', text, re.M)
     if not m:
         return 'no // EXPECT: line'
-    cc = [f'{LLVM_BIN}/clang++', '-std=gnu++23', '-fsyntax-only', f'-I{R}/src/include', f'{D}/{rel}']
+    cc = [f'{LLVM_BIN}/clang++', '-std=gnu++23', '-fsyntax-only', f'-I{R}/src/include', f'-I{R}/src/include/host-posix', f'{D}/{rel}']
     right = subprocess.run(cc, capture_output=True, text=True, timeout=120)
     if right.returncode != 0:
         return f'does not compile without -DWRONG:\n{right.stderr[-1500:]}'

@@ -31,6 +31,7 @@ CASES = os.path.join(ROOT, "src", "test", "cxx", "lambda-escape", "cases.cpp")
 
 FLAGS = ["-x", "c++", "-std=gnu++23", "-fno-exceptions", "-fno-rtti",
          "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "src", "include"),
+         "-I" + os.path.join(ROOT, "src", "include", "host-posix"),
          '-DVCC_INCDIR="/x"', "-w"]
 
 

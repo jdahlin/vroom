@@ -51,6 +51,7 @@ POSITIONAL = "a child read by its position"
 
 FLAGS = ["-x", "c++", "-std=gnu++23", "-fno-exceptions", "-fno-rtti",
          "-D_GNU_SOURCE", "-I" + os.path.join(ROOT, "src", "include"),
+         "-I" + os.path.join(ROOT, "src", "include", "host-posix"),
          '-DVCC_INCDIR="/x"', "-Wno-everything"]
 # headers the build generates (frontend/integer-builtins.inc)
 FLAGS += ["-I" + d for d in
