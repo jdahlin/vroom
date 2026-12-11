@@ -1,4 +1,5 @@
 /* vcc front end: #pragma pack, weak, visibility and ms_struct */
+#include <bit>
 #include "common/literal.h"
 #include "cc-internal.h"
 
@@ -64,7 +65,9 @@ static void pragma_pack_parse(cc::Context *c, const char *s, const char *e)
             if (v >= 0)
                 return;
             v = strtol(it[i], &x, 0);
-            if (x != it[i] + len[i] || (v && (v > 16 || (v & (v - 1)))))
+            if (x != it[i] + len[i] ||
+                (v && (v < 0 || v > 16 ||
+                       !std::has_single_bit(static_cast<unsigned long>(v)))))
                 return;
         } else if (i == 0 && len[i] == 4 && !memcmp(it[i], "push", 4))
             push = 1;

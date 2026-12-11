@@ -224,7 +224,7 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
 const GnuBuiltin *gnu_builtin_find(const char *spelling, size_t length,
                                    uint16_t *row)
 {
-    const size_t count = sizeof builtin_registry / sizeof builtin_registry[0];
+    const size_t count = std::size(builtin_registry);
     /* (row 0 is the atomic builtins' own) */
     int written = 0, shape = 0;
     for (size_t i = 2; i < count; i++) {

@@ -615,16 +615,11 @@ static bool binding_is_type(const SemanticAnalysis &analysis, EntityIndex e)
     }
 }
 
-/* -1, 0 or 1 as the hash at a is less than, equal to or greater than b's */
-static int spelling_hash_order(const void *a, const void *b)
+/* whether hash x is in the sorted hashes */
+static bool spelling_hash_in(const uint32_t *first, size_t count, uint32_t x)
 {
-    uint32_t x = *static_cast<const uint32_t *>(a);
-    uint32_t y = *static_cast<const uint32_t *>(b);
-    if (x < y)
-        return -1;
-    if (x > y)
-        return 1;
-    return 0;
+    return std::binary_search(first, first + count, x,
+                              [](uint32_t a, uint32_t b) { return a < b; });
 }
 
 /* the identifier tokens of the tree that declare a name no entity keeps
@@ -887,10 +882,12 @@ static void dump_bindings(const SemanticAnalysis &analysis,
                             type_spellings[type_spellings.size() - 1]);
                 }
         }
-        qsort(enumerator_spellings.data(), enumerator_spellings.size(),
-              sizeof(uint32_t), spelling_hash_order);
-        qsort(type_spellings.data(), type_spellings.size(), sizeof(uint32_t),
-              spelling_hash_order);
+        std::sort(enumerator_spellings.data(),
+                  enumerator_spellings.data() + enumerator_spellings.size(),
+                  [](uint32_t x, uint32_t y) { return x < y; });
+        std::sort(type_spellings.data(),
+                  type_spellings.data() + type_spellings.size(),
+                  [](uint32_t x, uint32_t y) { return x < y; });
     }
     for (size_t i = 0; i < token_count; i++) {
         TokenIndex at(static_cast<uint32_t>(i));
@@ -924,16 +921,15 @@ static void dump_bindings(const SemanticAnalysis &analysis,
             uint32_t h = common::hash_bytes(spelling.data(), spelling.size());
             if (head[i] && !tokens.expansion(at))
                 continue;
-            if (!bsearch(&h, type_spellings.data(), type_spellings.size(),
-                         sizeof(uint32_t), spelling_hash_order))
+            if (!spelling_hash_in(type_spellings.data(), type_spellings.size(),
+                                  h))
                 continue;
         }
         bool may_be_enumerator = false;
         if (!head[i] && types_only && plain[i] == 2) {
             uint32_t h = common::hash_bytes(spelling.data(), spelling.size());
-            if (bsearch(&h, enumerator_spellings.data(),
-                        enumerator_spellings.size(), sizeof(uint32_t),
-                        spelling_hash_order))
+            if (spelling_hash_in(enumerator_spellings.data(),
+                                 enumerator_spellings.size(), h))
                 may_be_enumerator = true;
         }
         if (!head[i] && types_only && plain[i] && !may_be_enumerator) {

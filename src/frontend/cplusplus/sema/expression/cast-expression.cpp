@@ -55,7 +55,7 @@ namespace cplusplus
  * the implementation's ([expr.reinterpret.cast]/4 "The mapping function is
  * implementation-defined"): the target's pointer's bits.
  */
-static const char cast_rule[] =
+static constexpr char cast_rule[] =
     "the cast notation performs the conversions of a const_cast, a "
     "static_cast, or a reinterpret_cast, and those followed by a "
     "const_cast";

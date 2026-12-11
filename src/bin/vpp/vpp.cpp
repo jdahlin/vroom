@@ -301,7 +301,7 @@ static int vpp_vlink_spawn(int argc, char **argv, void *ctx)
 }
 
 enum { OptCmpFiles = 1, OptBatch, OptJ, OptC, OptCmp, OptWarm, OptStats };
-static const common::CmdlibOption vpp_options[] = {
+static constexpr common::CmdlibOption vpp_options[] = {
     {.id = OptCmpFiles,
      .spelling = "--cmp-files",
      .metavar = "FILE",

@@ -59,14 +59,11 @@ static const struct {
     {.n = "__building_module", .b = pp::PpBuiltinBuildingModule},
 };
 
-static const pp::Macro *builtin_macros[sizeof(pp::builtin_macro_names) /
-                                       sizeof(pp::builtin_macro_names[0])];
+static const pp::Macro *builtin_macros[std::size(pp::builtin_macro_names)];
 
 static void builtin_macros_init()
 {
-    for (size_t i = 0; i < sizeof(pp::builtin_macro_names) /
-                               sizeof(pp::builtin_macro_names[0]);
-         i++) {
+    for (size_t i = 0; i < std::size(pp::builtin_macro_names); i++) {
         auto *m =
             static_cast<pp::Macro *>(pp::shared_allocate(sizeof(pp::Macro)));
 
@@ -176,9 +173,7 @@ pp::Context *pp_open(const pp::Opts *o)
         static pthread_once_t once = PTHREAD_ONCE_INIT;
 
         pthread_once(&once, pp::builtin_macros_init);
-        for (size_t i = 0; i < sizeof(pp::builtin_macro_names) /
-                                   sizeof(pp::builtin_macro_names[0]);
-             i++) {
+        for (size_t i = 0; i < std::size(pp::builtin_macro_names); i++) {
             int selected;
             if (o->cxx) {
                 selected = pp::PpBuiltinHasCAttribute;

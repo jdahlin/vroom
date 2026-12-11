@@ -503,8 +503,8 @@ VPRIV void dwarf_line_finish(as::Context *a)
     } /* address and segment selector sizes */
     size_t hl = b.n;
     b.n += 4;
-    static const uint8_t std[] = {1, 1, 1, 0xfb, 14, 13, 0, 1, 1,
-                                  1, 1, 0, 0,    0,  1,  0, 0, 1};
+    static constexpr uint8_t std[] = {1, 1, 1, 0xfb, 14, 13, 0, 1, 1,
+                                      1, 1, 0, 0,    0,  1,  0, 0, 1};
     memcpy(b.p + b.n, std, sizeof std);
     b.n += sizeof std;
     if (a->dwarf_version < 4) {
@@ -970,7 +970,7 @@ VPRIV int gen_dwarf_instruction(as::Context *a)
    xrelease, a segment) as an instruction of its own, so the rest has a row of its own one byte on */
 VPRIV void gen_dwarf_prefix(as::Context *a, as::Text w, const char *e)
 {
-    static const char *const split[] = {
+    static constexpr const char *const split[] = {
         "rex64", "data16", "addr32", "xacquire", "xrelease", "cs",
         "ds",    "es",     "fs",     "gs",       "ss"};
     int k = 0;
@@ -1219,7 +1219,7 @@ VPRIV void gen_dwarf_finish(as::Context *a)
     } else {
         sec_offset = 0x06;
     }
-    static const uint8_t tail[] = {
+    static constexpr uint8_t tail[] = {
         0x03, 0x08, 0x1b, 0x08, 0x25, 0x08, 0x13, 0x05, 0,    0, 2, 0x0a,
         0,    0x03, 0x08, 0x3a, 0x06, 0x3b, 0x06, 0x11, 0x01, 0, 0, 0};
     b.p[b.n++] = 1;

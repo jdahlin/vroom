@@ -1,4 +1,5 @@
 /* vcc front end: "did you mean" for undeclared identifiers and keywords (clang's typo correction) */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -39,7 +40,7 @@ static int typo_edit_distance(const char *a, int na, const char *b, int nb,
 
 /* keywords clang offers as corrections (Sema's CTypeSpecs) where a type may stand,
    and at the start of a statement the statement keywords too */
-static const uint16_t typo_keywords_type[] = {
+static constexpr uint16_t typo_keywords_type[] = {
     cc::KW_char,   cc::KW_const,    cc::KW_double,   cc::KW_enum,
     cc::KW_float,  cc::KW_int,      cc::KW_long,     cc::KW_short,
     cc::KW_signed, cc::KW_struct,   cc::KW_union,    cc::KW_unsigned,
@@ -47,7 +48,7 @@ static const uint16_t typo_keywords_type[] = {
     cc::KW_inline, cc::KW_static,   cc::KW_typedef,  cc::KW_restrict,
     cc::KW__Bool,  cc::KW_bool,
 };
-static const uint16_t typo_keywords_statement[] = {
+static constexpr uint16_t typo_keywords_statement[] = {
     cc::KW_return, cc::KW_goto,     cc::KW_else, cc::KW_if,
     cc::KW_for,    cc::KW_while,    cc::KW_do,   cc::KW_switch,
     cc::KW_break,  cc::KW_continue, cc::KW_case, cc::KW_default,
@@ -113,11 +114,9 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
         }
         size_t nv;
         if (l) {
-            nv = sizeof(cc::typo_keywords_statement) /
-                 sizeof(cc::typo_keywords_statement[0]);
+            nv = std::size(cc::typo_keywords_statement);
         } else {
-            nv = sizeof(cc::typo_keywords_type) /
-                 sizeof(cc::typo_keywords_type[0]);
+            nv = std::size(cc::typo_keywords_type);
         }
 
         if (l && !(kws & cc::CcTypoKeywordsStatement))

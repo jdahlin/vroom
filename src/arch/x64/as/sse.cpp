@@ -469,9 +469,9 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
         }
         if (nops == 0 && (!strcmp(mn, "emms") || !strcmp(mn, "fnclex") ||
                           !strcmp(mn, "mwaitx") || !strcmp(mn, "monitorx"))) {
-            static const uint8_t b0[] = {0x0f, 0x77}, b1[] = {0xdb, 0xe2},
-                                 b2[] = {0x0f, 0x01, 0xfb},
-                                 b3[] = {0x0f, 0x01, 0xfa};
+            static constexpr uint8_t b0[] = {0x0f, 0x77}, b1[] = {0xdb, 0xe2},
+                                     b2[] = {0x0f, 0x01, 0xfb},
+                                     b3[] = {0x0f, 0x01, 0xfa};
 
             if (mn[0] == 'e') {
                 return as::x64_raw(a, b0, 2);

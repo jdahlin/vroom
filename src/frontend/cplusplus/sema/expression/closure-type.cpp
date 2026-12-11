@@ -88,7 +88,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
                                      "a conversion to function pointer of a "
                                      "variadic or placeholder lambda");
     TokenIndex at = n.first_token();
-    static const char invoke_spelling[] = "__invoke";
+    static constexpr char invoke_spelling[] = "__invoke";
     uint32_t invoke_name =
         tokens.pp.identifier(invoke_spelling, sizeof invoke_spelling - 1) + 1;
     EntityIndex invoke =

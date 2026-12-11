@@ -19,7 +19,7 @@ static uint64_t alignment_check(ld::Context *ctx, uint64_t a)
 {
     if (a == 0)
         a = 1;
-    if (a & (a - 1)) {
+    if (!std::has_single_bit(a)) {
         if (ctx->layout.in_layout)
             ld::error_report(ctx, "alignment must be power of 2");
         return 1;

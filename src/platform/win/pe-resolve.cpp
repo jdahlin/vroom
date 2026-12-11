@@ -759,7 +759,7 @@ static bool pe_resolve_run()
 
     /* the linker's symbols */
     pe_add_synthetic("__ImageBase", nullptr);
-    static const char *const guards[] = {
+    static constexpr const char *const guards[] = {
         "__guard_fids_count",    "__guard_fids_table",
         "__guard_flags",         "__guard_iat_count",
         "__guard_iat_table",     "__guard_longjmp_count",
@@ -845,9 +845,9 @@ static bool pe_resolve_run()
     }
 
     if (cfg.gc) {
-        static const char *const personalities[] = {"__gxx_personality_v0",
-                                                    "__gcc_personality_v0",
-                                                    "rust_eh_personality"};
+        static constexpr const char *const personalities[] = {
+            "__gxx_personality_v0", "__gcc_personality_v0",
+            "rust_eh_personality"};
         for (const auto *personalitie : personalities) {
             ld::PeSymbol *d = pe_sym_find(personalitie);
             if (d && pe_sym_is_defined(d))

@@ -80,9 +80,9 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
         };
         size_t k = 0;
 
-        while (k < sizeof m / sizeof *m && strcmp(defsec, m[k].def))
+        while (k < std::size(m) && strcmp(defsec, m[k].def))
             k++;
-        if (k < sizeof m / sizeof *m) {
+        if (k < std::size(m)) {
             common::vtext_string_append(b, "\t.section\t");
             common::vtext_string_append(b, m[k].base);
             codegen_symbol_name_append(c, b, s);
@@ -187,7 +187,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
         const char *base = nullptr, *rest = nullptr;
         std::array<char, 16> nb;
 
-        for (size_t k = 0; k < sizeof m / sizeof *m && !base; k++)
+        for (size_t k = 0; k < std::size(m) && !base; k++)
             if (!strcmp(defsec, m[k].def))
                 base = m[k].base, rest = m[k].rest;
         if (!base && !strncmp(defsec, "\t.section\t.", 10)) {

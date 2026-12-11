@@ -2874,7 +2874,7 @@ class SemanticAnalysis
     }
     static InitForm initialization_form(bool direct, bool list)
     {
-        static const InitForm forms[2][2] = {
+        static constexpr InitForm forms[2][2] = {
             {InitForm::Copy, InitForm::CopyList},
             {InitForm::Direct, InitForm::DirectList}};
         return forms[direct][list];

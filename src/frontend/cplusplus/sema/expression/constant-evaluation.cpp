@@ -8810,7 +8810,7 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        is a constant expression, whose pointer is the first argument) */
     if (!x.as<node::Call>().object() &&
         x.as<node::Call>().arguments_count() >= 2) {
-        static const char assume_aligned[] = "__builtin_assume_aligned";
+        static constexpr char assume_aligned[] = "__builtin_assume_aligned";
         const Entity &callee_entity = entity_table[called];
         if (callee_entity.name &&
             callee_entity.name ==

@@ -22,7 +22,7 @@ VPRIV int warning_groups_check(driver::Job *job)
     if (job->warning_argument_count) {
         /* clang: a -W option naming no warning group is -Wunknown-warning-option, which kbuild's
 		   cc-option probes make an error: gcc-only flags must fail as with clang */
-        static const char *const wgroups[] = {
+        static constexpr const char *const wgroups[] = {
 #include "../server/warnings.inc"
         };
         bool strict = false;

@@ -176,6 +176,13 @@ the dialect in `VCC_CXX_DIALECT`.
 | std::move | `<utility>` | 26 `static_cast<T &&>` in 8 files | cxx-run 7668/7668 (after the rebase); no C++ library symbol in `vpp` |
 | countr_zero | `<bit>` | `lexer/simd-search.h` x3 | `bench/cxx-fe-bench.py`: **-0.088 %** instructions against the base (budget +0.5 %) |
 | std::sort | `<algorithm>` | `template/declared-templates.cpp:743` | cxx-sema `--check` unchanged; cxx-run 5424/5424 |
+| qsort → std::sort | `<algorithm>` | every `qsort` (41) and the `bsearch` beside them (5) in 35 files, typed comparators | `bench/vcc-same.py`: outputs identical; two comparators break ties by fill order, as glibc's stable qsort did |
+| std::size | `<array>` | 60 `sizeof a / sizeof a[0]` in 30 files | `bench/vcc-same.py`: outputs identical |
+| has_single_bit | `<bit>` | 33 `x & (x - 1)` (`std::popcount(x) > 1` where 0 passes) | `bench/vcc-same.py`: outputs identical |
+
+`.clang-tidy`'s `custom-sort-has-comparator` keeps it so: `std::sort` without
+a comparator, or with `std::less`/`std::ranges::less`, and `std::ranges::sort`
+without one, are what libc++ instantiates in its library.
 
 Left alone, and why:
 

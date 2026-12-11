@@ -1,5 +1,6 @@
 /* Validation of a relocatable ELF input (every offset and size is checked before use) and its parsing into an Obj. */
 
+#include <bit>
 #include "ld-internal.h"
 #include "common/span.h"
 
@@ -97,7 +98,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
             !common::checked_range(h->sh_offset, h->sh_size, n))
             LD_OBJECT_INVALID("%s: section %u goes past the end of the file",
                               o->path, s);
-        if (h->sh_addralign & (h->sh_addralign - 1))
+        if (std::popcount(h->sh_addralign) > 1)
             LD_OBJECT_INVALID(
                 "%s: section %u: sh_addralign is not a power of 2", o->path, s);
         /* both are 32 bits in an input section, as lld's */

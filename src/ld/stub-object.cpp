@@ -9,10 +9,9 @@ namespace ld
 
 /* ---------------- stubs for unresolved symbols (-O0 dead branches) ---------------- */
 
-VPRIV int string_cmp(const void *a, const void *b)
+VPRIV bool string_before(const char *a, const char *b)
 {
-    return strcmp(*static_cast<char *const *>(a),
-                  *static_cast<char *const *>(b));
+    return strcmp(a, b) < 0;
 }
 
 /*

@@ -58,8 +58,8 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
     case vir::Op::Fsub:
     case vir::Op::Fmul:
     case vir::Op::Fdiv: {
-        static const uint32_t op[] = {0x4e20d400u, 0x4ea0d400u, 0x6e20dc00u,
-                                      0x6e20fc00u};
+        static constexpr uint32_t op[] = {0x4e20d400u, 0x4ea0d400u, 0x6e20dc00u,
+                                          0x6e20fc00u};
 
         if (!vir::type_is_vector(in->type))
             return false;
@@ -120,7 +120,7 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
     case vir::Op::Or:
     case vir::Op::Xor: {
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static const uint32_t op[] = {
+        static constexpr uint32_t op[] = {
             [std::to_underlying(vir::Op::Add)] = 0x4ea08400u,
             [std::to_underlying(vir::Op::Sub)] = 0x6ea08400u,
             [std::to_underlying(vir::Op::Mul)] = 0x4ea09c00u,
