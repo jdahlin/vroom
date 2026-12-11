@@ -435,8 +435,10 @@ bool ItaniumMangler::zero_object_value(uint32_t node) const
         if (analysis.class_members[i] != entity_index_in(x.a))
             return false;
     }
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
-    for (uint32_t i = 0; i < x.count; i++)
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(
+        x.as<SemanticNode::Kind::InitializerList>().elements_first());
+    for (uint32_t i = 0;
+         i < x.as<SemanticNode::Kind::InitializerList>().elements_count(); i++)
         if (!zero_object_value(items[i]))
             return false;
     return true;
@@ -494,7 +496,8 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
         enc.write(Terminal::TlBracedCast);
         if (!type(QualifiedType::make(t.unqualified(), cv_none)))
             return false;
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(
+            x.as<SemanticNode::Kind::InitializerList>().elements_first());
         if (x.a) {
             if (!zero_object_value(node)) {
                 EntityIndex member = entity_index_in(x.a);
@@ -506,7 +509,10 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
             }
         } else {
             OwnedArray<ObjectElement> elements;
-            parameter_object_elements(t, items, x.count, elements);
+            parameter_object_elements(
+                t, items,
+                x.as<SemanticNode::Kind::InitializerList>().elements_count(),
+                elements);
             size_t count = elements.size();
             while (count && (!elements[count - 1].node ||
                              zero_object_value(elements[count - 1].node)))

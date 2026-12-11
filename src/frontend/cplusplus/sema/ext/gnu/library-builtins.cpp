@@ -1104,9 +1104,13 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
     const SemanticNode &argument = semantics[nodes[0]];
     bool complete = false;
     if (argument.kind == SemanticNode::Kind::Address &&
-        semantics[argument.a].kind == SemanticNode::Kind::Entity) {
+        semantics[argument.as<SemanticNode::Kind::Address>().operand()].kind ==
+            SemanticNode::Kind::Entity) {
         QualifiedType declared =
-            entity_table[semantics[argument.a].entity_a()].type;
+            entity_table
+                [semantics[argument.as<SemanticNode::Kind::Address>().operand()]
+                     .entity_a()]
+                    .type;
         complete = declared.unqualified() == pointee.unqualified();
     }
     if (held.kind == Type::Kind::ClassType && !complete &&
@@ -1679,7 +1683,8 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
         if (argument.kind != SemanticNode::Kind::Conversion ||
             argument.conversion() != ConversionKind::ArrayToPointer)
             return Constness::Unknown;
-        const SemanticNode &literal = semantics[argument.a];
+        const SemanticNode &literal =
+            semantics[argument.as<SemanticNode::Kind::Conversion>().operand()];
         if (literal.kind != SemanticNode::Kind::StringLiteral)
             return Constness::Unknown;
         OwnedBuffer payload;

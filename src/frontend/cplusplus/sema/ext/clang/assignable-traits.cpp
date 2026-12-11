@@ -56,8 +56,8 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
             work.append(s.a);
             break;
         case SemanticNode::Kind::Assignment:
-            work.append(s.a);
-            work.append(s.b);
+            work.append(s.as<SemanticNode::Kind::Assignment>().left());
+            work.append(s.as<SemanticNode::Kind::Assignment>().right());
             break;
         case SemanticNode::Kind::Call:
             /* [class.copy.assign]/12: a trivial implicit assignment is
@@ -66,6 +66,7 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
                non-trivial */
             return Triviality::NotTrivial;
         case SemanticNode::Kind::Construct: {
+            auto construct_node = s.as<SemanticNode::Kind::Construct>();
             /* the object an assignment converts its right operand to
                (T = U through a converting constructor): the constructor is
                an operation the assignment calls, trivial only where it is
@@ -76,8 +77,9 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
             const Entity &ce = a.entity_table[constructor];
             if (!ce.implicit || !a.trivial_copy_constructor(ce.enclosing))
                 return Triviality::NotTrivial;
-            CheckedSpan<const uint32_t> items = a.semantics.items(s.first);
-            for (uint32_t i = 0; i < s.count; i++)
+            CheckedSpan<const uint32_t> items =
+                a.semantics.items(construct_node.arguments_first());
+            for (uint32_t i = 0; i < construct_node.arguments_count(); i++)
                 work.append(items[i]);
             break;
         }

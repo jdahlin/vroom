@@ -456,13 +456,20 @@ bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
     const struct Type &t = type_table[n.type.unqualified()];
     if (t.kind == Type::Kind::ClassType) {
         const Entity &c = entity_table[t.entity];
-        if (c.union_ || n.count != c.member_count)
+        if (c.union_ ||
+            n.as<SemanticNode::Kind::InitializerList>().elements_count() !=
+                c.member_count)
             return false;
-    } else if (t.kind != Type::Kind::Array || n.count != t.bound) {
+    } else if (t.kind != Type::Kind::Array ||
+               n.as<SemanticNode::Kind::InitializerList>().elements_count() !=
+                   t.bound) {
         return false;
     }
-    CheckedSpan<const uint32_t> items = semantics.items(n.first);
-    for (uint32_t i = 0; i < n.count; i++) {
+    CheckedSpan<const uint32_t> items = semantics.items(
+        n.as<SemanticNode::Kind::InitializerList>().elements_first());
+    for (uint32_t i = 0;
+         i < n.as<SemanticNode::Kind::InitializerList>().elements_count();
+         i++) {
         /* [dcl.init.aggr]/5.1: an element initialized from its default
            member initializer, the initializer's value (the lowering
            builds it in the element as it does a list's) */
@@ -471,7 +478,8 @@ bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
             SemanticNode::Kind::DefaultMemberInitializer)
             element = semantics[element].a;
         const SemanticNode &item = semantics[element];
-        if (item.kind == SemanticNode::Kind::Construct && !item.a)
+        if (item.kind == SemanticNode::Kind::Construct &&
+            !item.as<SemanticNode::Kind::Construct>().object())
             continue;
         const struct Type &of = type_table[item.type.unqualified()];
         if (of.kind != Type::Kind::ClassType && of.kind != Type::Kind::Array)

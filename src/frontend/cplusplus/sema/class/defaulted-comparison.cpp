@@ -317,11 +317,16 @@ bool SemanticAnalysis::calls_non_constexpr(uint32_t node) const
     const SemanticNode &x = semantics[node];
     switch (x.kind) {
     case SemanticNode::Kind::LogicalAnd:
-        return calls_non_constexpr(x.a) || calls_non_constexpr(x.b);
+        return calls_non_constexpr(
+                   x.as<SemanticNode::Kind::LogicalAnd>().left()) ||
+               calls_non_constexpr(
+                   x.as<SemanticNode::Kind::LogicalAnd>().right());
     case SemanticNode::Kind::Conversion:
-        return calls_non_constexpr(x.a);
+        return calls_non_constexpr(
+            x.as<SemanticNode::Kind::Conversion>().operand());
     case SemanticNode::Kind::Call: {
-        uint32_t callee = x.a;
+        auto call_node = x.as<SemanticNode::Kind::Call>();
+        uint32_t callee = call_node.callee();
         if (semantics[callee].kind == SemanticNode::Kind::Conversion)
             callee = semantics[callee].a;
         if (semantics[callee].kind != SemanticNode::Kind::Entity)

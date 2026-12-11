@@ -2164,7 +2164,8 @@ EntityIndex SemanticAnalysis::returned_variable(uint32_t operand) const
     else if (n.kind != SemanticNode::Kind::Construct || n.a || n.count != 1)
         return {};
     else
-        argument = semantics.items(n.first)[0];
+        argument = semantics.items(
+            n.as<SemanticNode::Kind::Construct>().arguments_first())[0];
     if (semantics[argument].kind == SemanticNode::Kind::BindReference)
         argument = semantics[argument].a;
     const SemanticNode &named = semantics[argument];

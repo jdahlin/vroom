@@ -527,9 +527,11 @@ bool SemanticAnalysis::reads_a_value(uint32_t n) const
     switch (x.kind) {
     case SemanticNode::Kind::Conversion:
         if (x.conversion() == ConversionKind::LvalueToRvalue &&
-            !semantics[x.a].type.cv().has(cv_const))
+            !semantics[x.as<SemanticNode::Kind::Conversion>().operand()]
+                 .type.cv()
+                 .has(cv_const))
             return true;
-        return reads_a_value(x.a);
+        return reads_a_value(x.as<SemanticNode::Kind::Conversion>().operand());
     case SemanticNode::Kind::Unary:
     case SemanticNode::Kind::Address:
     case SemanticNode::Kind::Indirection:

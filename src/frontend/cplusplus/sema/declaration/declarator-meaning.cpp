@@ -801,7 +801,8 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
         if (x.conversion() == ConversionKind::LvalueToRvalue) {
             /* [impl.clang] a fold reads a static const integral variable's
                initializer (one not a constant expression where it appeared) */
-            const SemanticNode &read = semantics[x.a];
+            const SemanticNode &read =
+                semantics[x.as<SemanticNode::Kind::Conversion>().operand()];
             if (read.kind != SemanticNode::Kind::Entity || !read.a)
                 return true;
             const Entity &v = entity_table[read.entity_a()];
@@ -809,7 +810,8 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
                    !v.definition || !v.type.cv().has(cv_const) ||
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
         }
-        return depends_on_run_time_state(x.a);
+        return depends_on_run_time_state(
+            x.as<SemanticNode::Kind::Conversion>().operand());
     case SemanticNode::Kind::Unary:
     case SemanticNode::Kind::Address:
     case SemanticNode::Kind::Member:
@@ -821,12 +823,17 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
     case SemanticNode::Kind::Subscript:
         return depends_on_run_time_state(x.a) || depends_on_run_time_state(x.b);
     case SemanticNode::Kind::Conditional:
-        return depends_on_run_time_state(x.a) ||
-               depends_on_run_time_state(x.b) || depends_on_run_time_state(x.c);
+        return depends_on_run_time_state(
+                   x.as<SemanticNode::Kind::Conditional>().condition()) ||
+               depends_on_run_time_state(
+                   x.as<SemanticNode::Kind::Conditional>().when_true()) ||
+               depends_on_run_time_state(
+                   x.as<SemanticNode::Kind::Conditional>().when_false());
     case SemanticNode::Kind::Call: {
+        auto call_node = x.as<SemanticNode::Kind::Call>();
         /* a call of a function that is neither constexpr nor a builtin
            clang folds: its value is the run's */
-        uint32_t callee = x.a;
+        uint32_t callee = call_node.callee();
         if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
             semantics[callee].conversion() == ConversionKind::FunctionToPointer)
             callee = semantics[callee].a;
@@ -838,12 +845,13 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
                   (GnuFlag::CompilerBuiltin | GnuFlag::LibraryFunction)))
                 return true;
         }
-        if (depends_on_run_time_state(x.a))
+        if (depends_on_run_time_state(call_node.callee()))
             return true;
-        if (x.b && depends_on_run_time_state(x.b))
+        if (call_node.object() && depends_on_run_time_state(call_node.object()))
             return true;
-        CheckedSpan<const uint32_t> args = semantics.items(x.first);
-        for (uint32_t i = 0; i < x.count; i++)
+        CheckedSpan<const uint32_t> args =
+            semantics.items(call_node.arguments_first());
+        for (uint32_t i = 0; i < call_node.arguments_count(); i++)
             if (depends_on_run_time_state(args[i]))
                 return true;
         return false;

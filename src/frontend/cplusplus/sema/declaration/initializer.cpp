@@ -3067,21 +3067,26 @@ bool SemanticAnalysis::makes_no_effect(uint32_t n) const
     case SemanticNode::Kind::Entity:
         return true;
     case SemanticNode::Kind::InitializerList:
-        for (uint32_t i = 0; i < x.count; i++)
-            if (!makes_no_effect(semantics.items(x.first)[i]))
+        for (uint32_t i = 0;
+             i < x.as<SemanticNode::Kind::InitializerList>().elements_count();
+             i++)
+            if (!makes_no_effect(
+                    semantics.items(x.as<SemanticNode::Kind::InitializerList>()
+                                        .elements_first())[i]))
                 return false;
         return true;
     case SemanticNode::Kind::Conversion:
     case SemanticNode::Kind::BindReference:
         return makes_no_effect(x.a);
     case SemanticNode::Kind::Call: {
+        auto call_node = x.as<SemanticNode::Kind::Call>();
         /* [forward]: std::forward, std::move and the other library
            builtins only name their argument */
-        const SemanticNode &callee = semantics[x.a];
-        return !x.b && x.count == 1 &&
+        const SemanticNode &callee = semantics[call_node.callee()];
+        return !call_node.object() && call_node.arguments_count() == 1 &&
                callee.kind == SemanticNode::Kind::Entity &&
                cxx_library_builtin(callee.entity_a()) &&
-               makes_no_effect(semantics.items(x.first)[0]);
+               makes_no_effect(semantics.items(call_node.arguments_first())[0]);
     }
     default:
         return false;
