@@ -183,6 +183,77 @@ side), which bodies are template definitions, and how long a body would
 actually wait.  So A0 does not rule the design out and does not show that it
 pays; A3 (shuffled order) is still the test.
 
+## One thread first: parse and analyse together
+
+Decided 2026-12-11: single-thread speed comes first.  The parallel steps
+(A1 onward) wait.
+
+### What was measured
+
+On `unity/cplusplus.cpp` and `unity/codegen.cpp`:
+
+| | cplusplus | codegen |
+|---|---|---|
+| syntax tree nodes | 976k | 517k |
+| of them in ordinary function bodies | 54% | 39% |
+| in member bodies written in their class | 3% | under 1% |
+| in template function bodies | 6% | 17% |
+
+`constexpr` functions were not told apart, so the first two rows are upper
+limits for what can be dropped.  Nearly all discarded nodes came from reading
+each class twice; PR 1257 reads it once (-2.4% and -2.5% of `-fsyntax-only`
+instructions, memory unchanged).
+
+### Where the code stands
+
+- The whole unit is parsed, then analysed (`driver/compile.cpp`,
+  `analyse_translation_unit`).  The prefix path already does it in two
+  parts: `Parser::prefix_declarations` hands over declarations and
+  `SemanticAnalysis::analyse_declarations` takes a list.
+- The parser asks its own name table, not analysis.  About 50 call sites
+  look a name up, about 30 declare one.
+- Template definitions are not analysed by default
+  (`analyse_all_templates`): analysis cannot answer the parser's questions
+  inside a template.
+- Analysis keeps references into the tree (template definitions, default
+  arguments and more); `lower/` reads entities' definitions as semantic
+  nodes.  Which syntax references outlive their declaration is not mapped.
+
+### Steps
+
+Each step is measured and kept only if it pays; each must leave syntax
+dumps, diagnostics and objects as they are.
+
+- **B0. One declaration at a time.**  Parse a top-level declaration, analyse
+  it, go on.  A namespace and a linkage-specification are walked into, or a
+  file in one namespace is one declaration.  Nothing is freed yet.  Expected
+  gain: cache locality only, unmeasured.  The risk is analysis that reads
+  what is parsed later; diagnostic order also changes where a file has both
+  syntax and semantic errors.
+- **B1. Map what is retained.**  A build that poisons a body's nodes after
+  its analysis (ASan, or a scramble kind that is no real kind) finds every
+  late reader: constant evaluation, templates, deduced return types, local
+  classes and lambdas, diagnostics, dumps, `vref`.  An earlier trial of this
+  was flawed (its scramble value was a legitimate kind), so its results say
+  nothing.
+- **B2. Drop ordinary bodies.**  After analysing a body that is none of the
+  retained cases, truncate the tree to where the body began.  A body is at
+  the end of the node array only if it is analysed right after it is parsed,
+  so member bodies deferred to their class's end are parsed there too, one
+  at a time.  Gate: tree memory down by a third or more on both files.
+- **B3. Tokens.**  The same for a dropped body's tokens, if their readers
+  (locations in diagnostics and debug info) can keep a smaller record.
+- **B4. One name table.**  The parser asks analysis.  Needs every template
+  definition analysed when it is read, and declarations visible to analysis
+  as the parser passes them.  This is the large step and it is worth at most
+  about 6%; decide after B2.
+
+### What it will not do
+
+B0 to B3 save memory and some cache misses; they remove no analysis.  The
+estimate for everything including B4 is around 11%, nowhere near 5x.  For
+ordinary files the lever stays reuse of analysed headers.
+
 ## Not recommended now
 
 - Per-kind node sizes: 25 MB, 2500 accesses to change.
