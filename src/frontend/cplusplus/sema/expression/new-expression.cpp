@@ -643,10 +643,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 counted =
                     expression_node(SemanticNode::Kind::ArrayCount, held, at);
             }
-            requested.node = expression_node(SemanticNode::Kind::ArraySize,
-                                             requested, at, counted);
-            semantics[requested.node].value = size;
-            semantics[requested.node].d = static_cast<uint32_t>(cookie);
+            const NodeOperands counts = {.d = static_cast<uint32_t>(cookie),
+                                         .value = size};
+            requested.node =
+                expression_node(SemanticNode::Kind::ArraySize, requested, at,
+                                counted, 0, 0, &counts);
         }
     } else {
         if (array && known_count && size > UINT64_MAX / 2 / known_count)
@@ -824,9 +825,14 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        parameters in the Declarator's InlineParams) */
     if (array && cookie && reserved_placement(function)) {
         if (semantics[requested.node].kind == SemanticNode::Kind::ArraySize)
-            semantics[requested.node].d = 0;
+            requested.node = semantics.with(
+                requested.node, [&](SemanticNode &changed) { changed.d = 0; });
         else
-            semantics[requested.node].value -= cookie;
+            requested.node =
+                semantics.with(requested.node, [&](SemanticNode &changed) {
+                    changed.value -= cookie;
+                });
+        arguments[0].node = requested.node;
         arguments[0].value -= cookie;
         cookie = 0;
     }
@@ -958,7 +964,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                (8.3) "Otherwise, the object is zero-initialized." */
             if (c && entity_table[c].details().first_constructor) {
                 VTRY_SET(r, construct(n, type, none, object.node, value));
-                SemanticNode &initialization = semantics[value.node];
+                const SemanticNode &initialization = semantics[value.node];
                 if (initialization.kind != SemanticNode::Kind::Construct &&
                     initialization.kind != SemanticNode::Kind::Zero)
                     return not_supported_because(
@@ -970,7 +976,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 if (initialization.kind == SemanticNode::Kind::Construct &&
                     (entity_table[initialization.entity_b()].implicit ||
                      entity_table[c].defaulted_default_constructor))
-                    initialization.op = 1;
+                    value.node =
+                        semantics.with(value.node, [](SemanticNode &changed) {
+                            changed.op = 1;
+                        });
             } else if (c && (entity_table[c].details().constructor_templates ||
                              abstract_class(type))) {
                 return not_supported_because(
@@ -1034,9 +1043,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     if (r != AnalysisResult::WellFormed)
         return r;
     if (value.node) {
-        SemanticNode &v = semantics[value.node];
+        const SemanticNode &v = semantics[value.node];
         if (v.kind == SemanticNode::Kind::Construct)
-            v.a = object.node;
+            value.node = semantics.with(value.node, [&](SemanticNode &changed) {
+                changed.a = object.node;
+            });
         else if (c && v.kind != SemanticNode::Kind::InitializerList &&
                  v.kind != SemanticNode::Kind::Zero &&
                  /* a call, or a conditional's operand, whose prvalue the
@@ -1053,8 +1064,6 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                          "a new initializer that is neither a "
                                          "constructor call nor a plain copy");
     }
-    m.node = expression_node(SemanticNode::Kind::NewObject, m, at, call.node,
-                             value.node);
     /* /20: "If the allocation function is a non-allocating form
        ([new.delete.placement]) that returns null, the behavior is
        undefined.  Otherwise, if the allocation function returns null,
@@ -1062,16 +1071,20 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        not be called, and the value of the new-expression shall be null."
        Only the implicitly declared global functions are known never to
        return null ([basic.stc.dynamic.allocation]/4) */
+    NodeOperands operands;
     if (value.node && !entity_table[function].implicit && !reserved)
-        semantics[m.node].c = 1;
+        operands.c = 1;
+    uint8_t form = 0;
     if (array)
-        semantics[m.node].op = 1;
+        form = 1;
     if (elements) {
         if (!entity_table[function].implicit && !reserved)
-            semantics[m.node].c = 1;
-        semantics[m.node].d = element_count.node;
-        semantics[m.node].value = cookie;
+            operands.c = 1;
+        operands.d = element_count.node;
+        operands.value = cookie;
     }
+    m.node = expression_node(SemanticNode::Kind::NewObject, m, at, call.node,
+                             value.node, form, &operands);
     /* /25: "If any part of the object initialization described above
        terminates by throwing an exception, storage has been obtained for the
        object, and a suitable deallocation function can be found, the
@@ -1122,11 +1135,12 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             held.category = ValueCategory::Prvalue;
             held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
-            bytes.node = expression_node(
-                SemanticNode::Kind::ArraySize, bytes, at,
-                expression_node(SemanticNode::Kind::ArrayCount, held, at));
-            semantics[bytes.node].value = size;
-            semantics[bytes.node].d = static_cast<uint32_t>(cookie);
+            const uint32_t counted =
+                expression_node(SemanticNode::Kind::ArrayCount, held, at);
+            const NodeOperands counts = {.d = static_cast<uint32_t>(cookie),
+                                         .value = size};
+            bytes.node = expression_node(SemanticNode::Kind::ArraySize, bytes,
+                                         at, counted, 0, 0, &counts);
             release.append(bytes);
         } else if (sized) {
             release.append(
@@ -1134,7 +1148,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         }
         ExpressionMeaning release_call;
         VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
-        semantics[m.node].first = release_call.node;
+        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+            changed.first = release_call.node;
+        });
     }
     /* [expr.new]/27: "If the lookup finds a single matching deallocation function, that function will be
        called": with the pointer and the placement arguments ([expr.new]/28: "it passes the value
@@ -1179,7 +1195,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         ExpressionMeaning release_call;
         VTRY_SET(r,
                  call_function(n, at, placement_free, release, release_call));
-        semantics[m.node].first = release_call.node;
+        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+            changed.first = release_call.node;
+        });
     }
     return AnalysisResult::WellFormed;
 }

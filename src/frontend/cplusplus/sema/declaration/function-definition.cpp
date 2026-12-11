@@ -524,8 +524,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         }
     }
     /* a body analysed in part has a tree the evaluator cannot run */
-    if (result != AnalysisResult::WellFormed)
-        semantics[body].evaluation = Constness::NotConstant;
+    if (result != AnalysisResult::WellFormed) {
+        body = semantics.with(body, [&](SemanticNode &changed) {
+            changed.evaluation = Constness::NotConstant;
+        });
+        entity_table[f].definition = body;
+    }
     /* [dcl.constexpr]/7: "If the instantiated template specialization of
        a constexpr function template ... would fail to satisfy the
        requirements for a constexpr function, that specialization is still
@@ -559,8 +563,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                 if (literal_type(parameters3[i]) == Constness::NotConstant)
                     literal = false;
         }
-        if (!literal)
-            semantics[body].evaluation = Constness::NotConstant;
+        if (!literal) {
+            body = semantics.with(body, [&](SemanticNode &changed) {
+                changed.evaluation = Constness::NotConstant;
+            });
+            entity_table[f].definition = body;
+        }
     }
     if (result == AnalysisResult::WellFormed && entity_table[f].constexpr_ &&
         !specialization &&

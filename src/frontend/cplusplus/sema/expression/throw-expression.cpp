@@ -81,9 +81,12 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
                                      n.first_token(), pointer.node);
         VTRY_VALUE(value, initialize_with(n, operand, object, InitForm::Copy));
         if (value.node) {
-            SemanticNode &v = semantics[value.node];
+            const SemanticNode &v = semantics[value.node];
             if (v.kind == SemanticNode::Kind::Construct)
-                v.a = place.node;
+                value.node =
+                    semantics.with(value.node, [&](SemanticNode &changed) {
+                        changed.a = place.node;
+                    });
             else if (k.kind == Type::Kind::ClassType &&
                      v.kind != SemanticNode::Kind::InitializerList &&
                      v.kind != SemanticNode::Kind::Call &&
@@ -104,11 +107,11 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
                                  cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::ThrowException, m,
-                             n.first_token(), initialization);
-    semantics[m.node].computation = object;
+    NodeOperands thrown = {.computation = object};
     if (n.size() > 1)
-        semantics[m.node].value = 1;
+        thrown.value = 1;
+    m.node = expression_node(SemanticNode::Kind::ThrowException, m,
+                             n.first_token(), initialization, 0, 0, &thrown);
     return AnalysisResult::WellFormed;
 }
 

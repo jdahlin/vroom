@@ -2276,6 +2276,19 @@ class SemanticNode
 
 const char *semantic_kind_name(SemanticNode::Kind kind);
 
+/* the operands only a few kinds have; value, when nonzero, in place of
+   the meaning's */
+struct NodeOperands {
+    uint32_t c = 0, d = 0;
+    QualifiedType computation;
+    uint64_t value = 0;
+    /* a statement's, which has no op of its own */
+    uint8_t op = 0;
+};
+/* (a default argument by address: no temporary in the recursive analysis'
+   frames) */
+inline constexpr NodeOperands no_node_operands{};
+
 class SemanticTree
 {
   public:
@@ -2286,23 +2299,56 @@ class SemanticTree
     uint32_t add(const SemanticNode &n);
     /* a list of node or entity indexes: its first index */
     uint32_t list(CheckedSpan<const uint32_t> items);
-    /* node n's list ([first, + count)): items */
+    /* the list of node n, the newest: the last step of making it */
     void set_list(uint32_t n, CheckedSpan<const uint32_t> items)
     {
+        if (n + 1 != nodes.size())
+            VBUG("semantic_tree: a list set on a node made before");
         if (!items.empty())
             nodes[n].first = list(items);
         nodes[n].count = items.size();
+    }
+    /* the one change of a node others already refer to: a use in a lambda's
+       body, once the whole body says what it denotes (pending_uses) */
+    void resolve_use(uint32_t n, const SemanticNode &resolved)
+    {
+        nodes[n] = resolved;
     }
 
     const SemanticNode &operator[](uint32_t n) const
     {
         return nodes[n];
     }
-    SemanticNode &operator[](uint32_t n)
-    {
-        return nodes[n];
-    }
     /* the list that starts at first, or the rest of it from there */
+    /* nodes are not written after add: node n with a change is another
+       node, n itself when edit changes nothing */
+    /* (out of line: the copy stays out of the recursive callers' frames) */
+    template <typename Edit>
+    __attribute__((noinline)) uint32_t with(uint32_t n, Edit edit)
+    {
+        SemanticNode changed = nodes[n];
+        edit(changed);
+        /* (by words: a memcmp of this size is a library call) */
+        static_assert(sizeof changed % sizeof(uint64_t) == 0);
+        uint64_t differing = 0;
+        for (size_t i = 0; i < sizeof changed; i += sizeof(uint64_t)) {
+            uint64_t before = 0, after = 0;
+            __builtin_memcpy(&before,
+                             static_cast<const char *>(
+                                 static_cast<const void *>(&nodes[n])) +
+                                 i,
+                             sizeof before);
+            __builtin_memcpy(
+                &after,
+                static_cast<const char *>(static_cast<const void *>(&changed)) +
+                    i,
+                sizeof after);
+            differing |= before ^ after;
+        }
+        if (!differing)
+            return n;
+        return add(changed);
+    }
     CheckedSpan<const uint32_t> items(uint32_t first) const
     {
         return {lists.data() + first, list_rest[first]};
@@ -5074,7 +5120,8 @@ class SemanticAnalysis
     /* a node for the expression m is now */
     uint32_t expression_node(SemanticNode::Kind kind,
                              const ExpressionMeaning &m, TokenIndex at,
-                             uint32_t a = 0, uint32_t b = 0, uint8_t op = 0);
+                             uint32_t a = 0, uint32_t b = 0, uint8_t op = 0,
+                             const NodeOperands *operands = &no_node_operands);
     /* the same with op an enumerator (a ConversionKind, an operator, ...) */
     template <typename Op>
         requires __is_enum
@@ -5084,11 +5131,14 @@ class SemanticAnalysis
     {
         return expression_node(kind, m, at, a, b, static_cast<uint8_t>(op));
     }
-    /* m's node, converted to what m now is */
-    void converted(ExpressionMeaning &m, ConversionKind kind);
+    /* m's node, converted to what m now is; step: the base class a
+       conversion between a class and a base goes through */
+    void converted(ExpressionMeaning &m, ConversionKind kind,
+                   EntityIndex step = {});
     uint32_t statement_node(SemanticNode::Kind kind, TokenIndex at,
                             uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
-                            uint32_t d = 0);
+                            uint32_t d = 0,
+                            const NodeOperands *operands = &no_node_operands);
     TokenIndex first_token(SyntaxElement c) const;
 
     /* ---- expressions ([expr]) ---- */
@@ -6126,7 +6176,8 @@ class SemanticAnalysis
     /* ... the evaluation alone: constant with the value in v, not_constant,
        or unknown (no refusal recorded) */
     Constness evaluate_value(uint32_t node, ConstantValue &v,
-                             bool manifestly_constant_evaluated = true);
+                             bool manifestly_constant_evaluated = true,
+                             bool refold = false);
     /* ... of an expression of type void (an immediate invocation for its
        effects): constant, not_constant or unknown */
     Constness evaluate_effects(uint32_t node);
@@ -6158,6 +6209,8 @@ class SemanticAnalysis
        their lifetime began within it), the depth of invocations and the
        full-expressions evaluated, against [implimits] */
     struct ConstantEvaluation {
+        /* a node to evaluate as though the analysis had not folded it */
+        uint32_t unfolded = 0;
         /* a value-initialized object's subobjects were zero-initialized
            first ([dcl.init]/8.2): a constructor of one an implicit
            constructor runs keeps those zeros */
@@ -7591,7 +7644,8 @@ class SemanticAnalysis
     /* whether the declarator d with no decl-specifier-seq declares a
        constructor or destructor of c */
     bool declares_special_member(EntityIndex c, SyntaxElement d) const;
-    void mark_value_initialization(uint32_t node);
+    /* the node, marked */
+    uint32_t mark_value_initialization(uint32_t node);
     AnalysisResult immediate_construction(SyntaxRef at, QualifiedType type,
                                           InitializedValue &result,
                                           bool into_object);
@@ -9680,7 +9734,7 @@ class SemanticAnalysis
     AnalysisResult attributed_statement(Statement n, uint32_t &built);
     /* [ext:clang_musttail] musttail on the return statement built: clang's
        rules (built's op is then 1: a tail call or an error in lowering) */
-    AnalysisResult musttail_return(Statement n, uint32_t built);
+    AnalysisResult musttail_return(Statement n, uint32_t &built);
     bool musttail_similar(QualifiedType a, QualifiedType b) const;
     /* a substatement ([stmt.pre]/2): a block scope of its own whose
        outermost names shall not redeclare conflicts' */

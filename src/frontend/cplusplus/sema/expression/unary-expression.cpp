@@ -339,9 +339,9 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
             m.evaluation = Constness::NotConstant;
             m.value = 0;
             m.beyond_integral_constant = true;
+            const NodeOperands measured = {.computation = t};
             m.node = expression_node(SemanticNode::Kind::VariableSize, m,
-                                     n.first_token());
-            semantics[m.node].computation = t;
+                                     n.first_token(), 0, 0, 0, &measured);
             return AnalysisResult::WellFormed;
         }
     }

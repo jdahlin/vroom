@@ -189,7 +189,8 @@ bool SemanticAnalysis::pass_deferred_needs()
 uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                                            const ExpressionMeaning &m,
                                            TokenIndex at, uint32_t a,
-                                           uint32_t b, uint8_t op)
+                                           uint32_t b, uint8_t op,
+                                           const NodeOperands *operands)
 {
     if (!unevaluated) {
         EntityIndex function = 0;
@@ -287,10 +288,16 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
     n.a = a;
     n.b = b;
     n.value = m.value;
+    n.c = operands->c;
+    n.d = operands->d;
+    n.computation = operands->computation;
+    if (operands->value)
+        n.value = operands->value;
     return semantics.add(n);
 }
 
-void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind)
+void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind,
+                                 EntityIndex step)
 {
     /* the value of another type is no bit-field's */
     if (kind != ConversionKind::LvalueToRvalue)
@@ -299,12 +306,13 @@ void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind)
         return;
     m.node =
         expression_node(SemanticNode::Kind::Conversion, m, semantics[m.node].at,
-                        m.node, 0, static_cast<uint8_t>(kind));
+                        m.node, step.index(), static_cast<uint8_t>(kind));
 }
 
 uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
                                           TokenIndex at, uint32_t a, uint32_t b,
-                                          uint32_t c, uint32_t d)
+                                          uint32_t c, uint32_t d,
+                                          const NodeOperands *operands)
 {
     if (kind == SemanticNode::Kind::DeclarationStatement)
         require_destructor_definition(entity_table[entity_index_in(a)].type);
@@ -315,6 +323,9 @@ uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
     n.b = b;
     n.c = c;
     n.d = d;
+    n.op = operands->op;
+    n.value = operands->value;
+    n.computation = operands->computation;
     return semantics.add(n);
 }
 

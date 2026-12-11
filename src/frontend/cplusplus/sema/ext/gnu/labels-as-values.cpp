@@ -48,9 +48,10 @@ AnalysisResult SemanticAnalysis::gnu_label_address(SyntaxRef n,
     m.type = QualifiedType::make(type_table.pointer_to(pointee), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
-    m.node = expression_node(SemanticNode::Kind::LabelAddress, m,
-                             first_element(n.elements()).token());
-    semantics[m.node].value = g.name;
+    const NodeOperands target = {.value = g.name};
+    m.node =
+        expression_node(SemanticNode::Kind::LabelAddress, m,
+                        first_element(n.elements()).token(), 0, 0, 0, &target);
     return AnalysisResult::WellFormed;
 }
 
@@ -82,11 +83,11 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
         direct.node = n;
         direct.computed_in_handler = function_state.jump_handler;
         function_state.gotos.append(direct);
+        /* (op: still no statement of a constexpr function, as clang) */
+        const NodeOperands target = {.value = direct.name, .op = 1};
         built = statement_node(SemanticNode::Kind::GotoStatement,
-                               first_element(n.elements()).token());
-        semantics[built].value = direct.name;
-        /* (still no statement of a constexpr function, as clang) */
-        semantics[built].op = 1;
+                               first_element(n.elements()).token(), 0, 0, 0, 0,
+                               &target);
         return r;
     }
     QualifiedType pointee = QualifiedType::make(

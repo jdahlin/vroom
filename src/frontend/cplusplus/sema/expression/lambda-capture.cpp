@@ -841,7 +841,9 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
         }
         if (u.read) {
             /* lowering folds the read (c_lowering::folded_read) */
-            semantics[u.node].evaluation = Constness::Constant;
+            SemanticNode read = semantics[u.node];
+            read.evaluation = Constness::Constant;
+            semantics.resolve_use(u.node, read);
             continue;
         }
         if (result != AnalysisResult::WellFormed)
@@ -862,7 +864,7 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
         if (r != AnalysisResult::WellFormed)
             result = r;
         else
-            semantics[u.node] = semantics[access.node];
+            semantics.resolve_use(u.node, semantics[access.node]);
     }
     pending_uses.resize(keep);
     return result;
@@ -889,7 +891,9 @@ AnalysisResult SemanticAnalysis::resolve_not_odr_usable_uses(EntityIndex f)
         }
         if (u.read) {
             /* lowering folds the read (c_lowering::folded_read) */
-            semantics[u.node].evaluation = Constness::Constant;
+            SemanticNode read = semantics[u.node];
+            read.evaluation = Constness::Constant;
+            semantics.resolve_use(u.node, read);
             continue;
         }
         if (result == AnalysisResult::WellFormed)
