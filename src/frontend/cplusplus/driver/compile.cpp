@@ -242,17 +242,11 @@ static void compile_dependency(void *context, const char *path, bool system)
    objects of the prefix's analysis (all in the image zone when it is on, so
    that the image can hold the pointers; doc/PLAN-pch.md P3) */
 struct UnitFrame {
-    const CplusplusCompileOptions *o;
-    pp::Context *p;
-    const cc::Options *co;
     const DumpRequest *request;
     TokenStream *tokens;
     DiagnosticConsumer *diagnostics;
-    const char *path;
     bool prefix;
     bool prefix_early;
-    common::Buffer *out;
-    cc::Context **lowered;
     PreprocessorOptions *pp_options;
     DiagnosticOptions *settings;
     SyntaxTree *tree;
@@ -263,19 +257,30 @@ struct UnitFrame {
     DumpRequest own_request; /* what `request` points to in an image */
 };
 
+/* ... and what it reads of the process that runs it, outside the image */
+struct UnitProcess {
+    const CplusplusCompileOptions *o;
+    pp::Context *p;
+    const cc::Options *co;
+    const char *path;
+    common::Buffer *out;
+    /* the lowered C AST, none after an error */
+    Optional<cc::Context &> &lowered;
+};
+
 /* the unit's own part: the main file after the prefix (when there is one),
    then the dumps, the checks and the lowering */
-static int finish_translation_unit(UnitFrame &f)
+static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
 {
-    const CplusplusCompileOptions *o = f.o;
-    pp::Context *p = f.p;
-    const cc::Options *co = f.co;
+    const CplusplusCompileOptions *o = here.o;
+    pp::Context *p = here.p;
+    const cc::Options *co = here.co;
     const DumpRequest &request = *f.request;
     TokenStream &tokens = *f.tokens;
     DiagnosticConsumer &diagnostics = *f.diagnostics;
-    const char *path = f.path;
-    common::Buffer *out = f.out;
-    cc::Context *&lowered = *f.lowered;
+    const char *path = here.path;
+    common::Buffer *out = here.out;
+    Optional<cc::Context &> &lowered = here.lowered;
     PreprocessorOptions &pp_options = *f.pp_options;
     DiagnosticOptions &settings = *f.settings;
     SyntaxTree &tree = *f.tree;
@@ -324,11 +329,11 @@ static int finish_translation_unit(UnitFrame &f)
             return 1;
         }
         tokens.resume();
-        /* the parser reads no view of the analysis, whose arrays move */
-        const SyntaxContext *ambient = syntax_ambient;
-        syntax_ambient = nullptr;
-        parse.translation_unit();
-        syntax_ambient = ambient;
+        {
+            /* the parser reads no view of the analysis, whose arrays move */
+            SyntaxScope no_views(none_value);
+            parse.translation_unit();
+        }
         analysis.tree_grew();
         OwnedArray<NodeIndex> all;
         tree.declarations(&all);
@@ -385,26 +390,30 @@ static int finish_translation_unit(UnitFrame &f)
             status = 1;
             cc::ast_builder_close(c);
         } else
-            lowered = c;
+            lowered = *c;
     }
     return status;
 }
 
+/* the code of the lowered unit, if one: false after an error */
+static bool emit_lowered(Optional<cc::Context &> lowered)
+{
+    if (!lowered)
+        return true;
+    bool emitted = !cc::ast_builder_emit(&*lowered);
+    cc::ast_builder_close(&*lowered);
+    return emitted;
+}
+
 /* -fpch-image with no image yet (doc/PLAN-pch.md P3): the zone as it is at the
-   prefix's boundary, with the frame the second half reads (what points
-   outside the zone is set again by the process that maps it) */
+   prefix's boundary, with the frame the second half reads (what is outside
+   the zone, UnitProcess, the process that maps it has of its own) */
 static void save_image(const UnitFrame &f, const DumpRequest &request,
                        const char *path)
 {
     auto *z = new (heap_malloc(sizeof(UnitFrame))) UnitFrame(f);
     z->own_request = request;
     z->request = &z->own_request;
-    z->o = nullptr;
-    z->p = nullptr;
-    z->co = nullptr;
-    z->path = nullptr;
-    z->out = nullptr;
-    z->lowered = nullptr;
     port::image_root_set(0, z);
     port::image_capture_executable();
     if (int e = port::image_write(path, port::image_binary_id()))
@@ -418,7 +427,7 @@ static int analyse_translation_unit(
     const CplusplusCompileOptions *o, pp::Context *p, const cc::Options *co,
     const DumpRequest &request, TokenStream &tokens,
     DiagnosticConsumer &diagnostics, const char *prefix, bool prefix_lazy,
-    bool prefix_early, common::Buffer *out, cc::Context *&lowered,
+    bool prefix_early, common::Buffer *out, Optional<cc::Context &> &lowered,
     PreprocessorOptions &pp_options, DiagnosticOptions &settings)
 {
     OwnedObject<SyntaxTree> tree_object;
@@ -434,7 +443,7 @@ static int analyse_translation_unit(
         parse.speculation_limit = request.speculation_limit;
     OwnedObject<OwnedArray<NodeIndex>> prefix_nodes_object;
     OwnedArray<NodeIndex> &prefix_nodes = *prefix_nodes_object;
-    if (prefix)
+    if (*prefix)
         parse.prefix_declarations(&prefix_nodes);
     else
         parse.translation_unit();
@@ -450,7 +459,7 @@ static int analyse_translation_unit(
     analysis.record_claims = request.phase() == DumpPhase::Analysis;
     const char *path = o->path;
     uint32_t answered = UINT32_MAX;
-    if (!prefix)
+    if (!*prefix)
         analysis.translation_unit();
     else {
         analysis.begin_translation_unit();
@@ -462,17 +471,11 @@ static int analyse_translation_unit(
         answered = analysis.allocation_names_answered;
         analysis.note_prefix_end(tokens.made(), prefix_lazy);
     }
-    UnitFrame frame = {.o = o,
-                       .p = p,
-                       .co = co,
-                       .request = &request,
+    UnitFrame frame = {.request = &request,
                        .tokens = &tokens,
                        .diagnostics = &diagnostics,
-                       .path = path,
-                       .prefix = prefix != nullptr,
+                       .prefix = *prefix != 0,
                        .prefix_early = prefix_early,
-                       .out = out,
-                       .lowered = &lowered,
                        .pp_options = &pp_options,
                        .settings = &settings,
                        .tree = &tree,
@@ -480,11 +483,25 @@ static int analyse_translation_unit(
                        .analysis = &analysis,
                        .prefix_nodes = &prefix_nodes,
                        .answered = answered};
-    if (prefix && port::image_zone_on && !port::image_zone_loaded) {
+    if (*prefix && port::image_zone_on && !port::image_zone_loaded) {
         if (const char *image = port::image_output())
             save_image(frame, request, image);
     }
-    return finish_translation_unit(frame);
+    return finish_translation_unit(frame, {.o = o,
+                                           .p = p,
+                                           .co = co,
+                                           .path = path,
+                                           .out = out,
+                                           .lowered = lowered});
+}
+
+/* the number in decimal at the start of s (an option's value) */
+static uint64_t decimal_at(const char *s)
+{
+    uint64_t n = 0;
+    for (; *s >= '0' && *s <= '9'; s++)
+        n = n * 10 + static_cast<uint64_t>(*s - '0');
+    return n;
 }
 
 /* the front end's own options (compile.h): what they change in behavior
@@ -498,7 +515,7 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
     for (const auto *argument :
          common::vspan(o->arguments, o->argument_count)) {
         const char *a = argument;
-        const char *bad = nullptr;
+        const char *bad = "";
         if (!strncmp(a, "-fcxx-dump=", 11)) {
             if (!strcmp(a + 11, "help")) {
                 OwnedBuffer help;
@@ -514,9 +531,13 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
                         bad, a);
                 return false;
             }
-        } else if (!strncmp(a, "-fcxx-prefix=", 13))
+        } else if (!strncmp(a, "-fcxx-prefix=", 13)) {
             prefix = a + 13;
-        else if (!strcmp(a, "-fcxx-prefix-early"))
+            if (!*prefix) {
+                dprintf(o->errfd, "vcc: error: -fcxx-prefix= names no file\n");
+                return false;
+            }
+        } else if (!strcmp(a, "-fcxx-prefix-early"))
             prefix_early = true;
         else if (!strcmp(a, "-fno-cxx-prefix-lazy"))
             prefix_lazy = false;
@@ -529,13 +550,12 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         else if (!strcmp(a, "-fcxx-debug-fallbacks"))
             r.debug_fallbacks = true;
         else if (!strncmp(a, "-fcxx-speculation-limit=", 24))
-            r.speculation_limit =
-                static_cast<uint32_t>(strtoul(a + 24, nullptr, 10));
+            r.speculation_limit = static_cast<uint32_t>(decimal_at(a + 24));
         else if (!strncmp(a, "-fcxx-", 6)) {
             dprintf(o->errfd, "vcc: error: unknown argument: '%s'\n", a);
             return false;
         } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
-            behavior.address_field_padding = strtoul(a + 33, nullptr, 10) > 0;
+            behavior.address_field_padding = decimal_at(a + 33) > 0;
         else if (!strcmp(a, "-fms-extensions"))
             behavior.microsoft_extensions = true;
         else if (!strcmp(a, "-fms-compatibility"))
@@ -608,7 +628,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         compile_behavior(o, co));
     ImplementationDefinedBehavior &behavior = *behavior_object;
     DumpRequest request;
-    const char *prefix = nullptr;
+    /* -fcxx-prefix=: the prefix's file, "" none */
+    const char *prefix = "";
     bool prefix_lazy = true, prefix_early = false;
     if (!compile_arguments(o, behavior, settings, request, prefix, prefix_lazy,
                            prefix_early))
@@ -653,11 +674,11 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     options.dependency = compile_dependency;
     options.dependency_context = p;
     compile_predefines(o, options);
-    if (prefix && phase != DumpPhase::None) {
+    if (*prefix && phase != DumpPhase::None) {
         dprintf(o->errfd, "vcc: error: -fcxx-prefix= takes no -fcxx-dump=\n");
         return 1;
     }
-    if (prefix) {
+    if (*prefix) {
         /* the meaning of -include PREFIX, with a stop after it */
         OwnedBuffer line;
         print(line.get(), "#include \"", prefix, "\"\n");
@@ -684,7 +705,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
            are gone: the C AST holds all the code generator reads (-g's
            locations are the source files'), and their memory need not
            stay resident under its own */
-        cc::Context *lowered = nullptr;
+        Optional<cc::Context &> lowered;
         {
             OwnedObject<TokenStream> tokens_object(pp);
             TokenStream &tokens = *tokens_object;
@@ -696,11 +717,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                     o, p, co, request, tokens, diagnostics, prefix, prefix_lazy,
                     prefix_early, out.get(), lowered, options, settings);
         }
-        if (lowered) {
-            if (cc::ast_builder_emit(lowered))
-                status = 1;
-            cc::ast_builder_close(lowered);
-        }
+        if (!emit_lowered(lowered))
+            status = 1;
     }
     for (const DiagnosticMessage &m : diagnostics.messages)
         diagnostics.render(m, messages.get());
@@ -718,13 +736,7 @@ static int compile_from_image(const CplusplusCompileOptions *o, pp::Context *p,
     port::image_restore_executable();
     UnitFrame &f = *static_cast<UnitFrame *>(port::image_root_get(0));
     OwnedBuffer out, messages;
-    cc::Context *lowered = nullptr;
-    f.o = o;
-    f.p = p;
-    f.co = co;
-    f.path = o->path;
-    f.out = out.get();
-    f.lowered = &lowered;
+    Optional<cc::Context &> lowered;
     f.pp_options->dependency_context = p;
     /* the unit's include path (the writer's strings are not here) */
     f.pp_options->include_directories.clear();
@@ -734,13 +746,15 @@ static int compile_from_image(const CplusplusCompileOptions *o, pp::Context *p,
          common::vspan(o->embed_directories, o->embed_directory_count))
         f.pp_options->embed_directories.append(embed_directory);
     f.tokens->pp.files.directory = o->directory;
-    int status = finish_translation_unit(f);
+    int status = finish_translation_unit(f, {.o = o,
+                                             .p = p,
+                                             .co = co,
+                                             .path = o->path,
+                                             .out = out.get(),
+                                             .lowered = lowered});
     DiagnosticConsumer &diagnostics = *f.diagnostics;
-    if (lowered) {
-        if (cc::ast_builder_emit(lowered))
-            status = 1;
-        cc::ast_builder_close(lowered);
-    }
+    if (!emit_lowered(lowered))
+        status = 1;
     for (const DiagnosticMessage &m : diagnostics.messages)
         diagnostics.render(m, messages.get());
     if (!compile_write(co->outfd, out) || !compile_write(o->errfd, messages) ||

@@ -76,6 +76,11 @@ class SyntaxScope
     {
         syntax_ambient = &ctx;
     }
+    /* ... or none (a parse while the analysis' arrays may move) */
+    explicit SyntaxScope(NoneT) : saved(syntax_ambient)
+    {
+        syntax_ambient = nullptr;
+    }
     ~SyntaxScope()
     {
         syntax_ambient = saved;

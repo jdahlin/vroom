@@ -362,7 +362,7 @@ uint32_t ConstantData::temporary_of_member(uint32_t glvalue) const
 
 bool ConstantData::member_pointer_value(uint32_t n, EntityIndex &member,
                                         int64_t &adjustment,
-                                        bool *variable) const
+                                        Optional<bool &> variable) const
 {
     adjustment = 0;
     for (;;) {

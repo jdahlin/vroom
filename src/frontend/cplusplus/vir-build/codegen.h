@@ -51,8 +51,7 @@ struct StaticGuard {
     uint32_t array_destroyer = 0;
     /* the temporaries of static storage the initialization makes, in the
        order it makes them */
-    const StaticTemporary *temporaries = nullptr;
-    uint32_t temporary_count = 0;
+    CheckedSpan<const StaticTemporary> temporaries;
     /* they are the thread's own, reached by this ThreadAccess model */
     bool temporary_per_thread = false;
     int temporary_model = 0;
@@ -123,8 +122,8 @@ struct Synthesis {
     EntityIndex destructor;
     bool sized = false;
     uint64_t size = 0;
-    const uint32_t *calls = nullptr;
-    uint32_t call_count = 0, guard = 0, object = 0;
+    CheckedSpan<const uint32_t> calls;
+    uint32_t guard = 0, object = 0;
     uint64_t count = 0;
     bool constant = false;
     /* a thread-local guard or object: its access model (ThreadAccess);
@@ -198,8 +197,9 @@ class UnitServices
     virtual bool eh_symbols(uint32_t *personality, uint32_t *begin_catch,
                             uint32_t *terminate, uint32_t *end_catch,
                             uint32_t *rethrow) = 0;
-    /* of throw-expression n (null: a rethrow, only that symbol) */
-    virtual bool throw_symbols(const SemanticNode *n, ThrowSymbols *out) = 0;
+    /* of throw-expression n (none: a rethrow, only that symbol) */
+    virtual bool throw_symbols(Optional<const SemanticNode &> n,
+                               ThrowSymbols *out) = 0;
     /* the std::type_info object of t, 0: none */
     virtual SymbolIndex typeinfo_symbol(TypeIndex t, TokenIndex at) = 0;
     /* the next object of static storage the initialization of variable owner
@@ -254,9 +254,12 @@ class UnitServices
 };
 
 struct FunctionRequest {
+    const SemanticAnalysis &analysis;
+    const ImplementationDefinedBehavior &behavior;
+    /* the labels the built function names, filled in with it */
+    ::codegen::gen::NamedBlocks &named_blocks;
+    UnitServices &unit;
     Synthesis synthesis;
-    const SemanticAnalysis *analysis = nullptr;
-    const ImplementationDefinedBehavior *behavior = nullptr;
     EntityIndex function;
     /* [abi:mangling-special-ctor-dtor] of a constructor or destructor of a
        class with virtual bases: 1 the complete object constructor, 2 the
@@ -288,8 +291,6 @@ struct FunctionRequest {
     /* -ftrivial-auto-var-init=zero: a local without an initializer is
        zeros */
     bool auto_zero = false;
-    /* the labels the built function names, filled in with it */
-    ::codegen::gen::NamedBlocks *named_blocks = nullptr;
     /* -g: line rows (the code generator's location of a token), and the
        symbols the variables are described by */
     bool has_locations = false, has_variables = false;
@@ -301,7 +302,6 @@ struct FunctionRequest {
     /* the function is the unit's dynamic initialization: its guards come
        from global_guard */
     bool global_guard = false;
-    UnitServices *unit = nullptr;
 };
 
 /* the function's body as VIR in f (the thread's context, complete and
