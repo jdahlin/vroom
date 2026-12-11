@@ -107,6 +107,16 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
                 continue;
             }
             EntityIndex f = analysis.vtable_slots[g.first_slot + e.slot];
+            /* not overridden: the virtual base itself, which may be
+               one of several subobjects of its class */
+            if (f == analysis.vtable_slots[analysis.dynamic_of(primary_virtual)
+                                               ->first_slot +
+                                           e.slot]) {
+                out.append(static_cast<int64_t>(
+                               virtual_base_offset(t.layout, primary_virtual)) -
+                           static_cast<int64_t>(t.base_offset) - at);
+                continue;
+            }
             int64_t location = 0;
             if (!subobject_location(t, analysis.entity_table[f].enclosing,
                                     location))

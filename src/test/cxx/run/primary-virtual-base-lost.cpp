@@ -24,9 +24,16 @@ struct E : virtual V {
 struct F : D, E { void w() { printf("F::w\n"); } };
 struct E2 : E {};
 struct H : D, E2 {};
+/* the primary virtual base V is not the only V of K */
+struct W : V { int x; W() : x(4) {} };
+struct K : virtual V, virtual W {};
 int main() {
     { F f; V *a = static_cast<D *>(&f); E *e = &f; printf("%d %d\n", e->same(a), static_cast<V *>(e) == a); }
     { H h; V *a = static_cast<D *>(&h); printf("%d\n", h.same(a)); }
     E e;
+    K k;
+    W *w = &k;
+    w->v();
+    printf("%d\n", w->x);
     return 0;
 }
