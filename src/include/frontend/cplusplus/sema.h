@@ -727,11 +727,6 @@ struct EntityDetails {
        attribute and [ext:clang_pragma_attribute] pragmas give it, the offset
        plus one of a string in target_strings (0: none) */
     uint32_t target_features = 0;
-    /* the declaration of the translation unit whose use first needed the
-       definition ([temp.inst]/4), 0 if none: an argument-dependent error
-       of the instantiated body makes it ill-formed (clang: "in
-       instantiation of ... requested here") */
-    SyntaxRef member_needed_by = 0;
     /* [temp.alias]/2, /4: an alias template's specialization kept for its
        dependent arguments (CWG 1558) whose type-id is not dependent: that
        type, which clang mangles ([impl.clang]) */
@@ -1131,6 +1126,11 @@ struct Entity {
        destructor ([class.dtor]); named by its class's name, not bound in
        the class's scope */
     SpecialMember special = SpecialMember::None;
+    /* the declaration of the translation unit whose use first needed the
+       definition ([temp.inst]/4), 0 if none: an argument-dependent error
+       of the instantiated body makes it ill-formed (clang: "in
+       instantiation of ... requested here") */
+    SyntaxRef member_needed_by = 0;
     EntityDetailsPointer rest;
     const EntityDetails &details() const
     {

@@ -5138,8 +5138,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                                     "except.ctor"));
         EntityIndex dtor = entity_table[owner].details().destructor;
         if (dtor && !instantiation_depth) {
-            entity_table.set(entity_table[dtor],
-                             &EntityDetails::member_needed_by, definition);
+            entity_table[dtor].member_needed_by = definition;
             mark_needed(dtor);
         }
     }
@@ -5178,8 +5177,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
             EntityIndex dtor = entity_table[sub].details().destructor;
             if (!dtor || instantiation_depth)
                 continue;
-            entity_table.set(entity_table[dtor],
-                             &EntityDetails::member_needed_by, definition);
+            entity_table[dtor].member_needed_by = definition;
             mark_needed(dtor);
         }
     }

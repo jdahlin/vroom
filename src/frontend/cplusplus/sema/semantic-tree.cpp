@@ -62,11 +62,8 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     if (destructor) {
         /* (a postponed destructor body ill-formed for these arguments is
            this declaration's error, instantiate_pending) */
-        if (!instantiation_depth &&
-            !entity_table[destructor].details().member_needed_by)
-            entity_table.set(entity_table[destructor],
-                             &EntityDetails::member_needed_by,
-                             current_declaration);
+        if (!instantiation_depth && !entity_table[destructor].member_needed_by)
+            entity_table[destructor].member_needed_by = current_declaration;
         mark_needed(destructor);
     }
 }
@@ -233,10 +230,8 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
             function = {};
         if (function) {
             if (!instantiation_depth &&
-                !entity_table[function].details().member_needed_by)
-                entity_table.set(entity_table[function],
-                                 &EntityDetails::member_needed_by,
-                                 current_declaration);
+                !entity_table[function].member_needed_by)
+                entity_table[function].member_needed_by = current_declaration;
             mark_needed(function);
         }
         require_complete(m.type);
