@@ -14,6 +14,7 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include <sys/uio.h>
 #include "port/clock.h"
 #include "port/memory.h"
 #include "common/attributes.h"

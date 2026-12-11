@@ -41,7 +41,7 @@ static inline uint64_t vbits_reverse_u64(uint64_t v)
     v = ((v >> 1) & 0x5555555555555555u) | ((v & 0x5555555555555555u) << 1);
     v = ((v >> 2) & 0x3333333333333333u) | ((v & 0x3333333333333333u) << 2);
     v = ((v >> 4) & 0x0f0f0f0f0f0f0f0fu) | ((v & 0x0f0f0f0f0f0f0f0fu) << 4);
-    return __builtin_bswap64(v);
+    return std::byteswap(v);
 }
 
 #define VBYTES_ACCESS_(bits)                                                   \
