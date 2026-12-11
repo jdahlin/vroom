@@ -91,6 +91,7 @@ enum {
     X64OpShli,
     X64OpShri,
     X64OpSari, /* r0 = r1 op imm */
+    X64OpRoli, /* r0 = r1 rotated left by imm */
     X64OpShl,
     X64OpShr,
     X64OpSar, /* r0 = r1 op cl (r2 is rcx) */

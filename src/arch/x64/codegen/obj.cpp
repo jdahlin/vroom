@@ -41,6 +41,7 @@ VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
     case X64OpShli:
     case X64OpShri:
     case X64OpSari:
+    case X64OpRoli:
     case X64OpShl:
     case X64OpShr:
     case X64OpSar:
@@ -213,7 +214,8 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
     static const char *const shift[] = {
         [X64OpShli] = "shl", [X64OpShri] = "shr", [X64OpSari] = "sar",
-        [X64OpShl] = "shl",  [X64OpShr] = "shr",  [X64OpSar] = "sar",
+        [X64OpRoli] = "rol", [X64OpShl] = "shl",  [X64OpShr] = "shr",
+        [X64OpSar] = "sar",
     };
     for (const Record *i = in; i != end; i++) {
         int sz = i->size, count = 2, op = -1;
@@ -383,6 +385,7 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
         case X64OpShli:
         case X64OpShri:
         case X64OpSari:
+        case X64OpRoli:
             mn = shift[i->opcode];
             x64_encode_immediate(&o[0], i->immediate);
             break;

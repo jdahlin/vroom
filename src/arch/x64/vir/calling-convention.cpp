@@ -298,7 +298,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
         }
         x->clobbered[0] = (1u << Rax) | (1u << Rdx);
     } else if (i->op == vir::Op::Shl || i->op == vir::Op::Lshr ||
-               i->op == vir::Op::Ashr) {
+               i->op == vir::Op::Ashr || i->op == vir::Op::Rotl) {
         x->operand_count = 2;
         int64_t k;
         if (x64_vir_value_immediate(f, i->b, &k) && k >= 0 &&
@@ -336,6 +336,7 @@ VPRIV void x64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
     case vir::Op::Xor:
     case vir::Op::Neg:
     case vir::Op::Not:
+    case vir::Op::Rotl:
     case vir::Op::Ext:
     case vir::Op::Trunc:
     case vir::Op::P2i:

@@ -783,6 +783,15 @@ bool Machine::integer(const vir::Insn *in, Value va, Value vb, Value *r)
         else
             x = static_cast<uint64_t>(std::countl_zero(a)) - (64 - bits);
         break;
+    case vir::Op::Rotl: {
+        int count = static_cast<int>(b & (bits - 1));
+
+        if (bits == 32)
+            x = std::rotl(static_cast<uint32_t>(a), count);
+        else
+            x = std::rotl(a, count);
+        break;
+    }
     case vir::Op::Popcnt:
         x = static_cast<uint64_t>(std::popcount(a));
         break;
@@ -1252,6 +1261,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Shl:
     case vir::Op::Lshr:
     case vir::Op::Ashr:
+    case vir::Op::Rotl:
     case vir::Op::Umulhi:
     case vir::Op::Smulhi:
     case vir::Op::Clz:

@@ -27,6 +27,7 @@ static const uint8_t x64_two_address_kind[256] = {
     [X64OpShli] = X64Tied,
     [X64OpShri] = X64Tied,
     [X64OpSari] = X64Tied,
+    [X64OpRoli] = X64Tied,
     [X64OpShl] = X64Tied,
     [X64OpShr] = X64Tied,
     [X64OpSar] = X64Tied,
@@ -718,7 +719,8 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         [X64OpSubi] = "sub", [X64OpAndi] = "and", [X64OpOri] = "or",
         [X64OpXori] = "xor", [X64OpShli] = "shl", [X64OpShri] = "shr",
         [X64OpSari] = "sar", [X64OpShl] = "shl",  [X64OpShr] = "shr",
-        [X64OpSar] = "sar",  [X64OpNeg] = "neg",  [X64OpNot] = "not"};
+        [X64OpSar] = "sar",  [X64OpRoli] = "rol", [X64OpNeg] = "neg",
+        [X64OpNot] = "not"};
     int64_t frame =
         (e->walk_state->frame_offset + 15) & ~static_cast<int64_t>(15);
     uint32_t A = e->walk_state->frame_alignment;
@@ -1159,6 +1161,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         case X64OpShli:
         case X64OpShri:
         case X64OpSari:
+        case X64OpRoli:
             x64_mnemonic_append(b, alu[i->opcode], sz);
             x64_immediate_append(b, i->immediate);
             common::vtext_string_append(b, ", ");

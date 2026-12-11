@@ -496,6 +496,14 @@ static const VirbuildPass virbuild_passes[] = {
      .vir = vir::pass_find("increment-sink", 14),
      .option =
          &cc::Optimizations::sink_increments}, /* vir/pass/increment-sink.cpp */
+    /* two shifts of a value and their or: one rotate (x86-64; arm64's lowering has none yet) */
+    {.name = "rotate-form",
+     .run = nullptr,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagTargetX64,
+     .vir = vir::pass_find("rotate-form", 11)}, /* vir/pass/rotate-form.cpp */
     /* after every rewrite of the simplifier, which expects a count of the shifted value's type
        and makes one again (shift-counts.cpp); then canon for the conversions left unused */
     {.name = "shift-counts",
