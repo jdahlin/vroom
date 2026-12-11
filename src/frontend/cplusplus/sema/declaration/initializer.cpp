@@ -122,7 +122,8 @@ AnalysisResult SemanticAnalysis::string_initialization(
  */
 AnalysisResult SemanticAnalysis::narrowing(SyntaxRef at,
                                            const ExpressionMeaning &source,
-                                           QualifiedType to, bool &narrows)
+                                           QualifiedType to, bool &narrows,
+                                           unsigned bit_field_width)
 {
     ExpressionMeaning m = source;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
@@ -151,13 +152,17 @@ AnalysisResult SemanticAnalysis::narrowing(SyntaxRef at,
                fundamental_type_is_integral(t)) {
         unsigned wf = fundamental_type_width(b, f),
                  wt = fundamental_type_width(b, t);
+        /* [dcl.init.list]/7.4: the values a bit-field of the width can hold
+           are the source's ([impl.clang]) */
+        if (bit_field_width && bit_field_width < wf)
+            wf = bit_field_width;
         bool sf = fundamental_type_is_signed(b, f),
              st = fundamental_type_is_signed(b, t);
         bool all = false;
         if (f == FundamentalType::Bool)
             all = true;
         else if (t == FundamentalType::Bool)
-            all = false;
+            all = bit_field_width == 1 && !sf;
         else if (sf == st)
             all = wt >= wf;
         else if (!sf && st)
@@ -1488,11 +1493,12 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
            copy, as va_copy's) */
         return same_type_copy(at, m, type, Constness::NotConstant, result);
     }
+    unsigned bit_field_width = m.bit_field_width;
     VTRY_SET(r, operand_value(at, m));
     if (is_list(form) &&
         tokens.files.behavior.has(LanguageFeature::ListInitialization)) {
         bool narrows = false;
-        VTRY_SET(r, narrowing(at, m, type, narrows));
+        VTRY_SET(r, narrowing(at, m, type, narrows, bit_field_width));
         /* Microsoft's extensions: [ext.microsoft] clang accepts a narrowing
            conversion by the -fms-compatibility-version it emulates */
         if (narrows && tokens.files.behavior.microsoft_extensions)

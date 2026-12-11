@@ -7397,7 +7397,8 @@ class SemanticAnalysis
                                      QualifiedType reference);
     /* [dcl.init.list]/7: whether converting m to to narrows */
     AnalysisResult narrowing(SyntaxRef at, const ExpressionMeaning &m,
-                             QualifiedType to, bool &narrows);
+                             QualifiedType to, bool &narrows,
+                             unsigned bit_field_width = 0);
 
     /* ---- classes ([class]) ---- */
     /* [class.pre]: a class-specifier, the class's type */
