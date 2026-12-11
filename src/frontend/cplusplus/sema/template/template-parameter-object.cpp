@@ -245,8 +245,7 @@ bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
             y.as<SemanticNode::Kind::Address>().operand());
     case SemanticNode::Kind::Entity:
     case SemanticNode::Kind::MemberPointer:
-        return x.as<SemanticNode::Kind::MemberPointer>().member() ==
-               y.as<SemanticNode::Kind::MemberPointer>().member();
+        return x.entity_a() == y.entity_a();
     default:
         return x.value == y.value;
     }

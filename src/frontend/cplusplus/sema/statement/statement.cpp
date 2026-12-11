@@ -405,8 +405,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t &built)
     while (value &&
            (semantics[value].kind == SemanticNode::Kind::Conversion ||
             semantics[value].kind == SemanticNode::Kind::BindReference))
-        value =
-            semantics[value].as<SemanticNode::Kind::BindReference>().operand();
+        value = semantics[value].children()[0];
     QualifiedType caller = entity_table[function_state.function].type;
     if (depends_on_template_parameter(caller))
         return AnalysisResult::WellFormed;
