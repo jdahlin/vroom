@@ -7,6 +7,7 @@
 #include "lowering-internal.h"
 #include "vir/alias.h"
 #include "vir/vector-elements.h"
+#include "../../../codegen/vir/pass-table.h"
 
 namespace codegen
 {
