@@ -40,6 +40,24 @@ case "$($LLVM_PREFIX/bin/clang --version | head -1)" in
 	;;
 esac
 
+# The Darwin system-directory list vcc's own driver uses at run time
+# (sysdirs_darwin in frontend/pp/ppdata-predef.inc) is generated once from
+# gen-ppdata.sh's host and bakes in that host's exact Homebrew llvm Cellar
+# path (.../Cellar/llvm/X.Y.Z/lib/clang/N/include); Homebrew bumps the patch
+# version routinely, so a runner's installed llvm is rarely bit-for-bit the
+# one the table was generated from.  Rather than regenerate the table per
+# runner, symlink the baked-in path to this runner's real resource include
+# dir when they differ, so a vcc built here (and later self-hosted) finds
+# stdarg.h and friends where it expects them.
+root=$(cd "$(dirname "$0")/.." && pwd)
+baked=$(grep -m1 'Cellar/llvm/[0-9.]*/lib/clang/[0-9]*/include' "$root/src/frontend/pp/ppdata-predef.inc" | grep -o '/opt/homebrew/Cellar/llvm/[0-9.]*/lib/clang/[0-9]*/include' || true)
+real=$("$LLVM_PREFIX/bin/clang" -print-resource-dir)/include
+if [ -n "$baked" ] && [ "$baked" != "$real" ] && [ ! -e "$baked" ]; then
+	mkdir -p "$(dirname "$baked")"
+	ln -s "$real" "$baked"
+	echo "setup-macos.sh: symlinked $baked -> $real"
+fi
+
 if [ -n "${GITHUB_ENV:-}" ]; then
 	echo "LLVM=$LLVM_PREFIX" >> "$GITHUB_ENV"
 	echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
