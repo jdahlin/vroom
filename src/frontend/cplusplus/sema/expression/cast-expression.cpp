@@ -476,6 +476,22 @@ AnalysisResult SemanticAnalysis::member_pointer_cast(SyntaxRef at,
                                                      CastKinds kinds)
 {
     VTRY(r, operand_value(at, m));
+    /* [expr.const.cast]/3: between similar types whose P_i are the same,
+       the cv-qualifiers at any level changed: the value is kept */
+    bool to_function =
+        type_table[type_table[to.unqualified()].operand.unqualified()].kind ==
+        Type::Kind::Function;
+    if (kinds == CastKind::Const && to_function)
+        return ill_formed(at,
+                          "a const_cast converts to a reference, a pointer "
+                          "to an object or a pointer to a data member",
+                          "expr.const.cast");
+    if (kinds.has(CastKind::Const) && !to_function &&
+        type_table[m.type.unqualified()].kind == Type::Kind::PointerToMember &&
+        similar(m.type, to)) {
+        member_pointer_qualification(m, to);
+        return AnalysisResult::WellFormed;
+    }
     if (!kinds.has(CastKind::Static))
         return not_supported_because(
             at, "expr.cast",
@@ -1035,6 +1051,20 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         (kinds == CastKind::Static || may_bind_temporary)) {
         VTRY(c, reference_by_conversion_function(at, to, m, by_function));
         temporary = by_function;
+    }
+    /* [expr.const.cast]/3: "if T1 is a class type, a prvalue of type T1
+       can be converted to an xvalue of type T2" by const_cast<T2 &&>,
+       the temporary materialized; any other prvalue is no operand of a
+       const_cast to a reference */
+    if (!temporary && kinds == CastKind::Const &&
+        m.category == ValueCategory::Prvalue) {
+        if (lvalue_reference || scalars)
+            return ill_formed(at,
+                              "a const_cast to a reference type converts a "
+                              "glvalue, or a class prvalue to an rvalue "
+                              "reference",
+                              "expr.const.cast");
+        temporary = same;
     }
     if (temporary) {
         VTRY(r, reference_binding(at, m, to));
