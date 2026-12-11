@@ -2135,9 +2135,17 @@ AnalysisResult SemanticAnalysis::construct(
     Optional<bool &> no_viable_out;
     if (try_paren_aggregate)
         no_viable_out = no_viable;
-    VTRY(resolved, best_viable_function(at, candidates, none_value, arguments,
-                                        best, no_viable_out, !copy,
-                                        written_arguments, list_class));
+    /* ([over.best.ics]/4 keeps user-defined conversions from the
+       parameter of a candidate by [over.match.copy] only: copied from the
+       class itself or a derived one, the constructors are
+       [over.match.ctor]'s, X(XRef) by an operator XRef() of the source,
+       auto_ptr's auto_ptr_ref) */
+    bool same_class_copy =
+        copy && arguments.size() == 1 && same_or_derived_class(arguments[0], c);
+    VTRY(resolved,
+         best_viable_function(at, candidates, none_value, arguments, best,
+                              no_viable_out, !copy || same_class_copy,
+                              written_arguments, list_class));
     if (no_viable)
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
