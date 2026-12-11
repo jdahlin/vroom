@@ -623,6 +623,18 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     "extraneous 'template<>' in the definition of a member "
                     "of an explicitly specialized class",
                     "temp.expl.spec");
+            /* [class.static.data]/3: a const member initialized in the
+               class takes no other initializer */
+            if (record && !declares_only && !lead &&
+                instantiations[InstantiationRef::from_number(record)]
+                        .specialization == ns.entity &&
+                entity_table[v].kind == Entity::Kind::Variable &&
+                entity_table[v].type.cv() &&
+                entity_table[v].initializer_declared)
+                return ill_formed(n,
+                                  "the static data member already has an "
+                                  "initializer",
+                                  "class.static.data");
             if (record &&
                 instantiations[InstantiationRef::from_number(record)]
                         .specialization == ns.entity &&
