@@ -94,10 +94,10 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         (f.bound != t.bound ||
          f.operand.unqualified() != t.operand.unqualified()))
         return of_form(Sequence::Form::Bad);
-    /* [ext:gnu_vector_size] clang's lax vector conversions are between
-       integer vectors only: vectors of different element types, one of
-       them floating, do not convert (x86 intrinsic types' overloads).
-       The other pairs are left unknown below. */
+    /* [ext:gnu_vector_size] [impl.clang] -cc1's lax vector conversions
+       (-flax-vector-conversions=all): two vectors of one size convert, a
+       Conversion; an exact match stays better (x86's __m128, __m128d,
+       __m128i overloads) */
     /* (the same elements and size in two vector types, one spelled with
        an attribute such as aligned: clang's is the same type, an exact
        match) */
@@ -109,20 +109,22 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         s.rank = 0;
         return s;
     }
-    if (f.kind == Type::Kind::Vector && t.kind == Type::Kind::Vector &&
-        f.operand.unqualified() != t.operand.unqualified()) {
-        const auto elements =
-            std::to_array<const QualifiedType>({f.operand, t.operand});
-        for (QualifiedType element : elements)
-            if (is_floating(element) ||
-                fundamental_of(element) == FundamentalType::Bfloat16)
-                return of_form(Sequence::Form::Bad);
-        /* integer vectors of the same size convert (a Conversion, as
-           clang ranks its vector conversion); of another size not */
-        if (!is_integral(f.operand) || !is_integral(t.operand))
+    /* (and between an extended vector and a GNU vector: of the same
+       element type and count a compatible conversion; clang's
+       IsVectorConversion) */
+    if (is_vector_kind(f.kind) && is_vector_kind(t.kind)) {
+        if (fundamental_of(f.operand) == FundamentalType::Bool ||
+            fundamental_of(t.operand) == FundamentalType::Bool)
             return of_form(Sequence::Form::Unknown);
+        if (f.kind != t.kind &&
+            f.operand.unqualified() == t.operand.unqualified() &&
+            f.bound == t.bound) {
+            s.vector = Sequence::VectorConversion::Compatible;
+            return s;
+        }
         if (size_of_type(from) != size_of_type(to))
             return of_form(Sequence::Form::Bad);
+        s.vector = Sequence::VectorConversion::Lax;
         return s;
     }
     FundamentalType ff = fundamental_of(from), tf = fundamental_of(to);

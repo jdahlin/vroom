@@ -10732,6 +10732,11 @@ class SemanticAnalysis
         bool identity = true;
         /* [conv.bool] from a pointer ([over.ics.rank]/4.1) */
         bool pointer_to_bool = false;
+        /* [ext:gnu_vector_size] [impl.clang] a conversion between vector
+           types: of the same element type and count (compatible), or a lax
+           one between integer vectors of one size */
+        enum class VectorConversion : uint8_t { None, Compatible, Lax };
+        VectorConversion vector = VectorConversion::None;
         /* [over.ics.rank]/3.1: a list-initialization sequence, and whether
            it converts to std::initializer_list<X> */
         bool from_list = false;
