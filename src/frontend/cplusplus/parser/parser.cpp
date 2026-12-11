@@ -293,8 +293,9 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
  */
 bool Parser::undeclared_for_certain(uint32_t name, bool in_template)
 {
-    if (tree.count(SyntaxKind::Unparsed) || collecting_members ||
-        lookup_in_member_scope || names.within_class_template_member() ||
+    if ((tree.count(SyntaxKind::Unparsed) && !deferring) ||
+        (collecting_members && !deferring) || lookup_in_member_scope ||
+        names.within_class_template_member() ||
         (!in_template && names.within_template()) ||
         names_compiler_builtin(name) ||
         tokens.files.behavior.microsoft_compatibility)
@@ -366,9 +367,10 @@ Parser::TentativeParse::TentativeParse(Parser &p)
     : p(p), position(p.position), pending(p.pending.size()),
       nodes(p.tree.size()), messages(p.diagnostics.messages.size()),
       errors(p.diagnostics.error_count), lookups(p.names.lookups.size()),
-      splits(p.tree.split_tokens.size()), split_active(p.split_active),
-      split_rest(p.split_rest), names(p.names.journal_mark()),
-      failure(p.failure), extension_diagnosed_at(p.extension_diagnosed_at)
+      splits(p.tree.split_tokens.size()), deferrals(p.deferred.size()),
+      split_active(p.split_active), split_rest(p.split_rest),
+      names(p.names.journal_mark()), failure(p.failure),
+      extension_diagnosed_at(p.extension_diagnosed_at)
 {
     p.counters.tentative_parses++;
     p.speculation++;
@@ -396,6 +398,7 @@ Parser::TentativeParse::~TentativeParse()
     p.diagnostics.error_count = errors;
     p.names.lookups.resize(lookups);
     p.tree.split_tokens.resize(splits);
+    p.deferred.resize(deferrals);
     p.split_active = split_active;
     p.split_rest = split_rest;
     p.names.rollback(names);

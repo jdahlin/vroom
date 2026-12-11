@@ -474,6 +474,16 @@ void DeclaredNames::use_namespace(ScopeIndex nominated)
     journal.append(current_scope.index() | 0x80000000u);
 }
 
+bool DeclaredNames::declared_since(ScopeIndex region, size_t count,
+                                   uint32_t name) const
+{
+    const Scope &s = scopes[region];
+    for (size_t i = count; i < s.declarations.size(); i++)
+        if (s.declarations[i].name == name)
+            return true;
+    return false;
+}
+
 void DeclaredNames::rollback(Mark m)
 {
     while (journal.size() > m.journal) {

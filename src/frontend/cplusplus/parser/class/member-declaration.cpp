@@ -203,7 +203,7 @@ NodeIndex Parser::class_body(uint32_t name, ScopeIndex region,
        member function's body before it may use: read in the first pass */
     bool anonymous_members =
         !name && at(PreprocessingOpOrPunc::Semicolon, group_end(0));
-    if (collecting_members && !anonymous_members) {
+    if (collecting_members && !deferring && !anonymous_members) {
         /* a nested class in its enclosing class's first pass: read in full
            with the enclosing class.  Its member names are collected all
            the same: a member function body before it may name them
@@ -240,15 +240,20 @@ NodeIndex Parser::class_body(uint32_t name, ScopeIndex region,
     uint32_t enclosing_class = member_class_name;
     member_class_name = name;
     enclosing_braces++;
-    ScopeIndex complete = 0;
-    {
-        TentativeParse first_pass(*this);
-        FlagSet collecting(collecting_members, true);
+    if (!class_body_once(name, region, injected)) {
+        ScopeIndex complete = 0;
+        {
+            TentativeParse first_pass(*this);
+            FlagSet collecting(collecting_members, true);
+            FlagSet again(deferring, false);
+            member_specification();
+            complete = names.snapshot(region);
+        }
+        names.set_complete(region, complete);
+        FlagSet again(deferring, false);
+        FlagSet reading(collecting_members, false);
         member_specification();
-        complete = names.snapshot(region);
     }
-    names.set_complete(region, complete);
-    member_specification();
     enclosing_braces--;
     member_class_name = enclosing_class;
     names.reenter(outer);
@@ -257,6 +262,165 @@ NodeIndex Parser::class_body(uint32_t name, ScopeIndex region,
     if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the member-specification", "class.pre");
     return 0;
+}
+
+void Parser::defer(DeferredKind kind, NodeIndex node, TokenIndex first,
+                   bool has_parameters, ScopeIndex parameters)
+{
+    deferred.append({.kind = kind,
+                     .implicit_typename = parameters_implicit_typename,
+                     .member_declarator = member_declarator_context,
+                     .explicit_object = explicit_object_ok,
+                     .node = node,
+                     .first = first,
+                     .end = position,
+                     .scope = names.current(),
+                     .parameters = parameters,
+                     .has_parameters = has_parameters,
+                     .member_class_name = member_class_name,
+                     .enclosing_braces = enclosing_braces,
+                     .complete_contexts = names.complete_contexts,
+                     .declarations = names.declaration_count(names.current()),
+                     .template_scope = template_scope});
+}
+
+/* a member's initializer in the first pass over its class, or left for
+   parse_deferred as one node */
+void Parser::skipped_initializer()
+{
+    const size_t mark = pending.size();
+    const TokenIndex first = position;
+    const size_t nodes = tree.size();
+    if (at(PreprocessingOpOrPunc::LeftBrace)) {
+        unparsed_group();
+    } else {
+        add_token();
+        static const PreprocessingOpOrPunc stops[] = {
+            PreprocessingOpOrPunc::Comma, PreprocessingOpOrPunc::Semicolon};
+        unparsed_until(stops, 2);
+    }
+    if (deferring && !failed()) {
+        pending.resize(mark);
+        tree.truncate(nodes);
+        NodeIndex n = tree.make(SyntaxKind::Unparsed, {}, first, position);
+        add(n);
+        defer(DeferredKind::Initializer, n, first);
+    }
+}
+
+/* [class.mem]/6: the complete-class context d left unread, read in place of
+   its Unparsed node */
+bool Parser::parse_deferred(const Deferred &d)
+{
+    position = d.first;
+    names.reenter(d.scope);
+    member_class_name = d.member_class_name;
+    enclosing_braces = d.enclosing_braces;
+    names.complete_contexts = d.complete_contexts;
+    template_scope = d.template_scope;
+    FlagSet implicit(parameters_implicit_typename, d.implicit_typename);
+    FlagSet declarator(member_declarator_context, d.member_declarator);
+    FlagSet object(explicit_object_ok, d.explicit_object);
+    size_t mark = pending.size();
+    switch (d.kind) {
+    case DeferredKind::FunctionBody: {
+        DeclaratorFacts facts;
+        facts.has_parameters = d.has_parameters;
+        facts.parameters = d.parameters;
+        function_body(facts, true);
+        break;
+    }
+    case DeferredKind::DefaultArgument: {
+        /* [basic.scope.pdecl]: a later parameter is not declared here, so
+           one that the argument names needs the two passes */
+        for (TokenIndex t = d.first; t.index() < d.end.index(); ++t) {
+            const uint32_t name = tokens.identifier(t);
+            if (name && names.declared_since(d.scope, d.declarations, name))
+                return false;
+        }
+        CompleteClassContext context(names);
+        initializer_clause();
+        break;
+    }
+    case DeferredKind::Initializer: {
+        CompleteClassContext context(names);
+        initializer();
+        break;
+    }
+    case DeferredKind::TypeIdList:
+        return false;
+    case DeferredKind::TypeId: {
+        CompleteClassContext context(names);
+        constant_expression();
+        break;
+    }
+    }
+    if (failed() || position != d.end || pending.size() != mark + 1)
+        return false;
+    /* (a function-body's own Unparsed child stays in the FunctionBody node
+       left behind) */
+    tree.replace_unparsed(d.node, pending.back());
+    pending.resize(mark);
+    return true;
+}
+
+/*
+ * The member-specification parsed once: [class.mem]/6's complete-class
+ * contexts are skipped, and parsed when the outermost class closes and
+ * every name is declared.  Anything wrong, or worth a message, rewinds:
+ * the caller's two passes then say it.
+ */
+bool Parser::class_body_once(uint32_t name, ScopeIndex region,
+                             NameKind injected)
+{
+    if (collecting_members && !deferring)
+        return false;
+    const bool outermost = !deferring;
+    const size_t messages = diagnostics.messages.size();
+    const size_t queued = deferred.size();
+    if (!outermost) {
+        member_specification();
+        names.set_complete(region, names.snapshot(region));
+        return true;
+    }
+    TentativeParse once(*this);
+    /* a member that recovered, perhaps silently, is kept as its tokens */
+    const size_t unparsed = tree.count(SyntaxKind::Unparsed);
+    const size_t erroneous = tree.count(SyntaxKind::Erroneous);
+    {
+        FlagSet defers(deferring, true);
+        FlagSet skips(collecting_members, true);
+        member_specification();
+        names.set_complete(region, names.snapshot(region));
+    }
+    bool good = !failed() && diagnostics.messages.size() == messages &&
+                at(PreprocessingOpOrPunc::RightBrace) &&
+                tree.count(SyntaxKind::Unparsed) - unparsed ==
+                    deferred.size() - queued &&
+                tree.count(SyntaxKind::Erroneous) == erroneous;
+    const TokenIndex close = position;
+    const ScopeIndex inside = names.current();
+    const uint32_t class_name = member_class_name;
+    const unsigned braces = enclosing_braces;
+    const unsigned contexts = names.complete_contexts;
+    const Optional<ScopeIndex> templates = template_scope;
+    for (size_t i = queued; good && i < deferred.size(); i++) {
+        /* (a copy: a class local to the body queues parts of its own) */
+        const Deferred d = deferred[i];
+        FlagSet reading(collecting_members, false);
+        good = parse_deferred(d) && diagnostics.messages.size() == messages;
+    }
+    good = good && tree.count(SyntaxKind::Unparsed) == unparsed;
+    position = close;
+    names.reenter(inside);
+    member_class_name = class_name;
+    enclosing_braces = braces;
+    names.complete_contexts = contexts;
+    template_scope = templates;
+    deferred.resize(queued);
+    if (good)
+        once.commit();
+    return good;
 }
 
 /*
@@ -469,15 +633,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
                     LanguageFeature::BitFieldDefaultMemberInitializers))
                 return beyond_this_step();
             if (collecting_members) {
-                if (at(PreprocessingOpOrPunc::LeftBrace)) {
-                    unparsed_group();
-                } else {
-                    add_token();
-                    static const PreprocessingOpOrPunc stops[] = {
-                        PreprocessingOpOrPunc::Comma,
-                        PreprocessingOpOrPunc::Semicolon};
-                    unparsed_until(stops, 2);
-                }
+                skipped_initializer();
             } else {
                 CompleteClassContext context(names);
                 initializer();
@@ -568,15 +724,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
             return violates("a non-static data member's array bound",
                             "dcl.array", facts.id_last + 1);
         if (collecting_members) {
-            if (at(PreprocessingOpOrPunc::LeftBrace)) {
-                unparsed_group();
-            } else {
-                add_token();
-                static const PreprocessingOpOrPunc stops[] = {
-                    PreprocessingOpOrPunc::Comma,
-                    PreprocessingOpOrPunc::Semicolon};
-                unparsed_until(stops, 2);
-            }
+            skipped_initializer();
         } else {
             CompleteClassContext context(names);
             initializer();
