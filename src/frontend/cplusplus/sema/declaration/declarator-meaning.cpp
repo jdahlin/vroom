@@ -826,6 +826,10 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
     case SemanticNode::Kind::Address:
     case SemanticNode::Kind::Member:
         return depends_on_run_time_state(x.children()[0]);
+    /* (what designates reads nothing; its pointer operand is read) */
+    case SemanticNode::Kind::Indirection:
+        return depends_on_run_time_state(
+            x.as<SemanticNode::Kind::Indirection>().operand());
     case SemanticNode::Kind::Binary:
     case SemanticNode::Kind::LogicalAnd:
     case SemanticNode::Kind::LogicalOr:

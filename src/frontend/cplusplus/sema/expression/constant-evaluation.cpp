@@ -1181,6 +1181,76 @@ Constness SemanticAnalysis::evaluate_value(SemanticIndex node, ConstantValue &v,
     return c;
 }
 
+/* [ext:clang_vla] a fold of the address of a non-static data member
+   reached through a null pointer, &((S *)0)->m (node a pointer) or
+   ((S *)0)->m (lvalue: node an lvalue): clang folds it to the member's
+   offset from the null address; false for anything else */
+bool SemanticAnalysis::null_based_address(ConstantEvaluation &state,
+                                          SemanticIndex node, uint64_t &offset,
+                                          bool lvalue)
+{
+    const SemanticNode &x = semantics[node];
+    if (x.kind == SemanticNode::Kind::Conversion) {
+        auto conversion_node = x.as<SemanticNode::Kind::Conversion>();
+        ConversionKind k = x.conversion();
+        if (!lvalue &&
+            (k == ConversionKind::Pointer || k == ConversionKind::PointerCast ||
+             k == ConversionKind::QualificationCast))
+            return null_based_address(state, conversion_node.operand(), offset,
+                                      false);
+        if (!lvalue && k == ConversionKind::ArrayToPointer)
+            return null_based_address(state, conversion_node.operand(), offset,
+                                      true);
+        if (!lvalue && (k == ConversionKind::NullPointer ||
+                        k == ConversionKind::IntegralToPointer)) {
+            ConstantValue z;
+            if (evaluate_node(state, conversion_node.operand(), z) !=
+                    Constness::Constant ||
+                z.kind != ConstantValue::Kind::Integer || z.integer)
+                return false;
+            offset = 0;
+            return true;
+        }
+        return false;
+    }
+    if (!lvalue && x.kind == SemanticNode::Kind::Address)
+        return null_based_address(
+            state, x.as<SemanticNode::Kind::Address>().operand(), offset, true);
+    if (lvalue && x.kind == SemanticNode::Kind::Indirection)
+        return null_based_address(
+            state, x.as<SemanticNode::Kind::Indirection>().operand(), offset,
+            false);
+    if (lvalue && x.kind == SemanticNode::Kind::Member) {
+        auto member_node = x.as<SemanticNode::Kind::Member>();
+        EntityIndex m = member_node.member();
+        if (!m || !entity_table[m].nonstatic_member ||
+            entity_table[m].bit_field ||
+            entity_table[m].kind != Entity::Kind::Variable ||
+            !null_based_address(state, member_node.object(), offset, true))
+            return false;
+        offset += entity_table[m].details().offset;
+        return true;
+    }
+    /* (an element of such an array member, at a constant index) */
+    if (lvalue && x.kind == SemanticNode::Kind::Subscript) {
+        SemanticIndex pointer = x.children()[0], index = x.children()[1];
+        if (!is_integral(semantics[index].type)) {
+            pointer = x.children()[1];
+            index = x.children()[0];
+        }
+        ConstantValue i;
+        uint64_t element = size_of_type(x.type);
+        if (!element || !is_integral(semantics[index].type) ||
+            evaluate_node(state, index, i) != Constness::Constant ||
+            i.kind != ConstantValue::Kind::Integer ||
+            !null_based_address(state, pointer, offset, false))
+            return false;
+        offset += static_cast<uint64_t>(i.integer) * element;
+        return true;
+    }
+    return false;
+}
+
 Constness SemanticAnalysis::fold_constant(SemanticIndex node, ConstantValue &v)
 {
     ConstantEvaluation state;
@@ -7173,6 +7243,14 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
            ([expr.reinterpret.cast]/4) is 0 */
         if (state.folding && k == ConversionKind::PointerToIntegral &&
             evaluated_type(x.type) != FundamentalType::None) {
+            /* (and the address of a member reached through a null pointer,
+               the old offsetof, (size_t)&((S *)0)->m: its offset) */
+            uint64_t offset = 0;
+            if (null_based_address(state, conversion_node.operand(), offset,
+                                   false)) {
+                v = value_of(evaluated_type(x.type), offset);
+                return Constness::Constant;
+            }
             ConstantValue p;
             c = evaluate_node(state, conversion_node.operand(), p);
             if (c != Constness::Constant)

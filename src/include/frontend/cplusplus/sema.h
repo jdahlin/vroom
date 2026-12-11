@@ -6901,6 +6901,8 @@ class SemanticAnalysis
                                     ConstantValue &v);
     Constness evaluate_node(ConstantEvaluation &state, SemanticIndex node,
                             ConstantValue &v);
+    bool null_based_address(ConstantEvaluation &state, SemanticIndex node,
+                            uint64_t &offset, bool lvalue);
     /* [expr.const]/5.18: ::operator new(n) and ::operator delete(p) called
        in the evaluation (handled false: the call is some other) */
     Constness evaluate_allocation_call(ConstantEvaluation &state,
