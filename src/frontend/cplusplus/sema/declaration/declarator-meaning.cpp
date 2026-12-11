@@ -703,10 +703,11 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
            instantiation reported at the template) */
         uint32_t read = m.node;
         while (read && semantics[read].kind == SemanticNode::Kind::Conversion)
-            read = semantics[read].a;
+            read =
+                semantics[read].as<SemanticNode::Kind::Conversion>().operand();
         bool automatic_read =
             read && semantics[read].kind == SemanticNode::Kind::Entity &&
-            semantics[read].a &&
+            semantics[read].as<SemanticNode::Kind::Entity>().entity() &&
             entity_table[semantics[read].entity_a()].kind ==
                 Entity::Kind::Variable &&
             entity_table[semantics[read].entity_a()].automatic &&
@@ -803,7 +804,8 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
                initializer (one not a constant expression where it appeared) */
             const SemanticNode &read =
                 semantics[x.as<SemanticNode::Kind::Conversion>().operand()];
-            if (read.kind != SemanticNode::Kind::Entity || !read.a)
+            if (read.kind != SemanticNode::Kind::Entity ||
+                !read.as<SemanticNode::Kind::Entity>().entity())
                 return true;
             const Entity &v = entity_table[read.entity_a()];
             return v.kind != Entity::Kind::Variable || v.automatic ||
@@ -815,13 +817,14 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
     case SemanticNode::Kind::Unary:
     case SemanticNode::Kind::Address:
     case SemanticNode::Kind::Member:
-        return depends_on_run_time_state(x.a);
+        return depends_on_run_time_state(x.children()[0]);
     case SemanticNode::Kind::Binary:
     case SemanticNode::Kind::LogicalAnd:
     case SemanticNode::Kind::LogicalOr:
     case SemanticNode::Kind::Comma:
     case SemanticNode::Kind::Subscript:
-        return depends_on_run_time_state(x.a) || depends_on_run_time_state(x.b);
+        return depends_on_run_time_state(x.children()[0]) ||
+               depends_on_run_time_state(x.children()[1]);
     case SemanticNode::Kind::Conditional:
         return depends_on_run_time_state(
                    x.as<SemanticNode::Kind::Conditional>().condition()) ||
@@ -836,9 +839,11 @@ bool SemanticAnalysis::depends_on_run_time_state(uint32_t n) const
         uint32_t callee = call_node.callee();
         if (semantics[callee].kind == SemanticNode::Kind::Conversion &&
             semantics[callee].conversion() == ConversionKind::FunctionToPointer)
-            callee = semantics[callee].a;
+            callee = semantics[callee]
+                         .as<SemanticNode::Kind::Conversion>()
+                         .operand();
         if (semantics[callee].kind == SemanticNode::Kind::Entity &&
-            semantics[callee].a) {
+            semantics[callee].as<SemanticNode::Kind::Entity>().entity()) {
             const Entity &f = entity_table[semantics[callee].entity_a()];
             if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
                 !(f.gnu_flags &

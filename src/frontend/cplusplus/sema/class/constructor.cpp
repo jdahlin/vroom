@@ -476,7 +476,9 @@ bool SemanticAnalysis::aggregate_built_in_place(uint32_t value) const
         uint32_t element = items[i];
         if (semantics[element].kind ==
             SemanticNode::Kind::DefaultMemberInitializer)
-            element = semantics[element].a;
+            element = semantics[element]
+                          .as<SemanticNode::Kind::DefaultMemberInitializer>()
+                          .initializer();
         const SemanticNode &item = semantics[element];
         if (item.kind == SemanticNode::Kind::Construct &&
             !item.as<SemanticNode::Kind::Construct>().object())
@@ -751,7 +753,7 @@ AnalysisResult SemanticAnalysis::default_member_initializer(TokenIndex at,
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
         (semantics[value.node].kind != SemanticNode::Kind::Construct ||
-         semantics[value.node].a))
+         semantics[value.node].as<SemanticNode::Kind::Construct>().object()))
         /* [dcl.init]/17.6.1: a prvalue of the class, or no constructor
            call for the object: not analysed */
         return not_supported_because(
@@ -777,7 +779,8 @@ AnalysisResult SemanticAnalysis::default_member_initializer(TokenIndex at,
            member itself (the object of the construct node: 0 until now,
            as for a declared variable) */
         value.node = semantics.with(value.node, [&](SemanticNode &changed) {
-            changed.a = object.node;
+            changed.edit<SemanticNode::Kind::Construct>().set_object(
+                object.node);
         });
         statement = statement_node(SemanticNode::Kind::ExpressionStatement, at,
                                    value.node);
@@ -1798,7 +1801,8 @@ bool SemanticAnalysis::copy_argument_candidate(
 uint32_t SemanticAnalysis::mark_value_initialization(uint32_t node)
 {
     const SemanticNode &made = semantics[node];
-    if (made.kind != SemanticNode::Kind::Construct || made.count)
+    if (made.kind != SemanticNode::Kind::Construct ||
+        made.as<SemanticNode::Kind::Construct>().arguments_count())
         return node;
     const Entity &chosen = entity_table[made.entity_b()];
     /* [dcl.init]/8: zero-initialized first unless the default constructor
@@ -2412,9 +2416,12 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         self.node = expression_node(SemanticNode::Kind::Indirection, self, id,
                                     ptr.node);
         if (semantics[value.node].kind == SemanticNode::Kind::Construct &&
-            !semantics[value.node].a) {
+            !semantics[value.node]
+                 .as<SemanticNode::Kind::Construct>()
+                 .object()) {
             value.node = semantics.with(value.node, [&](SemanticNode &changed) {
-                changed.a = self.node;
+                changed.edit<SemanticNode::Kind::Construct>().set_object(
+                    self.node);
             });
             built = statement_node(SemanticNode::Kind::ExpressionStatement, id,
                                    value.node);
@@ -2749,10 +2756,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         return r;
                     if (semantics[listed.node].kind ==
                             SemanticNode::Kind::Construct &&
-                        !semantics[listed.node].a) {
+                        !semantics[listed.node]
+                             .as<SemanticNode::Kind::Construct>()
+                             .object()) {
                         listed.node = semantics.with(
                             listed.node, [&](SemanticNode &changed) {
-                                changed.a = object.node;
+                                changed.edit<SemanticNode::Kind::Construct>()
+                                    .set_object(object.node);
                             });
                         set_slot(slot, id,
                                  statement_node(
@@ -3312,7 +3322,8 @@ uint32_t SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
 uint32_t SemanticAnalysis::complete_object(uint32_t statement)
 {
     return semantics.with(statement, [](SemanticNode &changed) {
-        changed.d = complete_object_only;
+        changed.edit<SemanticNode::Kind::ExpressionStatement>().set_variant(
+            complete_object_only);
     });
 }
 

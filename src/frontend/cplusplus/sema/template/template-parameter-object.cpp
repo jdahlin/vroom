@@ -225,11 +225,15 @@ bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
     case SemanticNode::Kind::InitializerList: {
         auto initializer_list_node =
             x.as<SemanticNode::Kind::InitializerList>();
-        if (x.a != y.a || initializer_list_node.elements_count() != y.count)
+        if (initializer_list_node.union_member() !=
+                y.as<SemanticNode::Kind::InitializerList>().union_member() ||
+            initializer_list_node.elements_count() !=
+                y.as<SemanticNode::Kind::InitializerList>().elements_count())
             return false;
         CheckedSpan<const uint32_t> left =
             semantics.items(initializer_list_node.elements_first());
-        CheckedSpan<const uint32_t> right = semantics.items(y.first);
+        CheckedSpan<const uint32_t> right = semantics.items(
+            y.as<SemanticNode::Kind::InitializerList>().elements_first());
         for (uint32_t i = 0; i < initializer_list_node.elements_count(); i++)
             if (!equivalent_object_values(left[i], right[i]))
                 return false;
@@ -237,10 +241,12 @@ bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
     }
     case SemanticNode::Kind::Address:
         return equivalent_object_values(
-            x.as<SemanticNode::Kind::Address>().operand(), y.a);
+            x.as<SemanticNode::Kind::Address>().operand(),
+            y.as<SemanticNode::Kind::Address>().operand());
     case SemanticNode::Kind::Entity:
     case SemanticNode::Kind::MemberPointer:
-        return x.a == y.a;
+        return x.as<SemanticNode::Kind::MemberPointer>().member() ==
+               y.as<SemanticNode::Kind::MemberPointer>().member();
     default:
         return x.value == y.value;
     }
@@ -287,11 +293,12 @@ bool SemanticAnalysis::names_internal_object(uint32_t node) const
         return false;
     }
     if (x.kind == SemanticNode::Kind::Address)
-        return names_internal_object(x.a);
+        return names_internal_object(
+            x.as<SemanticNode::Kind::Address>().operand());
     if (x.kind != SemanticNode::Kind::Entity &&
         x.kind != SemanticNode::Kind::MemberPointer)
         return false;
-    EntityIndex named = entity_index_in(x.a);
+    EntityIndex named = x.entity_a();
     return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
            unit_local(named);
 }

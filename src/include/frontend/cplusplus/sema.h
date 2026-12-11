@@ -2185,6 +2185,7 @@ enum class IncrementKind : uint8_t {
 
 class SemanticNode;
 template <auto K> class SemanticView;
+template <auto K> class SemanticEdit;
 
 class SemanticNode
 {
@@ -2219,6 +2220,36 @@ class SemanticNode
     /* the fields kind K has, by name (semantic-views.inc); the ASan build
        checks that this node is one */
     template <Kind K> SemanticView<K> as() const;
+    /* ... and set_ the same fields, on a node being changed */
+    template <Kind K> SemanticEdit<K> edit();
+
+    /* for the code that makes a node of any kind: its four slots as they
+       are, and the computation type */
+    struct Slots {
+        uint32_t a = 0, b = 0, c = 0, d = 0;
+    };
+    void set_slots(Slots slots)
+    {
+        a = slots.a;
+        b = slots.b;
+        c = slots.c;
+        d = slots.d;
+    }
+    void set_computation(QualifiedType t)
+    {
+        computation = t;
+    }
+    void clear_list()
+    {
+        first = 0;
+        count = 0;
+    }
+    /* (a bound member that turns out to be an entity keeps a alone) */
+    void clear_b_and_c()
+    {
+        b = 0;
+        c = 0;
+    }
 
     /* a to d, 0 where the field holds no child node of this kind (the
        kinds with a view) */
@@ -2294,6 +2325,12 @@ template <SemanticNode::Kind K> inline SemanticView<K> SemanticNode::as() const
 {
     check_payload(kind == K);
     return SemanticView<K>(*this);
+}
+
+template <SemanticNode::Kind K> inline SemanticEdit<K> SemanticNode::edit()
+{
+    check_payload(kind == K);
+    return SemanticEdit<K>(*this);
 }
 
 inline std::array<uint32_t, 4> SemanticNode::children() const

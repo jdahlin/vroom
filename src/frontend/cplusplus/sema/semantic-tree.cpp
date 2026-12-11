@@ -285,12 +285,11 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
     n.evaluation = m.evaluation;
     n.type = m.type;
     n.at = at;
-    n.a = a;
-    n.b = b;
+    n.set_slots({.a = a, .b = b, .c = operands->c, .d = operands->d});
+    n.set_computation(operands->computation);
+
     n.value = m.value;
-    n.c = operands->c;
-    n.d = operands->d;
-    n.computation = operands->computation;
+
     if (operands->value)
         n.value = operands->value;
     return semantics.add(n);
@@ -319,13 +318,12 @@ uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
     SemanticNode n;
     n.kind = kind;
     n.at = at;
-    n.a = a;
-    n.b = b;
-    n.c = c;
-    n.d = d;
+    n.set_slots({.a = a, .b = b, .c = c, .d = d});
+    n.set_computation(operands->computation);
+
     n.op = operands->op;
     n.value = operands->value;
-    n.computation = operands->computation;
+
     return semantics.add(n);
 }
 

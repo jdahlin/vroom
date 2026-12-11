@@ -8156,7 +8156,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                                            .elements();
                     if (semantics[counted].kind ==
                         SemanticNode::Kind::ArrayCount)
-                        counted = semantics[counted].a;
+                        counted = semantics[counted].children()[0];
                     c = evaluate_node(state, counted, bound);
                     if (c != Constness::Constant)
                         return c;

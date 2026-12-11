@@ -2366,7 +2366,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             declared_entity);
         /* (bound through a comma: the object the evaluation found, as
            data, which lowering emits for the binding) */
-        uint32_t bound = semantics[value.node].a;
+        uint32_t bound = semantics[value.node]
+                             .as<SemanticNode::Kind::BindReference>()
+                             .operand();
         if (value.evaluation == Constness::Constant &&
             semantics[value.node].kind == SemanticNode::Kind::BindReference &&
             bound && semantics[bound].kind == SemanticNode::Kind::Comma &&
@@ -2721,7 +2723,9 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         !e.gnu_flags.has(GnuFlag::Weak)) {
         uint32_t bound = value.node;
         if (bound && semantics[bound].kind == SemanticNode::Kind::BindReference)
-            bound = semantics[bound].a;
+            bound = semantics[bound]
+                        .as<SemanticNode::Kind::BindReference>()
+                        .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
             EntityIndex referent = semantics[bound].entity_a();
             const Entity &r2 = entity_table[referent];

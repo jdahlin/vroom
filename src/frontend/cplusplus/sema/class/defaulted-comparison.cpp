@@ -328,7 +328,9 @@ bool SemanticAnalysis::calls_non_constexpr(uint32_t node) const
         auto call_node = x.as<SemanticNode::Kind::Call>();
         uint32_t callee = call_node.callee();
         if (semantics[callee].kind == SemanticNode::Kind::Conversion)
-            callee = semantics[callee].a;
+            callee = semantics[callee]
+                         .as<SemanticNode::Kind::Conversion>()
+                         .operand();
         if (semantics[callee].kind != SemanticNode::Kind::Entity)
             return false;
         const Entity &f = entity_table[semantics[callee].entity_a()];

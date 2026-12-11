@@ -380,7 +380,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 "a pseudo-destructor call on a class or array prvalue");
         uint32_t operand = m.node;
         if (arrow)
-            operand = semantics[operand].a;
+            operand = semantics[operand].children()[0];
         m = result;
         m.node = operand;
         converted(m, ConversionKind::ToVoid);

@@ -310,7 +310,9 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
                     ConversionKind::Pointer ||
                 static_cast<ConversionKind>(semantics[nodes[i]].op) ==
                     ConversionKind::QualificationCast))
-            nodes[i] = semantics[nodes[i]].a;
+            nodes[i] = semantics[nodes[i]]
+                           .as<SemanticNode::Kind::Conversion>()
+                           .operand();
         Constness c = evaluate_node(state, nodes[i], x[i]);
         if (c != Constness::Constant)
             return c;
@@ -499,7 +501,7 @@ bool SemanticAnalysis::effect_free(uint32_t n) const
     case SemanticNode::Kind::Address:
     case SemanticNode::Kind::Indirection:
     case SemanticNode::Kind::Member:
-        return effect_free(x.a);
+        return effect_free(x.children()[0]);
     case SemanticNode::Kind::Binary:
     case SemanticNode::Kind::Subscript:
     case SemanticNode::Kind::LogicalAnd:
@@ -536,7 +538,7 @@ bool SemanticAnalysis::reads_a_value(uint32_t n) const
     case SemanticNode::Kind::Address:
     case SemanticNode::Kind::Indirection:
     case SemanticNode::Kind::Member:
-        return reads_a_value(x.a);
+        return reads_a_value(x.children()[0]);
     case SemanticNode::Kind::Binary:
     case SemanticNode::Kind::Subscript:
     case SemanticNode::Kind::LogicalAnd:
@@ -579,7 +581,7 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
     while (semantics[node].kind == SemanticNode::Kind::Conversion &&
            (semantics[node].conversion() == ConversionKind::Pointer ||
             semantics[node].conversion() == ConversionKind::QualificationCast))
-        node = semantics[node].a;
+        node = semantics[node].as<SemanticNode::Kind::Conversion>().operand();
     /* [impl.clang] the operand is not evaluated for its effects: clang
        finds the object while ignoring them (here: the right operand of a
        comma; another operand with an effect has no answer) */
@@ -603,15 +605,18 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
                semantics[root].kind == SemanticNode::Kind::Member ||
                semantics[root].kind == SemanticNode::Kind::Indirection ||
                semantics[root].kind == SemanticNode::Kind::Subscript)
-            root = semantics[root].a;
+            root = semantics[root].children()[0];
         if (dynamic || semantics[root].kind != SemanticNode::Kind::Call)
             return Constness::Unknown;
         /* (the run below is in the caller's evaluation, which the operand
            must not change: only a free function of no arguments, which
            reaches none of the caller's objects, is run or answered) */
-        uint32_t callee = semantics[root].a;
+        uint32_t callee =
+            semantics[root].as<SemanticNode::Kind::Call>().callee();
         if (semantics[callee].kind == SemanticNode::Kind::Conversion)
-            callee = semantics[callee].a;
+            callee = semantics[callee]
+                         .as<SemanticNode::Kind::Conversion>()
+                         .operand();
         auto called = semantics[root].as<SemanticNode::Kind::Call>();
         if (called.object() || called.arguments_count() ||
             semantics[callee].kind != SemanticNode::Kind::Entity)

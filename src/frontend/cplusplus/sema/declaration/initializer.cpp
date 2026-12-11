@@ -1794,7 +1794,11 @@ AnalysisResult SemanticAnalysis::array_list_initialization(
     VTRY(r, aggregate_elements(list, clauses, next, type, result));
     /* the elements the clauses initialized, with brace elision */
     type = QualifiedType::make(
-        type_table.array_of(element, semantics[result.node].count), type.cv());
+        type_table.array_of(element,
+                            semantics[result.node]
+                                .as<SemanticNode::Kind::InitializerList>()
+                                .elements_count()),
+        type.cv());
     result.node = semantics.with(
         result.node, [&](SemanticNode &changed) { changed.type = type; });
     return too_many_clauses(list, clauses, next);
@@ -3077,7 +3081,7 @@ bool SemanticAnalysis::makes_no_effect(uint32_t n) const
         return true;
     case SemanticNode::Kind::Conversion:
     case SemanticNode::Kind::BindReference:
-        return makes_no_effect(x.a);
+        return makes_no_effect(x.children()[0]);
     case SemanticNode::Kind::Call: {
         auto call_node = x.as<SemanticNode::Kind::Call>();
         /* [forward]: std::forward, std::move and the other library
@@ -3298,7 +3302,9 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         uint32_t made = one.node;
         if (made && semantics[made].kind ==
                         SemanticNode::Kind::DefaultMemberInitializer)
-            made = semantics[made].a;
+            made = semantics[made]
+                       .as<SemanticNode::Kind::DefaultMemberInitializer>()
+                       .initializer();
         if (member.kind == Type::Kind::ClassType &&
             entity_table[member.entity].kind == Entity::Kind::ClassType &&
             (entity_table[member.entity].details().first_constructor ||

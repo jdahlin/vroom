@@ -1443,7 +1443,7 @@ bool SemanticAnalysis::selected_equality(EntityIndex c, EntityIndex &f)
             s.kind == SemanticNode::Kind::Conversion ||
             s.kind == SemanticNode::Kind::Address ||
             s.kind == SemanticNode::Kind::Indirection)
-            k = s.a;
+            k = s.children()[0];
         else
             break;
     }
@@ -2160,14 +2160,18 @@ EntityIndex SemanticAnalysis::returned_variable(uint32_t operand) const
         /* a class trivially copyable but non-trivial for the purposes of
            calls (a non-trivial destructor): its copy is the bytes, still
            elided as clang does */
-        argument = n.a;
-    else if (n.kind != SemanticNode::Kind::Construct || n.a || n.count != 1)
+        argument = n.as<SemanticNode::Kind::Conversion>().operand();
+    else if (n.kind != SemanticNode::Kind::Construct ||
+             n.as<SemanticNode::Kind::Construct>().object() ||
+             n.as<SemanticNode::Kind::Construct>().arguments_count() != 1)
         return {};
     else
         argument = semantics.items(
             n.as<SemanticNode::Kind::Construct>().arguments_first())[0];
     if (semantics[argument].kind == SemanticNode::Kind::BindReference)
-        argument = semantics[argument].a;
+        argument = semantics[argument]
+                       .as<SemanticNode::Kind::BindReference>()
+                       .operand();
     const SemanticNode &named = semantics[argument];
     if (named.kind != SemanticNode::Kind::Entity)
         return {};

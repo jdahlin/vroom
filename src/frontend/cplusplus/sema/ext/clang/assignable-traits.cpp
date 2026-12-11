@@ -53,7 +53,7 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
         case SemanticNode::Kind::Indirection:
         case SemanticNode::Kind::BindReference:
         case SemanticNode::Kind::Member:
-            work.append(s.a);
+            work.append(s.children()[0]);
             break;
         case SemanticNode::Kind::Assignment:
             work.append(s.as<SemanticNode::Kind::Assignment>().left());
@@ -297,7 +297,9 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                     n, "dcl.init.ref",
                     "a reference-temporary trait whose initialization is not a "
                     "reference binding");
-            uint32_t target = semantics[made.node].a;
+            uint32_t target = semantics[made.node]
+                                  .as<SemanticNode::Kind::BindReference>()
+                                  .operand();
             /* a derived-to-base conversion of a temporary binds to it */
             while (target &&
                    (semantics[target].kind == SemanticNode::Kind::Conversion ||
@@ -305,7 +307,7 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                    semantics[target].category != ValueCategory::Prvalue &&
                    type_table[semantics[target].type.unqualified()].kind ==
                        Type::Kind::ClassType)
-                target = semantics[target].a;
+                target = semantics[target].children()[0];
             value =
                 target && semantics[target].category == ValueCategory::Prvalue;
         }

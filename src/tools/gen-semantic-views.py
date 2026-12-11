@@ -125,6 +125,27 @@ def accessors(field):
     return [('uint32_t', name, 'n.%s' % slot[-1])]
 
 
+def setters(field):
+    name, slot = field.split(':')
+    if slot == 'list':
+        return [('set_%s' % name, 'uint32_t first, uint32_t count',
+                 ['n.first = first;', 'n.count = count;'])]
+    if slot == 'op':
+        return [('set_%s' % name, 'uint8_t v', ['n.op = v;'])]
+    if slot == 'value':
+        return [('set_%s' % name, 'uint64_t v', ['n.value = v;'])]
+    if slot == 'type':
+        return [('set_%s' % name, 'QualifiedType v', ['n.computation = v;'])]
+    if slot == 'first':
+        return [('set_%s' % name, 'uint32_t v', ['n.first = v;'])]
+    if slot[0] == '&':
+        return [('set_%s' % name, 'EntityIndex v',
+                 ['n.set_entity_%s(v);' % slot[1]])]
+    if slot[0] == '?':
+        return [('set_%s' % name, 'bool v', ['n.%s = v;' % slot[1:]])]
+    return [('set_%s' % name, 'uint32_t v', ['n.%s = v;' % slot[-1]])]
+
+
 def child_mask(fields):
     mask = 0
     for field in fields.split():
@@ -157,6 +178,19 @@ def generate():
                         '    }']
         out += ['', '  private:',
                 '    [[maybe_unused]] const SemanticNode &n;',
+                '};', '']
+        out += ['template <> class SemanticEdit<SemanticNode::Kind::%s>' % kind,
+                '{',
+                '  public:',
+                '    explicit SemanticEdit(SemanticNode &node) : n(node)',
+                '    {',
+                '    }']
+        for field in VIEWS[kind].split():
+            for name, parameters, body in setters(field):
+                out += ['    void %s(%s) const' % (name, parameters), '    {']
+                out += ['        ' + line for line in body]
+                out += ['    }']
+        out += ['', '  private:', '    [[maybe_unused]] SemanticNode &n;',
                 '};', '']
     out += ['/* per kind with a view: bit 0 to 3, its a to d is a child node */',
             'inline constexpr std::array<uint8_t, %d> semantic_child_mask = {' % len(kinds)]

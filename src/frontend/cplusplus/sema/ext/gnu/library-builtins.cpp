@@ -648,7 +648,9 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
             semantics[object].kind == SemanticNode::Kind::Conversion &&
             (semantics[object].conversion() == ConversionKind::LvalueToRvalue ||
              semantics[object].conversion() == ConversionKind::ArrayToPointer))
-            object = semantics[object].a;
+            object = semantics[object]
+                         .as<SemanticNode::Kind::Conversion>()
+                         .operand();
         QualifiedType t = semantics[object].type;
         /* (a template's own va_list is dependent: analysed when it is
            instantiated) */

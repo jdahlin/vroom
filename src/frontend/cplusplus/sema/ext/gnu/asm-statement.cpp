@@ -220,9 +220,13 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         flags |= 8;
     /* symbolic names are unique among the operands */
     for (size_t a = 0; a < operands.size(); a++) {
-        TokenIndex name{semantics[operands[a]].b};
+        TokenIndex name{semantics[operands[a]]
+                            .as<SemanticNode::Kind::GnuAsmOperand>()
+                            .symbolic_name()};
         for (size_t b = 0; name && b < a; b++) {
-            TokenIndex other{semantics[operands[b]].b};
+            TokenIndex other{semantics[operands[b]]
+                                 .as<SemanticNode::Kind::GnuAsmOperand>()
+                                 .symbolic_name()};
             if (other && tokens.identifier(other) == tokens.identifier(name))
                 return ill_formed(n, "duplicate symbolic operand name",
                                   "ext.gnu");
@@ -233,11 +237,14 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
     built = semantics.with(built, [&](SemanticNode &made) {
         made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
         if (clobbers.size()) {
-            made.b = semantics.list({clobbers.data(), clobbers.size()});
-            made.c = clobbers.size();
+            made.edit<SemanticNode::Kind::GnuAsmStatement>().set_clobbers_first(
+                semantics.list({clobbers.data(), clobbers.size()}));
+            made.edit<SemanticNode::Kind::GnuAsmStatement>().set_clobbers_count(
+                clobbers.size());
         }
         if (labels.size())
-            made.d = semantics.list({labels.data(), labels.size()});
+            made.edit<SemanticNode::Kind::GnuAsmStatement>().set_labels_first(
+                semantics.list({labels.data(), labels.size()}));
     });
     return AnalysisResult::WellFormed;
 }
