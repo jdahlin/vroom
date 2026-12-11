@@ -82,6 +82,10 @@ template <> class SemanticView<SemanticNode::Kind::VectorShuffle>
     {
         return n.b;
     }
+    uint8_t builtin() const
+    {
+        return n.op;
+    }
     uint32_t lanes_first() const
     {
         return n.first;

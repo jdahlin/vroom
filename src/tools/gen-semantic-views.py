@@ -33,7 +33,7 @@ VIEWS = {
     'StringLiteral': '',
     'Entity': 'entity:&a forwarded:?op',
     'Conversion': 'operand:a base_subobject:&b offset:value',
-    'VectorShuffle': 'left:a right:b lanes:list',
+    'VectorShuffle': 'left:a right:b builtin:op lanes:list',
     'ComplexValue': 'real:a imaginary:b',
     'ComplexPart': 'operand:a part:op',
     'CompoundLiteral': 'initializer:a',

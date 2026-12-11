@@ -660,7 +660,9 @@ class Emitter
     template <class Last>
     bool statement_expression(const SemanticNode &n, Last last)
     {
-        const SemanticNode &block = node(n.a);
+        auto expression = n.as<SemanticNode::Kind::StatementExpression>();
+        auto block =
+            node(expression.substatement()).as<SemanticNode::Kind::Block>();
         auto mark = cleanups.size();
         bool outer = full_expression, outer_arrays = extend_arrays;
         uint32_t outer_branches = branches, outer_extending = extending;
@@ -669,12 +671,13 @@ class Emitter
         extend_arrays = false;
         branches = 0;
         extending = 0;
-        CheckedSpan<const uint32_t> items = a.semantics.items(block.first);
-        for (uint32_t i = 0; i < block.count; i++)
+        CheckedSpan<const uint32_t> items =
+            a.semantics.items(block.statements_first());
+        for (uint32_t i = 0; i < block.statements_count(); i++)
             if (!statement(items[i]))
                 return false;
         /* (the value's temporaries, destroyed before the locals) */
-        if (n.b) {
+        if (expression.result()) {
             FullExpression result(*this);
             if (!last() || !result.end())
                 return false;
@@ -1418,10 +1421,10 @@ uint32_t Emitter::folded_wide(uint32_t object) const
 bool Emitter::constexpr_member_read(uint32_t index) const
 {
     while (node(index).kind == SemanticNode::Kind::Conversion)
-        index = node(index).a;
+        index = node(index).as<SemanticNode::Kind::Conversion>().operand();
     uint32_t base = index;
     while (node(base).kind == SemanticNode::Kind::Member)
-        base = node(base).a;
+        base = node(base).as<SemanticNode::Kind::Member>().object();
     if (base == index || node(base).kind != SemanticNode::Kind::Entity)
         return false;
     const Entity &x = a.entity_table[node(base).entity_a()];
@@ -1442,7 +1445,8 @@ bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
         if (constexpr_member_read(operand))
             return true;
         while (node(operand).kind == SemanticNode::Kind::Conversion)
-            operand = node(operand).a;
+            operand =
+                node(operand).as<SemanticNode::Kind::Conversion>().operand();
         const SemanticNode &o = node(operand);
         if (o.kind == SemanticNode::Kind::Constant)
             return true;
@@ -1453,8 +1457,11 @@ bool Emitter::folded_comparison(uint32_t index, uint64_t &folded) const
                (x.usable == Constness::Constant &&
                 !x.type.cv().has(cv_volatile));
     };
-    return (constexpr_member_read(n.a) || constexpr_member_read(n.b)) &&
-           inert(n.a) && inert(n.b) && r.unit->integer_value(index, &folded);
+    auto compared = n.as<SemanticNode::Kind::Binary>();
+    return (constexpr_member_read(compared.left()) ||
+            constexpr_member_read(compared.right())) &&
+           inert(compared.left()) && inert(compared.right()) &&
+           r.unit->integer_value(index, &folded);
 }
 
 bool Emitter::complex(QualifiedType t) const
@@ -2372,12 +2379,14 @@ bool Emitter::vector_lanes(const Address &x, QualifiedType t,
 /* __builtin_reduce_and, _or and _xor of packed bits (their op 12 to 14) */
 Value Emitter::bool_reduction(const SemanticNode &n, Scalar s)
 {
-    if (n.op < 12 || n.op > 14)
+    auto vector_node = n.as<SemanticNode::Kind::VectorShuffle>();
+    const uint8_t builtin = vector_node.builtin();
+    if (builtin < 12 || builtin > 14)
         return refused("a reduction of this vector");
     Address held;
-    if (!materialize(n.a, held))
+    if (!materialize(vector_node.left(), held))
         return {};
-    uint64_t lanes = record(node(n.a).type).bound;
+    uint64_t lanes = record(node(vector_node.left()).type).bound;
     Value bits = b->integer(vir::Type::I64, 0);
     for (uint64_t i = 0; i * 8 < lanes; i++) {
         Value byte =
@@ -2395,9 +2404,9 @@ Value Emitter::bool_reduction(const SemanticNode &n, Scalar s)
     Value all = b->integer(vir::Type::I64, static_cast<int64_t>(mask));
     bits = b->binary(Binary::And, bits, all, false, false);
     Value made;
-    if (n.op == 12)
+    if (builtin == 12)
         made = b->compare(Compare::Eq, bits, all, false);
-    else if (n.op == 13)
+    else if (builtin == 13)
         made =
             b->compare(Compare::Ne, bits, b->integer(vir::Type::I64, 0), false);
     else {
@@ -2418,12 +2427,13 @@ Value Emitter::bool_reduction(const SemanticNode &n, Scalar s)
 /* a lane of packed bits, read */
 Value Emitter::bool_lane(const SemanticNode &n, Scalar s)
 {
+    auto subscript = n.as<SemanticNode::Kind::Subscript>();
     Address x;
-    if (!address_of(n.a, x))
+    if (!address_of(subscript.base(), x))
         return {};
-    Value index = value(n.b);
+    Value index = value(subscript.index());
     Scalar from = Scalar::I64;
-    if (!index || !scalar_of(node(n.b).type, from))
+    if (!index || !scalar_of(node(subscript.index()).type, from))
         return {};
     Value i = b->convert(index, from, Scalar::U64);
     Value byte_at =
@@ -2619,55 +2629,60 @@ Value Emitter::elementwise(uint8_t kind, Value x, Value y, Scalar s)
    reductions and the elementwise ones of scalars */
 Value Emitter::scalar_builtin(const SemanticNode &n, Scalar s)
 {
-    if ((n.op >= 9 && n.op <= 14) || n.op == 23) {
-        QualifiedType source = node(n.a).type;
+    auto vector_node = n.as<SemanticNode::Kind::VectorShuffle>();
+    const uint8_t builtin = vector_node.builtin();
+    if ((builtin >= 9 && builtin <= 14) || builtin == 23) {
+        QualifiedType source = node(vector_node.left()).type;
         if (bool_vector(source))
             return bool_reduction(n, s);
         if (!vector(source))
             return refused("a reduction of this vector");
         Address held;
-        if (!vector_operand(n.a, held))
+        if (!vector_operand(vector_node.left(), held))
             return {};
         Value made = load_lane(held, s, 0);
         for (uint64_t i = 1; made && i < record(source).bound; i++)
-            made = elementwise(n.op, made, load_lane(held, s, i), s);
-        if (made && n.op == 23)
+            made = elementwise(builtin, made, load_lane(held, s, i), s);
+        if (made && builtin == 23)
             made = b->convert(b->convert(made, s, Scalar::I64), Scalar::I64, s);
         return made;
     }
-    if (n.op >= 17 && n.op <= 22 && n.op != 19 && n.count <= 3) {
+    if (builtin >= 17 && builtin <= 22 && builtin != 19 &&
+        vector_node.lanes_count() <= 3) {
         /* the lane builtins of scalars */
-        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        CheckedSpan<const uint32_t> items =
+            a.semantics.items(vector_node.lanes_first());
         std::array<Value, 3> v;
-        for (uint32_t k = 0; k < n.count; k++) {
+        for (uint32_t k = 0; k < vector_node.lanes_count(); k++) {
             v[k] = value(items[k]);
             if (!v[k])
                 return {};
         }
-        return elementwise_bits(n.op, s, v[0], v[1], v[2], n.count);
+        return elementwise_bits(builtin, s, v[0], v[1], v[2],
+                                vector_node.lanes_count());
     }
-    if (n.op == 16 && (s == Scalar::F32 || s == Scalar::F64)) {
+    if (builtin == 16 && (s == Scalar::F32 || s == Scalar::F64)) {
         /* __builtin_elementwise_sqrt of a scalar */
-        Value operand = value(n.a);
+        Value operand = value(vector_node.left());
         if (!operand)
             return {};
         return b->square_root(operand);
     }
     Stencil stencil;
-    if (n.op >= 15 && r.unit->generic_stencil(n, &stencil))
+    if (builtin >= 15 && r.unit->generic_stencil(n, &stencil))
         return stencil_call(n, stencil, nullptr);
-    if (n.op != 2 && n.op != 3 && n.op != 4 && n.op != 5 && n.op != 8 &&
-        n.op != 19)
+    if (builtin != 2 && builtin != 3 && builtin != 4 && builtin != 5 &&
+        builtin != 8 && builtin != 19)
         return refused("a type-generic vector builtin");
-    Value x = value(n.a);
+    Value x = value(vector_node.left());
     if (!x)
         return {};
     Value y = x;
-    if (n.op != 8 && n.op != 19)
-        y = value(n.b);
+    if (builtin != 8 && builtin != 19)
+        y = value(vector_node.right());
     if (!y)
         return {};
-    return elementwise(n.op, x, y, s);
+    return elementwise(builtin, x, y, s);
 }
 
 /* the lane builtins x86-64's code generator has no instruction for
@@ -2759,29 +2774,33 @@ bool Emitter::elementwise_operator(uint8_t kind, Scalar s, uint64_t bytes,
 bool Emitter::vector_builtin(const Address &x, QualifiedType t,
                              const SemanticNode &n)
 {
+    auto vector_node = n.as<SemanticNode::Kind::VectorShuffle>();
+    const uint8_t builtin = vector_node.builtin();
     Scalar s = Scalar::I64;
     Stencil stencil;
-    if (n.op >= 15 && r.unit->generic_stencil(n, &stencil)) {
+    if (builtin >= 15 && r.unit->generic_stencil(n, &stencil)) {
         stencil_call(n, stencil, &x);
         return !why;
     }
-    if (n.op >= 17 && n.op <= 22 && n.op != 19 && vector(t) &&
+    if (builtin >= 17 && builtin <= 22 && builtin != 19 && vector(t) &&
         scalar_of(record(t).operand, s)) {
         /* a scalar operation per lane */
-        CheckedSpan<const uint32_t> items = a.semantics.items(n.first);
+        CheckedSpan<const uint32_t> items =
+            a.semantics.items(vector_node.lanes_first());
         std::array<Address, 3> lanes_of;
-        if (n.count > 3)
+        if (vector_node.lanes_count() > 3)
             return refuse("a type-generic vector builtin");
-        for (uint32_t k = 0; k < n.count; k++)
+        for (uint32_t k = 0; k < vector_node.lanes_count(); k++)
             if (!vector_operand(items[k], lanes_of[k]))
                 return false;
         Address made = temporary_object(t);
         uint64_t size = ::codegen::gen::scalar_size(s);
         for (uint32_t i = 0; i < record(t).bound; i++) {
             std::array<Value, 3> v;
-            for (uint32_t k = 0; k < n.count; k++)
+            for (uint32_t k = 0; k < vector_node.lanes_count(); k++)
                 v[k] = load_lane(lanes_of[k], s, i);
-            Value lane = elementwise_bits(n.op, s, v[0], v[1], v[2], n.count);
+            Value lane = elementwise_bits(builtin, s, v[0], v[1], v[2],
+                                          vector_node.lanes_count());
             if (!lane)
                 return false;
             b->store(
@@ -2793,26 +2812,28 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
         copy_object(x, made, t);
         return true;
     }
-    if (!vector(t) || !vector(node(n.a).type) ||
+    if (!vector(t) || !vector(node(vector_node.left()).type) ||
         !scalar_of(record(t).operand, s) ||
-        (n.op != 0 && n.op != 2 && n.op != 3 && n.op != 4 && n.op != 5 &&
-         n.op != 8 && n.op != 19))
+        (builtin != 0 && builtin != 2 && builtin != 3 && builtin != 4 &&
+         builtin != 5 && builtin != 8 && builtin != 19))
         return refuse("a type-generic vector builtin");
     Address first, second;
-    if (!vector_operand(n.a, first))
+    if (!vector_operand(vector_node.left(), first))
         return false;
     second = first;
-    if (n.op != 8 && n.op != 19 && !vector_operand(n.b, second))
+    if (builtin != 8 && builtin != 19 &&
+        !vector_operand(vector_node.right(), second))
         return false;
     uint64_t step = ::codegen::gen::scalar_size(s);
     CheckedSpan<const uint32_t> indices;
-    uint64_t lanes = record(t).bound, of_first = record(node(n.a).type).bound;
-    if (!n.op) {
-        indices = a.semantics.items(n.first);
-        lanes = n.count;
+    uint64_t lanes = record(t).bound,
+             of_first = record(node(vector_node.left()).type).bound;
+    if (!builtin) {
+        indices = a.semantics.items(vector_node.lanes_first());
+        lanes = vector_node.lanes_count();
     }
     /* the first operand's first lanes in order: its bytes */
-    if (!n.op && lanes <= of_first) {
+    if (!builtin && lanes <= of_first) {
         uint64_t k = 0;
         while (k < lanes && node(indices[static_cast<uint32_t>(k)]).value == k)
             k++;
@@ -2822,7 +2843,7 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
         }
     }
     uint32_t code = 0;
-    if (elementwise_operator(n.op, s, a.size_of_type(t), code) &&
+    if (elementwise_operator(builtin, s, a.size_of_type(t), code) &&
         x.align >= 8) {
         vector_operator(x, integer_vector(a.size_of_type(t)), code, first,
                         second);
@@ -2830,8 +2851,9 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
     }
     /* (x may be an operand's object: built apart) */
     Address made = temporary_object(t);
-    if (!n.op && r.target == vir::Target::X8664linux &&
-        a.size_of_type(t) == 16 && a.size_of_type(node(n.a).type) == 16 &&
+    if (!builtin && r.target == vir::Target::X8664linux &&
+        a.size_of_type(t) == 16 &&
+        a.size_of_type(node(vector_node.left()).type) == 16 &&
         of_first == lanes) {
         std::array<int, 16> bytes;
         int size = static_cast<int>(step);
@@ -2852,8 +2874,8 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
     }
     for (uint32_t i = 0; i < lanes; i++) {
         Value v;
-        if (n.op) {
-            v = elementwise(n.op, load_lane(first, s, i),
+        if (builtin) {
+            v = elementwise(builtin, load_lane(first, s, i),
                             load_lane(second, s, i), s);
         } else {
             auto index = static_cast<int64_t>(node(indices[i]).value);
