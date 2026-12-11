@@ -2618,6 +2618,27 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
                                          "a member class instantiation outside "
                                          "the enclosing namespaces");
         require_complete(outer);
+        /* [temp.explicit]/11, [temp.spec]/5: an explicit instantiation
+           definition of the enclosing specialization instantiated this
+           member class already: another definition is a second one
+           (clang's "duplicate explicit instantiation"), and an explicit
+           instantiation declaration may not follow it ([temp.explicit]/12,
+           CWG470) */
+        if (entity_table[outer].defined &&
+            entity_table[outer].details().explicitly_instantiated ==
+                EntityDetails::InstantiationKind::Definition) {
+            if (extern_)
+                return ill_formed(n,
+                                  "an explicit instantiation declaration "
+                                  "shall not follow an explicit instantiation "
+                                  "definition of the entity",
+                                  "temp.explicit");
+            return ill_formed(n,
+                              "an explicit instantiation definition shall "
+                              "appear at most once for a given template and "
+                              "template arguments",
+                              "temp.spec");
+        }
         if (!entity_table[outer].defined || entity_table[outer].union_ ||
             entity_table[outer].details().explicitly_instantiated !=
                 EntityDetails::InstantiationKind::None)
