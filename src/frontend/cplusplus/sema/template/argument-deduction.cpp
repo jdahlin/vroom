@@ -933,6 +933,22 @@ bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
 static bool deduction_may_succeed(const Types &table, QualifiedType p,
                                   QualifiedType a)
 {
+    /* (no conversion turns a pointer into a pointer to member, at any
+       level: [conv.ptr], [conv.mem], [conv.qual]) */
+    for (QualifiedType x = p, y = a;;) {
+        Type::Kind xk = table[x.unqualified()].kind;
+        Type::Kind yk = table[y.unqualified()].kind;
+        bool x_pointer =
+            xk == Type::Kind::Pointer || xk == Type::Kind::PointerToMember;
+        bool y_pointer =
+            yk == Type::Kind::Pointer || yk == Type::Kind::PointerToMember;
+        if (!x_pointer || !y_pointer)
+            break;
+        if (xk != yk)
+            return false;
+        x = table[x.unqualified()].operand;
+        y = table[y.unqualified()].operand;
+    }
     const struct Type &ar = table[a.unqualified()];
     const struct Type &pr = table[p.unqualified()];
     /* (/4.3 needs P a class, a simple-template-id, or a pointer to one;
@@ -1063,12 +1079,22 @@ static void copy_deduction(const OwnedArray<T> &from,
 QualifiedType SemanticAnalysis::qualified_argument(QualifiedType p,
                                                    QualifiedType a)
 {
-    OwnedArray<QualifiedType> levels;
     OwnedArray<Qualifiers> cvs;
+    /* (a level that is a pointer to member keeps A's class, its own
+       deduced against P's by the match after) */
+    OwnedArray<EntityIndex> classes;
     bool added = false, constant = true;
     QualifiedType x = p, y = a;
-    while (type_table[x.unqualified()].kind == Type::Kind::Pointer &&
-           type_table[y.unqualified()].kind == Type::Kind::Pointer) {
+    for (;;) {
+        Type::Kind xk = type_table[x.unqualified()].kind;
+        Type::Kind yk = type_table[y.unqualified()].kind;
+        if (xk != yk ||
+            (xk != Type::Kind::Pointer && xk != Type::Kind::PointerToMember))
+            break;
+        EntityIndex member_of{};
+        if (yk == Type::Kind::PointerToMember)
+            member_of = type_table[y.unqualified()].entity;
+        classes.append(member_of);
         x = type_table[x.unqualified()].operand;
         y = type_table[y.unqualified()].operand;
         Qualifiers cv = y.cv() | x.cv();
@@ -1090,7 +1116,11 @@ QualifiedType SemanticAnalysis::qualified_argument(QualifiedType p,
         Qualifiers cv = a.cv();
         if (i)
             cv = cvs[i - 1];
-        t = QualifiedType::make(type_table.pointer_to(t), cv);
+        if (classes[i])
+            t = QualifiedType::make(type_table.pointer_to_member(classes[i], t),
+                                    cv);
+        else
+            t = QualifiedType::make(type_table.pointer_to(t), cv);
     }
     return t;
 }
