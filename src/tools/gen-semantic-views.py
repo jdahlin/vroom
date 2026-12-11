@@ -5,14 +5,14 @@ Writes src/include/frontend/cplusplus/semantic-views.inc, which
 src/include/frontend/cplusplus/sema.h includes: per node kind a view,
 SemanticView<SemanticNode::Kind::X> (SemanticNode::as<...>()), whose
 accessors name the fields that kind has, and the mask of its fields a to d
-that hold a child node, for walks over any kind.  The statement kinds so
-far; semantic-kinds.inc says what each field means.
+that hold a child node, for walks over any kind; semantic-kinds.inc says what
+each field means.
 
 A field is "name:slot" with slot one of
   a b c d     a child node
   #a .. #d    a number kept in that slot, no child
-  ?b          a bool kept in that slot
-  &a          an entity
+  ?b ?op      a bool kept in that slot
+  &a &b       an entity
   op          the op byte
   value       the 64-bit value
   type        the computation type
@@ -29,6 +29,52 @@ OUT = os.path.join(R, 'src', 'include', 'frontend', 'cplusplus', 'semantic-views
 KINDS = os.path.join(R, 'src', 'frontend', 'cplusplus', 'sema', 'semantic-kinds.inc')
 
 VIEWS = {
+    'Constant': 'constant:value',
+    'StringLiteral': '',
+    'Entity': 'entity:&a forwarded:?op',
+    'Conversion': 'operand:a base_subobject:&b offset:value',
+    'VectorShuffle': 'left:a right:b lanes:list',
+    'ComplexValue': 'real:a imaginary:b',
+    'ComplexPart': 'operand:a part:op',
+    'CompoundLiteral': 'initializer:a',
+    'Unary': 'operand:a',
+    'Address': 'operand:a',
+    'Indirection': 'operand:a',
+    'Increment': 'operand:a',
+    'Binary': 'left:a right:b',
+    'LogicalAnd': 'left:a right:b',
+    'LogicalOr': 'left:a right:b',
+    'Assignment': 'left:a right:b initializes:?c member_store:?d computation:type',
+    'Conditional': 'condition:a when_true:b when_false:c omitted_operand:d',
+    'Comma': 'left:a right:b',
+    'Call': 'callee:a object:b virtual_call:?c right_first:?d arguments:list',
+    'Subscript': 'base:a index:b index_first:?op',
+    'Member': 'object:a member:&b accessed_through:#c',
+    'BoundMemberFunction': 'object:a member:&b',
+    'MemberPointer': 'member:&a',
+    'MemberPointerAccess': 'object:a pointer:b',
+    'Zero': '',
+    'InitializerList': 'union_member:&a elements:list parenthesized:?op',
+    'DefaultMemberInitializer': 'initializer:a this_object:&b',
+    'BindReference': 'operand:a',
+    'Construct': 'object:a constructor:&b zeroes_first:?op arguments:list',
+    'Destroy': 'object:a destructor:&b virtual_call:?c',
+    'NewObject': 'allocation:a initialization:b may_return_null:?c element_count:d cookie:value',
+    'Allocated': '',
+    'ArrayCount': '',
+    'ArraySize': 'elements:a element_size:value cookie:#d',
+    'ArrayIndex': '',
+    'DeleteObject': 'operand:a destruction:b deallocation:c cookie:#d virtual_destructor:value allocated:type',
+    'ThrowException': 'initialization:a thrown:type',
+    'ExceptionObject': '',
+    'VaArg': 'list:a',
+    'LabelAddress': 'identifier:value',
+    'GnuAsmOperand': 'expression:a symbolic_name:#b output:value',
+    'SourceLocation': 'builtin:op function:&b',
+    'PredefinedName': 'form:op function:&b',
+    'DefaultArgument': 'initializer:a function:&b',
+    'VtablePointerStore': 'object:a of_class:&b',
+    'VariableSize': 'array:type',
     'Block': 'statements:list',
     'ExpressionStatement': 'expression:a materializes:?c variant:#d',
     'DeclarationStatement': 'variable:&a initializer:b',
@@ -69,10 +115,10 @@ def accessors(field):
         return [('uint64_t', name, 'n.value')]
     if slot == 'type':
         return [('QualifiedType', name, 'n.computation')]
-    if slot == '&a':
-        return [('EntityIndex', name, 'n.entity_a()')]
+    if slot[0] == '&':
+        return [('EntityIndex', name, 'n.entity_%s()' % slot[1])]
     if slot[0] == '?':
-        return [('bool', name, 'n.%s != 0' % slot[1])]
+        return [('bool', name, 'n.%s != 0' % slot[1:])]
     return [('uint32_t', name, 'n.%s' % slot[-1])]
 
 

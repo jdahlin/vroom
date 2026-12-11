@@ -44,7 +44,8 @@ SEMANTIC_KIND(LogicalAnd, "logical_and")
 SEMANTIC_KIND(LogicalOr, "logical_or")
 /* op: = or the compound operator; a: the lvalue, b: the converted
    right operand; a compound assignment's computation type is
-   computation */
+   computation; d: 1 for a member's store of its initialization
+   (subobject_store), c: 1 when that store initializes (a zero) */
 SEMANTIC_KIND(Assignment, "assignment")
 /* a ? b : c; a glvalue when b and c are.  [ext:gnu_conditional_omitted]
    a ? : c has no b: a is the condition converted to bool, d the value
@@ -66,7 +67,8 @@ SEMANTIC_KIND(Call, "call")
    operands in that order) */
 SEMANTIC_KIND(Subscript, "subscript")
 /* [expr.ref]: a: the object (a glvalue of class type), b: the
-   non-static data member; an lvalue if the object is one */
+   non-static data member; an lvalue if the object is one; c: the class
+   the member is named through (0: none) */
 SEMANTIC_KIND(Member, "member")
 /* [expr.ref]/6.3.2: a: the object's address (a prvalue), b: the
    non-static member function; only the postfix-expression of a call */
