@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <initializer_list>
 #include <source_location>
 
 namespace cplusplus
@@ -2228,8 +2229,32 @@ enum class IncrementKind : uint8_t {
 };
 
 class SemanticNode;
+class SemanticTree;
 template <auto K> class SemanticView;
 template <auto K> class SemanticEdit;
+/* a node's fields by name, for the builder of its kind (make<node::K>) */
+template <auto K> struct SemanticFields;
+
+/* a list field's nodes, given to a builder: a braced list, an array or a
+   span (a braced list lives to the end of the builder's full expression) */
+struct NodeItems {
+    CheckedSpan<const SemanticIndex> items;
+    NodeItems() = default;
+    NodeItems(std::initializer_list<SemanticIndex> list)
+        : items(list.begin(), list.size())
+    {
+    }
+    NodeItems(CheckedSpan<const SemanticIndex> span) : items(span)
+    {
+    }
+    NodeItems(const OwnedArray<SemanticIndex> &array)
+        : items(array.data(), array.size())
+    {
+    }
+};
+/* the list's first index in tree's items, items appended */
+uint32_t semantic_list(SemanticTree &tree,
+                       CheckedSpan<const SemanticIndex> items);
 
 /* 4-aligned: an 8-aligned value would pad every node */
 #pragma pack(push, 4)
@@ -2389,6 +2414,24 @@ template <SemanticNode::Kind K> inline SemanticEdit<K> SemanticNode::edit()
     check_payload(kind == K);
     return SemanticEdit<K>(*this);
 }
+
+/* a node read as kind K if it is one (SemanticTree::get): false for no
+   node or another kind, and then every field reads as 0 */
+template <SemanticNode::Kind K> class SemanticMatch : public SemanticView<K>
+{
+  public:
+    SemanticMatch(const SemanticNode &node, bool present)
+        : SemanticView<K>(node), present(present)
+    {
+    }
+    explicit operator bool() const
+    {
+        return present;
+    }
+
+  private:
+    bool present;
+};
 
 inline uint32_t SemanticNode::list_first() const
 {
@@ -2568,6 +2611,14 @@ class SemanticTree
         records[n] = resolved;
     }
 
+    /* n read as kind K (if (auto call = semantics.get<node::Call>(n))) */
+    template <SemanticNode::Kind K> SemanticMatch<K> get(SemanticIndex n) const
+    {
+        static const SemanticNode none;
+        if (!n || records[n].kind != K)
+            return SemanticMatch<K>(none, false);
+        return SemanticMatch<K>(records[n], true);
+    }
     const SemanticNode &operator[](SemanticIndex n) const
     {
         return records[n];
@@ -5401,6 +5452,18 @@ class SemanticAnalysis
     statement_node(SemanticNode::Kind kind, TokenIndex at, NodeSlot a = {},
                    NodeSlot b = {}, NodeSlot c = {}, NodeSlot d = {},
                    const NodeOperands *operands = &no_node_operands);
+    /* a statement node of kind K at at with the fields given by name:
+       make<node::WhileStatement>(at, {.condition = c, .substatement = s}) */
+    template <SemanticNode::Kind K>
+    SemanticIndex make(TokenIndex at, const SemanticFields<K> &fields = {})
+    {
+        SemanticNode n;
+        n.kind = K;
+        n.at = at;
+        fields.store(n.edit<K>(), semantics);
+        return statement_node(n);
+    }
+    SemanticIndex statement_node(const SemanticNode &n);
     TokenIndex first_token(SyntaxElement c) const;
 
     /* ---- expressions ([expr]) ---- */

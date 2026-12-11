@@ -197,6 +197,22 @@ def setters(field):
              ['n.%s = v.index();' % slot[-1]])]
 
 
+def field_members(field):
+    """a field as a member of the kind's SemanticFields: (type, name, store
+    lines), or None for a field no builder sets (a list in value)"""
+    name, slot = field.split(':')
+    if slot == 'vlist':
+        return None
+    if slot == 'list':
+        return ('NodeItems', name, [
+            'if (!%s.items.empty())' % name,
+            '    e.set_%s(semantic_list(tree, %s.items), %s.items.size());'
+            % (name, name, name)])
+    setter, parameters, _ = setters(field)[0]
+    type_ = parameters.rsplit(' ', 1)[0]
+    return (type_, name, ['e.%s(%s);' % (setter, name)])
+
+
 def child_mask(fields):
     mask = 0
     for field in fields.split():
@@ -251,6 +267,29 @@ def generate():
                 out += ['    }']
         out += ['', '  private:', '    [[maybe_unused]] SemanticNode &n;',
                 '};', '']
+    out += ['/* per kind with a view, the fields a builder sets by name:',
+            '   make<node::K>(at, {.name = ...}) (SemanticAnalysis) */']
+    for kind in kinds:
+        if kind not in VIEWS:
+            continue
+        members = [m for m in map(field_members, VIEWS[kind].split()) if m]
+        out += ['template <> struct SemanticFields<SemanticNode::Kind::%s> {' % kind]
+        for type_, name, _ in members:
+            # (a scalar starts at 0; a class type starts empty by itself)
+            init = '{}' if type_ in ('uint32_t', 'uint8_t', 'uint64_t', 'bool') else ''
+            out.append('    %s %s%s;' % (type_, name, init))
+        out += ['    void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::%s> e,' % kind,
+                '               [[maybe_unused]] SemanticTree &tree) const',
+                '    {']
+        for _, _, lines in members:
+            out += ['        ' + line for line in lines]
+        out += ['    }', '};', '']
+    out += ['/* the kinds by their names alone: make<node::Block>, get<node::Call> */',
+            'namespace node {']
+    for kind in kinds:
+        out.append('inline constexpr SemanticNode::Kind %s = SemanticNode::Kind::%s;'
+                   % (kind, kind))
+    out += ['} // namespace node', '']
     out += ['/* per kind with a view: bit 0 to 3, its a to d is a child node */',
             'inline constexpr std::array<uint8_t, %d> semantic_child_mask = {' % len(kinds)]
     for kind in kinds:

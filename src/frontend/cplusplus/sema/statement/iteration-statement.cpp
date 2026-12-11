@@ -67,8 +67,8 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
         AnalysisResult r = expression(n.do_expression(), m);
         if (r == AnalysisResult::WellFormed)
             r = contextual_bool(n, m);
-        built =
-            statement_node(SemanticNode::Kind::DoStatement, at, body, m.node);
+        built = make<node::DoStatement>(
+            at, {.substatement = body, .condition = m.node});
         return worse(result, r);
     }
     if (k == StandardKeyword::While) {
@@ -122,11 +122,13 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     function_state.breakable--;
     current_scope = outer;
     if (k == StandardKeyword::While)
-        built = statement_node(SemanticNode::Kind::WhileStatement, at, m.node,
-                               body);
+        built = make<node::WhileStatement>(
+            at, {.condition = m.node, .substatement = body});
     else
-        built = statement_node(SemanticNode::Kind::ForStatement, at, init,
-                               m.node, step_node, body);
+        built = make<node::ForStatement>(at, {.init = init,
+                                              .condition = m.node,
+                                              .step = step_node,
+                                              .substatement = body});
     return result;
 }
 
@@ -143,8 +145,8 @@ AnalysisResult SemanticAnalysis::exposition_variable(
     VTRY(r,
          deduced_initialization(n, m, named, InitForm::Copy, v, type, value));
     entity_table[v].definition = value.node;
-    declaration = statement_node(SemanticNode::Kind::DeclarationStatement, at,
-                                 v.index(), value.node);
+    declaration = make<node::DeclarationStatement>(
+        at, {.variable = v, .initializer = value.node});
     variable = ExpressionMeaning();
     return named_entity(at, v, variable, false);
 }
@@ -183,15 +185,13 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
         overloaded_callee = {};
         if (r != AnalysisResult::WellFormed)
             return r;
-        if (!f.node ||
-            semantics[f.node].kind != SemanticNode::Kind::BoundMemberFunction)
+        auto bound = semantics.get<node::BoundMemberFunction>(f.node);
+        if (!bound)
             return not_supported_because(
                 n, "stmt.ranged",
                 "a begin or end member that gives no bound call");
-        object = semantics[f.node]
-                     .as<SemanticNode::Kind::BoundMemberFunction>()
-                     .object();
-        chosen = semantics[f.node].entity_b();
+        object = bound.object();
+        chosen = bound.member();
         overload_set(chosen, set);
     } else {
         /* "where begin and end are looked up in the associated namespaces
@@ -527,14 +527,12 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     result = substatement(last_element(n.elements()), statement_scope, body);
     function_state.loops--;
     function_state.breakable--;
-    SemanticIndex pair[2] = {variable, body};
-    SemanticIndex loop_body = statement_node(SemanticNode::Kind::Block, at);
-    semantics.set_list(loop_body, {pair, 2});
-    items.append(statement_node(SemanticNode::Kind::ForStatement, at, 0,
-                                condition.node, step.node, loop_body));
-    built = statement_node(SemanticNode::Kind::Block,
-                           first_token(first_element(n.elements())));
-    semantics.set_list(built, {items.data(), items.size()});
+    auto loop_body = make<node::Block>(at, {.statements = {variable, body}});
+    items.append(make<node::ForStatement>(at, {.condition = condition.node,
+                                               .step = step.node,
+                                               .substatement = loop_body}));
+    built = make<node::Block>(first_token(first_element(n.elements())),
+                              {.statements = items});
     return result;
 }
 

@@ -326,9 +326,6 @@ SemanticIndex SemanticAnalysis::statement_node(SemanticNode::Kind kind,
                                                NodeSlot d,
                                                const NodeOperands *operands)
 {
-    if (kind == SemanticNode::Kind::DeclarationStatement)
-        require_destructor_definition(
-            entity_table[entity_index_in(a.bits)].type);
     SemanticNode n;
     n.kind = kind;
     n.at = at;
@@ -338,7 +335,21 @@ SemanticIndex SemanticAnalysis::statement_node(SemanticNode::Kind kind,
     n.op = operands->op;
     n.value = operands->value;
 
+    return statement_node(n);
+}
+
+SemanticIndex SemanticAnalysis::statement_node(const SemanticNode &n)
+{
+    if (n.kind == SemanticNode::Kind::DeclarationStatement)
+        require_destructor_definition(
+            entity_table[n.as<node::DeclarationStatement>().variable()].type);
     return semantics.add(n);
+}
+
+uint32_t semantic_list(SemanticTree &tree,
+                       CheckedSpan<const SemanticIndex> items)
+{
+    return tree.list(items);
 }
 
 TokenIndex SemanticAnalysis::first_token(SyntaxElement c) const
