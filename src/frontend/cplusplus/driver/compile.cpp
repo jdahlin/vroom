@@ -146,48 +146,53 @@ static void report_failure(int fd, TokenStream &tokens,
 {
     SourcePosition at = tokens.position(why.at);
     if (why.subclause && why.detail && *why.detail)
-        dprintf(fd,
-                "%s:%u:%u: error: the rules of [%s] are not implemented "
-                "yet: %s\n",
-                at.file_name, at.line, at.column, why.subclause, why.detail);
+        port::fd_printf(
+            fd,
+            "%s:%u:%u: error: the rules of [%s] are not implemented "
+            "yet: %s\n",
+            at.file_name, at.line, at.column, why.subclause, why.detail);
     else if (why.subclause)
-        dprintf(fd,
-                "%s:%u:%u: error: the rules of [%s] are not implemented "
-                "yet\n",
-                at.file_name, at.line, at.column, why.subclause);
+        port::fd_printf(
+            fd,
+            "%s:%u:%u: error: the rules of [%s] are not implemented "
+            "yet\n",
+            at.file_name, at.line, at.column, why.subclause);
     else if (why.front_end)
-        dprintf(fd,
-                "%s:%u:%u: error: the C++ front end does not handle %s "
-                "yet\n",
-                at.file_name, at.line, at.column, why.what);
+        port::fd_printf(fd,
+                        "%s:%u:%u: error: the C++ front end does not handle %s "
+                        "yet\n",
+                        at.file_name, at.line, at.column, why.what);
     else if (why.entity_text[0])
         /* (which entity, and the first construct its symbol or definition
            needs that has no rule yet) */
-        dprintf(fd,
-                "%s:%u:%u: error: C++ code generation does not handle %s "
-                "yet: %s\n",
-                at.file_name, at.line, at.column, why.what, why.entity_text);
+        port::fd_printf(
+            fd,
+            "%s:%u:%u: error: C++ code generation does not handle %s "
+            "yet: %s\n",
+            at.file_name, at.line, at.column, why.what, why.entity_text);
     else
-        dprintf(fd,
-                "%s:%u:%u: error: C++ code generation does not handle %s "
-                "yet\n",
-                at.file_name, at.line, at.column, why.what);
+        port::fd_printf(
+            fd,
+            "%s:%u:%u: error: C++ code generation does not handle %s "
+            "yet\n",
+            at.file_name, at.line, at.column, why.what);
     if (why.entity_at) {
         SourcePosition declared = tokens.position(why.entity_at);
-        dprintf(fd, "%s:%u:%u: note: declared here\n", declared.file_name,
-                declared.line, declared.column);
+        port::fd_printf(fd, "%s:%u:%u: note: declared here\n",
+                        declared.file_name, declared.line, declared.column);
     }
     if (why.file && *why.file) {
         const char *file = under_src(why.file);
-        dprintf(fd, "%s:%u:%u: note: refused by vcc's %s:%u (%s)\n",
-                at.file_name, at.line, at.column, file, why.line, why.function);
+        port::fd_printf(fd, "%s:%u:%u: note: refused by vcc's %s:%u (%s)\n",
+                        at.file_name, at.line, at.column, file, why.line,
+                        why.function);
     }
     if (*why.cause_subclause) {
         SourcePosition cause = tokens.position(why.cause_at);
-        dprintf(fd,
-                "%s:%u:%u: note: caused by [%s], refused by vcc's %s:%u: %s\n",
-                cause.file_name, cause.line, cause.column, why.cause_subclause,
-                under_src(why.cause_file), why.cause_line, why.cause_detail);
+        port::fd_printf(
+            fd, "%s:%u:%u: note: caused by [%s], refused by vcc's %s:%u: %s\n",
+            cause.file_name, cause.line, cause.column, why.cause_subclause,
+            under_src(why.cause_file), why.cause_line, why.cause_detail);
     }
     if (why.expected) {
         /* where the parse of a declaration kept as tokens stopped: the
@@ -195,16 +200,16 @@ static void report_failure(int fd, TokenStream &tokens,
         SourcePosition stop = tokens.position(why.parse_at);
         OwnedBuffer spelling;
         tokens.spelling(why.parse_at, spelling.get());
-        dprintf(fd, "%s:%u:%u: note: the parser stopped at '%.*s': ",
-                stop.file_name, stop.line, stop.column,
-                static_cast<int>(spelling.size()), spelling.data());
+        port::fd_printf(fd, "%s:%u:%u: note: the parser stopped at '%.*s': ",
+                        stop.file_name, stop.line, stop.column,
+                        static_cast<int>(spelling.size()), spelling.data());
         if (why.later_step)
-            dprintf(fd, "grammar it does not parse yet");
+            port::fd_printf(fd, "grammar it does not parse yet");
         else
-            dprintf(fd, "expected %s", why.expected);
+            port::fd_printf(fd, "expected %s", why.expected);
         if (why.parse_subclause && *why.parse_subclause)
-            dprintf(fd, " ([%s])", why.parse_subclause);
-        dprintf(fd, "\n");
+            port::fd_printf(fd, " ([%s])", why.parse_subclause);
+        port::fd_printf(fd, "\n");
     }
 }
 
@@ -320,7 +325,7 @@ static int finish_translation_unit(UnitFrame &f)
             }
         }
         if (!tokens.pp.enter_main(path)) {
-            dprintf(o->errfd, "vcc: error: cannot read %s\n", path);
+            port::fd_printf(o->errfd, "vcc: error: cannot read %s\n", path);
             return 1;
         }
         tokens.resume();
@@ -336,20 +341,21 @@ static int finish_translation_unit(UnitFrame &f)
                                       all.size() - prefix_nodes.size());
         analysis.end_translation_unit();
         if (prefix_early && analysis.early_instantiation_changed()) {
-            dprintf(o->errfd,
-                    "vcc: error: -fcxx-prefix-early: %s declares what the "
-                    "prefix's instantiations should have seen\n",
-                    path);
+            port::fd_printf(
+                o->errfd,
+                "vcc: error: -fcxx-prefix-early: %s declares what the "
+                "prefix's instantiations should have seen\n",
+                path);
             return 1;
         }
         /* [basic.stc.dynamic.allocation] a rule asked about the operator
            new tokens of the whole translation unit before they were made */
         if (answered != UINT32_MAX &&
             answered != analysis.allocation_names_spelled()) {
-            dprintf(o->errfd,
-                    "vcc: error: -fcxx-prefix=: %s declares an "
-                    "allocation function the prefix asked about\n",
-                    path);
+            port::fd_printf(o->errfd,
+                            "vcc: error: -fcxx-prefix=: %s declares an "
+                            "allocation function the prefix asked about\n",
+                            path);
             return 1;
         }
     }
@@ -508,10 +514,10 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
                 return false;
             }
             if (!dump_request_parse(a + 11, r, &bad)) {
-                dprintf(o->errfd,
-                        "vcc: error: unknown output '%s' in %s "
-                        "(-fcxx-dump=help lists them)\n",
-                        bad, a);
+                port::fd_printf(o->errfd,
+                                "vcc: error: unknown output '%s' in %s "
+                                "(-fcxx-dump=help lists them)\n",
+                                bad, a);
                 return false;
             }
         } else if (!strncmp(a, "-fcxx-prefix=", 13))
@@ -532,7 +538,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
             r.speculation_limit =
                 static_cast<uint32_t>(strtoul(a + 24, nullptr, 10));
         else if (!strncmp(a, "-fcxx-", 6)) {
-            dprintf(o->errfd, "vcc: error: unknown argument: '%s'\n", a);
+            port::fd_printf(o->errfd, "vcc: error: unknown argument: '%s'\n",
+                            a);
             return false;
         } else if (!strncmp(a, "-fsanitize-address-field-padding=", 33))
             behavior.address_field_padding = strtoul(a + 33, nullptr, 10) > 0;
@@ -566,14 +573,16 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         one.outputs = r.outputs & (1u << i);
         if (one.outputs && one.phase() != phase &&
             one.phase() != DumpPhase::None) {
-            dprintf(o->errfd, "vcc: error: -fcxx-dump= asks for outputs of "
-                              "different phases\n");
+            port::fd_printf(o->errfd,
+                            "vcc: error: -fcxx-dump= asks for outputs of "
+                            "different phases\n");
             return false;
         }
     }
     if (r.has(DumpOutput::ParserTokens) &&
         r.outputs != (1u << static_cast<uint32_t>(DumpOutput::ParserTokens))) {
-        dprintf(o->errfd, "vcc: error: -fcxx-dump=parser-tokens goes alone\n");
+        port::fd_printf(o->errfd,
+                        "vcc: error: -fcxx-dump=parser-tokens goes alone\n");
         return false;
     }
     return true;
@@ -598,8 +607,9 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
 {
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
         co->target != pp::PpLinuxX8664) {
-        dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
-                          "yet\n");
+        port::fd_printf(o->errfd,
+                        "vcc: error: C++ is not compiled for this target "
+                        "yet\n");
         return 1;
     }
     OwnedObject<DiagnosticOptions> settings_object;
@@ -633,7 +643,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
         where.directory = o->directory;
         if (!dump_raw_tokens(where.on_disk(o->path, storage), behavior,
                              diagnostics, out.get(), messages.get())) {
-            dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
+            port::fd_printf(o->errfd, "vcc: error: cannot read %s\n", o->path);
             return 1;
         }
         if (!compile_write(co->outfd, out) ||
@@ -654,7 +664,8 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     options.dependency_context = p;
     compile_predefines(o, options);
     if (prefix && phase != DumpPhase::None) {
-        dprintf(o->errfd, "vcc: error: -fcxx-prefix= takes no -fcxx-dump=\n");
+        port::fd_printf(o->errfd,
+                        "vcc: error: -fcxx-prefix= takes no -fcxx-dump=\n");
         return 1;
     }
     if (prefix) {
@@ -674,7 +685,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
     OwnedObject<Preprocessor> pp_object(files, options);
     Preprocessor &pp = *pp_object;
     if (!pp.start(o->path)) {
-        dprintf(o->errfd, "vcc: error: cannot read %s\n", o->path);
+        port::fd_printf(o->errfd, "vcc: error: cannot read %s\n", o->path);
         return 1;
     }
     if (phase == DumpPhase::Preprocessing)

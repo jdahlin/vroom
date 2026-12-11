@@ -36,7 +36,6 @@
 #include <sys/epoll.h>
 #include <sys/signalfd.h>
 #endif
-#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/un.h>

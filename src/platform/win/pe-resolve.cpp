@@ -142,7 +142,7 @@ static const char *pe_directive_opt(const char *tok, const char *name)
     if (tok[0] != '-' && tok[0] != '/')
         return nullptr;
     size_t n = strlen(name);
-    if (port::string_compare_nocase_n(tok + 1, name, n))
+    if (port::strncasecmp(tok + 1, name, n))
         return nullptr;
     if (tok[1 + n] == ':')
         return tok + 2 + n;
@@ -719,8 +719,7 @@ static bool pe_resolve_run()
     for (uint32_t i = 0; i < pe_input_count; i++) {
         bool seen = false;
         for (uint32_t k = 0; k < i && !seen; k++)
-            seen = !port::string_compare_nocase(pe_inputs[k].path,
-                                                pe_inputs[i].path);
+            seen = !port::strcasecmp(pe_inputs[k].path, pe_inputs[i].path);
         if (!seen)
             pe_queue_path(pe_inputs[i].path, pe_inputs[i].whole_archive);
     }

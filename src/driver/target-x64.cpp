@@ -188,9 +188,10 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
             } else {
                 selected = "aarch64-unknown-linux-gnu";
             }
-            dprintf(job->errfd,
-                    "vcc: error: unsupported option '%s' for target '%s'\n", a,
-                    selected);
+            port::fd_printf(
+                job->errfd,
+                "vcc: error: unsupported option '%s' for target '%s'\n", a,
+                selected);
             job->status = 1;
             return 1;
         }
@@ -202,11 +203,12 @@ VPRIV int target_features_check(driver::Job *job, int argc, char **argv)
             &job->x64_features_forced_off, &job->x64_cpu);
         if (unsupported) {
             if (!strcmp(unsupported, "native"))
-                dprintf(job->errfd, "vcc: error: -march=native requires a "
-                                    "matching x86-64 host; use an explicit x86 "
-                                    "CPU name for cross-compilation\n");
+                port::fd_printf(job->errfd,
+                                "vcc: error: -march=native requires a "
+                                "matching x86-64 host; use an explicit x86 "
+                                "CPU name for cross-compilation\n");
             else
-                dprintf(
+                port::fd_printf(
                     job->errfd,
                     "vcc: error: unsupported x86 target CPU or feature '%s'\n",
                     unsupported);

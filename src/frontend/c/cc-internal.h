@@ -28,7 +28,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 
 #include "frontend/c/ccint.h"
 #include "codegen/emit.h"
@@ -232,7 +231,7 @@ struct DeclarationSpecifiers {
     uint32_t sgnloc, longloc,
         baseloc; /* signed/unsigned, the first long, short: for clang's errors */
     Attrs at;
-    uint32_t align; /* _Alignas */
+    uint32_t align; /* alignas */
     uint32_t loc;
     uint32_t tagdecl;  /* struct/union/enum defined or declared here: its tag */
     uint32_t tdef;     /* the typedef name the type came from (sym), 0: none */

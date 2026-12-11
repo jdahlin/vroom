@@ -7,13 +7,13 @@ namespace port
 {
 
 /* < 0, 0, > 0 as strcmp, ASCII case folded */
-inline int string_compare_nocase(const char *a, const char *b)
+inline int strcasecmp(const char *a, const char *b)
 {
-    return strcasecmp(a, b);
+    return ::strcasecmp(a, b);
 }
-inline int string_compare_nocase_n(const char *a, const char *b, size_t n)
+inline int strncasecmp(const char *a, const char *b, size_t n)
 {
-    return strncasecmp(a, b, n);
+    return ::strncasecmp(a, b, n);
 }
 
 } // namespace port

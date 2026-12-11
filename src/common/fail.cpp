@@ -2,6 +2,7 @@
  * How a job, or a tool, stops (common/fail.h): the message, then the job's
  * jump buffer or exit.  The only exit() of the library; nothing aborts.
  */
+#include "port/fd.h"
 #include <array>
 #include <errno.h>
 #include <stdio.h>
@@ -29,7 +30,7 @@ int job_failure_status()
 
 void job_fail(const char *message)
 {
-    dprintf(common::job_fail_fd, "vcc: error: %s\n", message);
+    port::fd_printf(common::job_fail_fd, "vcc: error: %s\n", message);
     if (common::job_fail_fd != 2) /* (the server's log too) */
         fprintf(stderr, "vcc: error: %s\n", message);
     if (common::job_jb)
@@ -69,7 +70,7 @@ void vbug(const char *file, int line, const char *message)
         snprintf(text.data(), text.size(),
                  "vcc: internal error: %s:%d: %s (this is a bug in vcc)\n",
                  file, line, message);
-    dprintf(job_fail_fd, "%s", text.data());
+    port::fd_printf(job_fail_fd, "%s", text.data());
     if (job_fail_fd != 2) /* (the server's log too) */
         fputs(text.data(), stderr);
     if (job_jb) {

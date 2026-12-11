@@ -232,7 +232,8 @@ static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
         (void)!port::fd_write(out, b->p, b->n);
         port::fd_close(out);
     } else {
-        dprintf(fd, "vcc: error: cannot write '%s': %s\n", f, strerror(errno));
+        port::fd_printf(fd, "vcc: error: cannot write '%s': %s\n", f,
+                        strerror(errno));
     }
 }
 

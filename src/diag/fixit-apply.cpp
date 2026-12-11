@@ -257,8 +257,8 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     if ((out = port::fd_open(
              tmp.data(), port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_EXCL,
              0644)) < 0) {
-        dprintf(fd, "vcc: error: cannot write '%s': %s\n", tmp.data(),
-                strerror(errno));
+        port::fd_printf(fd, "vcc: error: cannot write '%s': %s\n", tmp.data(),
+                        strerror(errno));
         free(o.p);
         return;
     }
@@ -267,7 +267,8 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     if (port::fd_write(out, o.p ? o.p : "", o.n) !=
             static_cast<ptrdiff_t>(o.n) ||
         port::fd_close(out) || rename(tmp.data(), fp)) {
-        dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
+        port::fd_printf(fd, "vcc: error: cannot write '%s': %s\n", fp,
+                        strerror(errno));
         port::path_remove(tmp.data());
     } else {
         const char *selected;
@@ -276,7 +277,8 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
         } else {
             selected = "";
         }
-        dprintf(fd, "%s: note: applied %u fix-it%s\n", f->path, n, selected);
+        port::fd_printf(fd, "%s: note: applied %u fix-it%s\n", f->path, n,
+                        selected);
     }
     free(o.p);
 }

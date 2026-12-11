@@ -62,10 +62,10 @@ VPRIV int warning_groups_check(driver::Job *job)
                 found =
                     false; /* (clang takes a value for these only: -Wimplicit-fallthrough=5 is unknown) */
             if (!found) {
-                dprintf(job->errfd,
-                        "error: unknown warning option '%s' "
-                        "[-Werror,-Wunknown-warning-option]\n",
-                        job->warning_arguments[i]);
+                port::fd_printf(job->errfd,
+                                "error: unknown warning option '%s' "
+                                "[-Werror,-Wunknown-warning-option]\n",
+                                job->warning_arguments[i]);
                 job->status = 1;
                 return 1;
             }

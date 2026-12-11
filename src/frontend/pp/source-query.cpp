@@ -63,9 +63,9 @@ void pp_refactor_binding(const Context *p, int fd, char role, uint32_t loc,
     bool direct = location_is_in_main_file(p, loc) && !macro &&
                   location_spells(p, loc, v->s, v->len) &&
                   !location_is_in_macro(p, loc);
-    dprintf(fd, "%c %lld %lld %.*s\n", role,
-            direct ? (long long)(loc - main->location_base) : -1LL,
-            (long long)target, (int)v->len, v->s);
+    port::fd_printf(fd, "%c %lld %lld %.*s\n", role,
+                    direct ? (long long)(loc - main->location_base) : -1LL,
+                    (long long)target, (int)v->len, v->s);
 }
 #endif
 

@@ -6,7 +6,6 @@
  * files in this document."
  */
 #include <stdio.h>
-#include <sys/mman.h>
 
 #include "port/memory.h"
 #include "port/fd.h"

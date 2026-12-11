@@ -53,7 +53,7 @@ enum {
     CcFormatTypePointerLongLong,
     CcFormatTypePointerPointer
 };
-_Static_assert(CC_FORMAT_TABLE_TYPE_COUNT == 32, "fmttab.inc columns");
+static_assert(CC_FORMAT_TABLE_TYPE_COUNT == 32, "fmttab.inc columns");
 
 /* t's class, -1 if the table has none for it */
 static int format_check_class(cc::Context *c, cc::AstQualifiedType t)

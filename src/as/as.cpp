@@ -821,8 +821,8 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
             as::Text nm = as::text_first_word(p, e);
             for (uint32_t i = a->alias_count; i-- > 0;)
                 if (a->aliases[i].name.length == nm.length &&
-                    !port::string_compare_nocase_n(a->aliases[i].name.text,
-                                                   nm.text, nm.length)) {
+                    !port::strncasecmp(a->aliases[i].name.text, nm.text,
+                                       nm.length)) {
                     a->aliases[i] = a->aliases[--a->alias_count];
                     as::alias_rehash(a);
                     return 0;

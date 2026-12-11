@@ -496,10 +496,9 @@ VPRIV int directive_float(as::Context *a, const char *p, const char *e,
         if (*s == '-' || *s == '+')
             neg = *s++ == '-';
         double d;
-        if (!port::string_compare_nocase(s, "inf") ||
-            !port::string_compare_nocase(s, "infinity"))
+        if (!port::strcasecmp(s, "inf") || !port::strcasecmp(s, "infinity"))
             d = std::numeric_limits<double>::infinity();
-        else if (!port::string_compare_nocase(s, "nan"))
+        else if (!port::strcasecmp(s, "nan"))
             d = std::numeric_limits<double>::quiet_NaN();
         else {
             d = strtod(s, &end);

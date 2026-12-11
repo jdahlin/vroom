@@ -212,7 +212,7 @@ static bool pe_idata_create()
             continue;
         bool known = false;
         for (uint32_t k = 0; k < ndll && !known; k++)
-            known = !port::string_compare_nocase(dlls[k], f->dll_name);
+            known = !port::strcasecmp(dlls[k], f->dll_name);
         if (!known)
             PE_PUSH(dlls, ndll, capdll, f->dll_name);
     }
@@ -227,7 +227,7 @@ static bool pe_idata_create()
             if (f->live && f->imp_sym &&
                 f->imp_sym->kind == ld::PeSymImportData &&
                 f->imp_sym->file == f &&
-                !port::string_compare_nocase(f->dll_name, dlls[d]))
+                !port::strcasecmp(f->dll_name, dlls[d]))
                 group[n++] = f;
         }
         std::sort(group, group + n, pe_import_name_before);

@@ -6,11 +6,11 @@
 namespace port
 {
 
-inline int string_compare_nocase(const char *a, const char *b)
+inline int strcasecmp(const char *a, const char *b)
 {
     return _stricmp(a, b);
 }
-inline int string_compare_nocase_n(const char *a, const char *b, size_t n)
+inline int strncasecmp(const char *a, const char *b, size_t n)
 {
     return _strnicmp(a, b, n);
 }

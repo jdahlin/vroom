@@ -103,16 +103,16 @@ static int cfi_register_parse(as::Context *a, const char **pp, const char *e,
         *r = v;
         return 0;
     }
-    if ((n == 2 && !port::string_compare_nocase_n(s, "sp", 2)) ||
-        (n == 3 && !port::string_compare_nocase_n(s, "wsp", 3))) {
+    if ((n == 2 && !port::strncasecmp(s, "sp", 2)) ||
+        (n == 3 && !port::strncasecmp(s, "wsp", 3))) {
         *r = 31;
         return 0;
     }
-    if (n == 2 && !port::string_compare_nocase_n(s, "fp", 2)) {
+    if (n == 2 && !port::strncasecmp(s, "fp", 2)) {
         *r = 29;
         return 0;
     }
-    if (n == 2 && !port::string_compare_nocase_n(s, "lr", 2)) {
+    if (n == 2 && !port::strncasecmp(s, "lr", 2)) {
         *r = 30;
         return 0;
     }

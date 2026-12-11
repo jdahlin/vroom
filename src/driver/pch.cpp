@@ -309,19 +309,20 @@ VPRIV int pch_use(Job *job)
     int fd = job->errfd;
 
     if (!s) {
-        dprintf(fd,
-                "error: unable to read PCH file %s: 'No such file or "
-                "directory'\nfatal error: PCH file '%s' not found\n"
-                "2 errors generated.\n",
-                abs.data(), abs.data());
+        port::fd_printf(fd,
+                        "error: unable to read PCH file %s: 'No such file or "
+                        "directory'\nfatal error: PCH file '%s' not found\n"
+                        "2 errors generated.\n",
+                        abs.data(), abs.data());
         return 1;
     }
     if (strncmp(s, magic, magic_length)) {
-        dprintf(fd,
-                "error: input is not a PCH file: '%s'\nfatal error: file '%s' "
-                "is not a valid PCH file: file doesn't start with "
-                "precompiled file magic\n2 errors generated.\n",
-                abs.data(), abs.data());
+        port::fd_printf(
+            fd,
+            "error: input is not a PCH file: '%s'\nfatal error: file '%s' "
+            "is not a valid PCH file: file doesn't start with "
+            "precompiled file magic\n2 errors generated.\n",
+            abs.data(), abs.data());
         free(s);
         return 1;
     }
@@ -340,52 +341,59 @@ VPRIV int pch_use(Job *job)
         int k = 0;
         if (sscanf(q, "lang %d %d\nopt %d\npic %d %d\nfast %d\n%n", &c, &st, &o,
                    &pic, &pie, &fast, &k) < 6) {
-            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
+            port::fd_printf(fd, "error: input is not a PCH file: '%s'\n",
+                            abs.data());
             free(s);
             return 1;
         }
         q += k;
         if (c != job->cxx || st != job->standard) {
             if (c && job->cxx)
-                dprintf(fd,
-                        "error: C++%d was disabled in precompiled file '%s' "
-                        "but is currently enabled\n1 error generated.\n",
-                        job->cxx, abs.data());
+                port::fd_printf(
+                    fd,
+                    "error: C++%d was disabled in precompiled file '%s' "
+                    "but is currently enabled\n1 error generated.\n",
+                    job->cxx, abs.data());
             else if (!c)
-                dprintf(fd,
-                        "error: C%d was enabled in precompiled file '%s' but "
-                        "is currently disabled\n1 error generated.\n",
-                        st, abs.data());
+                port::fd_printf(
+                    fd,
+                    "error: C%d was enabled in precompiled file '%s' but "
+                    "is currently disabled\n1 error generated.\n",
+                    st, abs.data());
             else
-                dprintf(fd,
-                        "error: C++%d was enabled in precompiled file '%s' "
-                        "but is currently disabled\n1 error generated.\n",
-                        c, abs.data());
+                port::fd_printf(
+                    fd,
+                    "error: C++%d was enabled in precompiled file '%s' "
+                    "but is currently disabled\n1 error generated.\n",
+                    c, abs.data());
             status = 1;
         } else if (o != job->optimization_level) {
-            dprintf(fd,
-                    "error: OptimizationLevel differs in precompiled file "
-                    "'%s' vs. current file\n1 error generated.\n",
-                    abs.data());
+            port::fd_printf(
+                fd,
+                "error: OptimizationLevel differs in precompiled file "
+                "'%s' vs. current file\n1 error generated.\n",
+                abs.data());
             status = 1;
         } else if (pic != job->pic) {
-            dprintf(fd,
-                    "error: __PIC__ level differs in precompiled file '%s' vs. "
-                    "current file\n1 error generated.\n",
-                    abs.data());
+            port::fd_printf(
+                fd,
+                "error: __PIC__ level differs in precompiled file '%s' vs. "
+                "current file\n1 error generated.\n",
+                abs.data());
             status = 1;
         } else if (pie != job->pie) {
-            dprintf(fd,
-                    "error: is pie differs in precompiled file '%s' vs. "
-                    "current file\n1 error generated.\n",
-                    abs.data());
+            port::fd_printf(
+                fd,
+                "error: is pie differs in precompiled file '%s' vs. "
+                "current file\n1 error generated.\n",
+                abs.data());
             status = 1;
         } else if (fast != job->fast_math) {
-            dprintf(fd,
-                    "error: errno in math functions was enabled in "
-                    "precompiled file '%s' but is currently disabled\n"
-                    "1 error generated.\n",
-                    abs.data());
+            port::fd_printf(fd,
+                            "error: errno in math functions was enabled in "
+                            "precompiled file '%s' but is currently disabled\n"
+                            "1 error generated.\n",
+                            abs.data());
             status = 1;
         }
     }
@@ -395,16 +403,18 @@ VPRIV int pch_use(Job *job)
         size_t pl = strtoull(q + 7, nullptr, 10);
         const char *d = strchr(q, 0x0a);
         if (!d || pl > strlen(d + 1)) {
-            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
+            port::fd_printf(fd, "error: input is not a PCH file: '%s'\n",
+                            abs.data());
             free(s);
             return 1;
         }
         d++;
         if (pl >= parents.size()) {
-            dprintf(fd,
-                    "error: the include lines of precompiled file '%s' are "
-                    "too long (%zu bytes)\n1 error generated.\n",
-                    abs.data(), pl);
+            port::fd_printf(
+                fd,
+                "error: the include lines of precompiled file '%s' are "
+                "too long (%zu bytes)\n1 error generated.\n",
+                abs.data(), pl);
             free(s);
             return 1;
         }
@@ -423,7 +433,8 @@ VPRIV int pch_use(Job *job)
         }
     }
     if (!status && !header) {
-        dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
+        port::fd_printf(fd, "error: input is not a PCH file: '%s'\n",
+                        abs.data());
         free(s);
         return 1;
     }
@@ -432,7 +443,8 @@ VPRIV int pch_use(Job *job)
         size_t dl = strtoull(q + 8, nullptr, 10);
         const char *d = strchr(q, '\n');
         if (!d || dl > strlen(d + 1)) {
-            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
+            port::fd_printf(fd, "error: input is not a PCH file: '%s'\n",
+                            abs.data());
             free(s);
             return 1;
         }
@@ -488,12 +500,13 @@ VPRIV int pch_use(Job *job)
                 v2 = none;
                 vl2 = strlen(none);
             }
-            dprintf(fd,
-                    "error: definition of macro '%s' differs between the "
-                    "precompiled file '%s' ('%.*s') and the command line "
-                    "('%.*s')\n1 error generated.\n",
-                    name.data(), abs.data(), static_cast<int>(vl), v,
-                    static_cast<int>(vl2), v2);
+            port::fd_printf(
+                fd,
+                "error: definition of macro '%s' differs between the "
+                "precompiled file '%s' ('%.*s') and the command line "
+                "('%.*s')\n1 error generated.\n",
+                name.data(), abs.data(), static_cast<int>(vl), v,
+                static_cast<int>(vl2), v2);
             status = 1;
             break;
         }
@@ -507,7 +520,8 @@ VPRIV int pch_use(Job *job)
         int k = 0;
         if (sscanf(q + 6, "%lld %lld %llx %n", &size, &mtime, &hash, &k) < 3 ||
             k == 0) {
-            dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
+            port::fd_printf(fd, "error: input is not a PCH file: '%s'\n",
+                            abs.data());
             free(s);
             return 1;
         }
@@ -535,18 +549,22 @@ VPRIV int pch_use(Job *job)
             }
         }
         if (!exists || st.st_size != size || !same_time) {
-            dprintf(fd,
-                    "fatal error: file '%s' has been modified since the "
-                    "precompiled header '%s' was built\n",
-                    file.data(), abs.data());
+            port::fd_printf(
+                fd,
+                "fatal error: file '%s' has been modified since the "
+                "precompiled header '%s' was built\n",
+                file.data(), abs.data());
             if (!port::path_stat(file.data(), &st) && st.st_size != size)
-                dprintf(fd, "note: size changed from expected %lld to %lld\n",
-                        size, static_cast<long long>(st.st_size));
+                port::fd_printf(
+                    fd, "note: size changed from expected %lld to %lld\n", size,
+                    static_cast<long long>(st.st_size));
             else if (!port::path_stat(file.data(), &st))
-                dprintf(fd, "note: mtime changed from expected %lld to %lld\n",
-                        mtime, static_cast<long long>(st.st_mtim.tv_sec));
-            dprintf(fd, "note: earlier input file validation has covered only "
-                        "user files\n1 error generated.\n");
+                port::fd_printf(
+                    fd, "note: mtime changed from expected %lld to %lld\n",
+                    mtime, static_cast<long long>(st.st_mtim.tv_sec));
+            port::fd_printf(
+                fd, "note: earlier input file validation has covered only "
+                    "user files\n1 error generated.\n");
             status = 1;
         }
     }
@@ -569,7 +587,8 @@ VPRIV int pch_use(Job *job)
         }
     }
     if (!status && strcmp(q, "end\n")) {
-        dprintf(fd, "error: input is not a PCH file: '%s'\n", abs.data());
+        port::fd_printf(fd, "error: input is not a PCH file: '%s'\n",
+                        abs.data());
         free(s);
         return 1;
     }
@@ -637,11 +656,11 @@ VPRIV void pch_implicit(Job *job)
     for (int i = 1; i < job->include_file_count && i < 17; i++)
         if (pch_beside(job, job->include_later[static_cast<size_t>(i - 1)],
                        file.data(), file.size()))
-            dprintf(job->errfd,
-                    "vcc: warning: precompiled header '%s' was ignored because "
-                    "'-include %s' is not first '-include'\n",
-                    file.data(),
-                    job->include_later[static_cast<size_t>(i - 1)]);
+            port::fd_printf(
+                job->errfd,
+                "vcc: warning: precompiled header '%s' was ignored because "
+                "'-include %s' is not first '-include'\n",
+                file.data(), job->include_later[static_cast<size_t>(i - 1)]);
     if (!job->include_first ||
         !pch_beside(job, job->include_first, file.data(), file.size()))
         return;

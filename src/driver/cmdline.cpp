@@ -136,8 +136,8 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         }
         if (!strcmp(a, "-CC") || !strcmp(a, "-traditional-cpp") ||
             !strcmp(a, "-traditional")) {
-            dprintf(job->errfd, "vcc: error: %s is not supported\n",
-                    a); /* TODO.md: output modes */
+            port::fd_printf(job->errfd, "vcc: error: %s is not supported\n",
+                            a); /* TODO.md: output modes */
             job->status = 2;
             return 1;
         }
@@ -152,10 +152,10 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         }
         if (!strncmp(a, "-fstrict-flex-arrays=", 21)) {
             if (a[21] < '0' || a[21] > '3' || a[22]) {
-                dprintf(job->errfd,
-                        "vcc: error: invalid argument '%s' to "
-                        "-fstrict-flex-arrays=\n",
-                        a + 21);
+                port::fd_printf(job->errfd,
+                                "vcc: error: invalid argument '%s' to "
+                                "-fstrict-flex-arrays=\n",
+                                a + 21);
                 job->status = 2;
                 return 1;
             }
@@ -360,8 +360,9 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             for (k = 0; k < std::size(stds) && strcmp(v3, stds[k].s); k++)
                 ;
             if (k == std::size(stds)) {
-                dprintf(job->errfd, "error: invalid value '%s' in '%s'\n",
-                        a + 5, a);
+                port::fd_printf(job->errfd,
+                                "error: invalid value '%s' in '%s'\n", a + 5,
+                                a);
                 job->status = 1;
                 return 1;
             }
@@ -448,8 +449,9 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             for (k = 0; k < std::size(stds) && strcmp(v2, stds[k].s); k++)
                 ;
             if (k == std::size(stds)) {
-                dprintf(job->errfd, "error: invalid value '%s' in '%s'\n", v2,
-                        a); /* clang, without its notes */
+                port::fd_printf(job->errfd,
+                                "error: invalid value '%s' in '%s'\n", v2,
+                                a); /* clang, without its notes */
                 job->status = 1;
                 return 1;
             }
@@ -501,8 +503,9 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 
                 if (!strncmp(a, entry, n) &&
                     (!a[n] || a[n] == '=' || entry[n - 1] == '=')) {
-                    dprintf(job->errfd,
-                            "clang: error: unknown argument: '%s'\n", a);
+                    port::fd_printf(job->errfd,
+                                    "clang: error: unknown argument: '%s'\n",
+                                    a);
                     job->status = 1;
                     return 1;
                 }
@@ -738,8 +741,9 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 
                 if (a[1] == '-')
                     triple = a + 9;
-                dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",
-                        triple);
+                port::fd_printf(job->errfd,
+                                "vcc: error: unsupported target '%s'\n",
+                                triple);
                 job->status = 1;
                 return 1;
             }
@@ -750,10 +754,10 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                 job->target_x64 && (strstr(a, "mingw32") ||
                                     strstr(a, "windows") || strstr(a, "win32"));
             if (job->target_win64 && strstr(a, "msvc")) {
-                dprintf(job->errfd,
-                        "vcc: error: unsupported target '%s' (MSVC "
-                        "environment; use x86_64-w64-mingw32)\n",
-                        a + 9);
+                port::fd_printf(job->errfd,
+                                "vcc: error: unsupported target '%s' (MSVC "
+                                "environment; use x86_64-w64-mingw32)\n",
+                                a + 9);
                 job->status = 1;
                 return 1;
             }
@@ -1052,9 +1056,10 @@ VPRIV int cmdline_check(driver::Job *job)
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');
 
-        dprintf(job->errfd, "vcc: error: invalid value '%s' in '%.*s'\n",
-                eq + 1, static_cast<int>(eq + 1 - job->bad_value_option),
-                job->bad_value_option);
+        port::fd_printf(job->errfd,
+                        "vcc: error: invalid value '%s' in '%.*s'\n", eq + 1,
+                        static_cast<int>(eq + 1 - job->bad_value_option),
+                        job->bad_value_option);
         job->status = 1;
         return 1;
     }
@@ -1071,15 +1076,16 @@ VPRIV int cmdline_check(driver::Job *job)
         } else {
             selected = "aarch64-unknown-linux-gnu";
         }
-        dprintf(job->errfd,
-                "vcc version 1.0 (clang %d compatible)\nTarget: %s\nThread "
-                "model: posix\n",
-                23, selected);
+        port::fd_printf(
+            job->errfd,
+            "vcc version 1.0 (clang %d compatible)\nTarget: %s\nThread "
+            "model: posix\n",
+            23, selected);
         job->status = 0;
         return 1;
     }
     if (!job->main_file) {
-        dprintf(job->errfd, "vcc: error: no input file\n");
+        port::fd_printf(job->errfd, "vcc: error: no input file\n");
         job->status = 2;
         return 1;
     }

@@ -26,7 +26,7 @@ struct Record {
         uint32_t label;
     };
 };
-_Static_assert(sizeof(Record) == 16, "rec is 16 bytes");
+static_assert(sizeof(Record) == 16, "rec is 16 bytes");
 
 /* register sets for the passes: one bit per register number below 64 */
 using RecordRegisterMask = uint64_t;

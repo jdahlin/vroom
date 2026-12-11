@@ -359,8 +359,8 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
     int fd, rc;
 
     if (!d) {
-        dprintf(errfd, "fixdep: error opening file: %s: %s\n", depfile,
-                strerror(errno));
+        port::fd_printf(errfd, "fixdep: error opening file: %s: %s\n", depfile,
+                        strerror(errno));
         return 2;
     }
     common::buffer_string_append(&o, "savedcmd_");
@@ -372,7 +372,7 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
     free(d);
     utils::table_free(configs.data());
     if (rc) {
-        dprintf(errfd, "%s", j.error_message);
+        port::fd_printf(errfd, "%s", j.error_message);
         free(o.p);
         return 2;
     }
@@ -389,7 +389,8 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
         rc = 1;
     free(o.p);
     if (rc) {
-        dprintf(errfd, "fixdep: not all data was written to the output\n");
+        port::fd_printf(errfd,
+                        "fixdep: not all data was written to the output\n");
         return 1;
     }
     port::path_remove(dabs.data()); /* rm -f $(depfile) */

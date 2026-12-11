@@ -314,17 +314,17 @@ static void pe_def_file_read(const char *path)
         }
         if (!nt)
             continue;
-        if (!port::string_compare_nocase(tok[0], "EXPORTS")) {
+        if (!port::strcasecmp(tok[0], "EXPORTS")) {
             in_exports = true;
             continue;
         }
-        if (!port::string_compare_nocase(tok[0], "LIBRARY") ||
-            !port::string_compare_nocase(tok[0], "NAME") ||
-            !port::string_compare_nocase(tok[0], "HEAPSIZE") ||
-            !port::string_compare_nocase(tok[0], "STACKSIZE") ||
-            !port::string_compare_nocase(tok[0], "VERSION") ||
-            !port::string_compare_nocase(tok[0], "SECTIONS") ||
-            !port::string_compare_nocase(tok[0], "DESCRIPTION")) {
+        if (!port::strcasecmp(tok[0], "LIBRARY") ||
+            !port::strcasecmp(tok[0], "NAME") ||
+            !port::strcasecmp(tok[0], "HEAPSIZE") ||
+            !port::strcasecmp(tok[0], "STACKSIZE") ||
+            !port::strcasecmp(tok[0], "VERSION") ||
+            !port::strcasecmp(tok[0], "SECTIONS") ||
+            !port::strcasecmp(tok[0], "DESCRIPTION")) {
             in_exports = false;
             continue;
         }
@@ -346,13 +346,13 @@ static void pe_def_file_read(const char *path)
                     e.ordinal = static_cast<uint16_t>(v);
                 else
                     pe_error("%s: invalid ordinal: %s", path, tok[k]);
-            } else if (!port::string_compare_nocase(tok[k], "NONAME"))
+            } else if (!port::strcasecmp(tok[k], "NONAME"))
                 e.no_name = true;
-            else if (!port::string_compare_nocase(tok[k], "DATA"))
+            else if (!port::strcasecmp(tok[k], "DATA"))
                 e.data = true;
-            else if (!port::string_compare_nocase(tok[k], "CONSTANT"))
+            else if (!port::strcasecmp(tok[k], "CONSTANT"))
                 e.constant = true;
-            else if (!port::string_compare_nocase(tok[k], "PRIVATE"))
+            else if (!port::strcasecmp(tok[k], "PRIVATE"))
                 e.private_ = true;
             else
                 pe_error("%s: invalid export attribute: %s", path, tok[k]);
@@ -565,7 +565,7 @@ static bool pe_options_parse(int argc, char **argv)
         const char *a = argv[i], *v;
         if (a[0] != '-' || !a[1]) {
             size_t al = strlen(a);
-            if (al > 4 && !port::string_compare_nocase(a + al - 4, ".def"))
+            if (al > 4 && !port::strcasecmp(a + al - 4, ".def"))
                 pe_def_file_read(a);
             else
                 pe_input_add(pe_with_sysroot(a), whole);

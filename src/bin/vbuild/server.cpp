@@ -18,7 +18,6 @@
 #include <cstring>
 #include <fstream>
 
-#include <sys/mman.h>
 #include <sys/wait.h>
 
 #include "driver/driver.h"
@@ -149,7 +148,7 @@ void at_boundary(void *context, driver::Files *files)
         failed = failed || bad;
         for (size_t k = 0; k < next; k++)
             if (s.jobs[k].pid == done && s.jobs[k].reported)
-                dprintf(1, "done %zu %d\n", k, int(bad));
+                port::fd_printf(1, "done %zu %d\n", k, int(bad));
     }
     _exit(int(failed));
 }
