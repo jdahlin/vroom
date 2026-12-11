@@ -1,6 +1,6 @@
 # VIR built through typed interfaces
 
-Status: **started** (2026-12-11): TB0 and TB1 done; TB2-TB5 proposed.
+Status: **started** (2026-12-11): TB0 and TB1 done; TB2 done in `vir::emit`, its front-end half measured and not done; TB3-TB5 proposed.
 
 Goal: an instruction that the verifier (`vir/verify.cpp`, SPEC-vir.md 12)
 would reject cannot be written in the builders' source, wherever the source
@@ -125,24 +125,35 @@ Result:
   `cplusplus-check`; user instructions over 300 `cxx/run` compiles at -O0
   +0.2% (the checks).
 
-### TB2: typed values where the type is static
+### TB2: typed values where the type is static (2026-12-11: the emit half done)
 
-```cpp
-template <Type T> struct Ref { ValueId v; };     // a value known to be of type T
-using Pointer = Ref<Type::Ptr>;
-using Bool32  = Ref<Type::I32>;                  // compare results
-```
+Done, in `include/vir/build.h`: `vir::Ref<T>` is a `TypedValue` whose type
+is in its C++ type (`vir::Pointer` is `Ref<Type::Ptr>`); a `TypedValue`
+becomes one only explicitly, through a constructor that checks the type.
+`vir::emit` of an opcode with one result type returns that `Ref`
+(`icmp` a `Ref<I32>`, `ptradd` a `Pointer`, `psub` a `Ref<I64>`), and a
+`Ref` operand whose type the operand kind cannot take does not compile (a
+compare's result as `ptradd`'s address, an address as its offset).  Tests:
+`compile-fail/compare-as-address.cpp`, `pointer-as-offset.cpp`,
+`untyped-as-pointer.cpp`.  build.h +69 lines.
 
-Only for `FunctionBuilder` operations whose operand or result type is fixed
-by VIR, not by the source language: `offset` (`Pointer`, i64 → `Pointer`),
-`difference`, `compare` (→ `Bool32`), `branch_if` (`Bool32`), `load`/`store`
-addresses (`Place::address` a `Pointer`), `stack_save`/`stack_restore`,
-`frame_address`, `slot`, `symbol_address`, `thread_address`.  A `Value` of
-dynamic type becomes a `Ref<T>` only through `as<T>(Value)`, which checks.
-`binary`, `negate` and `convert` stay on `Value`: their type is the C++
-type's.  Done when the C++ front end compiles against it with fewer explicit
-`vir::Type::Ptr` mentions and the suites (`cxx-run.py -O 0123`,
-`cxx-c-suites.py`, Stockfish) are unchanged.
+Not done: `FunctionBuilder`'s operations and the C++ front end on `Pointer`.
+Measured by doing it (2026-12-11): with the address parameters of `offset`,
+`copy`, `fill`, `load_vector`, `store_vector`, `stack_restore`,
+`difference` and `Place::address` typed `Pointer`, the front end
+(`frontend/cplusplus/vir-build/function.cpp`) had 219 errors and
+FunctionBuilder 45; typing the front end's `Address::at` too brought the
+front end to 139, and each round of declarations moves more.  The rest are
+addresses whose type only the C++ type knows: a pointer loaded from memory
+(`b->load({.scalar = Scalar::Ptr})`: vtables, VTTs, `this` adjustments,
+array cookies), parameters and call results; each would be an explicit
+`Pointer(...)`, which checks at run time what the `VCHECK` in `emit`
+already checks.  Typing only the results (slot, symbol_address, offset,
+compare, ...) breaks 14 places and checks nothing in the front end.  So the
+front end stays on `Value`: the bar of this plan (a class of bug that no
+longer compiles, or fewer lines) is not met there.  Worth trying again only
+with a typed load of a pointer (`load_pointer`) and the front end's own
+`Address` used for every address, as a refactoring of its own.
 
 ### TB3: the walker's pre-IR
 
