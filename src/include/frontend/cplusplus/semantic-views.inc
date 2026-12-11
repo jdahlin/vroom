@@ -437,6 +437,10 @@ template <> class SemanticView<SemanticNode::Kind::BoundMemberFunction>
     {
         return n.entity_b();
     }
+    uint32_t accessed_through() const
+    {
+        return n.c;
+    }
 
   private:
     [[maybe_unused]] const SemanticNode &n;
@@ -1161,6 +1165,10 @@ template <> class SemanticView<SemanticNode::Kind::StatementExpression>
     {
         return n.a;
     }
+    uint32_t result() const
+    {
+        return n.b;
+    }
 
   private:
     [[maybe_unused]] const SemanticNode &n;
@@ -1500,7 +1508,7 @@ inline constexpr std::array<uint8_t, 73> semantic_child_mask = {
     1, /* ArrayLoop */
     15, /* SwitchStatement */
     3, /* CaseLabel */
-    1, /* StatementExpression */
+    3, /* StatementExpression */
     1, /* DefaultLabel */
     1, /* IdentifierLabel */
     0, /* GotoStatement */
