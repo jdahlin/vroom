@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""msvc-same.py: the MSVC-built vpp gives the Linux-built vpp's objects (doc/PLAN-msvc-host.md H6).
+
+  bench/msvc-same.py ref [--vpp P] [-j N]      # Linux: compile src/test/vcc/*.c, save build/msvc-same-ref.json
+  bench/msvc-same.py check --vpp vpp.exe       # either host: compile again, compare with the saved run
+
+Every test is compiled with -c -O2 for x86_64-linux-gnu against a copy of the
+headers (build/msvc-sysroot: usr/include and clang's resource headers), so the
+two hosts read the same bytes.  A test is the object's SHA-256 (or "fail:" and
+the exit status and stderr's hash when the compile fails); a difference is a
+host dependence.  The Windows side runs this script under uv in the VM
+(bench/msvc-cmake.ps1 same).
+"""
+import argparse, glob, hashlib, json, os, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REF = os.path.join(ROOT, "build", "msvc-same-ref.json")
+
+
+def flags(sysroot):
+    return ["-c", "-O2", "--target=x86_64-linux-gnu", "-nostdinc",
+            "-isystem", os.path.join(ROOT, "src", "headers"),
+            "-isystem", os.path.join(sysroot, "res"),
+            "-isystem", os.path.join(sysroot, "usr", "include", "x86_64-linux-gnu"),
+            "-isystem", os.path.join(sysroot, "usr", "include")]
+
+
+def one(vpp, sysroot, src):
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "o.o")
+        r = subprocess.run([vpp, *flags(sysroot), src, "-o", out], capture_output=True, cwd=os.path.dirname(src))
+        if r.returncode == 0 and os.path.exists(out):
+            return os.path.basename(src), hashlib.sha256(open(out, "rb").read()).hexdigest()[:16]
+        err = hashlib.sha256(r.stderr.replace(b"\r\n", b"\n")).hexdigest()[:8]
+        return os.path.basename(src), f"fail:{r.returncode}:{err}"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mode", choices=["ref", "check"])
+    ap.add_argument("--vpp", default=os.path.join(ROOT, "build", "linux", "src", "vpp"))
+    ap.add_argument("-j", type=int, default=6)
+    ap.add_argument("--sysroot", default=os.path.join(ROOT, "build", "msvc-sysroot"))
+    ap.add_argument("pat", nargs="*")
+    a = ap.parse_args()
+    srcs = sorted(glob.glob(os.path.join(ROOT, "src", "test", "vcc", "*.c")))
+    if a.pat:
+        srcs = [s for s in srcs if any(p in s for p in a.pat)]
+    with ThreadPoolExecutor(a.j) as ex:
+        got = dict(ex.map(lambda s: one(a.vpp, a.sysroot, s), srcs))
+    if a.mode == "ref":
+        json.dump(got, open(REF, "w"), indent=0, sort_keys=True)
+        print(f"msvc-same: {len(got)} objects saved ({sum(v.startswith('fail') for v in got.values())} failures)")
+        return
+    ref = json.load(open(REF))
+    bad = sorted(k for k, v in got.items() if ref.get(k) != v)
+    for k in bad[:40]:
+        print(f"DIFF {k}: ref {ref.get(k)} got {got[k]}")
+    print(f"msvc-same: {len(got) - len(bad)}/{len(got)} identical")
+    sys.exit(1 if bad else 0)
+
+
+main()
