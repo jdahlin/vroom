@@ -14,8 +14,10 @@
  * (a nested loop is on the path of the item that started it), then the
  * oldest queued job.
  */
+#ifdef __linux__
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE /* sched_getaffinity, CPU_COUNT */
+#endif
 #endif
 #include <array>
 #include "common/literal.h"
@@ -474,7 +476,7 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     l.arg = arg;
     l.n = n;
     l.chunk = chunk;
-    std::atomic_init(&l.next, i);
+    std::atomic_store_explicit(&l.next, i, std::memory_order_relaxed);
     l.want = helpers;
     l.active = 0;
     pthread_cond_init(&l.done, nullptr);

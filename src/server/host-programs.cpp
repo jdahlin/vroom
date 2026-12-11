@@ -182,6 +182,11 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
         if (!strncmp(a, "-fuse-ld=", 9) || !strcmp(a, "-pie") ||
             !strcmp(a, "-no-pie"))
             continue;
+        /* CMake's default Darwin executable link line (ld64 defaults vld
+           needs no help to match): harmless to vld's own output */
+        if (!strcmp(a, "-Wl,-search_paths_first") ||
+            !strcmp(a, "-Wl,-headerpad_max_install_names"))
+            continue;
         if (!strncmp(a, "-Wl,", 4)
 #ifdef HOST_INTERPRETER
             || !strcmp(a, "-static") || !strcmp(a, "-shared") ||

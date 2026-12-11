@@ -826,14 +826,14 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
 
 #else
 
-VPRIV int vccd_cxx_prefix_worker_main(int control)
+VPRIV int cxx_prefix_worker_main(int control)
 {
     (void)control;
     return 1;
 }
 
-VPRIV int vccd_cxx_prefix_compile(int argc, char **argv,
-                                  const driver_environment *env)
+VPRIV int cxx_prefix_compile(int argc, char **argv,
+                             const driver::Environment *env)
 {
     (void)argc, (void)argv, (void)env;
     return -1;

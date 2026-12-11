@@ -157,7 +157,9 @@ typedef struct int32x4x2_t { int32x4_t val[2]; } int32x4x2_t;
 #define vceqq_u8(a, b) __VCC_CMP("cmeq", a, b)
 #define vtstq_u8(a, b) __VCC_CMP("cmtst", a, b)
 #define vcleq_u8(a, b) __VCC_CMP("cmhs", b, a)
+#define vcltq_u8(a, b) __VCC_CMP("cmhi", b, a)
 #define vceqzq_u8(a) vceqq_u8(a, vdupq_n_u8(0))
+#define vmvnq_u8(a) ((uint8x16_t)~(a))
 #define vld4q_u8(p) ({ const unsigned char *__p = (const unsigned char *)(p); uint8x16x4_t __r; \
 	for (int __k = 0; __k < 64; __k++) __r.val[__k & 3][__k >> 2] = __p[__k]; __r; })
 
@@ -249,6 +251,8 @@ typedef struct int32x4x2_t { int32x4_t val[2]; } int32x4x2_t;
 #undef vceqq_u8
 #undef vtstq_u8
 #undef vcleq_u8
+#undef vcltq_u8
+#undef vmvnq_u8
 #undef __VCC_V3
 #undef vqsubq_u8
 #undef vminq_u8
@@ -301,6 +305,8 @@ typedef struct int32x4x2_t { int32x4_t val[2]; } int32x4x2_t;
 #define vceqq_u8(a, b) __VCC_L2(uint8x16_t, 16, a, b, __a[__k] == __b[__k] ? 0xff : 0)
 #define vtstq_u8(a, b) __VCC_L2(uint8x16_t, 16, a, b, (__a[__k] & __b[__k]) ? 0xff : 0)
 #define vcleq_u8(a, b) __VCC_L2(uint8x16_t, 16, a, b, __a[__k] <= __b[__k] ? 0xff : 0)
+#define vcltq_u8(a, b) __VCC_L2(uint8x16_t, 16, a, b, __a[__k] < __b[__k] ? 0xff : 0)
+#define vmvnq_u8(a) __VCC_L1(uint8x16_t, 16, a, (unsigned char)~__a[__k])
 #define vqsubq_u8(a, b) __VCC_L2(uint8x16_t, 16, a, b, __a[__k] > __b[__k] ? __a[__k] - __b[__k] : 0)
 #define vminq_u8(a, b) __VCC_L2(uint8x16_t, 16, a, b, __a[__k] < __b[__k] ? __a[__k] : __b[__k])
 #define vmaxq_u8(a, b) __VCC_L2(uint8x16_t, 16, a, b, __a[__k] > __b[__k] ? __a[__k] : __b[__k])

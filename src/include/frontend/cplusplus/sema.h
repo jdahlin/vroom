@@ -542,7 +542,7 @@ constexpr GnuFlags gnu_function_symbol_flags =
     GnuFlag::HiddenVisibility | GnuFlag::DefaultVisibility | GnuFlag::AbiTag |
     GnuFlag::ExcludeFromExplicitInstantiation | GnuFlag::DiagnoseIf |
     GnuFlag::Nonnull | GnuFlag::NonnullAll | GnuFlag::NoInstrument |
-    GnuFlag::NoStackProtector;
+    GnuFlag::NoStackProtector | GnuFlag::Unavailable;
 /* [impl.clang] type_visibility("default") on a class: its virtual table
    and type_info objects are default whatever -fvisibility= says, its members
    keep theirs (libc++abi's _LIBCXXABI_TYPE_VIS).  A class has no use for

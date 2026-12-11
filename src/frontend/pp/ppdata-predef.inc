@@ -1828,7 +1828,7 @@ static const char *const predef_order_darwin[] = {
 	"__STDC_EMBED_EMPTY__",
 };
 static const char *const sysdirs_darwin[] = {
-	"/opt/homebrew/Cellar/llvm/23.1.4/lib/clang/23/include",
+	"/opt/homebrew/Cellar/llvm/23.1.6/lib/clang/23/include",
 	"/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include",
 };
 static const char *const fwdirs_darwin[] = {

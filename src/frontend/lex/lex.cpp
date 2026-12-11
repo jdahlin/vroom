@@ -2145,8 +2145,10 @@ static lex::CacheEntry *cache_entry_get(const char *path, size_t len, int st0,
             memcpy((reinterpret_cast<char *>(mine + 1)), path, len);
             (reinterpret_cast<char *>(mine + 1))[len] = 0;
             mine->f.path = (reinterpret_cast<char *>(mine + 1));
-            std::atomic_init(&mine->state, st0);
-            std::atomic_init(&mine->epoch, lex::vcache_epoch());
+            std::atomic_store_explicit(&mine->state, st0,
+                                        std::memory_order_relaxed);
+            std::atomic_store_explicit(&mine->epoch, lex::vcache_epoch(),
+                                        std::memory_order_relaxed);
         }
         mine->next = head;
         seen = head; /* scanned: only entries pushed after it are new */

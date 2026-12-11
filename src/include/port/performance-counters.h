@@ -30,7 +30,7 @@ namespace port
 namespace port
 {
 
-static inline vperf vperformance_now(void)
+static inline port::Perf performance_now(void)
 {
     uint64_t c[2] = {0, 0};
 
@@ -39,7 +39,7 @@ static inline vperf vperformance_now(void)
     syscall(SYS_thread_selfcounts, 1, c,
             sizeof(c)); /* 1: THSC_CPI, {instructions, cycles} */
 #pragma clang diagnostic pop
-    return (vperf){c[0], c[1]};
+    return VCC_LITERAL(port::Perf, c[0], c[1]);
 }
 #elif defined(__linux__)
 } // namespace port
@@ -131,9 +131,9 @@ static inline port::Perf performance_now()
 }
 
 #else
-static inline vperf vperformance_now(void)
+static inline port::Perf performance_now(void)
 {
-    return (vperf){0, 0};
+    return VCC_LITERAL(port::Perf, 0, 0);
 }
 #endif
 

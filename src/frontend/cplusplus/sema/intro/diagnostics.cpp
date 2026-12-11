@@ -329,8 +329,14 @@ DiagnosticMessage &DiagnosticConsumer::issue_as(DiagnosticId id,
     m.id = id;
     m.severity = severity;
     m.location = location + location_base;
-    /* clang issues no warnings in system headers */
-    if (severity == DiagnosticSeverity::Warning && files) {
+    /* clang issues no warnings in system headers, including one -Werror
+     * promoted to an error: the suppression goes by the diagnostic's own
+     * class, not by what -Werror turned it into */
+    DiagnosticClass dclass = descriptions[id].kind;
+    if ((dclass == DiagnosticClass::Warning ||
+        dclass == DiagnosticClass::Extension ||
+        dclass == DiagnosticClass::ExtensionWarning) &&
+        files) {
         const SourceFiles::Entry *e = files->find(m.location);
         if (e && e->system_header) {
             discarded = DiagnosticMessage{};

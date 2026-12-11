@@ -263,7 +263,7 @@ listening:
             0, 50000000}; /* (a restart waits for vccd_accept_park) */
         int nev;
 
-        vccd_accept_park();
+        vccd::accept_park();
         if ((nev = kevent(kq, NULL, 0, &out, 1, &tick)) == 0)
             continue;
         if (nev < 0) {
@@ -273,9 +273,9 @@ listening:
             return 1;
         }
         if (out.filter == EVFILT_SIGNAL) {
-            vccd_counters_print();
+            vccd::counters_print();
             if (out.ident == SIGTERM)
-                vccd_server_drain_exit(ls, sock);
+                vccd::server_drain_exit(ls, sock);
             continue;
         }
 #else
