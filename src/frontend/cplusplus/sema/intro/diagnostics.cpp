@@ -124,19 +124,19 @@ bool DiagnosticOptions::parse(const char *argument)
         warnings_as_errors = true;
     else if (!strcmp(argument, "-w"))
         no_warnings = true;
-    else if (!strncmp(argument, "-Werror=", 8) && group_setting_count < 32)
-        group_settings[group_setting_count++] = {
-            .group = argument + 8, .enabled = true, .error = 1};
-    else if (!strncmp(argument, "-Wno-error=", 11) && group_setting_count < 32)
-        group_settings[group_setting_count++] = {
-            .group = argument + 11, .enabled = true, .error = -1};
-    else if (!strncmp(argument, "-Wno-", 5) && group_setting_count < 32)
-        group_settings[group_setting_count++] = {
-            .group = argument + 5, .enabled = false, .error = 0};
+    else if (!strncmp(argument, "-Werror=", 8))
+        group_settings.append(
+            {.group = argument + 8, .enabled = true, .error = 1});
+    else if (!strncmp(argument, "-Wno-error=", 11))
+        group_settings.append(
+            {.group = argument + 11, .enabled = true, .error = -1});
+    else if (!strncmp(argument, "-Wno-", 5))
+        group_settings.append(
+            {.group = argument + 5, .enabled = false, .error = 0});
     else if (!strncmp(argument, "-W", 2) && argument[2] &&
-             !strchr(argument, '=') && group_setting_count < 32)
-        group_settings[group_setting_count++] = {
-            .group = argument + 2, .enabled = true, .error = 0};
+             !strchr(argument, '='))
+        group_settings.append(
+            {.group = argument + 2, .enabled = true, .error = 0});
     else
         return false;
     return true;
@@ -176,19 +176,18 @@ DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
         error = ((outcome >> 5) & 3) - 1;
     } else {
         if (*d.group)
-            for (unsigned i = 0; i < group_setting_count; i++)
-                if (group_reaches(group_settings[i].group,
-                                  strlen(group_settings[i].group), d.group,
+            for (const GroupSetting &setting : group_settings)
+                if (group_reaches(setting.group, strlen(setting.group), d.group,
                                   0)) {
-                    if (group_settings[i].error) {
+                    if (setting.error) {
                         /* -Werror=x also enables x; -Wno-error=x only demotes */
-                        error = group_settings[i].error;
+                        error = setting.error;
                         if (error > 0 && s == DiagnosticSeverity::Ignored)
                             s = DiagnosticSeverity::Warning;
                         continue;
                     }
                     explicit_setting = true;
-                    if (!group_settings[i].enabled)
+                    if (!setting.enabled)
                         s = DiagnosticSeverity::Ignored;
                     else if (s == DiagnosticSeverity::Ignored)
                         s = DiagnosticSeverity::Warning;
