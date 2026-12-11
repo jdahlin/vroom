@@ -1123,9 +1123,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                                       "the copy of a const result has no "
                                       "viable constructor",
                                       "class.copy.ctor");
-                if (yielded.cv().has(cv_volatile) ||
-                    entity_table[found.function].member_ref !=
-                        RefQualifier::None)
+                /* (a ref-qualifier chose the function: its result is
+                   copied as any other's) */
+                if (yielded.cv().has(cv_volatile))
                     return not_supported_because(
                         at, "over.match.copy",
                         "a conversion function in this copy-initialization");

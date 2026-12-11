@@ -247,7 +247,9 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
                 /* ([ext.clang] before C++11: where the result's class has a
                    constructor taking an rvalue reference) */
                 declares_move_constructor(
-                    type_table[returns.unqualified()].entity)) &&
+                    type_table[returns.unqualified()].entity) ||
+                /* (... or a conversion function with a ref-qualifier) */
+                !conversion_ignores_value_category(object.entity)) &&
                m.type.unqualified() != returns.unqualified()) {
         VTRY_SET(r, move_to_other_class(n, m, returns));
     } else if (movable && m.category == ValueCategory::Lvalue &&
@@ -353,11 +355,23 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
                 "an implicit move whose first overload resolution is unknown");
     }
     /* [impl.clang] before C++11 the rvalue's choice stands where it takes
-       an rvalue reference; a copy by const reference does not displace a
-       constructor that takes the entity as a non-const lvalue */
-    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
-        takes_only_lvalue_of(returns, m.type))
-        return AnalysisResult::WellFormed;
+       an rvalue reference, or is a conversion function with a
+       ref-qualifier (VerifyInitializationSequenceCXX98); a copy by const
+       reference does not displace a constructor that takes the entity as
+       a non-const lvalue */
+    if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+        ConversionSequence first =
+            implicit_conversion_sequence(rvalue, returns, true);
+        EntityIndex f = first.function;
+        if (first.kind == ConversionSequence::Form::UserDefined && f &&
+            entity_table[f].conversion_function) {
+            if (entity_table[f].member_ref != RefQualifier::None)
+                m = rvalue;
+            return AnalysisResult::WellFormed;
+        }
+        if (takes_only_lvalue_of(returns, m.type))
+            return AnalysisResult::WellFormed;
+    }
     m = rvalue;
     return AnalysisResult::WellFormed;
 }
