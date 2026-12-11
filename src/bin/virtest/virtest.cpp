@@ -39,6 +39,7 @@
 #include <string.h>
 
 #include "vir/vir.h"
+#include "vir/build.h"
 #include "vir/interpret.h"
 #include "vir/layout.h"
 #include "vir/pass.h"
@@ -452,10 +453,31 @@ static int virtest_selftest()
         if (!vir::constant_add(&f, vir::Op::Iconst, vir::Type::I64, 0, i, 0))
             break;
     VIRTEST_CHECK(vir::is_failed());
+    /* ... and building goes on as a front end does until it asks is_failed(): an operand that is
+       the 0 a full table returned is no builder mistake (insn_add and emit check nothing then) */
+    vir::block_add(&f, 0);
+    VIRTEST_CHECK(vir::insn_add(&f, vir::Op::Add, vir::Type::I64, 0, 0, 0, 0) !=
+                  0);
+    VIRTEST_CHECK(vir::emit<vir::Op::Add>(&f, vir::Type::I64, 0,
+                                          vir::TypedValue(0, vir::Type::I64),
+                                          vir::TypedValue(0, vir::Type::I64))
+                      .id == 0);
     vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     VIRTEST_CHECK(
         !vir::is_failed() &&
         vir::constant_add(&f, vir::Op::Iconst, vir::Type::I64, 0, 0, 0) == 1);
+    /* insn_check: a call whose signature offset names no signature breaks A1 */
+    vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
+    vir::block_add(&f, 0);
+    {
+        uint32_t none = 0,
+                 target = vir::insn_add(&f, vir::Op::Param, vir::Type::Ptr, 0,
+                                        0, 0, 0),
+                 args = vir::extra_add(&f, &none, 1),
+                 call = vir::insn_add(&f, vir::Op::Call, vir::Type::Void, 0,
+                                      target, 0, args);
+        VIRTEST_CHECK(call && !vir::insn_check(&f, call, nullptr));
+    }
     /* a block takes 65 535 parameters; one more fails instead of wrapping the 16-bit count */
     vir::function_begin(&f, vir::Target::X8664linux, sym, 0);
     vir::block_add(&f, 0);

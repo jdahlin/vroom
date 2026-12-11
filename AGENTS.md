@@ -78,7 +78,7 @@ relative to it); `TODO.md` stays at the top.
   `vir::Ref<T>`) over the `constexpr` opcode table (`include/vir/opcode-table.h`), so that
   operand counts, kinds and static types are checked at compile time; `FunctionBuilder`
   uses it; `src/test/vir/compile-fail/` are the uses that must not compile;
-  `vir::insn_add` checks every instruction against the table as it is made.
+  `vir::insn_add` checks each non-target instruction's result type, flags and operands against the table as it is made.
 - The Itanium mangler (`frontend/cplusplus/abi/itanium/mangling/`, internal header
   `mangling-internal.h`): files by ABI section, a builder apart from the
   encoder, each encoding letter in one table; the tables and the byte

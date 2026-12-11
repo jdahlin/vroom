@@ -360,8 +360,10 @@ uint32_t insn_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t fl,
         k->parameter_count--;
     /* the table's rules of one instruction (T1-T3 of SPEC-vir.md 12), as it is made: a builder's
        mistake stops here, with the builder on the stack (doc/PLAN-vir-typed-build.md TB5);
-       vir::insn_check names the rule */
-    if (v && op < vir::Op::TargetFirst && !vir::insn_fits_table(f, v)) {
+       vir::insn_check names the rule.  Not after a limit was reached (the sticky fail: an operand
+       may then be the 0 a full table returned, and the function is given up anyway) */
+    if (v && op < vir::Op::TargetFirst && !vir::context_get()->fail &&
+        !vir::insn_fits_table(f, v)) {
         std::array<char, 400> text{};
         common::Buffer why{};
         common::buffer_fixed(&why, text.data(), text.size());
