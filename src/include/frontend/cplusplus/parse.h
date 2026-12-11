@@ -1456,6 +1456,7 @@ class Parser
     bool lookup_in_member_scope = false;
     /* ( at tokens[ahead] begins a constructor's parameters ([class.ctor]) */
     bool constructor_parameters_follow(unsigned ahead);
+    unsigned template_id_length(unsigned ahead);
     NodeIndex ctor_initializer();
     NodeIndex mem_initializer();
     /* the first pass over a member-specification: only the names its

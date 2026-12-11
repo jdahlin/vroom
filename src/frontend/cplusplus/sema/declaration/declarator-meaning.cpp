@@ -1061,8 +1061,13 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
     /* [over.oper]/1: an operator function, or a conversion function, it
        may declare: the meaning of operators on classes and enumerations is
        not known from now on */
-    for (TokenIndex t = declaration.first_token(); t < declaration.end_token();
-         t++)
+    /* (a function's body declares none that outlives it) */
+    TokenIndex end = declaration.end_token();
+    if (declaration.is(SyntaxKind::FunctionDefinition))
+        for (auto c : declaration.elements())
+            if (c.is(SyntaxKind::FunctionBody))
+                end = c.first_token();
+    for (TokenIndex t = declaration.first_token(); t < end; t++)
         if (tokens[t].kind == TokenKind::Keyword &&
             syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator) {
             operators_held = true;

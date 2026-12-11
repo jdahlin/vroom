@@ -1151,12 +1151,29 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     [type_table[entity_table[found.function].type.unqualified()]
                          .operand.unqualified()]
                         .kind;
+            /* a reference to const binds to no X& either */
+            bool const_glvalue = false;
+            if (returned == Type::Kind::LvalueReference) {
+                const TypeIndex function_type =
+                    entity_table[found.function].type.unqualified();
+                const QualifiedType reference =
+                    type_table[function_type].operand;
+                const_glvalue =
+                    type_table[reference.unqualified()].operand.cv().has(
+                        cv_const);
+            }
             if (!temporary_copy_usable &&
-                returned != Type::Kind::LvalueReference &&
-                returned != Type::Kind::RvalueReference &&
+                (const_glvalue || (returned != Type::Kind::LvalueReference &&
+                                   returned != Type::Kind::RvalueReference)) &&
                 !has_user_constructor_template(target.entity)) {
                 bool only_nonconst_copies = false;
                 for (EntityIndex f : constructors_of(target.entity)) {
+                    /* (a default constructor copies nothing; X(...) takes
+                       the result) */
+                    const struct Type &signature =
+                        type_table[entity_table[f].type.unqualified()];
+                    if (!signature.parameter_count && !signature.variadic)
+                        continue;
                     only_nonconst_copies = false;
                     if (!copy_or_move_constructor(target.entity, f))
                         break;
@@ -1172,7 +1189,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                 }
                 if (only_nonconst_copies)
                     return ill_formed(at,
-                                      "the copy of the conversion's prvalue "
+                                      "the copy of the conversion's result "
                                       "has no viable constructor",
                                       "class.copy.ctor");
             }

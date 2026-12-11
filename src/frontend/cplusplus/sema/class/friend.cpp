@@ -1437,6 +1437,24 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
                                    "dcl.meaning");
     EntityIndex prior = found.entity;
     EntityIndex in = entity_table[prior].enclosing;
+    /* [dcl.link]/7: the extern "C" functions of one name in two
+       namespaces are one function, whichever declared it first */
+    if (entity_table[prior].kind == Entity::Kind::Function &&
+        entity_table[prior].c_language_linkage && found.found_in == scope &&
+        in != scope && entity_table.find(scope, name) == prior &&
+        /* (a using-declaration's target is not befriended) */
+        !entity_table.bound_by_using(scope, name) &&
+        entity_table[prior].type == type) {
+        /* [dcl.fct.default]/4, as below */
+        for (const ParameterMeaning &parameter : function_parameters)
+            if (parameter.default_argument)
+                return ill_formed(n,
+                                  "a friend declaration specifying a default "
+                                  "argument shall be the only declaration",
+                                  "dcl.fct.default");
+        befriend(c, prior);
+        return AnalysisResult::WellFormed;
+    }
     if (entity_table[prior].kind != Entity::Kind::Function ||
         entity_table.find(found.found_in, name) != prior ||
         found.found_in != in)

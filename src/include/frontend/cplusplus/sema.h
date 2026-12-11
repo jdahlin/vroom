@@ -524,6 +524,9 @@ enum class GnuFlag : uint64_t {
     Uninitialized = 1ull << 37,
     /* no_stack_protector: the function has no canary */
     NoStackProtector = 1ull << 38,
+    /* [ext:microsoft_declspec] __declspec(property(get=, put=)): a member
+       that names accessor functions and has no storage */
+    MsProperty = 1ull << 39,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
@@ -5184,6 +5187,7 @@ class SemanticAnalysis
     AnalysisResult expression_kind(SyntaxElement e, ExpressionMeaning &m);
     /* [expr.prim.literal], [lex.literal] */
     AnalysisResult literal(TokenIndex t, ExpressionMeaning &m);
+    AnalysisResult real_literal(TokenIndex t, ExpressionMeaning &m);
     /* [lex.string]: the string literal token t (its suffix, if any, not
        counted), false if its element type is none analysis has */
     bool string_literal_meaning(TokenIndex t, ExpressionMeaning &m);
@@ -7994,6 +7998,9 @@ class SemanticAnalysis
         /* a function template's declaration whose substitution failed
            while a candidate was considered ([temp.deduct]/8) */
         bool substitution_failed = false;
+        /* (that failure's stage, and whether an enable_if made it) */
+        uint8_t failed_stage = 0;
+        bool enable_if_failed = false;
         /* a function template's specialization whose definition is
            ill-formed for these arguments ([temp.inst]/1): clang marks it
            invalid, so a call of it is not a constant expression */
@@ -8343,6 +8350,12 @@ class SemanticAnalysis
        definitions instantiated meanwhile are outside the immediate
        context, their failures counted */
     unsigned substituting = 0;
+    /* the part of a template's signature the last substitution failure
+       was in (instantiate's stage) */
+    uint8_t failed_stage = 0;
+    /* an enable_if condition did not evaluate here: the failure is not
+       one of the signature's types */
+    bool enable_if_failed = false;
     bool collecting_candidates = false;
     /* [temp.res]/6, /8: the statement (or parameter) analysed in an
        instantiation has named a template argument (entity::argument_bound,
@@ -8840,6 +8853,9 @@ class SemanticAnalysis
         SyntaxRef head = 0;
         SyntaxElement default_argument, declarator;
     };
+    bool property_accessors(SyntaxRef a) const;
+    [[gnu::noinline]] AnalysisResult
+    held_property(SyntaxRef declaration, EntityIndex c, TokenIndex id);
     bool template_parameter_form(SyntaxRef parameter,
                                  TemplateParameterParts &out) const;
     bool template_parameter_form_of(SyntaxRef parameter,
@@ -9180,8 +9196,10 @@ class SemanticAnalysis
        position given on are its template's defaults for them */
     DefaultsMatch trailing_arguments_are_defaults(EntityIndex c,
                                                   uint32_t given);
+    /* inner_defaults false: [temp.over.link]/6's equivalence, which a
+       default template argument is no part of */
     bool same_template_parameters(uint32_t first, uint32_t other_first,
-                                  uint32_t count);
+                                  uint32_t count, bool inner_defaults = true);
     /* [temp.param]/10: a class template redeclaration's default
        template-arguments (parameters from first) merged into the record
        d's */

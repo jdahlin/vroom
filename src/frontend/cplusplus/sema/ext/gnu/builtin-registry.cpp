@@ -132,6 +132,7 @@ static const auto builtin_registry = std::to_array<const GnuBuiltin>({
     ROW("__c11_atomic_is_lock_free", Query, 4, LockFree),
     /* the va_list builtins: start, c23 start, end, copy, Microsoft's */
     ROW("__builtin_va_start", VaList, 1, None),
+    ROW("__builtin_stdarg_start", VaList, 1, None),
     ROW("__builtin_c23_va_start", VaList, 2, None),
     ROW("__builtin_va_end", VaList, 3, None),
     ROW("__builtin_va_copy", VaList, 4, None),

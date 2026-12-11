@@ -42,7 +42,7 @@ namespace cplusplus
 /*
  * [ext:gnu_complex] (GCC manual 6.12): "_Complex float", "double _Complex"
  * and "long double _Complex"; _Complex alone is _Complex double, as clang
- * and GCC read it.  A complex integer type (_Complex int) is not analysed.
+ * and GCC read it.  Of the integer types, int, long and long long.
  */
 AnalysisResult SemanticAnalysis::complex_type(SyntaxRef seq,
                                               const SimpleTypeKeywords &k,
@@ -62,6 +62,12 @@ AnalysisResult SemanticAnalysis::complex_type(SyntaxRef seq,
         t = FundamentalType::Float128;
     else if (k.float16 == 1 && keywords == 1)
         t = FundamentalType::Float16;
+    else if (k.int_ == 1 && keywords == 1)
+        t = FundamentalType::Int;
+    else if (k.long_ == 1 && k.int_ <= 1 && keywords == 1 + k.int_)
+        t = FundamentalType::LongInt;
+    else if (k.long_ == 2 && k.int_ <= 1 && keywords == 2 + k.int_)
+        t = FundamentalType::LongLongInt;
     else if (keywords != 0)
         return not_supported_because(
             seq, "ext.gnu",

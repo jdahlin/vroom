@@ -359,6 +359,14 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                                    "as the left-hand operand of a member "
                                    "function call",
                                    "expr.ref");
+    /* (a function is no operand of . : no target chooses one) */
+    if (x.kind == Entity::Kind::Function && x.details().next_overload &&
+        t != overloaded_callee && !chosen && t &&
+        is_operator(tokens[t + 1], PreprocessingOpOrPunc::Dot))
+        return ill_formed_at_token(t,
+                                   "a reference to an overloaded function "
+                                   "has no members",
+                                   "over.over");
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
         t != overloaded_callee && !chosen)
         return not_supported_because(
