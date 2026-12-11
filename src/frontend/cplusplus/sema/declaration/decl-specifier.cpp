@@ -1181,7 +1181,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
                entity_table[e].kind != Entity::Kind::TypedefName)) {
         /* [temp.res]/5, [namespace.qual]: the nominated scope declares no
            such name */
-        if (!e && naming && !instantiation_depth &&
+        if (!e && naming && !instantiation_depth && !defining_class &&
             !n.is(SyntaxKind::TypeRequirement) &&
             !unparsed_may_declare(tokens.identifier(t))) {
             LookupResult any = lookup_qualified(naming, tokens.identifier(t),

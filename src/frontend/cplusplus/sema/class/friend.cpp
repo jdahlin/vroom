@@ -1442,6 +1442,8 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
     if (entity_table[prior].kind == Entity::Kind::Function &&
         entity_table[prior].c_language_linkage && found.found_in == scope &&
         in != scope && entity_table.find(scope, name) == prior &&
+        /* (a using-declaration's target is not befriended) */
+        !entity_table.bound_by_using(scope, name) &&
         entity_table[prior].type == type) {
         /* [dcl.fct.default]/4, as below */
         for (const ParameterMeaning &parameter : function_parameters)
