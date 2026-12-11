@@ -6,7 +6,7 @@
 namespace A { struct S {}; void f(S); } // expected-note {{declared here}}
 struct C {
   int f;
-  void test(A::S as) { void f(); f(as); } // expected-error {{too many arguments to function call}}
   void ok() { void f(); f(); }
+  void test(A::S as) { void f(); f(as); } // expected-error {{too many arguments to function call}}
 };
 void f() {}

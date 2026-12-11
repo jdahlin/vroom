@@ -1084,10 +1084,9 @@ AnalysisResult SemanticAnalysis::ext_vector_component(SyntaxRef n,
                                    "a vector component access beyond the "
                                    "vector's elements",
                                    "ext.clang");
+    /* (clang: an element of a vector rvalue is a prvalue here, unlike
+       v[i]'s xvalue) */
     bool object = m.category == ValueCategory::Lvalue;
-    Qualifiers rvalue_cv = cv_none;
-    if (m.category == ValueCategory::Xvalue)
-        rvalue_cv = m.type.cv();
     if (!object) {
         VTRY(r, operand_value(n, m));
     }
@@ -1103,8 +1102,6 @@ AnalysisResult SemanticAnalysis::ext_vector_component(SyntaxRef n,
     lane.category = ValueCategory::Prvalue;
     if (object)
         lane.category = ValueCategory::Lvalue;
-    lane.xvalue_lane = !object;
-    lane.xvalue_lane_cv = rvalue_cv;
     lane.evaluation = Constness::Unknown;
     lane.beyond_integral_constant = true;
     lane.node = expression_node(SemanticNode::Kind::Subscript, lane,
