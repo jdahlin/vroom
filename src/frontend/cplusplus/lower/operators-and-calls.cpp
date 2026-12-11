@@ -1225,7 +1225,7 @@ uint32_t CLowering::call(const SemanticNode &n)
                     analysis.token_spelling(a0.at, lit.get());
                     if (lit.size()) {
                         common::buffer_append(lit.get(), "", 1);
-                        char *end = lit.data();
+                        char *end = lit.get()->p;
                         long double v = strtold(lit.data(), &end);
                         if (is_sqrt && v >= 0.0L)
                             v = sqrtl(v);
