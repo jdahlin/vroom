@@ -75,10 +75,16 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
     if (entity_table[current_scope].kind != Entity::Kind::NamespaceEntity)
         return AnalysisResult::WellFormed;
     SyntaxRef d = n;
+    /* (behind a nested template-head, the qualifier's later names may use
+       its parameters: A<int>::B<U>::) */
+    bool templated = false;
     while (d.is(SyntaxKind::TemplateDeclaration,
                 SyntaxKind::ExplicitSpecialization) &&
-           d.back().is_node())
+           d.back().is_node()) {
+        if (d.is(SyntaxKind::TemplateDeclaration))
+            templated = true;
         d = d.back();
+    }
     SyntaxElement qualifier = {};
     if (d.is(SyntaxKind::SimpleDeclaration)) {
         SyntaxRef only = sole_decl_specifier(d);
@@ -121,10 +127,23 @@ SemanticAnalysis::specialization_namespace(ExplicitSpecialization n)
     }
     if (!qualifier)
         return AnalysisResult::WellFormed;
-    VTRY_VALUE(ns, nested_name_specifier(qualifier));
-    if (!is_class_entity(ns.entity))
+    EntityIndex named_class = {};
+    QualifierSegments path{SyntaxRef(qualifier)};
+    if (templated && path.names.size() > 1) {
+        /* the class its first name nominates: C<A...> */
+        if (path.global || !path.names[0].is(SyntaxKind::SimpleTemplateId))
+            return AnalysisResult::WellFormed;
+        TypeIndex owner{};
+        VTRY(tr, template_type(path.names[0], {}, false, owner));
+        if (type_table[owner].kind == Type::Kind::ClassType)
+            named_class = type_table[owner].entity;
+    } else {
+        VTRY_VALUE(ns, nested_name_specifier(qualifier));
+        named_class = ns.entity;
+    }
+    if (!is_class_entity(named_class))
         return AnalysisResult::WellFormed;
-    EntityIndex space = entity_table[ns.entity].enclosing;
+    EntityIndex space = entity_table[named_class].enclosing;
     while (space && entity_table[space].kind != Entity::Kind::NamespaceEntity)
         space = entity_table[space].enclosing;
     if (space && !namespace_encloses(current_scope, space))
@@ -273,6 +292,27 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
         DeclarationTail tail(def, lead_attr);
         if (tail.count >= 2 && !tail.second.is_token()) {
             DeclaratorParts d(tail.second);
+            /* [temp.expl.spec]/16: template<> template<class U> R
+               A<int>::B<U>::f() {...}: a member of the member class
+               template B of the implicit instantiation A<int>, whose
+               template-head is the inner one */
+            if (d.noptr && d.qualifier() &&
+                def.is(SyntaxKind::FunctionDefinition)) {
+                QualifierSegments path{SyntaxRef(d.qualifier())};
+                if (!path.global && path.names.size() == 2 &&
+                    path.names[0].is(SyntaxKind::SimpleTemplateId) &&
+                    path.names[1].is(SyntaxKind::SimpleTemplateId)) {
+                    TypeIndex owner{};
+                    VTRY(tr, template_type(path.names[0], {}, false, owner));
+                    const struct Type &ot = type_table[owner];
+                    if (ot.kind == Type::Kind::ClassType &&
+                        entity_table[ot.entity].instantiation &&
+                        !explicitly_specialized_class(ot.entity)) {
+                        specialized_member_owner = ot.entity;
+                        return member_definition_of_template(inner, def);
+                    }
+                }
+            }
             if (d.noptr && d.qualifier()) {
                 VTRY_VALUE(ns, nested_name_specifier(d.qualifier()));
                 /* [temp.expl.spec]/5: "Members of an explicitly
@@ -456,10 +496,20 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             expressions.resize(expressions_before);
             drop_uses(uses_before);
             /* [temp.expl.spec]/5: the members of an explicitly specialized
-               class are defined as a normal class's, without template<> */
+               class are defined as a normal class's, without template<>;
+               so are those of a member class explicitly specialized for an
+               implicit instantiation (template<> struct A<short>::B {...}) */
+            bool specialized_member_class =
+                m.qualifier &&
+                entity_table[m.qualifier].kind == Entity::Kind::ClassType &&
+                !entity_table[m.qualifier].instantiation &&
+                entity_table[m.qualifier].details().explicitly_instantiated ==
+                    EntityDetails::InstantiationKind::Specialization;
             if (mr == AnalysisResult::WellFormed && m.has_id && m.qualifier &&
                 entity_table[m.qualifier].kind == Entity::Kind::ClassType &&
-                explicitly_specialized_class(m.qualifier) && !m.template_id)
+                (explicitly_specialized_class(m.qualifier) ||
+                 specialized_member_class) &&
+                !m.template_id)
                 return ill_formed(n,
                                   "extraneous 'template<>' in the "
                                   "declaration of a member of an explicitly "

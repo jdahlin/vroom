@@ -497,6 +497,8 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     SyntaxRef n, SyntaxRef definition, SyntaxRef inner)
 {
     EntityIndex outer = current_scope;
+    EntityIndex specialized_owner = specialized_member_owner;
+    specialized_member_owner = {};
     OwnedArray<SyntaxRef> parameters;
     /* [class.access]/6: the template-head of a member's definition has the
        member's access too; of C::T<...>::m, at least that of C */
@@ -588,6 +590,8 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
                                        static_cast<bool>(inner));
     } else if (variable) {
         id = out_of_class_variable_member(definition);
+    } else if (specialized_owner) {
+        id = Qualification(out_of_class_nested(definition)).inner;
     } else {
         id = out_of_class_member(definition);
         if (!id) {
@@ -602,7 +606,9 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     LookupResult x;
     EntityIndex named = 0;
     EntityIndex owner_cls = 0;
-    if (!class_member) {
+    if (specialized_owner)
+        owner_cls = specialized_owner;
+    else if (!class_member) {
         SyntaxRef nested = enum_nested;
         if (!enum_nested && variable)
             nested = DeclaratorParts::of_declaration(definition)
@@ -1507,7 +1513,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             EntityDetails::InstantiationKind::None) {
         if (recorded)
             for (AnalysedDeclaration &d : declarations)
-                if (d.node == o.declaration &&
+                if (recorded_as(d.node, o.declaration) &&
                     d.result == AnalysisResult::WellFormed)
                     d.result = AnalysisResult::IllFormed;
         return r;
@@ -1532,7 +1538,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
     if (judged) {
         if (recorded)
             for (AnalysedDeclaration &d : declarations)
-                if (d.node == o.declaration &&
+                if (recorded_as(d.node, o.declaration) &&
                     d.result == AnalysisResult::WellFormed)
                     d.result = AnalysisResult::IllFormed;
         return r;
@@ -1577,6 +1583,10 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
         !function_templates[yt].definition || entity_table[held].enclosing != c)
         return member_definition_unsupported(o.declaration, recorded,
                                              refusals_before);
+    /* [temp.expl.spec]/16: Y explicitly specialized for this specialization
+       of X has its own members, not the primary member template's */
+    if (function_templates[yt].explicitly_specialized_member)
+        return AnalysisResult::WellFormed;
     const FunctionTemplate d = function_templates[yt];
     used(y_id.simple_template_id().template_name().token(), d.entity);
     OwnedArray<SyntaxRef> parameters;
@@ -1732,6 +1742,17 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
 /* a member's definition outside its class that is not known to be
    well-formed for a specialization of the class: unsupported, and the
    declaration already analysed (recorded) too */
+/* whether the analysed declaration node is the recorded declaration, or
+   the template<> whose declaration it is ([temp.expl.spec]/16:
+   template<> template<class U> R A<int>::B<U>::f()) */
+bool SemanticAnalysis::recorded_as(SyntaxRef node, SyntaxRef declaration) const
+{
+    if (node == declaration)
+        return true;
+    return node.is(SyntaxKind::ExplicitSpecialization) && node.size() &&
+           SyntaxRef(last_element(node.elements())) == declaration;
+}
+
 AnalysisResult SemanticAnalysis::member_definition_unsupported(
     SyntaxRef declaration, bool recorded, size_t refusals_before)
 {
@@ -1744,7 +1765,8 @@ AnalysisResult SemanticAnalysis::member_definition_unsupported(
     if (!recorded)
         return AnalysisResult::Unsupported;
     for (AnalysedDeclaration &d : declarations) {
-        if (d.node != declaration || d.result != AnalysisResult::WellFormed)
+        if (!recorded_as(d.node, declaration) ||
+            d.result != AnalysisResult::WellFormed)
             continue;
         d.result = AnalysisResult::Unsupported;
         d.first_unsupported = static_cast<uint32_t>(unsupported_before);
@@ -1912,10 +1934,10 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
        enclosing class template, the partial specializations of the member
        template are ignored for this specialization of the enclosing class
        template" */
-    if (replaces) {
+    if (specialization)
         record.explicitly_specialized_member = true;
+    if (replaces)
         ignore_partial_specializations(declared);
-    }
     entity_table[d.entity].defined = true;
     entity_table.add_declaration(d.entity, inner);
     return AnalysisResult::WellFormed;

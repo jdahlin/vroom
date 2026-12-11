@@ -9634,6 +9634,12 @@ class SemanticAnalysis
     AnalysisResult member_definition_of_template(SyntaxRef n,
                                                  SyntaxRef definition,
                                                  SyntaxRef inner = 0);
+    /* [temp.expl.spec]/16: the implicit instantiation C<A...> whose member
+       class template's member template<> template<class U> R
+       C<A...>::B<U>::f() defines (member_definition_of_template's owner,
+       for its next call alone) */
+    EntityIndex specialized_member_owner;
+    bool recorded_as(SyntaxRef node, SyntaxRef declaration) const;
     AnalysisResult define_member_template(uint32_t member, uint32_t index,
                                           bool recorded);
     EntityIndex defined_special_member(EntityIndex specialization,
