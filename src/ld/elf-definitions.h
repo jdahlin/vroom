@@ -57,7 +57,7 @@ enum {
     ShtSymtabShndx = 18,
     ShtLlvmAddrsig = 0x6fff4c03,
 };
-enum {
+enum : uint32_t {
     ShfWrite = 1,
     ShfAlloc = 2,
     ShfExecinstr = 4,

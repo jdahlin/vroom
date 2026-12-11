@@ -1,5 +1,3 @@
-cd C:\vroom\build
-foreach ($l in "X0 = %xmm4`n pxor X0, %xmm1`nmovl (%rax), %eax","X0 = %xmm4`n pxor X0, %xmm1`noutb %al, (%dx)","X0 = %xmm4`n pxor X0, %xmm1`ninb (%dx), %al","X0 = %xmm4`n pxor X0, %xmm1`nin `$5, %al") {
-  Set-Content -Encoding ascii t.s "$l`n"
-  "== $($l -replace "`n",' ; ')"; & C:\vroom\build\msvc-cmake\vasm.exe --target=x86_64 t.s -o t.o 2>&1 | Select -First 1
-}
+$s="C:\vroom\build\msvc-sysroot"
+cmd /c "build\msvc-cmake\vpp.exe -S -O2 --target=x86_64-linux-gnu -nostdinc -isystem src\headers -isystem $s\res -isystem $s\usr\include\x86_64-linux-gnu -isystem $s\usr\include src\test\vcc\stdc_rotate.c -o build\r.w.s"
+Get-Content build\r.w.s

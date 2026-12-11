@@ -1100,10 +1100,13 @@ void virbuild_big_divide(CodegenContext *e, uint32_t *x, uint32_t *y,
     }
     /* R >= D: from the low word up, a word that differs decides */
     uint32_t ge = virbuild_big_cmp(e, 9, w[n], d[0]);
-    for (unsigned i = 1; i < n; i++)
-        ge = virbuild_insn_append(e, vir::Op::Select, vir::Type::I32, 0,
-                                  virbuild_big_cmp(e, 0, w[n + i], d[i]), ge,
-                                  virbuild_big_cmp(e, 9, w[n + i], d[i]));
+    for (unsigned i = 1; i < n; i++) {
+        uint32_t equal = virbuild_big_cmp(e, 0, w[n + i], d[i]);
+        uint32_t above = virbuild_big_cmp(e, 9, w[n + i], d[i]);
+
+        ge = virbuild_insn_append(e, vir::Op::Select, vir::Type::I32, 0, equal,
+                                  ge, above);
+    }
     uint32_t borrow = virbuild_big_k(e, 0);
     for (unsigned i = 0; i < n; i++) {
         uint32_t a = w[n + i];
@@ -3236,13 +3239,17 @@ static CodegenValue virbuild_wide_shift_constant(CodegenContext *e, bool left,
             hi = shifted(vir::Op::Ashr, x[1], 63);
     } else if (count && left) {
         lo = shifted(vir::Op::Shl, x[0], count);
-        hi = virbuild_insn_append(e, vir::Op::Or, vir::Type::I64, 0,
-                                  shifted(vir::Op::Shl, x[1], count),
-                                  shifted(vir::Op::Lshr, x[0], 64 - count), 0);
+        uint32_t high_part = shifted(vir::Op::Shl, x[1], count);
+        uint32_t carried = shifted(vir::Op::Lshr, x[0], 64 - count);
+
+        hi = virbuild_insn_append(e, vir::Op::Or, vir::Type::I64, 0, high_part,
+                                  carried, 0);
     } else if (count) {
-        lo = virbuild_insn_append(e, vir::Op::Or, vir::Type::I64, 0,
-                                  shifted(vir::Op::Lshr, x[0], count),
-                                  shifted(vir::Op::Shl, x[1], 64 - count), 0);
+        uint32_t low_part = shifted(vir::Op::Lshr, x[0], count);
+        uint32_t carried = shifted(vir::Op::Shl, x[1], 64 - count);
+
+        lo = virbuild_insn_append(e, vir::Op::Or, vir::Type::I64, 0, low_part,
+                                  carried, 0);
         hi = shifted(right, x[1], count);
     }
     return virbuild_wide_pack(e, lo, hi);
@@ -3972,13 +3979,13 @@ VPRIV CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
                 e, vir::Op::Icmp, vir::Type::I32,
                 virbuild_integer_condition_code(lex::LexTokenLess, true), x,
                 virbuild_constant_integer(e, vir::Type::I64, 0), 0);
-            uint32_t half = virbuild_insn_append(
-                e, vir::Op::Or, vir::Type::I64, 0,
-                virbuild_insn_append(e, vir::Op::Lshr, vir::Type::I64, 0, x,
-                                     one, 0),
-                virbuild_insn_append(e, vir::Op::And, vir::Type::I64, 0, x, one,
-                                     0),
-                0);
+            /* named steps: the order of a call's arguments is the compiler's choice */
+            uint32_t shifted = virbuild_insn_append(
+                e, vir::Op::Lshr, vir::Type::I64, 0, x, one, 0);
+            uint32_t low_bit = virbuild_insn_append(
+                e, vir::Op::And, vir::Type::I64, 0, x, one, 0);
+            uint32_t half = virbuild_insn_append(e, vir::Op::Or, vir::Type::I64,
+                                                 0, shifted, low_bit, 0);
             uint32_t from_half =
                 virbuild_insn_append(e, vir::Op::S2f, b, 0, half, 0, 0);
             uint32_t doubled = virbuild_insn_append(e, vir::Op::Fadd, b, 0,
