@@ -148,6 +148,16 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
             n, "temp.class.spec",
             "a partial specialization naming no variable template");
     const FunctionTemplate primary = function_templates[vt];
+    /* [temp.class.spec]/6: a member variable template's in another class,
+       where the primary may not be defined (clang: "variable template
+       partial specialization of 'N' not in class 'A' ...") */
+    if (!qualifier && entity_table[outer].kind == Entity::Kind::ClassType &&
+        is_class_entity(entity_table[primary.entity].enclosing) &&
+        entity_table[primary.entity].enclosing != outer)
+        return ill_formed(n,
+                          "a member variable template's partial "
+                          "specialization declared in another class",
+                          "temp.class.spec");
     if (parameters.empty() || function_templates[vt].name != named ||
         entity_table[primary.entity].enclosing != outer)
         return not_supported_because(n, "temp.class.spec",
@@ -722,9 +732,13 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         if (!is_class_entity(ns.entity) && !is_namespace(ns.entity))
             return not_supported_because(
                 n, rule, "a specialization qualified by no class or namespace");
-        /* [temp.expl.spec]/2: in a namespace enclosing the primary's */
-        if (is_namespace(ns.entity) &&
-            !namespace_encloses(current_scope, ns.entity) &&
+        /* [temp.expl.spec]/2: in a namespace enclosing the primary's
+           (a member's: its class's, [temp.class.spec]/6) */
+        EntityIndex home = ns.entity;
+        if (is_class_entity(home) && is_namespace(current_scope))
+            home = enclosing_namespace(home);
+        if (is_namespace(home) && is_namespace(current_scope) &&
+            !namespace_encloses(current_scope, home) &&
             !tokens.files.behavior.microsoft_extensions)
             return ill_formed(n,
                               "a specialization shall be declared in a "

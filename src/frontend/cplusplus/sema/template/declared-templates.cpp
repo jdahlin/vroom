@@ -370,6 +370,14 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
         EntityIndex qualifier = 0;
         if (SyntaxRef id = qualified_variable_specialization_id(s, qualifier))
             return variable_partial_specialization(t, s, id, qualifier);
+        /* [temp.class.spec]/6: in a namespace that does not enclose the
+           template's (clang: "... not in class 'A' or an enclosing
+           namespace") */
+        if (variable_specialization_misplaced && is_namespace(current_scope))
+            return ill_formed(t,
+                              "a variable partial specialization declared "
+                              "outside the namespaces enclosing its template",
+                              "temp.class.spec");
     }
     /* [temp.static]/1: a static data member of a class template defined
        outside it without an initializer (template<class T> int S<T>::m;) */

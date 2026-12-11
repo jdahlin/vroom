@@ -428,7 +428,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     }
     if (variable_instantiating && kind == Entity::Kind::Variable)
         return declare_variable_specialization(declaration, type, s,
-                                               declared_entity);
+                                               initialized, declared_entity);
     if (instantiating && kind == Entity::Kind::Function)
         return declare_specialization(declaration, id, type, s, exceptions,
                                       declared_entity);

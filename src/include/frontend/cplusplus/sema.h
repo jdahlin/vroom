@@ -9051,6 +9051,9 @@ class SemanticAnalysis
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
                                                    EntityIndex &qualifier,
                                                    bool references = false);
+    /* the last qualified_variable_specialization_id found a variable
+       template whose namespace the current scope does not enclose */
+    bool variable_specialization_misplaced = false;
     /* a partial specialization equivalent to another: the template not
        used */
     uint32_t equivalent_partial_specializations(uint32_t added);
@@ -9107,7 +9110,7 @@ class SemanticAnalysis
     /* declare()'s part for it */
     AnalysisResult
     declare_variable_specialization(SyntaxRef declaration, QualifiedType type,
-                                    const Specified &s,
+                                    const Specified &s, bool initialized,
                                     EntityIndex &declared_entity);
     /* [temp.pre]/1: a template-head's parameters */
     AnalysisResult template_head_parameters(SyntaxRef n,

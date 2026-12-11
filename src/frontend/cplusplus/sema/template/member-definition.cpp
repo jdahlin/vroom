@@ -1917,6 +1917,14 @@ AnalysisResult SemanticAnalysis::define_member_class_template_of(
        c's instantiation gave it, once, and before (/7) any specialization
        of it that the old definition would have made */
     bool replaces = false;
+    /* [basic.def.odr]/1: its second such explicit specialization is a
+       redefinition (CWG727's E<char>::F) */
+    if (function_templates[declared].definition && specialization &&
+        !recorded && function_templates[declared].explicitly_specialized_member)
+        return ill_formed(declaration,
+                          "a redefinition of an explicitly specialized member "
+                          "class template",
+                          "basic.def.odr");
     if (function_templates[declared].definition) {
         if (!specialization ||
             function_templates[declared].explicitly_specialized_member ||

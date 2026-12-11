@@ -2435,10 +2435,19 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
  */
 AnalysisResult SemanticAnalysis::declare_variable_specialization(
     SyntaxRef declaration, QualifiedType type, const Specified &s,
-    EntityIndex &declared_entity)
+    bool initialized, EntityIndex &declared_entity)
 {
     uint32_t index = variable_instantiating - 1;
     variable_instantiating = 0;
+    /* [temp.expl.spec]/14: the definition of an explicit specialization
+       of a static data member template declared before (without an
+       initializer): the same entity, now defined (variable_specialization) */
+    if (EntityIndex declared = instantiations.at_index(index).specialization) {
+        entity_table.add_declaration(declared, declaration);
+        entity_table[declared].defined = true;
+        declared_entity = declared;
+        return AnalysisResult::WellFormed;
+    }
     /* (a copy: making the entity can move the table) */
     const Entity t =
         entity_table[instantiations.at_index(index).template_entity];
@@ -2467,6 +2476,12 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
        defined) is an implicit instantiation of no definition: an external
        reference */
     entity_table[e].defined = explicit_ || t.defined;
+    /* [temp.expl.spec]/14: "An explicit specialization of a static data
+       member of a template ... is a definition if the declaration includes
+       an initializer; otherwise, it is a declaration" */
+    if (explicit_ && !initialized && !s.inline_ && !s.constexpr_ &&
+        is_class_entity(t.enclosing))
+        entity_table[e].defined = false;
     if (!entity_table[e].defined)
         entity_table[e].inline_ = false;
     entity_table[e].instantiation = InstantiationRef::at(index);

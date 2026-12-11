@@ -1886,10 +1886,17 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             m.id = first_element(last_element(q.elements()).elements()).token();
             return AnalysisResult::WellFormed;
         }
-        if (q.size() != 2 || !q.nested_name_specifier() || !q.identifier())
+        if (q.size() != 2 || !q.nested_name_specifier() || !q.identifier()) {
+            /* (a qualifier this declaration may not have, at class scope:
+               ill-formed whatever the name is) */
+            if (q.nested_name_specifier() && defining_class &&
+                declarator_qualifier(q.nested_name_specifier(), m) ==
+                    AnalysisResult::IllFormed)
+                return AnalysisResult::IllFormed;
             return not_supported_because(
                 n, "dcl.meaning",
                 "a qualified declarator-id that is no plain name");
+        }
         VTRY(r, declarator_qualifier(q.nested_name_specifier(), m));
         m.has_id = true;
         m.id = q.identifier().token();
