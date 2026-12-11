@@ -958,6 +958,11 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                     "a non-static member function template-id without a call");
             return member_access(name, specialization, m);
         }
+        /* [ext:microsoft_declspec] a property, whose use has no rules */
+        if (e && entity_table[e].kind == Entity::Kind::None &&
+            entity_table[e].details().held_because)
+            return not_supported_because(n, "ext.gnu",
+                                         "a use of a __declspec property");
         return ill_formed(n, "no member of this name in the class", "expr.ref");
     }
     if (e && member_template_id(n).is(SyntaxKind::SimpleTemplateId,

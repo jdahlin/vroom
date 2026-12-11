@@ -524,6 +524,9 @@ enum class GnuFlag : uint64_t {
     Uninitialized = 1ull << 37,
     /* no_stack_protector: the function has no canary */
     NoStackProtector = 1ull << 38,
+    /* [ext:microsoft_declspec] __declspec(property(get=, put=)): a member
+       that names accessor functions and has no storage */
+    MsProperty = 1ull << 39,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;

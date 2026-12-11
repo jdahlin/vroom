@@ -3355,6 +3355,15 @@ AnalysisResult SemanticAnalysis::member_declarator(
                           "declarations and static data members",
                           "dcl.stc");
     QualifiedType type = s.type;
+    /* (a property declared x[] takes its indices as the accessors'
+       arguments: no array type) */
+    if (s.gnu_flags.has(GnuFlag::MsProperty))
+        for (TokenIndex t = d.first_token(); t < d.end_token(); t++)
+            if (tokens[t].kind == TokenKind::OperatorOrPunctuator &&
+                preprocessing_op_or_punc_primary(tokens[t].op_or_punc) ==
+                    PreprocessingOpOrPunc::LeftBracket)
+                return not_supported_because(declaration, "ext.gnu",
+                                             "a __declspec property array");
     DeclaratorMeaning m;
     m.alignas_allowed = true;
     function_cv = cv_none;
@@ -3431,6 +3440,22 @@ AnalysisResult SemanticAnalysis::member_declarator(
         return not_supported_because(declaration, "dcl.align",
                                      "a member alignment above 2^28");
     m.gnu_flags |= s.gnu_flags;
+    /* [ext:microsoft_declspec] a property has no storage and no entity of
+       its own here: the name is held, so a use of it is refused */
+    if (m.gnu_flags.has(GnuFlag::MsProperty) && m.has_id && !m.qualifier &&
+        !s.typedef_ && !s.static_) {
+        const uint32_t name = tokens.identifier(m.id);
+        if (!entity_table.find(c, name)) {
+            const EntityIndex e =
+                entity_table.make(Entity::Kind::None, name, c);
+            entity_table.bind(c, name, e);
+            entity_table.set(entity_table[e], &EntityDetails::held_because,
+                             "ext.gnu");
+            note_held(e);
+            last_declared = e;
+            return AnalysisResult::WellFormed;
+        }
+    }
     m.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     if (!m.section)
         m.section = s.section;

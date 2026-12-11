@@ -207,6 +207,7 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     {.name = "dllexport", .flag = {}},
     {.name = "dllimport", .flag = GnuFlag::Dllimport},
     {.name = "novtable", .flag = {}},
+    {.name = "property", .flag = GnuFlag::MsProperty},
     {.name = "restrict", .flag = {}},
     {.name = "noalias", .flag = {}},
     {.name = "allocator", .flag = {}},
@@ -960,7 +961,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             }
             continue;
         }
-        if (count > 1 && rule->flag)
+        if (count > 1 && rule->flag && rule->flag != GnuFlag::MsProperty)
             return not_supported_because(at, "ext.gnu",
                                          "an argument on a GNU attribute that "
                                          "has no rules for arguments");
