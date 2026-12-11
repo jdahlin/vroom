@@ -10895,7 +10895,6 @@ struct UsingDeclaration : SyntaxExtra<UsingDeclaration> {
     }
     static bool accepts(SyntaxKind k);
     AttributeSpecifierSeq attribute_specifier_seq() const;
-    UsingDeclaratorList using_declarator_list() const;
 };
 
 /* the using-declarator node */
@@ -15219,11 +15218,6 @@ inline bool UsingDeclaration::accepts(SyntaxKind k)
 inline AttributeSpecifierSeq UsingDeclaration::attribute_specifier_seq() const
 {
     return first<AttributeSpecifierSeq>();
-}
-
-inline UsingDeclaratorList UsingDeclaration::using_declarator_list() const
-{
-    return first<UsingDeclaratorList>();
 }
 
 inline bool UsingDeclarator::accepts(SyntaxKind k)

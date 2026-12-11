@@ -42,6 +42,13 @@ AnalysisResult SemanticAnalysis::using_declaration(UsingDeclaration n)
     /* (a using-declarator naming operator new or delete is analysed too:
        what it brings was counted where declared) */
     const SyntaxRef written = n;
+    /* [ext:clang_access_declarations] a using-declarator alone, C++03's
+       access declaration (C++03 [class.access.dcl]/1, parsed before
+       C++11 only): the using-declaration's meaning, deprecated */
+    if (!first_element(n.elements()).is(StandardKeyword::Using)) {
+        VTRY(r, extension_used(DiagnosticId::SemaDeprecatedAccessDeclaration,
+                               written.first_token(), ""));
+    }
     bool names_allocation = false;
     for (TokenIndex t = written.first_token(); t + 1 < written.end_token();
          t = t + 1) {

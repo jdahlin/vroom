@@ -25,6 +25,10 @@ DIAGNOSTIC(SemaDynamicExceptionSpecification, "sema_dynamic_exception_specificat
    warning, -Waddress-of-temporary, an error by default */
 DIAGNOSTIC(SemaAddressOfTemporary, "sema_address_of_temporary", ExtensionWarning, Error, "address-of-temporary",
            "taking the address of a temporary object of class type ([expr.unary.op]/3)")
+/* [ext:clang_access_declarations] C++03's access declaration: clang's
+   -Wdeprecated, on by default */
+DIAGNOSTIC(SemaDeprecatedAccessDeclaration, "sema_deprecated_access_declaration", Warning, Warning, "deprecated",
+           "access declarations are deprecated; use using declarations instead ([diff.cpp03])")
 DIAGNOSTIC(SemaConstexprFunctionTryBlock, "sema_constexpr_function_try_block", ExtensionWarning, Warning, "c++20-extensions",
            "before C++20 the function-body of a constexpr function shall not be a function-try-block ([dcl.constexpr]/3)")
 DIAGNOSTIC(SemaRemovedRegister, "sema_removed_register", ExtensionWarning, Error, "register",

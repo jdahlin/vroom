@@ -172,6 +172,10 @@ EXTENSION(ClangExtVectorType, "clang_ext_vector_type", Clang,
 EXTENSION(ClangUsingDeclaratorAttributes, "clang_using_declarator_attributes", Clang,
           "clang: attributes after a using-declarator (abseil's [[clang::annotate]], "
           "libc++'s using_if_exists)")
+EXTENSION(ClangAccessDeclarations, "clang_access_declarations", Clang,
+          "C++03's access declaration (C++03 [class.access.dcl]/1, removed by C++11, "
+          "[diff.cpp03]): a qualified-id ; in a class is the using-declaration of it, "
+          "deprecated in C++98 and an error from C++11, as clang has it")
 EXTENSION(ClangDeductionGuideAttributes, "clang_deduction_guide_attributes", Clang,
           "an attribute-specifier-seq before a deduction-guide (libc++'s "
           "_LIBCPP_CTAD_SUPPORTED_FOR_TYPE), which the attributes do not change")
