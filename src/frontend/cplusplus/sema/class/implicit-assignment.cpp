@@ -479,8 +479,9 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
         if (!member && base_step(c, k, ambiguous) && !ambiguous)
             return AssignmentUse::Usable;
         /* a member of class k is named through k, not through c: only a
-           friend of k may ([class.protected]/1) */
-        if (f.trivial_assignment && member) {
+           friend of k may ([class.protected]/1; a base k of c too does
+           not make the member's operator accessible) */
+        if (member) {
             if (grants(k, c))
                 return AssignmentUse::Usable;
             return AssignmentUse::Deleted;
