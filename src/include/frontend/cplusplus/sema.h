@@ -3715,6 +3715,11 @@ class SemanticAnalysis
     bool ambiguous_injected_base(EntityIndex outer, SyntaxRef base_clause,
                                  SyntaxRef members, uint32_t name,
                                  const OwnedArray<uint32_t> &parameters);
+    void dependent_allocation_size(SyntaxRef m,
+                                   const OwnedArray<uint32_t> &type_parameters);
+    /* the first parameters of allocation functions in class templates that
+       dependent_allocation_size reported: instantiated, not again */
+    OwnedArray<TokenIndex> dependent_allocation_errors;
     void
     dependent_function_parameters(SyntaxRef declarator, SyntaxRef body,
                                   const OwnedArray<uint32_t> &type_parameters,

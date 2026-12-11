@@ -825,6 +825,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         if (entity_table[member].kind == Entity::Kind::ClassType &&
             entity_table[member].enclosing == outer &&
             !entity_table[member].defined) {
+            /* (the class-head's attributes are the declaration's: a use that
+               never defines it still mangles its abi_tag) */
+            entity_table[member].gnu_flags |= gnu.flags;
+            if (gnu.abi_tag)
+                entity_table[member].abi_tag = gnu.abi_tag;
             deferred_member_classes.append(
                 DeferredMemberClass{.member = member,
                                     .specifier = n,
@@ -867,6 +872,9 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         const FunctionTemplate &ft =
             function_templates[entity_table[record.template_entity]
                                    .template_record];
+        /* (the template's abi_tag is its specializations' too) */
+        if (ft.abi_tag)
+            entity_table[c].abi_tag = ft.abi_tag;
         if (record.pattern) {
             /* a partial specialization's parameters, each the argument
                matching deduced */
