@@ -3137,6 +3137,8 @@ class SemanticAnalysis
     /* class c declares a constructor template not deleted on its first
        declaration (a user-declared constructor, [impl.clang]) */
     bool has_user_constructor_template(EntityIndex c) const;
+    /* member function f's first declaration is defaulted ([dcl.fct.def.default]) */
+    bool declared_defaulted(EntityIndex f) const;
     /* class c has a constructor entity or a constructor template */
     bool has_constructors(EntityIndex c) const;
     /* whether entity e has a name and it is spelled text */
@@ -6020,7 +6022,6 @@ class SemanticAnalysis
   private:
     bool virtual_destructor(EntityIndex c) const;
     bool triviality_unknown(EntityIndex c) const;
-    bool declared_defaulted(EntityIndex f) const;
     bool clang_trivial_special_members(EntityIndex c);
     bool class_trivially_copyable(EntityIndex c, bool &known);
     bool offsetof_member(EntityIndex c, uint32_t name, uint64_t at,

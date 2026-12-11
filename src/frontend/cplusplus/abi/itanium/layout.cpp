@@ -104,24 +104,28 @@ bool empty_class(const SemanticAnalysis &a, EntityIndex c)
  * data members are PODs (no reference).
  * [class.bit]/2: "Unnamed bit-fields are not members".
  */
+/* [impl.clang] a special member that is implicit, or deleted or defaulted on
+   its first declaration, is no user-declared one here (clang's isPOD:
+   class Friend { Friend() = default; } has data size 1) */
+static bool keeps_pod(const SemanticAnalysis &a, EntityIndex f)
+{
+    const Entity &x = a.entity_table[f];
+    return x.implicit || x.deleted || a.declared_defaulted(f);
+}
+
 bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
 {
     const Entity &x = a.entity_table[c];
-    /* [impl.clang] a destructor or copy assignment operator deleted on its
-       first declaration is no user-declared one here, as constructors */
-    if ((x.details().destructor &&
-         !a.entity_table[x.details().destructor].deleted) ||
+    if ((x.details().destructor && !keeps_pod(a, x.details().destructor)) ||
         x.details().base_count || x.details().user_copy_assignments ||
         x.details().dynamic)
         return false;
-    /* [impl.clang] a constructor deleted on its first declaration is no
-       user-declared one here (C++11's aggregates allow it) */
     /* a constructor template is a user-declared constructor (unless deleted
        on its first declaration, as the constructors) */
     if (a.has_user_constructor_template(c))
         return false;
     for (EntityIndex k : a.constructors_of(x))
-        if (!a.entity_table[k].deleted)
+        if (!keeps_pod(a, k))
             return false;
     for (EntityIndex member_index : a.members_of(x)) {
         const Entity &m = a.entity_table[member_index];
