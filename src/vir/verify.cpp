@@ -754,13 +754,6 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
     }
 }
 
-bool insn_check(vir::Function *f, uint32_t idx, common::Buffer *out)
-{
-    vir::VerifyState v = {.function = f, .output = out, .error_maximum = 1};
-    vir::verify_insn_check(&v, VIR_BLOCK_NONE, VIR_BLOCK_NONE, idx);
-    return v.error_count == 0;
-}
-
 /* ---------------- phase 2 ---------------- */
 
 static bool verify_asm_constraint_is_memory(const char *c)
@@ -928,6 +921,17 @@ static void verify_call_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             return;
         }
     }
+}
+
+bool insn_check(vir::Function *f, uint32_t idx, common::Buffer *out)
+{
+    vir::VerifyState v = {.function = f, .output = out, .error_maximum = 1};
+    const vir::Insn &in = f->insns[idx];
+
+    vir::verify_insn_check(&v, VIR_BLOCK_NONE, VIR_BLOCK_NONE, idx);
+    if (!v.error_count && (in.op == vir::Op::Call || in.op == vir::Op::Invoke))
+        vir::verify_call_check(&v, VIR_BLOCK_NONE, VIR_BLOCK_NONE, &in);
+    return v.error_count == 0;
 }
 
 static void verify_return_check(vir::VerifyState *v, uint32_t b, uint32_t i,

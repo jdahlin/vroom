@@ -172,8 +172,11 @@ For what stays dynamic, a check in the untyped path: `vir::insn_add` checks
 T1-T3 against the table (`insn_fits_table` in `vir/vir.cpp`: the result
 type, the flags, no stray operand, each value operand of a type its kind
 takes) in every build, as PLAN-robustness.md R1 asks, so a mistake fails
-with the builder's stack instead of the verifier's block and index.  On a
-failure it asks the verifier's per-instruction check
+with the builder's stack instead of the verifier's block and index.
+Target instructions (`Op::TargetFirst` and up) are not in the table and are
+not checked, and nothing is checked once a limit was reached
+(`vir::is_failed()`: an operand may then be the 0 a full table returned;
+the function is given up anyway).  On a failure it asks the verifier's per-instruction check
 (`vir::insn_check`, the rules of section 12 about one instruction) for the
 rule's text and stops through `vbug`.
 

@@ -159,8 +159,8 @@ constexpr bool kind_may_take(uint8_t kind, vir::Type v)
         return v == vir::Type::Ptr;
     case vir::VirOperandKindMulti:
         return v == vir::Type::Multi;
-    default:
-        return true;
+    default: /* T, Any, X, ...: of a type the row ties to the result, but never no value */
+        return v != vir::Type::Void && v != vir::Type::Multi;
     }
 }
 
@@ -202,9 +202,12 @@ constexpr bool operands_fit(std::index_sequence<I...>)
 
 /* the operands A... are what op O's row asks for, in number and kind */
 template <vir::Op O, typename... A>
-concept OperandsFit = vir::opcode_info(O).name != nullptr &&
-                      operand_shape(O).count == sizeof...(A) &&
-                      operands_fit<O, A...>(std::index_sequence_for<A...>{});
+concept OperandsFit =
+    vir::opcode_info(O).name != nullptr &&
+    /* (a constant is vir::constant_add's: hash-consed, made before any block) */
+    vir::opcode_info(O).form != vir::VirFormConst &&
+    operand_shape(O).count == sizeof...(A) &&
+    operands_fit<O, A...>(std::index_sequence_for<A...>{});
 
 /* the one result type of op O, Type::Void when it has several */
 constexpr vir::Type single_result_type(vir::Op op)
@@ -218,6 +221,13 @@ constexpr vir::Type single_result_type(vir::Op op)
 template <vir::Op O>
 concept SingleResultType =
     std::has_single_bit(uint32_t{vir::opcode_info(O).type_mask});
+
+/* the flags word: flags of a wider type must fit in it (the opcode's mask is checked after) */
+inline uint32_t flags_word(std::integral auto flags)
+{
+    VCHECK(std::in_range<uint32_t>(flags));
+    return static_cast<uint32_t>(flags);
+}
 
 /* the word an operand is in its field */
 inline uint32_t operand_word(vir::TypedValue v)
@@ -259,6 +269,10 @@ vir::TypedValue emit_checked(vir::Function *f, vir::Op op, vir::Type t,
                              uint32_t flags, const A &...operands)
 {
     const vir::OpcodeInfo &row = vir::opcode_info(op);
+    /* after a limit was reached (the sticky fail) an operand may be the 0 a full table
+       returned; the function is given up, as insn_add would */
+    if (vir::is_failed())
+        return {0, t};
     VCHECK(row.type_mask & vir::type_bit(t));
     VCHECK((flags & ~uint32_t{row.flags_mask}) == 0);
     OperandShape s = operand_shape(op);
@@ -278,7 +292,7 @@ template <vir::Op O, typename... A>
 vir::TypedValue emit(vir::Function *f, vir::Type t, std::integral auto flags,
                      const A &...operands)
 {
-    return detail::emit_checked(f, O, t, static_cast<uint32_t>(flags),
+    return detail::emit_checked(f, O, t, detail::flags_word(flags),
                                 operands...);
 }
 
@@ -290,7 +304,7 @@ emit(vir::Function *f, std::integral auto flags, const A &...operands)
 {
     return vir::Ref<detail::single_result_type(O)>(
         detail::emit_checked(f, O, detail::single_result_type(O),
-                             static_cast<uint32_t>(flags), operands...));
+                             detail::flags_word(flags), operands...));
 }
 
 /* an instruction of opcode op, one of Os, each of which takes these operands */
@@ -300,7 +314,7 @@ vir::TypedValue emit_of(vir::Function *f, vir::Op op, vir::Type t,
                         std::integral auto flags, const A &...operands)
 {
     VCHECK(((op == Os) || ...));
-    return detail::emit_checked(f, op, t, static_cast<uint32_t>(flags),
+    return detail::emit_checked(f, op, t, detail::flags_word(flags),
                                 operands...);
 }
 
