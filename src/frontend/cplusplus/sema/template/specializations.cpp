@@ -551,7 +551,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     if (deleted_body) {
                         entity_table[match].deleted = true;
                         entity_table[match].defined = true;
-                        entity_table[match].definition = 0;
+                        entity_table[match].definition = {};
                         return AnalysisResult::WellFormed;
                     }
                     if (!defines) {
@@ -563,7 +563,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                         return AnalysisResult::WellFormed;
                     }
                     entity_table[match].defined = false;
-                    entity_table[match].definition = 0;
+                    entity_table[match].definition = {};
                     /* [temp.expl.spec]/12, [dcl.constexpr]/1 */
                     entity_table[match].inline_ = ms.inline_ || ms.constexpr_;
                     ScopedValue<EntityIndex> specialized(specialized_member,
@@ -623,6 +623,18 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                     "extraneous 'template<>' in the definition of a member "
                     "of an explicitly specialized class",
                     "temp.expl.spec");
+            /* [class.static.data]/3: a const member initialized in the
+               class takes no other initializer */
+            if (record && !declares_only && !lead &&
+                instantiations[InstantiationRef::from_number(record)]
+                        .specialization == ns.entity &&
+                entity_table[v].kind == Entity::Kind::Variable &&
+                entity_table[v].type.cv() &&
+                entity_table[v].initializer_declared)
+                return ill_formed(n,
+                                  "the static data member already has an "
+                                  "initializer",
+                                  "class.static.data");
             if (record &&
                 instantiations[InstantiationRef::from_number(record)]
                         .specialization == ns.entity &&
@@ -642,7 +654,7 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                 if (entity_table[v].details().explicitly_instantiated !=
                     EntityDetails::InstantiationKind::Specialization) {
                     entity_table[v].defined = false;
-                    entity_table[v].definition = 0;
+                    entity_table[v].definition = {};
                     /* [temp.static]/2: a member the class declares an array of
                        unknown bound has the specialization's bound, not the
                        one the template's definition gave it */
@@ -1045,13 +1057,17 @@ SemanticAnalysis::record_instantiation(const FunctionTemplate &ft,
 /* [dcl.decl]: the declarator-id behind a declarator's * operators (the
    template-id of template<class U> int *v<U*>); a reference's is left, its
    specialization needing an initializer ([dcl.init.ref]/3) */
-static SyntaxRef declarator_id_under_pointers(SyntaxRef d)
+SyntaxRef SemanticAnalysis::declarator_id_under_pointers(SyntaxRef d)
 {
     while (d.is(SyntaxKind::PtrDeclarator) && d.size() == 2 &&
            first_element(d.elements()).size() &&
            first_element(first_element(d.elements()).elements())
                .is(PreprocessingOpOrPunc::Star))
         d = first_element(d.elements(1));
+    /* ... and under array bounds (template<> char v<char>[] = "x") */
+    while (d.is(SyntaxKind::NoptrDeclarator) && d.size() >= 3 &&
+           first_element(d.elements(1)).is(PreprocessingOpOrPunc::LeftBracket))
+        d = first_element(d.elements());
     return d;
 }
 
@@ -1102,6 +1118,7 @@ SemanticAnalysis::qualified_variable_specialization_id(SyntaxRef d,
             return 0;
         id = first_element(item.elements());
     }
+    id = declarator_id_under_pointers(id);
     if (!id.qualified_id())
         return 0;
     auto q = id.qualified_id();
@@ -1338,10 +1355,11 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
             n, "temp.explicit",
             "a variable template instantiation with an extra specifier");
     for (SyntaxElement part : d.elements())
-        if (part.is(SyntaxKind::PtrDeclarator, SyntaxKind::Declarator))
-            return not_supported_because(
-                n, "temp.explicit",
-                "a variable template instantiation with a pointer declarator");
+        if (part.is(SyntaxKind::PtrDeclarator, SyntaxKind::Declarator,
+                    SyntaxKind::NoptrDeclarator))
+            return not_supported_because(n, "temp.explicit",
+                                         "a variable template instantiation "
+                                         "with a pointer or array declarator");
     /* [temp.explicit]/5 (CWG 1584 wording in [temp.expl.spec]): an
        explicit instantiation of an explicit specialization has no
        effect ([impl.clang] a warning) */
@@ -2306,6 +2324,17 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     size_t refusals_before = unsupported.size();
     AnalysisResult r = template_id_arguments(id, ct, arguments);
     drop_uses(uses_before);
+    /* (a default argument that fails for these arguments makes the
+       instantiation ill-formed, [temp.deduct] having no part here) */
+    SyntaxElement written = id.simple_template_id().arguments();
+    size_t given = 0;
+    if (written && written.is(SyntaxKind::TemplateArgumentList))
+        given = (written.size() + 1) / 2;
+    else if (written)
+        given = 1;
+    if (r == AnalysisResult::IllFormed &&
+        given < function_templates[ct].parameter_count)
+        return r;
     if (r != AnalysisResult::WellFormed)
         return not_supported_since(
             n, "temp.explicit",

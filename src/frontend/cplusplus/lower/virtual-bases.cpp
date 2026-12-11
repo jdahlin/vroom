@@ -9,15 +9,11 @@ uint32_t CLowering::virtual_base_address(uint32_t p, uint32_t again,
                                          EntityIndex k, EntityIndex v,
                                          cc::AstQualifiedType t)
 {
-    const DynamicClass *d = analysis.dynamic_of(k);
-    uint32_t index = 0;
-    while (index < d->vbase_entry_count &&
-           analysis.vbase_entries[d->first_vbase_entry + index] != v)
-        index++;
-    if (index == d->vbase_entry_count)
+    uint32_t index = vtable_layout.vbase_offset_index(k, v);
+    if (!index)
         return fail("a virtual base without a vbase offset", 0);
-    /* the vbase offset: ((ptrdiff_t *)*(char **)p)[-3 - index] */
-    return table_adjusted(p, again, -3 - static_cast<int64_t>(index), t);
+    /* the vbase offset: ((ptrdiff_t *)*(char **)p)[-index] */
+    return table_adjusted(p, again, -static_cast<int64_t>(index), t);
 }
 
 /* &((char *)again)[((ptrdiff_t *)*(char **)p)[index]] as a t: p (and
@@ -235,6 +231,30 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
             return 0;
         uint32_t slot = dereference(where, vpp);
         uint32_t store = assign(vpp, slot, point);
+        if (stores)
+            store = comma(vpp, stores, store);
+        stores = store;
+    }
+    /* a primary virtual base's pointer, where another base claimed the
+       virtual base in the object being constructed */
+    uint32_t shared = UINT32_MAX;
+    if (from_vtt)
+        shared = vtable_layout.primary_virtual_vtt_index(k);
+    if (shared != UINT32_MAX) {
+        uint32_t entry =
+            make(cc::AstNodeIndex, vp, c_variable(c, vtt_parameter, vpp),
+                 to_ptrdiff(cc::ast_builder_integer(
+                     c, cc::ast_builder_type_basic(cc::AstTypeInt), shared)),
+                 0, 0, cc::AstNodeFlagLvalue);
+        SemanticIndex object =
+            n.as<SemanticNode::Kind::VtablePointerStore>().object();
+        uint32_t where =
+            virtual_base_address(expression(object), expression(object), k,
+                                 vtable_layout.primary_virtual_class(k), vppp);
+        if (!where || !entry)
+            return 0;
+        uint32_t store = assign(vpp, dereference(where, vpp),
+                                cast(entry, vpp, cc::AstCastPointerToPointer));
         if (stores)
             store = comma(vpp, stores, store);
         stores = store;

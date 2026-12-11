@@ -471,7 +471,7 @@ SemanticAnalysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
     entity_table[x.specialization].defined = false;
     /* (no definition: what the failed analysis made of its body is not
        its semantic tree) */
-    entity_table[x.specialization].definition = 0;
+    entity_table[x.specialization].definition = {};
     size_t kept = 0;
     for (size_t i = 0; i < definitions.size(); i++)
         if (definitions[i].entity != x.specialization)
@@ -2243,10 +2243,8 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 explicit_instantiation_verdict(explicit_class, r, failure,
                                                dependent);
             else if (r == AnalysisResult::IllFormed && dependent &&
-                     b.function &&
-                     entity_table[b.function].details().member_needed_by)
-                use_ill_formed(
-                    entity_table[b.function].details().member_needed_by);
+                     b.function && entity_table[b.function].member_needed_by)
+                use_ill_formed(entity_table[b.function].member_needed_by);
             progress = true;
         }
         for (; next_definition < pending_definitions.size();

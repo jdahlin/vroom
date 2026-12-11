@@ -5809,7 +5809,11 @@ bool SemanticAnalysis::weak_address(const ConstantEvaluation &state,
         pointer.first >= state.objects.size())
         return false;
     EntityIndex named = state.objects[pointer.first].entity;
-    return named && entity_table[named].gnu_flags.has(GnuFlag::Weak);
+    if (!named)
+        return false;
+    const Entity &x = entity_table[named];
+    return x.gnu_flags.has(GnuFlag::Weak) ||
+           (x.gnu_flags.has(GnuFlag::WeakImport) && !x.defined);
 }
 
 /* whether the declaration at node was analysed and is well-formed (one

@@ -540,6 +540,9 @@ enum class GnuFlag : uint64_t {
     PreserveAll = 1ull << 33,
     /* nonnull without argument positions: every pointer parameter is nonnull */
     NonnullAll = 1ull << 34,
+    /* clang's weak_import: a declaration's symbol is weak, a definition's
+       is not */
+    WeakImport = 1ull << 40,
     /* clang's nodebug: an inlined copy keeps its caller's line rows
        (<immintrin.h>'s intrinsics, AstSymbolFlagNodebug) */
     Nodebug = 1ull << 35,
@@ -749,11 +752,6 @@ struct EntityDetails {
        attribute and [ext:clang_pragma_attribute] pragmas give it, the offset
        plus one of a string in target_strings (0: none) */
     uint32_t target_features = 0;
-    /* the declaration of the translation unit whose use first needed the
-       definition ([temp.inst]/4), 0 if none: an argument-dependent error
-       of the instantiated body makes it ill-formed (clang: "in
-       instantiation of ... requested here") */
-    SyntaxRef member_needed_by = 0;
     /* [temp.alias]/2, /4: an alias template's specialization kept for its
        dependent arguments (CWG 1558) whose type-id is not dependent: that
        type, which clang mangles ([impl.clang]) */
@@ -1153,6 +1151,11 @@ struct Entity {
        destructor ([class.dtor]); named by its class's name, not bound in
        the class's scope */
     SpecialMember special = SpecialMember::None;
+    /* the declaration of the translation unit whose use first needed the
+       definition ([temp.inst]/4), 0 if none: an argument-dependent error
+       of the instantiated body makes it ill-formed (clang: "in
+       instantiation of ... requested here") */
+    SyntaxRef member_needed_by = 0;
     EntityDetailsPointer rest;
     const EntityDetails &details() const
     {
@@ -8979,6 +8982,8 @@ class SemanticAnalysis
     bool alias_template_defaulted(SyntaxRef at, EntityIndex named,
                                   TypeIndex &type, AnalysisResult &result);
     SyntaxRef variable_specialization_id(SyntaxRef d) const;
+    /* a declarator-id, from under its pointer operators and array bounds */
+    static SyntaxRef declarator_id_under_pointers(SyntaxRef d);
     /* an explicit specialization's or instantiation's declarator-id whose
        template-name only a declaration not analysed declares: refused with
        that declaration as the cause; WellFormed otherwise */
