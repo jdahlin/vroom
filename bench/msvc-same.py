@@ -32,8 +32,9 @@ def one(vpp, sysroot, src):
         r = subprocess.run([vpp, *flags(sysroot), src, "-o", out], capture_output=True, cwd=os.path.dirname(src))
         if r.returncode == 0 and os.path.exists(out):
             return os.path.basename(src), hashlib.sha256(open(out, "rb").read()).hexdigest()[:16]
-        err = hashlib.sha256(r.stderr.replace(b"\r\n", b"\n")).hexdigest()[:8]
-        return os.path.basename(src), f"fail:{r.returncode}:{err}"
+        if os.environ.get("MSVC_SAME_SHOW"):
+            print(os.path.basename(src), r.stderr.decode(errors="replace")[:400].replace("\r", ""))
+        return os.path.basename(src), f"fail:{r.returncode}"
 
 
 def main():

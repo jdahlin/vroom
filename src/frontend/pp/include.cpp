@@ -1,4 +1,5 @@
 /* vcc preprocessor: include search, entering files, #include */
+#include "port/path.h"
 #include <atomic>
 #include "port/fd.h"
 #include "common/attributes.h"
@@ -76,7 +77,8 @@ static const lex::File *path_try_inner(const char *cwd, const char *path,
                                    std::memory_order_relaxed);
     const lex::File *f;
 
-    if (!off && (!cwd || path[0] == '/') && !pp::directory_exists(path, len)) {
+    if (!off && (!cwd || port::path_is_absolute(path)) &&
+        !pp::directory_exists(path, len)) {
         std::atomic_fetch_add_explicit(&pp::include_guard_skip_count, 1,
                                        std::memory_order_relaxed);
         return nullptr;
@@ -133,7 +135,7 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
     *used = 0;
     if (nlen + 2 >= sizeof(buf))
         return nullptr;
-    if (name[0] == '/') {
+    if (port::path_is_absolute(name)) {
         memcpy(buf, name, nlen);
         buf[nlen] = 0;
         *path = pp::string_copy(p, buf, nlen);
@@ -149,7 +151,7 @@ include_find_inner(pp::Context *p, const pp::PpContext *from, const char *name,
         } else {
             fp = "./";
         }
-        const char *sl = strrchr(fp, '/');
+        const char *sl = port::path_last_separator(fp);
         size_t dl;
         if (sl) {
             dl = static_cast<size_t>(sl - fp) + 1;
@@ -405,7 +407,8 @@ include_find_at(pp::Context *p, const pp::PpContext *from, const char *name,
 
     if (ie)
         *ie = nullptr;
-    if (name[0] == '/' || sig == PP_HEADER_CACHE_NONE || !from || nlen >= 2048)
+    if (port::path_is_absolute(name) || sig == PP_HEADER_CACHE_NONE || !from ||
+        nlen >= 2048)
         goto slow;
     mode = pp::include_lookup_mode(p, from, angled, next, &fp, &dl);
     if (dl >= 2048)
@@ -706,7 +709,8 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
         } else {
             continue;
         }
-        if (!nl || nl >= 1024 || name[0] == '/' || memchr(name, '\n', nl))
+        if (!nl || nl >= 1024 || port::path_is_absolute(name) ||
+            memchr(name, '\n', nl))
             continue;
         mode = pp::include_lookup_mode(
             p, c, angled, d->kind == pp::PpDirectiveIncludeNext, &fp, &dl);
@@ -827,7 +831,7 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
     c->search_directory = sdir;
     c->spelled_path = path;
     {
-        const char *sl = strrchr(path, '/');
+        const char *sl = port::path_last_separator(path);
 
         if (sl) {
             c->spelled_directory_length = static_cast<uint32_t>(sl - path) + 1;

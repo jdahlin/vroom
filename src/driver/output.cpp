@@ -10,6 +10,7 @@
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
+#include "port/path.h"
 #include "port/clock.h"
 #include "port/connection.h"
 #include "port/memory.h"
@@ -26,7 +27,7 @@ namespace driver
 VPRIV const char *path_resolve(const char *cwd, const char *path, char *buf,
                                size_t cap)
 {
-    if (!cwd || path[0] == '/')
+    if (!cwd || port::path_is_absolute(path))
         return path;
     snprintf(buf, cap, "%s/%s", cwd, path);
     return buf;
@@ -238,8 +239,8 @@ VPRIV int object_write(const char *cwd, const char *out, int outfd, int errfd,
 VPRIV const char *object_name(const char *main_file, char *buf, size_t cap)
 {
     const char *b;
-    if (strrchr(main_file, '/')) {
-        b = strrchr(main_file, '/') + 1;
+    if (port::path_last_separator(main_file)) {
+        b = port::path_last_separator(main_file) + 1;
     } else {
         b = main_file;
     }

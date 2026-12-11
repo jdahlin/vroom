@@ -29,6 +29,7 @@
  *                  (tab separated, last column the main file); vbench.py
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
+#include "port/path.h"
 #include "port/cpu.h"
 #include "port/resources.h"
 #include "port/clock.h"
@@ -278,11 +279,12 @@ static int vpp_vlink_spawn(int argc, char **argv, void *ctx)
     char self[4096], path[4200];
 
     (void)argc, (void)ctx;
-    if (!port::executable_path(self, sizeof self) || !strrchr(self, '/')) {
+    if (!port::executable_path(self, sizeof self) ||
+        !port::path_last_separator(self)) {
         fprintf(stderr, "vcc: error: cannot find vlink\n");
         return 1;
     }
-    *strrchr(self, '/') = 0;
+    *port::path_last_separator(self) = 0;
     snprintf(path, sizeof path, "%s/vlink", self);
     argv[0] = path;
     return port::process_run(path, argv);

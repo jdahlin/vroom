@@ -37,6 +37,7 @@
  * so the overlay is all the second pass needs.  Exit status 0 with the patch,
  * 1 with a reason on stderr.
  */
+#include "port/path.h"
 #include <algorithm>
 #include <array>
 #include <errno.h>
@@ -415,7 +416,7 @@ struct Paths {
         char given[PATH_MAX * 2], real[PATH_MAX];
         if (n >= PATH_MAX)
             refuse("a path too long");
-        if (path[0] == '/')
+        if (port::path_is_absolute(path))
             snprintf(given, sizeof given, "%.*s", static_cast<int>(n), path);
         else
             snprintf(given, sizeof given, "%s/%.*s", directory,
@@ -933,7 +934,7 @@ bool dependencies_hold(const Job &j, const char *name, size_t n)
     if (!j.dependencies)
         return true;
     std::array<char, PATH_MAX * 2> path;
-    if (j.dependencies[0] == '/')
+    if (port::path_is_absolute(j.dependencies))
         snprintf(path.data(), sizeof path, "%s", j.dependencies);
     else
         snprintf(path.data(), sizeof path, "%s/%s", j.c->directory,
@@ -962,7 +963,7 @@ bool dependencies_hold(const Job &j, const char *name, size_t n)
         char saved = word[w];
         word[w] = 0;
         std::array<char, PATH_MAX * 2> file;
-        if (word[0] == '/')
+        if (port::path_is_absolute(word))
             snprintf(file.data(), sizeof file, "%s", word);
         else
             snprintf(file.data(), sizeof file, "%s/%s", j.c->directory, word);
@@ -982,7 +983,7 @@ size_t unity_split(const Command &c, size_t target)
     size_t length;
     /* (`file` may be relative to `directory`) */
     char source[PATH_MAX];
-    if (c.file[0] == '/')
+    if (port::path_is_absolute(c.file))
         snprintf(source, sizeof source, "%s", c.file);
     else
         snprintf(source, sizeof source, "%s/%s", c.directory, c.file);
@@ -1012,7 +1013,7 @@ size_t unity_split(const Command &c, size_t target)
             port::FileStat st;
             size_t bytes = 4096;
             if (close) {
-                if (name[0] == '/')
+                if (port::path_is_absolute(name))
                     snprintf(path.data(), sizeof path, "%.*s",
                              static_cast<int>(close - name), name);
                 else

@@ -1,4 +1,5 @@
 /* vcc preprocessor: #embed (C23) and __has_embed: parameters, search, the file's bytes as integer literals */
+#include "port/path.h"
 #include "port/sync.h"
 #include <array>
 #include "common/literal.h"
@@ -176,7 +177,7 @@ static const lex::File *embed_file_find(pp::Context *p,
 
     if (nlen + 3 >= sizeof(buf))
         return nullptr;
-    if (name[0] == '/') {
+    if (port::path_is_absolute(name)) {
         memcpy(buf.data(), name, nlen), buf[nlen] = 0;
         *path = pp::string_copy(p, buf.data(), nlen);
         return pp::path_try(p->options, buf.data(), nlen);
@@ -187,7 +188,7 @@ static const lex::File *embed_file_find(pp::Context *p,
         } else {
             fp = "./";
         }
-        sl = strrchr(fp, '/');
+        sl = port::path_last_separator(fp);
         if (sl) {
             dl = static_cast<size_t>(sl - fp) + 1;
         } else {

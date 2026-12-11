@@ -87,6 +87,23 @@ inline FileStat file_stat_of(const struct _stat64 &s)
             0,
             {s.st_mtime, 0}};
 }
+/* the file's identity (volume and index: what st_dev and st_ino are on POSIX)
+   and its modification time to 100 ns, from an open handle */
+inline void file_identity(HANDLE h, FileStat *out)
+{
+    BY_HANDLE_FILE_INFORMATION info;
+
+    if (h == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(h, &info))
+        return;
+    out->st_dev = info.dwVolumeSerialNumber;
+    out->st_ino =
+        (static_cast<uint64_t>(info.nFileIndexHigh) << 32) | info.nFileIndexLow;
+    uint64_t t =
+        (static_cast<uint64_t>(info.ftLastWriteTime.dwHighDateTime) << 32) |
+        info.ftLastWriteTime.dwLowDateTime;
+    out->st_mtim = {static_cast<time_t>(t / 10000000ull - 11644473600ull),
+                    static_cast<long>(t % 10000000ull * 100)};
+}
 /* dir/path in out; false when it does not fit */
 inline bool join_in_dir(Dir dir, const char *path, char *out, size_t cap)
 {
@@ -173,6 +190,7 @@ inline int file_stat(int fd, FileStat *out)
     if (_fstat64(fd, &s))
         return -1;
     *out = detail::file_stat_of(s);
+    detail::file_identity(reinterpret_cast<HANDLE>(_get_osfhandle(fd)), out);
     return 0;
 }
 inline int path_stat(const char *path, FileStat *out)
@@ -181,6 +199,12 @@ inline int path_stat(const char *path, FileStat *out)
     if (_stat64(path, &s))
         return -1;
     *out = detail::file_stat_of(s);
+    HANDLE h = CreateFileA(
+        path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    detail::file_identity(h, out);
+    if (h != INVALID_HANDLE_VALUE)
+        CloseHandle(h);
     return 0;
 }
 inline int path_stat_link(const char *path, FileStat *out)

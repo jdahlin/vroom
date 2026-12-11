@@ -1,4 +1,5 @@
 /* SARIF 2.1 output. */
+#include "port/path.h"
 #include <array>
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
@@ -33,12 +34,12 @@ static void diag_sarif_artifact_append(common::Buffer *b, const char *name,
 {
     common::Buffer u = {.p = nullptr};
 
-    if (nl && name[0] == '/')
+    if (nl && port::path_is_absolute(name))
         common::buffer_string_append(&u, "file://");
     diag_sarif_uri_path_append(&u, name, nl);
     common::buffer_string_append(b, "{\"uri\":");
     pp::diag_json_string_append(b, u.p, u.n);
-    if (!(nl && name[0] == '/'))
+    if (!(nl && port::path_is_absolute(name)))
         common::buffer_string_append(b, R"(,"uriBaseId":"%SRCROOT%")");
     common::buffer_string_append(b, "}");
     free(u.p);

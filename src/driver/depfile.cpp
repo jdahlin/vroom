@@ -9,6 +9,7 @@
  * .d) in the job.  The text is built in a job buffer and written with driver_output_file_write/driver_output_write; a failure
  * is reported on the job's error fd and returned as 1.
  */
+#include "port/path.h"
 #include "driver-internal.h"
 
 namespace driver
@@ -127,7 +128,7 @@ VPRIV void depfile_names(driver::Job *job)
             st = driver::object_name(
                 job->main_file, job->dependency_target_buffer + 2048, 2048);
         }
-        const char *sl = strrchr(st, '/'), *dot = strrchr(st, '.');
+        const char *sl = port::path_last_separator(st), *dot = strrchr(st, '.');
 
         if (dot && sl && dot < sl)
             dot = nullptr;

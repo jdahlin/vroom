@@ -17,6 +17,7 @@
  *
  *   VPP_TIME=1   report the preprocessing time on the error fd
  */
+#include "port/path.h"
 #include "port/clock.h"
 #include <array>
 #include "port/fd.h"
@@ -65,13 +66,13 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
             driver::object_name(job->main_file, job->object_name_buffer,
                                 sizeof(job->object_name_buffer));
     const char *selected;
-    if (job->main_file[0] == '/' || !env->cwd) {
+    if (port::path_is_absolute(job->main_file) || !env->cwd) {
         selected = "";
     } else {
         selected = env->cwd;
     }
     const char *selected_2;
-    if (job->main_file[0] == '/' || !env->cwd) {
+    if (port::path_is_absolute(job->main_file) || !env->cwd) {
         selected_2 = "";
     } else {
         selected_2 = "/";

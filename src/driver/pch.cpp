@@ -7,6 +7,7 @@
  * the header first, as -include would (the front end analyses it again, or
  * takes it from a prefix worker later).  A clang-made .pch is "not a PCH".
  */
+#include "port/path.h"
 #include <array>
 #include "port/fd.h"
 #include "driver-internal.h"
@@ -690,7 +691,7 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
     port::FileStat st;
 
     memset(r, 0, sizeof *r);
-    if (path[0] == '/')
+    if (port::path_is_absolute(path))
         snprintf(full.data(), full.size(), "%s", path);
     else
         snprintf(full.data(), full.size(), "%s/%s", cwd, path);
@@ -913,7 +914,7 @@ unsigned long long pch_recipe_current(const char *cwd, const char *path)
     PchRecipe r = {};
     std::array<char, 4096> full;
 
-    if (path[0] == '/')
+    if (port::path_is_absolute(path))
         snprintf(full.data(), full.size(), "%s", path);
     else
         snprintf(full.data(), full.size(), "%s/%s", cwd, path);

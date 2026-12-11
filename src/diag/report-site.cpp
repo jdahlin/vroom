@@ -1,4 +1,5 @@
 /* The VCC_TRACK_DIAG debug aid: where in vcc each diagnostic was reported. */
+#include "port/path.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
@@ -36,7 +37,7 @@ VPRIV void diag_report_site_text(common::Buffer *b, const void *pc)
             common::buffer_append(b, l + 4, strcspn(l + 4, "\n"));
         }
     } else {
-        const char *base = strrchr(di.path, '/');
+        const char *base = port::path_last_separator(di.path);
 
         const char *selected;
         if (base) {
