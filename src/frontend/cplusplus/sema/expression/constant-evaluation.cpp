@@ -10873,40 +10873,65 @@ uint32_t SemanticAnalysis::switch_target(uint32_t node, uint64_t value,
     switch (x.kind) {
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
-        CheckedSpan<const uint32_t> items = semantics.items(x.first);
-        for (uint32_t i = 0; i < x.count && !found; i++) {
+        uint32_t first = 0, count = 0;
+        if (x.kind == SemanticNode::Kind::Block) {
+            auto block = x.as<SemanticNode::Kind::Block>();
+            first = block.statements_first();
+            count = block.statements_count();
+        } else {
+            auto list = x.as<SemanticNode::Kind::Declarations>();
+            first = list.declarations_first();
+            count = list.declarations_count();
+        }
+        CheckedSpan<const uint32_t> items = semantics.items(first);
+        for (uint32_t i = 0; i < count && !found; i++) {
             other = switch_target(items[i], value, found);
             if (other && (found || !target))
                 target = other;
         }
         return target;
     }
-    case SemanticNode::Kind::CaseLabel:
-        if (x.value == value) {
+    case SemanticNode::Kind::CaseLabel: {
+        auto label = x.as<SemanticNode::Kind::CaseLabel>();
+        if (label.low() == value) {
             found = true;
             return node;
         }
-        return switch_target(x.a, value, found);
+        return switch_target(label.substatement(), value, found);
+    }
     case SemanticNode::Kind::DefaultLabel:
-        target = switch_target(x.a, value, found);
+        target = switch_target(
+            x.as<SemanticNode::Kind::DefaultLabel>().substatement(), value,
+            found);
         if (found)
             return target;
         return node;
     case SemanticNode::Kind::IdentifierLabel:
+        return switch_target(
+            x.as<SemanticNode::Kind::IdentifierLabel>().substatement(), value,
+            found);
     case SemanticNode::Kind::DoStatement:
-        return switch_target(x.a, value, found);
+        return switch_target(
+            x.as<SemanticNode::Kind::DoStatement>().substatement(), value,
+            found);
     case SemanticNode::Kind::WhileStatement:
-        return switch_target(x.b, value, found);
+        return switch_target(
+            x.as<SemanticNode::Kind::WhileStatement>().substatement(), value,
+            found);
     case SemanticNode::Kind::ForStatement:
-        return switch_target(x.d, value, found);
-    case SemanticNode::Kind::IfStatement:
-        target = switch_target(x.b, value, found);
+        return switch_target(
+            x.as<SemanticNode::Kind::ForStatement>().substatement(), value,
+            found);
+    case SemanticNode::Kind::IfStatement: {
+        auto chosen = x.as<SemanticNode::Kind::IfStatement>();
+        target = switch_target(chosen.substatement(), value, found);
         if (found)
             return target;
-        other = switch_target(x.c, value, found);
+        other = switch_target(chosen.otherwise(), value, found);
         if (other && (found || !target))
             target = other;
         return target;
+    }
     /* a nested switch statement's labels are its own */
     default:
         return 0;
@@ -10946,7 +10971,7 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         case SemanticNode::Kind::IdentifierLabel:
             if (node == state.seek)
                 state.seek = 0;
-            return evaluate_statement(state, x.a, returned, result);
+            return evaluate_statement(state, x.children()[0], returned, result);
         /* [stmt.switch]/5: a label inside a selection or iteration
            statement (Duff's device): the statement entered at its
            substatement, below */
@@ -10973,15 +10998,27 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
                -fms-compatibility mode (MSVC's __assume does not) */
             return Constness::Constant;
         ConstantValue value;
-        c = evaluate_condition(state, x.a, value);
+        c = evaluate_condition(
+            state, x.as<SemanticNode::Kind::AssumeStatement>().condition(),
+            value);
         if (c == Constness::Constant && value.integer == 0)
             return CONST_NOT_CONSTANT_NOTE(rule_note::assumption_false);
         return Constness::Constant;
     }
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
-        CheckedSpan<const uint32_t> items = semantics.items(x.first);
-        for (uint32_t i = 0; i < x.count; i++) {
+        uint32_t first = 0, count = 0;
+        if (x.kind == SemanticNode::Kind::Block) {
+            auto block = x.as<SemanticNode::Kind::Block>();
+            first = block.statements_first();
+            count = block.statements_count();
+        } else {
+            auto list = x.as<SemanticNode::Kind::Declarations>();
+            first = list.declarations_first();
+            count = list.declarations_count();
+        }
+        CheckedSpan<const uint32_t> items = semantics.items(first);
+        for (uint32_t i = 0; i < count; i++) {
             c = evaluate_statement(state, items[i], returned, result);
             if (c != Constness::Constant || returned || state.jump != JumpNone)
                 break;
@@ -10993,35 +11030,40 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         return c;
     }
     case SemanticNode::Kind::ExpressionStatement: {
+        uint32_t expression =
+            x.as<SemanticNode::Kind::ExpressionStatement>().expression();
         ConstantValue discarded;
         /* [class.temporary]/4: a discarded prvalue of a class type with a
            destructor is a temporary destroyed at once: not run yet */
         QualifiedType destroyed;
-        bool in_place = semantics[x.a].kind == SemanticNode::Kind::Construct &&
-                        semantics[x.a].a;
+        bool in_place =
+            semantics[expression].kind == SemanticNode::Kind::Construct &&
+            semantics[expression].a;
         size_t mark = state.destructions.size();
         state.temporaries_ok++;
-        if (!in_place && semantics[x.a].category == ValueCategory::Prvalue &&
-            element_destructor(semantics[x.a].type, destroyed)) {
+        if (!in_place &&
+            semantics[expression].category == ValueCategory::Prvalue &&
+            element_destructor(semantics[expression].type, destroyed)) {
             /* the temporary is made, then destroyed at the semicolon */
-            c = evaluate_node(state, x.a, discarded);
+            c = evaluate_node(state, expression, discarded);
             if (c == Constness::Constant && is_object_value(discarded)) {
                 ConstantEvaluation::Object o;
                 o.frame = state.frame;
                 o.value = discarded;
                 append_object(state, o);
-                add_destroyed(state, semantics[x.a].type);
+                add_destroyed(state, semantics[expression].type);
             } else if (c == Constness::Constant) {
                 c = CONST_UNKNOWN;
             }
         } else {
-            c = evaluate_node(state, x.a, discarded);
+            c = evaluate_node(state, expression, discarded);
         }
         state.temporaries_ok--;
         return end_full_expression(state, mark, c, result);
     }
     case SemanticNode::Kind::DeclarationStatement: {
-        const Entity &e = entity_table[x.entity_a()];
+        auto declared = x.as<SemanticNode::Kind::DeclarationStatement>();
+        const Entity &e = entity_table[declared.variable()];
         /* [dcl.constexpr]/3.5.3: "a definition of a variable of non-literal
            type or of static or thread storage duration" may not be in the
            body; references and objects of other types: not modelled */
@@ -11051,11 +11093,11 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         /* [basic.scope.pdecl]/1: the variable is in scope in its own
            initializer */
         ConstantEvaluation::Object o;
-        o.entity = x.entity_a();
+        o.entity = declared.variable();
         o.frame = state.frame;
         auto index = state.objects.size();
         append_object(state, o);
-        uint32_t init = x.b;
+        uint32_t init = declared.initializer();
         if (state.seek)
             init = 0;
         size_t mark = state.destructions.size();
@@ -11073,26 +11115,29 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         return c;
     }
     case SemanticNode::Kind::IfStatement: {
+        auto chosen = x.as<SemanticNode::Kind::IfStatement>();
         /* entered at a label in one of its substatements: the condition
            is not evaluated, the init-statement only declares its
            variables (the seek runs it as such) */
         if (state.seek) {
-            if (x.d)
-                c = evaluate_statement(state, x.d, returned, result);
+            if (chosen.init())
+                c = evaluate_statement(state, chosen.init(), returned, result);
             if (c == Constness::Constant)
-                c = evaluate_statement(state, x.b, returned, result);
-            if (c == Constness::Constant && state.seek && x.c)
-                c = evaluate_statement(state, x.c, returned, result);
+                c = evaluate_statement(state, chosen.substatement(), returned,
+                                       result);
+            if (c == Constness::Constant && state.seek && chosen.otherwise())
+                c = evaluate_statement(state, chosen.otherwise(), returned,
+                                       result);
             return leave_scope(state, saved, saved_elements, returned, result,
                                c);
         }
-        if (x.d) {
-            c = evaluate_statement(state, x.d, returned, result);
+        if (chosen.init()) {
+            c = evaluate_statement(state, chosen.init(), returned, result);
             if (c != Constness::Constant)
                 return c;
         }
         ConstantValue value;
-        if (x.op == 2) {
+        if (chosen.mode() == 2) {
             /* if consteval: as __builtin_is_constant_evaluated() */
             if (state.potential || state.any_expression)
                 return CONST_UNKNOWN;
@@ -11102,37 +11147,45 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
             if (state.not_manifest)
                 value.integer = 0;
         } else {
-            c = evaluate_condition(state, x.a, value);
+            c = evaluate_condition(state, chosen.condition(), value);
         }
         if (c == Constness::Constant) {
-            if (value.integer != 0 && x.b)
-                c = evaluate_statement(state, x.b, returned, result);
-            else if (value.integer == 0 && x.c)
-                c = evaluate_statement(state, x.c, returned, result);
+            if (value.integer != 0 && chosen.substatement())
+                c = evaluate_statement(state, chosen.substatement(), returned,
+                                       result);
+            else if (value.integer == 0 && chosen.otherwise())
+                c = evaluate_statement(state, chosen.otherwise(), returned,
+                                       result);
         }
         return leave_scope(state, saved, saved_elements, returned, result, c);
     }
     case SemanticNode::Kind::WhileStatement:
     case SemanticNode::Kind::DoStatement:
     case SemanticNode::Kind::ForStatement: {
-        uint32_t condition = x.a, body = x.b, expression = 0;
+        uint32_t condition = 0, body = 0, expression = 0;
         /* [stmt.do]/2: "The test takes place after each execution of the
            statement." */
         bool skip_test = false;
         /* entered at a label in its body: the first test (and a for
            statement's init-statement) is passed over */
         bool entered = state.seek != 0;
-        if (x.kind == SemanticNode::Kind::DoStatement) {
-            condition = x.b;
-            body = x.a;
+        if (x.kind == SemanticNode::Kind::WhileStatement) {
+            auto loop = x.as<SemanticNode::Kind::WhileStatement>();
+            condition = loop.condition();
+            body = loop.substatement();
+        } else if (x.kind == SemanticNode::Kind::DoStatement) {
+            auto loop = x.as<SemanticNode::Kind::DoStatement>();
+            condition = loop.condition();
+            body = loop.substatement();
             skip_test = true;
-        } else if (x.kind == SemanticNode::Kind::ForStatement) {
-            condition = x.b;
-            body = x.d;
-            expression = x.c;
+        } else {
+            auto loop = x.as<SemanticNode::Kind::ForStatement>();
+            condition = loop.condition();
+            body = loop.substatement();
+            expression = loop.step();
             /* (entered: it only declares, in the seek) */
-            if (x.a) {
-                c = evaluate_statement(state, x.a, returned, result);
+            if (loop.init()) {
+                c = evaluate_statement(state, loop.init(), returned, result);
                 if (c != Constness::Constant)
                     return c;
             }
@@ -11172,13 +11225,15 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         }
         return leave_scope(state, saved, saved_elements, returned, result, c);
     }
-    case SemanticNode::Kind::ArrayLoop:
-        for (uint64_t i = 0; i < x.value; i++) {
+    case SemanticNode::Kind::ArrayLoop: {
+        auto loop = x.as<SemanticNode::Kind::ArrayLoop>();
+        for (uint64_t i = 0; i < loop.elements(); i++) {
             uint64_t index = i;
-            if (x.b)
-                index = x.value - 1 - i;
+            if (loop.backwards())
+                index = loop.elements() - 1 - i;
             state.array_indexes.append(index);
-            c = evaluate_statement(state, x.a, returned, result);
+            c = evaluate_statement(state, loop.substatement(), returned,
+                                   result);
             state.array_indexes.resize(state.array_indexes.size() - 1);
             if (c != Constness::Constant || returned || state.jump != JumpNone)
                 break;
@@ -11188,39 +11243,46 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
             }
         }
         return c;
+    }
     case SemanticNode::Kind::BreakStatement:
         state.jump = JumpBreak;
         return c;
     case SemanticNode::Kind::ContinueStatement:
         state.jump = JumpContinue;
         return c;
-    case SemanticNode::Kind::ReturnStatement:
+    case SemanticNode::Kind::ReturnStatement: {
+        uint32_t operand =
+            x.as<SemanticNode::Kind::ReturnStatement>().operand();
         result = ConstantValue();
-        if (x.a) {
+        if (operand) {
             size_t mark = state.destructions.size();
             state.temporaries_ok++;
-            c = evaluate_node(state, x.a, result);
+            c = evaluate_node(state, operand, result);
             state.temporaries_ok--;
             c = end_full_expression(state, mark, c, result);
         }
         returned = true;
         return c;
+    }
     case SemanticNode::Kind::IdentifierLabel:
     case SemanticNode::Kind::CaseLabel:
     case SemanticNode::Kind::DefaultLabel:
-        return evaluate_statement(state, x.a, returned, result);
+        return evaluate_statement(state, x.children()[0], returned, result);
     case SemanticNode::Kind::SwitchStatement: {
-        if (x.d) {
-            c = evaluate_statement(state, x.d, returned, result);
+        auto selection = x.as<SemanticNode::Kind::SwitchStatement>();
+        if (selection.init()) {
+            c = evaluate_statement(state, selection.init(), returned, result);
             if (c != Constness::Constant)
                 return c;
         }
         ConstantValue value;
-        c = evaluate_condition(state, x.a, value);
-        uint32_t condition = x.a;
+        c = evaluate_condition(state, selection.condition(), value);
+        uint32_t condition = selection.condition();
         if (semantics[condition].kind ==
             SemanticNode::Kind::ConditionDeclaration)
-            condition = semantics[condition].b;
+            condition = semantics[condition]
+                            .as<SemanticNode::Kind::ConditionDeclaration>()
+                            .condition();
         FundamentalType t = evaluated_type(semantics[condition].type);
         if (c == Constness::Constant &&
             (t == FundamentalType::None || wide_integer(t)))
@@ -11234,9 +11296,10 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
                label.  If no case matches and if there is no default then
                none of the statements in the switch is executed." */
             bool found = false;
-            state.seek = switch_target(x.b, kept_of(t, value), found);
+            uint32_t body = selection.substatement();
+            state.seek = switch_target(body, kept_of(t, value), found);
             if (state.seek)
-                c = evaluate_statement(state, x.b, returned, result);
+                c = evaluate_statement(state, body, returned, result);
             /* a label inside a statement the seek passed over */
             if (state.seek)
                 c = CONST_UNKNOWN;
@@ -11260,7 +11323,9 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
                 return CONST_UNKNOWN;
             return CONST_NOT_CONSTANT_RULE;
         }
-        return evaluate_statement(state, x.a, returned, result);
+        return evaluate_statement(
+            state, x.as<SemanticNode::Kind::TryStatement>().block(), returned,
+            result);
     default:
         return CONST_UNKNOWN;
     }

@@ -54,8 +54,18 @@ void walk_constexpr_body(const SemanticTree &tree, uint32_t n,
     switch (x.kind) {
     case SemanticNode::Kind::Block:
     case SemanticNode::Kind::Declarations: {
-        CheckedSpan<const uint32_t> items = tree.items(x.first);
-        for (uint32_t i = 0; i < x.count; i++)
+        uint32_t first = 0, count = 0;
+        if (x.kind == SemanticNode::Kind::Block) {
+            auto block = x.as<SemanticNode::Kind::Block>();
+            first = block.statements_first();
+            count = block.statements_count();
+        } else {
+            auto list = x.as<SemanticNode::Kind::Declarations>();
+            first = list.declarations_first();
+            count = list.declarations_count();
+        }
+        CheckedSpan<const uint32_t> items = tree.items(first);
+        for (uint32_t i = 0; i < count; i++)
             walk_constexpr_body(tree, items[i], found);
         return;
     }
@@ -68,7 +78,8 @@ void walk_constexpr_body(const SemanticTree &tree, uint32_t n,
     case SemanticNode::Kind::GotoStatement:
     case SemanticNode::Kind::IndirectGotoStatement:
         /* (a goto with op 1 was written as a computed one) */
-        if (x.kind == SemanticNode::Kind::GotoStatement && !x.op)
+        if (x.kind == SemanticNode::Kind::GotoStatement &&
+            !x.as<SemanticNode::Kind::GotoStatement>().written_computed())
             break;
         if (!found.computed_goto)
             found.computed_goto = x.at;
@@ -86,22 +97,32 @@ void walk_constexpr_body(const SemanticTree &tree, uint32_t n,
         break;
     }
     switch (x.kind) {
-    case SemanticNode::Kind::IfStatement:
-        walk_constexpr_body(tree, x.b, found);
-        walk_constexpr_body(tree, x.c, found);
+    case SemanticNode::Kind::IfStatement: {
+        auto chosen = x.as<SemanticNode::Kind::IfStatement>();
+        walk_constexpr_body(tree, chosen.substatement(), found);
+        walk_constexpr_body(tree, chosen.otherwise(), found);
         return;
+    }
     case SemanticNode::Kind::WhileStatement:
+        walk_constexpr_body(
+            tree, x.as<SemanticNode::Kind::WhileStatement>().substatement(),
+            found);
+        return;
     case SemanticNode::Kind::SwitchStatement:
-        walk_constexpr_body(tree, x.b, found);
+        walk_constexpr_body(
+            tree, x.as<SemanticNode::Kind::SwitchStatement>().substatement(),
+            found);
         return;
     case SemanticNode::Kind::DoStatement:
     case SemanticNode::Kind::CaseLabel:
     case SemanticNode::Kind::DefaultLabel:
     case SemanticNode::Kind::IdentifierLabel:
-        walk_constexpr_body(tree, x.a, found);
+        walk_constexpr_body(tree, x.children()[0], found);
         return;
     case SemanticNode::Kind::ForStatement:
-        walk_constexpr_body(tree, x.d, found);
+        walk_constexpr_body(
+            tree, x.as<SemanticNode::Kind::ForStatement>().substatement(),
+            found);
         return;
     default:
         return;

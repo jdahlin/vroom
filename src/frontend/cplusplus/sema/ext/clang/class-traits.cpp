@@ -2190,7 +2190,8 @@ void SemanticAnalysis::find_named_return(uint32_t statement, EntityIndex &found,
         n.kind > SemanticNode::Kind::NullStatement)
         return;
     if (n.kind == SemanticNode::Kind::ReturnStatement) {
-        EntityIndex e = returned_variable(n.a);
+        EntityIndex e = returned_variable(
+            n.as<SemanticNode::Kind::ReturnStatement>().operand());
         if (!e || (found && found != e))
             mixed = true;
         found = e;
@@ -2198,8 +2199,18 @@ void SemanticAnalysis::find_named_return(uint32_t statement, EntityIndex &found,
     }
     if (n.kind == SemanticNode::Kind::Block ||
         n.kind == SemanticNode::Kind::Declarations) {
-        CheckedSpan<const uint32_t> items = semantics.items(n.first);
-        for (uint32_t i = 0; i < n.count; i++)
+        uint32_t first = 0, count = 0;
+        if (n.kind == SemanticNode::Kind::Block) {
+            auto block = n.as<SemanticNode::Kind::Block>();
+            first = block.statements_first();
+            count = block.statements_count();
+        } else {
+            auto list = n.as<SemanticNode::Kind::Declarations>();
+            first = list.declarations_first();
+            count = list.declarations_count();
+        }
+        CheckedSpan<const uint32_t> items = semantics.items(first);
+        for (uint32_t i = 0; i < count; i++)
             find_named_return(items[i], found, mixed);
         return;
     }
@@ -2207,14 +2218,14 @@ void SemanticAnalysis::find_named_return(uint32_t statement, EntityIndex &found,
         return;
     /* [except.pre]: the handlers are the list, the try block is a */
     if (n.kind == SemanticNode::Kind::TryStatement) {
-        CheckedSpan<const uint32_t> handlers = semantics.items(n.first);
-        for (uint32_t i = 0; i < n.count; i++)
+        auto tried = n.as<SemanticNode::Kind::TryStatement>();
+        CheckedSpan<const uint32_t> handlers =
+            semantics.items(tried.handlers_first());
+        for (uint32_t i = 0; i < tried.handlers_count(); i++)
             find_named_return(handlers[i], found, mixed);
     }
-    find_named_return(n.a, found, mixed);
-    find_named_return(n.b, found, mixed);
-    find_named_return(n.c, found, mixed);
-    find_named_return(n.d, found, mixed);
+    for (uint32_t child : n.children())
+        find_named_return(child, found, mixed);
 }
 
 EntityIndex SemanticAnalysis::named_return_variable(uint32_t body) const
