@@ -212,7 +212,7 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
         c, assign(t, variable(p, t),
                   cast(variable(raw, bytes), t, cc::AstCastPointerToPointer))));
     OwnedArray<uint32_t> body;
-    if (n.value) {
+    if (n.as<SemanticNode::Kind::NewObject>().cookie()) {
         cc::AstQualifiedType counts = pointer_to(size);
         uint32_t at_count =
             cast(variable(raw, bytes), counts, cc::AstCastPointerToPointer);
@@ -230,8 +230,11 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
             c_statement(c, assign(size, stored, variable(count, size))));
         body.append(c_statement(
             c, assign(t, variable(p, t),
-                      offset_pointer(variable(raw, bytes),
-                                     static_cast<int64_t>(n.value), t))));
+                      offset_pointer(
+                          variable(raw, bytes),
+                          static_cast<int64_t>(
+                              n.as<SemanticNode::Kind::NewObject>().cookie()),
+                          t))));
     }
     if (new_object_node.initialization() &&
         node(new_object_node.initialization()).kind ==
@@ -400,7 +403,7 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
     uint32_t count = 0;
     uint32_t destroyed = 0, deallocated = 0;
     auto variable = [&] { return c_variable(c, symbol, t); };
-    if (n.value == 1) {
+    if (n.as<SemanticNode::Kind::DeleteObject>().virtual_destructor() == 1) {
         /* [expr.delete]/3: a virtual destructor, the deleting destructor
            in the slot after the complete object one destroys and
            deallocates the most derived object ([abi:vtable-components]) */
@@ -417,7 +420,7 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
         return statement_expression(void_type, block(items));
     }
     uint32_t freed = symbol;
-    if (n.value == 2) {
+    if (n.as<SemanticNode::Kind::DeleteObject>().virtual_destructor() == 2) {
         /* [abi:vtable-components] ::delete: the most derived object's
            address, p plus the offset to top two entries before the address
            point, read before the destructor changes the table pointer */
@@ -460,7 +463,7 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
             return 0;
     }
     Allocation bound(*this, freed, t, count_symbol);
-    if (n.value == 2) {
+    if (n.as<SemanticNode::Kind::DeleteObject>().virtual_destructor() == 2) {
         uint32_t callee =
             virtual_function(node(delete_object_node.destruction()).entity_b(),
                              variable(), n.at);

@@ -559,7 +559,8 @@ bool CLowering::asm_statement(const SemanticNode &n, uint32_t *index)
             return true;
         }
     /* an always_inline callee's: its record apart from the operands */
-    if ((n.value >> 8) && !cc::ast_builder_options(l->c)->vir_aid.cxx_skip_body)
+    if ((n.as<SemanticNode::Kind::GnuAsmStatement>().flags() >> 8) &&
+        !cc::ast_builder_options(l->c)->vir_aid.cxx_skip_body)
         return false;
     if (!l->asm_statement(n, true))
         return false;
