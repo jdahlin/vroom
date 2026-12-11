@@ -3804,6 +3804,26 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                           "without an object argument",
                           "over.call.func");
     }
+    /* [ext:gnu_library_builtins] __builtin_operator_new and
+       __builtin_operator_delete call a usual global allocation function
+       alone */
+    if (called && !operator_expression &&
+        tokens[n.first_token()].kind == TokenKind::Identifier) {
+        uint32_t written = tokens.identifier(n.first_token());
+        if (allocation_builtin(written)) {
+            size_t length = 0;
+            tokens.pp.identifier_spelling(written - 1, &length);
+            /* (__builtin_operator_delete's 25 characters) */
+            bool deallocation = length == 25;
+            if (!usual_global_allocation(called, deallocation))
+                return ill_formed(n,
+                                  "__builtin_operator_new and "
+                                  "__builtin_operator_delete call a usual "
+                                  "global allocation or deallocation "
+                                  "function",
+                                  "ext.gnu");
+        }
+    }
     size_t defaults = 0;
     if (called)
         defaults = entity_table[called].details().default_arguments;

@@ -194,16 +194,17 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         }
         return of_form(Sequence::Form::Bad);
     }
+    /* C++03's null pointer constant ([diff.cpp03.expr]): an integral
+       constant expression of value zero, a literal or not (false too) */
+    bool cxx03 =
+        !tokens.files.behavior.has(LanguageFeature::ListInitialization);
     bool null_pointer_constant =
-        a.zero_literal || ff == FundamentalType::StdNullptrT;
-    /* an integral constant expression of value zero that is no literal:
-       C++03's null pointer constant ([diff.cpp03.expr]), which
-       implicit_conversion does not analyse */
-    bool maybe_null =
-        fundamental_type_is_integral(ff) &&
-        !tokens.files.behavior.has(LanguageFeature::ListInitialization) &&
-        a.evaluation != Constness::NotConstant &&
-        (a.evaluation != Constness::Constant || a.value == 0);
+        a.zero_literal || ff == FundamentalType::StdNullptrT ||
+        (cxx03 && fundamental_type_is_integral(ff) &&
+         a.evaluation == Constness::Constant && a.value == 0);
+    /* one whose value the analysis does not know yet */
+    bool maybe_null = fundamental_type_is_integral(ff) && cxx03 &&
+                      a.evaluation == Constness::Unknown;
     if (tf == FundamentalType::StdNullptrT) {
         /* [conv.ptr]/1: "A null pointer constant of integral type can be
            converted to a prvalue of type std::nullptr_t." */

@@ -4979,6 +4979,9 @@ class SemanticAnalysis
        identifier) declares at its first use, 0 if it is not one */
     EntityIndex library_builtin(uint32_t name);
     EntityIndex allocation_builtin(uint32_t name);
+    /* whether f is a usual global allocation (or deallocation) function,
+       one __builtin_operator_new (or _delete) may call */
+    bool usual_global_allocation(EntityIndex f, bool deallocation);
     bool builtin_letter_type(char letter, QualifiedType &t);
     bool builtin_signature_next(const char *&s, QualifiedType &t);
     EntityIndex compiler_builtin(uint32_t name, const char *spelling,
