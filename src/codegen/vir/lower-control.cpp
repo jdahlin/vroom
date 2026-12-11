@@ -631,7 +631,7 @@ VPRIV int virbuild_va_arg_sysv(CodegenContext *e, int rap,
 
 /* the va_list at rap points at the first unnamed argument (Apple's: on the stack; Windows x64's:
    its word in the caller's argument area, where the prologue stored the register words) */
-VPRIV void virbuild_va_start(CodegenContext *e, int rap)
+VPRIV void virbuild_variadic_start(CodegenContext *e, int rap)
 {
     /* (the lowering starts the function's own kind of va_list) */
     const VirbuildContext *V = e->vir_builder;
@@ -646,8 +646,8 @@ VPRIV void virbuild_va_start(CodegenContext *e, int rap)
  * 8 bytes each (16-aligned ones aligned first, records over 16 bytes by reference) */
 /* (not inlined: its walk_argument, 3 KB, would be in the frame of every
    level of the walker's expression recursion) */
-VNOINLINE VPRIV int virbuild_va_arg(CodegenContext *e, int rap,
-                                    cc::AstQualifiedType t)
+VNOINLINE VPRIV int virbuild_variadic_next(CodegenContext *e, int rap,
+                                           cc::AstQualifiedType t)
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);

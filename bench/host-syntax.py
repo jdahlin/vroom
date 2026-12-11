@@ -24,7 +24,7 @@ GCC_FLAGS = ["-std=gnu++23", "-fno-exceptions", "-D_GNU_SOURCE", "-fsyntax-only"
 GCC_ERR = re.compile(r"^(?P<file>[^:\s]+):(?P<line>\d+):(?:\d+:)? (?:fatal )?error: (?P<msg>.*)$")
 MSVC_FLAGS = ["/nologo", "/std:c++latest", "/permissive-", "/Zc:__cplusplus", "/Zc:preprocessor",
          "/utf-8", "/EHs-c-", "/GR-", "/w", "/Zs", "/D_CRT_SECURE_NO_WARNINGS", "/DNOMINMAX",
-         "/D_CRT_NONSTDC_NO_DEPRECATE", "/DWIN32_LEAN_AND_MEAN", "/I", "src/include/host-windows", "/I", "src/include", "/I", "build/linux/src/generated/include", "/I", "src"]
+         "/D_CRT_NONSTDC_NO_DEPRECATE", "/DWIN32_LEAN_AND_MEAN", "/FIhost/posix.h", "/I", "src/include/host-windows", "/I", "src/include", "/I", "build/linux/src/generated/include", "/I", "src"]
 ERR = re.compile(r"^(?P<file>.*?)\((?P<line>\d+)(?:,\d+)?\): (?:fatal )?error (?P<code>C\d+): (?P<msg>.*)$")
 
 

@@ -87,8 +87,8 @@ struct VirbuildWalkTarget {
     static constexpr auto op_flt_rounds = &codegen::virbuild_flt_rounds;
     static constexpr auto op_hint = &codegen::virbuild_hint;
     static constexpr auto op_undecl = &virbuild_undecl;
-    static constexpr auto op_va_arg = &virbuild_va_arg;
-    static constexpr auto op_va_start = &virbuild_va_start;
+    static constexpr auto op_variadic_next = &virbuild_variadic_next;
+    static constexpr auto op_variadic_start = &virbuild_variadic_start;
     static constexpr auto op_vector_operation = &virbuild_vector_operation;
     static constexpr auto op_vector_shuffle = &virbuild_vector_shuffle;
     static constexpr auto op_vector_convert = &virbuild_vector_convert;

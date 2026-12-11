@@ -6,7 +6,6 @@
 #include "common/buffer.h"
 #include "port/cpu.h"
 #include <ctype.h>
-#include <dlfcn.h>
 #include <errno.h>
 
 namespace pp

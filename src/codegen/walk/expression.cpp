@@ -5621,7 +5621,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         int r = walk_valist_emit_t<Target>(e, arg[0]);
 
         e->msabi = cc::valist_is_ms(c, N(arg[0])->ty);
-        Target::op_va_start(e, r);
+        Target::op_variadic_start(e, r);
         Target::op_tfree(e, r);
         return codegen_value_constant(0);
     }
@@ -5929,7 +5929,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
 
         walk_scalar_check_t<Target>(e, n, x->ty);
         e->msabi = cc::valist_is_ms(c, N(x->a)->ty);
-        rp = Target::op_va_arg(e, ra, x->ty);
+        rp = Target::op_variadic_next(e, ra, x->ty);
         Target::op_tfree(e, ra);
         l = VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
                         .register_number = (uint8_t)rp, .align = 8);

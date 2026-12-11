@@ -3,7 +3,6 @@
 #include "pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
-#include <dlfcn.h>
 #include <errno.h>
 
 namespace pp

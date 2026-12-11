@@ -2,7 +2,6 @@
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
-#include <dlfcn.h>
 #include <errno.h>
 
 #define DIAG_COLOR_TYPE_OLD                                                    \

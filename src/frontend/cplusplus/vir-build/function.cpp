@@ -13009,7 +13009,7 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
             b->binary(Binary::Sub, b->compare(Compare::Eq, v, high, false),
                       b->compare(Compare::Eq, v, low, false), false, false),
             Scalar::I32, to);
-    double least = __DBL_MIN__;
+    double least = std::numeric_limits<double>::min();
     if (from == Scalar::F32)
         least = __FLT_MIN__;
     Value zero = b->floating(t, 0);
@@ -13844,7 +13844,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             if (!v)
                 return {};
             vir::Type t = ::codegen::gen::scalar_type(from);
-            double least = __DBL_MIN__;
+            double least = std::numeric_limits<double>::min();
             if (from == Scalar::F32)
                 least = __FLT_MIN__;
             Value low = b->floating(t, least),
