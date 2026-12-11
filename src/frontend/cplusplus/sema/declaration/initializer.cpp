@@ -1103,7 +1103,81 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
             QualifiedType::make(type.unqualified(), cv_none);
         ConversionSequence found;
         bool cannot_tell = false;
-        if (conversion_function_to_class(m, unqualified, found, cannot_tell)) {
+        bool to_class =
+            conversion_function_to_class(m, unqualified, found, cannot_tell);
+        /* [over.match.ctor], [over.best.ics]/4: in a direct-initialization
+           a converting constructor that [over.match.copy] finds beside the
+           conversion function binds the argument by a standard conversion
+           sequence, better than the copy constructor's user-defined one
+           through the conversion function: the constructors decide (cwg243's
+           A a1(b) with A(B) and B's operator A) */
+        if (to_class && direct) {
+            ScopedValue<bool> copying(copy_initializing_class, true);
+            ConversionSequence s = class_sequence(m, unqualified, true);
+            if (s.kind == ConversionSequence::Form::UserDefined &&
+                (s.ambiguous || s.function != found.function))
+                to_class = false;
+        }
+        /* before C++17 ([over.match.ctor], [over.best.ics]/4) the
+           constructors of a direct-initialization take the argument by
+           user-defined conversions too: one through another conversion
+           function (F(int) by operator int beside the copy constructor by
+           operator F) is indistinguishable from the copy, and the
+           initialization is ambiguous ([over.ics.rank]/3.3); one by a
+           standard conversion is better, and the constructors decide.  A
+           constructor template, or one of several parameters, is not
+           followed */
+        if (to_class && direct &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
+            bool other_function = false, unknown = false;
+            if (has_user_constructor_template(target.entity))
+                unknown = true;
+            for (EntityIndex k =
+                     entity_table[target.entity].details().first_constructor;
+                 k; k = entity_table[k].details().next_constructor) {
+                if (copy_or_move_constructor(target.entity, k))
+                    continue;
+                const struct Type &signature =
+                    type_table[entity_table[k].type.unqualified()];
+                if (!signature.parameter_count && !signature.variadic)
+                    continue;
+                if (signature.parameter_count != 1 || signature.variadic) {
+                    unknown = true;
+                    continue;
+                }
+                ConversionSequence p = implicit_conversion_sequence(
+                    m,
+                    type_table.parameters(
+                        entity_table[k].type.unqualified())[0],
+                    true);
+                if (p.kind == ConversionSequence::Form::Bad)
+                    continue;
+                if (p.kind == ConversionSequence::Form::Standard &&
+                    !p.ambiguous) {
+                    to_class = false;
+                    break;
+                }
+                if (p.kind == ConversionSequence::Form::UserDefined &&
+                    !p.ambiguous && !p.user_defined_if_viable && p.function &&
+                    p.function != found.function)
+                    other_function = true;
+                else
+                    unknown = true;
+            }
+            if (to_class && unknown)
+                return not_supported_because(
+                    at, "over.match.ctor",
+                    "a direct-initialization whose constructors take the "
+                    "argument in ways not followed");
+            if (to_class && other_function)
+                return ill_formed(at,
+                                  "the direct-initialization is ambiguous: a "
+                                  "constructor taking the argument through "
+                                  "another conversion function is no worse "
+                                  "than the copy",
+                                  "over.match.best");
+        }
+        if (to_class) {
             ScopedValue<bool> copying(copy_initializing_class, !direct);
             ConversionSequence s = class_sequence(m, unqualified, true);
             /* before C++17 the result, a prvalue, initializes the object
