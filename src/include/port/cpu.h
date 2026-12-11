@@ -1,7 +1,8 @@
 /*
  * What vcc's own code asks of the host CPU and compiler that no standard
  * header provides: the caller's return address, stack allocation, the
- * cycle counter and a prefetch hint.  The only callers of these compiler
+ * cycle counter, the thread pointer, the calling function's name and a
+ * prefetch hint.  The only callers of these compiler
  * builtins in vcc's own code.
  */
 #ifndef VCC_PORT_CPU_H
@@ -23,6 +24,22 @@ namespace port
 inline uint64_t cycle_counter()
 {
     return __builtin_readcyclecounter();
+}
+
+/* the unqualified name of the function that calls the one whose default
+   argument this is (std::source_location's function_name() is the whole
+   signature; diagnostics and harnesses read the short name) */
+[[nodiscard]] constexpr const char *
+caller_function(const char *name = __builtin_FUNCTION())
+{
+    return name;
+}
+
+/* the thread pointer register (TPIDR_EL0, %fs:0): the start of the
+   thread's TLS block on arm64, its end on x86-64 */
+inline void *thread_pointer()
+{
+    return __builtin_thread_pointer();
 }
 
 /* p will be read soon */

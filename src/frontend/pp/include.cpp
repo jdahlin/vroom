@@ -1,4 +1,5 @@
 /* vcc preprocessor: include search, entering files, #include */
+#include <atomic>
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
@@ -857,11 +858,13 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
             longjmp(*p->fatal_jump, 1);
     }
     if (fresh) {
-        int on = __atomic_load_n(&pp::prefetch_enabled, __ATOMIC_RELAXED);
+        int on = std::atomic_ref(pp::prefetch_enabled)
+                     .load(std::memory_order_relaxed);
 
         if (on < 0) /* (threads race to set it: the same value) */
-            __atomic_store_n(&pp::prefetch_enabled,
-                             on = !getenv("VPP_NOPREFETCH"), __ATOMIC_RELAXED);
+            std::atomic_ref(pp::prefetch_enabled)
+                .store(on = !getenv("VPP_NOPREFETCH"),
+                       std::memory_order_relaxed);
         if (on)
             pp::include_prefetch(p, c);
     }
