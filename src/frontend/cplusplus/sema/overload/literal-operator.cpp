@@ -188,7 +188,8 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
     bool numeric = k.preprocessing_kind == PreprocessingTokenKind::PpNumber;
     if (numeric) {
         uint32_t at = tokens.files.value_of(k).ud_suffix_offset;
-        if (!at || at >= spelling.size() || spelling.size() != k.extent)
+        if (!at || at >= spelling.size() ||
+            spelling.size() != tokens.preprocessing(t).extent)
             return not_supported_because(current_declaration, "lex.ext",
                                          "a user-defined numeric literal whose "
                                          "suffix cannot be separated");

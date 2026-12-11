@@ -119,6 +119,8 @@ class TokenStream
         uint32_t first, count;
     };
     OwnedArray<KeptPieces> kept;
+    /* token i's entry, empty if it has none */
+    CheckedSpan<const KeptPieces> kept_of(TokenIndex i) const;
     OwnedArray<PreprocessingToken> preprocessing_tokens;
     /* the names name_token gave, rare (an identifier's own number is its
        preprocessing token's, set when first asked) */
