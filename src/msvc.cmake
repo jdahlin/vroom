@@ -30,3 +30,12 @@ target_compile_definitions(vpp PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX
   "VCC_INCDIR=\"${CMAKE_CURRENT_SOURCE_DIR}/headers\"")
 target_link_options(vpp PRIVATE /STACK:8388608 /INCREMENTAL:NO)
 target_link_libraries(vpp PRIVATE kernel32 user32 psapi ws2_32)
+
+# virtest: VIR's tool (parser, verifier, interpreter, passes), its sources from the Linux build's target
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/msvc-virtest-sources.txt" msvc_virtest_sources)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS msvc-virtest-sources.txt)
+add_executable(virtest ${msvc_virtest_sources})
+foreach(prop INCLUDE_DIRECTORIES COMPILE_OPTIONS COMPILE_DEFINITIONS LINK_OPTIONS LINK_LIBRARIES)
+  get_target_property(value vpp ${prop})
+  set_target_properties(virtest PROPERTIES ${prop} "${value}")
+endforeach()
