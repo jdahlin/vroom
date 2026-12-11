@@ -265,6 +265,14 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             }
             if (checked != AnalysisResult::WellFormed)
                 entity_table[e].unknown_defaults = true;
+            /* [temp.inst]/12: the only default there is ill-formed: a call
+               that needs it is */
+            size_t with_default = 0;
+            for (const ParameterMeaning &p : function_parameters)
+                if (p.default_argument)
+                    with_default++;
+            if (checked == AnalysisResult::IllFormed && with_default == 1)
+                entity_table[e].defaults_ill_formed = true;
         }
         current_scope = saved_scope;
         lookup_horizon = saved_horizon;
