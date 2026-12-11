@@ -11018,8 +11018,8 @@ bool SemanticAnalysis::zero_data(uint32_t node) const
         return !n.value;
     if (n.kind != SemanticNode::Kind::InitializerList)
         return false;
-    for (uint32_t i = 0; i < n.count; i++)
-        if (!zero_data(semantics.items(n.first)[i]))
+    for (uint32_t i = 0; i < n.list_count(); i++)
+        if (!zero_data(semantics.items(n.list_first())[i]))
             return false;
     return true;
 }
