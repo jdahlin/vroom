@@ -772,9 +772,13 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            fails, cwg1330's FIXME) */
         bool lazy =
             listed != AnalysisResult::WellFormed && may_qualify &&
-            /* (before C++11 one not known: a member class declared later,
-               cwg1330's B<int>, which clang accepts [impl.clang]) */
-            (listed == AnalysisResult::Unsupported ||
+            /* (before C++11 a name not found yet only: a member class
+               declared later, cwg1330's B<int>, which clang accepts
+               [impl.clang]) */
+            ((listed == AnalysisResult::Unsupported &&
+              unsupported.size() > unsupported_before &&
+              !strcmp(unsupported[unsupported_before].subclause,
+                      "basic.lookup.unqual")) ||
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)) &&
             defining_class && entity_table[defining_class].instantiation;
         if (lazy) {
