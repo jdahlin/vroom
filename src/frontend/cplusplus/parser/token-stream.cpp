@@ -199,10 +199,11 @@ bool TokenStream::at_end(TokenIndex i)
     return i.index() + 1 >= tokens.size() && complete;
 }
 
-const TokenStream::KeptPieces *TokenStream::kept_of(TokenIndex i) const
+CheckedSpan<const TokenStream::KeptPieces>
+TokenStream::kept_of(TokenIndex i) const
 {
     if (!tokens[i].kept)
-        return nullptr;
+        return {};
     size_t low = 0, high = kept.size();
     while (low < high) {
         size_t middle = low + (high - low) / 2;
@@ -212,8 +213,8 @@ const TokenStream::KeptPieces *TokenStream::kept_of(TokenIndex i) const
             high = middle;
     }
     if (low < kept.size() && kept[low].at == i)
-        return &kept[low];
-    return nullptr;
+        return {&kept[low], 1};
+    return {};
 }
 
 const PreprocessingToken *TokenStream::pieces(TokenIndex i, size_t *count,
@@ -222,9 +223,9 @@ const PreprocessingToken *TokenStream::pieces(TokenIndex i, size_t *count,
     make_through(i);
     if (i.index() >= tokens.size())
         i = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)};
-    if (const KeptPieces *k = kept_of(i)) {
-        *count = k->count;
-        return preprocessing_tokens.data() + k->first;
+    if (auto k = kept_of(i); !k.empty()) {
+        *count = k[0].count;
+        return preprocessing_tokens.data() + k[0].first;
     }
     *count = 1;
     PreprocessingToken &own = rebuilt[next_rebuilt++ % 4];
@@ -246,8 +247,8 @@ PreprocessingToken TokenStream::rebuild(TokenIndex i, bool with_expansion)
         p.op_or_punc = t.op_or_punc;
     p.location = t.location;
     p.extent = t.extent;
-    if (const KeptPieces *k = kept_of(i))
-        p.extent = preprocessing_tokens[k->first].extent;
+    if (auto k = kept_of(i); !k.empty())
+        p.extent = preprocessing_tokens[k[0].first].extent;
     if (with_expansion)
         p.expansion = expansion(i);
     if (p.kind == PreprocessingTokenKind::Identifier) {
