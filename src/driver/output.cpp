@@ -10,6 +10,7 @@
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
+#include "port/sync.h"
 #include <array>
 #include "driver-internal.h"
 #include "port/reserve.h"
@@ -155,7 +156,7 @@ static struct ObjectState {
     driver::ObjectState *next;
 } *object_state_free_list;
 static _Thread_local driver::ObjectState *object_state_current;
-static pthread_mutex_t object_state_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex object_state_lock = PORT_MUTEX_INIT;
 
 VPRIV void object_state_acquire()
 {
@@ -163,11 +164,11 @@ VPRIV void object_state_acquire()
 
     if (driver::object_state_current)
         return;
-    pthread_mutex_lock(&driver::object_state_lock);
+    port::mutex_lock(&driver::object_state_lock);
     s = driver::object_state_free_list;
     if (s)
         driver::object_state_free_list = s->next;
-    pthread_mutex_unlock(&driver::object_state_lock);
+    port::mutex_unlock(&driver::object_state_lock);
     if (!s) {
         s = static_cast<driver::ObjectState *>(calloc(1, sizeof(*s)));
         s->assembler = as::as_new();
@@ -190,10 +191,10 @@ VPRIV void object_state_release()
     driver::object_state_current = nullptr;
     driver::assembler = nullptr, driver::object = nullptr,
     driver::object_buffer = nullptr;
-    pthread_mutex_lock(&driver::object_state_lock);
+    port::mutex_lock(&driver::object_state_lock);
     s->next = driver::object_state_free_list;
     driver::object_state_free_list = s;
-    pthread_mutex_unlock(&driver::object_state_lock);
+    port::mutex_unlock(&driver::object_state_lock);
 }
 
 /* lay out driver_object and write it to out */

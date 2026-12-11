@@ -27,6 +27,7 @@
  * the job is not eligible) leaves the job to the caller, which compiles it
  * without the worker: every error a user sees is that path's.
  */
+#include "port/sync.h"
 #include <array>
 #include "vccd-internal.h"
 #include "common/digest.h"
@@ -329,7 +330,7 @@ struct CxxPrefixWorker {
 };
 
 static std::array<CxxPrefixWorker, vccd::CxxPrefixWorkers> cxx_prefix_workers;
-static pthread_mutex_t cxx_prefix_mutex = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex cxx_prefix_mutex = PORT_MUTEX_INIT;
 
 struct CxxPrefixJob {
     const char *main_file, *output_file, *dependency_file, *dependency_target;
@@ -542,7 +543,7 @@ static bool cxx_prefix_acquire(const struct CxxPrefixMessage *key,
     CxxPrefixWorker *w = nullptr, *oldest = nullptr;
     bool start_it = false;
 
-    pthread_mutex_lock(&cxx_prefix_mutex);
+    port::mutex_lock(&cxx_prefix_mutex);
     for (auto &entry : cxx_prefix_workers) {
         CxxPrefixWorker *x = &entry;
 
@@ -589,7 +590,7 @@ static bool cxx_prefix_acquire(const struct CxxPrefixMessage *key,
         w->busy++;
         w->used = ++cxx_prefix_clock;
     }
-    pthread_mutex_unlock(&cxx_prefix_mutex);
+    port::mutex_unlock(&cxx_prefix_mutex);
     return hold->control >= 0;
 }
 
@@ -683,7 +684,7 @@ static bool cxx_prefix_release(CxxPrefixHold *hold, char status)
     CxxPrefixWorker *w = hold->worker;
     bool again = status == vccd::CxxPrefixStale;
 
-    pthread_mutex_lock(&cxx_prefix_mutex);
+    port::mutex_lock(&cxx_prefix_mutex);
     w->busy--;
     if (w->generation != hold->generation) {
         again = again || !status; /* replaced meanwhile */
@@ -708,7 +709,7 @@ static bool cxx_prefix_release(CxxPrefixHold *hold, char status)
             again = true;
         }
     }
-    pthread_mutex_unlock(&cxx_prefix_mutex);
+    port::mutex_unlock(&cxx_prefix_mutex);
     close(hold->control);
     return again;
 }

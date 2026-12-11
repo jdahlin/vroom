@@ -5,7 +5,7 @@
 #include "port/reserve.h"
 
 #include <errno.h>
-#include <pthread.h>
+#include "port/sync.h"
 #include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -118,8 +118,8 @@ static uintptr_t vaddress_zone_low, vaddress_zone_high, vaddress_zone_next;
 static size_t vaddress_page;
 static int vaddress_lazy;
 static struct sigaction vaddress_previous;
-static pthread_once_t vaddress_once = PTHREAD_ONCE_INIT;
-static pthread_mutex_t vaddress_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Once vaddress_once = PORT_ONCE_INIT;
+static port::Mutex vaddress_lock = PORT_MUTEX_INIT;
 
 static uintptr_t vaddress_round_up(uintptr_t x, uintptr_t to)
 {
@@ -378,12 +378,12 @@ void *vaddress_reserve(size_t n)
 {
     if (vaddress_reserve_override) [[unlikely]]
         return vaddress_reserve_override(n);
-    pthread_once(&vaddress_once, vaddress_init);
+    port::once(&vaddress_once, vaddress_init);
     if (!vaddress_lazy || !n)
         return vaddress_map_whole(n);
-    pthread_mutex_lock(&vaddress_lock);
+    port::mutex_lock(&vaddress_lock);
     void *p = vaddress_claim(n);
-    pthread_mutex_unlock(&vaddress_lock);
+    port::mutex_unlock(&vaddress_lock);
     if (!p)
         return vaddress_map_whole(n);
     return p;

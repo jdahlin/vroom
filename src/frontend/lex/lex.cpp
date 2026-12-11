@@ -15,6 +15,7 @@
 #include "port/reserve.h"
 #include <fcntl.h>
 #include <pthread.h>
+#include "port/sync.h"
 #ifdef __APPLE__
 #include <pthread/qos.h>
 #endif
@@ -982,7 +983,7 @@ size_t scratch_size(size_t size)
 }
 
 _Thread_local int identifiers_not_interned;
-static pthread_once_t tables_once = PTHREAD_ONCE_INIT;
+static port::Once tables_once = PORT_ONCE_INIT;
 
 /*
  * Mask bits from position p: one unaligned load at byte p / 8, so only the
@@ -1243,9 +1244,9 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 
     if (!std::atomic_ref<const void *>(disp[0]).load(std::memory_order_acquire))
         [[unlikely]] {
-        static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+        static port::Mutex lock = PORT_MUTEX_INIT;
 
-        pthread_mutex_lock(&lock);
+        port::mutex_lock(&lock);
         static const struct {
             const char *chars;
             const void *label;
@@ -1291,7 +1292,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
         if (!std::atomic_load_explicit(
                 reinterpret_cast<std::atomic<const void *> *>(&disp[0]),
                 std::memory_order_relaxed)) {
-            pthread_once(&lex::tables_once, lex::tables_init);
+            port::once(&lex::tables_once, lex::tables_init);
             lex::structure_tables_init();
             for (int c = 1; c < 256; c++) {
                 if (c >= 0x80) {
@@ -1308,7 +1309,7 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
             std::atomic_ref<const void *>(disp[0]).store(
                 &&l_nul, std::memory_order_release);
         }
-        pthread_mutex_unlock(&lock);
+        port::mutex_unlock(&lock);
     }
 
     for (int i = 0; i < LEX_MASK_COUNT; i++)
@@ -2513,8 +2514,8 @@ const lex::File *file_get(const char *path, size_t len)
  * needed, and the lexing threads only lex.
  */
 enum { LexPrefetchThreads = 3 };
-static pthread_mutex_t prefetch_queue_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t prefetch_queue_condition = PTHREAD_COND_INITIALIZER;
+static port::Mutex prefetch_queue_mutex = PORT_MUTEX_INIT;
+static port::Cond prefetch_queue_condition = PORT_COND_INIT;
 static lex::CacheEntry **prefetch_queue;
 static size_t prefetch_queue_head, prefetch_queue_tail, prefetch_queue_capacity;
 
@@ -2527,13 +2528,13 @@ static void *prefetch_thread_run(void *arg)
     for (;;) {
         lex::CacheEntry *e;
 
-        pthread_mutex_lock(&lex::prefetch_queue_mutex);
+        port::mutex_lock(&lex::prefetch_queue_mutex);
         while (lex::prefetch_queue_head == lex::prefetch_queue_tail)
-            pthread_cond_wait(&lex::prefetch_queue_condition,
-                              &lex::prefetch_queue_mutex);
+            port::cond_wait(&lex::prefetch_queue_condition,
+                            &lex::prefetch_queue_mutex);
         e = lex::prefetch_queue[lex::prefetch_queue_head++ %
                                 lex::prefetch_queue_capacity];
-        pthread_mutex_unlock(&lex::prefetch_queue_mutex);
+        port::mutex_unlock(&lex::prefetch_queue_mutex);
         if (lex::cache_entry_claim(e, lex::LexCacheQueued,
                                    lex::LexCacheReading)) {
             const char *src;
@@ -2570,24 +2571,19 @@ static void prefetch_threads_start()
         n = lex::LexPrefetchThreads;
     }
 
-    pthread_attr_t at;
-
     /* the threads only read files: a small stack, not the default 8 MiB
        of address space each */
-    pthread_attr_init(&at);
-    pthread_attr_setstacksize(&at, LEX_PREFETCH_STACK);
     for (int i = 0; i < (n > 0 && n <= 32 ? n : lex::LexPrefetchThreads); i++) {
-        pthread_t t;
+        port::Thread t{};
 
-        pthread_create(&t, &at, lex::prefetch_thread_run, nullptr);
-        pthread_detach(t);
+        port::thread_start(&t, LEX_PREFETCH_STACK, true,
+                           lex::prefetch_thread_run, nullptr);
     }
-    pthread_attr_destroy(&at);
 }
 
 void file_prefetch(const char *path, size_t len)
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
     bool ins;
     lex::CacheEntry *e;
 
@@ -2597,7 +2593,7 @@ void file_prefetch(const char *path, size_t len)
     e = lex::cache_entry_get(path, len, lex::LexCacheQueued, &ins);
     if (!ins)
         return;
-    pthread_mutex_lock(&lex::prefetch_queue_mutex);
+    port::mutex_lock(&lex::prefetch_queue_mutex);
     if (lex::prefetch_queue_tail - lex::prefetch_queue_head ==
         lex::prefetch_queue_capacity) { /* grow, keeping FIFO order */
         size_t cap;
@@ -2621,9 +2617,9 @@ void file_prefetch(const char *path, size_t len)
     }
     lex::prefetch_queue[lex::prefetch_queue_tail++ %
                         lex::prefetch_queue_capacity] = e;
-    pthread_cond_signal(&lex::prefetch_queue_condition);
-    pthread_mutex_unlock(&lex::prefetch_queue_mutex);
-    pthread_once(&once, lex::prefetch_threads_start);
+    port::cond_signal(&lex::prefetch_queue_condition);
+    port::mutex_unlock(&lex::prefetch_queue_mutex);
+    port::once(&once, lex::prefetch_threads_start);
 }
 
 } // namespace lex

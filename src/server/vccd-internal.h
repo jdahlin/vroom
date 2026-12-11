@@ -18,7 +18,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <pthread.h>
+#include "port/sync.h"
 #include <signal.h>
 #include <spawn.h>
 #if defined(__GLIBC__) && !defined(__APPLE__)
@@ -116,7 +116,7 @@ extern uint64_t self_build_id;
 extern char tool_directory[4096];
 extern int queue_fds[VCCD_QUEUE_SIZE];
 extern unsigned queue_head, queue_tail;
-extern pthread_mutex_t queue_lock;
+extern port::Mutex queue_lock;
 extern std::atomic<int> active_count;
 extern std::atomic<unsigned long> flush_count;
 extern int restart_argc, listen_fd;

@@ -1,0 +1,43 @@
+# Building vcc with MSVC (host port)
+
+Goal: every vcc tool compiles and runs with MSVC (`cl`, Visual Studio 2026
+Build Tools) on Windows x64, in the same source tree, with no `#ifdef _WIN32`
+scattered through the code.  Why: native Windows hosting, and `cl` as a
+compile-speed reference for vcc (the VM of `env/windows/` is where it runs).
+
+## Method: a small host layer
+
+- Code calls `port/` (and `common/`) interfaces; it never names pthread, mmap,
+  `unistd.h` or Win32.
+- An interface that must be inline for speed (locks) is a header pair with
+  one name: `include/host-posix/host/X.h` and `include/host-windows/host/X.h`;
+  the build puts one root on the include path (`host_layer` in
+  `src/CMakeLists.txt`, `/I src/include/host-windows` for `cl`), so
+  `#include <host/X.h>` needs no `#ifdef`.  `port/X.h` names the host's
+  calls once for the tree.
+- An interface that may be out of line is one header and one `.cpp` per host
+  (`port/posix/`, `port/windows/`), chosen in `port_SRC`.
+- What a host cannot do is an empty function of the interface (a QoS class, a
+  prefetch hint), not a conditional at the call site.
+- Mechanical renames (`pthread_mutex_lock` to `port::mutex_lock`) are scripted
+  and reviewed as a diff; no compatibility headers that fake POSIX on Windows.
+- Language extensions (GNU attributes, `__builtin_*`, `__int128`) go through
+  `common/` macros and functions, one definition each, per compiler.
+
+## Measure
+
+`bench/msvc-syntax.py` (run on Windows: `uv run bench\msvc-syntax.py`): `cl
+/Zs` on every `.cpp` outside `test/`, the first error of each file grouped.
+Baseline (2026-12-11, 767 files): 8 compile.
+
+## Steps
+
+| Step | What | Status |
+|---|---|---|
+| H0 | The harness | done |
+| H1 | Locks, condition variables, once, threads: `port/sync.h`, `host/threads.h`; `pthread_*` calls renamed (stack-guard, performance counters, lextest and `pthread_sigmask` stay for H3) | done |
+| H2 | Files and I/O: `unistd.h`, `sys/mman.h`, `poll.h`, `dirent.h`, `realpath` | |
+| H3 | Address space (`reserve`), stack bounds, signals, perf counters | |
+| H4 | Language: GNU `__attribute__` placement (C4430), `__builtin_*`, `__int128` | |
+| H5 | Build: CMake with `cl`/clang-cl, link, run the unit tests | |
+| H6 | The suites that run on Windows: `bench/*-test.py`, `vcc-ctests.py` | |

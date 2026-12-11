@@ -18,7 +18,7 @@
 #include "common/literal.h"
 #include "port/crc32c.h"
 #include <atomic>
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,7 +56,7 @@ struct InternTable {
 };
 
 static std::atomic<common::InternTable *> table;
-static pthread_mutex_t table_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex table_lock = PORT_MUTEX_INIT;
 static uint32_t table_used; /* slots in use (table_lock) */
 common::Vident *intern_ents;
 static std::atomic<uint32_t> nent = 1; /* id 0 = none */
@@ -198,14 +198,14 @@ static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
 {
     uint32_t empty, id;
 
-    pthread_mutex_lock(&table_lock);
+    port::mutex_lock(&table_lock);
     common::InternTable *t =
         std::atomic_load_explicit(&table, std::memory_order_relaxed);
     id = probe(t, s, len, hash, w0, w1, &empty);
     if (!id) {
         id = std::atomic_load_explicit(&nent, std::memory_order_relaxed);
         if (id >= MAX_ENT) {
-            pthread_mutex_unlock(&table_lock);
+            port::mutex_unlock(&table_lock);
             common::intern_full();
         }
         common::intern_ents[id] =
@@ -217,7 +217,7 @@ static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
         if (++table_used * 2 > (1u << t->bits))
             grow(t);
     }
-    pthread_mutex_unlock(&table_lock);
+    port::mutex_unlock(&table_lock);
     return id;
 }
 
@@ -335,9 +335,9 @@ static void init_once()
 
 void intern_init()
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
 
-    pthread_once(&once, init_once);
+    port::once(&once, init_once);
 }
 
 common::InternCache *intern_local()

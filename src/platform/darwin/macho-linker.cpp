@@ -32,7 +32,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -511,10 +511,10 @@ static bool macho_libsystem_read(MachoContext *ctx)
    first one reads it under a lock and the others wait for it */
 static bool macho_libsystem_load(MachoContext *ctx)
 {
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    pthread_mutex_lock(&lock);
+    static port::Mutex lock = PORT_MUTEX_INIT;
+    port::mutex_lock(&lock);
     bool ok = macho_libsystem_text || macho_libsystem_read(ctx);
-    pthread_mutex_unlock(&lock);
+    port::mutex_unlock(&lock);
     return ok;
 }
 

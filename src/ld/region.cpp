@@ -1,5 +1,6 @@
 /* Per-thread bump arenas that every allocation of a link comes from, and the release of big mappings. */
 
+#include "port/sync.h"
 #include "common/asan.h"
 #include "common/attributes.h"
 #include "ld-internal.h"
@@ -16,7 +17,7 @@ struct RegionBlock {
     size_t size;
 };
 static ld::RegionBlock *region_blocks; /* all blocks, freed after the link */
-static pthread_mutex_t region_blocks_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex region_blocks_lock = PORT_MUTEX_INIT;
 static __thread uint8_t *region_current, *region_end;
 static std::atomic<unsigned>
     region_generation; /* bumped when all arenas are freed */

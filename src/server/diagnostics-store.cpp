@@ -19,7 +19,7 @@
 #include "common/literal.h"
 #include "diagnostics-store.h"
 #include "common/scoped-cleanup.h"
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -60,7 +60,7 @@ static inline char *diagnostics_string_text(vccd::DiagnosticsInternedString *p)
 
 constexpr auto VCCD_DIAGNOSTICS_BUCKETS = 4096;
 
-static pthread_mutex_t diagnostics_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex diagnostics_lock = PORT_MUTEX_INIT;
 static vccd::DiagnosticsUnit
     *diagnostics_unit_buckets[VCCD_DIAGNOSTICS_BUCKETS];
 static uint64_t

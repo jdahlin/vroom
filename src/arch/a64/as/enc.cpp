@@ -12,7 +12,7 @@
 #include "arch/a64/a64.h"
 #include <string.h>
 #include <strings.h>
-#include <pthread.h>
+#include "port/sync.h"
 #include "common/span.h"
 
 struct SysReg {
@@ -72,7 +72,7 @@ static uint32_t lc_hash(const char *s, size_t n)
 
 constexpr auto SRH = 4096;
 static std::array<uint16_t, SRH> srh; /* sysregs index + 1, 0 = empty */
-static pthread_once_t srh_once = PTHREAD_ONCE_INIT;
+static port::Once srh_once = PORT_ONCE_INIT;
 
 static void srh_build()
 {
@@ -88,7 +88,7 @@ static void srh_build()
 int a64_sysreg(const char *name, size_t len, int write)
 {
     (void)write;
-    pthread_once(&srh_once, srh_build);
+    port::once(&srh_once, srh_build);
     for (uint32_t j = lc_hash(name, len) & (SRH - 1); srh[j];
          j = (j + 1) & (SRH - 1)) {
         const SysReg *r = &sysregs[srh[j] - 1];
@@ -825,7 +825,7 @@ static const auto mns = std::to_array<const Mn>({
 /* case-insensitive hash table over mns (built once) */
 constexpr auto MNH = 1024;
 static std::array<uint16_t, MNH> mnh; /* index + 1, 0 = empty */
-static pthread_once_t mnh_once = PTHREAD_ONCE_INIT;
+static port::Once mnh_once = PORT_ONCE_INIT;
 
 #define mn_hash lc_hash
 
@@ -841,7 +841,7 @@ static void mnh_build()
 
 static const Mn *lookup(const char *s, size_t n)
 {
-    pthread_once(&mnh_once, mnh_build);
+    port::once(&mnh_once, mnh_build);
     for (uint32_t j = mn_hash(s, n) & (MNH - 1); mnh[j];
          j = (j + 1) & (MNH - 1)) {
         const Mn *m = &mns[mnh[j] - 1];

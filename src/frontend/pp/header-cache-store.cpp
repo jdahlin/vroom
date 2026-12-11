@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: the shared store of deduplicated chunks and blobs */
+#include "port/sync.h"
 #include "pp-internal.h"
 #include "port/crc32c.h"
 
@@ -16,7 +17,7 @@ VPRIV void *header_cache_allocate(pp::Context *p, size_t n)
 constexpr auto PP_HEADER_CACHE_CHUNK_TABLE_BITS = 22;
 static std::atomic<std::atomic<const pp::HeaderCacheChunk *> *>
     header_cache_chunk_table;
-static pthread_once_t header_cache_chunk_once = PTHREAD_ONCE_INIT;
+static port::Once header_cache_chunk_once = PORT_ONCE_INIT;
 
 static void header_cache_chunk_table_init()
 {
@@ -58,8 +59,8 @@ header_cache_chunk_get(pp::Context *p, const void *a, uint32_t n, uint32_t esz)
 
     if (!std::atomic_load_explicit(&pp::header_cache_chunk_table,
                                    std::memory_order_acquire)) [[unlikely]]
-        pthread_once(&pp::header_cache_chunk_once,
-                     pp::header_cache_chunk_table_init);
+        port::once(&pp::header_cache_chunk_once,
+                   pp::header_cache_chunk_table_init);
     const pp::HeaderCacheChunk **cc = &p->chunk_cache_by_hash[h >> 52];
     std::atomic<const pp::HeaderCacheChunk *> *tab;
 

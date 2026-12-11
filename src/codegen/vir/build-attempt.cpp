@@ -15,6 +15,7 @@
  *   -fvir-passes=ITEMS     time, leave out or check the builder's passes by name
  *                          (pass-table.c); its lines are printed with -fvir-stats's
  */
+#include "port/sync.h"
 #include <array>
 #include "common/literal.h"
 #include "common/scoped-cleanup.h"
@@ -67,7 +68,7 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
             detail = "";
         }
     }
-    pthread_mutex_lock(&E->diagnostic_mutex);
+    port::mutex_lock(&E->diagnostic_mutex);
     if (!E->vir_failures[k].count++) {
         E->vir_failures[k].sym = s;
         const char *selected;
@@ -79,7 +80,7 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
         snprintf(E->vir_failures[k].detail, sizeof E->vir_failures[k].detail,
                  "%s", selected);
     }
-    pthread_mutex_unlock(&E->diagnostic_mutex);
+    port::mutex_unlock(&E->diagnostic_mutex);
 }
 
 /*

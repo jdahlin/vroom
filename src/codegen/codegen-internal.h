@@ -64,7 +64,7 @@
  * sym/label/node numbers); chunks are stitched in a fixed order at the end.
  */
 #include "codegen/x86-stencil.h"
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdarg.h>
 #include <atomic>
 #include <stddef.h>
@@ -375,7 +375,7 @@ struct CodegenUnit {
     uint16_t *inline_sizes;
     std::atomic<uint8_t> *
         inline_sized; /* per function: inline_sizes and recursion_groups are final */
-    pthread_mutex_t call_edge_mutex, inline_size_mutex;
+    port::Mutex call_edge_mutex, inline_size_mutex;
     CodegenInlineSearchState inline_search; /* under inline_size_mutex */
     uint16_t *
         local_use_weights; /* per local: uses weighted by loop depth (prepass) */
@@ -401,13 +401,13 @@ struct CodegenUnit {
     uint16_t
         *label_cleanup_depth; /* per label: cleanup depth at its definition */
     /* work queue (syms) */
-    pthread_mutex_t queue_mutex;
-    pthread_cond_t queue_condition;
+    port::Mutex queue_mutex;
+    port::Cond queue_condition;
     uint32_t *queue;
     uint32_t queue_head, queue_tail;
     int busy_count, thread_count, done;
     /* output */
-    pthread_mutex_t chunk_mutex;
+    port::Mutex chunk_mutex;
     CodegenChunk *chunks;
     uint32_t chunk_count;
     std::atomic<int> errors;
@@ -441,10 +441,10 @@ struct CodegenUnit {
     std::atomic<uint64_t> record_pass_counts[CODEGEN_RECORD_PASS_MAX][4];
     bool
         object_text; /* VCC_OBJ_TEXT: objects through the printer and as_run (checks the object backend) */
-    pthread_mutex_t debug_mutex; /* -g: the file table */
-    char **debug_files;          /* .file N (1-based) names */
+    port::Mutex debug_mutex; /* -g: the file table */
+    char **debug_files;      /* .file N (1-based) names */
     uint32_t debug_file_count, debug_file_capacity;
-    pthread_mutex_t diagnostic_mutex; /* diagnostics */
+    port::Mutex diagnostic_mutex; /* diagnostics */
     uint32_t errcall[256]; /* error() call sites already reported (under emu) */
     uint32_t nerrcall_loc;
     CodegenDebugFrame *

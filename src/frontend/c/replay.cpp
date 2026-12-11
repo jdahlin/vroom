@@ -31,7 +31,7 @@
  */
 #include <array>
 #include "common/literal.h"
-#include <pthread.h>
+#include "port/sync.h"
 #include <atomic>
 #include <stddef.h>
 
@@ -878,7 +878,7 @@ static inline char *replay_content_bytes(Tcont *p)
 
 constexpr auto TC_NB = 65536;
 static std::array<std::atomic<Tcont *>, TC_NB> tc_tab;
-static pthread_mutex_t tc_mu = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex tc_mu = PORT_MUTEX_INIT;
 static std::atomic<uint64_t> tc_bytes, tc_n;
 
 static const void *tc_intern(const char *b, uint32_t n)
@@ -894,7 +894,7 @@ static const void *tc_intern(const char *b, uint32_t n)
          x; x = x->next)
         if (x->h == h && x->n == n && !memcmp(replay_content_bytes(x), b, n))
             return x;
-    pthread_mutex_lock(&tc_mu);
+    port::mutex_lock(&tc_mu);
     for (x = std::atomic_load_explicit(&tc_tab[j], std::memory_order_acquire);
          x; x = x->next)
         if (x->h == h && x->n == n && !memcmp(replay_content_bytes(x), b, n))
@@ -909,7 +909,7 @@ static const void *tc_intern(const char *b, uint32_t n)
         ADD(tc_bytes, sizeof(*x) + n);
         ADD(tc_n, 1);
     }
-    pthread_mutex_unlock(&tc_mu);
+    port::mutex_unlock(&tc_mu);
     return x;
 }
 
@@ -4253,9 +4253,9 @@ static void dr_env()
 
 CC_PRIVATE void replay_region_begin(cc::Context *c)
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
 
-    pthread_once(&once, dr_env);
+    port::once(&once, dr_env);
     c->dr = nullptr;
     c->dr_on = 0;
     if (!dr_mode || c->o->dump_layouts)

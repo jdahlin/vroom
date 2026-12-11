@@ -24,6 +24,7 @@
  * A row with a `vir` entry runs that pass of the registry (vir/pass.h) on V->f.
  * An unknown pass or item fails the job with the list of passes.
  */
+#include "port/sync.h"
 #include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -554,7 +555,7 @@ static uint64_t
     virbuild_pass_read_cost; /* instructions of a vperformance_now pair (time) */
 static _Thread_local uint64_t
     virbuild_pass_overhead; /* instructions this thread spent timing passes, not yet taken */
-static pthread_once_t virbuild_pass_read_cost_once = PTHREAD_ONCE_INIT;
+static port::Once virbuild_pass_read_cost_once = PORT_ONCE_INIT;
 
 /* the job ends: a message and, where it helps, the passes there are */
 static __attribute__((noreturn)) void
@@ -729,8 +730,8 @@ VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
     if (dump_after)
         codegen::virbuild_dump_after_read(w, dump_after);
     if (w->time)
-        pthread_once(&virbuild_pass_read_cost_once,
-                     virbuild_pass_read_cost_measure);
+        port::once(&virbuild_pass_read_cost_once,
+                   virbuild_pass_read_cost_measure);
     /* every pass that runs finds the facts it needs, whichever conditional rows run */
     for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT; i++) {
         const VirbuildPass *p = &virbuild_passes[i];
@@ -866,7 +867,7 @@ struct VirbuildPassTu {
     std::array<VirbuildPassCount, VIRBUILD_PASS_COUNT + 2> c;
 };
 
-static pthread_mutex_t virbuild_pass_count_mutex = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex virbuild_pass_count_mutex = PORT_MUTEX_INIT;
 static VirbuildPassTu *virbuild_pass_count_units;
 static uint32_t vir_count_n, virbuild_pass_count_capacity;
 
@@ -900,7 +901,7 @@ static void virbuild_pass_count_add(CodegenUnit *E, uint32_t row, bool ran,
 {
     VirbuildPassTu *t;
 
-    pthread_mutex_lock(&virbuild_pass_count_mutex);
+    port::mutex_lock(&virbuild_pass_count_mutex);
     t = virbuild_pass_counts_find(E);
     if (t) {
         t->c[row].runs += ran;
@@ -908,18 +909,18 @@ static void virbuild_pass_count_add(CodegenUnit *E, uint32_t row, bool ran,
         t->c[row].instructions += ins;
         t->c[row].checked += checked;
     }
-    pthread_mutex_unlock(&virbuild_pass_count_mutex);
+    port::mutex_unlock(&virbuild_pass_count_mutex);
 }
 
 static void vir_count_changes(CodegenUnit *E, uint32_t row, uint64_t changes)
 {
     VirbuildPassTu *t;
 
-    pthread_mutex_lock(&virbuild_pass_count_mutex);
+    port::mutex_lock(&virbuild_pass_count_mutex);
     t = virbuild_pass_counts_find(E);
     if (t)
         t->c[row].changes += changes;
-    pthread_mutex_unlock(&virbuild_pass_count_mutex);
+    port::mutex_unlock(&virbuild_pass_count_mutex);
 }
 
 /* row @build or @lower ran `instructions`, of which the timing of the passes inside it is taken off */
@@ -1140,7 +1141,7 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *E)
 
     if (!w->time && !w->verify)
         return;
-    pthread_mutex_lock(&virbuild_pass_count_mutex);
+    port::mutex_lock(&virbuild_pass_count_mutex);
     t = virbuild_pass_counts_find(E);
     if (t) {
         for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT + 2; i++) {
@@ -1180,5 +1181,5 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *E)
         }
         *t = virbuild_pass_count_units[--vir_count_n];
     }
-    pthread_mutex_unlock(&virbuild_pass_count_mutex);
+    port::mutex_unlock(&virbuild_pass_count_mutex);
 }

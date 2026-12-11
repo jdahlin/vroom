@@ -34,7 +34,6 @@
 #include "common/cmdlib.h"
 #include <array>
 #include <fcntl.h>
-#include <pthread.h>
 #include <algorithm>
 #include <atomic>
 #include <stdio.h>

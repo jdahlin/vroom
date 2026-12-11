@@ -1,4 +1,5 @@
 /* vcc preprocessor: pp_token_next, the pull interface that returns one expanded token */
+#include "port/sync.h"
 #include "pp-internal.h"
 
 namespace pp
@@ -25,9 +26,9 @@ static void header_cache_environment_read()
 
 VPRIV void header_cache_mode_set(pp::Context *p, int mode)
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
 
-    pthread_once(&once, pp::header_cache_environment_read);
+    port::once(&once, pp::header_cache_environment_read);
     p->header_cache_on =
         !pp::header_cache_disabled && !p->options->show_includes &&
         !p->options->dump_defines && !p->options->comments &&

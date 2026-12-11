@@ -43,7 +43,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -318,11 +318,11 @@ static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
 
 int pe_link(int argc, char **argv, int dirfd, FILE *err)
 {
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static port::Mutex lock = PORT_MUTEX_INIT;
     port::task_mutex_lock(&lock);
     int rc = pe_link_locked(argc, argv, dirfd, err);
     pe_state_reset();
-    pthread_mutex_unlock(&lock);
+    port::mutex_unlock(&lock);
     return rc;
 }
 

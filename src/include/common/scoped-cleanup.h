@@ -6,7 +6,7 @@
  *   VAUTOFREE char *p = malloc(n);      free(p) at the end of the block
  *   VAUTOCLOSE int fd = open(...);      close(fd) unless fd < 0
  *   (VAUTOUNMAP, for a mapped file, is in port/file.h)
- *   VLOCK(mu);                          pthread_mutex_unlock(&mu) at the end
+ *   VLOCK(mu);                          port::mutex_unlock(&mu) at the end
  *   VLOCK_AS(g, mu);                    ... with a name, to drop it early:
  *   VUNLOCK(g);                         unlocks now (and not again)
  *
@@ -33,7 +33,7 @@
 #ifndef VCC_COMMON_SCOPED_CLEANUP_H
 #define VCC_COMMON_SCOPED_CLEANUP_H
 
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -58,24 +58,24 @@ static inline void vdefer_close(int *fd)
 #define VCLOSE(fd)                                                             \
     vdefer_close(&(fd)) /* close now, early: the cleanup then finds -1 */
 
-static inline void vdefer_unlock(pthread_mutex_t **m)
+static inline void vdefer_unlock(port::Mutex **m)
 {
     if (*m) {
-        pthread_mutex_unlock(*m);
+        port::mutex_unlock(*m);
         *m = nullptr;
     }
 }
 
-static inline pthread_mutex_t *vdefer_lock(pthread_mutex_t *m)
+static inline port::Mutex *vdefer_lock(port::Mutex *m)
 {
-    pthread_mutex_lock(m);
+    port::mutex_lock(m);
     return m;
 }
 
 #define VDEFER_CAT2(a, b) a##b
 #define VDEFER_CAT(a, b) VDEFER_CAT2(a, b)
 #define VLOCK_AS(g, mu)                                                        \
-    pthread_mutex_t *g VCLEANUP(vdefer_unlock) = vdefer_lock(&(mu))
+    port::Mutex *g VCLEANUP(vdefer_unlock) = vdefer_lock(&(mu))
 #define VLOCK(mu) VLOCK_AS(VDEFER_CAT(vlock_, __LINE__), mu)
 #define VUNLOCK(g) vdefer_unlock(&(g))
 

@@ -7,6 +7,7 @@
  * (under a task-aware mutex: a waiting job gives its core away).  Ownership: the fds and FILEs made
  * here are closed here on every path; the request's own fds are not (the worker closes them).
  */
+#include "port/sync.h"
 #include "common/attributes.h"
 #include "vccd-internal.h"
 
@@ -101,7 +102,7 @@ VPRIV int linker_run(const struct vccd::Request *r)
 /* vcc-nm / vcc-objcopy: ld/objcopy.cpp keeps per-run state in globals, so one at a time */
 VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
 {
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static port::Mutex lock = PORT_MUTEX_INIT;
     int dfd = open(r->cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC),
         efd = dup(r->fds[2]), ofd = nm ? dup(r->fds[1]) : -1;
     FILE *err = efd >= 0 ? fdopen(efd, "w") : nullptr,
@@ -122,7 +123,7 @@ VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
         } else {
             status = ld::objcopy_main(r->argc, r->argv, dfd, err);
         }
-        pthread_mutex_unlock(&lock);
+        port::mutex_unlock(&lock);
     }
     if (out && fclose(out)) {
         if (!(status)) {

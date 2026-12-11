@@ -27,7 +27,6 @@
 #include <thread>
 
 #include <fcntl.h>
-#include <pthread.h>
 #include <spawn.h>
 #include <sys/resource.h>
 #include <sys/stat.h>

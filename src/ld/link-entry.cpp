@@ -1,5 +1,6 @@
 /* ld_main: the entry point vccd and vlink call for one link. */
 
+#include "port/sync.h"
 #include "common/response-files.h"
 #include "ld-internal.h"
 
@@ -7,7 +8,7 @@ namespace ld
 {
 
 /* one ELF link at a time in the process */
-static pthread_mutex_t link_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex link_lock = PORT_MUTEX_INIT;
 
 int ld_main(int argc, char **argv, int dirfd, FILE *err)
 {
@@ -32,7 +33,7 @@ int ld_main(int argc, char **argv, int dirfd, FILE *err)
             rc = 1;
         }
         ld::regions_free();
-        pthread_mutex_unlock(&ld::link_lock);
+        port::mutex_unlock(&ld::link_lock);
     }
     common::response_files_free(rsp);
     return rc;

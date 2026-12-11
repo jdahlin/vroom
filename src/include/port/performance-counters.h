@@ -48,6 +48,7 @@ namespace port
 {
 } // namespace port
 #include <pthread.h>
+#include "port/sync.h"
 namespace port
 {
 } // namespace port
@@ -70,7 +71,7 @@ struct PerformanceLinuxGroup {
 };
 
 static pthread_key_t performance_linux_key;
-static pthread_once_t performance_linux_once = PTHREAD_ONCE_INIT;
+static port::Once performance_linux_once = PORT_ONCE_INIT;
 static int performance_linux_key_error;
 
 static void performance_linux_close(void *p)
@@ -98,8 +99,8 @@ static inline port::Perf performance_now()
         perf_event_attr a;
 
         g.leader = -1;
-        pthread_once(&port::performance_linux_once,
-                     port::performance_linux_key_init);
+        port::once(&port::performance_linux_once,
+                   port::performance_linux_key_init);
         if (port::performance_linux_key_error ||
             pthread_setspecific(port::performance_linux_key, &g))
             return VCC_LITERAL(port::Perf, 0, 0);

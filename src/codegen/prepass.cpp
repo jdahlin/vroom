@@ -13,6 +13,7 @@
  * group never inlined into itself), and the result does not depend on thread order.  The facts must stay conservative: a variable wrongly called
  * unwritten becomes a constant in the generated code.
  */
+#include "port/sync.h"
 #include "common/literal.h"
 #include "codegen-internal.h"
 #include "common/scoped-cleanup.h"
@@ -519,8 +520,8 @@ VPRIV void codegen_inline_sizes_init(CodegenUnit *E, cc::Context *c,
         common::out_of_memory();
     E->call_edges = static_cast<CodegenCallEdge *>(edge_space);
     E->call_edge_count = 0;
-    pthread_mutex_init(&E->call_edge_mutex, nullptr);
-    pthread_mutex_init(&E->inline_size_mutex, nullptr);
+    port::mutex_init(&E->call_edge_mutex);
+    port::mutex_init(&E->inline_size_mutex);
 }
 
 VPRIV void codegen_inline_sizes_free(CodegenUnit *E)
@@ -533,8 +534,8 @@ VPRIV void codegen_inline_sizes_free(CodegenUnit *E)
     free(E->inline_search.index), free(E->inline_search.low),
         free(E->inline_search.stack), free(E->inline_search.calls);
     free(E->inline_search.next), free(E->inline_search.on_stack);
-    pthread_mutex_destroy(&E->call_edge_mutex);
-    pthread_mutex_destroy(&E->inline_size_mutex);
+    port::mutex_destroy(&E->call_edge_mutex);
+    port::mutex_destroy(&E->inline_size_mutex);
     E->inline_parameter_reads = nullptr;
     E->call_edge_offsets = E->call_edge_counts = E->recursion_groups = nullptr;
     E->inline_sizes = nullptr;

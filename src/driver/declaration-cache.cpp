@@ -23,7 +23,7 @@
  * VCC_NODC=1 turns it off; VCC_DC_MAX_MB caps the memory (default 256).
  */
 #include <array>
-#include <pthread.h>
+#include "port/sync.h"
 #include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
@@ -619,9 +619,9 @@ static void snapshot_environment_read()
 
 void declaration_cache_begin(cc::Context *c)
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
 
-    pthread_once(
+    port::once(
         &once,
         driver::
             snapshot_environment_read); /* worker threads race to the first TU */

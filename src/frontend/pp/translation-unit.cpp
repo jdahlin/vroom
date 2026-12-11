@@ -1,4 +1,5 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
+#include "port/sync.h"
 #include <array>
 #include <sys/stat.h>
 #include "pp-internal.h"
@@ -170,9 +171,9 @@ pp::Context *pp_open(const pp::Opts *o)
         port::job_region_acquire(&pp::translation_unit_regions[6],
                                  65536 * sizeof(*p->line_marks), "pp.lm"));
     {
-        static pthread_once_t once = PTHREAD_ONCE_INIT;
+        static port::Once once = PORT_ONCE_INIT;
 
-        pthread_once(&once, pp::builtin_macros_init);
+        port::once(&once, pp::builtin_macros_init);
         for (size_t i = 0; i < std::size(pp::builtin_macro_names); i++) {
             int selected;
             if (o->cxx) {

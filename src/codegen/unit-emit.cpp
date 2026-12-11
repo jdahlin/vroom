@@ -14,6 +14,7 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include "port/sync.h"
 #include <algorithm>
 #include <array>
 #include "common/literal.h"
@@ -95,7 +96,7 @@ VPRIV void codegen_work_enqueue(CodegenUnit *E, uint32_t item)
 {
     VLOCK(E->queue_mutex);
     E->queue[E->queue_tail++] = item;
-    pthread_cond_signal(&E->queue_condition);
+    port::cond_signal(&E->queue_condition);
 }
 
 /* the regions of a ctx[i] (codegen_context_init takes a set, ecx_free gives it back) */
@@ -293,25 +294,25 @@ static void *codegen_worker_run(void *arg)
     auto *e = static_cast<CodegenContext *>(arg);
     CodegenUnit *E = e->unit;
 
-    pthread_mutex_lock(&E->queue_mutex);
+    port::mutex_lock(&E->queue_mutex);
     for (;;) {
         uint32_t it;
 
         while (E->queue_head == E->queue_tail && E->busy_count > 0)
-            pthread_cond_wait(&E->queue_condition, &E->queue_mutex);
+            port::cond_wait(&E->queue_condition, &E->queue_mutex);
         if (E->queue_head == E->queue_tail)
             break;
         it = E->queue[E->queue_head++];
         E->busy_count++;
-        pthread_mutex_unlock(&E->queue_mutex);
+        port::mutex_unlock(&E->queue_mutex);
         codegen_work_item_run(e, it);
-        pthread_mutex_lock(&E->queue_mutex);
+        port::mutex_lock(&E->queue_mutex);
         E->busy_count--;
         if (E->busy_count == 0 && E->queue_head == E->queue_tail)
-            pthread_cond_broadcast(&E->queue_condition);
+            port::cond_broadcast(&E->queue_condition);
     }
-    pthread_cond_broadcast(&E->queue_condition);
-    pthread_mutex_unlock(&E->queue_mutex);
+    port::cond_broadcast(&E->queue_condition);
+    port::mutex_unlock(&E->queue_mutex);
     return nullptr;
 }
 
@@ -717,11 +718,11 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                                   c->nstr + c->ntlasm + 64) *
                                      sizeof(CodegenChunk),
                                  "emit.chunks"));
-    pthread_mutex_init(&E.queue_mutex, nullptr);
-    pthread_cond_init(&E.queue_condition, nullptr);
-    pthread_mutex_init(&E.chunk_mutex, nullptr);
-    pthread_mutex_init(&E.diagnostic_mutex, nullptr);
-    pthread_mutex_init(&E.debug_mutex, nullptr);
+    port::mutex_init(&E.queue_mutex);
+    port::cond_init(&E.queue_condition);
+    port::mutex_init(&E.chunk_mutex);
+    port::mutex_init(&E.diagnostic_mutex);
+    port::mutex_init(&E.debug_mutex);
     E.walked = static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
         &er[9], codegen_symbol_count(c) + 64, "emit.walked"));
     E.function_node_counts = static_cast<uint16_t *>(port::job_region_acquire(

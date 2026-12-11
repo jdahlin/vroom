@@ -234,13 +234,10 @@ listening:
                     port::task_budget());
     }
     for (i = 0; i < (shared_pool ? 0 : nworkers); i++) {
-        pthread_t t;
-        pthread_attr_t at;
+        port::Thread t{};
 
-        pthread_attr_init(&at);
-        pthread_attr_setstacksize(&at, VCCD_WORKER_STACK_SIZE);
-        pthread_create(&t, &at, vccd::worker_main, nullptr);
-        pthread_attr_destroy(&at);
+        port::thread_start(&t, VCCD_WORKER_STACK_SIZE, false, vccd::worker_main,
+                           nullptr);
     }
 
     /* accept thread: kqueue (epoll on Linux), drain the backlog on every wakeup */

@@ -36,7 +36,7 @@
 #define VCC_PORT_JOB_REGIONS_H
 
 #include <atomic>
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -144,22 +144,22 @@ static inline void job_region_release(port::JobRegion *r, size_t used)
 /* ---- pools of region sets ---- */
 
 struct JobRegionPool {
-    pthread_mutex_t mu;
+    port::Mutex mu;
     int n;      /* regions per set */
     void *free; /* sets handed back: a list through the word before the set */
 };
 
-#define VJOB_REGION_POOL_INIT(nreg) {PTHREAD_MUTEX_INITIALIZER, (nreg), NULL}
+#define VJOB_REGION_POOL_INIT(nreg) {PORT_MUTEX_INIT, (nreg), NULL}
 
 static inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
 {
     void **s;
 
-    pthread_mutex_lock(&pl->mu);
+    port::mutex_lock(&pl->mu);
     s = static_cast<void **>(pl->free);
     if (s)
         pl->free = *s;
-    pthread_mutex_unlock(&pl->mu);
+    port::mutex_unlock(&pl->mu);
     if (!s) {
         s = static_cast<void **>(
             calloc(1, sizeof(void *) + static_cast<size_t>(pl->n) *
@@ -175,10 +175,10 @@ static inline void job_region_pool_give(port::JobRegionPool *pl,
 {
     void **s = reinterpret_cast<void **>(r) - 1;
 
-    pthread_mutex_lock(&pl->mu);
+    port::mutex_lock(&pl->mu);
     *s = pl->free;
     pl->free = s;
-    pthread_mutex_unlock(&pl->mu);
+    port::mutex_unlock(&pl->mu);
 }
 
 /* ---------------- reservations, regions, arenas ---------------- */

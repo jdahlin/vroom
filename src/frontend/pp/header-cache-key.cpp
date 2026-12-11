@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: option signatures, the key table and the #pragma once set */
+#include "port/sync.h"
 #include <array>
 #include "pp-internal.h"
 
@@ -20,7 +21,7 @@ size_t header_cache_memory_limit;
  * same directories.  (kbuild adds -I for each source directory at the end:
  * that does not split the cache.)
  */
-static pthread_mutex_t signature_mutex = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex signature_mutex = PORT_MUTEX_INIT;
 static std::array<char *, 1 << 16> signature_strings;
 static std::array<size_t, 1 << 16> signature_lengths;
 static uint32_t signature_count;
@@ -29,7 +30,7 @@ static uint32_t header_cache_signature_intern(char *b, size_t n)
 {
     uint32_t r = PP_HEADER_CACHE_NONE;
 
-    pthread_mutex_lock(&pp::signature_mutex);
+    port::mutex_lock(&pp::signature_mutex);
     for (uint32_t i = 0; i < pp::signature_count; i++)
         if (pp::signature_lengths[i] == n &&
             !memcmp(pp::signature_strings[i], b, n)) {
@@ -45,7 +46,7 @@ static uint32_t header_cache_signature_intern(char *b, size_t n)
         }
         char *c = static_cast<char *>(malloc(__size));
         if (!c) {
-            pthread_mutex_unlock(&pp::signature_mutex);
+            port::mutex_unlock(&pp::signature_mutex);
             common::out_of_memory();
         }
 
@@ -54,7 +55,7 @@ static uint32_t header_cache_signature_intern(char *b, size_t n)
         pp::signature_lengths[pp::signature_count] = n;
         r = pp::signature_count++;
     }
-    pthread_mutex_unlock(&pp::signature_mutex);
+    port::mutex_unlock(&pp::signature_mutex);
     return r;
 }
 

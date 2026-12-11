@@ -24,7 +24,6 @@
  */
 #include "common/literal.h"
 #include "port/stack-guard.h"
-#include <pthread.h>
 #include <setjmp.h>
 #include <stdarg.h>
 #include <atomic>

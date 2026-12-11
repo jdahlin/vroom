@@ -161,7 +161,13 @@ endif()
 # The C++ front end's subset of C++ (doc/PLAN-cxx-spec.md, Conventions)
 set(CPLUSPLUS_FLAGS -fno-rtti -Wglobal-constructors
   -Wexit-time-destructors -Wold-style-cast -Werror)
-set(vcc_includes "${SRC}/include" "${GEN}")
+# the host layer: <host/*.h> is include/host-posix/host or include/host-windows/host
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+  set(host_layer windows)
+else()
+  set(host_layer posix)
+endif()
+set(vcc_includes "${SRC}/include" "${SRC}/include/host-${host_layer}" "${GEN}")
 
 # The Makefile compiles a source by its path relative to src/, so __FILE__
 # (VBUG's messages) is that path; a header found through -Iinclude keeps its
@@ -447,7 +453,7 @@ add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.c
 foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
   target_sources(vbuild PRIVATE $<TARGET_OBJECTS:${lib}>)
 endforeach()
-target_include_directories(vbuild PRIVATE "${SRC}/include")
+target_include_directories(vbuild PRIVATE "${SRC}/include" "${SRC}/include/host-${host_layer}")
 target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra -Werror -pthread)
 target_link_options(vbuild PRIVATE ${vcc_ldflags} -pthread)
 target_link_libraries(vbuild PRIVATE ${host_libs})

@@ -3,7 +3,7 @@
  * VCC_VMREG_STATS.  The table of per-region counters is one per process.
  */
 #include <atomic>
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,7 +21,7 @@ static struct {
     const char *name;
     unsigned long long res, puts, bad;
 } job_region_debug_table[64];
-static pthread_mutex_t job_region_debug_mutex = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex job_region_debug_mutex = PORT_MUTEX_INIT;
 
 static void job_region_debug_report()
 {
@@ -98,7 +98,7 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
         }
     }
     free(vec);
-    pthread_mutex_lock(&port::job_region_debug_mutex);
+    port::mutex_lock(&port::job_region_debug_mutex);
     for (i = 0; i < 63 && port::job_region_debug_table[i].name &&
                 strcmp(port::job_region_debug_table[i].name, r->name);
          i++)
@@ -107,7 +107,7 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
     port::job_region_debug_table[i].res += res;
     port::job_region_debug_table[i].puts++;
     port::job_region_debug_table[i].bad += bad;
-    pthread_mutex_unlock(&port::job_region_debug_mutex);
+    port::mutex_unlock(&port::job_region_debug_mutex);
     if (bad && (std::atomic_ref(port::job_region_debug_mode)
                     .load(std::memory_order_relaxed) &
                 1))

@@ -4,7 +4,6 @@
  * this thread's stack are left; it costs a TLS load and a compare. */
 #ifndef VCC_PORT_STACK_GUARD_H
 #define VCC_PORT_STACK_GUARD_H
-#include <pthread.h>
 #include <stdint.h>
 
 inline constexpr auto VSTACK_GUARD_RESERVE = 128u << 10;

@@ -1,4 +1,5 @@
 /* vcc preprocessor: #embed (C23) and __has_embed: parameters, search, the file's bytes as integer literals */
+#include "port/sync.h"
 #include <array>
 #include "common/literal.h"
 #include <errno.h>
@@ -19,7 +20,7 @@ struct EmbedParameters {
 
 /* the spelling of n (0..255): pp_embed_digit_spellings[4 n] */
 static std::array<char, 256 * 4 + 16> embed_digit_spellings;
-static pthread_once_t embed_digits_once = PTHREAD_ONCE_INIT;
+static port::Once embed_digits_once = PORT_ONCE_INIT;
 
 static void embed_digits_init()
 {
@@ -294,7 +295,7 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     uint64_t ob, on;
     port::FileMapping raw_;
 
-    pthread_once(&pp::embed_digits_once, pp::embed_digits_init);
+    port::once(&pp::embed_digits_once, pp::embed_digits_init);
     if (!p->options->c23) {
         pp::DiagInfo di = {.what = "warning",
                            .loc = nloc,

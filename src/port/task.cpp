@@ -19,7 +19,7 @@
 #endif
 #include <array>
 #include "common/literal.h"
-#include <pthread.h>
+#include "port/sync.h"
 #include <sched.h>
 #include <atomic>
 #include <stdbool.h>
@@ -53,12 +53,12 @@ struct TaskLoop {
     size_t chunk;
     int want;                  /* helpers still wanted (under mu) */
     int active;                /* helpers assigned and not done (under mu) */
-    pthread_cond_t done;       /* active reached 0 */
+    port::Cond done;           /* active reached 0 */
     port::TaskLoop *next_open; /* in open_loops while want > 0 */
 };
 
 struct TaskThread {
-    pthread_cond_t wake;
+    port::Cond wake;
     port::TaskThread *next_idle;
     int index;
     bool assigned; /* work below is set; the thread is counted in running */
@@ -72,9 +72,8 @@ struct TaskJob {
     void *arg;
 };
 
-static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t idle_jobs =
-    PTHREAD_COND_INITIALIZER; /* no job queued or running */
+static port::Mutex mu = PORT_MUTEX_INIT;
+static port::Cond idle_jobs = PORT_COND_INIT; /* no job queued or running */
 static port::TaskLoop *open_loops;
 static port::TaskThread *idle_top;
 static std::array<port::TaskThread *, VTASK_MAX_THREADS> threads;
@@ -172,7 +171,7 @@ static port::TaskCpus cpus_probe()
 }
 
 static port::TaskCpus cpus;
-static pthread_once_t cpus_once = PTHREAD_ONCE_INIT;
+static port::Once cpus_once = PORT_ONCE_INIT;
 
 static void cpus_init()
 {
@@ -181,7 +180,7 @@ static void cpus_init()
 
 port::TaskCpus task_cpus_probe()
 {
-    pthread_once(&cpus_once, cpus_init);
+    port::once(&cpus_once, cpus_init);
     return cpus;
 }
 
@@ -197,9 +196,9 @@ static int budget_locked()
 
 int task_budget()
 {
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     int b = budget_locked();
-    pthread_mutex_unlock(&mu);
+    port::mutex_unlock(&mu);
     return b;
 }
 
@@ -207,10 +206,10 @@ static void dispatch_locked();
 
 void task_budget_set(int n)
 {
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     budget = n > 0 ? n : port::task_cpus_probe().granted;
     dispatch_locked();
-    pthread_mutex_unlock(&mu);
+    port::mutex_unlock(&mu);
 }
 
 int task_jobs_from_environment(int fallback)
@@ -230,10 +229,10 @@ int task_jobs_from_environment(int fallback)
 
 void task_stack_size_set(size_t bytes)
 {
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     if (!stack_fixed)
         stack_size = bytes;
-    pthread_mutex_unlock(&mu);
+    port::mutex_unlock(&mu);
 }
 
 /* the main thread's stack: its rlimit (8 MB by default), at least 1 MB */
@@ -265,8 +264,7 @@ static void *thread_main(void *arg);
 static port::TaskThread *thread_create_locked()
 {
     port::TaskThread *t;
-    pthread_attr_t at;
-    pthread_t th;
+    port::Thread th{};
 
     if (nthreads >= VTASK_MAX_THREADS ||
         !(t = static_cast<port::TaskThread *>(calloc(1, sizeof(*t)))))
@@ -276,18 +274,13 @@ static port::TaskThread *thread_create_locked()
         if (!stack_size)
             stack_size = main_stack_size();
     }
-    pthread_cond_init(&t->wake, nullptr);
+    port::cond_init(&t->wake);
     t->index = nthreads;
-    pthread_attr_init(&at);
-    pthread_attr_setstacksize(&at, stack_size);
-    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    if (pthread_create(&th, &at, thread_main, t)) {
-        pthread_attr_destroy(&at);
-        pthread_cond_destroy(&t->wake);
+    if (!port::thread_start(&th, stack_size, true, thread_main, t)) {
+        port::cond_destroy(&t->wake);
         free(t);
         return nullptr;
     }
-    pthread_attr_destroy(&at);
     threads[static_cast<size_t>(nthreads++)] = t;
     return t;
 }
@@ -335,7 +328,7 @@ static void dispatch_locked()
         }
         assign_locked(t);
         nwakes++;
-        pthread_cond_signal(&t->wake);
+        port::cond_signal(&t->wake);
     }
 }
 
@@ -358,33 +351,33 @@ static void *thread_main(void *arg)
     auto *t = static_cast<port::TaskThread *>(arg);
 
     self = t;
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     for (;;) {
         port::TaskLoop *l;
         port::TaskFn *fn;
         void *fa;
 
         while (!t->assigned)
-            pthread_cond_wait(&t->wake, &mu);
+            port::cond_wait(&t->wake, &mu);
         l = t->loop;
         fn = t->job_fn;
         fa = t->job_arg;
         t->loop = nullptr;
         t->job_fn = nullptr;
         t->assigned = false;
-        pthread_mutex_unlock(&mu);
+        port::mutex_unlock(&mu);
         counted = 1;
         if (l)
             loop_run(l);
         else
             fn(fa);
         counted = 0;
-        pthread_mutex_lock(&mu);
+        port::mutex_lock(&mu);
         if (l) {
             if (--l->active == 0)
-                pthread_cond_signal(&l->done);
+                port::cond_signal(&l->done);
         } else if (--jobs_running == 0 && jobq_head == jobq_tail) {
-            pthread_cond_broadcast(&idle_jobs);
+            port::cond_broadcast(&idle_jobs);
         }
         running--;
         if (demand_locked() && running < budget_locked()) {
@@ -477,8 +470,8 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     std::atomic_init(&l.next, i);
     l.want = helpers;
     l.active = 0;
-    pthread_cond_init(&l.done, nullptr);
-    pthread_mutex_lock(&mu);
+    port::cond_init(&l.done);
+    port::mutex_lock(&mu);
     outside = !counted;
     if (outside) {
         running++;
@@ -487,11 +480,11 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     l.next_open = open_loops;
     open_loops = &l;
     dispatch_locked();
-    pthread_mutex_unlock(&mu);
+    port::mutex_unlock(&mu);
 
     loop_run(&l);
 
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     if (l.want > 0) { /* helpers that never came: not waited for */
         port::TaskLoop **p = &open_loops;
 
@@ -501,21 +494,21 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
         l.want = 0;
     }
     while (l.active)
-        pthread_cond_wait(&l.done, &mu);
+        port::cond_wait(&l.done, &mu);
     if (outside) {
         running--;
         counted = 0;
         dispatch_locked();
     }
-    pthread_mutex_unlock(&mu);
-    pthread_cond_destroy(&l.done);
+    port::mutex_unlock(&mu);
+    port::cond_destroy(&l.done);
 }
 
 /* ---------------- jobs ---------------- */
 
 void task_spawn(port::TaskFn *fn, void *arg)
 {
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     if (jobq_tail - jobq_head == jobq_cap) {
         size_t cap;
         if (jobq_cap) {
@@ -540,15 +533,15 @@ void task_spawn(port::TaskFn *fn, void *arg)
     jobq[jobq_tail++ & (jobq_cap - 1)] = VCC_LITERAL(port::TaskJob, fn, arg);
     njobs++;
     dispatch_locked();
-    pthread_mutex_unlock(&mu);
+    port::mutex_unlock(&mu);
 }
 
 void task_wait_idle()
 {
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     while (jobq_head != jobq_tail || jobs_running)
-        pthread_cond_wait(&idle_jobs, &mu);
-    pthread_mutex_unlock(&mu);
+        port::cond_wait(&idle_jobs, &mu);
+    port::mutex_unlock(&mu);
 }
 
 /* ---------------- blocking ---------------- */
@@ -557,12 +550,12 @@ void task_blocking_begin()
 {
     if (blocking_depth++ || !counted)
         return;
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     running--;
     blocked++;
     blocking_released = true;
     dispatch_locked();
-    pthread_mutex_unlock(&mu);
+    port::mutex_unlock(&mu);
 }
 
 void task_blocking_end()
@@ -570,10 +563,10 @@ void task_blocking_end()
     if (--blocking_depth || !blocking_released)
         return;
     blocking_released = false;
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     running++;
     blocked--;
-    pthread_mutex_unlock(&mu);
+    port::mutex_unlock(&mu);
 }
 
 /* ---------------- the calling thread, counters ---------------- */
@@ -590,14 +583,14 @@ port::TaskStats task_stats_get()
 {
     port::TaskStats s;
 
-    pthread_mutex_lock(&mu);
+    port::mutex_lock(&mu);
     s.threads = nthreads;
     s.running = running;
     s.blocked = blocked;
     s.idle = nidle;
     s.wakes = nwakes;
     s.jobs = njobs;
-    pthread_mutex_unlock(&mu);
+    port::mutex_unlock(&mu);
     return s;
 }
 

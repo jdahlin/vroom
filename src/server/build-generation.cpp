@@ -13,6 +13,7 @@
  * Everything here is called from worker threads (or shared-pool jobs) and the accept loop
  * (vccd_accept_park); the group table and vccd_generation_running_count are under vccd_generation_lock, the queue under vccd_queue_lock.
  */
+#include "port/sync.h"
 #include "vccd-internal.h"
 
 /*
@@ -35,7 +36,7 @@ constexpr auto VCCD_GENERATION_GROUPS_MAX = 64;
 
 namespace vccd
 {
-static pthread_mutex_t generation_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex generation_lock = PORT_MUTEX_INIT;
 static struct {
     uint32_t pgrp;
     double ms;
@@ -118,7 +119,7 @@ VPRIV void generation_restart()
     for (
         ;
         ;) { /* the other workers answer what they took (vccd_active_count counts us too) */
-        pthread_mutex_lock(&vccd::queue_lock);
+        port::mutex_lock(&vccd::queue_lock);
         if (std::atomic_load(&vccd::active_count) == 1) {
             while (vccd::queue_head !=
                    vccd::queue_tail) { /* still queued: never read */
@@ -130,7 +131,7 @@ VPRIV void generation_restart()
             }
             break; /* (vccd_queue_lock stays held: nobody takes another) */
         }
-        pthread_mutex_unlock(&vccd::queue_lock);
+        port::mutex_unlock(&vccd::queue_lock);
         usleep(1000);
     }
     {
@@ -162,7 +163,7 @@ VPRIV void generation_restart()
         fcntl(vccd::listen_fd, F_SETFD, FD_CLOEXEC);
         fcntl(vccd::listen_fd, F_SETFL, O_NONBLOCK);
         std::atomic_store(&vccd::generation_restart_pending, 0);
-        pthread_mutex_unlock(&vccd::queue_lock);
+        port::mutex_unlock(&vccd::queue_lock);
     }
 }
 
