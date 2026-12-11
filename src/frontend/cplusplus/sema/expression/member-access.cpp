@@ -362,6 +362,26 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         /* [over.over]/1 (named_entity); with more than one function the
            cv-qualifiers are the implicit object parameter's, of
            overload resolution ([over.match.funcs]/4) */
+        /* [expr.ref]/6.3.2 for each function of the set: a set of
+           non-static member functions only (no templates), named but not
+           called, can never be used ([over.over] forms no pointer from
+           E1.E2) */
+        if (next_overload && at != overloaded_callee && x.nonstatic_member &&
+            !x.details().member_templates) {
+            bool all_nonstatic = true;
+            for (EntityIndex overload : overloads_of(next_overload))
+                if (entity_table[overload].kind != Entity::Kind::Function ||
+                    !entity_table[overload].nonstatic_member ||
+                    entity_table[overload].explicit_object)
+                    all_nonstatic = false;
+            if (all_nonstatic)
+                return ill_formed_at_token(
+                    at,
+                    "an expression designating a non-static member function "
+                    "can be used only as the left-hand operand of a member "
+                    "function call",
+                    "expr.ref");
+        }
         if (next_overload && at != overloaded_callee)
             return not_supported_because(
                 current_declaration, "over.over",
