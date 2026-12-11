@@ -297,11 +297,9 @@ AnalysisResult SemanticAnalysis::placement_deallocation(
 SemanticIndex
 SemanticAnalysis::placement_argument_saved(SemanticIndex node) const
 {
-    if (semantics[node].kind == SemanticNode::Kind::BindReference &&
-        semantics[node].as<SemanticNode::Kind::BindReference>().operand())
-        return semantics[node]
-            .as<SemanticNode::Kind::BindReference>()
-            .operand();
+    if (auto bind_reference_node = semantics.get<node::BindReference>(node);
+        bind_reference_node && bind_reference_node.operand())
+        return bind_reference_node.operand();
     return node;
 }
 
@@ -824,10 +822,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        elements' alone (clang's DeclaratorChunk::getFunction places its
        parameters in the Declarator's InlineParams) */
     if (array && cookie && reserved_placement(function)) {
-        if (semantics[requested.node].kind == SemanticNode::Kind::ArraySize)
+        if (semantics[requested.node].kind == node::ArraySize)
             requested.node =
                 semantics.with(requested.node, [&](SemanticNode &changed) {
-                    changed.edit<SemanticNode::Kind::ArraySize>().set_cookie(0);
+                    changed.edit<node::ArraySize>().set_cookie(0);
                 });
         else
             requested.node =
@@ -861,9 +859,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
            and "The provisions of [basic.stc.dynamic] do not apply" (no
            null result): clang makes no call, the pointer is the
            allocation */
-        call.node = semantics.nodes(semantics[call.node]
-                                        .as<SemanticNode::Kind::Call>()
-                                        .arguments_first())[1];
+        call.node = semantics.nodes(
+            semantics[call.node].as<node::Call>().arguments_first())[1];
     }
     /* the pointer to the object, which its initialization is of */
     m = ExpressionMeaning();
@@ -891,7 +888,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             type_table.array_of(type, listed_bound), cv_none);
         r = list_initialization(init, whole, true, value);
         if (r == AnalysisResult::WellFormed &&
-            semantics[value.node].kind != SemanticNode::Kind::InitializerList)
+            semantics[value.node].kind != node::InitializerList)
             return not_supported_because(n, "expr.new",
                                          "an array new initialized by a "
                                          "string literal");
@@ -969,15 +966,15 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             if (c && entity_table[c].details().first_constructor) {
                 VTRY_SET(r, construct(n, type, none, object.node, value));
                 const SemanticNode &initialization = semantics[value.node];
-                if (initialization.kind != SemanticNode::Kind::Construct &&
-                    initialization.kind != SemanticNode::Kind::Zero)
+                if (initialization.kind != node::Construct &&
+                    initialization.kind != node::Zero)
                     return not_supported_because(
                         n, "dcl.init",
                         "a value-initialized new whose initialization is not a "
                         "constructor call");
                 /* [dcl.init]/8.2: value-initialization zeroes the object
                    before calling a non-user-provided default constructor. */
-                if (initialization.kind == SemanticNode::Kind::Construct &&
+                if (initialization.kind == node::Construct &&
                     (entity_table[initialization.entity_b()].implicit ||
                      entity_table[c].defaulted_default_constructor))
                     value.node =
@@ -1047,18 +1044,15 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         return r;
     if (value.node) {
         const SemanticNode &v = semantics[value.node];
-        if (v.kind == SemanticNode::Kind::Construct)
+        if (v.kind == node::Construct)
             value.node = semantics.with(value.node, [&](SemanticNode &changed) {
-                changed.edit<SemanticNode::Kind::Construct>().set_object(
-                    object.node);
+                changed.edit<node::Construct>().set_object(object.node);
             });
-        else if (c && v.kind != SemanticNode::Kind::InitializerList &&
-                 v.kind != SemanticNode::Kind::Zero &&
+        else if (c && v.kind != node::InitializerList && v.kind != node::Zero &&
                  /* a call, or a conditional's operand, whose prvalue the
                     lowering builds in the allocated object */
-                 v.kind != SemanticNode::Kind::Call &&
-                 v.kind != SemanticNode::Kind::Conditional &&
-                 !(v.kind == SemanticNode::Kind::Conversion &&
+                 v.kind != node::Call && v.kind != node::Conditional &&
+                 !(v.kind == node::Conversion &&
                    v.conversion() == ConversionKind::LvalueToRvalue))
             /* a prvalue of the class (a call), stored in the object it
                initializes ([dcl.init]/17.6.1); an lvalue-to-rvalue copy of
@@ -1123,7 +1117,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         /* without a cookie a runtime count is not recoverable while
            unwinding */
         if (array && sized && !cookie &&
-            semantics[element_count.node].kind != SemanticNode::Kind::Constant)
+            semantics[element_count.node].kind != node::Constant)
             return AnalysisResult::WellFormed;
         ExpressionMeaning freed;
         freed.type =
@@ -1159,8 +1153,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         ExpressionMeaning release_call;
         VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
-            changed.edit<SemanticNode::Kind::NewObject>().set_deallocation(
-                release_call.node);
+            changed.edit<node::NewObject>().set_deallocation(release_call.node);
         });
     }
     /* [expr.new]/27: "If the lookup finds a single matching deallocation function, that function will be
@@ -1172,20 +1165,18 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        temporary's address, another's value) */
     const SemanticNode &allocation_call = semantics[call.node];
     bool releasable = value.node && placement_free && !over_aligned &&
-                      allocation_call.kind == SemanticNode::Kind::Call;
+                      allocation_call.kind == node::Call;
     /* (a copy: the analysis of the call below adds lists) */
     OwnedArray<SemanticIndex> passed;
     if (releasable) {
-        for (SemanticIndex k :
-             semantics.nodes(allocation_call.as<SemanticNode::Kind::Call>()
-                                 .arguments_first()))
+        for (SemanticIndex k : semantics.nodes(
+                 allocation_call.as<node::Call>().arguments_first()))
             passed.append(k);
-        releasable =
-            passed.size() == allocation_call.as<SemanticNode::Kind::Call>()
-                                 .arguments_count() &&
-            passed.size() >= 1 &&
-            type_table[entity_table[placement_free].type.unqualified()]
-                    .parameter_count == passed.size();
+        releasable = passed.size() ==
+                         allocation_call.as<node::Call>().arguments_count() &&
+                     passed.size() >= 1 &&
+                     type_table[entity_table[placement_free].type.unqualified()]
+                             .parameter_count == passed.size();
     }
     if (releasable) {
         ExpressionMeaning freed;
@@ -1211,8 +1202,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         VTRY_SET(r,
                  call_function(n, at, placement_free, release, release_call));
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
-            changed.edit<SemanticNode::Kind::NewObject>().set_deallocation(
-                release_call.node);
+            changed.edit<node::NewObject>().set_deallocation(release_call.node);
         });
     }
     return AnalysisResult::WellFormed;

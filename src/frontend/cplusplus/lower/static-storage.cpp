@@ -130,7 +130,7 @@ uint32_t CLowering::initialization(EntityIndex e, SemanticIndex init,
     /* [dcl.init.aggr]/4: an array's elements, some not constant, are each
        initialized in order in the zeroed object ([basic.start.static]/2):
        an array is not assigned */
-    if (node(init).kind == SemanticNode::Kind::InitializerList &&
+    if (node(init).kind == node::InitializerList &&
         record(t).kind == Type::Kind::Array)
         return initialize_list_into(c_variable(c, s, u), t,
                                     ast_unqualified_type(u), init);
@@ -146,20 +146,19 @@ void CLowering::static_initialization(EntityIndex e, SemanticIndex init,
     Collection k = collect(in_function);
     OwnedArray<uint32_t> after;
     SemanticIndex list = init;
-    if (list && node(list).kind == SemanticNode::Kind::BindReference)
-        list = node(list).as<SemanticNode::Kind::BindReference>().operand();
+    if (list && node(list).kind == node::BindReference)
+        list = node(list).as<node::BindReference>().operand();
     static_backing = nullptr;
     if (list)
         static_backing = backing_array(list);
     /* [class.temporary]/6: a local static reference's temporary has static
        storage as a namespace-scope one's does */
     bool local = !static_owner && init &&
-                 (node(init).kind == SemanticNode::Kind::BindReference ||
-                  static_backing);
+                 (node(init).kind == node::BindReference || static_backing);
     if (local) {
         static_owner = e;
         static_temporaries = 0;
-        if (node(init).kind == SemanticNode::Kind::BindReference)
+        if (node(init).kind == node::BindReference)
             static_root = init;
     }
     uint32_t done = initialization(e, init, at);
@@ -464,18 +463,15 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         fail("a guarded local static outside a function", n.at);
         return;
     }
-    bool constant =
-        !n.as<SemanticNode::Kind::DeclarationStatement>().initializer() ||
-        constants.constant_initializer(
-            n.as<SemanticNode::Kind::DeclarationStatement>().initializer());
+    bool constant = !n.as<node::DeclarationStatement>().initializer() ||
+                    constants.constant_initializer(
+                        n.as<node::DeclarationStatement>().initializer());
     uint32_t s = symbol(e, n.at);
     if (!s)
         return;
     uint32_t data = 0;
-    if (n.as<SemanticNode::Kind::DeclarationStatement>().initializer() &&
-        constant) {
-        data = initializer(
-            n.as<SemanticNode::Kind::DeclarationStatement>().initializer());
+    if (n.as<node::DeclarationStatement>().initializer() && constant) {
+        data = initializer(n.as<node::DeclarationStatement>().initializer());
         if (!data)
             return;
     }
@@ -500,9 +496,8 @@ void CLowering::guarded_initialization(const SemanticNode &n,
            the object is made */
         if (!constant && !direct_only())
             static_initialization(
-                e,
-                n.as<SemanticNode::Kind::DeclarationStatement>().initializer(),
-                inner, n.at);
+                e, n.as<node::DeclarationStatement>().initializer(), inner,
+                n.at);
         if (destructor)
             static_destruction(e, inner, n.at);
         if (failure.what)
@@ -524,8 +519,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
     }
     if (!constant && !direct_only())
         static_initialization(
-            e, n.as<SemanticNode::Kind::DeclarationStatement>().initializer(),
-            inner, n.at);
+            e, n.as<node::DeclarationStatement>().initializer(), inner, n.at);
     if (destructor)
         static_destruction(e, inner, n.at);
     if (failure.what)

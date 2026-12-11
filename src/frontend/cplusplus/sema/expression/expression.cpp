@@ -30,10 +30,8 @@ bool SemanticAnalysis::passes_binary128(SyntaxElement e,
     if (!m.node || m.category != ValueCategory::Lvalue)
         return false;
     const SemanticNode &n = semantics[m.node];
-    return (n.kind == SemanticNode::Kind::Entity &&
-            n.as<SemanticNode::Kind::Entity>().entity()) ||
-           (n.kind == SemanticNode::Kind::Member &&
-            n.as<SemanticNode::Kind::Member>().member());
+    return (n.kind == node::Entity && n.as<node::Entity>().entity()) ||
+           (n.kind == node::Member && n.as<node::Member>().member());
 }
 
 /* [ext:gnu_float128], [ext:gnu_complex] */
@@ -194,8 +192,8 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
        ++ or -- results in ([expr.ass]/1) is read only where its value is
        used (operand_value), not where it is discarded */
     if (k == Type::Kind::Atomic && !atomic_object && m.node &&
-        semantics[m.node].kind != SemanticNode::Kind::Assignment &&
-        semantics[m.node].kind != SemanticNode::Kind::Increment) {
+        semantics[m.node].kind != node::Assignment &&
+        semantics[m.node].kind != node::Increment) {
         SyntaxRef at = current_declaration;
         if (!e.is_token())
             at = e;
@@ -223,8 +221,8 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
                double's) is the token's */
             AnalysisResult r = literal(e.token(), m);
             /* (an imaginary constant made its own node, its two parts) */
-            const bool made = m.node && semantics[m.node].kind ==
-                                            SemanticNode::Kind::ComplexValue;
+            const bool made =
+                m.node && semantics[m.node].kind == node::ComplexValue;
             if (r == AnalysisResult::WellFormed && !made) {
                 if (t.literal == LiteralKind::StringLiteral)
                     m.node = make<node::StringLiteral>(m, e.token());

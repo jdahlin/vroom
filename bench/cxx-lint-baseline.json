@@ -1921,7 +1921,6 @@
   "src/frontend/cplusplus/sema/ext/gnu/predefined.cpp": 1,
   "src/frontend/cplusplus/sema/overload/operator-candidates.cpp": 1,
   "src/frontend/cplusplus/sema/semantic-analysis.cpp": 6,
-  "src/frontend/cplusplus/sema/statement/iteration-statement.cpp": 1,
   "src/frontend/cplusplus/sema/template/declared-templates.cpp": 3,
   "src/frontend/lex/lex.cpp": 30,
   "src/frontend/pp/builtin.cpp": 1,

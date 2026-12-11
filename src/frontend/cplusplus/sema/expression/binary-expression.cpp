@@ -900,8 +900,8 @@ AnalysisResult SemanticAnalysis::conditional_void_operand(
 {
     bool void2 = fundamental_of(e2.type) == FundamentalType::Void;
     bool void3 = fundamental_of(e3.type) == FundamentalType::Void;
-    bool throw2 = semantics[e2.node].kind == SemanticNode::Kind::ThrowException;
-    bool throw3 = semantics[e3.node].kind == SemanticNode::Kind::ThrowException;
+    bool throw2 = semantics[e2.node].kind == node::ThrowException;
+    bool throw3 = semantics[e3.node].kind == node::ThrowException;
     if (throw2 == throw3 && !(void2 && void3))
         return ill_formed(n,
                           "one operand has type void, so the other is a "

@@ -365,8 +365,7 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
     if (assumed) {
         /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): "The attribute-token assume may be applied
            to a null statement" */
-        if (!built ||
-            semantics[built].kind != SemanticNode::Kind::NullStatement)
+        if (!built || semantics[built].kind != node::NullStatement)
             return not_supported_because(n, "dcl.attr.assume",
                                          "an assume attribute on a statement "
                                          "that is not a null statement");
@@ -397,28 +396,26 @@ bool SemanticAnalysis::musttail_similar(QualifiedType a, QualifiedType b) const
 AnalysisResult SemanticAnalysis::musttail_return(Statement n,
                                                  SemanticIndex &built)
 {
-    if (!built || semantics[built].kind != SemanticNode::Kind::ReturnStatement)
+    if (!built || semantics[built].kind != node::ReturnStatement)
         return not_supported_because(n, "stmt.return",
                                      "a musttail return of this shape");
     built =
         semantics.with(built, [&](SemanticNode &changed) { changed.op = 1; });
     SemanticIndex value =
-        semantics[built].as<SemanticNode::Kind::ReturnStatement>().operand();
-    while (value &&
-           (semantics[value].kind == SemanticNode::Kind::Conversion ||
-            semantics[value].kind == SemanticNode::Kind::BindReference))
+        semantics[built].as<node::ReturnStatement>().operand();
+    while (value && (semantics[value].kind == node::Conversion ||
+                     semantics[value].kind == node::BindReference))
         value = semantics[value].children()[0];
     QualifiedType caller = entity_table[function_state.function].type;
     if (depends_on_template_parameter(caller))
         return AnalysisResult::WellFormed;
-    if (!value || semantics[value].kind != SemanticNode::Kind::Call)
+    if (!value || semantics[value].kind != node::Call)
         return ill_formed(n,
                           "'musttail' attribute requires that the return value "
                           "is the result of a function call",
                           "stmt.return");
     const SemanticNode &call = semantics[value];
-    QualifiedType callee =
-        semantics[call.as<SemanticNode::Kind::Call>().callee()].type;
+    QualifiedType callee = semantics[call.as<node::Call>().callee()].type;
     if (type_table[callee.unqualified()].kind == Type::Kind::Pointer)
         callee = type_table[callee.unqualified()].operand;
     const struct Type &x = type_table[caller.unqualified()];
@@ -433,10 +430,9 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
                           "functions",
                           "stmt.return");
     bool member = entity_table[function_state.function].nonstatic_member;
-    bool member_call =
-        call.as<SemanticNode::Kind::Call>().object() ||
-        semantics[call.as<SemanticNode::Kind::Call>().callee()].kind ==
-            SemanticNode::Kind::MemberPointerAccess;
+    bool member_call = call.as<node::Call>().object() ||
+                       semantics[call.as<node::Call>().callee()].kind ==
+                           node::MemberPointerAccess;
     if (member && !member_call)
         return ill_formed(n,
                           "non-static member function cannot perform a tail "
@@ -447,10 +443,10 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
                           "non-member or static member function cannot perform "
                           "a tail call to non-static member function",
                           "stmt.return");
-    SemanticIndex named = call.as<SemanticNode::Kind::Call>().callee();
-    while (semantics[named].kind == SemanticNode::Kind::Conversion)
-        named = semantics[named].as<SemanticNode::Kind::Conversion>().operand();
-    if (member && semantics[named].kind == SemanticNode::Kind::Entity &&
+    SemanticIndex named = call.as<node::Call>().callee();
+    while (auto conversion_node = semantics.get<node::Conversion>(named))
+        named = conversion_node.operand();
+    if (member && semantics[named].kind == node::Entity &&
         entity_table[semantics[named].entity_a()].enclosing !=
             entity_table[function_state.function].enclosing)
         return ill_formed(n,
@@ -459,7 +455,7 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
                           "stmt.return");
     /* clang refuses a [[noreturn]] callee, not a GNU noreturn one; the
        entity keeps one flag for both */
-    if (semantics[named].kind == SemanticNode::Kind::Entity &&
+    if (semantics[named].kind == node::Entity &&
         entity_table[semantics[named].entity_a()].gnu_flags.has(
             GnuFlag::Noreturn))
         return not_supported_because(n, "dcl.attr",

@@ -95,7 +95,7 @@ AnalysisResult SemanticAnalysis::try_block(TryBlock n, SemanticIndex &built)
         parts.append(part);
     result = worse(result, handlers(n, {parts.data(), parts.size()}, handled));
     handled = semantics.with(handled, [&](SemanticNode &changed) {
-        changed.edit<SemanticNode::Kind::TryStatement>().set_block(body);
+        changed.edit<node::TryStatement>().set_block(body);
     });
     built = handled;
     return result;

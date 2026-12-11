@@ -119,9 +119,8 @@ uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
     if (construct) {
         each = collect(false);
         NodeList given = analysis.semantics.nodes(
-            construct->as<SemanticNode::Kind::Construct>().arguments_first());
-        argument_count =
-            construct->as<SemanticNode::Kind::Construct>().arguments_count();
+            construct->as<node::Construct>().arguments_first());
+        argument_count = construct->as<node::Construct>().arguments_count();
         for (uint32_t k = 0; k < argument_count; k++) {
             uint32_t a = expression(given[k]);
             if (!a)
@@ -245,7 +244,7 @@ uint32_t CLowering::if_constructed(uint32_t statement, uint32_t flag)
    t; }) */
 uint32_t CLowering::construct(const SemanticNode &n)
 {
-    auto construct_node = n.as<SemanticNode::Kind::Construct>();
+    auto construct_node = n.as<node::Construct>();
     if (construct_node.object()) {
         /* [class.base.init]: a base or member of *this, constructed in
            place */

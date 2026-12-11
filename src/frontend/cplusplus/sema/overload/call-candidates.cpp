@@ -214,7 +214,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
        function whose set has a non-static member of its class or a base
        (a static one found first): the implied object argument is (*this) */
     SemanticIndex implicit_this = {};
-    if (!object && semantics[f.node].kind == SemanticNode::Kind::Entity &&
+    if (!object && semantics[f.node].kind == node::Entity &&
         has_this_object()) {
         EntityIndex from = current_class();
         for (EntityIndex e : set) {
@@ -238,11 +238,8 @@ AnalysisResult SemanticAnalysis::resolve_call(
            ([over.match.funcs]/4-5) */
         implied.type = type_table[semantics[object].type.unqualified()].operand;
         implied.category = ValueCategory::Lvalue;
-        if (semantics[object].kind == SemanticNode::Kind::Address)
-            implied.category = semantics[semantics[object]
-                                             .as<SemanticNode::Kind::Address>()
-                                             .operand()]
-                                   .category;
+        if (auto address_node = semantics.get<node::Address>(object))
+            implied.category = semantics[address_node.operand()].category;
     }
     OwnedArray<OverloadCandidate> candidates;
     /* [over.match.funcs]/2: "the set of candidate functions can contain
@@ -300,15 +297,12 @@ AnalysisResult SemanticAnalysis::resolve_call(
     }
     /* [class.protected]/1: the object expression's class, as written (the
        implied object argument may be its base subobject) */
-    if (object &&
-        semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction &&
-        semantics[f.node]
-            .as<SemanticNode::Kind::BoundMemberFunction>()
-            .accessed_through())
+    if (auto bound_member_function_node =
+            semantics.get<node::BoundMemberFunction>(f.node);
+        object && bound_member_function_node &&
+        bound_member_function_node.accessed_through())
         object_class =
-            entity_index_in(semantics[f.node]
-                                .as<SemanticNode::Kind::BoundMemberFunction>()
-                                .accessed_through());
+            entity_index_in(bound_member_function_node.accessed_through());
     EntityIndex access_class_of = object_class;
     if (!access_class_of)
         access_class_of = using_naming_class(callee_at);
@@ -330,19 +324,18 @@ AnalysisResult SemanticAnalysis::resolve_call(
         name_uses[use].entity = c;
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
-    const bool bound = callee().kind == SemanticNode::Kind::BoundMemberFunction;
+    const bool bound = callee().kind == node::BoundMemberFunction;
     const SemanticIndex named = f.node;
     f.node = semantics.with(named, [&](SemanticNode &selected) {
         selected.type = x.type;
         if (implicit_this && !static_with_object) {
-            selected.kind = SemanticNode::Kind::BoundMemberFunction;
-            selected.edit<SemanticNode::Kind::BoundMemberFunction>().set_object(
+            selected.kind = node::BoundMemberFunction;
+            selected.edit<node::BoundMemberFunction>().set_object(
                 implicit_this);
             selected.set_entity_b(c);
-            selected.edit<SemanticNode::Kind::BoundMemberFunction>()
-                .set_accessed_through(0);
+            selected.edit<node::BoundMemberFunction>().set_accessed_through(0);
         } else if (static_with_object) {
-            selected.kind = SemanticNode::Kind::Entity;
+            selected.kind = node::Entity;
             selected.set_entity_a(c);
             selected.clear_b_and_c();
 

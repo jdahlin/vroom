@@ -814,7 +814,7 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             /* [dcl.init.list]/3.11: T{} of a scalar is value-initialized,
                a constant like T()'s (a zero node initializes an object, and
                is no operand) */
-            if (m.node && semantics[m.node].kind == SemanticNode::Kind::Zero &&
+            if (m.node && semantics[m.node].kind == node::Zero &&
                 m.evaluation == Constness::Constant &&
                 (record.kind == Type::Kind::Fundamental ||
                  record.kind == Type::Kind::Enumeration ||
@@ -2295,15 +2295,12 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        is a function member name" */
     SemanticIndex object = {};
     EntityIndex member = {};
-    if (f.node &&
-        semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction) {
-        object = semantics[f.node]
-                     .as<SemanticNode::Kind::BoundMemberFunction>()
-                     .object();
+    if (auto bound_member_function_node =
+            semantics.get<node::BoundMemberFunction>(f.node);
+        f.node && bound_member_function_node) {
+        object = bound_member_function_node.object();
         member = semantics[f.node].entity_b();
-    } else if (f.node &&
-               semantics[f.node].kind ==
-                   SemanticNode::Kind::MemberPointerAccess &&
+    } else if (f.node && semantics[f.node].kind == node::MemberPointerAccess &&
                type_table[f.type.unqualified()].kind == Type::Kind::Function) {
         /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function,
            then that result can be used only as the operand for the
@@ -2335,9 +2332,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     /* [over.call.func]/3: the candidate functions of the name's overload
        set, one or more */
     EntityIndex named = member;
-    if (!named && f.node &&
-        semantics[f.node].kind == SemanticNode::Kind::Entity && f.entity &&
-        entity_table[f.entity].kind == Entity::Kind::Function)
+    if (!named && f.node && semantics[f.node].kind == node::Entity &&
+        f.entity && entity_table[f.entity].kind == Entity::Kind::Function)
         named = f.entity;
     OwnedArray<EntityIndex> set;
     /* [class.conv.fct]/1: a conversion-function-id names the one
@@ -2379,17 +2375,15 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             VTRY_SET(r, resolve_call(n, arguments, early, set, object, f));
         }
         function_type = f.type;
-        if (!member && f.node &&
-            semantics[f.node].kind == SemanticNode::Kind::BoundMemberFunction) {
+        if (auto bound_member_function_node =
+                semantics.get<node::BoundMemberFunction>(f.node);
+            !member && f.node && bound_member_function_node) {
             /* (resolve_call's implied (*this)) */
-            object = semantics[f.node]
-                         .as<SemanticNode::Kind::BoundMemberFunction>()
-                         .object();
+            object = bound_member_function_node.object();
             member = semantics[f.node].entity_b();
         }
         if (member) {
-            if (semantics[f.node].kind ==
-                SemanticNode::Kind::BoundMemberFunction) {
+            if (semantics[f.node].kind == node::BoundMemberFunction) {
                 member = semantics[f.node].entity_b();
                 /* the object of a set from several bases is the derived
                    class's (member_access): the base subobject of the
@@ -2443,9 +2437,8 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
                                          "an explicit object parameter in "
                                          "one set");
     ExpressionMeaning self;
-    if (semantics[object].kind == SemanticNode::Kind::Address) {
-        SemanticIndex operand =
-            semantics[object].as<SemanticNode::Kind::Address>().operand();
+    if (auto address_node = semantics.get<node::Address>(object)) {
+        SemanticIndex operand = address_node.operand();
         self.node = operand;
         self.type = semantics[operand].type;
         self.category = semantics[operand].category;
@@ -3732,22 +3725,13 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     /* a static member function named by an object expression (p->f(x)):
        the comma node of the object and the function's name carries it, with
        its default arguments */
-    if (!called && f.node &&
-        semantics[f.node].kind == SemanticNode::Kind::Comma &&
-        semantics[f.node].as<SemanticNode::Kind::Comma>().right() &&
-        semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
-                .kind == SemanticNode::Kind::Entity &&
-        semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
-            .as<SemanticNode::Kind::Entity>()
-            .entity() &&
-        entity_table[semantics[semantics[f.node]
-                                   .as<SemanticNode::Kind::Comma>()
-                                   .right()]
-                         .entity_a()]
-                .kind == Entity::Kind::Function)
-        called =
-            semantics[semantics[f.node].as<SemanticNode::Kind::Comma>().right()]
-                .entity_a();
+    if (auto comma_node = semantics.get<node::Comma>(f.node);
+        !called && f.node && comma_node && comma_node.right() &&
+        semantics[comma_node.right()].kind == node::Entity &&
+        semantics[comma_node.right()].as<node::Entity>().entity() &&
+        entity_table[semantics[comma_node.right()].entity_a()].kind ==
+            Entity::Kind::Function)
+        called = semantics[comma_node.right()].entity_a();
     if (called && entity_table[called].explicit_object &&
         explicit_object_callee != called) {
         /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
@@ -4025,14 +4009,10 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            template's specialization: whether that comparison is deleted
            is known when its definition is analysed, after the use */
         bool deferred_comparison = false;
-        if (semantics[e.node].kind == SemanticNode::Kind::Call &&
-            semantics[semantics[e.node].as<SemanticNode::Kind::Call>().callee()]
-                    .kind == SemanticNode::Kind::Entity) {
+        if (auto call_node = semantics.get<node::Call>(e.node);
+            call_node && semantics[call_node.callee()].kind == node::Entity) {
             EntityIndex callee =
-                semantics
-                    [semantics[e.node].as<SemanticNode::Kind::Call>().callee()]
-                        .as<SemanticNode::Kind::Entity>()
-                        .entity();
+                semantics[call_node.callee()].as<node::Entity>().entity();
             PreprocessingOpOrPunc implemented =
                 entity_table[callee].details().implemented;
             deferred_comparison =
@@ -4254,10 +4234,9 @@ AnalysisResult SemanticAnalysis::immediate_function_named(SyntaxRef n,
     if (!node || unevaluated || immediate_function_context())
         return AnalysisResult::WellFormed;
     const SemanticNode &x = semantics[node];
-    if (x.kind != SemanticNode::Kind::Entity ||
-        !x.as<SemanticNode::Kind::Entity>().entity())
+    if (x.kind != node::Entity || !x.as<node::Entity>().entity())
         return AnalysisResult::WellFormed;
-    EntityIndex f = x.as<SemanticNode::Kind::Entity>().entity();
+    EntityIndex f = x.as<node::Entity>().entity();
     /* (only a specialization that escalated, of a template not declared
        consteval: whether the name is a subexpression of an immediate
        invocation or of a manifestly constant-evaluated expression is not

@@ -43,30 +43,30 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
             continue;
         const SemanticNode s = a.semantics[k];
         switch (s.kind) {
-        case SemanticNode::Kind::Constant:
-        case SemanticNode::Kind::Entity:
-        case SemanticNode::Kind::Zero:
+        case node::Constant:
+        case node::Entity:
+        case node::Zero:
             break;
-        case SemanticNode::Kind::Conversion:
-        case SemanticNode::Kind::Unary:
-        case SemanticNode::Kind::Address:
-        case SemanticNode::Kind::Indirection:
-        case SemanticNode::Kind::BindReference:
-        case SemanticNode::Kind::Member:
+        case node::Conversion:
+        case node::Unary:
+        case node::Address:
+        case node::Indirection:
+        case node::BindReference:
+        case node::Member:
             work.append(s.children()[0]);
             break;
-        case SemanticNode::Kind::Assignment:
-            work.append(s.as<SemanticNode::Kind::Assignment>().left());
-            work.append(s.as<SemanticNode::Kind::Assignment>().right());
+        case node::Assignment:
+            work.append(s.as<node::Assignment>().left());
+            work.append(s.as<node::Assignment>().right());
             break;
-        case SemanticNode::Kind::Call:
+        case node::Call:
             /* [class.copy.assign]/12: a trivial implicit assignment is
                represented as semantic_node::Kind::Assignment, not a call; any
                call (including a memberwise implicit assignment) is
                non-trivial */
             return Triviality::NotTrivial;
-        case SemanticNode::Kind::Construct: {
-            auto construct_node = s.as<SemanticNode::Kind::Construct>();
+        case node::Construct: {
+            auto construct_node = s.as<node::Construct>();
             /* the object an assignment converts its right operand to
                (T = U through a converting constructor): the constructor is
                an operation the assignment calls, trivial only where it is
@@ -288,19 +288,18 @@ SemanticAnalysis::clang_reference_temporary_trait(SyntaxRef n, int which,
                                    initialization_form(which != 2, false), made,
                                    ok));
         if (ok) {
-            if (!made.node ||
-                semantics[made.node].kind != SemanticNode::Kind::BindReference)
+            auto bind_reference_node =
+                semantics.get<node::BindReference>(made.node);
+            if (!bind_reference_node)
                 return not_supported_because(
                     n, "dcl.init.ref",
                     "a reference-temporary trait whose initialization is not a "
                     "reference binding");
-            SemanticIndex target = semantics[made.node]
-                                       .as<SemanticNode::Kind::BindReference>()
-                                       .operand();
+            SemanticIndex target = bind_reference_node.operand();
             /* a derived-to-base conversion of a temporary binds to it */
             while (target &&
-                   (semantics[target].kind == SemanticNode::Kind::Conversion ||
-                    semantics[target].kind == SemanticNode::Kind::Member) &&
+                   (semantics[target].kind == node::Conversion ||
+                    semantics[target].kind == node::Member) &&
                    semantics[target].category != ValueCategory::Prvalue &&
                    type_table[semantics[target].type.unqualified()].kind ==
                        Type::Kind::ClassType)

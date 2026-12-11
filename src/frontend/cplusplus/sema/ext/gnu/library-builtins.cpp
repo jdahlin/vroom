@@ -645,12 +645,10 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
            reads: its cv-qualification is the argument's) */
         SemanticIndex object = nodes[i];
         while (
-            semantics[object].kind == SemanticNode::Kind::Conversion &&
+            semantics[object].kind == node::Conversion &&
             (semantics[object].conversion() == ConversionKind::LvalueToRvalue ||
              semantics[object].conversion() == ConversionKind::ArrayToPointer))
-            object = semantics[object]
-                         .as<SemanticNode::Kind::Conversion>()
-                         .operand();
+            object = semantics[object].as<node::Conversion>().operand();
         QualifiedType t = semantics[object].type;
         /* (a template's own va_list is dependent: analysed when it is
            instantiated) */
@@ -1105,14 +1103,13 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
        object (no reference, no pointer to what may be a base) */
     const SemanticNode &argument = semantics[nodes[0]];
     bool complete = false;
-    if (argument.kind == SemanticNode::Kind::Address &&
-        semantics[argument.as<SemanticNode::Kind::Address>().operand()].kind ==
-            SemanticNode::Kind::Entity) {
+    if (argument.kind == node::Address &&
+        semantics[argument.as<node::Address>().operand()].kind ==
+            node::Entity) {
         QualifiedType declared =
-            entity_table
-                [semantics[argument.as<SemanticNode::Kind::Address>().operand()]
-                     .entity_a()]
-                    .type;
+            entity_table[semantics[argument.as<node::Address>().operand()]
+                             .entity_a()]
+                .type;
         complete = declared.unqualified() == pointee.unqualified();
     }
     if (held.kind == Type::Kind::ClassType && !complete &&
@@ -1373,7 +1370,7 @@ Constness SemanticAnalysis::evaluate_stdc_bits(ConstantEvaluation &state,
                                                const SemanticNode &call,
                                                ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     std::array<ConstantValue, 2> x;
     for (uint32_t i = 0; i < invocation.arguments_count() && i < 2; i++) {
@@ -1421,7 +1418,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
                                            const SemanticNode &call,
                                            ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     if (invocation.arguments_count() != 2)
         return Constness::Unknown;
@@ -1656,7 +1653,7 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
     const char *name =
         tokens.pp.identifier_spelling(entity_table[builtin].name - 1, &length);
     FloatingBuiltin kind = floating_builtin_kind(name, length);
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     if (kind == FloatingBuiltin::InfinitySign ||
         kind == FloatingBuiltin::IsSignaling) {
         ConstantValue argument;
@@ -1681,12 +1678,12 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
     if (invocation.arguments_count()) {
         const SemanticNode &argument =
             semantics[semantics.nodes(invocation.arguments_first())[0]];
-        if (argument.kind != SemanticNode::Kind::Conversion ||
+        if (argument.kind != node::Conversion ||
             argument.conversion() != ConversionKind::ArrayToPointer)
             return Constness::Unknown;
         const SemanticNode &literal =
-            semantics[argument.as<SemanticNode::Kind::Conversion>().operand()];
-        if (literal.kind != SemanticNode::Kind::StringLiteral)
+            semantics[argument.as<node::Conversion>().operand()];
+        if (literal.kind != node::StringLiteral)
             return Constness::Unknown;
         OwnedBuffer payload;
         gnu_asm_string_value(tokens, literal.at, payload);
@@ -1718,7 +1715,7 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
                                                    const SemanticNode &call,
                                                    ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     ConstantValue x;
     /* clang evaluates __builtin_constant_p's operand speculatively: only
@@ -1802,7 +1799,7 @@ Constness SemanticAnalysis::evaluate_query_builtin(ConstantEvaluation &state,
         /* nullptr: a constant of type std::nullptr_t, no value of its own
            (evaluate_node does not model it) */
         const SemanticNode &pointer = semantics[items[1]];
-        if (pointer.kind == SemanticNode::Kind::Constant &&
+        if (pointer.kind == node::Constant &&
             fundamental_of(pointer.type) == FundamentalType::StdNullptrT) {
             p.kind = ConstantValue::Kind::Pointer;
             c = Constness::Constant;
@@ -1895,7 +1892,7 @@ Constness SemanticAnalysis::evaluate_bit_count(ConstantEvaluation &state,
                                                const SemanticNode &call,
                                                ConstantValue &v)
 {
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     NodeList items = semantics.nodes(invocation.arguments_first());
     ConstantValue x;
     Constness c = evaluate_node(state, items[0], x);
@@ -1949,7 +1946,7 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
                                            ConstantValue &v)
 {
     ConstantValue x;
-    auto invocation = call.as<SemanticNode::Kind::Call>();
+    auto invocation = call.as<node::Call>();
     Constness c = evaluate_node(
         state, semantics.nodes(invocation.arguments_first())[0], x);
     if (c != Constness::Constant)

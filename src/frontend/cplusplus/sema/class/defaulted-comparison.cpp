@@ -319,22 +319,17 @@ bool SemanticAnalysis::calls_non_constexpr(SemanticIndex node) const
 {
     const SemanticNode &x = semantics[node];
     switch (x.kind) {
-    case SemanticNode::Kind::LogicalAnd:
-        return calls_non_constexpr(
-                   x.as<SemanticNode::Kind::LogicalAnd>().left()) ||
-               calls_non_constexpr(
-                   x.as<SemanticNode::Kind::LogicalAnd>().right());
-    case SemanticNode::Kind::Conversion:
-        return calls_non_constexpr(
-            x.as<SemanticNode::Kind::Conversion>().operand());
-    case SemanticNode::Kind::Call: {
-        auto call_node = x.as<SemanticNode::Kind::Call>();
+    case node::LogicalAnd:
+        return calls_non_constexpr(x.as<node::LogicalAnd>().left()) ||
+               calls_non_constexpr(x.as<node::LogicalAnd>().right());
+    case node::Conversion:
+        return calls_non_constexpr(x.as<node::Conversion>().operand());
+    case node::Call: {
+        auto call_node = x.as<node::Call>();
         SemanticIndex callee = call_node.callee();
-        if (semantics[callee].kind == SemanticNode::Kind::Conversion)
-            callee = semantics[callee]
-                         .as<SemanticNode::Kind::Conversion>()
-                         .operand();
-        if (semantics[callee].kind != SemanticNode::Kind::Entity)
+        if (auto conversion_node = semantics.get<node::Conversion>(callee))
+            callee = conversion_node.operand();
+        if (semantics[callee].kind != node::Entity)
             return false;
         const Entity &f = entity_table[semantics[callee].entity_a()];
         return f.kind == Entity::Kind::Function && !f.constexpr_ &&

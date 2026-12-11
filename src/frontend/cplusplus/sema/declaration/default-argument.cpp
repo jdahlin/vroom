@@ -453,12 +453,11 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             default_argument_nodes[entity_table[f].details().first_default + i];
         if (!earlier && !nodes[i])
             continue;
-        same_constants =
-            earlier && nodes[i] &&
-            semantics[earlier].kind == SemanticNode::Kind::Constant &&
-            semantics[nodes[i]].kind == SemanticNode::Kind::Constant &&
-            semantics[earlier].type == semantics[nodes[i]].type &&
-            semantics[earlier].value == semantics[nodes[i]].value;
+        same_constants = earlier && nodes[i] &&
+                         semantics[earlier].kind == node::Constant &&
+                         semantics[nodes[i]].kind == node::Constant &&
+                         semantics[earlier].type == semantics[nodes[i]].type &&
+                         semantics[earlier].value == semantics[nodes[i]].value;
     }
     entity_table.set(entity_table[f], &EntityDetails::first_default,
                      default_argument_nodes.size());

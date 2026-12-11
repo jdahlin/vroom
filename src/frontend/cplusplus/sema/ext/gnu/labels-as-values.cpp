@@ -72,7 +72,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n,
        unsupported */
     const ImplementationDefinedBehavior &behavior = tokens.files.behavior;
     if (!behavior.microsoft_extensions && !behavior.microsoft_compatibility &&
-        m.node && semantics[m.node].kind == SemanticNode::Kind::LabelAddress) {
+        m.node && semantics[m.node].kind == node::LabelAddress) {
         GotoRecord direct;
         direct.name =
             static_cast<decltype(direct.name)>(semantics[m.node].value);

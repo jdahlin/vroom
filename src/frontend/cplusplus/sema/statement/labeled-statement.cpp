@@ -106,7 +106,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
         return worse(result, statement(last, ignored));
     }
     size_t innermost = function_state.switches.size() - 1;
-    SemanticNode::Kind kind = SemanticNode::Kind::DefaultLabel;
+    SemanticNode::Kind kind = node::DefaultLabel;
     uint64_t lo = 0, hi = 0;
     bool is_range = false;
     if (k == StandardKeyword::Default) {
@@ -133,7 +133,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
                                          "a case label of unexpected shape");
         }
         result = case_label(n, m[1], high, innermost, lo, hi);
-        kind = SemanticNode::Kind::CaseLabel;
+        kind = node::CaseLabel;
     }
     if (result != AnalysisResult::IllFormed &&
         jump_bypasses(function_state.switches[innermost].point, here))
@@ -150,7 +150,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
             function_state.switches[innermost].type, hi, first);
         hi_node = hi_m.node;
     }
-    if (kind == SemanticNode::Kind::CaseLabel)
+    if (kind == node::CaseLabel)
         built = make<node::CaseLabel>(
             first, {.substatement = labelled, .range_end = hi_node, .low = lo});
     else

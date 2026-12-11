@@ -436,10 +436,9 @@ bool SemanticAnalysis::aggregate_value_stored(EntityIndex c,
        itself, never a copy of it, also when the copy is trivial (LLVM's
        CommandLineCommonOptions: OptionCategory's constructor registers
        `this`, which a temporary left on the stack) */
-    if (n.kind == SemanticNode::Kind::Construct)
+    if (n.kind == node::Construct)
         return false;
-    if (n.kind != SemanticNode::Kind::InitializerList &&
-        n.kind != SemanticNode::Kind::Zero) {
+    if (n.kind != node::InitializerList && n.kind != node::Zero) {
         /* [dcl.init]/17.6.1: a prvalue of the class itself (a call's
            result) initializes the member as the object; a trivial class's
            copy of it is the same */
@@ -460,37 +459,32 @@ bool SemanticAnalysis::aggregate_value_stored(EntityIndex c,
 bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
 {
     const SemanticNode &n = semantics[value];
-    if (n.kind != SemanticNode::Kind::InitializerList)
+    if (n.kind != node::InitializerList)
         return false;
     const struct Type &t = type_table[n.type.unqualified()];
     if (t.kind == Type::Kind::ClassType) {
         const Entity &c = entity_table[t.entity];
         if (c.union_ ||
-            n.as<SemanticNode::Kind::InitializerList>().elements_count() !=
-                c.member_count)
+            n.as<node::InitializerList>().elements_count() != c.member_count)
             return false;
     } else if (t.kind != Type::Kind::Array ||
-               n.as<SemanticNode::Kind::InitializerList>().elements_count() !=
-                   t.bound) {
+               n.as<node::InitializerList>().elements_count() != t.bound) {
         return false;
     }
-    NodeList items = semantics.nodes(
-        n.as<SemanticNode::Kind::InitializerList>().elements_first());
-    for (uint32_t i = 0;
-         i < n.as<SemanticNode::Kind::InitializerList>().elements_count();
+    NodeList items =
+        semantics.nodes(n.as<node::InitializerList>().elements_first());
+    for (uint32_t i = 0; i < n.as<node::InitializerList>().elements_count();
          i++) {
         /* [dcl.init.aggr]/5.1: an element initialized from its default
            member initializer, the initializer's value (the lowering
            builds it in the element as it does a list's) */
         SemanticIndex element = items[i];
-        if (semantics[element].kind ==
-            SemanticNode::Kind::DefaultMemberInitializer)
-            element = semantics[element]
-                          .as<SemanticNode::Kind::DefaultMemberInitializer>()
-                          .initializer();
+        if (auto default_member_initializer_node =
+                semantics.get<node::DefaultMemberInitializer>(element))
+            element = default_member_initializer_node.initializer();
         const SemanticNode &item = semantics[element];
-        if (item.kind == SemanticNode::Kind::Construct &&
-            !item.as<SemanticNode::Kind::Construct>().object())
+        if (item.kind == node::Construct &&
+            !item.as<node::Construct>().object())
             continue;
         const struct Type &of = type_table[item.type.unqualified()];
         if (of.kind != Type::Kind::ClassType && of.kind != Type::Kind::Array)
@@ -499,8 +493,7 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
             continue;
         /* [dcl.init]/6.3: a zero-initialized array of scalars or trivial
            classes (int field[33] of a {}) */
-        if (of.kind == Type::Kind::Array &&
-            item.kind == SemanticNode::Kind::Zero) {
+        if (of.kind == Type::Kind::Array && item.kind == node::Zero) {
             const struct Type *e = &of;
             while (e->kind == Type::Kind::Array)
                 e = &type_table[e->operand.unqualified()];
@@ -511,8 +504,7 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
            element's own class (a call's result, as std::array<T, 3>{
            T::create(a), ...}) initializes the element itself */
         if (of.kind == Type::Kind::ClassType &&
-            item.kind != SemanticNode::Kind::InitializerList &&
-            item.kind != SemanticNode::Kind::Zero &&
+            item.kind != node::InitializerList && item.kind != node::Zero &&
             item.category == ValueCategory::Prvalue)
             continue;
         if (!aggregate_built_in_place(element))
@@ -712,7 +704,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
        member from a default member initializer is ill-formed" */
     if ((record.kind == Type::Kind::LvalueReference ||
          record.kind == Type::Kind::RvalueReference) &&
-        semantics[value.node].kind == SemanticNode::Kind::BindReference &&
+        semantics[value.node].kind == node::BindReference &&
         semantics[value.node].category == ValueCategory::Prvalue) {
         /* [impl.clang] clang reports it where a constructor using the initializer is
            defined, and none is when the class is only declared: the
@@ -741,7 +733,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
        constructor zero-initializes the member itself, also one that
        cannot be copied (std::atomic<int> a{}) */
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        semantics[value.node].kind == SemanticNode::Kind::Zero &&
+        semantics[value.node].kind == node::Zero &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
         entity_table.set(entity_table[e], &EntityDetails::initializer_throws,
                          EntityDetails::InitializerException::CannotThrow);
@@ -749,7 +741,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
         return AnalysisResult::WellFormed;
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        semantics[value.node].kind == SemanticNode::Kind::Call &&
+        semantics[value.node].kind == node::Call &&
         semantics[value.node].category == ValueCategory::Prvalue &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
         statement = subobject_store(object, type, at, value.node, true);
@@ -761,8 +753,8 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
         return AnalysisResult::WellFormed;
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        (semantics[value.node].kind != SemanticNode::Kind::Construct ||
-         semantics[value.node].as<SemanticNode::Kind::Construct>().object()))
+        (semantics[value.node].kind != node::Construct ||
+         semantics[value.node].as<node::Construct>().object()))
         /* [dcl.init]/17.6.1: a prvalue of the class, or no constructor
            call for the object: not analysed */
         return not_supported_because(
@@ -788,8 +780,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
            member itself (the object of the construct node: 0 until now,
            as for a declared variable) */
         value.node = semantics.with(value.node, [&](SemanticNode &changed) {
-            changed.edit<SemanticNode::Kind::Construct>().set_object(
-                object.node);
+            changed.edit<node::Construct>().set_object(object.node);
         });
         statement =
             make<node::ExpressionStatement>(at, {.expression = value.node});
@@ -1810,8 +1801,8 @@ bool SemanticAnalysis::copy_argument_candidate(
 SemanticIndex SemanticAnalysis::mark_value_initialization(SemanticIndex node)
 {
     const SemanticNode &made = semantics[node];
-    if (made.kind != SemanticNode::Kind::Construct ||
-        made.as<SemanticNode::Kind::Construct>().arguments_count())
+    if (made.kind != node::Construct ||
+        made.as<node::Construct>().arguments_count())
         return node;
     const Entity &chosen = entity_table[made.entity_b()];
     /* [dcl.init]/8: zero-initialized first unless the default constructor
@@ -2420,13 +2411,10 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         self.category = ValueCategory::Lvalue;
         self.evaluation = Constness::NotConstant;
         self.node = make<node::Indirection>(self, id, {.operand = ptr.node});
-        if (semantics[value.node].kind == SemanticNode::Kind::Construct &&
-            !semantics[value.node]
-                 .as<SemanticNode::Kind::Construct>()
-                 .object()) {
+        if (auto construct_node = semantics.get<node::Construct>(value.node);
+            construct_node && !construct_node.object()) {
             value.node = semantics.with(value.node, [&](SemanticNode &changed) {
-                changed.edit<SemanticNode::Kind::Construct>().set_object(
-                    self.node);
+                changed.edit<node::Construct>().set_object(self.node);
             });
             built =
                 make<node::ExpressionStatement>(id, {.expression = value.node});
@@ -2761,15 +2749,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     });
                     if (r != AnalysisResult::WellFormed)
                         return r;
-                    if (semantics[listed.node].kind ==
-                            SemanticNode::Kind::Construct &&
-                        !semantics[listed.node]
-                             .as<SemanticNode::Kind::Construct>()
-                             .object()) {
+                    if (auto construct_node =
+                            semantics.get<node::Construct>(listed.node);
+                        construct_node && !construct_node.object()) {
                         listed.node = semantics.with(
                             listed.node, [&](SemanticNode &changed) {
-                                changed.edit<SemanticNode::Kind::Construct>()
-                                    .set_object(object.node);
+                                changed.edit<node::Construct>().set_object(
+                                    object.node);
                             });
                         set_slot(slot, id,
                                  make<node::ExpressionStatement>(
@@ -2783,10 +2769,9 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                        class in braces (m{make()}) is the member itself, as
                        one in parentheses below */
                     const SemanticNode &element = semantics[listed.node];
-                    if (!base &&
-                        element.kind != SemanticNode::Kind::InitializerList &&
-                        element.kind != SemanticNode::Kind::Zero &&
-                        element.kind != SemanticNode::Kind::Construct &&
+                    if (!base && element.kind != node::InitializerList &&
+                        element.kind != node::Zero &&
+                        element.kind != node::Construct &&
                         element.category == ValueCategory::Prvalue &&
                         element.type.unqualified() == type.unqualified()) {
                         set_slot(slot, id,
@@ -2876,8 +2861,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     return r;
                 if (arguments.empty())
                     value.node = mark_value_initialization(value.node);
-                if (semantics[value.node].kind !=
-                    SemanticNode::Kind::Construct) {
+                if (semantics[value.node].kind != node::Construct) {
                     /* [class.copy.ctor]/14: the implicit copy constructor of a
                        class that copies its bytes (construct gave the
                        argument's value): stored as for a member with no
@@ -3031,8 +3015,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             if ((record.kind == Type::Kind::LvalueReference ||
                  record.kind == Type::Kind::RvalueReference) &&
                 value.node &&
-                semantics[value.node].kind ==
-                    SemanticNode::Kind::BindReference &&
+                semantics[value.node].kind == node::BindReference &&
                 semantics[value.node].category == ValueCategory::Prvalue)
                 return ill_formed(item,
                                   "a temporary expression bound to a "
@@ -3310,8 +3293,7 @@ SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
     /* d: a member's store of its initialization (the constant evaluator's
        places under initialization) */
     /* a zero (a(), [dcl.init]/11) is stored only to initialize */
-    const bool stores_only =
-        initializes || semantics[value].kind == SemanticNode::Kind::Zero;
+    const bool stores_only = initializes || semantics[value].kind == node::Zero;
     SemanticIndex assigned =
         make<node::Assignment>(stored, at,
                                {.left = object.node,
@@ -3328,7 +3310,7 @@ SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
 SemanticIndex SemanticAnalysis::complete_object(SemanticIndex statement)
 {
     return semantics.with(statement, [](SemanticNode &changed) {
-        changed.edit<SemanticNode::Kind::ExpressionStatement>().set_variant(
+        changed.edit<node::ExpressionStatement>().set_variant(
             complete_object_only);
     });
 }
@@ -5690,7 +5672,7 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                 overwritten = false;
         r = construct(n, type, arguments, {}, value, false, written_arguments);
         if (r == AnalysisResult::WellFormed && !overwritten) {
-            if (semantics[value.node].kind != SemanticNode::Kind::Construct)
+            if (semantics[value.node].kind != node::Construct)
                 return not_supported_because(
                     n, "dcl.init",
                     "a value-initialization that is not a constructor call");

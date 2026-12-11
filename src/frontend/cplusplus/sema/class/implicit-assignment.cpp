@@ -1101,11 +1101,10 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                virtual one is not dispatched to the complete object's
                overrider ([class.virtual]/16; [impl.clang], as clang and
                GCC define it) */
-            if (semantics[result.node].kind == SemanticNode::Kind::Call)
+            if (semantics[result.node].kind == node::Call)
                 result.node =
                     semantics.with(result.node, [&](SemanticNode &changed) {
-                        changed.edit<SemanticNode::Kind::Call>()
-                            .set_virtual_call(false);
+                        changed.edit<node::Call>().set_virtual_call(false);
                     });
             statements.append(make<node::ExpressionStatement>(
                 at, {.expression = result.node}));

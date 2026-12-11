@@ -81,16 +81,14 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
         VTRY_VALUE(value, initialize_with(n, operand, object, InitForm::Copy));
         if (value.node) {
             const SemanticNode &v = semantics[value.node];
-            if (v.kind == SemanticNode::Kind::Construct)
+            if (v.kind == node::Construct)
                 value.node =
                     semantics.with(value.node, [&](SemanticNode &changed) {
-                        changed.edit<SemanticNode::Kind::Construct>()
-                            .set_object(place.node);
+                        changed.edit<node::Construct>().set_object(place.node);
                     });
             else if (k.kind == Type::Kind::ClassType &&
-                     v.kind != SemanticNode::Kind::InitializerList &&
-                     v.kind != SemanticNode::Kind::Call &&
-                     !(v.kind == SemanticNode::Kind::Conversion &&
+                     v.kind != node::InitializerList && v.kind != node::Call &&
+                     !(v.kind == node::Conversion &&
                        v.op == static_cast<uint8_t>(
                                    ConversionKind::LvalueToRvalue)))
                 /* a prvalue of the class, stored in the object it

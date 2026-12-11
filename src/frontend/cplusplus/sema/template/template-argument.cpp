@@ -2124,13 +2124,11 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
         entity_table[m.entity].constexpr_ &&
         entity_table[m.entity].definition) {
         value_node = entity_table[m.entity].definition;
-        while (value_node &&
-               semantics[value_node].kind == SemanticNode::Kind::Conversion)
-            value_node = semantics[value_node]
-                             .as<SemanticNode::Kind::Conversion>()
-                             .operand();
-        written_address = value_node && semantics[value_node].kind ==
-                                            SemanticNode::Kind::MemberPointer;
+        while (auto conversion_node =
+                   semantics.get<node::Conversion>(value_node))
+            value_node = conversion_node.operand();
+        written_address =
+            value_node && semantics[value_node].kind == node::MemberPointer;
     }
     /* C++03 [temp.arg.nontype]/1: before C++11 the argument is "a pointer
        to member expressed as described in 5.3.1", &C::m (a parenthesized
@@ -2179,8 +2177,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                                      "another type than the parameter");
     }
     EntityIndex e = 0;
-    if (value_node &&
-        semantics[value_node].kind == SemanticNode::Kind::MemberPointer)
+    if (value_node && semantics[value_node].kind == node::MemberPointer)
         e = semantics[value_node].entity_a();
     if (!e ||
         (entity_table[e].kind != Entity::Kind::Variable &&

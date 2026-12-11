@@ -167,7 +167,7 @@ uint32_t CLowering::read_again(const Reread &r)
  */
 uint32_t CLowering::member_pointer_conversion(const SemanticNode &n)
 {
-    auto conversion_node = n.as<SemanticNode::Kind::Conversion>();
+    auto conversion_node = n.as<node::Conversion>();
     if (n.conversion() == ConversionKind::NullMemberPointer)
         return null_member_pointer(n.type, n.at);
     auto offset = static_cast<int64_t>(n.value);
@@ -233,8 +233,7 @@ uint32_t CLowering::member_pointer_conversion(const SemanticNode &n)
  */
 uint32_t CLowering::member_pointer_object(const SemanticNode &n)
 {
-    auto member_pointer_access_node =
-        n.as<SemanticNode::Kind::MemberPointerAccess>();
+    auto member_pointer_access_node = n.as<node::MemberPointerAccess>();
     if (record(n.type).kind == Type::Kind::Function)
         return fail("a member function through a pointer to member outside "
                     "a call",
@@ -321,7 +320,7 @@ uint32_t CLowering::member_pointer_test(SemanticIndex n, TokenIndex at)
  */
 uint32_t CLowering::member_pointer_equality(const SemanticNode &n, int op)
 {
-    auto binary_node = n.as<SemanticNode::Kind::Binary>();
+    auto binary_node = n.as<node::Binary>();
     cc::AstQualifiedType i = cc::ast_builder_type_basic(cc::AstTypeInt);
     cc::AstQualifiedType d = cc::ast_builder_type_ptrdiff(c);
     if (record(record(node(binary_node.left()).type).operand).kind !=
@@ -391,7 +390,7 @@ uint32_t CLowering::member_function_call(const SemanticNode &n,
                                          OwnedArray<uint32_t> &items,
                                          uint32_t &object, bool expressions)
 {
-    auto call_node = n.as<SemanticNode::Kind::Call>();
+    auto call_node = n.as<node::Call>();
     const SemanticNode &access = node(call_node.callee());
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType d = cc::ast_builder_type_ptrdiff(c);
@@ -409,13 +408,12 @@ uint32_t CLowering::member_function_call(const SemanticNode &n,
         items.append(assign(to, c_variable(c, symbol, to), lowered));
         return symbol;
     };
-    uint32_t address = hold(
-        access.as<SemanticNode::Kind::MemberPointerAccess>().object(), bytes);
+    uint32_t address =
+        hold(access.as<node::MemberPointerAccess>().object(), bytes);
     if (!address)
         return 0;
-    uint32_t pair =
-        hold(access.as<SemanticNode::Kind::MemberPointerAccess>().pointer(),
-             member_function_pointer_type());
+    uint32_t pair = hold(access.as<node::MemberPointerAccess>().pointer(),
+                         member_function_pointer_type());
     if (!pair)
         return 0;
     cc::AstQualifiedType t = member_function_pointer_type();
@@ -438,9 +436,8 @@ uint32_t CLowering::member_function_call(const SemanticNode &n,
     if (!expressions)
         adjusted = c_statement(c, adjusted);
     items.append(adjusted);
-    const struct Type &pointer = record(
-        node(access.as<SemanticNode::Kind::MemberPointerAccess>().pointer())
-            .type);
+    const struct Type &pointer =
+        record(node(access.as<node::MemberPointerAccess>().pointer()).type);
     QualifiedType class_type_ = QualifiedType::make(
         analysis.entity_table[pointer.entity].type.unqualified(), cv_none);
     cc::AstQualifiedType ft =

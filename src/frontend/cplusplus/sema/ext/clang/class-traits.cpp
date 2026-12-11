@@ -1435,14 +1435,12 @@ bool SemanticAnalysis::selected_equality(EntityIndex c, EntityIndex &f)
     SemanticIndex k = result.node;
     for (int depth = 0; k && depth < 8; depth++) {
         const SemanticNode s = semantics[k];
-        if (s.kind == SemanticNode::Kind::Entity) {
+        if (s.kind == node::Entity) {
             f = s.entity_a();
             return true;
         }
-        if (s.kind == SemanticNode::Kind::Call ||
-            s.kind == SemanticNode::Kind::Conversion ||
-            s.kind == SemanticNode::Kind::Address ||
-            s.kind == SemanticNode::Kind::Indirection)
+        if (s.kind == node::Call || s.kind == node::Conversion ||
+            s.kind == node::Address || s.kind == node::Indirection)
             k = s.children()[0];
         else
             break;
@@ -2155,25 +2153,22 @@ EntityIndex SemanticAnalysis::returned_variable(SemanticIndex operand) const
         return {};
     const SemanticNode &n = semantics[operand];
     SemanticIndex argument = {};
-    if (n.kind == SemanticNode::Kind::Conversion &&
+    if (n.kind == node::Conversion &&
         n.conversion() == ConversionKind::LvalueToRvalue)
         /* a class trivially copyable but non-trivial for the purposes of
            calls (a non-trivial destructor): its copy is the bytes, still
            elided as clang does */
-        argument = n.as<SemanticNode::Kind::Conversion>().operand();
-    else if (n.kind != SemanticNode::Kind::Construct ||
-             n.as<SemanticNode::Kind::Construct>().object() ||
-             n.as<SemanticNode::Kind::Construct>().arguments_count() != 1)
+        argument = n.as<node::Conversion>().operand();
+    else if (n.kind != node::Construct || n.as<node::Construct>().object() ||
+             n.as<node::Construct>().arguments_count() != 1)
         return {};
     else
-        argument = semantics.nodes(
-            n.as<SemanticNode::Kind::Construct>().arguments_first())[0];
-    if (semantics[argument].kind == SemanticNode::Kind::BindReference)
-        argument = semantics[argument]
-                       .as<SemanticNode::Kind::BindReference>()
-                       .operand();
+        argument =
+            semantics.nodes(n.as<node::Construct>().arguments_first())[0];
+    if (auto bind_reference_node = semantics.get<node::BindReference>(argument))
+        argument = bind_reference_node.operand();
     const SemanticNode &named = semantics[argument];
-    if (named.kind != SemanticNode::Kind::Entity)
+    if (named.kind != node::Entity)
         return {};
     const Entity &x = entity_table[named.entity_a()];
     if (x.kind != Entity::Kind::Variable || !x.automatic ||
@@ -2191,26 +2186,24 @@ void SemanticAnalysis::find_named_return(SemanticIndex statement,
     if (!statement || !semantics.contains(statement))
         return;
     const SemanticNode &n = semantics[statement];
-    if (n.kind < SemanticNode::Kind::Block ||
-        n.kind > SemanticNode::Kind::NullStatement)
+    if (n.kind < node::Block || n.kind > node::NullStatement)
         return;
-    if (n.kind == SemanticNode::Kind::ReturnStatement) {
-        EntityIndex e = returned_variable(
-            n.as<SemanticNode::Kind::ReturnStatement>().operand());
+    if (n.kind == node::ReturnStatement) {
+        EntityIndex e =
+            returned_variable(n.as<node::ReturnStatement>().operand());
         if (!e || (found && found != e))
             mixed = true;
         found = e;
         return;
     }
-    if (n.kind == SemanticNode::Kind::Block ||
-        n.kind == SemanticNode::Kind::Declarations) {
+    if (n.kind == node::Block || n.kind == node::Declarations) {
         uint32_t first = 0, count = 0;
-        if (n.kind == SemanticNode::Kind::Block) {
-            auto block = n.as<SemanticNode::Kind::Block>();
+        if (n.kind == node::Block) {
+            auto block = n.as<node::Block>();
             first = block.statements_first();
             count = block.statements_count();
         } else {
-            auto list = n.as<SemanticNode::Kind::Declarations>();
+            auto list = n.as<node::Declarations>();
             first = list.declarations_first();
             count = list.declarations_count();
         }
@@ -2219,11 +2212,11 @@ void SemanticAnalysis::find_named_return(SemanticIndex statement,
             find_named_return(items[i], found, mixed);
         return;
     }
-    if (n.kind == SemanticNode::Kind::DeclarationStatement)
+    if (n.kind == node::DeclarationStatement)
         return;
     /* [except.pre]: the handlers are the list, the try block is a */
-    if (n.kind == SemanticNode::Kind::TryStatement) {
-        auto tried = n.as<SemanticNode::Kind::TryStatement>();
+    if (n.kind == node::TryStatement) {
+        auto tried = n.as<node::TryStatement>();
         NodeList handlers = semantics.nodes(tried.handlers_first());
         for (uint32_t i = 0; i < tried.handlers_count(); i++)
             find_named_return(handlers[i], found, mixed);

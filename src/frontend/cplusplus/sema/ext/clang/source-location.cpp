@@ -177,7 +177,7 @@ SemanticIndex SemanticAnalysis::wrap_call_site(SemanticIndex node,
     if (call_site_nodes == nodes_before)
         return node;
     SemanticNode wrapper = semantics[node];
-    wrapper.kind = SemanticNode::Kind::DefaultArgument;
+    wrapper.kind = node::DefaultArgument;
     wrapper.evaluation = Constness::Unknown;
     wrapper.at = at;
     /* (and no list: a call's arguments, in c and d, are the wrapped node's) */
@@ -192,7 +192,7 @@ SemanticIndex SemanticAnalysis::wrap_call_site(SemanticIndex node,
 SemanticIndex SemanticAnalysis::bind_call_site(SemanticIndex node,
                                                TokenIndex call)
 {
-    if (semantics[node].kind != SemanticNode::Kind::DefaultArgument)
+    if (semantics[node].kind != node::DefaultArgument)
         return node;
     if (call_site_depth)
         call_site_nodes++;

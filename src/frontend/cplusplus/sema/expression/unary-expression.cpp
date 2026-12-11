@@ -287,8 +287,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         /* [ext:gnu_attributes] __alignof__ of a data member: the
            alignment of the member, which packed and aligned change */
         EntityIndex field = 0;
-        if (alignment && e.node &&
-            semantics[e.node].kind == SemanticNode::Kind::Member)
+        if (alignment && e.node && semantics[e.node].kind == node::Member)
             field = semantics[e.node].entity_b();
         if (field && entity_table[field].kind == Entity::Kind::Variable &&
             entity_table[field].nonstatic_member) {
@@ -302,8 +301,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         }
         /* [ext:gnu_attributes] __alignof__ of a variable named: its own
            alignment, which alignas and aligned give it ([dcl.align]) */
-        if (alignment && e.node &&
-            semantics[e.node].kind == SemanticNode::Kind::Entity) {
+        if (alignment && e.node && semantics[e.node].kind == node::Entity) {
             EntityIndex v = semantics[e.node].entity_a();
             if (v && entity_table[v].kind == Entity::Kind::Variable &&
                 !entity_table[v].nonstatic_member &&
@@ -599,7 +597,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
        constexpr function's); another glvalue (a call's, *p) may designate
        an object whose lifetime did (a temporary bound to a reference
        parameter that the function returns) */
-    if (m.node && semantics[m.node].kind == SemanticNode::Kind::Entity)
+    if (m.node && semantics[m.node].kind == node::Entity)
         m.evaluation = Constness::NotConstant;
     else if (m.evaluation != Constness::NotConstant)
         m.evaluation = Constness::Unknown;
@@ -695,7 +693,7 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
     }
     if (r != AnalysisResult::WellFormed)
         return r;
-    if (m.node && semantics[m.node].kind == SemanticNode::Kind::MemberPointer)
+    if (m.node && semantics[m.node].kind == node::MemberPointer)
         return AnalysisResult::WellFormed;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     TokenIndex at = first_element(n.elements()).token();
@@ -728,12 +726,10 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
                               "expr.unary.op");
         if (m.bit_field_width)
             return address_of_bit_field(n.first_token());
-        if (m.node && semantics[m.node].kind == SemanticNode::Kind::Subscript &&
+        if (auto subscript_node = semantics.get<node::Subscript>(m.node);
+            m.node && subscript_node &&
             is_vector_kind(
-                type_table[semantics[semantics[m.node]
-                                         .as<SemanticNode::Kind::Subscript>()
-                                         .base()]
-                               .type.unqualified()]
+                type_table[semantics[subscript_node.base()].type.unqualified()]
                     .kind))
             /* [ext:gnu_vector_size] clang: "address of vector element
                requested" */
@@ -1067,36 +1063,34 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
         /* [impl.clang] a cast to a variably modified type may throw: its
            bound's evaluation is not looked into (a name or address of a
            variable length array is not such a cast) */
-        if (s.kind == SemanticNode::Kind::Conversion &&
-            has_variable_bound(s.type)) {
+        if (s.kind == node::Conversion && has_variable_bound(s.type)) {
             throwing = true;
             break;
         }
         /* a value of a class whose special member was defaulted with a
            throwing specification written: made, copied or assigned by a
            member that does not keep it */
-        if (s.kind != SemanticNode::Kind::Entity &&
-            defaulted_member_throws(s.type))
+        if (s.kind != node::Entity && defaulted_member_throws(s.type))
             return not_supported_because(
                 n, "expr.unary.noexcept",
                 "noexcept of a class object whose special member is "
                 "defaulted with its specification written");
         switch (s.kind) {
-        case SemanticNode::Kind::Constant:
-        case SemanticNode::Kind::StringLiteral:
-        case SemanticNode::Kind::Entity:
-        case SemanticNode::Kind::Zero:
-        case SemanticNode::Kind::Allocated:
+        case node::Constant:
+        case node::StringLiteral:
+        case node::Entity:
+        case node::Zero:
+        case node::Allocated:
             break;
-        case SemanticNode::Kind::ThrowException:
+        case node::ThrowException:
             /* /6.3 */
             throwing = true;
             break;
-        case SemanticNode::Kind::NewObject: {
+        case node::NewObject: {
             /* /6.2: the allocation function (a, a call) and the object's
                initialization (b), an immediate subexpression.  An array of
                a class (d) constructs each element: not here */
-            auto made = s.as<SemanticNode::Kind::NewObject>();
+            auto made = s.as<node::NewObject>();
             if (made.element_count())
                 return not_supported_because(
                     n, "expr.unary.noexcept",
@@ -1107,65 +1101,61 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             allocated_object = made.initialization();
             break;
         }
-        case SemanticNode::Kind::Conversion: {
+        case node::Conversion: {
             /* /6: std::bad_cast from a dynamic_cast to a reference
                ([expr.dynamic.cast]/9) */
             if (s.conversion() == ConversionKind::DynamicCastReference)
                 throwing = true;
             /* [expr.typeid]/3: std::bad_typeid from the indirection of a
                null pointer */
-            SemanticIndex converted =
-                s.as<SemanticNode::Kind::Conversion>().operand();
+            SemanticIndex converted = s.as<node::Conversion>().operand();
             if (s.conversion() == ConversionKind::TypeIdentification) {
                 SemanticIndex operand = converted;
-                while (semantics[operand].kind == SemanticNode::Kind::Comma)
-                    operand = semantics[operand]
-                                  .as<SemanticNode::Kind::Comma>()
-                                  .right();
-                if (semantics[operand].kind ==
-                        SemanticNode::Kind::Indirection ||
-                    semantics[operand].kind == SemanticNode::Kind::Subscript)
+                while (auto comma_node = semantics.get<node::Comma>(operand))
+                    operand = comma_node.right();
+                if (semantics[operand].kind == node::Indirection ||
+                    semantics[operand].kind == node::Subscript)
                     throwing = true;
             }
             if (converted)
                 work.append(converted);
             break;
         }
-        case SemanticNode::Kind::Unary:
-        case SemanticNode::Kind::Address:
-        case SemanticNode::Kind::Indirection:
-        case SemanticNode::Kind::Increment:
-        case SemanticNode::Kind::BindReference:
-        case SemanticNode::Kind::Member:
-        case SemanticNode::Kind::BoundMemberFunction:
+        case node::Unary:
+        case node::Address:
+        case node::Indirection:
+        case node::Increment:
+        case node::BindReference:
+        case node::Member:
+        case node::BoundMemberFunction:
             if (s.children()[0])
                 work.append(s.children()[0]);
             break;
-        case SemanticNode::Kind::Binary:
-        case SemanticNode::Kind::LogicalAnd:
-        case SemanticNode::Kind::LogicalOr:
-        case SemanticNode::Kind::Assignment:
-        case SemanticNode::Kind::Comma:
-        case SemanticNode::Kind::Subscript:
+        case node::Binary:
+        case node::LogicalAnd:
+        case node::LogicalOr:
+        case node::Assignment:
+        case node::Comma:
+        case node::Subscript:
             work.append(s.children()[0]);
             work.append(s.children()[1]);
             break;
-        case SemanticNode::Kind::Conditional: {
-            auto chosen = s.as<SemanticNode::Kind::Conditional>();
+        case node::Conditional: {
+            auto chosen = s.as<node::Conditional>();
             work.append(chosen.condition());
             work.append(chosen.when_true());
             work.append(chosen.when_false());
             break;
         }
-        case SemanticNode::Kind::InitializerList: {
-            auto list = s.as<SemanticNode::Kind::InitializerList>();
+        case node::InitializerList: {
+            auto list = s.as<node::InitializerList>();
             for (uint32_t i = 0; i < list.elements_count(); i++)
                 work.append(semantics.nodes(list.elements_first())[i]);
             break;
         }
-        case SemanticNode::Kind::Call: {
+        case node::Call: {
             /* /6.1: the callee's function type */
-            auto invocation = s.as<SemanticNode::Kind::Call>();
+            auto invocation = s.as<node::Call>();
             SemanticIndex callee_node = invocation.callee();
             QualifiedType t = semantics[callee_node].type;
             if (type_table[t.unqualified()].kind == Type::Kind::Pointer)
@@ -1179,8 +1169,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                non-throwing type */
             const SemanticNode &callee = semantics[callee_node];
             bool nothrow =
-                callee.kind == SemanticNode::Kind::Entity &&
-                callee.as<SemanticNode::Kind::Entity>().entity() &&
+                callee.kind == node::Entity &&
+                callee.as<node::Entity>().entity() &&
                 entity_table[callee.entity_a()].gnu_flags.has(GnuFlag::Nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
@@ -1188,15 +1178,15 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             /* [temp.inst]/15: a specialization's specification not
                instantiated yet (deferred, or one that needs itself): its
                type does not say it */
-            if (callee.kind == SemanticNode::Kind::Entity &&
-                callee.as<SemanticNode::Kind::Entity>().entity() &&
+            if (callee.kind == node::Entity &&
+                callee.as<node::Entity>().entity() &&
                 entity_table[callee.entity_a()].exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call whose specification is not known");
-            if (callee.kind == SemanticNode::Kind::Entity &&
-                callee.as<SemanticNode::Kind::Entity>().entity() &&
+            if (callee.kind == node::Entity &&
+                callee.as<node::Entity>().entity() &&
                 entity_table[callee.entity_a()].implicit &&
                 entity_table[callee.entity_a()].nonstatic_member &&
                 entity_table[entity_table[callee.entity_a()].enclosing]
@@ -1209,8 +1199,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                     LanguageFeature::ExceptionSpecificationInType)) {
                 /* before C++17 the specification is the function's, and
                    one called through a pointer is not followed */
-                if (callee.kind != SemanticNode::Kind::Entity ||
-                    !callee.as<SemanticNode::Kind::Entity>().entity())
+                if (callee.kind != node::Entity ||
+                    !callee.as<node::Entity>().entity())
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of an indirect call before C++N");
@@ -1238,8 +1228,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                     "noexcept of a call to a nothrow function declared without "
                     "noexcept");
             bool scalar_comparison =
-                callee.kind == SemanticNode::Kind::Entity &&
-                callee.as<SemanticNode::Kind::Entity>().entity() &&
+                callee.kind == node::Entity &&
+                callee.as<node::Entity>().entity() &&
                 entity_table[callee.entity_a()].compares_scalars;
             if (!quiet && !scalar_comparison) {
                 throwing = true;
@@ -1252,10 +1242,10 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 work.append(semantics.nodes(invocation.arguments_first())[i]);
             break;
         }
-        case SemanticNode::Kind::Construct: {
+        case node::Construct: {
             /* /6.2: the constructor; an implicit one's exception
                specification is its subobjects' ([except.spec]/8-9) */
-            auto built = s.as<SemanticNode::Kind::Construct>();
+            auto built = s.as<node::Construct>();
             if (built.constructor()) {
                 const Entity &c = entity_table[built.constructor()];
                 /* the default member initializers are the default
@@ -1301,12 +1291,12 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 work.append(semantics.nodes(built.arguments_first())[i]);
             break;
         }
-        case SemanticNode::Kind::MemberPointer:
+        case node::MemberPointer:
             break;
         /* [impl.clang] sizeof of a variable length array cannot throw */
-        case SemanticNode::Kind::VariableSize:
+        case node::VariableSize:
             break;
-        case SemanticNode::Kind::MemberPointerAccess:
+        case node::MemberPointerAccess:
             work.append(s.children()[0]);
             work.append(s.children()[1]);
             break;

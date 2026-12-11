@@ -375,11 +375,10 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
        implicit object parameter binds to the closure object itself, not
        to a copy of it: a glvalue the standard conversion read
        ([conv.lval]) is the object expression */
-    if (obj.node &&
-        semantics[obj.node].kind == SemanticNode::Kind::Conversion &&
+    if (auto conversion_node = semantics.get<node::Conversion>(obj.node);
+        conversion_node &&
         semantics[obj.node].conversion() == ConversionKind::LvalueToRvalue)
-        obj.node =
-            semantics[obj.node].as<SemanticNode::Kind::Conversion>().operand();
+        obj.node = conversion_node.operand();
     QualifiedType this_ptr =
         QualifiedType::make(type_table.pointer_to(QualifiedType::make(
                                 entity_table[c].type.unqualified(), cv_const)),

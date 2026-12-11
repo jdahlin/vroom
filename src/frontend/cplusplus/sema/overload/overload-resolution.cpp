@@ -724,7 +724,7 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                     a.kind = Sequence::Form::UserDefined;
                                     a.target = list_target;
                                     if (semantics[value.node].kind ==
-                                        SemanticNode::Kind::Construct)
+                                        node::Construct)
                                         a.function =
                                             semantics[value.node].entity_b();
                                 }

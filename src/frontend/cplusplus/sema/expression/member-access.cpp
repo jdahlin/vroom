@@ -204,7 +204,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
        expression's evaluation only (constant_only) is, and one in an
        unevaluated operand, which makes no temporary ([expr.context]/1) */
     if (aggregate_prvalue(m) && !at_block_scope() && !unevaluated &&
-        semantics[m.node].kind == SemanticNode::Kind::Zero &&
+        semantics[m.node].kind == node::Zero &&
         !trivial_zero_initialized(object_class)) {
         if (constant_only) {
             constant_only_temporaries++;

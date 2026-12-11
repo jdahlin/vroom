@@ -222,12 +222,11 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         flags |= 8;
     /* symbolic names are unique among the operands */
     for (size_t a = 0; a < operands.size(); a++) {
-        TokenIndex name{semantics[operands[a]]
-                            .as<SemanticNode::Kind::GnuAsmOperand>()
-                            .symbolic_name()};
+        TokenIndex name{
+            semantics[operands[a]].as<node::GnuAsmOperand>().symbolic_name()};
         for (size_t b = 0; name && b < a; b++) {
             TokenIndex other{semantics[operands[b]]
-                                 .as<SemanticNode::Kind::GnuAsmOperand>()
+                                 .as<node::GnuAsmOperand>()
                                  .symbolic_name()};
             if (other && tokens.identifier(other) == tokens.identifier(name))
                 return ill_formed(n, "duplicate symbolic operand name",
@@ -241,7 +240,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
             "an asm statement with more than 65535 outputs or clobbers");
     built = make<node::GnuAsmStatement>(tmpl, {.operands = operands});
     built = semantics.with(built, [&](SemanticNode &made) {
-        auto edited = made.edit<SemanticNode::Kind::GnuAsmStatement>();
+        auto edited = made.edit<node::GnuAsmStatement>();
         edited.set_flags(static_cast<uint32_t>(
             flags | static_cast<uint64_t>(labels.size()) << 8));
         edited.set_outputs(outputs);

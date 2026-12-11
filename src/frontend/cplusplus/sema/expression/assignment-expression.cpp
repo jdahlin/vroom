@@ -159,11 +159,11 @@ AnalysisResult SemanticAnalysis::assignment_of(
     r = binary_operator_function(n, at, op, left_syntax, left, right_syntax,
                                  right, handled, m);
     if (r == AnalysisResult::WellFormed && handled &&
-        semantics[m.node].kind == SemanticNode::Kind::Call)
+        semantics[m.node].kind == node::Call)
         /* [over.match.oper]/2: the operands sequenced as the built-in
            operator's, the right one first ([expr.ass]/1) */
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
-            changed.edit<SemanticNode::Kind::Call>().set_right_first(true);
+            changed.edit<node::Call>().set_right_first(true);
         });
     if (r != AnalysisResult::WellFormed || handled)
         return r;

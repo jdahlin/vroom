@@ -4848,10 +4848,9 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
        function, or a builtin clang evaluates) is the evaluator's */
     /* (an array initialized by a string literal is constant as written,
        [dcl.init.string]; the evaluator does not model the literal) */
-    bool literal_array =
-        record.kind == Type::Kind::Array && value.node &&
-        value.evaluation == Constness::Constant &&
-        semantics[value.node].kind != SemanticNode::Kind::InitializerList;
+    bool literal_array = record.kind == Type::Kind::Array && value.node &&
+                         value.evaluation == Constness::Constant &&
+                         semantics[value.node].kind != node::InitializerList;
     if (constexpr_reference) {
         if (value.evaluation == Constness::Unknown && value.node)
             value.evaluation = evaluate_reference_binding(value.node);
@@ -4887,7 +4886,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
         }
     }
     if (constant_only_temporaries != temporaries_before && value.node &&
-        semantics[value.node].kind != SemanticNode::Kind::Constant)
+        semantics[value.node].kind != node::Constant)
         /* (a 128-bit value lowered as written, with the temporaries
            constant_only let through; or one the evaluator calls not
            constant, which may be an error of ours) */
@@ -4913,11 +4912,10 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     x.definition = value.node;
     if (constexpr_reference && !x.gnu_flags.has(GnuFlag::Weak)) {
         SemanticIndex bound = value.node;
-        if (bound && semantics[bound].kind == SemanticNode::Kind::BindReference)
-            bound = semantics[bound]
-                        .as<SemanticNode::Kind::BindReference>()
-                        .operand();
-        if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
+        if (auto bind_reference_node =
+                semantics.get<node::BindReference>(bound))
+            bound = bind_reference_node.operand();
+        if (bound && semantics[bound].kind == node::Entity) {
             EntityIndex referent = semantics[bound].entity_a();
             const Entity &r2 = entity_table[referent];
             if (((r2.kind == Entity::Kind::Variable && !r2.automatic &&

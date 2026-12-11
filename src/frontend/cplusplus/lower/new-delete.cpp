@@ -30,7 +30,7 @@ uint32_t CLowering::held_value(SemanticIndex value, cc::AstQualifiedType t,
    return null ([expr.new]/20) */
 uint32_t CLowering::new_object(const SemanticNode &n)
 {
-    auto new_object_node = n.as<SemanticNode::Kind::NewObject>();
+    auto new_object_node = n.as<node::NewObject>();
     if (!in_function)
         return fail("a new-expression outside a function", n.at);
     cc::AstQualifiedType t = type(n.type, n.at);
@@ -175,7 +175,7 @@ uint32_t CLowering::zero_elements(QualifiedType element, uint32_t first,
    when the allocation function may return null */
 uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
 {
-    auto new_object_node = n.as<SemanticNode::Kind::NewObject>();
+    auto new_object_node = n.as<node::NewObject>();
     cc::AstQualifiedType size = ast_unqualified_type(
         type(node(new_object_node.element_count()).type, n.at));
     cc::AstQualifiedType bytes =
@@ -212,7 +212,7 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
         c, assign(t, variable(p, t),
                   cast(variable(raw, bytes), t, cc::AstCastPointerToPointer))));
     OwnedArray<uint32_t> body;
-    if (n.as<SemanticNode::Kind::NewObject>().cookie()) {
+    if (n.as<node::NewObject>().cookie()) {
         cc::AstQualifiedType counts = pointer_to(size);
         uint32_t at_count =
             cast(variable(raw, bytes), counts, cc::AstCastPointerToPointer);
@@ -230,15 +230,13 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
             c_statement(c, assign(size, stored, variable(count, size))));
         body.append(c_statement(
             c, assign(t, variable(p, t),
-                      offset_pointer(
-                          variable(raw, bytes),
-                          static_cast<int64_t>(
-                              n.as<SemanticNode::Kind::NewObject>().cookie()),
-                          t))));
+                      offset_pointer(variable(raw, bytes),
+                                     static_cast<int64_t>(
+                                         n.as<node::NewObject>().cookie()),
+                                     t))));
     }
     if (new_object_node.initialization() &&
-        node(new_object_node.initialization()).kind ==
-            SemanticNode::Kind::Zero) {
+        node(new_object_node.initialization()).kind == node::Zero) {
         /* [dcl.init]/8: the elements zero-initialized, all at once */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
         if (!zeroed)
@@ -246,7 +244,7 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
         body.append(c_statement(c, zeroed));
     } else if (new_object_node.initialization() &&
                node(new_object_node.initialization()).kind ==
-                   SemanticNode::Kind::InitializerList) {
+                   node::InitializerList) {
         /* [dcl.init.aggr]: the listed elements in order, the rest zero */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
         QualifiedType whole = node(new_object_node.initialization()).type;
@@ -286,7 +284,7 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
    last first: its destruction; deallocation (raw, k * size + cookie); } }) */
 uint32_t CLowering::delete_array(const SemanticNode &n)
 {
-    auto delete_object_node = n.as<SemanticNode::Kind::DeleteObject>();
+    auto delete_object_node = n.as<node::DeleteObject>();
     cc::AstQualifiedType t = type(delete_object_node.allocated(), n.at);
     cc::AstQualifiedType size =
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
@@ -356,7 +354,7 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
    not fit, as clang passes */
 uint32_t CLowering::array_size(const SemanticNode &n)
 {
-    auto array_size_node = n.as<SemanticNode::Kind::ArraySize>();
+    auto array_size_node = n.as<node::ArraySize>();
     if (n.value == 1 && !array_size_node.cookie())
         return expression(array_size_node.elements());
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
@@ -389,7 +387,7 @@ uint32_t CLowering::array_size(const SemanticNode &n)
 /* [expr.delete]: ({ T *p = operand; if (p) { p->~T(); deallocation; } }) */
 uint32_t CLowering::delete_object(const SemanticNode &n)
 {
-    auto delete_object_node = n.as<SemanticNode::Kind::DeleteObject>();
+    auto delete_object_node = n.as<node::DeleteObject>();
     if (!in_function)
         return fail("a delete-expression outside a function", n.at);
     if (delete_object_node.cookie())
@@ -403,7 +401,7 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
     uint32_t count = 0;
     uint32_t destroyed = 0, deallocated = 0;
     auto variable = [&] { return c_variable(c, symbol, t); };
-    if (n.as<SemanticNode::Kind::DeleteObject>().virtual_destructor() == 1) {
+    if (n.as<node::DeleteObject>().virtual_destructor() == 1) {
         /* [expr.delete]/3: a virtual destructor, the deleting destructor
            in the slot after the complete object one destroys and
            deallocates the most derived object ([abi:vtable-components]) */
@@ -420,7 +418,7 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
         return statement_expression(void_type, block(items));
     }
     uint32_t freed = symbol;
-    if (n.as<SemanticNode::Kind::DeleteObject>().virtual_destructor() == 2) {
+    if (n.as<node::DeleteObject>().virtual_destructor() == 2) {
         /* [abi:vtable-components] ::delete: the most derived object's
            address, p plus the offset to top two entries before the address
            point, read before the destructor changes the table pointer */
@@ -463,7 +461,7 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
             return 0;
     }
     Allocation bound(*this, freed, t, count_symbol);
-    if (n.as<SemanticNode::Kind::DeleteObject>().virtual_destructor() == 2) {
+    if (n.as<node::DeleteObject>().virtual_destructor() == 2) {
         uint32_t callee =
             virtual_function(node(delete_object_node.destruction()).entity_b(),
                              variable(), n.at);

@@ -161,8 +161,8 @@ Constness SemanticAnalysis::literal_class(EntityIndex c) const
     if (x.details().destructor &&
         !entity_table[x.details().destructor].implicit) {
         const Entity &d = entity_table[x.details().destructor];
-        bool provided = d.definition && semantics[d.definition].kind ==
-                                            SemanticNode::Kind::FunctionBody;
+        bool provided =
+            d.definition && semantics[d.definition].kind == node::FunctionBody;
         if (provided && !d.constexpr_)
             return Constness::NotConstant;
         if (!provided ||
