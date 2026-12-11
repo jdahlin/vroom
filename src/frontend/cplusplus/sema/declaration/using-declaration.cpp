@@ -623,6 +623,17 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         (class_template_of(held) || alias_template_of(held) ||
          variable_template_of(held))) {
         EntityIndex prior = entity_table.find(current_scope, name);
+        /* [namespace.udecl]/14: a declaration of the name in this
+           namespace conflicts with the target (no overloading of a class,
+           alias or variable template) */
+        if (prior && prior != held &&
+            entity_table[prior].enclosing == current_scope &&
+            !entity_table.bound_by_using(current_scope, name))
+            return ill_formed(n,
+                              "the target of a using-declaration conflicts "
+                              "with a declaration of the name in the "
+                              "namespace",
+                              "namespace.udecl");
         if (prior && prior != held)
             return not_supported_because(
                 n, "namespace.udecl",
