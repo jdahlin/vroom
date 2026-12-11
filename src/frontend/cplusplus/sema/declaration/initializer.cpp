@@ -1059,9 +1059,19 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
     require_complete(m.type);
     const struct Type target = type_table[type.unqualified()];
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (entity_table[target.entity].kind != Entity::Kind::ClassType)
+    if (entity_table[target.entity].kind != Entity::Kind::ClassType) {
+        /* ([temp.inst]/1: a specialization whose implicit instantiation
+           this declaration found ill-formed) */
+        InstantiationRef made = entity_table[target.entity].instantiation;
+        if (made && instantiations[made].class_ill_formed &&
+            instantiations[made].failed_in == current_declaration)
+            return ill_formed(at,
+                              "the class specialization initialized is "
+                              "ill-formed",
+                              "temp.inst");
         return not_supported_because(
             at, "dcl.init", "initialization of a class that was not analysed");
+    }
     bool same = m.type.unqualified() == type.unqualified();
     /* (the class came from a conversion function, [dcl.init]/17.6.3) */
     bool converted_by_function = false;
