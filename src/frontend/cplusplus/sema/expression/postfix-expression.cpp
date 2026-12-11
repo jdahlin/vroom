@@ -286,6 +286,10 @@ SemanticAnalysis::type_identification(PostfixOperationTypeidOperation syntax,
                 VTRY(evaluated, expression(written, e));
             }
             dynamic_operand = e.node;
+            /* [impl.clang] the operand's virtual table is used, so its
+               virtual functions are defined: an implicit destructor's
+               error is this use's ([basic.def.odr]/8) */
+            require_destructor_definition(operand);
             if (!dynamic_operand)
                 return not_supported_because(
                     n, "expr.typeid",
