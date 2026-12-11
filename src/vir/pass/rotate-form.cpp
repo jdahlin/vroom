@@ -13,7 +13,8 @@ namespace vir
 namespace
 {
 
-/* v is the shift named of some value by a constant: the value and the count */
+/* v is the shift named of some value by a constant: the value and the count
+   (a shift reads its count modulo the width: the low word is enough) */
 bool constant_shift(const vir::Function *f, uint32_t v, vir::Op op,
                     uint32_t *value, uint32_t *count)
 {
@@ -23,7 +24,7 @@ bool constant_shift(const vir::Function *f, uint32_t v, vir::Op op,
         f->insns[in->b].op != vir::Op::Iconst)
         return false;
     *value = in->a;
-    *count = f->insns[in->b].b; /* (a count below the width: the low word) */
+    *count = f->insns[in->b].b;
     return true;
 }
 
@@ -47,6 +48,12 @@ bool rotate_make(vir::Function *f, uint32_t q)
         if (!constant_shift(f, left, vir::Op::Shl, &x, &k) ||
             !constant_shift(f, right, vir::Op::Lshr, &y, &m) || x != y || !k ||
             k >= width || m != width - k)
+            continue;
+        /* the left shift's constant becomes rotl's b, which has the result
+           type and is the count itself: one of another type, or outside the
+           width, stays two shifts */
+        const vir::Insn &count = f->insns[f->insns[left].b];
+        if (count.type != in->type || count.c)
             continue;
         in->op = vir::Op::Rotl;
         in->flags = 0;
