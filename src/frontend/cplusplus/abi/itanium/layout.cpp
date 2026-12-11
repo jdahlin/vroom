@@ -377,7 +377,7 @@ const char *ClassLayout::initialization()
        bases and members (clang's) */
     if (table[c].details().requested_alignment)
         raise_alignment(table[c].details().requested_alignment);
-    const DynamicClass *d = analysis.dynamic_of(c);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(c);
     if (d && !d->primary_base) {
         uint64_t pointer = analysis.pointer_size();
         size = pointer;
@@ -667,7 +667,7 @@ const char *ClassLayout::allocation_of_members()
         return "cpp.pragma";
     /* [abi:class-types] II: the primary base (virtual or non-virtual) is
        allocated first, at offset 0 */
-    const DynamicClass *dyn = analysis.dynamic_of(c);
+    Optional<const DynamicClass &> dyn = analysis.dynamic_of(c);
     if (dyn && dyn->primary_base) {
         const char *rule = base(table[dyn->primary_base]);
         if (rule)
@@ -729,7 +729,7 @@ void ClassLayout::indirect_primary_bases(EntityIndex of, EntityIndex anchor,
                                          OwnedArray<PrimaryClaim> &claims,
                                          OwnedArray<EntityIndex> &visited) const
 {
-    const DynamicClass *dyn = analysis.dynamic_of(of);
+    Optional<const DynamicClass &> dyn = analysis.dynamic_of(of);
     if (dyn && dyn->primary_base && dyn->primary_is_virtual) {
         EntityIndex p = class_of_component(analysis, table[dyn->primary_base]);
         bool claimed = false;
@@ -767,7 +767,7 @@ const char *ClassLayout::virtual_base_allocation()
         return nullptr;
     OwnedArray<EntityIndex> order;
     analysis.virtual_bases_in_graph_order(c, order);
-    const DynamicClass *dyn = analysis.dynamic_of(c);
+    Optional<const DynamicClass &> dyn = analysis.dynamic_of(c);
     OwnedArray<PrimaryClaim> claims;
     OwnedArray<EntityIndex> visited, placed, work;
     indirect_primary_bases(c, {}, 0, claims, visited);

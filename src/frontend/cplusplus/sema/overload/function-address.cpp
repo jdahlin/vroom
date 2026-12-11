@@ -96,7 +96,7 @@ bool SemanticAnalysis::function_set_at(TokenIndex at, FunctionSet &out) const
     }
     out.at = at;
     OwnedArray<EntityIndex> declared;
-    LookupResult found = with_value(collected_names, &declared, [&] {
+    LookupResult found = with_value(collected_names, declared, [&] {
         return lookup_unqualified(tokens.identifier(at), LookupFilter::Any);
     });
     if (found.ambiguous)

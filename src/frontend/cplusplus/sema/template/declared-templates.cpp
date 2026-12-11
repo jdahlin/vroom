@@ -1927,8 +1927,8 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
     SyntaxRef id, TemplateRef ct, OwnedArray<TemplateArgument> &arguments)
 {
     /* (taken by this template-id alone, not the ones in its arguments) */
-    OwnedArray<bool> *failed = failed_arguments;
-    failed_arguments = nullptr;
+    Optional<OwnedArray<bool> &> failed = failed_arguments;
+    failed_arguments = none_value;
     bool any_failed = false;
     /* [temp.param]/17: a template-id naming the argument of a template
        template-parameter that has defaults takes them */

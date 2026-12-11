@@ -77,7 +77,7 @@ bool SemanticAnalysis::copy_reads_nothing(EntityIndex c,
 bool SemanticAnalysis::polymorphic_class(EntityIndex c) const
 {
     const Entity &x = entity_table[c];
-    if (const DynamicClass *d = dynamic_of(c))
+    if (Optional<const DynamicClass &> d = dynamic_of(c))
         if (d->slot_count)
             return true;
     for (EntityIndex base_index : bases_of(x))

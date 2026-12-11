@@ -1512,11 +1512,12 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
         /* [basic.start.static]/2, [abi:class-types]: a constant dynamic
            object's table pointer is part of its value: the address point,
            in the complete object's table, of the group at this subobject */
-        const DynamicClass *dynamic = analysis.dynamic_of(r.entity);
+        Optional<const DynamicClass &> dynamic = analysis.dynamic_of(r.entity);
         if (dynamic && !dynamic->primary_base) {
             if (analysis.entity_table[complete].details().virtual_base_count)
                 return false;
-            const DynamicClass *whole = analysis.dynamic_of(complete);
+            Optional<const DynamicClass &> whole =
+                analysis.dynamic_of(complete);
             uint32_t group = 0;
             while (group < whole->group_count &&
                    analysis.vtable_groups[whole->first_group + group].offset !=
@@ -2014,7 +2015,7 @@ bool CLowering::translation_unit()
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
     for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
-        const DynamicClass *d = analysis.dynamic_of(k);
+        Optional<const DynamicClass &> d = analysis.dynamic_of(k);
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined && !vtable(k, 0))
             return false;

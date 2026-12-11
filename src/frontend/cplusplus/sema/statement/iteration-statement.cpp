@@ -342,7 +342,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         /* [temp.variadic]/5, /7: a pack expansion in the list is its pattern
            once for each element of the pack; clause_packs holds them only
            while the clauses are analysed */
-        const OwnedArray<uint32_t> *saved_packs = clause_packs;
+        Optional<const OwnedArray<uint32_t> &> saved_packs = clause_packs;
         /* [dcl.type.auto.deduct]/4: nothing is deduced from {} */
         if (clauses.empty())
             return ill_formed(n,
@@ -357,7 +357,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             if (clauses[i].is(SyntaxKind::BracedInitList))
                 continue;
             ExpressionMeaning item;
-            clause_packs = &packs;
+            clause_packs = packs;
             r = clause_expression(clauses, i, item);
             clause_packs = saved_packs;
             if (r != AnalysisResult::WellFormed)
@@ -407,7 +407,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             return r;
         QualifiedType ilist_type = entity_table[ilist_class].type;
         InitializedValue ilist_val;
-        clause_packs = &packs;
+        clause_packs = packs;
         r = class_list_initialization(initializer, clauses, ilist_type, false,
                                       ilist_val);
         clause_packs = saved_packs;

@@ -648,8 +648,8 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                     continue;
                 /* (names in it have the types of the members that would
                    capture them; those in the parameters do not) */
-                LambdaContext *outer_declaring = declaring_lambda;
-                declaring_lambda = &l;
+                Optional<LambdaContext &> outer_declaring = declaring_lambda;
+                declaring_lambda = l;
                 size_t claims_before = expressions.size();
                 declared_view_used = false;
                 /* [basic.scope.param]/1: the lambda-declarator's

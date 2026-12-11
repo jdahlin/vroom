@@ -4918,7 +4918,7 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
     const ConstantValue &o = place_value(state, top);
     if (o.kind != ConstantValue::Kind::ClassObject || !o.designator)
         return CONST_UNKNOWN;
-    const DynamicClass *d = dynamic_of(o.designator);
+    Optional<const DynamicClass &> d = dynamic_of(o.designator);
     if (!d || !d->group_count)
         return CONST_UNKNOWN;
     const VtableGroup &first = vtable_groups[d->first_group];
@@ -9789,7 +9789,7 @@ Constness SemanticAnalysis::evaluate_invocation(
                 .as<SemanticNode::Kind::FunctionBody>()
                 .parameters_count() != bound + with_this ||
         (state.defined_before && semantics[body].at > state.defined_before)) {
-        if (entity_table[f].details().held_because)
+        if (entity_table[f].details().held_because[0])
             evaluation_cause = entity_table[f].details().held_because;
         if (!evaluation_failed_body)
             evaluation_failed_body = entity_table[f].details().unsupported_body;
@@ -9819,7 +9819,7 @@ Constness SemanticAnalysis::evaluate_invocation(
         /* [expr.const]/5.3: a member function defined in-class whose class is
            still being defined has its body postponed, so it is undefined here */
         if (!body && !state.potential && !entity_table[f].definition &&
-            !entity_table[f].details().held_because) {
+            !entity_table[f].details().held_because[0]) {
             for (EntityIndex d = defining_class; d;
                  d = entity_table[d].enclosing)
                 if (d == entity_table[f].enclosing)
@@ -9832,7 +9832,7 @@ Constness SemanticAnalysis::evaluate_invocation(
         if (!body && !state.potential && !entity_table[f].defined &&
             !entity_table[f].definition && !entity_table[f].implicit &&
             !entity_table[f].instantiation &&
-            !entity_table[f].details().held_because &&
+            !entity_table[f].details().held_because[0] &&
             !entity_table[f].gnu_flags)
             return CONST_NOT_CONSTANT;
         return CONST_UNKNOWN;
@@ -10093,7 +10093,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                    still being defined is undefined here */
                 if (!state.potential &&
                     !entity_table[x.entity_b()].definition &&
-                    !entity_table[x.entity_b()].details().held_because) {
+                    !entity_table[x.entity_b()].details().held_because[0]) {
                     EntityIndex ctor_class =
                         entity_table[x.entity_b()].enclosing;
                     if (initialized_member &&

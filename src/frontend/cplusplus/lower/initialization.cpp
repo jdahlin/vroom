@@ -1349,11 +1349,12 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
            object's virtual table pointer is part of its value, no
            constructor storing it: the address point, in the complete
            object's table, of the group at this subobject */
-        const DynamicClass *dynamic = analysis.dynamic_of(ce);
+        Optional<const DynamicClass &> dynamic = analysis.dynamic_of(ce);
         if (dynamic && !dynamic->primary_base) {
             if (analysis.entity_table[complete].details().virtual_base_count)
                 return fail("a constant object with virtual bases", n.at);
-            const DynamicClass *whole = analysis.dynamic_of(complete);
+            Optional<const DynamicClass &> whole =
+                analysis.dynamic_of(complete);
             uint32_t group = 0;
             while (group < whole->group_count &&
                    analysis.vtable_groups[whole->first_group + group].offset !=

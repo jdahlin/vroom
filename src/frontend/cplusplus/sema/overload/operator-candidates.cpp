@@ -863,9 +863,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             return false;
         };
         OwnedArray<EntityIndex> declared;
-        collected_names = &declared;
+        collected_names = declared;
         LookupResult found = lookup_unqualified(name, LookupFilter::NonMembers);
-        collected_names = nullptr;
+        collected_names = none_value;
         /* [namespace.udir]/6: functions of several namespaces are one
            overload set */
         bool several = functions_of_several_namespaces(found, declared);

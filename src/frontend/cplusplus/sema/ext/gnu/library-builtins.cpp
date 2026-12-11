@@ -2358,8 +2358,8 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
     }
     for (size_t i = 2; i < clauses.size(); i++) {
         ExpressionMeaning e;
-        const OwnedArray<uint32_t> *saved = clause_packs;
-        clause_packs = &index_packs;
+        Optional<const OwnedArray<uint32_t> &> saved = clause_packs;
+        clause_packs = index_packs;
         r = clause_expression(clauses, i, e);
         clause_packs = saved;
         VTRY(checked, r);

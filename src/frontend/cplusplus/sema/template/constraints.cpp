@@ -82,9 +82,9 @@ AnalysisResult SemanticAnalysis::concept_id(SyntaxRef n, TemplateRef ct,
        concept that name it are not satisfied, the others are checked */
     OwnedArray<bool> failed;
     if (substituting && concept_id_is_atom(n))
-        failed_arguments = &failed;
+        failed_arguments = failed;
     AnalysisResult r = template_id_arguments(n, ct, arguments);
-    failed_arguments = nullptr;
+    failed_arguments = none_value;
     if (r != AnalysisResult::WellFormed)
         return r;
     bool any = false;

@@ -59,7 +59,7 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
     const VtableGroup &g =
         analysis.vtable_groups[analysis.dynamic_of(t.k)->first_group + group];
     int64_t at = group_location(t, group);
-    const DynamicClass *sd = analysis.dynamic_of(g.subobject_class);
+    Optional<const DynamicClass &> sd = analysis.dynamic_of(g.subobject_class);
     /* [abi:vtable-components]: in the primary virtual table of a class
        whose primary base chain ends in a virtual base A, A's own entries
        (its vbase offsets, then its vcall offsets) are nearest the address
@@ -77,7 +77,8 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
     auto primary_vcalls = [&]() {
         OwnedArray<VcallEntry> entries;
         vcall_functions(primary_virtual, entries);
-        const DynamicClass *vd = analysis.dynamic_of(primary_virtual);
+        Optional<const DynamicClass &> vd =
+            analysis.dynamic_of(primary_virtual);
         for (const VcallEntry &e : entries) {
             if (e.group) {
                 unknown = true;
@@ -117,8 +118,8 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
         virtual_class = t.k;
     if (!virtual_class)
         return;
-    const DynamicClass *vd = analysis.dynamic_of(virtual_class);
-    const DynamicClass *kd = analysis.dynamic_of(t.k);
+    Optional<const DynamicClass &> vd = analysis.dynamic_of(virtual_class);
+    Optional<const DynamicClass &> kd = analysis.dynamic_of(t.k);
     OwnedArray<VcallEntry> entries;
     vcall_functions(virtual_class, entries);
     for (const VcallEntry &e : entries) {
@@ -151,7 +152,7 @@ void VtableLayout::group_offsets(const TableSpec &t, uint32_t group,
 void VtableLayout::vcall_functions(EntityIndex v,
                                    OwnedArray<VcallEntry> &out) const
 {
-    const DynamicClass *vd = analysis.dynamic_of(v);
+    Optional<const DynamicClass &> vd = analysis.dynamic_of(v);
     for (uint32_t h = 0; h < vd->group_count; h++) {
         const VtableGroup &vg = analysis.vtable_groups[vd->first_group + h];
         if (vg.in_virtual_base)
@@ -176,7 +177,7 @@ void VtableLayout::vcall_functions(EntityIndex v,
 EntityIndex VtableLayout::virtual_slot_own(const VtableGroup &g,
                                            uint32_t i) const
 {
-    const DynamicClass *vd = analysis.dynamic_of(g.in_virtual_base);
+    Optional<const DynamicClass &> vd = analysis.dynamic_of(g.in_virtual_base);
     for (uint32_t h = 0; vd && h < vd->group_count; h++) {
         const VtableGroup &vg = analysis.vtable_groups[vd->first_group + h];
         if (!vg.in_virtual_base && vg.offset == g.offset_in_virtual &&
@@ -191,7 +192,7 @@ EntityIndex VtableLayout::virtual_slot_own(const VtableGroup &g,
 EntityIndex VtableLayout::primary_virtual_class(EntityIndex k) const
 {
     for (;;) {
-        const DynamicClass *d = analysis.dynamic_of(k);
+        Optional<const DynamicClass &> d = analysis.dynamic_of(k);
         if (!d || !d->primary_base)
             return EntityIndex{};
         EntityIndex b =
@@ -215,7 +216,7 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
            clang's thunk makes) */
         if (!a || g.offset)
             return 0;
-        const DynamicClass *ad = analysis.dynamic_of(a);
+        Optional<const DynamicClass &> ad = analysis.dynamic_of(a);
         if (i >= ad->slot_count)
             return 0;
         EntityIndex own = analysis.vtable_slots[ad->first_slot + i];
@@ -237,7 +238,7 @@ int64_t VtableLayout::vcall_offset_offset(const VtableGroup &g,
         return 0;
     OwnedArray<VcallEntry> entries;
     vcall_functions(g.in_virtual_base, entries);
-    const DynamicClass *sd = analysis.dynamic_of(g.subobject_class);
+    Optional<const DynamicClass &> sd = analysis.dynamic_of(g.subobject_class);
     for (uint32_t j = 0; j < entries.size(); j++)
         if (entries[j].f == own ||
             analysis.overrides_function(own, entries[j].f))
@@ -290,7 +291,7 @@ bool VtableLayout::subobject_location(const TableSpec &t, EntityIndex f,
    the table's length in pointers */
 void VtableLayout::table_shape(const TableSpec &t, TableShape &out) const
 {
-    const DynamicClass *d = analysis.dynamic_of(t.k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(t.k);
     out.length = 0;
     out.vcall_unknown = false;
     out.points.clear();
@@ -382,7 +383,7 @@ void VtableLayout::vtt_pointer(VttLayout &out, uint64_t at,
                                uint32_t table) const
 {
     const TableSpec &t = out.tables[table];
-    const DynamicClass *d = analysis.dynamic_of(t.k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(t.k);
     for (uint32_t g = 0; g < d->group_count; g++)
         if (group_included(t, g) &&
             static_cast<int64_t>(t.base_offset) + group_location(t, g) ==
@@ -403,7 +404,7 @@ void VtableLayout::vtt_secondary_pointers(VttLayout &out, EntityIndex b,
     const Entity &x = analysis.entity_table[b];
     if (!x.details().virtual_base_count && !morally_virtual)
         return;
-    const DynamicClass *d = analysis.dynamic_of(b);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(b);
     for (EntityIndex specifier : analysis.bases_of(x)) {
         const Entity &base = analysis.entity_table[specifier];
         EntityIndex of = record(base.type).entity;

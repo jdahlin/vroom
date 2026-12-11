@@ -95,8 +95,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
            specialization */
         TokenIndex saved_horizon = lookup_horizon;
         lookup_horizon = horizon_of(ft.declaration);
-        AnalysedDeclaration *saved_analysing = analysing;
-        analysing = nullptr;
+        Optional<AnalysedDeclaration &> saved_analysing = analysing;
+        analysing = none_value;
         /* (a pack expansion's pattern that names the template: its own
            packs are not the pattern's) */
         bool saved_expanding = expanding;
@@ -460,10 +460,9 @@ void SemanticAnalysis::use_ill_formed(SyntaxRef d)
  * use found later instantiates it again, with its diagnostics; the result
  * goes back to the quiet body, which fails with it.
  */
-AnalysisResult
-SemanticAnalysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
-                                          AnalysisResult r,
-                                          const UnsupportedConstruct *cause)
+AnalysisResult SemanticAnalysis::quiet_definition_failed(
+    SyntaxRef at, uint32_t index, AnalysisResult r,
+    Optional<const UnsupportedConstruct &> cause)
 {
     InstantiationRecord &x = instantiations.at_index(index);
     x.defined = false;
@@ -654,9 +653,9 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         if (refused)
             cause = unsupported[unsupported_before];
         unsupported.resize(unsupported_before);
-        const UnsupportedConstruct *why = nullptr;
+        Optional<const UnsupportedConstruct &> why;
         if (refused)
-            why = &cause;
+            why = cause;
         return quiet_definition_failed(at, index, r, why);
     }
     /* (one analysed where a substitution is tried is not diagnosed here) */
@@ -755,14 +754,14 @@ void SemanticAnalysis::charge_requester(SyntaxRef requester,
 void SemanticAnalysis::lambda_error_in_enclosing(SyntaxRef lambda)
 {
     TokenIndex at = lambda.first_token();
-    AnalysedDeclaration *innermost = nullptr;
+    Optional<AnalysedDeclaration &> innermost;
     for (AnalysedDeclaration &d : declarations) {
         if (!d.node || at < d.node.first_token() || at >= d.node.end_token())
             continue;
         if (!innermost ||
             d.node.end_token() - d.node.first_token() <
                 innermost->node.end_token() - innermost->node.first_token())
-            innermost = &d;
+            innermost = d;
     }
     /* (being analysed: judged at its end, as a recovered error) */
     if (analysing && (!innermost || analysing == innermost)) {
@@ -2011,7 +2010,7 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
    Whether it became needed */
 bool SemanticAnalysis::deleting_destructor_needs(EntityIndex c)
 {
-    const DynamicClass *d = dynamic_of(c);
+    Optional<const DynamicClass &> d = dynamic_of(c);
     if (!d || !d->deallocation ||
         entity_table[d->deallocation].member_definition_needed ||
         !virtual_table_needed(c))

@@ -1130,7 +1130,7 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
               static_cast<unsigned long long>(x.details().data_size), "\t",
               x.details().alignment, "\n");
         bool nameable = true;
-        const DynamicClass *d = analysis.dynamic_of(c);
+        Optional<const DynamicClass &> d = analysis.dynamic_of(c);
         if (d && !d->primary_base)
             /* [abi:class-types] I: the virtual table pointer */
             common::buffer_string_append(lines.get(), "vptr\t0\n");

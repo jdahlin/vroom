@@ -351,7 +351,7 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
         if (!found.entity) {
             /* (a bound pack is unknown to lookup, [temp.variadic]) */
             bool pack = found.unknown && !found.ambiguous &&
-                        !found.unknown_entity && found.unknown_because &&
+                        !found.unknown_entity &&
                         !strcmp(found.unknown_because, "temp.variadic");
             if (pack || (!found.unknown && !found.ambiguous))
                 continue;

@@ -9,7 +9,7 @@ uint32_t CLowering::virtual_base_address(uint32_t p, uint32_t again,
                                          EntityIndex k, EntityIndex v,
                                          cc::AstQualifiedType t)
 {
-    const DynamicClass *d = analysis.dynamic_of(k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     uint32_t index = 0;
     while (index < d->vbase_entry_count &&
            analysis.vbase_entries[d->first_vbase_entry + index] != v)
@@ -187,7 +187,7 @@ cc::AstQualifiedType CLowering::structor_type(EntityIndex e, TokenIndex at)
 uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
 {
     EntityIndex k = n.entity_b();
-    const DynamicClass *d = analysis.dynamic_of(k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType vpp = pointer_to(vp);
     cc::AstQualifiedType vppp = pointer_to(vpp);
@@ -349,7 +349,7 @@ uint32_t CLowering::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
 bool CLowering::thunk_definitions(EntityIndex f, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[f];
-    const DynamicClass *d = analysis.dynamic_of(x.enclosing);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(x.enclosing);
     if (!d)
         return true;
     for (uint32_t g = 0; g < d->group_count; g++) {
@@ -522,7 +522,7 @@ bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
     if (!define)
         return true;
     EntityIndex k = x.enclosing;
-    const DynamicClass *d = analysis.dynamic_of(k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     if (!d || !d->deallocation) {
         fail("a deleting destructor without a deallocation function", at);
         return false;

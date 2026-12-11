@@ -323,7 +323,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         packed.append(pack);
         widths.append(width);
     };
-    const DynamicClass *dynamic = analysis.dynamic_of(e);
+    Optional<const DynamicClass &> dynamic = analysis.dynamic_of(e);
     if (dynamic && !dynamic->primary_base) {
         /* [abi:class-types] I: the virtual table pointer at offset 0 */
         add(pointer_to(cc::ast_builder_type_pointer(c, void_type)), "__vptr", 6,
