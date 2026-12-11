@@ -771,7 +771,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         bool lazy =
             listed != AnalysisResult::WellFormed && may_qualify &&
             /* (before C++11 one not known: a member class declared later,
-               cwg1330's B<int>, which clang accepts) */
+               cwg1330's B<int>, which clang accepts [ext:clang_diagnostics]) */
             (listed == AnalysisResult::Unsupported ||
              tokens.files.behavior.has(LanguageFeature::RvalueReferences)) &&
             defining_class && entity_table[defining_class].instantiation;
