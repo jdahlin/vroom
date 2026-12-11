@@ -409,7 +409,6 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         const NodeOperands dispatch = {.c = 1};
         result.node = expression_node(SemanticNode::Kind::Call, result, at,
                                       callee, address.node, 0, &dispatch);
-        semantics.set_list(result.node, {});
         m = result;
         return AnalysisResult::WellFormed;
     }

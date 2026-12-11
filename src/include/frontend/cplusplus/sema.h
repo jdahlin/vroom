@@ -2296,19 +2296,23 @@ class SemanticTree
     uint32_t add(const SemanticNode &n);
     /* a list of node or entity indexes: its first index */
     uint32_t list(CheckedSpan<const uint32_t> items);
-    /* node n's list ([first, + count)): items */
+    /* the list of node n, the newest: the last step of making it */
     void set_list(uint32_t n, CheckedSpan<const uint32_t> items)
     {
+        if (n + 1 != nodes.size())
+            VBUG("semantic_tree: a list set on a node made before");
         if (!items.empty())
             nodes[n].first = list(items);
         nodes[n].count = items.size();
     }
+    /* the one change of a node others already refer to: a use in a lambda's
+       body, once the whole body says what it denotes (pending_uses) */
+    void resolve_use(uint32_t n, const SemanticNode &resolved)
+    {
+        nodes[n] = resolved;
+    }
 
     const SemanticNode &operator[](uint32_t n) const
-    {
-        return nodes[n];
-    }
-    SemanticNode &operator[](uint32_t n)
     {
         return nodes[n];
     }
@@ -6152,7 +6156,8 @@ class SemanticAnalysis
     /* ... the evaluation alone: constant with the value in v, not_constant,
        or unknown (no refusal recorded) */
     Constness evaluate_value(uint32_t node, ConstantValue &v,
-                             bool manifestly_constant_evaluated = true);
+                             bool manifestly_constant_evaluated = true,
+                             bool refold = false);
     /* ... of an expression of type void (an immediate invocation for its
        effects): constant, not_constant or unknown */
     Constness evaluate_effects(uint32_t node);
@@ -6184,6 +6189,8 @@ class SemanticAnalysis
        their lifetime began within it), the depth of invocations and the
        full-expressions evaluated, against [implimits] */
     struct ConstantEvaluation {
+        /* a node to evaluate as though the analysis had not folded it */
+        uint32_t unfolded = 0;
         /* a value-initialized object's subobjects were zero-initialized
            first ([dcl.init]/8.2): a constructor of one an implicit
            constructor runs keeps those zeros */

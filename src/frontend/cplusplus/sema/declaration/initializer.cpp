@@ -950,10 +950,10 @@ SemanticAnalysis::reference_initialization(SyntaxRef at, ExpressionMeaning &m,
     result.evaluation = Constness::Unknown;
     VTRY(r, reference_binding(at, m, type));
     /* the reference's own type: what lowering makes an address of */
-    result.node = expression_node(SemanticNode::Kind::BindReference, m,
+    ExpressionMeaning bound = m;
+    bound.type = type;
+    result.node = expression_node(SemanticNode::Kind::BindReference, bound,
                                   at.first_token(), m.node);
-    result.node = semantics.with(
-        result.node, [&](SemanticNode &changed) { changed.type = type; });
     return r;
 }
 
