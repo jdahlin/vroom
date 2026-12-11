@@ -2305,14 +2305,6 @@ SemaCXX/base-class-ambiguity-check.cpp:11 -std=gnu++17
 SemaCXX/binding-value-dependence.cpp:15 -std=c++26
 SemaCXX/binding-value-dependence.cpp:3 -std=c++26
 SemaCXX/binding-value-dependence.cpp:56 -std=c++26
-SemaCXX/block-call.cpp:4 -std=gnu++17
-SemaCXX/block-call.cpp:5 -std=gnu++17
-SemaCXX/blocks.cpp:114 -std=c++11
-SemaCXX/blocks.cpp:125 -std=c++11
-SemaCXX/blocks.cpp:137 -std=c++11
-SemaCXX/blocks.cpp:15 -std=c++11
-SemaCXX/blocks.cpp:91 -std=c++11
-SemaCXX/blocks.cpp:92 -std=c++11
 SemaCXX/bool-compare.cpp:179 -std=gnu++17
 SemaCXX/bool-compare.cpp:4 -std=gnu++17
 SemaCXX/builtin-align-cxx.cpp:41 -std=c++11
@@ -2928,7 +2920,6 @@ SemaCXX/decltype.cpp:76 -std=c++11 -Wno-c99-designator
 SemaCXX/decltype.cpp:76 -std=c++17 -Wno-c99-designator
 SemaCXX/decltype.cpp:77 -std=c++11 -Wno-c99-designator
 SemaCXX/decltype.cpp:77 -std=c++17 -Wno-c99-designator
-SemaCXX/decomposition-blocks.cpp:8 -std=c++17
 SemaCXX/deduced-return-type-cxx14.cpp:136 -std=c++23
 SemaCXX/deduced-return-type-cxx14.cpp:136 -std=c++23 -DDELAYED_TEMPLATE_PARSING
 SemaCXX/deduced-return-type-cxx14.cpp:152 -std=c++23
@@ -3094,9 +3085,6 @@ SemaCXX/flexible-array-test.cpp:69 -std=gnu++17
 SemaCXX/flexible-array-test.cpp:86 -std=gnu++17
 SemaCXX/fold_expr_typo.cpp:10 -std=c++17
 SemaCXX/fold_expr_typo.cpp:3 -std=c++17
-SemaCXX/format-strings.cpp:134 -Wformat-nonliteral -Wformat-non-iso -Wformat-pedantic -std=c++11 -isystem /usr/lib/llvm-23/lib/clang/23/include
-SemaCXX/format-strings.cpp:134 -Wformat-nonliteral -Wformat-non-iso -std=c++98 -isystem /usr/lib/llvm-23/lib/clang/23/include
-SemaCXX/format-strings.cpp:134 -std=gnu++17 -Wformat-nonliteral -Wformat-non-iso -Wformat-pedantic -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/format-strings.cpp:152 -Wformat-nonliteral -Wformat-non-iso -Wformat-pedantic -std=c++11 -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/format-strings.cpp:152 -Wformat-nonliteral -Wformat-non-iso -std=c++98 -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/format-strings.cpp:152 -std=gnu++17 -Wformat-nonliteral -Wformat-non-iso -Wformat-pedantic -isystem /usr/lib/llvm-23/lib/clang/23/include
@@ -3383,10 +3371,8 @@ SemaCXX/no-wchar.cpp:35 -std=gnu++17
 SemaCXX/nothrow-vs-exception-specs.cpp:15 -Wexceptions -std=c++14
 SemaCXX/nothrow-vs-exception-specs.cpp:22 -Wexceptions -std=c++14
 SemaCXX/nothrow-vs-exception-specs.cpp:9 -Wexceptions -std=c++14
-SemaCXX/ns_returns_retained_block_return.cpp:5 -std=gnu++17
 SemaCXX/nullability-declspec.cpp:5 -std=gnu++17 -Werror=nullability-declspec
 SemaCXX/nullability-declspec.cpp:6 -std=gnu++17 -Werror=nullability-declspec
-SemaCXX/nullability-declspec.cpp:7 -std=gnu++17 -Werror=nullability-declspec
 SemaCXX/nullability-declspec.cpp:8 -std=gnu++17 -Werror=nullability-declspec
 SemaCXX/nullability-declspec.cpp:9 -std=gnu++17 -Werror=nullability-declspec
 SemaCXX/nullability.cpp:200 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
@@ -3608,18 +3594,6 @@ SemaCXX/using-if-exists.cpp:42 -std=c++20
 SemaCXX/using-if-exists.cpp:46 -std=c++20
 SemaCXX/using-if-exists.cpp:64 -std=c++20
 SemaCXX/using-if-exists.cpp:86 -std=c++20
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++11 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++11 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++17 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++17 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++98 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++98 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++11 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++11 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++17 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++17 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++98 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++98 -Wno-error=non-pod-varargs -fms-compatibility
 SemaCXX/vartemplate-lambda.cpp:12 -std=c++14
 SemaCXX/vartemplate-lambda.cpp:27 -std=c++14
 SemaCXX/vartemplate-lambda.cpp:33 -std=c++14
@@ -4654,15 +4628,6 @@ SemaTemplate/temp_arg_template_p0522.cpp:85 -std=c++20
 SemaTemplate/temp_arg_template_p0522.cpp:86 -std=c++20
 SemaTemplate/temp_arg_template_p0522.cpp:88 -std=c++20
 SemaTemplate/temp_class_spec.cpp:332 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:14 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:15 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:24 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:30 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:31 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:32 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:34 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:35 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:8 -std=gnu++17
 SemaTemplate/temp_class_spec_neg.cpp:46 -std=c++11
 SemaTemplate/temp_class_spec_neg.cpp:46 -std=c++98
 SemaTemplate/temp_class_spec_neg.cpp:46 -std=gnu++17
