@@ -46,6 +46,22 @@ struct TypedValue {
     }
 };
 
+/* a value whose type VIR fixes (doc/PLAN-vir-typed-build.md TB2): an address is a Ref<Type::Ptr>,
+   a compare's result a Ref<Type::I32>.  It is a TypedValue; a TypedValue becomes one only
+   explicitly, which checks its type */
+template <vir::Type T> struct Ref : vir::TypedValue {
+    static constexpr vir::Type fixed_type = T;
+    Ref() : vir::TypedValue(0, T)
+    {
+    }
+    explicit Ref(vir::TypedValue v) : vir::TypedValue(v)
+    {
+        VCHECK(v.id == 0 || v.type == T);
+        type = T;
+    }
+};
+using Pointer = vir::Ref<vir::Type::Ptr>;
+
 struct BlockId {
     uint32_t id;
 };
@@ -116,11 +132,51 @@ constexpr OperandShape operand_shape(vir::Op op)
     return s;
 }
 
-template <typename A, OperandClass C> constexpr bool operand_fits()
+/* whether a value of type v can be an operand of kind kind, as far as the kind alone tells (the
+   kinds that depend on the result's type say yes; the VCHECK decides) */
+constexpr bool kind_may_take(uint8_t kind, vir::Type v)
+{
+    bool integer = v == vir::Type::I32 || v == vir::Type::I64;
+    bool floating = v == vir::Type::F32 || v == vir::Type::F64;
+    switch (kind) {
+    case vir::VirOperandKindI:
+        return integer;
+    case vir::VirOperandKindX:
+        return integer || v == vir::Type::Ptr;
+    case vir::VirOperandKindF:
+    case vir::VirOperandKindFp:
+        return floating;
+    case vir::VirOperandKindI32:
+        return v == vir::Type::I32;
+    case vir::VirOperandKindI64:
+    case vir::VirOperandKindConstv:
+        return v == vir::Type::I64;
+    case vir::VirOperandKindF32:
+        return v == vir::Type::F32;
+    case vir::VirOperandKindF64:
+        return v == vir::Type::F64;
+    case vir::VirOperandKindPtr:
+        return v == vir::Type::Ptr;
+    case vir::VirOperandKindMulti:
+        return v == vir::Type::Multi;
+    default:
+        return true;
+    }
+}
+
+/* a value whose type is fixed in its C++ type (a vir::Ref) */
+template <typename T>
+concept StaticallyTyped = requires { T::fixed_type; };
+
+template <typename A, uint8_t Kind> constexpr bool operand_fits()
 {
     using T = std::remove_cvref_t<A>;
-    if constexpr (C == OperandClass::Value)
-        return std::same_as<T, vir::TypedValue>;
+    constexpr OperandClass C = operand_class(Kind);
+    if constexpr (C == OperandClass::Value && StaticallyTyped<T>)
+        return std::derived_from<T, vir::TypedValue> &&
+               kind_may_take(Kind, T::fixed_type);
+    else if constexpr (C == OperandClass::Value)
+        return std::derived_from<T, vir::TypedValue>;
     else if constexpr (C == OperandClass::Immediate)
         return std::integral<T> && !std::same_as<T, bool>;
     else if constexpr (C == OperandClass::Block)
@@ -139,7 +195,9 @@ template <vir::Op O, typename... A, size_t... I>
 constexpr bool operands_fit(std::index_sequence<I...>)
 {
     constexpr OperandShape s = operand_shape(O);
-    return ((operand_fits<A, s.classes[I]>()) && ...);
+    return (
+        (operand_fits<A, vir::opcode_info(O).operand_kinds[s.field[I]]>()) &&
+        ...);
 }
 
 /* the operands A... are what op O's row asks for, in number and kind */
@@ -190,7 +248,7 @@ inline uint32_t operand_word(vir::SymbolRef s)
 template <typename A>
 void operand_check(uint8_t kind, vir::Type t, const A &operand)
 {
-    if constexpr (std::same_as<std::remove_cvref_t<A>, vir::TypedValue>) {
+    if constexpr (std::derived_from<std::remove_cvref_t<A>, vir::TypedValue>) {
         VCHECK(operand.id != 0);
         VCHECK(vir::operand_type_fits(kind, operand.type, t));
     }
@@ -224,14 +282,15 @@ vir::TypedValue emit(vir::Function *f, vir::Type t, std::integral auto flags,
                                 operands...);
 }
 
-/* ... of the one type opcode O has */
+/* ... of the one type opcode O has, typed so */
 template <vir::Op O, typename... A>
     requires(detail::SingleResultType<O> && detail::OperandsFit<O, A...>)
-vir::TypedValue emit(vir::Function *f, std::integral auto flags,
-                     const A &...operands)
+vir::Ref<detail::single_result_type(O)>
+emit(vir::Function *f, std::integral auto flags, const A &...operands)
 {
-    return detail::emit_checked(f, O, detail::single_result_type(O),
-                                static_cast<uint32_t>(flags), operands...);
+    return vir::Ref<detail::single_result_type(O)>(
+        detail::emit_checked(f, O, detail::single_result_type(O),
+                             static_cast<uint32_t>(flags), operands...));
 }
 
 /* an instruction of opcode op, one of Os, each of which takes these operands */
