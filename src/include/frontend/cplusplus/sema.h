@@ -3191,6 +3191,10 @@ class SemanticAnalysis
     bool lacks_default_constructor(EntityIndex c);
     bool may_be_default_constructible(EntityIndex c);
     bool destructor_deleted(EntityIndex c) const;
+    /* (the classes already found not deleted in this query: a class's
+       virtual bases are its bases' too, which would be walked again) */
+    bool destructor_deleted_in(EntityIndex c,
+                               OwnedArray<EntityIndex> &seen) const;
     bool temporary_destructor_unusable(EntityIndex c);
     bool copy_constructor_deleted_by_move(EntityIndex c) const;
     /* its answers for defined classes, by entity index: 0 not asked, 1 no,
@@ -3230,6 +3234,7 @@ class SemanticAnalysis
                                        QualifiedType returns);
     /* whether destroying an object of class c runs code */
     bool destroys(EntityIndex c) const;
+    bool destroys_in(EntityIndex c, OwnedArray<EntityIndex> &seen) const;
     /* the type's size and alignment in bytes ([expr.sizeof],
        [expr.alignof]), 0 if not complete */
     uint64_t size_of_type(QualifiedType t) const;
@@ -3493,6 +3498,16 @@ class SemanticAnalysis
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
        recorded on the declaration being analysed (declaration() judges it
        ill-formed, its entities declared): the analysis goes on, well-formed */
+    /* [impl.clang] an access error ([class.access]) invalidates nothing:
+       reported, the declaration goes on and is judged ill-formed at its end
+       (well_formed, recovered); where it is not reported (a probe that
+       asks for the result: a candidate's viability, a deduction, a trait's
+       substitution), or no
+       declaration is analysed, ill_formed */
+    AnalysisResult access_error(TokenIndex at, const char *rule,
+                                const char *subclause);
+    AnalysisResult access_error(SyntaxRef at, const char *rule,
+                                const char *subclause);
     AnalysisResult recovered_error_at(TokenIndex at, const char *rule,
                                       const char *subclause);
     void record_recovered_error();
@@ -7469,7 +7484,8 @@ class SemanticAnalysis
     bool virtual_base_accessible(EntityIndex c, EntityIndex v) const;
     bool public_path_to(EntityIndex c, EntityIndex v) const;
     AnalysisResult to_virtual_base(TokenIndex at, EntityIndex c, EntityIndex v,
-                                   ExpressionMeaning &m);
+                                   ExpressionMeaning &m,
+                                   bool check_access = true);
     /* [class.member.lookup]: name looked up in class c and its bases;
        ambiguous when found in more than one base */
     bool names_template_argument(EntityIndex c, uint32_t name,

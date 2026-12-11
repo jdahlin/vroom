@@ -366,13 +366,14 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 n, "class.dtor",
                 "a destructor call on a class with no destructor entity");
         VTRY(r2, deleted_use(at, destructor));
-        if (!accessible(destructor, c))
-            return ill_formed_at_token(at,
-                                       "a private or protected member's name "
-                                       "can be used only by members and "
-                                       "friends of the class in which it is "
-                                       "declared",
-                                       "class.access");
+        if (!accessible(destructor, c)) {
+            VTRY(denied, access_error(at,
+                                      "a private or protected member's name "
+                                      "can be used only by members and "
+                                      "friends of the class in which it is "
+                                      "declared",
+                                      "class.access"));
+        }
     }
     if (!destructor) {
         /* a pseudo-destructor, a trivial destructor: the object expression

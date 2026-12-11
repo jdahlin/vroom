@@ -904,12 +904,15 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
         return false;
     EntityIndex c = type_table[m.type.unqualified()].entity;
     if (!accessible(f, c))
-        /* [class.access]/4 */
-        return ill_formed(at,
+    /* [class.access]/4 */
+    {
+        VTRY(denied,
+             access_error(at,
                           "a private or protected member's name can be used "
                           "only by members and friends of the class in which "
                           "it is declared",
-                          "class.access");
+                          "class.access"));
+    }
     TokenIndex t = at.first_token();
     VTRY(r, deleted_use(t, f));
     VTRY_SET(r, need_specialization_definition(at, f));

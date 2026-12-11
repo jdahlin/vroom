@@ -470,13 +470,14 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                        kind == Entity::Kind::Enumeration;
             }
             if (type) {
-                if (!accessible(e))
-                    return ill_formed_at_token(at,
-                                               "a private or protected "
-                                               "member's name can be used only "
-                                               "by members and friends of the "
-                                               "class in which it is declared",
-                                               "class.access");
+                if (!accessible(e)) {
+                    VTRY(denied, access_error(at,
+                                              "a private or protected "
+                                              "member's name can be used only "
+                                              "by members and friends of the "
+                                              "class in which it is declared",
+                                              "class.access"));
+                }
                 used(at, e);
                 if (entity_table[e].kind == Entity::Kind::ClassType) {
                     class_named = e;

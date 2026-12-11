@@ -1142,6 +1142,16 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                             "class template specialization");
             if (declared == AnalysisResult::IllFormed)
                 entity_table[c].member_ill_formed = true;
+            /* [impl.clang] a member-declaration in error is an invalid
+               member of a class clang goes on with: the class is
+               completed and its uses analysed, its definition judged
+               ill-formed at its end (recovered) */
+            if (declared == AnalysisResult::IllFormed &&
+                !entity_table[c].instantiation && !instantiation_depth &&
+                analysing) {
+                record_recovered_error();
+                declared = AnalysisResult::WellFormed;
+            }
             result = worse(result, declared);
         }
     }

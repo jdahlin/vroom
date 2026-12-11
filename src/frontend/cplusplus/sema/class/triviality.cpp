@@ -426,12 +426,23 @@ bool SemanticAnalysis::copy_copies_bytes(EntityIndex c) const
  */
 bool SemanticAnalysis::destroys(EntityIndex c) const
 {
+    OwnedArray<EntityIndex> seen;
+    return destroys_in(c, seen);
+}
+
+bool SemanticAnalysis::destroys_in(EntityIndex c,
+                                   OwnedArray<EntityIndex> &seen) const
+{
     if (entity_table[c].details().destructor)
         return true;
+    for (EntityIndex s : seen)
+        if (s == c)
+            return false;
+    seen.append(c);
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     for (EntityIndex k : classes)
-        if (destroys(k))
+        if (destroys_in(k, seen))
             return true;
     return false;
 }

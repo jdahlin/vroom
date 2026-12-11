@@ -402,6 +402,20 @@ AnalysisResult SemanticAnalysis::recovered_error_at(TokenIndex at,
     return AnalysisResult::WellFormed;
 }
 
+AnalysisResult SemanticAnalysis::access_error(TokenIndex at, const char *rule,
+                                              const char *subclause)
+{
+    if (!analysing || diagnostics.suppressed || substituting)
+        return ill_formed_at_token(at, rule, subclause);
+    return recovered_error_at(at, rule, subclause);
+}
+
+AnalysisResult SemanticAnalysis::access_error(SyntaxRef at, const char *rule,
+                                              const char *subclause)
+{
+    return access_error(at.first_token(), rule, subclause);
+}
+
 void SemanticAnalysis::record_recovered_error()
 {
     if (analysing)

@@ -1210,8 +1210,9 @@ AnalysisResult SemanticAnalysis::named_member_type(
                            "only by members and friends of the class in "
                            "which it is declared";
         /* (a substitution fails by it) */
-        if (instantiation_depth || substituting)
-            return ill_formed_at_token(t, rule, "class.access");
+        if (instantiation_depth || substituting) {
+            VTRY(denied, access_error(t, rule, "class.access"));
+        }
         /* [impl.clang] the type named all the same: the declaration is
            ill-formed and declares */
         static_cast<void>(recovered_error_at(t, rule, "class.access"));
@@ -1252,11 +1253,11 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, EntityIndex e,
         entity_table[declared].kind != Entity::Kind::ClassType ||
         accessible_named_in(naming, declared, access))
         return AnalysisResult::WellFormed;
-    return ill_formed_at_token(t,
-                               "a member of a base class named in a derived "
-                               "class is accessible only where it is "
-                               "accessible as a member of that class",
-                               "class.access.base");
+    return access_error(t,
+                        "a member of a base class named in a derived "
+                        "class is accessible only where it is "
+                        "accessible as a member of that class",
+                        "class.access.base");
 }
 
 /*
@@ -1351,12 +1352,13 @@ AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
     if (entity_table[e].enclosing &&
         entity_table[entity_table[e].enclosing].kind ==
             Entity::Kind::ClassType &&
-        !accessible(e))
-        return ill_formed_at_token(id,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+        !accessible(e)) {
+        VTRY(denied, access_error(id,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     used(id, e);
     c = named;
     return AnalysisResult::WellFormed;
