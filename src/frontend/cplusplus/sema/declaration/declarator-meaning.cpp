@@ -1659,9 +1659,12 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             /* a declaration of the name that analysis could not follow
                (an overload, a redeclaration with default arguments ...):
                what the name denotes is not known from here on */
+            /* (an ill-formed redeclaration of a function or a variable
+               template leaves it what its first declaration declared) */
             if (!declared_by(found, declaration) &&
                 !(hold_ill_formed &&
-                  entity_table[found].kind == Entity::Kind::Function)) {
+                  (entity_table[found].kind == Entity::Kind::Function ||
+                   variable_template_of(found)))) {
                 entity_table[found].kind = Entity::Kind::None;
                 if (by_template)
                     entity_table[found].held_by_template = true;
