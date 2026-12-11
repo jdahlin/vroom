@@ -992,6 +992,21 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             d.deallocation_sized = false;
             dr = AnalysisResult::WellFormed;
         }
+        /* [class.dtor]/6 (C++11): no usable deallocation function deletes
+           the destructor; one that overrides a non-deleted virtual one is
+           an error clang reports at the class, which stays declared */
+        if (dr == AnalysisResult::IllFormed && dtor_defined &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            unsupported.size() == unsupported_before &&
+            entity_table[destructor].implicit &&
+            !bases_of(entity_table[c]).empty()) {
+            record_recovered_error();
+            entity_table[destructor].deleted = true;
+            implicit_destructor_errors.append(c);
+            d.deallocation = {};
+            d.deallocation_sized = false;
+            dr = AnalysisResult::WellFormed;
+        }
         if (dr != AnalysisResult::WellFormed) {
             if (dtor_defined)
                 return dr;
