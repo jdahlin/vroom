@@ -17,6 +17,7 @@
  *
  *   VPP_TIME=1   report the preprocessing time on the error fd
  */
+#include "port/file.h"
 #include "port/path.h"
 #include "port/clock.h"
 #include <array>
@@ -643,8 +644,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
     if (fd >= 0) {
         if (!job->status && driver::client_is_gone())
             job->status = 1; /* (the temporary is removed below) */
-        if (port::file_close(fd) || (!job->status && outrename &&
-                                     rename(outtmp.data(), outpath.data()))) {
+        if (port::file_close(fd) ||
+            (!job->status && outrename &&
+             port::path_rename(outtmp.data(), outpath.data()))) {
             dprintf(job->errfd, "vcc: error: cannot write %s: %s\n",
                     job->output_file, strerror(errno));
             job->status = 1;

@@ -12,6 +12,7 @@
  * the token copies are freed: do not keep pointers into them.  The token hash covers kind, spacing
  * flags, location, spelling and the file names (VPP_TOKCOUNT=1 only counts).
  */
+#include "port/file.h"
 #include <array>
 #include "port/memory.h"
 #include "port/fd.h"
@@ -175,7 +176,7 @@ static void tokens_hash_cache_write(const char *refpath,
         return;
     if (port::file_write_bytes(fd, b, static_cast<size_t>(n)) == n &&
         !port::file_close(fd))
-        rename(tmp, path);
+        port::path_rename(tmp, path);
     else
         port::path_remove(tmp);
 }

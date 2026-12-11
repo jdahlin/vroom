@@ -690,7 +690,7 @@ int image_write(const char *path, uint64_t id)
     int e = errno;
     if (port::file_close(fd))
         ok = false;
-    if (!ok || rename(temporary.data(), path)) {
+    if (!ok || port::path_rename(temporary.data(), path)) {
         port::path_remove(temporary.data());
         if (!e)
             e = EIO;

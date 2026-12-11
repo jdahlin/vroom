@@ -10,6 +10,7 @@
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
+#include "port/file.h"
 #include "port/path.h"
 #include "port/clock.h"
 #include "port/connection.h"
@@ -103,7 +104,7 @@ VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
     if (fd >= 0 && tmp)
         driver::output_mode_set(fd);
     if (fd < 0 || driver::output_write_all(fd, s, n) || port::file_close(fd) ||
-        (tmp && rename(t.data(), f))) {
+        (tmp && port::path_rename(t.data(), f))) {
         int e = errno;
 
         dprintf(errfd, "vcc: error: cannot write %s: %s\n", path, strerror(e));

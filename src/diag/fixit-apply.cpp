@@ -1,4 +1,5 @@
 /* Applying fix-its to files (--fix) and the unified diff of the change. */
+#include "port/file.h"
 #include <algorithm>
 #include <array>
 #include "port/fd.h"
@@ -263,7 +264,7 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
         (void)port::file_set_mode(out, st.st_mode & 07777);
     if (port::file_write_bytes(out, o.p ? o.p : "", o.n) !=
             static_cast<ptrdiff_t>(o.n) ||
-        port::file_close(out) || rename(tmp.data(), fp)) {
+        port::file_close(out) || port::path_rename(tmp.data(), fp)) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
         port::path_remove(tmp.data());
     } else {

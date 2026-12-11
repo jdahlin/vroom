@@ -53,18 +53,40 @@ def assemble(vasm, src):
         return name, "fail:%d:%s" % (r.returncode, hashlib.sha256(r.stderr.replace(b"\r", b"").replace(src.encode(), b"F")).hexdigest()[:8])
 
 
+def link(vpp, vlink, sysroot, src):
+    """vpp compiles src, vlink -r (relocatable) and a static link without libraries read it: the outputs' hashes."""
+    with tempfile.TemporaryDirectory() as d:
+        obj = os.path.join(d, "o.o")
+        r = subprocess.run([vpp, *flags(sysroot), src, "-o", obj], capture_output=True, cwd=os.path.dirname(src))
+        if r.returncode != 0 or not os.path.exists(obj):
+            return os.path.basename(src), f"fail:compile:{r.returncode}"
+        out = []
+        for name, args in (("r", ["-r"]), ("s", ["-shared"])):
+            dest = os.path.join(d, name + ".out")
+            k = subprocess.run([vlink, *args, obj, "-o", dest], capture_output=True, cwd=d)
+            if k.returncode == 0 and os.path.exists(dest):
+                out.append(hashlib.sha256(open(dest, "rb").read()).hexdigest()[:8])
+            else:
+                out.append("fail%d" % k.returncode)
+        return os.path.basename(src), "+".join(out)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["ref", "check"])
     ap.add_argument("--vpp", default=os.path.join(ROOT, "build", "linux", "src", "vpp"))
     ap.add_argument("-j", type=int, default=6)
     ap.add_argument("--sysroot", default=os.path.join(ROOT, "build", "msvc-sysroot"))
-    ap.add_argument("--tool", choices=["vpp", "vasm"], default="vpp")
+    ap.add_argument("--tool", choices=["vpp", "vasm", "vlink"], default="vpp")
+    ap.add_argument("--vlink", default=os.path.join(ROOT, "build", "linux", "src", "vlink"))
     ap.add_argument("pat", nargs="*")
     a = ap.parse_args()
     ref_file = REF
     srcs = sorted(glob.glob(os.path.join(ROOT, "src", "test", "vcc", "*.c")))
     run = lambda s: one(a.vpp, a.sysroot, s)
+    if a.tool == "vlink":
+        ref_file = REF.replace("same-ref", "same-vlink-ref")
+        run = lambda s: link(a.vpp, a.vlink, a.sysroot, s)
     if a.tool == "vasm":
         ref_file = REF.replace("same-ref", "same-vasm-ref")
         srcs = sorted(glob.glob(os.path.join(ROOT, "src", "test", "vas-obj", "*.s")))
