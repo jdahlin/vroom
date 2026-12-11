@@ -119,7 +119,8 @@ uint32_t CLowering::local_function(const char *name, size_t length)
 /* the initialization of variable e of static storage duration by
    initializer init, as an expression: a constructor's call or an
    assignment */
-uint32_t CLowering::initialization(EntityIndex e, uint32_t init, TokenIndex at)
+uint32_t CLowering::initialization(EntityIndex e, SemanticIndex init,
+                                   TokenIndex at)
 {
     uint32_t s = symbol(e, at);
     if (!s)
@@ -138,13 +139,13 @@ uint32_t CLowering::initialization(EntityIndex e, uint32_t init, TokenIndex at)
 
 /* [intro.execution]/5.3: the initialization of a static variable, a
    full-expression whose temporaries are made and destroyed with it */
-void CLowering::static_initialization(EntityIndex e, uint32_t init,
+void CLowering::static_initialization(EntityIndex e, SemanticIndex init,
                                       OwnedArray<uint32_t> &out, TokenIndex at)
 {
     /* (in a function's block, where [except.ctor]/3's guards go) */
     Collection k = collect(in_function);
     OwnedArray<uint32_t> after;
-    uint32_t list = init;
+    SemanticIndex list = init;
     if (list && node(list).kind == SemanticNode::Kind::BindReference)
         list = node(list).as<SemanticNode::Kind::BindReference>().operand();
     static_backing = nullptr;
@@ -163,8 +164,8 @@ void CLowering::static_initialization(EntityIndex e, uint32_t init,
     }
     uint32_t done = initialization(e, init, at);
     if (local) {
-        static_owner = 0;
-        static_root = 0;
+        static_owner = {};
+        static_root = {};
     }
     static_backing = nullptr;
     collected(k, out, after);
@@ -583,8 +584,8 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
         static_root = x.definition;
         static_temporaries = 0;
         static_initialization(e, x.definition, statements, init.at);
-        static_owner = 0;
-        static_root = 0;
+        static_owner = {};
+        static_root = {};
     }
     /* [basic.start.term]/3: registered with __cxa_atexit once
        constructed ([abi:dso-dtor]) */
@@ -884,7 +885,7 @@ uint32_t CLowering::guarded_by_thread(uint32_t guard,
 bool CLowering::thread_initializer(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
-    TokenIndex at = 0;
+    TokenIndex at = {};
     if (x.definition)
         at = node(x.definition).at;
     size_t entry = thread_entry(e, at);
@@ -902,8 +903,8 @@ bool CLowering::thread_initializer(EntityIndex e)
         static_root = x.definition;
         static_temporaries = 0;
         static_initialization(e, x.definition, statements, at);
-        static_owner = 0;
-        static_root = 0;
+        static_owner = {};
+        static_root = {};
         if (static_temporaries)
             fail("a temporary bound to a thread_local reference", at);
     }

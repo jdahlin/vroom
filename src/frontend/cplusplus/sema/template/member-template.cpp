@@ -888,7 +888,7 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
     if (object)
         callee.node = expression_node(SemanticNode::Kind::Comma, callee, at,
                                       object.value().node, callee.node);
-    return call_with(n, callee, entity_table[f].type, 0, 0, arguments, early,
+    return call_with(n, callee, entity_table[f].type, {}, 0, arguments, early,
                      m);
 }
 

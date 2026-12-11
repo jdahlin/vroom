@@ -407,9 +407,9 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         }
         case RX8664Tlsgd: {
             /* general dynamic -> local-exec: mov %fs:0, %rax; lea x@tpoff(%rax), %rax (lld's relaxTlsGdToLe) */
-            static const uint8_t in[16] = {0x64, 0x48, 0x8b, 0x04, 0x25, 0,
-                                           0,    0,    0,    0x48, 0x8d, 0x80,
-                                           0,    0,    0,    0};
+            static constexpr uint8_t in[16] = {
+                0x64, 0x48, 0x8b, 0x04, 0x25, 0, 0, 0,
+                0,    0x48, 0x8d, 0x80, 0,    0, 0, 0};
 
             if (rl->r_offset < 4 || rl->r_offset + 12 > is->size) {
                 ld::a64_ld_relocation_error_report(
@@ -426,9 +426,9 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
         case RX8664Tlsld: {
             /* local dynamic -> local-exec: mov %fs:0, %rax, padded with
              * prefixes over lea and call (lld's relaxTlsLdToLe) */
-            static const uint8_t in[13] = {0x66, 0x66, 0x66, 0x66, 0x64,
-                                           0x48, 0x8b, 0x04, 0x25, 0,
-                                           0,    0,    0};
+            static constexpr uint8_t in[13] = {0x66, 0x66, 0x66, 0x66, 0x64,
+                                               0x48, 0x8b, 0x04, 0x25, 0,
+                                               0,    0,    0};
             size_t length = 12; /* call rel32 */
 
             if (rl->r_offset + 5 < is->size && loc[4] == 0xff && loc[5] == 0x15)

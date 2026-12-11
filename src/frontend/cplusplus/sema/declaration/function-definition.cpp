@@ -42,10 +42,10 @@ struct ConstexprBody {
     /* [ext:gnu_labels_as_values] a computed goto (0: none) */
     TokenIndex computed_goto = 0;
     /* the declaration statements of automatic variables */
-    OwnedArray<uint32_t> variables;
+    OwnedArray<SemanticIndex> variables;
 };
 
-void walk_constexpr_body(const SemanticTree &tree, uint32_t n,
+void walk_constexpr_body(const SemanticTree &tree, SemanticIndex n,
                          ConstexprBody &found)
 {
     if (!n)
@@ -64,7 +64,7 @@ void walk_constexpr_body(const SemanticTree &tree, uint32_t n,
             first = list.declarations_first();
             count = list.declarations_count();
         }
-        CheckedSpan<const uint32_t> items = tree.items(first);
+        NodeList items = tree.nodes(first);
         for (uint32_t i = 0; i < count; i++)
             walk_constexpr_body(tree, items[i], found);
         return;
@@ -445,7 +445,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        scope" (the name is looked up in the class); the expressions are in
        the function parameter scope */
     current_scope = parameters;
-    uint32_t members = 0;
+    SemanticIndex members = {};
     /* [class.base.init]/9: a constructor without a ctor-initializer
        default-initializes its bases and members as well */
     if (ctor_init ||
@@ -461,7 +461,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         members = vtable_pointer_store(entity_table[f].enclosing,
                                        first_token(compound));
     open_scope(parameters, false);
-    uint32_t block = 0;
+    SemanticIndex block = {};
     if (defaulted_comparison)
         result = worse(result, defaulted_equality(first_token(compound),
                                                   parameter_entities, block));
@@ -478,7 +478,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     }
     /* [except.handle]/11: "The scope and lifetime of the parameters of a function or constructor extend
        into the handlers of a function-try-block" */
-    uint32_t handled = 0;
+    SemanticIndex handled = {};
     if (handlers) {
         current_scope = parameters;
         ScopedValue<bool> in_handler(function_state.constructor_handler,
@@ -495,7 +495,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                                   first_token(handlers)));
     }
     result = finish_return_deduction(definition, result, returns);
-    uint32_t destructions = 0;
+    SemanticIndex destructions = {};
     if (entity_table[f].special == Entity::SpecialMember::Destructor) {
         /* [class.dtor]/16: "A destructor ... is potentially invoked" for
            each potentially constructed subobject ([class.dtor]/13): an
@@ -522,7 +522,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         destructions = subobject_destructions(owner, first_token(compound));
     }
     /* the function's semantic tree: its outermost block and parameters */
-    uint32_t body =
+    SemanticIndex body =
         statement_node(SemanticNode::Kind::FunctionBody, first_token(compound),
                        block, members, destructions, handled);
     if (!parameter_entities.empty()) {
@@ -788,11 +788,11 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
 
 /* [dcl.constexpr]/3.5.3 until C++23: the first definition of a variable
    of non-literal type in a function body's outermost block (0: none) */
-TokenIndex SemanticAnalysis::non_literal_variable(uint32_t block)
+TokenIndex SemanticAnalysis::non_literal_variable(SemanticIndex block)
 {
     ConstexprBody found;
     walk_constexpr_body(semantics, block, found);
-    for (uint32_t v : found.variables) {
+    for (SemanticIndex v : found.variables) {
         const Entity &e = entity_table[semantics[v].entity_a()];
         if (e.automatic && literal_type(e.type) == Constness::NotConstant)
             return semantics[v].at;
@@ -856,11 +856,12 @@ EntityIndex SemanticAnalysis::synthesized_variable(SynthesizedFunction &s,
 
 void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,
                                           SyntaxRef declaration, TokenIndex at,
-                                          uint32_t block, uint32_t members,
-                                          uint32_t destructions)
+                                          SemanticIndex block,
+                                          SemanticIndex members,
+                                          SemanticIndex destructions)
 {
-    uint32_t body = statement_node(SemanticNode::Kind::FunctionBody, at, block,
-                                   members, destructions);
+    SemanticIndex body = statement_node(SemanticNode::Kind::FunctionBody, at,
+                                        block, members, destructions);
     semantics.set_list(body, {s.parameters.data(), s.parameters.size()});
     entity_table[s.function].definition = body;
     require_parameter_destructors(s.parameters.data(), s.parameters.size());

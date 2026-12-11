@@ -28,7 +28,7 @@ namespace cplusplus
  *         goto identifier ;
  */
 AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
-                                                uint32_t &built)
+                                                SemanticIndex &built)
 {
     if (!n.size() || !first_element(n.elements()).is_token())
         return not_supported_because(n, "stmt.jump",
@@ -73,7 +73,7 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
         return AnalysisResult::WellFormed;
     }
     case StandardKeyword::Return: {
-        uint32_t operand = 0;
+        SemanticIndex operand = {};
         AnalysisResult r = return_statement(n, operand);
         built =
             statement_node(SemanticNode::Kind::ReturnStatement, at, operand);
@@ -97,7 +97,7 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
  * the first and the last, an error by default.
  */
 AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
-                                                  uint32_t &operand_node)
+                                                  SemanticIndex &operand_node)
 {
     if (function_state.returns_argument_dependent)
         argument_named = true;

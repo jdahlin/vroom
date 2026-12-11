@@ -1,4 +1,5 @@
 /* Macro backtraces: a location inside an expansion, its notes and the fix-it mapped out of a macro. */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "pp-internal.h"
@@ -179,21 +180,13 @@ struct MacroDefineRecord {
     uint32_t name, loc, fe, k;
 };
 
-static int macro_definition_compare(const void *a, const void *b)
+/* whether x sorts before y: by name, then location */
+static bool macro_definition_before(const pp::MacroDefineRecord &x,
+                                    const pp::MacroDefineRecord &y)
 {
-    const auto *x = static_cast<const struct pp::MacroDefineRecord *>(a),
-               *y = static_cast<const struct pp::MacroDefineRecord *>(b);
-
-    if (x->name != y->name) {
-        if (x->name < y->name) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->loc < y->loc) {
-        return -1;
-    }
-    return static_cast<int>(x->loc > y->loc);
+    if (x.name != y.name)
+        return x.name < y.name;
+    return x.loc < y.loc;
 }
 
 /* index the #defines of the file entries not indexed yet (when a note needs it) */
@@ -240,8 +233,9 @@ static void macro_definition_index_update(pp::Context *p)
         }
     }
     p->macro_definition_site_files = p->file_count;
-    qsort(p->macro_definition_sites, p->macro_definition_site_count,
-          sizeof(*p->macro_definition_sites), pp::macro_definition_compare);
+    std::sort(p->macro_definition_sites,
+              p->macro_definition_sites + p->macro_definition_site_count,
+              pp::macro_definition_before);
 }
 
 /* m's body in the source: the file tokens of the last #define of its name whose tokens are

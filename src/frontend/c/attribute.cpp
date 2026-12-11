@@ -1,5 +1,6 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
 #include <atomic>
+#include <bit>
 #include <array>
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
@@ -81,7 +82,7 @@ enum {
 };
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static const char *const attribute_names[cc::CcAttributeCount] = {
+static constexpr const char *const attribute_names[cc::CcAttributeCount] = {
     [cc::CcAttributeInterrupt] = "interrupt",
     [cc::CcAttributeMsStruct] = "ms_struct",
     [cc::CcAttributeAligned] = "aligned",
@@ -344,10 +345,9 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
                                size_t n)
 {
     int bit = 1 << c->o->target;
-    size_t lo = 0, hi = scope < 0 ? sizeof(cc_attribute_gnu_names) /
-                                        sizeof(cc_attribute_gnu_names[0])
-                                  : sizeof(cc_attribute_c_names) /
-                                        sizeof(cc_attribute_c_names[0]);
+    size_t lo = 0, hi = std::size(cc_attribute_c_names);
+    if (scope < 0)
+        hi = std::size(cc_attribute_gnu_names);
     std::array<char, 160> k;
 
     cc::attribute_name_normalize(&s, &n);
@@ -359,14 +359,12 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         if (l < 0 || static_cast<size_t>(l) >= sizeof(k))
             return false;
         if (CC_WIN64(c))
-            return cc::attribute_x86_is_known(
-                c_attrs_win64, sizeof(c_attrs_win64) / sizeof(*c_attrs_win64),
-                k.data(), static_cast<size_t>(l));
+            return cc::attribute_x86_is_known(c_attrs_win64,
+                                              std::size(c_attrs_win64),
+                                              k.data(), static_cast<size_t>(l));
         if (CC_X86_64(c))
             return cc::attribute_x86_is_known(
-                cc_attribute_c_x86_names,
-                sizeof(cc_attribute_c_x86_names) /
-                    sizeof(*cc_attribute_c_x86_names),
+                cc_attribute_c_x86_names, std::size(cc_attribute_c_x86_names),
                 k.data(), static_cast<size_t>(l));
         while (lo < hi) {
             size_t mid = (lo + hi) / 2;
@@ -382,15 +380,12 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         return false;
     }
     if (CC_WIN64(c))
-        return cc::attribute_x86_is_known(
-            gnu_attrs_win64, sizeof(gnu_attrs_win64) / sizeof(*gnu_attrs_win64),
-            s, n);
+        return cc::attribute_x86_is_known(gnu_attrs_win64,
+                                          std::size(gnu_attrs_win64), s, n);
     if (CC_X86_64(c))
-        return cc::attribute_x86_is_known(
-            cc_attribute_gnu_x86_names,
-            sizeof(cc_attribute_gnu_x86_names) /
-                sizeof(*cc_attribute_gnu_x86_names),
-            s, n);
+        return cc::attribute_x86_is_known(cc_attribute_gnu_x86_names,
+                                          std::size(cc_attribute_gnu_x86_names),
+                                          s, n);
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
         int r = strncmp(cc_attribute_gnu_names[mid].name, s, n);
@@ -603,7 +598,8 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
 
                     cc::constant_expression_parse(c, &v, nullptr);
                     cc::token_expect(c, lex::LexTokenRightParen, "')'");
-                    if (v <= 0 || (v & (v - 1)))
+                    if (v <= 0 ||
+                        !std::has_single_bit(static_cast<unsigned __int128>(v)))
                         cc::report_error(
                             c, loc, "requested alignment is not a power of 2");
                     else if (static_cast<uint32_t>(v) > a->aligned)
@@ -784,7 +780,8 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 cc::constant_expression_parse(c, &v, nullptr);
                 cc::token_expect(c, lex::LexTokenRightParen, "')'");
-                if (v <= 0 || (v & (v - 1)) || v > 1024)
+                if (v <= 0 || !std::has_single_bit(static_cast<uint64_t>(v)) ||
+                    v > 1024)
                     cc::report_error(c, loc, "invalid vector size");
                 else
                     a->vecsize = static_cast<uint32_t>(v);

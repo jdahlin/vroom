@@ -93,7 +93,7 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
     TokenIndex token = written.first_token();
     if (written.is_token())
         token = written.token();
-    uint32_t node = 0;
+    SemanticIndex node = {};
     {
         /* (the object is needed by every use of the specialization) */
         ScopedValue<uint32_t> evaluated(unevaluated, 0);
@@ -112,7 +112,7 @@ AnalysisResult SemanticAnalysis::class_argument(SyntaxRef at, QualifiedType to,
 
 /* the canonical initializer of a subobject of type type with the value v:
    0 for a value with no rules here */
-uint32_t
+SemanticIndex
 SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                                         QualifiedType type,
                                         const ConstantValue &v, TokenIndex at)
@@ -123,26 +123,26 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
     m.evaluation = Constness::Constant;
     if (record.kind == Type::Kind::ClassType ||
         record.kind == Type::Kind::Array) {
-        OwnedArray<uint32_t> items;
-        EntityIndex active = 0;
+        OwnedArray<SemanticIndex> items;
+        EntityIndex active = {};
         if (record.kind == Type::Kind::Array) {
             if (v.kind != ConstantValue::Kind::Array)
-                return 0;
+                return {};
             for (const auto &element : state.elements.run(v.first, v.count)) {
-                uint32_t item =
+                SemanticIndex item =
                     parameter_object_node(state, record.operand, element, at);
                 if (!item)
-                    return 0;
+                    return {};
                 items.append(item);
             }
         } else if (v.kind == ConstantValue::Kind::UnionObject) {
             active = v.member;
             if (active) {
-                uint32_t item =
+                SemanticIndex item =
                     parameter_object_node(state, entity_table[active].type,
                                           state.elements[v.first], at);
                 if (!item)
-                    return 0;
+                    return {};
                 items.append(item);
             }
         } else if (v.kind == ConstantValue::Kind::ClassObject) {
@@ -154,22 +154,22 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
                 if (!initializer_member(member))
                     continue;
                 QualifiedType member_type = entity_table[member].type;
-                uint32_t item =
+                SemanticIndex item =
                     parameter_object_node(state, member_type, element, at);
                 if (!item)
-                    return 0;
+                    return {};
                 items.append(item);
             }
         } else
-            return 0;
-        uint32_t node = expression_node(SemanticNode::Kind::InitializerList, m,
-                                        at, active.index());
+            return {};
+        SemanticIndex node = expression_node(
+            SemanticNode::Kind::InitializerList, m, at, active.index());
         semantics.set_list(node, {items.data(), items.size()});
         return node;
     }
     if (record.kind == Type::Kind::PointerToMember) {
         if (v.kind != ConstantValue::Kind::MemberPointer)
-            return 0;
+            return {};
         if (v.designator)
             return expression_node(SemanticNode::Kind::MemberPointer, m, at,
                                    v.designator.index());
@@ -177,14 +177,14 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
     }
     if (record.kind == Type::Kind::Pointer) {
         if (v.kind != ConstantValue::Kind::Pointer || v.extent || v.literal)
-            return 0;
+            return {};
         EntityIndex target = v.designator;
         if (v.count) {
             if (v.first & element_place)
-                return 0;
+                return {};
             target = state.objects[v.first].entity;
             if (!target)
-                return 0;
+                return {};
         }
         if (!target)
             return expression_node(SemanticNode::Kind::Constant, m, at);
@@ -193,7 +193,7 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
             entity_table[target].details().typeinfo_of ||
             !(record.operand.unqualified() ==
               entity_table[target].type.unqualified()))
-            return 0;
+            return {};
         ExpressionMeaning object;
         object.type = entity_table[target].type;
         object.category = ValueCategory::Lvalue;
@@ -208,14 +208,15 @@ SemanticAnalysis::parameter_object_node(const ConstantEvaluation &state,
         (v.kind != ConstantValue::Kind::Integer &&
          v.kind != ConstantValue::Kind::Floating) ||
         !value_kept_exactly(type, v))
-        return 0;
+        return {};
     m.value = kept_of(f, v);
     return expression_node(SemanticNode::Kind::Constant, m, at);
 }
 
 /* [temp.type]/2: whether two canonical initializers of one type give
    template-argument-equivalent values */
-bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
+bool SemanticAnalysis::equivalent_object_values(SemanticIndex a,
+                                                SemanticIndex b) const
 {
     const SemanticNode &x = semantics[a];
     const SemanticNode &y = semantics[b];
@@ -230,9 +231,8 @@ bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
             initializer_list_node.elements_count() !=
                 y.as<SemanticNode::Kind::InitializerList>().elements_count())
             return false;
-        CheckedSpan<const uint32_t> left =
-            semantics.items(initializer_list_node.elements_first());
-        CheckedSpan<const uint32_t> right = semantics.items(
+        NodeList left = semantics.nodes(initializer_list_node.elements_first());
+        NodeList right = semantics.nodes(
             y.as<SemanticNode::Kind::InitializerList>().elements_first());
         for (uint32_t i = 0; i < initializer_list_node.elements_count(); i++)
             if (!equivalent_object_values(left[i], right[i]))
@@ -254,14 +254,14 @@ bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
 /* [temp.param]/8: "All such template parameters in the program of the same
    type with the same value denote the same template parameter object" */
 EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
-                                                        uint32_t node)
+                                                        SemanticIndex node)
 {
     QualifiedType constant = QualifiedType::make(type.unqualified(), cv_const);
     for (EntityIndex e : parameter_objects)
         if (entity_table[e].type == constant &&
             equivalent_object_values(entity_table[e].definition, node))
             return e;
-    EntityIndex e = entity_table.make(Entity::Kind::Variable, 0, 0);
+    EntityIndex e = entity_table.make(Entity::Kind::Variable, 0, {});
     Entity &x = entity_table[e];
     x.type = constant;
     x.constexpr_ = true;
@@ -278,11 +278,11 @@ EntityIndex SemanticAnalysis::template_parameter_object(QualifiedType type,
 
 /* [basic.link]/4: whether a value names an object or function no other
    translation unit can name */
-bool SemanticAnalysis::names_internal_object(uint32_t node) const
+bool SemanticAnalysis::names_internal_object(SemanticIndex node) const
 {
     const SemanticNode &x = semantics[node];
     if (x.kind == SemanticNode::Kind::InitializerList) {
-        CheckedSpan<const uint32_t> items = semantics.items(
+        NodeList items = semantics.nodes(
             x.as<SemanticNode::Kind::InitializerList>().elements_first());
         for (uint32_t i = 0;
              i < x.as<SemanticNode::Kind::InitializerList>().elements_count();
@@ -318,7 +318,7 @@ bool SemanticAnalysis::specialization_parameter_object(EntityIndex e,
                                                        uint32_t element) const
 {
     const TemplateArgument &a = specialization_template_argument(e, i, element);
-    object = 0;
+    object = {};
     if (a.kind != TemplateArgument::KindT::Value || a.template_entity ||
         !a.value ||
         type_table[a.type.unqualified()].kind != Type::Kind::ClassType)

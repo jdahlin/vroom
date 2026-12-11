@@ -133,7 +133,7 @@ Parser::Parser(TokenStream &tokens, SyntaxTree &tree, DeclaredNames &names,
     /* [impl.clang] a typedef-name every translation unit starts with, as
        clang's predeclared builtin type: <stdarg.h> declares va_list with
        it (the token stream's identifiers are the preprocessor's plus 1) */
-    static const char va_list_name[] = "__builtin_va_list";
+    static constexpr char va_list_name[] = "__builtin_va_list";
     names.declare_in(
         DeclaredNames::global_namespace,
         tokens.pp.identifier(va_list_name, sizeof va_list_name - 1) + 1,
@@ -302,13 +302,15 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
  */
 bool Parser::undeclared_for_certain(uint32_t name, bool in_template)
 {
-    if ((tree.count(SyntaxKind::Unparsed) && !deferring &&
-         unparsed_may_declare(name)) ||
-        (collecting_members && !deferring) || lookup_in_member_scope ||
+    /* (the scan of the tree's unparsed declarations last: it costs a
+       pass over the tree) */
+    if ((collecting_members && !deferring) || lookup_in_member_scope ||
         names.within_class_template_member() ||
         (!in_template && names.within_template()) ||
         names_compiler_builtin(name) ||
-        tokens.files.behavior.microsoft_compatibility)
+        tokens.files.behavior.microsoft_compatibility ||
+        (tree.count(SyntaxKind::Unparsed) && !deferring &&
+         unparsed_may_declare(name)))
         return false;
     for (uint32_t declared : friend_names)
         if (declared == name)

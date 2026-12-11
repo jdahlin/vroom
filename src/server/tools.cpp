@@ -80,7 +80,7 @@ VPRIV int linker_run(const struct vccd::Request *r)
             input = true;
     }
     if (version && !input) {
-        static const char pre[] = "vld (vroom) ";
+        static constexpr char pre[] = "vld (vroom) ";
 
         if (vccd::fd_write_full(r->fds[1], pre, sizeof pre - 1) &&
             vccd::fd_write_full(r->fds[1], vccd::capabilities_ld_version_text,

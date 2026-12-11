@@ -25,7 +25,7 @@ static bool compact_run(vir::Function *f, vir::PassContext *ctx)
     return n != 0;
 }
 
-static const vir::PassInfo passes[] = {
+static constexpr vir::PassInfo passes[] = {
     /* name       run              needs  keeps                              flags */
     {.name = "compact",
      .run = vir::compact_run,
@@ -127,6 +127,11 @@ static const vir::PassInfo passes[] = {
      .run = vir::redundant_extensions_run,
      .needs = vir::VirValidCfg,
      .keeps = vir::VirValidCfg | vir::VirValidDom,
+     .flags = 0},
+    {.name = "rotate-form",
+     .run = vir::rotate_form_run,
+     .needs = 0,
+     .keeps = 0,
      .flags = 0},
     {.name = "simplify",
      .run = vir::simplify_run,

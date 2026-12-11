@@ -96,7 +96,7 @@ static size_t virtest_separator_find(const char *s, size_t n)
  * builder form, with a constant created inside a block, a nop, an unreachable block and an unused constant */
 static int virtest_selftest()
 {
-    static const char want[] =
+    static constexpr char want[] =
         "func @f %s0 {\n"
         "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add v0, 9 nsw\n  v2:i64 = add "
         "v1, 5\n  v3:i32 = icmp.slt v2, 7\n"
@@ -364,10 +364,11 @@ static int virtest_selftest()
     /* vir_function_compact: an instruction a pass made a nop and the constant only it used are dropped, the rest keeps its
 	 * order and is renumbered (operands in a list too), the source location runs follow, the analyses stay valid */
     {
-        static const char cwant[] = "func @f %s0 {\n"
-                                    "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add "
-                                    "v0, 5\n  v2:i64 = add v1, 5\n  ret v2\n"
-                                    "}\n";
+        static constexpr char cwant[] =
+            "func @f %s0 {\n"
+            "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add "
+            "v0, 5\n  v2:i64 = add v1, 5\n  ret v2\n"
+            "}\n";
         uint32_t k5, k9, pp, a1, b1, c1, dropped;
         vir::PassContext pc = {.budget = vir::VirPassBudget, .checked = true};
         std::array<char, 200> perr;
@@ -584,7 +585,7 @@ static void report_after(common::Buffer *dst, const char *pass,
 }
 
 enum { OptNoVerify = 1, OptBless, OptSelftest, OptPasses, OptEquiv, OptRun };
-static const common::CmdlibOption virtest_options[] = {
+static constexpr common::CmdlibOption virtest_options[] = {
     {.id = OptNoVerify,
      .spelling = "--no-verify",
      .metavar = nullptr,

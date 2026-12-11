@@ -46,7 +46,7 @@ void SemanticAnalysis::collect_labels(SyntaxElement s)
  *         attribute-specifier-seq_opt default : statement
  */
 AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
-                                                   uint32_t &built)
+                                                   SemanticIndex &built)
 {
     /* [stmt.label]/1: the optional attribute-specifier-seq appertains to
        the label; [dcl.attr.grammar]/6, [dcl.attr.likelihood]/1: ones that
@@ -80,7 +80,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
                 l.point.region = function_state.jump_region;
                 l.analysed = true;
             }
-        uint32_t labelled = 0;
+        SemanticIndex labelled = {};
         AnalysisResult r = statement(last, labelled);
         const NodeOperands label = {.value = tokens.identifier(first)};
         built = statement_node(SemanticNode::Kind::IdentifierLabel, first,
@@ -102,7 +102,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
                             "case labels and default labels shall occur only "
                             "in switch statements",
                             "stmt.label");
-        uint32_t ignored = 0;
+        SemanticIndex ignored = {};
         return worse(result, statement(last, ignored));
     }
     size_t innermost = function_state.switches.size() - 1;
@@ -142,9 +142,9 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
                             "in a way that bypasses declarations with "
                             "initialization",
                             "stmt.dcl");
-    uint32_t labelled = 0;
+    SemanticIndex labelled = {};
     result = worse(result, statement(last, labelled));
-    uint32_t hi_node = 0;
+    SemanticIndex hi_node = {};
     if (is_range && result == AnalysisResult::WellFormed) {
         ExpressionMeaning hi_m = integer_constant(
             function_state.switches[innermost].type, hi, first);

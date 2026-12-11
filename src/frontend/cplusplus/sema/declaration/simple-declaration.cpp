@@ -363,7 +363,7 @@ AnalysisResult SemanticAnalysis::alias_declaration(AliasDeclaration n)
     ScopedValue<bool> constant_bound(constant_bound_declarator,
                                      !function_state.active);
     VTRY_VALUE(alias, alias_type(n, true));
-    EntityIndex declared = 0;
+    EntityIndex declared = {};
     AnalysisResult r = declare(
         n, alias.name, Entity::Kind::TypedefName, alias.type,
         alias.specifiers(), ExceptionSpecification{}, false, false, declared);
@@ -400,7 +400,7 @@ TokenIndex SemanticAnalysis::statement_only_attribute(TokenIndex first,
             continue;
         return t;
     }
-    return 0;
+    return {};
 }
 
 /* whether token t, which is no earlier than first, spells the unscoped
@@ -698,13 +698,13 @@ EntityIndex
 SemanticAnalysis::declarator_access_class(SyntaxRef declaration) const
 {
     if (at_block_scope() || function_state.active || defining_class)
-        return 0;
+        return {};
     DeclaratorParts first = DeclaratorParts::of_declaration(declaration);
     if (!first.qualifier())
-        return 0;
+        return {};
     auto nested = first.id.qualified_id().nested_name_specifier();
     if (!nested)
-        return 0;
+        return {};
     return qualifier_class(nested);
 }
 
@@ -713,7 +713,7 @@ SemanticAnalysis::declarator_access_class(SyntaxRef declaration) const
    a template-id among the names, the class of the plain names before it */
 EntityIndex SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
 {
-    EntityIndex scope = 0;
+    EntityIndex scope = {};
     bool qualified = false;
     if (nested.global())
         qualified = true;
@@ -729,23 +729,23 @@ EntityIndex SemanticAnalysis::qualifier_class(NestedNameSpecifier nested) const
         else
             r = lookup_unqualified(name, LookupFilter::Scopes);
         if (r.ambiguous || r.unknown || !r.entity)
-            return 0;
+            return {};
         EntityIndex e = r.entity;
         if (entity_table[e].kind == Entity::Kind::TypedefName) {
             const struct Type &named =
                 type_table[entity_table[e].type.unqualified()];
             if (named.kind != Type::Kind::ClassType)
-                return 0;
+                return {};
             e = named.entity;
         }
         if (entity_table[e].kind != Entity::Kind::ClassType &&
             entity_table[e].kind != Entity::Kind::NamespaceEntity)
-            return 0;
+            return {};
         scope = e;
         qualified = true;
     }
     if (!scope || entity_table[scope].kind != Entity::Kind::ClassType)
-        return 0;
+        return {};
     return scope;
 }
 
@@ -760,7 +760,7 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
     SyntaxElement id = DeclaratorParts::of_declaration(declaration).id;
     if (!id)
         return named;
-    TokenIndex at = 0;
+    TokenIndex at = {};
     if (id.is_identifier()) {
         at = id.token();
     } else if (id.is(SyntaxKind::OperatorFunctionId) &&
@@ -789,7 +789,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     /* [basic.scope.pdecl]/7.1: "for a declaration of the form" class-key
        attribute-specifier-seq_opt identifier ; "the identifier is declared to
        be a class-name in the scope that contains the declaration" */
-    sole_elaborated = 0;
+    sole_elaborated = {};
     if (!definition && specifiers.size() == 1 &&
         first_element(specifiers.elements())
             .is(SyntaxKind::ElaboratedTypeSpecifier)) {
@@ -850,7 +850,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
         closure_reuse = EntityIndex{declaration.index().index() | 0x80000000u};
     if (!definition && specifiers.size() == 1 && declaration.size() >= 3) {
         SyntaxElement sole = first_element(specifiers.elements());
-        TemplateRef ct = 0;
+        TemplateRef ct = {};
         if (sole.is_identifier()) {
             LookupResult found = lookup_unqualified(
                 tokens.identifier(sole.token()), LookupFilter::Any);
@@ -865,7 +865,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                     .into(ns) == AnalysisResult::WellFormed) {
                 uint32_t nm =
                     tokens.identifier(last_element(sole.elements()).token());
-                EntityIndex held = 0;
+                EntityIndex held = {};
                 if (is_namespace(ns.entity))
                     held = lookup_in_namespace(ns.entity, nm, LookupFilter::Any)
                                .unknown_entity;
@@ -884,7 +884,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 initialized.second.is(SyntaxKind::Initializer,
                                       SyntaxKind::BracedInitList,
                                       SyntaxKind::BraceOrEqualInitializer)) {
-                EntityIndex deduced_c = 0;
+                EntityIndex deduced_c = {};
                 /* a lambda-expression among the arguments is one closure
                    for the deduction and the initialization
                    ([expr.prim.lambda.closure]/1: one closure type per
@@ -904,7 +904,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     s.ext_vector.allowed = true;
     if (!ctad_done && r == AnalysisResult::WellFormed)
         r = decl_specifier_seq(specifiers, s, false);
-    sole_elaborated = 0;
+    sole_elaborated = {};
     if (r != AnalysisResult::WellFormed)
         return r;
     uint32_t first = specifiers_position(declaration, specifiers);
@@ -1042,13 +1042,13 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
     /* [dcl.type.class.deduct]/1: C b(args) with other decl-specifiers
        (static C b{x};) or several declarators: deduced for each */
     const QualifiedType written_type = s.type;
-    TemplateRef deduced_template = 0;
+    TemplateRef deduced_template = {};
     if (!definition && !ctad_done) {
         if (EntityIndex named = placeholder_class_template(written_type))
             deduced_template = class_template_for_deduction(named);
     }
     if (deduced_template && function_templates[deduced_template].is_alias)
-        deduced_template = 0;
+        deduced_template = {};
     QualifiedType first_deduced;
     for (SyntaxElement item : items) {
         s.type = written_type;
@@ -1058,7 +1058,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
             last_element(item.elements())
                 .is(SyntaxKind::Initializer, SyntaxKind::BracedInitList,
                     SyntaxKind::BraceOrEqualInitializer)) {
-            EntityIndex deduced_c = 0;
+            EntityIndex deduced_c = {};
             closure_reuse = EntityIndex{item.index().index() | 0x80000000u};
             r = deduced_class(last_element(item.elements()), deduced_template,
                               deduced_c);
@@ -1137,7 +1137,7 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
         if (object) {
             /* (an object the analysis takes for no constant may be one:
                [expr.const]/5's temporaries within the evaluation) */
-            uint32_t data = 0;
+            SemanticIndex data = {};
             Constness c = evaluate_variable(type, value.node,
                                             semantics[value.node].at, data);
             value.evaluation = c;
@@ -1218,7 +1218,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
            follows their place */
         ScopedValue place(claim_place);
         ScopedValue claims(claim_scope);
-        VTRY(r, construct(declaration, object, none, 0, value));
+        VTRY(r, construct(declaration, object, none, {}, value));
         /* (an implicit constructor's default member initializers may use
            a member before its lifetime, which the evaluator does not
            see: unless they name nothing, `uint32_t bits_ = 0;`) */
@@ -1242,7 +1242,7 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
         /* [basic.start.static]/2: constant initialization for a static
            variable default-initialized by a constexpr constructor */
         if ((!entity_table[e].automatic || constexpr_variable) && value.node) {
-            uint32_t data = 0;
+            SemanticIndex data = {};
             Constness c = Constness::Unknown;
             /* [class.default.ctor]/4: a constructor of a class with
                virtual bases is not constexpr */
@@ -1315,7 +1315,7 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
     if (!is_class_entity(record) ||
         entity_table[record].details().virtual_base_count)
         return;
-    uint32_t data = 0;
+    SemanticIndex data = {};
     if (evaluate_variable(type, value.node, semantics[value.node].at, data,
                           variable) != Constness::Constant ||
         !data)
@@ -1394,7 +1394,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     bool initialized, const Specified &s, bool definition,
     Optional<const ExpressionMeaning &> supplied)
 {
-    last_declared = 0;
+    last_declared = {};
     ScopedValue<bool> constant_declarator(declarator_constant,
                                           s.constexpr_ || s.constinit_);
     QualifiedType type = s.type;
@@ -1647,7 +1647,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         /* [temp.mem]/1: the definition outside the class of a member
            function template's specialization declares the specialization
            (instantiate_definition) */
-        EntityIndex declared = 0;
+        EntityIndex declared = {};
         VTRY(r3, declare_specialization(declaration, m.id, type, s,
                                         m.exceptions, declared));
         last_declared = declared;
@@ -1861,7 +1861,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 declaration, "dcl.init.ref",
                 "a reference to an array of unknown bound");
     }
-    EntityIndex declared_entity = 0;
+    EntityIndex declared_entity = {};
     if (redundant) {
         /* [depr.static.constexpr]/1: the member, inline and defined in its
            class, redeclared without an initializer: no second definition */
@@ -2383,14 +2383,14 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             declared_entity);
         /* (bound through a comma: the object the evaluation found, as
            data, which lowering emits for the binding) */
-        uint32_t bound = semantics[value.node]
-                             .as<SemanticNode::Kind::BindReference>()
-                             .operand();
+        SemanticIndex bound = semantics[value.node]
+                                  .as<SemanticNode::Kind::BindReference>()
+                                  .operand();
         if (value.evaluation == Constness::Constant &&
             semantics[value.node].kind == SemanticNode::Kind::BindReference &&
             bound && semantics[bound].kind == SemanticNode::Kind::Comma &&
             !entity_table[declared_entity].automatic) {
-            uint32_t data = 0;
+            SemanticIndex data = {};
             if (evaluate_variable(type, value.node, semantics[value.node].at,
                                   data,
                                   declared_entity) == Constness::Constant &&
@@ -2488,7 +2488,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 type_table[type.unqualified()].kind ==
                     Type::Kind::PointerToMember;
             if (own_construction) {
-                uint32_t data = 0;
+                SemanticIndex data = {};
                 /* (data: the value as a tree, which lowering emits; none,
                    and the initialization stays dynamic, unproved) */
                 if (evaluate_variable(type, value.node,
@@ -2503,7 +2503,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                    initializes (a pointer, a class object, an array) is
                    constant-initialized when the whole is a constant
                    expression: its value as data, else dynamic */
-                uint32_t data = 0;
+                SemanticIndex data = {};
                 if (evaluate_variable(type, value.node,
                                       semantics[value.node].at, data,
                                       declared_entity) == Constness::Constant &&
@@ -2514,7 +2514,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             } else if (s.constexpr_ ||
                        (constinit_here &&
                         (defaulted_construction || address_constant))) {
-                uint32_t data = 0;
+                SemanticIndex data = {};
                 Constness c = evaluate_variable(type, value.node,
                                                 semantics[value.node].at, data,
                                                 declared_entity);
@@ -2552,7 +2552,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             /* [expr.const]/13: a reference bound to the result of a
                constexpr call or constant initializer that names an object of
                static storage duration is initialized statically, as data */
-            uint32_t data = 0;
+            SemanticIndex data = {};
             Constness c =
                 evaluate_variable(type, value.node, semantics[value.node].at,
                                   data, declared_entity);
@@ -2605,7 +2605,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
          type_table[type.unqualified()].kind == Type::Kind::Enumeration)) {
         ConstantValue v;
         Constness c = evaluate_value(value.node, v, true);
-        uint32_t written = value.node;
+        SemanticIndex written = value.node;
         if (c == Constness::NotConstant) {
             value.evaluation = Constness::NotConstant;
             entity_table[declared_entity].unusable_initializer =
@@ -2738,7 +2738,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     if ((record.kind == Type::Kind::LvalueReference ||
          record.kind == Type::Kind::RvalueReference) &&
         !e.gnu_flags.has(GnuFlag::Weak)) {
-        uint32_t bound = value.node;
+        SemanticIndex bound = value.node;
         if (bound && semantics[bound].kind == SemanticNode::Kind::BindReference)
             bound = semantics[bound]
                         .as<SemanticNode::Kind::BindReference>()

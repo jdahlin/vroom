@@ -85,7 +85,7 @@ bool SemanticAnalysis::analyse_with_parameters(SyntaxRef declaration,
             d.function = e;
             d.first_parameter = diagnose_if_parameters.size();
             for (const ParameterMeaning &p : function_parameters) {
-                EntityIndex named = 0;
+                EntityIndex named = {};
                 if (p.id)
                     named = entity_table.find(scope, tokens.identifier(p.id));
                 diagnose_if_parameters.append(named);
@@ -130,9 +130,9 @@ void SemanticAnalysis::diagnose_if_declared(SyntaxRef declaration,
         pending_diagnose_ifs.append(d);
 }
 
-AnalysisResult SemanticAnalysis::diagnose_if_call(TokenIndex at, EntityIndex f,
-                                                  const uint32_t *arguments,
-                                                  size_t count)
+AnalysisResult
+SemanticAnalysis::diagnose_if_call(TokenIndex at, EntityIndex f,
+                                   const SemanticIndex *arguments, size_t count)
 {
     if (!entity_table[f].gnu_flags.has(GnuFlag::DiagnoseIf))
         return AnalysisResult::WellFormed;
@@ -193,7 +193,7 @@ void SemanticAnalysis::enable_if_declared(SyntaxRef declaration, EntityIndex e)
         }
         if (!analyse_with_parameters(declaration, d, e, chain)) {
             analysed = false;
-            d.condition = 0;
+            d.condition = {};
             d.function = e;
         }
         enable_ifs_by_call.append(d);
@@ -227,7 +227,7 @@ SemanticAnalysis::ConditionAnswer SemanticAnalysis::enable_if_answer(
         uint32_t independent = independent_errors;
         uint32_t dependent = dependent_errors;
         size_t unsupported_before = unsupported.size();
-        OwnedArray<uint32_t> converted;
+        OwnedArray<SemanticIndex> converted;
         bool followed = true;
         {
             DiagnosticsSuppressed hush(diagnostics);

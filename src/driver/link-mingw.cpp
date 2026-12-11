@@ -364,8 +364,8 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
         status = driver::job_run(k, cav, env);
     }
     if (!nostdlib && !nodefaultlibs) {
-        static const char *const tail[] = {"-ladvapi32", "-lshell32",
-                                           "-luser32", "-lkernel32"};
+        static constexpr const char *const tail[] = {"-ladvapi32", "-lshell32",
+                                                     "-luser32", "-lkernel32"};
 
         if (static_)
             lav[nl++] = "--start-group";

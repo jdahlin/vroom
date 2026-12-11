@@ -35,6 +35,7 @@
 #include <array>
 #include <fcntl.h>
 #include <pthread.h>
+#include <algorithm>
 #include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
@@ -301,7 +302,7 @@ static int vpp_vlink_spawn(int argc, char **argv, void *ctx)
 }
 
 enum { OptCmpFiles = 1, OptBatch, OptJ, OptC, OptCmp, OptWarm, OptStats };
-static const common::CmdlibOption vpp_options[] = {
+static constexpr common::CmdlibOption vpp_options[] = {
     {.id = OptCmpFiles,
      .spelling = "--cmp-files",
      .metavar = "FILE",
@@ -379,8 +380,28 @@ unsigned long long image_options_hash(int argc, char **argv)
    the memory image F.img when it was made from F as it is and from the same
    inputs, else this run writes it at the prefix's end (a bad or stale image
    falls back to the recipe).  Not passed on. */
+namespace
+{
+
+/* compiles recurse (the front ends): the main thread's stack may grow as far
+   as vccd's workers' (16 MiB), where the shell's usual 8 MiB ends a TU about
+   1000 instantiations deep.  Linux grows it to the limit as it is touched;
+   where that cannot be raised the stack guard keeps to what there is */
+void stack_limit_raise()
+{
+    constexpr rlim_t wanted = 16u << 20;
+    rlimit limit = {};
+    if (getrlimit(RLIMIT_STACK, &limit) || limit.rlim_cur >= wanted)
+        return;
+    limit.rlim_cur = std::min(wanted, limit.rlim_max);
+    setrlimit(RLIMIT_STACK, &limit);
+}
+
+} // namespace
+
 int main(int argc, char **argv)
 {
+    stack_limit_raise();
     /* the zone comes first, so that every region and table of the job is
        in it */
     if (argc > 1 && !strcmp(argv[1], "-fpch-image")) {

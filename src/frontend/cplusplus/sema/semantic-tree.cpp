@@ -18,7 +18,7 @@ namespace cplusplus
 SemanticTree::SemanticTree()
 {
     /* node 0 and list index 0 are none */
-    nodes.append(SemanticNode());
+    records.append(SemanticNode());
     lists.append(0);
     list_rest.append(0);
 }
@@ -33,11 +33,11 @@ const char *semantic_kind_name(SemanticNode::Kind kind)
     return names[kind];
 }
 
-uint32_t SemanticTree::add(const SemanticNode &n)
+SemanticIndex SemanticTree::add(const SemanticNode &n)
 {
-    auto index = nodes.size();
-    nodes.append(n);
-    return index;
+    auto index = records.size();
+    records.append(n);
+    return SemanticIndex(index);
 }
 
 uint32_t SemanticTree::list(CheckedSpan<const uint32_t> items)
@@ -51,6 +51,17 @@ uint32_t SemanticTree::list(CheckedSpan<const uint32_t> items)
     return first;
 }
 
+uint32_t SemanticTree::list(CheckedSpan<const SemanticIndex> nodes)
+{
+    auto first = lists.size();
+    size_t count = nodes.size();
+    for (size_t i = 0; i < count; i++) {
+        lists.append(nodes[i].index());
+        list_rest.append(static_cast<uint32_t>(count - i));
+    }
+    return first;
+}
+
 void SemanticAnalysis::require_destructor_definition(QualifiedType type)
 {
     while (type_table[type.unqualified()].kind == Type::Kind::Array)
@@ -59,7 +70,10 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     if (object.kind != Type::Kind::ClassType)
         return;
     EntityIndex destructor = entity_table[object.entity].details().destructor;
-    for (size_t i = 0; i < implicit_destructor_errors.size(); i++) {
+    /* (a requirement deferred with an unused implicit member's definition,
+       mark_needed, is no first use yet: the error stays for the use) */
+    for (size_t i = 0;
+         !needs_deferred_by && i < implicit_destructor_errors.size(); i++) {
         if (implicit_destructor_errors[i] != object.entity)
             continue;
         size_t last = implicit_destructor_errors.size() - 1;
@@ -96,7 +110,7 @@ void SemanticAnalysis::mark_needed(EntityIndex function)
     entity_table[function].member_definition_needed = true;
 }
 
-void SemanticAnalysis::default_argument_used(uint32_t node)
+void SemanticAnalysis::default_argument_used(SemanticIndex node)
 {
     /* [basic.def.odr]/4: a call in an unevaluated operand odr-uses nothing
        its default arguments name */
@@ -195,12 +209,13 @@ bool SemanticAnalysis::pass_deferred_needs()
     return passed;
 }
 
-uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
-                                           const ExpressionMeaning &m,
-                                           TokenIndex at, uint32_t a,
-                                           uint32_t b, uint8_t op,
-                                           const NodeOperands *operands)
+SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
+                                                const ExpressionMeaning &m,
+                                                TokenIndex at, NodeSlot a_slot,
+                                                NodeSlot b_slot, uint8_t op,
+                                                const NodeOperands *operands)
 {
+    uint32_t a = a_slot.bits, b = b_slot.bits;
     if (!unevaluated) {
         EntityIndex function = 0;
         /* ([basic.def.odr]/4: an overload set of static or non-member
@@ -252,7 +267,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
            destructor */
         if (m.category == ValueCategory::Prvalue &&
             !(kind == SemanticNode::Kind::Construct && a &&
-              a == new_object_made))
+              SemanticIndex(a) == new_object_made))
             require_destructor_definition(m.type);
     } else if (default_argument_unevaluated &&
                unevaluated == default_argument_unevaluated &&
@@ -292,7 +307,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
     n.evaluation = m.evaluation;
     n.type = m.type;
     n.at = at;
-    n.set_slots({.a = a, .b = b, .c = operands->c, .d = operands->d});
+    n.set_slots({.a = a_slot, .b = b_slot, .c = operands->c, .d = operands->d});
     n.set_computation(operands->computation);
 
     n.value = m.value;
@@ -315,13 +330,15 @@ void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind,
                         m.node, step.index(), static_cast<uint8_t>(kind));
 }
 
-uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
-                                          TokenIndex at, uint32_t a, uint32_t b,
-                                          uint32_t c, uint32_t d,
-                                          const NodeOperands *operands)
+SemanticIndex SemanticAnalysis::statement_node(SemanticNode::Kind kind,
+                                               TokenIndex at, NodeSlot a,
+                                               NodeSlot b, NodeSlot c,
+                                               NodeSlot d,
+                                               const NodeOperands *operands)
 {
     if (kind == SemanticNode::Kind::DeclarationStatement)
-        require_destructor_definition(entity_table[entity_index_in(a)].type);
+        require_destructor_definition(
+            entity_table[entity_index_in(a.bits)].type);
     SemanticNode n;
     n.kind = kind;
     n.at = at;

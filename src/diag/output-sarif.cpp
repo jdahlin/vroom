@@ -15,7 +15,7 @@ namespace pp
 static void diag_sarif_uri_path_append(common::Buffer *b, const char *s,
                                        size_t n)
 {
-    static const char hex[] = "0123456789ABCDEF";
+    static constexpr char hex[] = "0123456789ABCDEF";
 
     for (size_t i = 0; i < n; i++) {
         auto c = static_cast<unsigned char>(s[i]);

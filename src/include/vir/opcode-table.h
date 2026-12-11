@@ -114,6 +114,8 @@ inline constexpr std::array opcode_rows{
     VIR_OPCODE_ROW(vir::Op::Ashr, "ashr", vir::VirFormStd, vir::VirTypeMaskI, T,
                    I, None, vir::VirInsnFlagExact,
                    vir::VirEffectP | vir::VirEffectUf),
+    VIR_OPCODE_ROW(vir::Op::Rotl, "rotl", vir::VirFormStd, vir::VirTypeMaskI, T,
+                   T, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Crc32c64, "crc32c64", vir::VirFormStd,
                    vir::VirTypeMaskI64, I64, I64, None, 3, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Umulhi, "umulhi", vir::VirFormStd,

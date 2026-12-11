@@ -41,7 +41,7 @@ uint32_t CLowering::table_adjusted(uint32_t p, uint32_t again, int64_t index,
                 cc::AstCastPointerToPointer);
 }
 
-bool CLowering::at_this(uint32_t n) const
+bool CLowering::at_this(SemanticIndex n) const
 {
     for (;;) {
         const SemanticNode &x = node(n);
@@ -57,7 +57,7 @@ bool CLowering::at_this(uint32_t n) const
     }
 }
 
-EntityIndex CLowering::base_subobject_of(uint32_t n) const
+EntityIndex CLowering::base_subobject_of(SemanticIndex n) const
 {
     const SemanticNode &x = node(n);
     if (x.kind == SemanticNode::Kind::Member &&
@@ -142,7 +142,7 @@ uint32_t CLowering::vtt_argument(EntityIndex b, TokenIndex at)
    0 if it takes none: a base subobject's sub-VTT; [class.base.init]/6 in a
    base object constructor, *this itself (a delegation) takes the VTT this
    one was given, so that no virtual base is constructed again */
-uint32_t CLowering::subobject_vtt(uint32_t n, TokenIndex at)
+uint32_t CLowering::subobject_vtt(SemanticIndex n, TokenIndex at)
 {
     if (EntityIndex b = base_subobject_of(n))
         return vtt_argument(b, at);
@@ -246,7 +246,7 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
                  to_ptrdiff(cc::ast_builder_integer(
                      c, cc::ast_builder_type_basic(cc::AstTypeInt), shared)),
                  0, 0, cc::AstNodeFlagLvalue);
-        uint32_t object =
+        SemanticIndex object =
             n.as<SemanticNode::Kind::VtablePointerStore>().object();
         uint32_t where =
             virtual_base_address(expression(object), expression(object), k,
@@ -271,7 +271,7 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
 uint32_t CLowering::null_checked_offset(const SemanticNode &n, int64_t offset,
                                         cc::AstQualifiedType t)
 {
-    uint32_t operand = n.as<SemanticNode::Kind::Conversion>().operand();
+    SemanticIndex operand = n.as<SemanticNode::Kind::Conversion>().operand();
     for (;;) {
         const SemanticNode &x = node(operand);
         if (x.kind != SemanticNode::Kind::Conversion)

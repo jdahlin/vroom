@@ -1,6 +1,7 @@
 /* Exact allocation ranges for load forwarding and dead-store elimination.
  * No instruction decoding, liveness, or target operand policy lives here.
  */
+#include <algorithm>
 #include "common/literal.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
@@ -17,47 +18,15 @@ static void *record_slot_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
     return p;
 }
 
-static int record_slot_compare(const void *a, const void *b)
+/* whether x sorts before y: by slot, offset, then size */
+static bool record_slot_before(const RecordSlotRange &x,
+                               const RecordSlotRange &y)
 {
-    const auto *x = static_cast<const RecordSlotRange *>(a),
-               *y = static_cast<const RecordSlotRange *>(b);
-
-    if (x->id != y->id) {
-        if (x->id < y->id) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->offset != y->offset) {
-        if (x->offset < y->offset) {
-            return -1;
-        }
-        return 1;
-    }
-    if (x->size < y->size) {
-        return -1;
-    }
-    return static_cast<int>(x->size > y->size);
-}
-
-/* Exact cell sets are usually one or two aggregate fields. Avoid libc's
- * general sorting machinery for bounded tiny sets; retain qsort above 16. */
-static void record_slot_sort(RecordSlotRange *v, uint32_t n)
-{
-    if (n > 16) {
-        qsort(v, n, sizeof(*v), record_slot_compare);
-        return;
-    }
-    for (uint32_t i = 1; i < n; i++) {
-        RecordSlotRange key = v[i];
-        uint32_t j = i;
-
-        while (j && record_slot_compare(&key, &v[j - 1]) < 0) {
-            v[j] = v[j - 1];
-            j--;
-        }
-        v[j] = key;
-    }
+    if (x.id != y.id)
+        return x.id < y.id;
+    if (x.offset != y.offset)
+        return x.offset < y.offset;
+    return x.size < y.size;
 }
 
 static bool record_slot_hits(const RecordSlotCells *s, int64_t off,
@@ -194,9 +163,9 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
     if (nm) {
         uint32_t u = 0;
 
-        record_slot_sort(s->cells, nm);
+        std::sort(s->cells, s->cells + nm, record_slot_before);
         for (auto &cell : common::vspan(s->cells, nm))
-            if (!u || record_slot_compare(&cell, &s->cells[u - 1]))
+            if (!u || record_slot_before(s->cells[u - 1], cell))
                 s->cells[u++] = cell;
         s->cell_count = nm = u;
         for (uint32_t k = 0, g; k < nm; k = g) {
@@ -217,7 +186,7 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
         }
     }
     if (s->write_count) {
-        record_slot_sort(s->writes, s->write_count);
+        std::sort(s->writes, s->writes + s->write_count, record_slot_before);
         s->write_ends = static_cast<int64_t *>(
             record_slot_grow(s->write_ends, &s->write_end_capacity,
                              s->write_count, sizeof(*s->write_ends)));
@@ -269,19 +238,11 @@ VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
     }
     RecordSlotRange key = {
         .id = id, .offset = off, .size = size, .bad = false, .escaped = false};
-    uint32_t lo = a->multi_begin, hi = lo + a->multi_count;
-
-    while (lo < hi) {
-        uint32_t mid = (lo + hi) / 2;
-
-        if (record_slot_compare(&s->cells[mid], &key) < 0)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
-    if (lo < a->multi_begin + a->multi_count &&
-        !record_slot_compare(&s->cells[lo], &key)) {
-        return s->allocation_count + lo;
-    }
+    const RecordSlotRange *first = s->cells + a->multi_begin,
+                          *last = first + a->multi_count,
+                          *at = std::lower_bound(first, last, key,
+                                                 record_slot_before);
+    if (at != last && !record_slot_before(key, *at))
+        return s->allocation_count + static_cast<uint32_t>(at - s->cells);
     return 0;
 }

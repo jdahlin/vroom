@@ -129,7 +129,8 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     if (body.as<SemanticNode::Kind::FunctionBody>().destructions()) {
         ScopeRecord r;
         r.kind = ScopeRecord::Kind::Subobjects;
-        r.symbol = body.as<SemanticNode::Kind::FunctionBody>().destructions();
+        r.symbol =
+            body.as<SemanticNode::Kind::FunctionBody>().destructions().index();
         live.append(r);
     }
     OwnedArray<uint32_t> initializations, ending;
@@ -144,7 +145,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
         if (body.as<SemanticNode::Kind::FunctionBody>().handlers()) {
             const SemanticNode &handlers =
                 node(body.as<SemanticNode::Kind::FunctionBody>().handlers());
-            CheckedSpan<const uint32_t> catches = analysis.semantics.items(
+            NodeList catches = analysis.semantics.nodes(
                 handlers.as<SemanticNode::Kind::TryStatement>()
                     .handlers_first());
             for (uint32_t i = 0;
@@ -288,9 +289,9 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
 
 /* the static locals declared in the statement n: defined as the C body's
    declarations would */
-void CLowering::define_static_locals(uint32_t n)
+void CLowering::define_static_locals(SemanticIndex n)
 {
-    if (!n || failure.what || n >= analysis.semantics.size())
+    if (!n || failure.what || !analysis.semantics.contains(n))
         return;
     using Kind = SemanticNode::Kind;
     const SemanticNode &x = node(n);
@@ -325,7 +326,7 @@ void CLowering::define_static_locals(uint32_t n)
             first = tried.handlers_first();
             count = tried.handlers_count();
         }
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(first);
+        NodeList items = analysis.semantics.nodes(first);
         for (uint32_t i = 0; i < count; i++)
             define_static_locals(items[i]);
         if (x.kind == Kind::TryStatement)
@@ -370,9 +371,9 @@ void CLowering::define_static_locals(uint32_t n)
 
 /* the static locals of the statement expressions in the expression n
    ([ext:gnu_statement_expressions]), through the operators that hold them */
-void CLowering::define_static_locals_in(uint32_t n)
+void CLowering::define_static_locals_in(SemanticIndex n)
 {
-    if (!n || failure.what || n >= analysis.semantics.size())
+    if (!n || failure.what || !analysis.semantics.contains(n))
         return;
     using Kind = SemanticNode::Kind;
     const SemanticNode &x = node(n);
@@ -894,8 +895,7 @@ bool CLowering::stencil(const SemanticNode &n, EntityIndex e,
     const char *name = l->tokens.pp.identifier_spelling(f.name - 1, &length);
     if (!memmem(name, length, "_ia32_", 6))
         return false;
-    CheckedSpan<const uint32_t> items =
-        l->analysis.semantics.items(operands.first);
+    NodeList items = l->analysis.semantics.nodes(operands.first);
     OwnedArray<uint32_t> arguments;
     for (uint32_t i = 0; i < operands.count; i++) {
         /* a constant is itself; another stands for the value by its type */
@@ -927,8 +927,7 @@ bool CLowering::generic_stencil(const SemanticNode &n, codegen::Stencil *out)
     if (cc::ast_builder_options(l->c)->target != pp::PpLinuxX8664 ||
         operands.count > 3 || n.op < 15)
         return false;
-    CheckedSpan<const uint32_t> items =
-        l->analysis.semantics.items(operands.first);
+    NodeList items = l->analysis.semantics.nodes(operands.first);
     std::array<uint32_t, 3> arguments = {0, 0, 0};
     for (uint32_t i = 0; i < operands.count; i++) {
         /* (a value stands for itself by its type) */
@@ -968,8 +967,9 @@ bool CLowering::thread_access(EntityIndex e, codegen::ThreadAccess *out)
 /* the next object of static storage of owner's initialization, made when
    the direct builder asks for it: _ZGR<owner>_<n>, and for an array with
    destructors the function that destroys its elements */
-bool CLowering::static_temporary(EntityIndex owner, uint32_t n, bool backing,
-                                 uint32_t taken, codegen::StaticTemporary *out)
+bool CLowering::static_temporary(EntityIndex owner, SemanticIndex n,
+                                 bool backing, uint32_t taken,
+                                 codegen::StaticTemporary *out)
 {
     CLowering *l = this;
     const SemanticNode &x = l->node(n);
@@ -1067,7 +1067,7 @@ bool CLowering::dynamic_cast_symbols(TypeIndex source, TypeIndex target,
     return *function != 0 && *bad_cast != 0;
 }
 
-uint32_t CLowering::string_of(uint32_t node)
+uint32_t CLowering::string_of(SemanticIndex node)
 {
     CLowering *l = this;
     const SemanticNode &n = l->node(node);
@@ -1114,7 +1114,7 @@ bool CLowering::source_location(const SemanticNode &n, TokenIndex at,
     return out->reference != 0;
 }
 
-bool CLowering::integer_value(uint32_t node, uint64_t *value)
+bool CLowering::integer_value(SemanticIndex node, uint64_t *value)
 {
     CLowering *l = this;
     /* [expr.const]: the node's value as the analysis evaluates it (not
@@ -1439,7 +1439,7 @@ uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
  * functions, no union, no bit-field, no const member).  False for anything
  * else, with `bytes` to be dropped.
  */
-bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
+bool CLowering::raw_object_bytes(SemanticIndex index, QualifiedType object,
                                  uint64_t base, EntityIndex complete,
                                  uint64_t at, OwnedArray<uint8_t> &bytes,
                                  OwnedArray<cc::RawRelocation> &relocations)
@@ -1458,7 +1458,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
                r.kind == Type::Kind::Enumeration || r.kind == Type::Kind::Array;
     }
     if (n.kind == SemanticNode::Kind::InitializerList) {
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(
+        NodeList items = analysis.semantics.nodes(
             n.as<SemanticNode::Kind::InitializerList>().elements_first());
         if (r.kind == Type::Kind::Array) {
             QualifiedType element = r.operand;
@@ -1572,7 +1572,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
        a relocation against its symbol (the walker's address constants) */
     if (r.kind == Type::Kind::Pointer && size == 8 &&
         n.kind != SemanticNode::Kind::Constant) {
-        uint32_t place = index;
+        SemanticIndex place = index;
         for (;;) {
             const SemanticNode &x = node(place);
             if (x.kind == SemanticNode::Kind::Address) {
@@ -1649,8 +1649,8 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
 
 /* a bit-field's constant, its width in bits written at the field's bit
    offset in the class at byte `base` (the bytes are zero already) */
-bool CLowering::raw_bit_field(uint32_t index, const Entity &m, uint64_t base,
-                              OwnedArray<uint8_t> &bytes)
+bool CLowering::raw_bit_field(SemanticIndex index, const Entity &m,
+                              uint64_t base, OwnedArray<uint8_t> &bytes)
 {
     const SemanticNode &n = node(index);
     const Type &r = analysis.type_table[m.type.unqualified()];
@@ -1672,7 +1672,7 @@ bool CLowering::raw_bit_field(uint32_t index, const Entity &m, uint64_t base,
 /* the whole object of a variable as raw data, or false (a const object's
    reads are folded from its initializer: the walker needs the body) */
 bool CLowering::raw_object(uint32_t s, QualifiedType object,
-                           uint32_t definition)
+                           SemanticIndex definition)
 {
     if (object.cv().has(cv_const) &&
         analysis.type_table[object.unqualified()].kind != Type::Kind::Array &&
@@ -1952,7 +1952,7 @@ bool CLowering::translation_unit()
         named.resize(analysis.entity_table.size());
         for (uint8_t &flag : named)
             flag = 0;
-        for (uint32_t i = 1; i < analysis.semantics.size(); i++) {
+        for (SemanticIndex i(1); analysis.semantics.contains(i); i++) {
             const SemanticNode &x = analysis.semantics[i];
             if (x.kind == SemanticNode::Kind::Entity && x.entity_a())
                 named[x.entity_a()] = 1;

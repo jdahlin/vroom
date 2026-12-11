@@ -458,7 +458,17 @@ AnalysisResult SemanticAnalysis::recovered_error_at(TokenIndex at,
                                                     const char *rule,
                                                     const char *subclause)
 {
-    /* the diagnostic is issued; recovery returns well_formed */
+    /* the diagnostic is issued (once per rule and token in this
+       declaration); recovery returns well_formed */
+    for (const RecoveredError &x : recovered_errors)
+        if (x.in == current_declaration && x.at == at && x.rule == rule) {
+            record_recovered_error();
+            return AnalysisResult::WellFormed;
+        }
+    if (recovered_errors.size() >= 64)
+        recovered_errors.clear();
+    recovered_errors.append(
+        RecoveredError{.in = current_declaration, .at = at, .rule = rule});
     (void)ill_formed_at_token(at, rule, subclause);
     record_recovered_error();
     return AnalysisResult::WellFormed;
@@ -758,7 +768,7 @@ void SemanticAnalysis::begin_translation_unit()
     /* [impl.clang] a typedef-name every translation unit starts with
        (the parser's names know it too) */
     {
-        static const char name[] = "__builtin_va_list";
+        static constexpr char name[] = "__builtin_va_list";
         uint32_t id = tokens.pp.identifier(name, sizeof name - 1) + 1;
         TypeIndex va_list =
             type_table.fundamental(FundamentalType::BuiltinVaList);

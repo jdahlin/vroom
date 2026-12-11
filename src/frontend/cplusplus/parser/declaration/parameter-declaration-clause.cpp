@@ -222,7 +222,7 @@ NodeIndex Parser::parameter_declaration()
             /* a default argument is a complete-class context
                ([class.mem]/6): not read in the first pass over the
                member-specification (member-declaration.cpp) */
-            static const PreprocessingOpOrPunc stops[] = {
+            static constexpr PreprocessingOpOrPunc stops[] = {
                 PreprocessingOpOrPunc::Comma,
                 PreprocessingOpOrPunc::RightParenthesis,
                 PreprocessingOpOrPunc::Ellipsis};

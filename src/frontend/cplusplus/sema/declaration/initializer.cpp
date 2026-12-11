@@ -902,9 +902,9 @@ void SemanticAnalysis::splat_constant(SyntaxRef at, QualifiedType to,
     folded.type = element;
     folded.category = ValueCategory::Prvalue;
     evaluated_meaning(folded, v);
-    uint32_t lane =
+    SemanticIndex lane =
         expression_node(SemanticNode::Kind::Constant, folded, at.first_token());
-    OwnedArray<uint32_t> lanes;
+    OwnedArray<SemanticIndex> lanes;
     for (uint64_t i = 0; i < type_table[to.unqualified()].bound; i++)
         lanes.append(lane);
     aggregate_value(at, to, Constness::Constant, lanes, result);
@@ -1276,8 +1276,8 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
             !direct && !same && !related &&
             tokens.files.behavior.edition < StandardEdition::Cplusplus17;
         if (!through_temporary)
-            return construct(at, type, arguments, 0, result, !direct);
-        VTRY(converted, construct(at, type, arguments, 0, result, true));
+            return construct(at, type, arguments, {}, result, !direct);
+        VTRY(converted, construct(at, type, arguments, {}, result, true));
         /* before C++17 ([dcl.init]/17.6.3 of C++14, /14 of C++03) the
            converting constructor's result is a temporary that then
            direct-initializes the object: that copy (the move one since
@@ -1291,7 +1291,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         OwnedArray<ExpressionMeaning> copied;
         copied.append(temporary);
         InitializedValue elided;
-        return construct(at, type, copied, 0, elided, false);
+        return construct(at, type, copied, {}, elided, false);
     }
     bool ambiguous = false;
     if (!same &&
@@ -1630,7 +1630,7 @@ SemanticAnalysis::gather_clauses(SyntaxRef list, SyntaxRef node,
         bool expansion = k + 1 < n && part[static_cast<uint32_t>(k + 1)].is(
                                           PreprocessingOpOrPunc::Ellipsis);
         if (expansion) {
-            TokenIndex first_t = 0, end_t = 0;
+            TokenIndex first_t = {}, end_t = {};
             if (c.is_token()) {
                 first_t = c.token();
                 end_t = first_t + 1;
@@ -2066,7 +2066,7 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                 OwnedArray<SyntaxElement> written;
                 VTRY(r,
                      expression_list_meanings(parts.list, arguments, written));
-                return construct(init, type, arguments, 0, result, false,
+                return construct(init, type, arguments, {}, result, false,
                                  written);
             }
         }
@@ -2119,7 +2119,7 @@ AnalysisResult SemanticAnalysis::initializer(SyntaxElement init,
                 OwnedArray<SyntaxElement> written;
                 VTRY(r,
                      expression_list_meanings(parts.list, arguments, written));
-                return construct(init, type, arguments, 0, result, false,
+                return construct(init, type, arguments, {}, result, false,
                                  written);
             }
             return ill_formed(init,
@@ -2272,8 +2272,8 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                 list, "dcl.init.list",
                 "an initializer_list with an unknown second member");
         TokenIndex at = list.first_token();
-        uint32_t first_node = 0;
-        uint32_t second_node = 0;
+        SemanticIndex first_node = {};
+        SemanticIndex second_node = {};
         if (clauses.empty()) {
             ExpressionMeaning nullp;
             nullp.type = f0;
@@ -2300,8 +2300,9 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
             arr_obj.type = arr_type;
             arr_obj.category = ValueCategory::Lvalue;
             arr_obj.evaluation = Constness::NotConstant;
-            uint32_t cl = expression_node(SemanticNode::Kind::CompoundLiteral,
-                                          arr_obj, at, arr_init.node);
+            SemanticIndex cl =
+                expression_node(SemanticNode::Kind::CompoundLiteral, arr_obj,
+                                at, arr_init.node);
             ExpressionMeaning decayed;
             decayed.type = f0;
             decayed.category = ValueCategory::Prvalue;
@@ -2323,7 +2324,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                     "an initializer_list with a pointer end member");
             }
         }
-        OwnedArray<uint32_t> items;
+        OwnedArray<SemanticIndex> items;
         items.append(first_node);
         items.append(second_node);
         ExpressionMeaning out;
@@ -2360,7 +2361,7 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                                                    result);
         if (clauses.empty() && entity_table[c].details().first_constructor) {
             OwnedArray<ExpressionMeaning> none;
-            AnalysisResult r = construct(list, type, none, 0, result);
+            AnalysisResult r = construct(list, type, none, {}, result);
             if (r == AnalysisResult::WellFormed)
                 result.node = mark_value_initialization(result.node);
             if (r == AnalysisResult::WellFormed && !direct &&
@@ -2589,7 +2590,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
             arg.node = ilist_val.node;
             OwnedArray<ExpressionMeaning> one;
             one.append(arg);
-            return construct(list, type, one, 0, result, !direct);
+            return construct(list, type, one, {}, result, !direct);
         }
         if (ir != AnalysisResult::IllFormed || !undo_substitution(mark))
             return ir;
@@ -2657,7 +2658,7 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         before.append(e);
     bool nested_list =
         clauses.size() == 1 && clauses[0].is(SyntaxKind::BracedInitList);
-    VTRY(r, construct(list, type, arguments, 0, result, false, clauses,
+    VTRY(r, construct(list, type, arguments, {}, result, false, clauses,
                       nested_list));
     if (semantics[result.node].kind != SemanticNode::Kind::Construct) {
         /* (T{{a}}: the copy or move constructor's parameter initialized
@@ -2880,7 +2881,7 @@ AnalysisResult SemanticAnalysis::aggregate_elements(
             count = union_default + 1;
         }
     }
-    OwnedArray<uint32_t> elements;
+    OwnedArray<SemanticIndex> elements;
     Constness all = Constness::Constant;
     for (uint64_t i = first_element; i < count || unknown_bound; i++) {
         if (unknown_bound && next == clauses.size())
@@ -2975,7 +2976,7 @@ AnalysisResult SemanticAnalysis::parenthesized_aggregate_initialization(
                           "too many initializers in parenthesized aggregate "
                           "initialization",
                           "dcl.init");
-    OwnedArray<uint32_t> elements;
+    OwnedArray<SemanticIndex> elements;
     Constness all = Constness::Constant;
     for (uint64_t i = 0; i < count; i++) {
         QualifiedType element = members[i].type;
@@ -3085,7 +3086,7 @@ AnalysisResult SemanticAnalysis::empty_base_element(
 
 /* whether evaluating the expression of an empty class does nothing: the
    shapes empty_base_element accepts */
-bool SemanticAnalysis::makes_no_effect(uint32_t n) const
+bool SemanticAnalysis::makes_no_effect(SemanticIndex n) const
 {
     const SemanticNode &x = semantics[n];
     switch (x.kind) {
@@ -3098,7 +3099,7 @@ bool SemanticAnalysis::makes_no_effect(uint32_t n) const
              i < x.as<SemanticNode::Kind::InitializerList>().elements_count();
              i++)
             if (!makes_no_effect(
-                    semantics.items(x.as<SemanticNode::Kind::InitializerList>()
+                    semantics.nodes(x.as<SemanticNode::Kind::InitializerList>()
                                         .elements_first())[i]))
                 return false;
         return true;
@@ -3113,7 +3114,7 @@ bool SemanticAnalysis::makes_no_effect(uint32_t n) const
         return !call_node.object() && call_node.arguments_count() == 1 &&
                callee.kind == SemanticNode::Kind::Entity &&
                cxx_library_builtin(callee.entity_a()) &&
-               makes_no_effect(semantics.items(call_node.arguments_first())[0]);
+               makes_no_effect(semantics.nodes(call_node.arguments_first())[0]);
     }
     default:
         return false;
@@ -3154,7 +3155,7 @@ TokenIndex SemanticAnalysis::member_initializer_horizon(EntityIndex cls) const
     for (EntityIndex c = cls; c; c = entity_table[c].enclosing)
         if (entity_table[c].instantiation)
             return lookup_horizon;
-    return 0;
+    return {};
 }
 
 /* [dcl.init.aggr]/5.1, [class.mem]/6: a default member initializer that
@@ -3216,7 +3217,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     function_state.this_class = owner;
     current_scope = owner;
     uint32_t locations_before = source_location_uses;
-    auto nodes_before = semantics.size();
+    SemanticIndex nodes_before(semantics.size());
     member_defaults_analysed.append(default_initializer);
     ScopedValue<TokenIndex> horizon(lookup_horizon,
                                     member_initializer_horizon(owner));
@@ -3240,7 +3241,8 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
        (a static member, a type, a function of another class): the value is
        the initializer's own, as anywhere else, with no object to bind */
     bool uses_this = false;
-    for (uint32_t n = nodes_before; n < semantics.size() && !uses_this; n++)
+    for (SemanticIndex n = nodes_before; semantics.contains(n) && !uses_this;
+         n++)
         uses_this = semantics[n].kind == SemanticNode::Kind::Entity &&
                     semantics[n].entity_a() == this_object_entity;
     if (!uses_this)
@@ -3254,7 +3256,7 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     ExpressionMeaning wrapped;
     wrapped.type = member_type;
     wrapped.evaluation = Constness::Unknown;
-    uint32_t node = expression_node(
+    SemanticIndex node = expression_node(
         SemanticNode::Kind::DefaultMemberInitializer, wrapped,
         list.first_token(), one.node, this_object_entity.index());
     one.node = node;
@@ -3306,7 +3308,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         const struct Type member = type_table[element.unqualified()];
         /* [abi:closure-types] a lambda in it is the data member's, one
            closure type with the constructors' */
-        EntityIndex initialized = 0;
+        EntityIndex initialized = {};
         if (owner && entity_table[owner].kind == Entity::Kind::ClassType)
             for (EntityIndex k : members_of(owner)) {
                 if (entity_table[k].details().default_initializer ==
@@ -3322,7 +3324,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
         }
         /* (one that names members is wrapped, with the aggregate as its
            `this`: what it initializes with is the wrapped value) */
-        uint32_t made = one.node;
+        SemanticIndex made = one.node;
         if (made && semantics[made].kind ==
                         SemanticNode::Kind::DefaultMemberInitializer)
             made = semantics[made]
@@ -3387,7 +3389,7 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
             return class_list_initialization(list, no_clauses, element, false,
                                              one);
         }
-        AnalysisResult r = construct(list, element, none, 0, one);
+        AnalysisResult r = construct(list, element, none, {}, one);
         if (r == AnalysisResult::WellFormed)
             one.node = mark_value_initialization(one.node);
         return r;
@@ -3402,10 +3404,9 @@ AnalysisResult SemanticAnalysis::omitted_element_value(
 }
 
 /* the value of the aggregate of type: its elements in order */
-void SemanticAnalysis::aggregate_value(SyntaxRef list, QualifiedType type,
-                                       Constness all,
-                                       const OwnedArray<uint32_t> &elements,
-                                       InitializedValue &result)
+void SemanticAnalysis::aggregate_value(
+    SyntaxRef list, QualifiedType type, Constness all,
+    const OwnedArray<SemanticIndex> &elements, InitializedValue &result)
 {
     result.evaluation = all;
     result.value = 0;
@@ -3705,7 +3706,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
        zero nodes) */
     const uint64_t limit = 1u << 20;
 
-    OwnedArray<uint32_t> slots;
+    OwnedArray<SemanticIndex> slots;
     OwnedArray<uint8_t> consumed;
     if (!items.empty())
         memset(consumed.extend(items.size()), 0, items.size());
@@ -3832,11 +3833,8 @@ AnalysisResult SemanticAnalysis::designated_elements(
             return not_supported_because(
                 list, "dcl.init.aggr",
                 "a range designator with a non-constant value");
-        if (slots.size() <= last) {
-            size_t was = slots.size();
-            uint32_t *grown = slots.extend(last + 1 - was);
-            memset(grown, 0, (last + 1 - was) * sizeof(uint32_t));
-        }
+        if (slots.size() <= last)
+            slots.resize_zeroed(last + 1);
         for (uint64_t k = first; k <= last; k++)
             slots[k] = one.node;
         if (item.chain_count) {
@@ -3856,8 +3854,8 @@ AnalysisResult SemanticAnalysis::designated_elements(
         count = 1;
     if (is_array && bound_known && count > target.bound)
         count = target.bound;
-    OwnedArray<uint32_t> elements;
-    EntityIndex active_member = 0;
+    OwnedArray<SemanticIndex> elements;
+    EntityIndex active_member = {};
     if (is_union && active_set && active != 0 && active < slots.size() &&
         slots[active]) {
         /* a union member but the first: the list holds its value alone and
@@ -3934,7 +3932,7 @@ AnalysisResult SemanticAnalysis::designator_elements(
     SyntaxRef at = list;
     if (designator.is_node())
         at = designator;
-    TokenIndex name_token = 0;
+    TokenIndex name_token = {};
     if (designator.is_token())
         name_token = designator.token();
     else if (first_element(designator.elements())

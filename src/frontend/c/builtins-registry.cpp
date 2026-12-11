@@ -31,7 +31,7 @@ CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
                selected, want, have);
 }
 
-static const cc::Builtin builtin_table[] = {
+static constexpr cc::Builtin builtin_table[] = {
 #include "frontend/c/target-builtins.inc"
 #define X86_INSTRUCTION(name, signature, mnemonic, form, feature)              \
     {name, cc::CcBuiltinX86Instruction, 0, signature},
@@ -1819,7 +1819,7 @@ CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id)
 /* Search only when a call failed the normal builtin and library lookup. */
 CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
 {
-    static const char prefix[] = "__builtin_";
+    static constexpr char prefix[] = "__builtin_";
     const char *name = cc::identifier_string(id);
     auto length = static_cast<size_t>(cc::identifier_length(id));
     size_t skip = sizeof prefix - 1;
@@ -1833,8 +1833,7 @@ CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
     name += skip;
     length -= skip;
 
-    size_t low = 0, high = sizeof cc_builtin_stub_offsets /
-                           sizeof cc_builtin_stub_offsets[0];
+    size_t low = 0, high = std::size(cc_builtin_stub_offsets);
     while (low < high) {
         size_t middle = low + (high - low) / 2;
         uint32_t offset = cc_builtin_stub_offsets[middle];
