@@ -24,6 +24,7 @@
 #include "vir/inline.h"
 #include "preir.h"
 #include "pass-table.h"
+#include "lowering-driver.h"
 #include "port/performance-counters.h"
 #include "common/span.h"
 
@@ -215,6 +216,13 @@ static const vir::Function *virbuild_inline_callee(void *context, uint32_t s)
         max = INLINE_COST_ONCE_MAX;
     if (vir::inline_cost(g) > max)
         return nullptr;
+    /* a callee that calls setjmp is not inlined, as the walker's rule and
+       LLVM's: in the caller, promotion would keep in registers what a
+       longjmp to the copy's setjmp finds in memory */
+    for (uint32_t i = g->constant_count; i < g->insn_count; i++)
+        if (vir::op_is_call(g->insns[i].op) &&
+            virbuild_call_returns_twice(e, &g->insns[g->insns[i].a]))
+            return nullptr;
     /* (its objects become this function's, which the protector guards) */
     if (e->unit->options->sprot && c->prebuilt_functions->stack_object(s) &&
         !c->prebuilt_functions->unprotected(caller))
