@@ -13,7 +13,7 @@ permissions:
 jobs:
   test:
     name: macos
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -33,20 +33,4 @@ jobs:
         with:
           name: macos-logs
           path: build/ci-logs/
-          if-no-files-found: ignore
-      # TEMPORARY (debug self-host's auto-deduction refusal against this
-      # runner's exact libc++, which differs from the local dev SDK; remove
-      # once a real repro is in src/test/cxx): the headers self-host's
-      # compile failed in
-      - run: |
-          mkdir -p /tmp/libcxx-debug
-          cp -R /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1 /tmp/libcxx-debug/v1 || true
-          "$LLVM/bin/clang++" --version > /tmp/libcxx-debug/clang-version.txt
-          xcodebuild -version >> /tmp/libcxx-debug/clang-version.txt || true
-        if: always()
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: libcxx-debug
-          path: /tmp/libcxx-debug/
           if-no-files-found: ignore

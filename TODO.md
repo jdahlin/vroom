@@ -1188,3 +1188,45 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   `--base`, so it checks that the 80 programs link and run, not that vld's
   output equals a reference's: build a base with `bench/vbench.py mkbase`
   (merge-base) there once the macOS job's checkout has history.
+
+## C++ sema: an implicit deduction guide can't see the class's own member alias templates (2026-12-11)
+
+`src/test/cxx/unsupported/ctad-guide-member-alias-template.cpp` (minimal,
+library-independent; found via libc++'s `pair`'s CTAD, `std::pair{...}` or
+`std::copy`'s internal `pair{...}`, discovered on a macOS CI run with a
+different SDK's libc++ than this dev machine's).  An implicit deduction
+guide ([over.match.class.deduct]/1.1) is the primary template's constructor,
+moved to namespace scope.  A default template argument of that constructor
+(`enable_if_t<CheckArgsDep<Dummy>::...>`) names a sibling member alias
+template unqualified (`CheckArgsDep`); once the guide is synthesized, the
+guide's own scope chain no longer runs through the class, so the name
+resolves nowhere (`declared-templates.cpp`'s `template_type`,
+`[temp.names]`).
+- Tried and abandoned: declaring the alias template directly into the
+  guide's scope (`bind_guide_member_types` in `deduction-guide.cpp`) gets
+  past `CheckArgsDep` but then hits the same gap one level down for a
+  nested class the alias template names (`CheckArgs`), and one level down
+  again for that nested class's own member function templates — each is a
+  separate `[temp.mem]`/`[temp.alias]` validity check keyed on walking from
+  `current_scope` up through `Entity::Kind::ClassType` links to a true
+  `Entity::Kind::NamespaceEntity` (`is_namespace`), which a guide's
+  synthetic non-namespace scope chain breaks.
+- A more general attempt: self-instantiate the class template with its own
+  parameters as arguments (as `pattern_class`/`analyse_unused_templates`
+  do, `instantiate_class` with `own_arguments`), then bind the needed names
+  from that real, fully-analysed class by reference instead of
+  re-analysing each member out of context.  This resolves `CheckArgsDep`
+  and `CheckArgs` themselves, but a self-instantiation's own enclosing
+  scope is not reachable to a genuine namespace either (confirmed with
+  `instantiate_class`'s `EntityIndex scope = entity_table[ft.entity].enclosing;`
+  and a debug dump of the `top` walk in `constructor.cpp`'s
+  `member_template_declaration`), so `CheckArgs`'s own nested member
+  function templates still refuse.  Fixing that means touching class
+  instantiation's own scope-chain invariants, not just the deduction-guide
+  code.
+- Worked around for CI: the `macos` job now runs on `xcode-27` (SDK 27.2,
+  matching this dev machine) instead of `macos-15` (Xcode 16.4's older
+  libc++), which does not hit this construct in `copy_move_common.h`.
+  Validate a fix with the three repros in order: the test above,
+  `std::pair{&a, &b}` against a real libc++ `<utility>`, then
+  `std::copy`'s use inside `__algorithm/copy_move_common.h`.
