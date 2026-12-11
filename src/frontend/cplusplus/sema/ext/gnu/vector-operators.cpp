@@ -195,7 +195,9 @@ AnalysisResult SemanticAnalysis::vector_logical(SyntaxRef n, TokenIndex at,
     /* not for the evaluator: clang's gives a true lane 1 where the code
        gives -1 */
     if (r == AnalysisResult::WellFormed && m.node)
-        semantics[m.node].evaluation = Constness::NotConstant;
+        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+            changed.evaluation = Constness::NotConstant;
+        });
     return r;
 }
 

@@ -1077,11 +1077,11 @@ bool SemanticAnalysis::evaluation_read_inactive_member() const
    it [impl.clang] */
 bool SemanticAnalysis::refuted_by_rule(uint32_t node)
 {
-    Constness folded = semantics[node].evaluation;
-    semantics[node].evaluation = Constness::Unknown;
+    const uint32_t unfolded = semantics.with(node, [](SemanticNode &changed) {
+        changed.evaluation = Constness::Unknown;
+    });
     ConstantValue v;
-    Constness c = evaluate_value(node, v);
-    semantics[node].evaluation = folded;
+    Constness c = evaluate_value(unfolded, v);
     return c == Constness::NotConstant && evaluation_rule_applied();
 }
 
@@ -10011,7 +10011,8 @@ uint32_t SemanticAnalysis::reference_tree(const ConstantEvaluation &state,
         expression_node(SemanticNode::Kind::Indirection, lm, at, address);
     uint32_t binding =
         expression_node(SemanticNode::Kind::BindReference, lm, at, object);
-    semantics[binding].type = t;
+    binding = semantics.with(binding,
+                             [&](SemanticNode &changed) { changed.type = t; });
     return binding;
 }
 
@@ -11336,11 +11337,12 @@ SemanticAnalysis::ConditionAnswer SemanticAnalysis::condition_with_arguments(
     state.frames = frame;
     state.frame = frame;
     /* (analysis folded the condition as not constant: it read parameters) */
-    Constness folded = semantics[condition].evaluation;
-    semantics[condition].evaluation = Constness::Unknown;
+    const uint32_t unfolded =
+        semantics.with(condition, [](SemanticNode &changed) {
+            changed.evaluation = Constness::Unknown;
+        });
     ConstantValue v;
-    Constness c = evaluate_node(state, condition, v);
-    semantics[condition].evaluation = folded;
+    Constness c = evaluate_node(state, unfolded, v);
     /* [ext:gnu_attributes] a condition that needs the value of an argument
        that is no constant "cannot be constant evaluated": not satisfied */
     bool runtime_argument = false;

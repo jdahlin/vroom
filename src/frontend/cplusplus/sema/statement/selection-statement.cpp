@@ -201,7 +201,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             value.evaluation = Constness::Constant;
             const uint32_t folded = expression_node(
                 SemanticNode::Kind::Constant, value, semantics[m.node].at);
-            semantics[m.node].b = folded;
+            m.node = semantics.with(
+                m.node, [&](SemanticNode &changed) { changed.b = folded; });
         }
         /* "During the instantiation of an enclosing templated entity, if
            the condition is not value-dependent after its instantiation, the
@@ -313,7 +314,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             value.evaluation = Constness::Constant;
             const uint32_t folded = expression_node(
                 SemanticNode::Kind::Constant, value, semantics[m.node].at);
-            semantics[built].c = folded;
+            built = semantics.with(
+                built, [&](SemanticNode &changed) { changed.c = folded; });
         }
     }
     return result;

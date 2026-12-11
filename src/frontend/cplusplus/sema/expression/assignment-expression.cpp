@@ -162,7 +162,8 @@ AnalysisResult SemanticAnalysis::assignment_of(
         semantics[m.node].kind == SemanticNode::Kind::Call)
         /* [over.match.oper]/2: the operands sequenced as the built-in
            operator's, the right one first ([expr.ass]/1) */
-        semantics[m.node].d = 1;
+        m.node = semantics.with(m.node,
+                                [&](SemanticNode &changed) { changed.d = 1; });
     if (r != AnalysisResult::WellFormed || handled)
         return r;
     /* [ext:clang_atomic] an atomic object is assigned a value of its value

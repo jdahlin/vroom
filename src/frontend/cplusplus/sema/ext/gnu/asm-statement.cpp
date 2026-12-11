@@ -229,15 +229,16 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         }
     }
     built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl, outputs);
-    SemanticNode &made = semantics[built];
-    made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
     semantics.set_list(built, {operands.data(), operands.size()});
-    if (clobbers.size()) {
-        made.b = semantics.list({clobbers.data(), clobbers.size()});
-        made.c = clobbers.size();
-    }
-    if (labels.size())
-        made.d = semantics.list({labels.data(), labels.size()});
+    built = semantics.with(built, [&](SemanticNode &made) {
+        made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
+        if (clobbers.size()) {
+            made.b = semantics.list({clobbers.data(), clobbers.size()});
+            made.c = clobbers.size();
+        }
+        if (labels.size())
+            made.d = semantics.list({labels.data(), labels.size()});
+    });
     return AnalysisResult::WellFormed;
 }
 

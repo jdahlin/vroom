@@ -2487,7 +2487,10 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         VTRY(ur, undeduced_use(at, f));
         callee.type = entity_table[f].type;
         if (callee.node)
-            semantics[callee.node].type = callee.type;
+            callee.node =
+                semantics.with(callee.node, [&](SemanticNode &changed) {
+                    changed.type = callee.type;
+                });
     }
     ScopedValue<EntityIndex> callee_scope(explicit_object_callee, f);
     VTRY_SET(r, call_with(n, callee, entity_table[f].type, object, member,

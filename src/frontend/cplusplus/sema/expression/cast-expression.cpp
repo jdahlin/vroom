@@ -306,8 +306,9 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
             /* in the tree as [conv.integral]'s, not [conv.bool]'s: the
                evaluator gives a value other than 0 or 1 none */
             if (m.node)
-                semantics[m.node].op =
-                    static_cast<uint8_t>(ConversionKind::Integral);
+                m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+                    changed.op = static_cast<uint8_t>(ConversionKind::Integral);
+                });
         }
         /* [expr.static.cast]/10: a value outside the range of the
            enumeration's values ([dcl.enum]/8) is undefined behavior, so

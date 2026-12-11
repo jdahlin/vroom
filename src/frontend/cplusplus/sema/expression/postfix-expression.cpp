@@ -968,7 +968,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
         /* (op 1: written index first, `0[arr]`; [expr.sub]/1 sequences the
            written order) */
         if (base == &i)
-            semantics[m.node].op = 1;
+            m.node = semantics.with(
+                m.node, [&](SemanticNode &changed) { changed.op = 1; });
         return AnalysisResult::WellFormed;
     }
     return not_supported_because(n, "expr.post",
@@ -4109,7 +4110,9 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
         }
         constant = c == Constness::Constant;
         if (constant) {
-            semantics[m.node].evaluation = Constness::Constant;
+            m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+                changed.evaluation = Constness::Constant;
+            });
             return AnalysisResult::WellFormed;
         }
     } else {
@@ -4124,8 +4127,11 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
         fundamental_of(m.type) == FundamentalType::StdNullptrT) {
         m.evaluation = Constness::Constant;
         m.value = 0;
-        semantics[m.node].evaluation = m.evaluation;
-        semantics[m.node].value = m.value;
+        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+            changed.evaluation = m.evaluation;
+        });
+        m.node = semantics.with(
+            m.node, [&](SemanticNode &changed) { changed.value = m.value; });
         return AnalysisResult::WellFormed;
     }
     if (m.category != ValueCategory::Prvalue ||
@@ -4134,8 +4140,11 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
             n, "expr.const",
             "an immediate call that is not a prvalue of fundamental type");
     evaluated_meaning(m, v);
-    semantics[m.node].evaluation = m.evaluation;
-    semantics[m.node].value = m.value;
+    m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+        changed.evaluation = m.evaluation;
+    });
+    m.node = semantics.with(
+        m.node, [&](SemanticNode &changed) { changed.value = m.value; });
     return AnalysisResult::WellFormed;
 }
 

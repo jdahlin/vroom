@@ -825,7 +825,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        parameters in the Declarator's InlineParams) */
     if (array && cookie && reserved_placement(function)) {
         if (semantics[requested.node].kind == SemanticNode::Kind::ArraySize)
-            semantics[requested.node].d = 0;
+            requested.node = semantics.with(
+                requested.node, [&](SemanticNode &changed) { changed.d = 0; });
         else
             semantics[requested.node].value -= cookie;
         arguments[0].value -= cookie;
@@ -959,7 +960,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                (8.3) "Otherwise, the object is zero-initialized." */
             if (c && entity_table[c].details().first_constructor) {
                 VTRY_SET(r, construct(n, type, none, object.node, value));
-                SemanticNode &initialization = semantics[value.node];
+                const SemanticNode &initialization = semantics[value.node];
                 if (initialization.kind != SemanticNode::Kind::Construct &&
                     initialization.kind != SemanticNode::Kind::Zero)
                     return not_supported_because(
@@ -971,7 +972,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 if (initialization.kind == SemanticNode::Kind::Construct &&
                     (entity_table[initialization.entity_b()].implicit ||
                      entity_table[c].defaulted_default_constructor))
-                    initialization.op = 1;
+                    value.node =
+                        semantics.with(value.node, [](SemanticNode &changed) {
+                            changed.op = 1;
+                        });
             } else if (c && (entity_table[c].details().constructor_templates ||
                              abstract_class(type))) {
                 return not_supported_because(
@@ -1035,9 +1039,11 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     if (r != AnalysisResult::WellFormed)
         return r;
     if (value.node) {
-        SemanticNode &v = semantics[value.node];
+        const SemanticNode &v = semantics[value.node];
         if (v.kind == SemanticNode::Kind::Construct)
-            v.a = object.node;
+            value.node = semantics.with(value.node, [&](SemanticNode &changed) {
+                changed.a = object.node;
+            });
         else if (c && v.kind != SemanticNode::Kind::InitializerList &&
                  v.kind != SemanticNode::Kind::Zero &&
                  /* a call, or a conditional's operand, whose prvalue the
@@ -1138,7 +1144,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         }
         ExpressionMeaning release_call;
         VTRY_SET(r, call_function(n, at, deallocation, release, release_call));
-        semantics[m.node].first = release_call.node;
+        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+            changed.first = release_call.node;
+        });
     }
     /* [expr.new]/27: "If the lookup finds a single matching deallocation function, that function will be
        called": with the pointer and the placement arguments ([expr.new]/28: "it passes the value
@@ -1183,7 +1191,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         ExpressionMeaning release_call;
         VTRY_SET(r,
                  call_function(n, at, placement_free, release, release_call));
-        semantics[m.node].first = release_call.node;
+        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+            changed.first = release_call.node;
+        });
     }
     return AnalysisResult::WellFormed;
 }

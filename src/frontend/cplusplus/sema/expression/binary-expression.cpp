@@ -1493,7 +1493,9 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
     m.zero_literal = false;
     m.string_literal = 0;
     if (m.node && n.size() > 1)
-        semantics[m.node].evaluation = m.evaluation;
+        m.node = semantics.with(m.node, [&](SemanticNode &changed) {
+            changed.evaluation = m.evaluation;
+        });
     return AnalysisResult::WellFormed;
 }
 

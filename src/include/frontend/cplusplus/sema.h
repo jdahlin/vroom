@@ -2313,6 +2313,18 @@ class SemanticTree
         return nodes[n];
     }
     /* the list that starts at first, or the rest of it from there */
+    /* nodes are not written after add: node n with a change is another
+       node, n itself when edit changes nothing */
+    /* (out of line: the copy stays out of the recursive callers' frames) */
+    template <typename Edit>
+    __attribute__((noinline)) uint32_t with(uint32_t n, Edit edit)
+    {
+        SemanticNode changed = nodes[n];
+        edit(changed);
+        if (!__builtin_memcmp(&changed, &nodes[n], sizeof changed))
+            return n;
+        return add(changed);
+    }
     CheckedSpan<const uint32_t> items(uint32_t first) const
     {
         return {lists.data() + first, list_rest[first]};
@@ -7605,7 +7617,8 @@ class SemanticAnalysis
     /* whether the declarator d with no decl-specifier-seq declares a
        constructor or destructor of c */
     bool declares_special_member(EntityIndex c, SyntaxElement d) const;
-    void mark_value_initialization(uint32_t node);
+    /* the node, marked */
+    uint32_t mark_value_initialization(uint32_t node);
     AnalysisResult immediate_construction(SyntaxRef at, QualifiedType type,
                                           InitializedValue &result,
                                           bool into_object);
@@ -9694,7 +9707,7 @@ class SemanticAnalysis
     AnalysisResult attributed_statement(Statement n, uint32_t &built);
     /* [ext:clang_musttail] musttail on the return statement built: clang's
        rules (built's op is then 1: a tail call or an error in lowering) */
-    AnalysisResult musttail_return(Statement n, uint32_t built);
+    AnalysisResult musttail_return(Statement n, uint32_t &built);
     bool musttail_similar(QualifiedType a, QualifiedType b) const;
     /* a substatement ([stmt.pre]/2): a block scope of its own whose
        outermost names shall not redeclare conflicts' */
