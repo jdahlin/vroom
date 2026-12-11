@@ -644,11 +644,14 @@ SemanticAnalysis::va_list_builtin_result(SyntaxRef n, EntityIndex called,
         /* (the object the lvalue-to-rvalue conversion of the argument
            reads: its cv-qualification is the argument's) */
         SemanticIndex object = nodes[i];
-        while (
-            semantics[object].kind == node::Conversion &&
-            (semantics[object].conversion() == ConversionKind::LvalueToRvalue ||
-             semantics[object].conversion() == ConversionKind::ArrayToPointer))
-            object = semantics[object].as<node::Conversion>().operand();
+        while (auto conversion_node = semantics.get<node::Conversion>(object)) {
+            if (!(semantics[object].conversion() ==
+                      ConversionKind::LvalueToRvalue ||
+                  semantics[object].conversion() ==
+                      ConversionKind::ArrayToPointer))
+                break;
+            object = conversion_node.operand();
+        }
         QualifiedType t = semantics[object].type;
         /* (a template's own va_list is dependent: analysed when it is
            instantiated) */

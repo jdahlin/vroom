@@ -1344,12 +1344,14 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
                object x, or its base subobject; through another pointer
                the evaluation decides */
             SemanticIndex q = r.as<node::Indirection>().operand();
-            while (
-                q && semantics[q].kind == node::Conversion &&
-                (semantics[q].conversion() == ConversionKind::DerivedToBase ||
-                 semantics[q].conversion() ==
-                     ConversionKind::QualificationCast))
-                q = semantics[q].as<node::Conversion>().operand();
+            while (auto conversion_node = semantics.get<node::Conversion>(q)) {
+                if (!(semantics[q].conversion() ==
+                          ConversionKind::DerivedToBase ||
+                      semantics[q].conversion() ==
+                          ConversionKind::QualificationCast))
+                    break;
+                q = conversion_node.operand();
+            }
             auto address_node = semantics.get<node::Address>(q);
             if (!address_node) {
                 through_pointer = true;
@@ -2139,9 +2141,10 @@ Constness SemanticAnalysis::evaluate_union_initialization(
     EntityIndex member = {};
     SemanticIndex value = zero_initializer;
     if (!zero) {
-        if (semantics[init].kind != node::InitializerList || given > 1)
+        auto list = semantics.get<node::InitializerList>(init);
+        if (!list || given > 1)
             return CONST_UNKNOWN;
-        member = semantics[init].as<node::InitializerList>().union_member();
+        member = list.union_member();
         if (given)
             value = items[0];
     }
@@ -2389,10 +2392,10 @@ bool SemanticAnalysis::captured_reference_outside(
     SemanticIndex of = indirection_node.operand();
     while (auto conversion_node = semantics.get<node::Conversion>(of))
         of = conversion_node.operand();
-    if (semantics[of].kind != node::Entity ||
-        !semantics[of].as<node::Entity>().entity())
+    auto self_name = semantics.get<node::Entity>(of);
+    if (!self_name || !self_name.entity())
         return false;
-    const Entity &self = entity_table[semantics[of].entity_a()];
+    const Entity &self = entity_table[self_name.entity()];
     if (self.kind != Entity::Kind::Variable || self.name ||
         !closure_this(self) ||
         frame_object(state, semantics[of].entity_a()) != no_frame_object)
@@ -4037,23 +4040,22 @@ Constness SemanticAnalysis::evaluate_read(ConstantEvaluation &state,
        e's) */
     for (;;) {
         const SemanticNode &c = semantics[chain];
-        if (c.kind != node::Indirection ||
-            !c.as<node::Indirection>().operand() ||
-            semantics[c.as<node::Indirection>().operand()].kind !=
-                node::Conversion ||
-            semantics[c.as<node::Indirection>().operand()].conversion() !=
-                ConversionKind::QualificationCast)
+        if (c.kind != node::Indirection)
             break;
-        SemanticIndex inner = semantics[c.as<node::Indirection>().operand()]
-                                  .as<node::Conversion>()
-                                  .operand();
+        SemanticIndex cast = c.as<node::Indirection>().operand();
+        auto cast_node = semantics.get<node::Conversion>(cast);
+        if (!cast_node ||
+            semantics[cast].conversion() != ConversionKind::QualificationCast)
+            break;
+        SemanticIndex inner = cast_node.operand();
         auto address_node = semantics.get<node::Address>(inner);
         if (!address_node)
             break;
         chain = address_node.operand();
     }
-    for (SemanticIndex m = chain; semantics[m].kind == node::Member;) {
-        m = semantics[m].as<node::Member>().object();
+    SemanticIndex m = chain;
+    while (auto member_node = semantics.get<node::Member>(m)) {
+        m = member_node.object();
         /* [expr.const]/5.8: a member of a volatile object variable */
         if (auto entity_node = semantics.get<node::Entity>(m);
             entity_node && entity_node.entity() &&
@@ -4681,16 +4683,16 @@ Constness SemanticAnalysis::downcast_static_base(
     ConstantValue &v, QualifiedType pointer_type, TokenIndex at)
 {
     SemanticIndex root = state.objects[place].tree;
-    while (semantics[root].kind == node::Conversion &&
-           semantics[root].conversion() == ConversionKind::DerivedToBase)
-        root = semantics[root].as<node::Conversion>().operand();
-    if (semantics[root].kind != node::Address ||
-        semantics[semantics[root].as<node::Address>().operand()].kind !=
-            node::Entity)
+    while (auto conversion_node = semantics.get<node::Conversion>(root)) {
+        if (!(semantics[root].conversion() == ConversionKind::DerivedToBase))
+            break;
+        root = conversion_node.operand();
+    }
+    auto address = semantics.get<node::Address>(root);
+    auto named = semantics.get<node::Entity>(address.operand());
+    if (!address || !named)
         return CONST_UNKNOWN;
-    const Entity &variable =
-        entity_table[semantics[semantics[root].as<node::Address>().operand()]
-                         .entity_a()];
+    const Entity &variable = entity_table[named.entity()];
     QualifiedType var_type = variable.type;
     if (type_table[var_type.unqualified()].kind ==
             Type::Kind::LvalueReference ||
@@ -5611,11 +5613,11 @@ Constness SemanticAnalysis::evaluate_binding(ConstantEvaluation &state,
        keeps the array pointer so address-of and pointer subtraction see the
        same array */
     size_t objects_before = state.objects.size();
+    auto subscript_node = semantics.get<node::Subscript>(bound);
     bool subscript =
-        semantics[bound].kind == node::Subscript &&
+        subscript_node &&
         !is_vector_kind(
-            type_table[semantics[semantics[bound].as<node::Subscript>().base()]
-                           .type.unqualified()]
+            type_table[semantics[subscript_node.base()].type.unqualified()]
                 .kind);
     ConstantValue element;
     if (subscript) {
@@ -7647,10 +7649,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             conditional_node.omitted_operand() &&
             (conditional_node.condition() ==
                  conditional_node.omitted_operand() ||
-             (semantics[conditional_node.condition()].kind ==
-                  node::Conversion &&
-              semantics[conditional_node.condition()]
-                      .as<node::Conversion>()
+             (semantics.get<node::Conversion>(conditional_node.condition()) &&
+              semantics.get<node::Conversion>(conditional_node.condition())
                       .operand() == conditional_node.omitted_operand() &&
               semantics[conditional_node.condition()].conversion() ==
                   ConversionKind::Boolean)) &&
@@ -8042,12 +8042,9 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         const struct Type pointer = type_table[x.type.unqualified()];
         if (pointer.kind != Type::Kind::Pointer)
             return CONST_UNKNOWN;
-        const bool placement =
-            new_object_node.allocation() &&
-            semantics[new_object_node.allocation()].kind == node::Call &&
-            semantics[new_object_node.allocation()]
-                    .as<node::Call>()
-                    .arguments_count() > 1;
+        auto allocation =
+            semantics.get<node::Call>(new_object_node.allocation());
+        const bool placement = allocation && allocation.arguments_count() > 1;
         if (new_object_node.element_count() || (x.op == 1 && !placement)) {
             ConstantValue bound;
             if (new_object_node.element_count()) {
@@ -8626,27 +8623,27 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
        before the dot or arrow is evaluated" (a glvalue designates its
        object, nothing is read) */
     if (auto comma_node = semantics.get<node::Comma>(callee);
-        comma_node && semantics[comma_node.right()].kind == node::Entity &&
-        entity_table[semantics[comma_node.right()].as<node::Entity>().entity()]
+        comma_node && semantics.get<node::Entity>(comma_node.right()) &&
+        entity_table[semantics.get<node::Entity>(comma_node.right()).entity()]
                 .kind == Entity::Kind::Function) {
         SemanticIndex object_expression = comma_node.left();
         /* (an unqualified static member's call in a member function names
            *this, whose value is not known there: nothing of it is read,
            and no `this` is used, [expr.const]/5.1) */
         SemanticIndex of = object_expression;
-        while (semantics[of].kind == node::Indirection ||
-               semantics[of].kind == node::Conversion) {
+        for (;;) {
             if (auto indirection_node = semantics.get<node::Indirection>(of))
                 of = indirection_node.operand();
+            else if (auto conversion_node = semantics.get<node::Conversion>(of))
+                of = conversion_node.operand();
             else
-                of = semantics[of].as<node::Conversion>().operand();
+                break;
         }
-        bool implicit_this = of != object_expression &&
-                             semantics[of].kind == node::Entity &&
-                             semantics[of].as<node::Entity>().entity() &&
-                             entity_table[semantics[of].entity_a()].kind ==
-                                 Entity::Kind::Variable &&
-                             !entity_table[semantics[of].entity_a()].name;
+        auto of_name = semantics.get<node::Entity>(of);
+        bool implicit_this =
+            of != object_expression && of_name && of_name.entity() &&
+            entity_table[of_name.entity()].kind == Entity::Kind::Variable &&
+            !entity_table[of_name.entity()].name;
         Constness c = Constness::Constant;
         if (implicit_this) {
         } else if (discarded_indirection(state, object_expression, c)) {
@@ -9217,13 +9214,13 @@ Constness SemanticAnalysis::placement_target(const ConstantEvaluation &state,
     }
     /* the object's type: the pointer's before its conversions to void *
        (static_cast<void *>(&i)) or of its cv-qualifiers ((int *)&a) */
-    while (semantics[argument].kind == node::Conversion &&
-           semantics[argument].as<node::Conversion>().operand()) {
+    while (auto conversion_node = semantics.get<node::Conversion>(argument)) {
+        if (!conversion_node.operand())
+            break;
         const struct Type &to =
             type_table[semantics[argument].type.unqualified()];
-        const struct Type &from = type_table
-            [semantics[semantics[argument].as<node::Conversion>().operand()]
-                 .type.unqualified()];
+        const struct Type &from =
+            type_table[semantics[conversion_node.operand()].type.unqualified()];
         if (to.kind != Type::Kind::Pointer ||
             from.kind != Type::Kind::Pointer ||
             (fundamental_of(to.operand) != FundamentalType::Void &&
@@ -9469,13 +9466,15 @@ Constness SemanticAnalysis::evaluate_memory_copy(ConstantEvaluation &state,
     /* the argument types before their conversion to void * */
     SemanticIndex operand[2] = {items[0], items[1]};
     for (SemanticIndex &n : operand)
-        while (semantics[n].kind == node::Conversion &&
-               type_table[semantics[n].type.unqualified()].kind ==
-                   Type::Kind::Pointer &&
-               fundamental_of(
-                   type_table[semantics[n].type.unqualified()].operand) ==
-                   FundamentalType::Void)
-            n = semantics[n].as<node::Conversion>().operand();
+        while (auto conversion_node = semantics.get<node::Conversion>(n)) {
+            if (!(type_table[semantics[n].type.unqualified()].kind ==
+                      Type::Kind::Pointer &&
+                  fundamental_of(
+                      type_table[semantics[n].type.unqualified()].operand) ==
+                      FundamentalType::Void))
+                break;
+            n = conversion_node.operand();
+        }
     const struct Type to = type_table[semantics[operand[0]].type.unqualified()];
     const struct Type from =
         type_table[semantics[operand[1]].type.unqualified()];
@@ -9692,10 +9691,9 @@ Constness SemanticAnalysis::evaluate_invocation(
     if (called.kind == Type::Kind::Function && called.variadic &&
         count > called.parameter_count)
         bound = called.parameter_count;
-    if (!body || semantics[body].kind != node::FunctionBody ||
-        semantics[body].evaluation == Constness::NotConstant ||
-        semantics[body].as<node::FunctionBody>().parameters_count() !=
-            bound + with_this ||
+    auto body_node = semantics.get<node::FunctionBody>(body);
+    if (!body_node || semantics[body].evaluation == Constness::NotConstant ||
+        body_node.parameters_count() != bound + with_this ||
         (state.defined_before && semantics[body].at > state.defined_before)) {
         if (entity_table[f].details().held_because)
             evaluation_cause = entity_table[f].details().held_because;
@@ -11326,8 +11324,8 @@ Constness SemanticAnalysis::evaluate_statement(ConstantEvaluation &state,
         /* [class.temporary]/4: a discarded prvalue of a class type with a
            destructor is a temporary destroyed at once: not run yet */
         QualifiedType destroyed;
-        bool in_place = semantics[expression].kind == node::Construct &&
-                        semantics[expression].as<node::Construct>().object();
+        auto construct = semantics.get<node::Construct>(expression);
+        bool in_place = construct && construct.object();
         size_t mark = state.destructions.size();
         state.temporaries_ok++;
         if (!in_place &&

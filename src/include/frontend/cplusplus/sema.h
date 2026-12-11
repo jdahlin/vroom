@@ -2238,6 +2238,16 @@ struct NodeItems {
     {
     }
 };
+/* ... and a list of entities' indices (FunctionBody's parameters) */
+struct EntityItems {
+    CheckedSpan<const uint32_t> items;
+    EntityItems() = default;
+    EntityItems(const OwnedArray<uint32_t> &array)
+        : items(array.data(), array.size())
+    {
+    }
+};
+uint32_t semantic_list(SemanticTree &tree, CheckedSpan<const uint32_t> items);
 /* a node's op byte, given to a builder as a number or an enumerator */
 struct NodeOp {
     uint8_t value = 0;

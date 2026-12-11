@@ -199,12 +199,12 @@ def setters(field):
 
 def field_members(field):
     """a field as a member of the kind's SemanticFields: (type, name, store
-    lines), or None for a field no builder sets (a list in value)"""
+    lines)"""
     name, slot = field.split(':')
-    if slot == 'vlist':
-        return None
-    if slot == 'list':
-        return ('NodeItems', name, [
+    if slot in ('list', 'vlist'):
+        # (a list in value holds entities, not nodes)
+        items = {'list': 'NodeItems', 'vlist': 'EntityItems'}[slot]
+        return (items, name, [
             'if (!%s.items.empty())' % name,
             '    e.set_%s(semantic_list(tree, %s.items), %s.items.size());'
             % (name, name, name)])
@@ -284,7 +284,7 @@ def generate():
     for kind in kinds:
         if kind not in VIEWS:
             continue
-        members = [m for m in map(field_members, VIEWS[kind].split()) if m]
+        members = list(map(field_members, VIEWS[kind].split()))
         if not has_op(VIEWS[kind]):
             members.append(('NodeOp', 'op', ['if (op.value)', '    e.set_op(op.value);']))
         out += ['template <> struct SemanticFields<SemanticNode::Kind::%s> {' % kind]

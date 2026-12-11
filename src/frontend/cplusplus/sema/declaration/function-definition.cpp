@@ -511,11 +511,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         first_token(compound), {.block = block,
                                 .member_initializers = members,
                                 .destructions = destructions,
-                                .handlers = handled});
-    if (!parameter_entities.empty()) {
-        semantics.set_list(body,
-                           {&parameter_entities[0], parameter_entities.size()});
-    }
+                                .handlers = handled,
+                                .parameters = parameter_entities});
     entity_table[f].definition = body;
     /* [dcl.fct.def.general]/2: "The type of a parameter or the return
        type for a function definition shall not be a (possibly
@@ -850,8 +847,8 @@ void SemanticAnalysis::finish_synthesized(SynthesizedFunction &s,
     SemanticIndex body =
         make<node::FunctionBody>(at, {.block = block,
                                       .member_initializers = members,
-                                      .destructions = destructions});
-    semantics.set_list(body, {s.parameters.data(), s.parameters.size()});
+                                      .destructions = destructions,
+                                      .parameters = s.parameters});
     entity_table[s.function].definition = body;
     require_parameter_destructors(s.parameters.data(), s.parameters.size());
     DefinitionRecord record;

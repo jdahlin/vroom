@@ -302,12 +302,14 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
     std::array<ConstantValue, 3> x;
     for (uint32_t i = 0; i < invocation.arguments_count() && i < 3; i++) {
         nodes[i] = items[i];
-        while (semantics[nodes[i]].kind == node::Conversion &&
-               (static_cast<ConversionKind>(semantics[nodes[i]].op) ==
-                    ConversionKind::Pointer ||
-                static_cast<ConversionKind>(semantics[nodes[i]].op) ==
-                    ConversionKind::QualificationCast))
-            nodes[i] = semantics[nodes[i]].as<node::Conversion>().operand();
+        while (auto conversion_node =
+                   semantics.get<node::Conversion>(nodes[i])) {
+            if (!(semantics[nodes[i]].conversion() == ConversionKind::Pointer ||
+                  semantics[nodes[i]].conversion() ==
+                      ConversionKind::QualificationCast))
+                break;
+            nodes[i] = conversion_node.operand();
+        }
         Constness c = evaluate_node(state, nodes[i], x[i]);
         if (c != Constness::Constant)
             return c;
@@ -571,16 +573,21 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
         return Constness::Unknown;
     /* (the pointer as written, before the conversion to const void *) */
     SemanticIndex node = items[0];
-    while (semantics[node].kind == node::Conversion &&
-           (semantics[node].conversion() == ConversionKind::Pointer ||
-            semantics[node].conversion() == ConversionKind::QualificationCast))
-        node = semantics[node].as<node::Conversion>().operand();
+    while (auto conversion_node = semantics.get<node::Conversion>(node)) {
+        if (!(semantics[node].conversion() == ConversionKind::Pointer ||
+              semantics[node].conversion() ==
+                  ConversionKind::QualificationCast))
+            break;
+        node = conversion_node.operand();
+    }
     /* [impl.clang] the operand is not evaluated for its effects: clang
        finds the object while ignoring them (here: the right operand of a
        comma; another operand with an effect has no answer) */
     bool skipped = false;
-    while (!effect_free(node) && semantics[node].kind == node::Comma) {
-        node = semantics[node].as<node::Comma>().right();
+    while (auto comma_node = semantics.get<node::Comma>(node)) {
+        if (effect_free(node))
+            break;
+        node = comma_node.right();
         skipped = true;
     }
     ConstantValue pointer, type;
@@ -598,15 +605,15 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
                semantics[root].kind == node::Indirection ||
                semantics[root].kind == node::Subscript)
             root = semantics[root].children()[0];
-        if (dynamic || semantics[root].kind != node::Call)
+        auto called = semantics.get<node::Call>(root);
+        if (dynamic || !called)
             return Constness::Unknown;
         /* (the run below is in the caller's evaluation, which the operand
            must not change: only a free function of no arguments, which
            reaches none of the caller's objects, is run or answered) */
-        SemanticIndex callee = semantics[root].as<node::Call>().callee();
+        SemanticIndex callee = called.callee();
         if (auto conversion_node = semantics.get<node::Conversion>(callee))
             callee = conversion_node.operand();
-        auto called = semantics[root].as<node::Call>();
         if (called.object() || called.arguments_count() ||
             semantics[callee].kind != node::Entity)
             return Constness::Unknown;

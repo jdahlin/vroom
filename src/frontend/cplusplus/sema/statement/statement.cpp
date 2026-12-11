@@ -396,7 +396,7 @@ bool SemanticAnalysis::musttail_similar(QualifiedType a, QualifiedType b) const
 AnalysisResult SemanticAnalysis::musttail_return(Statement n,
                                                  SemanticIndex &built)
 {
-    if (!built || semantics[built].kind != node::ReturnStatement)
+    if (!semantics.get<node::ReturnStatement>(built))
         return not_supported_because(n, "stmt.return",
                                      "a musttail return of this shape");
     built =

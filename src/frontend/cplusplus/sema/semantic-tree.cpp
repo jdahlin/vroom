@@ -300,6 +300,11 @@ SemanticIndex SemanticAnalysis::statement_node(const SemanticNode &n)
     return semantics.add(n);
 }
 
+uint32_t semantic_list(SemanticTree &tree, CheckedSpan<const uint32_t> items)
+{
+    return tree.list(items);
+}
+
 uint32_t semantic_list(SemanticTree &tree,
                        CheckedSpan<const SemanticIndex> items)
 {

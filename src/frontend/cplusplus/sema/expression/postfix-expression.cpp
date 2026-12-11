@@ -3726,12 +3726,12 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
        the comma node of the object and the function's name carries it, with
        its default arguments */
     if (auto comma_node = semantics.get<node::Comma>(f.node);
-        !called && f.node && comma_node && comma_node.right() &&
-        semantics[comma_node.right()].kind == node::Entity &&
-        semantics[comma_node.right()].as<node::Entity>().entity() &&
-        entity_table[semantics[comma_node.right()].entity_a()].kind ==
-            Entity::Kind::Function)
-        called = semantics[comma_node.right()].entity_a();
+        !called && f.node && comma_node && comma_node.right()) {
+        auto named = semantics.get<node::Entity>(comma_node.right());
+        if (named && named.entity() &&
+            entity_table[named.entity()].kind == Entity::Kind::Function)
+            called = named.entity();
+    }
     if (called && entity_table[called].explicit_object &&
         explicit_object_callee != called) {
         /* [over.match.funcs]/4, [ext:clang_later_edition_features] (C++23's class.mfct.non.static/3): an
@@ -4010,9 +4010,9 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
            is known when its definition is analysed, after the use */
         bool deferred_comparison = false;
         if (auto call_node = semantics.get<node::Call>(e.node);
-            call_node && semantics[call_node.callee()].kind == node::Entity) {
+            call_node && semantics.get<node::Entity>(call_node.callee())) {
             EntityIndex callee =
-                semantics[call_node.callee()].as<node::Entity>().entity();
+                semantics.get<node::Entity>(call_node.callee()).entity();
             PreprocessingOpOrPunc implemented =
                 entity_table[callee].details().implemented;
             deferred_comparison =

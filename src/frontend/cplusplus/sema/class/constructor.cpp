@@ -753,8 +753,8 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
         return AnalysisResult::WellFormed;
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
-        (semantics[value.node].kind != node::Construct ||
-         semantics[value.node].as<node::Construct>().object()))
+        (!semantics.get<node::Construct>(value.node) ||
+         semantics.get<node::Construct>(value.node).object()))
         /* [dcl.init]/17.6.1: a prvalue of the class, or no constructor
            call for the object: not analysed */
         return not_supported_because(

@@ -704,13 +704,12 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
         SemanticIndex read = m.node;
         while (auto conversion_node = semantics.get<node::Conversion>(read))
             read = conversion_node.operand();
+        auto read_name = semantics.get<node::Entity>(read);
         bool automatic_read =
-            read && semantics[read].kind == node::Entity &&
-            semantics[read].as<node::Entity>().entity() &&
-            entity_table[semantics[read].entity_a()].kind ==
-                Entity::Kind::Variable &&
-            entity_table[semantics[read].entity_a()].automatic &&
-            !entity_table[semantics[read].entity_a()].constexpr_;
+            read_name && read_name.entity() &&
+            entity_table[read_name.entity()].kind == Entity::Kind::Variable &&
+            entity_table[read_name.entity()].automatic &&
+            !entity_table[read_name.entity()].constexpr_;
         if (constant_required && !instantiation_depth &&
             ((evaluation_trace.not_constant_certain &&
               not_constant_by_variable_read()) ||

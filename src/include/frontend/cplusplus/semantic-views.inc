@@ -4141,6 +4141,7 @@ template <> struct SemanticFields<SemanticNode::Kind::FunctionBody> {
     SemanticIndex member_initializers;
     SemanticIndex destructions;
     SemanticIndex handlers;
+    EntityItems parameters;
     NodeOp op;
     void store([[maybe_unused]] SemanticEdit<SemanticNode::Kind::FunctionBody> e,
                [[maybe_unused]] SemanticTree &tree) const
@@ -4149,6 +4150,8 @@ template <> struct SemanticFields<SemanticNode::Kind::FunctionBody> {
         e.set_member_initializers(member_initializers);
         e.set_destructions(destructions);
         e.set_handlers(handlers);
+        if (!parameters.items.empty())
+            e.set_parameters(semantic_list(tree, parameters.items), parameters.items.size());
         if (op.value)
             e.set_op(op.value);
     }
