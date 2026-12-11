@@ -1,6 +1,6 @@
 # VIR built through typed interfaces
 
-Status: **proposal** (2026-12-11).  Steps TB0-TB5 below; nothing built yet.
+Status: **started** (2026-12-11): TB0 done; TB1-TB5 proposed.
 
 Goal: an instruction that the verifier (`vir/verify.cpp`, SPEC-vir.md 12)
 would reject cannot be written in the builders' source, wherever the source
@@ -65,14 +65,21 @@ bugs it found.
 
 ## Steps
 
-### TB0: the opcode table as `constexpr`
+### TB0: the opcode table as `constexpr` (done 2026-12-11)
 
-`vir::opcode_table` moves into a header (`include/vir/opcode-table.h`) as a
-`constexpr` array built by a `consteval` function (no array designators,
-which are not standard C++), so that templates can read a row.  The printer,
-parser and verifier keep reading the same array; the `.cpp` goes.  Done when
-`vir-test.py`, `vir-shape.py` and the suites are unchanged and
-`static_assert`s on a few rows compile.
+`vir::opcode_table` is in `include/vir/opcode-table.h`, which `vir.h`
+includes: a `constexpr std::array` that a `consteval` function fills from
+the rows (`opcode_rows`, the same `VIR_OPCODE_ROW` list as before), so that
+templates can read a row and `opcode_info` is `constexpr`.  Placing the rows
+checks them at compile time: a second row for an opcode, or a row for a
+target opcode, stops the compile (it was silently the last one before).
+`vir/opcode-table.cpp` keeps what goes with the table (type and condition
+names, `opcode_find`, `operand_type_fixed`) and a few `static_assert`s on
+rows.  Verified: the 256 rows are byte for byte the old table's (both dumped
+and compared); a duplicated row fails to compile; build, `cplusplus-check`,
+`vir-test.py`, `vir-shape.py`, `vcc-ctests.py` at `-O0` and `-O2`,
+`cxx-run.py -O0123` pass; `quality.py` and `cxx-lint.py` add nothing over
+main.
 
 ### TB1: distinct operand handles
 

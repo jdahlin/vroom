@@ -796,9 +796,12 @@ struct OpcodeInfo {
     uint16_t flags_mask;      /* allowed flag bits (7.2); more bits must be 0 */
     uint16_t effects;         /* EF_* */
 };
-extern const vir::OpcodeInfo opcode_table[vir::op_count];
+} // namespace vir
+#include "vir/opcode-table.h"
+namespace vir
+{
 /* op's row of the opcode table (a target opcode's row has no name) */
-inline const vir::OpcodeInfo &opcode_info(vir::Op op)
+constexpr const vir::OpcodeInfo &opcode_info(vir::Op op)
 {
     return opcode_table[std::to_underlying(op)];
 }
