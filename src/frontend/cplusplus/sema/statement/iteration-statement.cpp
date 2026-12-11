@@ -40,13 +40,15 @@ namespace cplusplus
  *
  * The range-based for is range_based_for's.
  */
-AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
-                                                     SemanticIndex &built)
+Built SemanticAnalysis::iteration_statement(IterationStatement n)
 {
+    SemanticIndex built;
     StandardKeyword k = leading_keyword(n);
     if (k == StandardKeyword::None)
-        return not_supported_because(
-            n, "stmt.iter", "an iteration statement with no leading keyword");
+        return {not_supported_because(
+                    n, "stmt.iter",
+                    "an iteration statement with no leading keyword"),
+                built};
     EntityIndex outer = current_scope, statement_scope = {};
     AnalysisResult result = AnalysisResult::WellFormed;
     ExpressionMeaning m;
@@ -55,11 +57,12 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
     if (k == StandardKeyword::Do) {
         /* do statement while ( expression ) ; */
         if (n.size() != 7)
-            return not_supported_because(n, "stmt.do",
-                                         "a do statement of unexpected shape");
+            return {not_supported_because(n, "stmt.do",
+                                          "a do statement of unexpected shape"),
+                    built};
         function_state.loops++;
         function_state.breakable++;
-        result = substatement(n.body(), {}, body);
+        result = substatement(n.body(), {}).into(body);
         function_state.loops--;
         function_state.breakable--;
         /* [stmt.do]/1: "The expression is contextually converted to bool;
@@ -69,32 +72,36 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
             r = contextual_bool(n, m);
         built = make<node::DoStatement>(
             at, {.substatement = body, .condition = m.node});
-        return worse(result, r);
+        return {worse(result, r), built};
     }
     if (k == StandardKeyword::While) {
         if (n.size() != 5)
-            return not_supported_because(
-                n, "stmt.while", "a while statement of unexpected shape");
+            return {
+                not_supported_because(n, "stmt.while",
+                                      "a while statement of unexpected shape"),
+                built};
         if (n.while_condition().is(SyntaxKind::Condition))
             statement_scope = open_scope({}, false);
         result = condition(n.while_condition(), false, m);
     } else if (k == StandardKeyword::For) {
         if (n.size() < 6)
-            return not_supported_because(n, "stmt.for",
-                                         "a for statement with too few parts");
+            return {not_supported_because(n, "stmt.for",
+                                          "a for statement with too few parts"),
+                    built};
         {
             uint32_t i = 0;
             for (SyntaxElement part : n.elements()) {
                 if (part.is(SyntaxKind::ForRangeDeclaration))
-                    return range_based_for(n, i, built);
+                    return {range_based_for(n, i).into(built), built};
                 i++;
             }
         }
         /* for ( init-statement condition_opt ; expression_opt ) statement:
            the init-statement ends with its own ; */
         if (!n.for_shaped())
-            return not_supported_because(n, "stmt.for",
-                                         "a for statement of unexpected shape");
+            return {not_supported_because(
+                        n, "stmt.for", "a for statement of unexpected shape"),
+                    built};
         SyntaxElement init_syntax = n.for_init_statement();
         SyntaxElement cond = n.for_condition(), step = n.for_expression();
         bool has_cond = static_cast<bool>(cond),
@@ -103,7 +110,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
             (has_cond && cond.is(SyntaxKind::Condition)))
             statement_scope = open_scope({}, false);
         result = with_value(declarations_claimable, false,
-                            [&] { return statement(init_syntax, init); });
+                            [&] { return statement(init_syntax).into(init); });
         if (has_cond)
             result = worse(result, condition(cond, false, m));
         if (has_step) {
@@ -112,12 +119,14 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
             step_node = e.node;
         }
     } else {
-        return not_supported_because(
-            n, "stmt.iter", "a loop keyword other than do, while or for");
+        return {
+            not_supported_because(n, "stmt.iter",
+                                  "a loop keyword other than do, while or for"),
+            built};
     }
     function_state.loops++;
     function_state.breakable++;
-    result = worse(result, substatement(n.body(), statement_scope, body));
+    result = worse(result, substatement(n.body(), statement_scope).into(body));
     function_state.loops--;
     function_state.breakable--;
     current_scope = outer;
@@ -129,7 +138,7 @@ AnalysisResult SemanticAnalysis::iteration_statement(IterationStatement n,
                                               .condition = m.node,
                                               .step = step_node,
                                               .substatement = body});
-    return result;
+    return {result, built};
 }
 
 /* a variable [stmt.ranged]/1 defines for exposition only (unnamed, in
@@ -300,13 +309,13 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
  * the variables range, begin and end unnamed.  declaration is the index
  * of the for-range-declaration among n's children.
  */
-AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
-                                                 uint32_t declaration,
-                                                 SemanticIndex &built)
+Built SemanticAnalysis::range_based_for(SyntaxRef n, uint32_t declaration)
 {
+    SemanticIndex built;
     if (declaration + 5 != n.size())
-        return not_supported_because(n, "stmt.ranged",
-                                     "a range-based for of unexpected shape");
+        return {not_supported_because(n, "stmt.ranged",
+                                      "a range-based for of unexpected shape"),
+                built};
     SyntaxElement range_declaration = first_element(n.elements(declaration));
     SyntaxElement initializer = first_element(n.elements(declaration + 2));
     TokenIndex at = first_element(n.elements(declaration + 1)).token();
@@ -318,16 +327,17 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     if (declaration == 3) {
         SemanticIndex init = {};
         result = with_value(declarations_claimable, false, [&] {
-            return statement(first_element(n.elements(2)), init);
+            return statement(first_element(n.elements(2))).into(init);
         });
         if (result != AnalysisResult::WellFormed) {
-            return result;
+            return {result, built};
         }
         items.append(init);
     } else if (declaration != 2) {
-        return not_supported_because(
-            n, "stmt.ranged",
-            "an unexpected part before the for-range-declaration");
+        return {not_supported_because(
+                    n, "stmt.ranged",
+                    "an unexpected part before the for-range-declaration"),
+                built};
     }
     ExpressionMeaning m;
     AnalysisResult r = AnalysisResult::WellFormed;
@@ -338,17 +348,18 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         OwnedArray<uint32_t> packs;
         VTRY_SET(r, list_clauses(initializer, clauses, packs));
         if (r != AnalysisResult::WellFormed)
-            return r;
+            return {r, built};
         /* [temp.variadic]/5, /7: a pack expansion in the list is its pattern
            once for each element of the pack; clause_packs holds them only
            while the clauses are analysed */
         const OwnedArray<uint32_t> *saved_packs = clause_packs;
         /* [dcl.type.auto.deduct]/4: nothing is deduced from {} */
         if (clauses.empty())
-            return ill_formed(n,
-                              "the element type cannot be deduced from "
-                              "an empty braced range",
-                              "dcl.type.auto.deduct");
+            return {ill_formed(n,
+                               "the element type cannot be deduced from "
+                               "an empty braced range",
+                               "dcl.type.auto.deduct"),
+                    built};
         QualifiedType elem;
         for (size_t i = 0; i < clauses.size(); i++) {
             /* [temp.deduct.call]/1: a braced-init-list element is a
@@ -361,7 +372,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             r = clause_expression(clauses, i, item);
             clause_packs = saved_packs;
             if (r != AnalysisResult::WellFormed)
-                return r;
+                return {r, built};
             QualifiedType t = item.type;
             const struct Type &tr = type_table[t.unqualified()];
             if (tr.kind == Type::Kind::Array)
@@ -374,15 +385,17 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             if (!elem.unqualified())
                 elem = t;
             else if (t != elem)
-                return not_supported_because(
-                    n, "stmt.ranged",
-                    "a braced range with elements of different types");
+                return {not_supported_because(
+                            n, "stmt.ranged",
+                            "a braced range with elements of different types"),
+                        built};
         }
         if (!elem.unqualified())
-            return ill_formed(n,
-                              "the element type cannot be deduced "
-                              "from a braced range of braced lists",
-                              "dcl.type.auto.deduct");
+            return {ill_formed(n,
+                               "the element type cannot be deduced "
+                               "from a braced range of braced lists",
+                               "dcl.type.auto.deduct"),
+                    built};
         EntityIndex std_ns =
             entity_table.find({}, tokens.pp.identifier("std", 3) + 1);
         EntityIndex ilist_tmpl = {};
@@ -393,9 +406,11 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         if (ilist_tmpl)
             ct = class_template_of(ilist_tmpl);
         if (!ct)
-            return not_supported_because(
-                n, "stmt.ranged",
-                "a braced range with no std::initializer_list template");
+            return {
+                not_supported_because(
+                    n, "stmt.ranged",
+                    "a braced range with no std::initializer_list template"),
+                built};
         TemplateArgument targ;
         targ.kind = TemplateArgument::KindT::Type;
         targ.type = elem;
@@ -404,7 +419,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
         r = instantiate_class(initializer, ct, &targ, 1, ilist_class);
         require_complete_class--;
         if (r != AnalysisResult::WellFormed || !ilist_class)
-            return r;
+            return {r, built};
         QualifiedType ilist_type = entity_table[ilist_class].type;
         InitializedValue ilist_val;
         clause_packs = &packs;
@@ -412,7 +427,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                                       ilist_val);
         clause_packs = saved_packs;
         if (r != AnalysisResult::WellFormed)
-            return r;
+            return {r, built};
         m.type = ilist_type;
         m.category = ValueCategory::Prvalue;
         m.evaluation = ilist_val.evaluation;
@@ -423,14 +438,14 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
            parentheses" */
         r = expression(initializer, m);
         if (r != AnalysisResult::WellFormed)
-            return r;
+            return {r, built};
     }
     QualifiedType forwarding = reference_to(placeholder_type(false), true);
     SemanticIndex declared = {};
     ExpressionMeaning range;
     r = exposition_variable(n, at, m, forwarding, false, declared, range);
     if (r != AnalysisResult::WellFormed)
-        return r;
+        return {r, built};
     items.append(declared);
     /* begin-expr and end-expr */
     ExpressionMeaning first = range, last = range;
@@ -441,11 +456,12 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
            where N is the array bound.  If R is an array of unknown bound
            or an array of incomplete type, the program is ill-formed" */
         if (!record.bound_known || !size_of_type(record.operand))
-            return ill_formed(n,
-                              "if R is an array of unknown bound or an "
-                              "array of incomplete type, the program "
-                              "is ill-formed",
-                              "stmt.ranged");
+            return {ill_formed(n,
+                               "if R is an array of unknown bound or an "
+                               "array of incomplete type, the program "
+                               "is ill-formed",
+                               "stmt.ranged"),
+                    built};
         ExpressionMeaning bound = integer_constant(
             FundamentalType::UnsignedLongInt, record.bound, at);
         ExpressionMeaning base = range;
@@ -466,16 +482,18 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             require_complete(c);
             if (entity_table[c].kind != Entity::Kind::ClassType ||
                 !entity_table[c].details().size)
-                return not_supported_because(
-                    n, "stmt.ranged",
-                    "a range of an incomplete or unanalysed class");
+                return {not_supported_because(
+                            n, "stmt.ranged",
+                            "a range of an incomplete or unanalysed class"),
+                        built};
             bool ambiguous = false;
             member = class_member_lookup(c, begin_name, ambiguous) &&
                      class_member_lookup(c, end_name, ambiguous);
             if (ambiguous)
-                return not_supported_because(
-                    n, "class.member.lookup",
-                    "an ambiguous begin or end member");
+                return {
+                    not_supported_because(n, "class.member.lookup",
+                                          "an ambiguous begin or end member"),
+                    built};
         }
         /* /1.3: "otherwise, begin-expr and end-expr are begin(range) and
            end(range), respectively, where begin and end are looked up in
@@ -486,18 +504,18 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
             r = range_call(n, at, range, end_name, member, last);
     }
     if (r != AnalysisResult::WellFormed)
-        return r;
+        return {r, built};
     /* auto begin = begin-expr ; auto end = end-expr ; */
     ExpressionMeaning begin, end;
     r = exposition_variable(n, at, first, placeholder_type(false), false,
                             declared, begin);
     if (r != AnalysisResult::WellFormed)
-        return r;
+        return {r, built};
     items.append(declared);
     r = exposition_variable(n, at, last, placeholder_type(false), false,
                             declared, end);
     if (r != AnalysisResult::WellFormed)
-        return r;
+        return {r, built};
     items.append(declared);
     /* begin != end */
     ExpressionMeaning left = begin, right = end, condition;
@@ -506,25 +524,26 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
     if (r == AnalysisResult::WellFormed)
         r = contextual_bool(n, condition);
     if (r != AnalysisResult::WellFormed)
-        return r;
+        return {r, built};
     /* ++begin */
     ExpressionMeaning step = begin;
     r = increment_of(n, at, SyntaxElement(), false, false, step);
     if (r != AnalysisResult::WellFormed)
-        return r;
+        return {r, built};
     /* for-range-declaration = * begin ; */
     ExpressionMeaning element = begin;
     r = indirection_of(n, at, SyntaxElement(), element);
     if (r != AnalysisResult::WellFormed)
-        return r;
+        return {r, built};
     SemanticIndex variable = {};
-    r = for_range_declaration(range_declaration, element, variable);
+    r = for_range_declaration(range_declaration, element).into(variable);
     if (r != AnalysisResult::WellFormed)
-        return r;
+        return {r, built};
     SemanticIndex body = {};
     function_state.loops++;
     function_state.breakable++;
-    result = substatement(last_element(n.elements()), statement_scope, body);
+    result =
+        substatement(last_element(n.elements()), statement_scope).into(body);
     function_state.loops--;
     function_state.breakable--;
     auto loop_body = make<node::Block>(at, {.statements = {variable, body}});
@@ -533,7 +552,7 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                                                .substatement = loop_body}));
     built = make<node::Block>(first_token(first_element(n.elements())),
                               {.statements = items});
-    return result;
+    return {result, built};
 }
 
 /*
@@ -544,9 +563,10 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
  *         attribute-specifier-seq_opt decl-specifier-seq declarator
  *         attribute-specifier-seq_opt decl-specifier-seq ref-qualifier_opt [ identifier-list ]
  */
-AnalysisResult SemanticAnalysis::for_range_declaration(
-    SyntaxElement d, const ExpressionMeaning &element, SemanticIndex &built)
+Built SemanticAnalysis::for_range_declaration(SyntaxElement d,
+                                              const ExpressionMeaning &element)
 {
+    SemanticIndex built;
     SyntaxRef at = node_of(d);
     /* standard attributes without effect before it ([[maybe_unused]]) */
     uint32_t lead = 0;
@@ -568,9 +588,11 @@ AnalysisResult SemanticAnalysis::for_range_declaration(
     if ((at.size() != lead + 2 && !binding) ||
         !declared.first.is(SyntaxKind::DeclSpecifierSeq))
         /* an attribute-specifier-seq */
-        return not_supported_because(
-            at, "stmt.ranged",
-            "an attribute or unexpected part in a for-range-declaration");
+        return {
+            not_supported_because(
+                at, "stmt.ranged",
+                "an attribute or unexpected part in a for-range-declaration"),
+            built};
     Specified s;
     placeholder_allowed = true;
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
@@ -581,21 +603,23 @@ AnalysisResult SemanticAnalysis::for_range_declaration(
        The decl-specifier-seq shall not define a class or enumeration." */
     if (s.typedef_ || s.static_ || s.extern_ || s.inline_ || s.virtual_ ||
         s.friend_ || s.explicit_)
-        return ill_formed(at,
-                          "in the decl-specifier-seq of a "
-                          "for-range-declaration, each decl-specifier shall "
-                          "be either a type-specifier or constexpr",
-                          "stmt.ranged");
+        return {ill_formed(at,
+                           "in the decl-specifier-seq of a "
+                           "for-range-declaration, each decl-specifier shall "
+                           "be either a type-specifier or constexpr",
+                           "stmt.ranged"),
+                built};
     {
         /* "The decl-specifier-seq shall not define a class or
            enumeration." */
         auto seq = declared.first;
         for (SyntaxElement c : seq.elements()) {
             if (c.is(SyntaxKind::ClassSpecifier, SyntaxKind::EnumSpecifier))
-                return ill_formed(at,
-                                  "the decl-specifier-seq shall not define a "
-                                  "class or enumeration",
-                                  "stmt.ranged");
+                return {ill_formed(at,
+                                   "the decl-specifier-seq shall not define a "
+                                   "class or enumeration",
+                                   "stmt.ranged"),
+                        built};
         }
     }
     size_t first = block_variables.size();
@@ -608,10 +632,10 @@ AnalysisResult SemanticAnalysis::for_range_declaration(
     if (r != AnalysisResult::WellFormed) {
         block_variables.resize(first);
         hold_names(at);
-        return r;
+        return {r, built};
     }
     built = declaration_statements(first, first_token(d));
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, built};
 }
 
 } // namespace cplusplus

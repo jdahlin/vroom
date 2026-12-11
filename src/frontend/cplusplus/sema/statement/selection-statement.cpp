@@ -44,17 +44,18 @@ struct StatementParts {
  * (after !, the second), is in an immediate function context; the node's b is
  * that one and c the one run at run time (op 2).
  */
-AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
-                                                        SemanticIndex &built)
+Built SemanticAnalysis::consteval_if_statement(SelectionStatement n)
 {
+    SemanticIndex built;
     bool negated =
         first_element(n.elements(1)).is(PreprocessingOpOrPunc::Exclamation);
     uint32_t first = 2;
     if (negated)
         first = 3;
     if (first >= n.size())
-        return not_supported_because(n, "stmt.if",
-                                     "an if consteval with too few parts");
+        return {not_supported_because(n, "stmt.if",
+                                      "an if consteval with too few parts"),
+                built};
     TokenIndex at = first_element(n.elements()).token();
     SemanticIndex evaluated = {}, run = {};
     AnalysisResult result = AnalysisResult::WellFormed;
@@ -62,8 +63,9 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         ScopedValue<bool> immediate(consteval_branch,
                                     consteval_branch || !negated);
         SemanticIndex made = {};
-        result = worse(result,
-                       substatement(first_element(n.elements(first)), 0, made));
+        result =
+            worse(result,
+                  substatement(first_element(n.elements(first)), 0).into(made));
         if (negated)
             run = made;
         else
@@ -73,9 +75,9 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
         ScopedValue<bool> immediate(consteval_branch,
                                     consteval_branch || negated);
         SemanticIndex made = {};
-        result =
-            worse(result,
-                  substatement(first_element(n.elements(first + 2)), 0, made));
+        result = worse(
+            result,
+            substatement(first_element(n.elements(first + 2)), 0).into(made));
         if (negated)
             evaluated = made;
         else
@@ -83,7 +85,7 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
     }
     built = make<node::IfStatement>(
         at, {.substatement = evaluated, .otherwise = run, .mode = uint8_t{2}});
-    return result;
+    return {result, built};
 }
 
 /*
@@ -97,18 +99,19 @@ AnalysisResult SemanticAnalysis::consteval_if_statement(SelectionStatement n,
  * [stmt.if]/3 and [stmt.switch]/5: an init-statement's names are local to
  * the statement, as the condition's are ([basic.scope.block]/3).
  */
-AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
-                                                     SemanticIndex &built)
+Built SemanticAnalysis::selection_statement(SelectionStatement n)
 {
+    SemanticIndex built;
     if (n.size() >= 3 && first_element(n.elements()).is_token() &&
         (first_element(n.elements(1)).is(PreprocessingOpOrPunc::Exclamation) ||
          (first_element(n.elements(1)).is_token() &&
           first_element(n.elements(1)).keyword() ==
               StandardKeyword::Consteval)))
-        return consteval_if_statement(n, built);
+        return {consteval_if_statement(n).into(built), built};
     if (n.size() < 5 || !first_element(n.elements()).is_token())
-        return not_supported_because(
-            n, "stmt.if", "a selection statement with too few parts");
+        return {not_supported_because(
+                    n, "stmt.if", "a selection statement with too few parts"),
+                built};
     /* [stmt.if]/1: if constexpr */
     bool constexpr_if =
         first_element(n.elements(1)).is_token() &&
@@ -118,7 +121,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         open = 2;
     if (n.size() < open + 4 || !first_element(n.elements(open))
                                     .is(PreprocessingOpOrPunc::LeftParenthesis))
-        return not_supported_because(n, "stmt.if", "a missing parenthesis");
+        return {not_supported_because(n, "stmt.if", "a missing parenthesis"),
+                built};
     bool is_switch =
         first_element(n.elements()).keyword() == StandardKeyword::Switch;
     StatementParts parts;
@@ -132,8 +136,10 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         inside.append(part[i]);
     }
     if (i + 1 >= n.size() || inside.empty() || inside.size() > 2)
-        return not_supported_because(
-            n, "stmt.select", "a parenthesized condition of unexpected shape");
+        return {not_supported_because(
+                    n, "stmt.select",
+                    "a parenthesized condition of unexpected shape"),
+                built};
     if (inside.size() == 2) {
         parts.has_init = true;
         parts.init = inside[0];
@@ -152,7 +158,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
     SemanticIndex init = {}, body = {}, otherwise = {};
     if (parts.has_init)
         result = with_value(declarations_claimable, false,
-                            [&] { return statement(parts.init, init); });
+                            [&] { return statement(parts.init).into(init); });
     ExpressionMeaning m;
     AnalysisResult c = condition(parts.condition, is_switch, m);
     result = worse(result, c);
@@ -191,7 +197,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             current_scope = outer;
             built = make<node::IfStatement>(
                 at, {.condition = m.node, .init = init});
-            return worse(result, AnalysisResult::Unsupported);
+            return {worse(result, AnalysisResult::Unsupported), built};
         }
         bool taken = constant && value.value != 0;
         /* (no call of the conversion at run time: the declaration, then the
@@ -215,7 +221,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
         auto substatement_of = [&](SyntaxElement s, bool discarded,
                                    SemanticIndex &node) {
             if (!discarded)
-                return substatement(s, statement_scope, node);
+                return substatement(s, statement_scope).into(node);
             /* (a statement of the tree that does nothing, not an absent
                one) */
             node = make<node::NullStatement>(s.first_token());
@@ -224,7 +230,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             ScopedValue<unsigned> unused(unevaluated, unevaluated + 1);
             ScopedValue<bool> skipped(function_state.discarded, true);
             SemanticIndex dropped = {};
-            return substatement(s, statement_scope, dropped);
+            return substatement(s, statement_scope).into(dropped);
         };
         bool known = constant;
         /* (in an instantiation, a condition the analysis could not decide
@@ -236,7 +242,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             current_scope = outer;
             built = make<node::IfStatement>(
                 at, {.condition = m.node, .init = init});
-            return result;
+            return {result, built};
         }
         result =
             worse(result, substatement_of(parts.body, known && !taken, body));
@@ -260,13 +266,15 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
                                              .init = init,
                                              .mode = uint8_t{folds},
                                              .selected = folded});
-        return result;
+        return {result, built};
     }
     if (!is_switch) {
-        result = worse(result, substatement(parts.body, statement_scope, body));
+        result =
+            worse(result, substatement(parts.body, statement_scope).into(body));
         if (parts.has_otherwise)
-            result = worse(result, substatement(parts.otherwise,
-                                                statement_scope, otherwise));
+            result = worse(
+                result,
+                substatement(parts.otherwise, statement_scope).into(otherwise));
         current_scope = outer;
         /* [impl.clang]: CodeGen folds a condition that evaluates to a
            constant (CodeGenFunction::EmitIfStmt's
@@ -290,7 +298,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
                                              .init = init,
                                              .mode = uint8_t{folds},
                                              .selected = folded});
-        return result;
+        return {result, built};
     }
     SwitchRecord sw;
     if (c == AnalysisResult::WellFormed)
@@ -302,7 +310,8 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
     sw.first_value = function_state.case_values.size();
     function_state.switches.append(sw);
     function_state.breakable++;
-    result = worse(result, substatement(parts.body, statement_scope, body));
+    result =
+        worse(result, substatement(parts.body, statement_scope).into(body));
     function_state.breakable--;
     function_state.case_values.resize(sw.first_value);
     function_state.switches.resize(function_state.switches.size() - 1);
@@ -336,7 +345,7 @@ AnalysisResult SemanticAnalysis::selection_statement(SelectionStatement n,
             });
         }
     }
-    return result;
+    return {result, built};
 }
 
 } // namespace cplusplus

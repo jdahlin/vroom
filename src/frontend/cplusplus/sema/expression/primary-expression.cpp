@@ -232,7 +232,7 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
             body_count--;
         for (size_t i = 0; i < body_count; i++) {
             SemanticIndex one = {};
-            result = worse(result, statement(items[i], one));
+            result = worse(result, statement(items[i]).into(one));
             statements.append(one);
         }
         SemanticIndex block = block_statement(n.first_token(), statements);

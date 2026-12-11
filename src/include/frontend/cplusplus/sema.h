@@ -1814,6 +1814,26 @@ template <typename T> class Analysed
         return name##_analysed.result();                                       \
     auto name = name##_analysed.value()
 
+/*
+ * Built: what building a node concludes, and the node, which a construct
+ * that is not well formed may have too.
+ *
+ *     r = statement(s).into(body);      the result; body = the node
+ */
+struct [[nodiscard]] Built {
+    AnalysisResult result;
+    SemanticIndex node;
+    Built(AnalysisResult result, SemanticIndex node = {})
+        : result(result), node(node)
+    {
+    }
+    AnalysisResult into(SemanticIndex &out) const
+    {
+        out = node;
+        return result;
+    }
+};
+
 /* the conclusion about a construct of two parts: ill-formed if either is,
    else unsupported if either is */
 inline AnalysisResult worse(AnalysisResult a, AnalysisResult b)
@@ -6033,14 +6053,13 @@ class SemanticAnalysis
                                          bool &kept);
     /* ---- ext/gnu/labels-as-values.cpp ---- */
     AnalysisResult gnu_label_address(SyntaxRef n, ExpressionMeaning &m);
-    AnalysisResult gnu_computed_goto(SyntaxRef n, SemanticIndex &built);
+    Built gnu_computed_goto(SyntaxRef n);
     AnalysisResult check_indirect_gotos();
     /* ---- ext/gnu/asm-statement.cpp ---- */
-    AnalysisResult gnu_asm_statement(GnuAsmStatement n, SemanticIndex &built);
+    Built gnu_asm_statement(GnuAsmStatement n);
     /* [dcl.asm] the namespace-scope asm-declaration */
     AnalysisResult asm_declaration(AsmDeclaration n);
-    AnalysisResult gnu_asm_operand(GnuAsmOperand n, bool output,
-                                   SemanticIndex &built);
+    Built gnu_asm_operand(GnuAsmOperand n, bool output);
     AnalysisResult clang_convertvector(SyntaxRef n, ExpressionMeaning &m);
     bool builtin_addressof_call(SyntaxRef n);
     bool builtin_shufflevector_call(SyntaxRef n);
@@ -7905,8 +7924,8 @@ class SemanticAnalysis
                             TokenIndex at, SemanticIndex block,
                             SemanticIndex members = {},
                             SemanticIndex destructions = {});
-    AnalysisResult implicit_copy(EntityIndex c, SyntaxRef n, EntityIndex source,
-                                 SemanticIndex &built, bool move = false);
+    Built implicit_copy(EntityIndex c, SyntaxRef n, EntityIndex source,
+                        bool move = false);
     /* [class.dtor]/13: after the body of the destructor of class c, the
        destructors of its members and bases, in the reverse order of
        their construction */
@@ -10072,52 +10091,41 @@ class SemanticAnalysis
                                             SyntaxElement ctor_initializer,
                                             SyntaxElement handlers);
     /* [except.pre]/1, [except.handle]: a function-try-block's handlers, a try_statement whose a is 0 */
-    AnalysisResult function_handlers(SyntaxElement handlers,
-                                     SemanticIndex &built);
-    AnalysisResult handlers(SyntaxElement n,
-                            CheckedSpan<const SyntaxElement> parts,
-                            SemanticIndex &built, EntityIndex conflicts = {});
+    Built function_handlers(SyntaxElement handlers);
+    Built handlers(SyntaxElement n, CheckedSpan<const SyntaxElement> parts,
+                   EntityIndex conflicts = {});
     /* [class.base.init]: a constructor's member initializations, the
        statements of a block (function_body's b) */
-    AnalysisResult
-    ctor_initializer(SyntaxElement list, SemanticIndex &built,
+    Built
+    ctor_initializer(SyntaxElement list,
                      Optional<const struct InheritedCall &> inherited = {});
     void collect_labels(SyntaxElement s);
     /* the statement functions give the statement's node in built (when
        well-formed) */
-    AnalysisResult statement(SyntaxElement s, SemanticIndex &built);
-    AnalysisResult attributed_statement(Statement n, SemanticIndex &built);
+    Built statement(SyntaxElement s);
+    Built attributed_statement(Statement n);
     /* [ext:clang_musttail] musttail on the return statement built: clang's
        rules (built's op is then 1: a tail call or an error in lowering) */
-    AnalysisResult musttail_return(Statement n, SemanticIndex &built);
+    Built musttail_return(Statement n, SemanticIndex returned);
     bool musttail_similar(QualifiedType a, QualifiedType b) const;
     /* a substatement ([stmt.pre]/2): a block scope of its own whose
        outermost names shall not redeclare conflicts' */
-    AnalysisResult substatement(SyntaxElement s, EntityIndex conflicts,
-                                SemanticIndex &built);
-    AnalysisResult compound_statement(CompoundStatement n,
-                                      EntityIndex conflicts,
-                                      SemanticIndex &built);
-    AnalysisResult block_items(SyntaxRef n, SemanticIndex &built);
-    AnalysisResult expression_statement(ExpressionStatement n,
-                                        SemanticIndex &built);
-    AnalysisResult consteval_if_statement(SelectionStatement n,
-                                          SemanticIndex &built);
-    AnalysisResult selection_statement(SelectionStatement n,
-                                       SemanticIndex &built);
-    AnalysisResult iteration_statement(IterationStatement n,
-                                       SemanticIndex &built);
+    Built substatement(SyntaxElement s, EntityIndex conflicts);
+    Built compound_statement(CompoundStatement n, EntityIndex conflicts);
+    Built block_items(SyntaxRef n);
+    Built expression_statement(ExpressionStatement n);
+    Built consteval_if_statement(SelectionStatement n);
+    Built selection_statement(SelectionStatement n);
+    Built iteration_statement(IterationStatement n);
     /* [except.pre]: a try-block, and one of its handlers */
     bool entry_label(SyntaxElement n, bool switched) const;
-    AnalysisResult try_block(TryBlock n, SemanticIndex &built);
+    Built try_block(TryBlock n);
     /* conflicts: a function-try-block's parameter scope, whose names the handler shall not
        redeclare ([basic.scope.block]/2) */
-    AnalysisResult handler(Handler n, SemanticIndex &built,
-                           EntityIndex conflicts = {});
+    Built handler(Handler n, EntityIndex conflicts = {});
     /* [stmt.ranged]: the range-based for statement n, whose
        for-range-declaration is its child declaration */
-    AnalysisResult range_based_for(SyntaxRef n, uint32_t declaration,
-                                   SemanticIndex &built);
+    Built range_based_for(SyntaxRef n, uint32_t declaration);
     AnalysisResult exposition_variable(SyntaxRef n, TokenIndex at,
                                        ExpressionMeaning &m, QualifiedType type,
                                        bool named, SemanticIndex &declaration,
@@ -10125,9 +10133,8 @@ class SemanticAnalysis
     AnalysisResult range_call(SyntaxRef n, TokenIndex at,
                               const ExpressionMeaning &range, uint32_t name,
                               bool member, ExpressionMeaning &m);
-    AnalysisResult for_range_declaration(SyntaxElement d,
-                                         const ExpressionMeaning &element,
-                                         SemanticIndex &built);
+    Built for_range_declaration(SyntaxElement d,
+                                const ExpressionMeaning &element);
     /* ---- [dcl.struct.bind] structured bindings (structured-binding.cpp) */
     /* the structured binding declaration whose ref-qualifier_opt [
        identifier-list ] starts at child first of declaration, its
@@ -10174,8 +10181,8 @@ class SemanticAnalysis
        else of static storage duration with this linkage (at namespace
        scope) */
     Entity::Linkage binding_storage = Entity::Linkage::None;
-    AnalysisResult jump_statement(JumpStatement n, SemanticIndex &built);
-    AnalysisResult labeled_statement(LabeledStatement n, SemanticIndex &built);
+    Built jump_statement(JumpStatement n);
+    Built labeled_statement(LabeledStatement n);
     AnalysisResult case_value(SyntaxRef n, SyntaxElement value,
                               size_t innermost, uint64_t &out);
     AnalysisResult case_label(SyntaxRef n, SyntaxElement low,

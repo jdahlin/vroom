@@ -2315,10 +2315,10 @@ AnalysisResult SemanticAnalysis::construct(
  * mem-initializers)."  /9: a member not named is default-initialized: no
  * initialization for the members analysis has.
  */
-AnalysisResult SemanticAnalysis::ctor_initializer(
-    SyntaxElement list, SemanticIndex &built,
-    Optional<const struct InheritedCall &> inherited)
+Built SemanticAnalysis::ctor_initializer(
+    SyntaxElement list, Optional<const struct InheritedCall &> inherited)
 {
+    SemanticIndex built;
     EntityIndex c = current_class();
     TokenIndex at = current_declaration.first_token();
     if (defining_defaulted_member)
@@ -2339,10 +2339,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                            !item_expands.empty()) {
                     item_expands[item_expands.size() - 1] = true;
                 } else if (!one.is(PreprocessingOpOrPunc::Comma)) {
-                    return not_supported_because(
-                        list, "class.base.init",
-                        "a mem-initializer-list element that is no "
-                        "mem-initializer, ellipsis or comma");
+                    return {not_supported_because(
+                                list, "class.base.init",
+                                "a mem-initializer-list element that is no "
+                                "mem-initializer, ellipsis or comma"),
+                            built};
                 }
             }
         } else if (item.is(SyntaxKind::MemInitializer)) {
@@ -2396,9 +2397,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                      expression_list_meanings(first_element(item.elements(2)),
                                               arguments, listed_arguments));
             } else if (item.size() != 3) {
-                return not_supported_because(
-                    item, "class.base.init",
-                    "a delegating mem-initializer of an unhandled form");
+                return {
+                    not_supported_because(
+                        item, "class.base.init",
+                        "a delegating mem-initializer of an unhandled form"),
+                    built};
             }
             ScopedValue<bool> delegating(constructing_base, true);
             VTRY(r, construct(item, entity_table[c].type, arguments, {}, value,
@@ -2418,7 +2421,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             });
             built =
                 make<node::ExpressionStatement>(id, {.expression = value.node});
-            return AnalysisResult::WellFormed;
+            return {AnalysisResult::WellFormed, built};
         }
         if (semantics[value.node].type.unqualified() ==
             entity_table[c].type.unqualified()) {
@@ -2428,11 +2431,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                         .right = value.node,
                                         .op = PreprocessingOpOrPunc::Equal});
             built = make<node::ExpressionStatement>(id, {.expression = copy});
-            return AnalysisResult::WellFormed;
+            return {AnalysisResult::WellFormed, built};
         }
-        return not_supported_because(
-            item, "class.base.init",
-            "a delegating initialization that is not a constructor call");
+        return {
+            not_supported_because(
+                item, "class.base.init",
+                "a delegating initialization that is not a constructor call"),
+            built};
     }
     /* [class.base.init]/13: "(13.2) Then, direct base classes are
        initialized in declaration order as they appear in the
@@ -2473,14 +2478,17 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         /* mem-initializer-id ( expression-list_opt ) or braced-init-list */
         InitializerParts written = InitializerParts::after(item, 1);
         if (!item.size())
-            return not_supported_because(item, "class.base.init",
-                                         "an empty mem-initializer");
+            return {not_supported_because(item, "class.base.init",
+                                          "an empty mem-initializer"),
+                    built};
         uint32_t times = 1;
         if (item_expands[idx]) {
             if (!expansion_count(item.first_token(), item.end_token(), times))
-                return not_supported_because(item, "temp.variadic",
-                                             "a mem-initializer pack expansion "
-                                             "whose length is not known");
+                return {
+                    not_supported_because(item, "temp.variadic",
+                                          "a mem-initializer pack expansion "
+                                          "whose length is not known"),
+                    built};
         }
         for (uint32_t exp_k = 0; exp_k < times; exp_k++) {
             ExpansionScope scope(*this, item_expands[idx], exp_k);
@@ -2496,24 +2504,28 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* [class.base.init]/3: a base class named by its type. */
                 VTRY(r, base_class_name(written_id, item, qualified_class, id));
                 if (qualified_class == c)
-                    return not_supported_because(
-                        item, "class.base.init",
-                        "a base-class mem-initializer that names the "
-                        "constructor's own class");
+                    return {not_supported_because(
+                                item, "class.base.init",
+                                "a base-class mem-initializer that names the "
+                                "constructor's own class"),
+                            built};
                 name = tokens.identifier(id);
             } else {
                 if (!written_id.is_identifier())
-                    return not_supported_because(item, "class.base.init",
-                                                 "a mem-initializer-id that is "
-                                                 "no identifier or class name");
+                    return {
+                        not_supported_because(item, "class.base.init",
+                                              "a mem-initializer-id that is "
+                                              "no identifier or class name"),
+                        built};
                 id = written_id.token();
                 name = tokens.identifier(id);
                 if (name == entity_table[c].name)
                     /* [class.base.init]/6: a delegating constructor */
-                    return not_supported_because(
-                        item, "class.base.init",
-                        "a delegating constructor mem-initializer among other "
-                        "forms");
+                    return {not_supported_because(item, "class.base.init",
+                                                  "a delegating constructor "
+                                                  "mem-initializer among other "
+                                                  "forms"),
+                            built};
                 /* ([temp.variadic]/7: in a pack expansion a base pack's
                    name is its element) */
                 e = declared_in(c, name, LookupFilter::Any);
@@ -2566,13 +2578,16 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                    mem-initializer is ill-formed." */
                 if (e && !entity_table[e].virtual_base &&
                     virtual_base_of(c, base))
-                    return ill_formed_at_token(
-                        id,
-                        "if a mem-initializer-id is ambiguous because it "
-                        "designates both a direct non-virtual base class and "
-                        "an inherited virtual base class, the "
-                        "mem-initializer is ill-formed",
-                        "class.base.init");
+                    return {
+                        ill_formed_at_token(
+                            id,
+                            "if a mem-initializer-id is ambiguous because it "
+                            "designates both a direct non-virtual base class "
+                            "and "
+                            "an inherited virtual base class, the "
+                            "mem-initializer is ill-formed",
+                            "class.base.init"),
+                        built};
                 /* [class.base.init]/2: "a direct or virtual base" */
                 if (!e && base &&
                     entity_table[base].kind == Entity::Kind::ClassType)
@@ -2581,20 +2596,23 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                     entity_table[base].kind == Entity::Kind::ClassType) {
                     bool ambiguous = false;
                     if (base_step(c, base, ambiguous))
-                        return ill_formed_at_token(
-                            id,
-                            "a mem-initializer-id shall name a direct or "
-                            "virtual base of the constructor's class",
-                            "class.base.init");
+                        return {
+                            ill_formed_at_token(
+                                id,
+                                "a mem-initializer-id shall name a direct or "
+                                "virtual base of the constructor's class",
+                                "class.base.init"),
+                            built};
                 }
             }
             if (!e || entity_table[e].kind != Entity::Kind::Variable ||
                 !entity_table[e].nonstatic_member) {
                 if (e && entity_table[e].kind == Entity::Kind::None)
-                    return not_supported_because(
-                        item, "over",
-                        "a mem-initializer naming a member whose declaration "
-                        "was not analysed");
+                    return {not_supported_because(item, "over",
+                                                  "a mem-initializer naming a "
+                                                  "member whose declaration "
+                                                  "was not analysed"),
+                            built};
                 /* [class.base.init]/2: a complete class that is no base,
                    in a class that is no template's */
                 /* (named by its own name: an alias is not judged) */
@@ -2610,34 +2628,40 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         Entity::Kind::TypedefName &&
                     type_table[entity_table[found_name].type.unqualified()]
                             .kind == Type::Kind::Fundamental)
-                    return ill_formed_at_token(
-                        id, "a mem-initializer-id shall name a class",
-                        "class.base.init");
+                    return {ill_formed_at_token(
+                                id, "a mem-initializer-id shall name a class",
+                                "class.base.init"),
+                            built};
                 if (!e && named_base && entity_table[named_base].name == name &&
                     entity_table[named_base].kind == Entity::Kind::ClassType &&
                     entity_table[named_base].defined && !templated_class(c) &&
                     !depends_on_template_parameter(
                         entity_table[named_base].type))
-                    return ill_formed_at_token(
-                        id,
-                        "a mem-initializer-id shall name a direct or virtual "
-                        "base of the constructor's class",
-                        "class.base.init");
+                    return {
+                        ill_formed_at_token(id,
+                                            "a mem-initializer-id shall name a "
+                                            "direct or virtual "
+                                            "base of the constructor's class",
+                                            "class.base.init"),
+                        built};
                 if (!e && (qualified_class || found_name))
                     /* a name of an enclosing scope */
-                    return not_supported_because(
-                        item, "class.base.init",
-                        "a mem-initializer naming something found that is no "
-                        "member or base of the class");
-                return ill_formed_at_token(
-                    id,
-                    "unless the mem-initializer-id names "
-                    "the constructor's class, a "
-                    "non-static data member of the "
-                    "constructor's class, or a direct or "
-                    "virtual base of that class, the "
-                    "mem-initializer is ill-formed",
-                    "class.base.init");
+                    return {
+                        not_supported_because(item, "class.base.init",
+                                              "a mem-initializer naming "
+                                              "something found that is no "
+                                              "member or base of the class"),
+                        built};
+                return {
+                    ill_formed_at_token(id,
+                                        "unless the mem-initializer-id names "
+                                        "the constructor's class, a "
+                                        "non-static data member of the "
+                                        "constructor's class, or a direct or "
+                                        "virtual base of that class, the "
+                                        "mem-initializer is ill-formed",
+                                        "class.base.init"),
+                    built};
             }
             /* [class.base.init]/2: a member of an anonymous union
            ([class.union.anon]) is initialized in its unnamed object */
@@ -2652,22 +2676,24 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             while (slot < subobjects.size() && subobjects[slot] != target)
                 slot++;
             if (slot == subobjects.size())
-                return not_supported_because(
-                    item, "class.base.init",
-                    "a mem-initializer for a member that is no subobject the "
-                    "constructor initializes");
+                return {not_supported_because(item, "class.base.init",
+                                              "a mem-initializer for a member "
+                                              "that is no subobject the "
+                                              "constructor initializes"),
+                        built};
             /* [class.base.init]/4: "if a mem-initializer-id designates the
            same member or base class more than once, the program is
            ill-formed" (clang's "multiple initializations"); an anonymous
            struct's distinct members share one unnamed object */
             if (initialized[slot] &&
                 (target == e || entity_table[entity_table[e].enclosing].union_))
-                return ill_formed_at_token(
-                    id,
-                    "a mem-initializer-list shall not "
-                    "designate the same member more than "
-                    "once",
-                    "class.base.init");
+                return {
+                    ill_formed_at_token(id,
+                                        "a mem-initializer-list shall not "
+                                        "designate the same member more than "
+                                        "once",
+                                        "class.base.init"),
+                    built};
             QualifiedType type = entity_table[e].type;
             /* a copy: subobject and the initializer add types, which may move
            type_table's */
@@ -2684,10 +2710,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 if (!written || written.list ||
                     type_table[element.unqualified()].kind ==
                         Type::Kind::ClassType)
-                    return not_supported_because(
-                        item, "class.base.init",
-                        "an array member initializer that is not a "
-                        "braced-init-list or () of scalars");
+                    return {not_supported_because(
+                                item, "class.base.init",
+                                "an array member initializer that is not a "
+                                "braced-init-list or () of scalars"),
+                            built};
             }
             ExpressionMeaning object;
             VTRY(r, subobject(id, e, object));
@@ -2700,11 +2727,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 EntityIndex k = element_class(type);
                 if (k && entity_table[k].kind == Entity::Kind::ClassType &&
                     destructor_deleted(k))
-                    return ill_formed_at_token(
-                        id,
-                        "the destructor of a union member a mem-initializer "
-                        "initializes is used and it is deleted",
-                        "class.base.init");
+                    return {ill_formed_at_token(
+                                id,
+                                "the destructor of a union member a "
+                                "mem-initializer "
+                                "initializes is used and it is deleted",
+                                "class.base.init"),
+                            built};
             }
             if (record.kind == Type::Kind::ClassType &&
                 has_constructors(record.entity)) {
@@ -2748,7 +2777,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         return list_initialization(braced, type, true, listed);
                     });
                     if (r != AnalysisResult::WellFormed)
-                        return r;
+                        return {r, built};
                     if (auto construct_node =
                             semantics.get<node::Construct>(listed.node);
                         construct_node && !construct_node.object()) {
@@ -2794,21 +2823,25 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                 entity_table[record.entity].details().size;
                     }
                     if (!stored && !aggregate_built_in_place(listed.node))
-                        return not_supported_because(
-                            item, "class.base.init",
-                            "a braced initializer whose value cannot be stored "
-                            "in the base or member");
+                        return {
+                            not_supported_because(item, "class.base.init",
+                                                  "a braced initializer whose "
+                                                  "value cannot be stored "
+                                                  "in the base or member"),
+                            built};
                     set_slot(slot, id,
                              subobject_store(object, type, id, listed.node,
                                              !stored));
                     continue;
                 } else if (!written)
-                    return not_supported_because(
-                        item, "class.base.init",
-                        "a mem-initializer with neither parentheses contents "
-                        "nor braces that is not handled");
+                    return {
+                        not_supported_because(item, "class.base.init",
+                                              "a mem-initializer with neither "
+                                              "parentheses contents "
+                                              "nor braces that is not handled"),
+                        built};
                 if (r != AnalysisResult::WellFormed)
-                    return r;
+                    return {r, built};
                 if (!entity_table[e].base_subobject && arguments.size() == 1 &&
                     !listed_arguments[0].is(SyntaxKind::BracedInitList) &&
                     type_table[arguments[0].type.unqualified()].kind ==
@@ -2858,7 +2891,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 }
                 constructing_base = false;
                 if (r != AnalysisResult::WellFormed)
-                    return r;
+                    return {r, built};
                 if (arguments.empty())
                     value.node = mark_value_initialization(value.node);
                 if (semantics[value.node].kind != node::Construct) {
@@ -2876,9 +2909,10 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 if (elided)
                     /* (the copy or move constructor of the class is called:
                    [class.copy.elision]/1 calls none) */
-                    return not_supported_because(
-                        item, "class.copy.elision",
-                        "a mem-initializer where copy elision applies");
+                    return {not_supported_because(
+                                item, "class.copy.elision",
+                                "a mem-initializer where copy elision applies"),
+                            built};
                 set_slot(slot, id,
                          make<node::ExpressionStatement>(
                              id, {.expression = value.node}));
@@ -2925,25 +2959,30 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                                 InitForm::Direct)
                                     .into(value);
                         } else {
-                            return not_supported_because(
-                                item, "temp.variadic",
-                                "a pack expansion inside the expression-list "
-                                "of a member initializer");
+                            return {not_supported_because(
+                                        item, "temp.variadic",
+                                        "a pack expansion inside the "
+                                        "expression-list "
+                                        "of a member initializer"),
+                                    built};
                         }
                     } else if (record.kind != Type::Kind::ClassType) {
-                        return ill_formed(
-                            item,
-                            "if the entity being initialized does "
-                            "not have class type, the "
-                            "expression-list in a parenthesized "
-                            "initializer shall be a single "
-                            "expression",
-                            "dcl.init");
+                        return {
+                            ill_formed(item,
+                                       "if the entity being initialized does "
+                                       "not have class type, the "
+                                       "expression-list in a parenthesized "
+                                       "initializer shall be a single "
+                                       "expression",
+                                       "dcl.init"),
+                            built};
                     } else {
-                        return not_supported_because(
-                            item, "dcl.init",
-                            "a parenthesized list of several expressions for a "
-                            "class member");
+                        return {
+                            not_supported_because(item, "dcl.init",
+                                                  "a parenthesized list of "
+                                                  "several expressions for a "
+                                                  "class member"),
+                            built};
                     }
                 } else if (entity_table[e].base_subobject &&
                            entity_table[e].field == UINT32_MAX) {
@@ -2993,10 +3032,12 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         source.type.unqualified() != type.unqualified() ||
                         !copies_bytes(record.entity) ||
                         base.details().data_size != base.object_size())
-                        return not_supported_because(
-                            item, "class.base.init",
-                            "a base class initialized from a single "
-                            "expression that is not a constructor call");
+                        return {
+                            not_supported_because(
+                                item, "class.base.init",
+                                "a base class initialized from a single "
+                                "expression that is not a constructor call"),
+                            built};
                     r = initialize_with(item, source, type, InitForm::Direct)
                             .into(value);
                 } else {
@@ -3004,12 +3045,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                                         value);
                 }
             } else {
-                return not_supported_because(
-                    item, "class.base.init",
-                    "a mem-initializer of an unhandled form");
+                return {not_supported_because(
+                            item, "class.base.init",
+                            "a mem-initializer of an unhandled form"),
+                        built};
             }
             if (r != AnalysisResult::WellFormed)
-                return r;
+                return {r, built};
             /* [class.base.init]/8: "A temporary expression bound to a
                reference member in a mem-initializer is ill-formed" */
             if ((record.kind == Type::Kind::LvalueReference ||
@@ -3017,11 +3059,12 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 value.node &&
                 semantics[value.node].kind == node::BindReference &&
                 semantics[value.node].category == ValueCategory::Prvalue)
-                return ill_formed(item,
-                                  "a temporary expression bound to a "
-                                  "reference member in a mem-initializer is "
-                                  "ill-formed",
-                                  "class.base.init");
+                return {ill_formed(item,
+                                   "a temporary expression bound to a "
+                                   "reference member in a mem-initializer is "
+                                   "ill-formed",
+                                   "class.base.init"),
+                        built};
             /* the member's initialization: its bytes, stored as by an
            assignment to (*this).member */
             set_slot(slot, id, subobject_store(object, type, id, value.node));
@@ -3106,11 +3149,12 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
               record.kind == Type::Kind::Enumeration)))
             /* [dcl.init]/12, /7: a reference default-initialized, or an
                object of const-qualified type that is no class */
-            return ill_formed(current_declaration,
-                              "a reference member or a const member of "
-                              "non-class type is not initialized by the "
-                              "constructor",
-                              "class.base.init");
+            return {ill_formed(current_declaration,
+                               "a reference member or a const member of "
+                               "non-class type is not initialized by the "
+                               "constructor",
+                               "class.base.init"),
+                    built};
         /* [class.base.init]/9.2: an anonymous union's variant members a
            user-provided constructor does not name are not initialized: the
            union's deleted default constructor is not called (libc++'s
@@ -3130,10 +3174,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                instead */
             if (cxx03_default_used(record.entity))
                 continue;
-            return ill_formed(current_declaration,
-                              "a subobject's default constructor, which is "
-                              "deleted, is called by the constructor",
-                              "dcl.fct.def.delete");
+            return {ill_formed(current_declaration,
+                               "a subobject's default constructor, which is "
+                               "deleted, is called by the constructor",
+                               "dcl.fct.def.delete"),
+                    built};
         }
         VTRY(ra,
              default_array_initialization(at, subobjects[i], initialized[i]));
@@ -3168,10 +3213,12 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         entity_table[other.entity].details().anonymous_object ==
                             subobjects[j] &&
                         !variant_initialized(subobjects[j]))
-                        return not_supported_because(
-                            current_declaration, "dcl.constexpr",
-                            "a constexpr constructor that leaves an anonymous "
-                            "union uninitialized before C++20");
+                        return {not_supported_because(
+                                    current_declaration, "dcl.constexpr",
+                                    "a constexpr constructor that leaves an "
+                                    "anonymous "
+                                    "union uninitialized before C++20"),
+                                built};
                 }
             VTRY(r, anonymous_member_initializers(at, record.entity, designated,
                                                   initialized[i]));
@@ -3192,7 +3239,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                       none, object.node, value);
         constructing_base = false;
         if (r != AnalysisResult::WellFormed)
-            return r;
+            return {r, built};
         initialized[i] =
             make<node::ExpressionStatement>(at, {.expression = value.node});
         if (entity_table[subobjects[i]].virtual_base)
@@ -3213,7 +3260,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
         if (SemanticIndex store = vtable_pointer_store(c, at))
             statements.append(store);
     built = block_statement(at, statements);
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, built};
 }
 
 /* [ext:clang_source_location] where the default constructor f of a class
@@ -4712,16 +4759,16 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
                         [entity_table[f].details().inherited_constructor]
                             .enclosing)
                 call.base = d.base;
-        r = ctor_initializer(SyntaxElement(), members, call);
+        r = ctor_initializer(SyntaxElement(), call).into(members);
     } else if (source) {
         bool move =
             type_table[type_table
                            .parameters(entity_table[f].type.unqualified())[0]
                            .unqualified()]
                 .kind == Type::Kind::RvalueReference;
-        r = implicit_copy(c, n, source, members, move);
+        r = implicit_copy(c, n, source, move).into(members);
     } else
-        r = ctor_initializer(SyntaxElement(), members);
+        r = ctor_initializer(SyntaxElement()).into(members);
     finish_synthesized(sf, n, at, make<node::Block>(at), members, destructions);
     if (r == AnalysisResult::IllFormed && after_declaration)
         return ill_formed(n,
@@ -4786,10 +4833,10 @@ AnalysisResult SemanticAnalysis::implicit_definitions(EntityIndex c,
 
 /* [class.copy.ctor]/14: each base and member of *this direct-initialized
    from the corresponding one of the source (the parameter, a const X&) */
-AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
-                                               EntityIndex source,
-                                               SemanticIndex &built, bool move)
+Built SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
+                                      EntityIndex source, bool move)
 {
+    SemanticIndex built;
     TokenIndex at = n.first_token();
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
@@ -4806,7 +4853,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
         else
             r = member_access(at, e, from);
         if (r != AnalysisResult::WellFormed)
-            return r;
+            return {r, built};
         /* [class.copy.ctor]/14: the move constructor initializes each
            subobject from "static_cast<T&&>(x_i)", an xvalue */
         if (move)
@@ -4836,11 +4883,12 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
             InitializedValue value;
             r = construct(n, et, arguments, dst_elem.node, value);
             if (r == AnalysisResult::IllFormed)
-                return not_supported_because(
-                    n, "class.copy.ctor",
-                    "an array element's copy is ill-formed");
+                return {not_supported_because(
+                            n, "class.copy.ctor",
+                            "an array element's copy is ill-formed"),
+                        built};
             if (r != AnalysisResult::WellFormed)
-                return r;
+                return {r, built};
             /* (a trivial constructor selected: the element's bytes) */
             SemanticIndex element = value.node;
             if (element == arguments[0].node)
@@ -4870,12 +4918,14 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
                copy constructor takes a non-const reference: neither is
                analysed */
             if (r == AnalysisResult::IllFormed)
-                return ill_formed(n,
-                                  "a subobject's copy is deleted, ambiguous or "
-                                  "inaccessible (defined as deleted)",
-                                  "class.copy.ctor");
+                return {
+                    ill_formed(n,
+                               "a subobject's copy is deleted, ambiguous or "
+                               "inaccessible (defined as deleted)",
+                               "class.copy.ctor"),
+                    built};
             if (r != AnalysisResult::WellFormed)
-                return r;
+                return {r, built};
             /* a trivial constructor selected where the class's copy is
                not (X(X&&) = default beside a user's X(const X&)): construct
                gives the source, whose bytes are the subobject's */
@@ -4897,9 +4947,10 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
                object ([dcl.init.ref]); for a move, "static_cast<T&&>(x_i)"
                with T an lvalue reference stays an lvalue ([dcl.ref]/6) */
             if (record.kind == Type::Kind::RvalueReference && !move)
-                return not_supported_because(
-                    n, "class.copy.ctor",
-                    "a member of rvalue reference type (defined as deleted)");
+                return {not_supported_because(n, "class.copy.ctor",
+                                              "a member of rvalue reference "
+                                              "type (defined as deleted)"),
+                        built};
             if (record.kind == Type::Kind::LvalueReference)
                 from.category = ValueCategory::Lvalue;
             VTRY_VALUE(bound, initialize_with(n, from, type, InitForm::Direct));
@@ -4921,7 +4972,7 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
     if (SemanticIndex store = vtable_pointer_store(c, at))
         statements.append(store);
     built = block_statement(at, statements);
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, built};
 }
 
 /*

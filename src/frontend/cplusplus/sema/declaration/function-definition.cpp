@@ -435,7 +435,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        default-initializes its bases and members as well */
     if (ctor_init ||
         entity_table[f].special == Entity::SpecialMember::Constructor)
-        result = worse(result, ctor_initializer(ctor_init, members));
+        result = worse(result, ctor_initializer(ctor_init).into(members));
     else if (entity_table[f].special == Entity::SpecialMember::Destructor &&
              !(compound.is(SyntaxKind::CompoundStatement) &&
                compound.size() == 2 &&
@@ -451,7 +451,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         result = worse(result, defaulted_equality(first_token(compound),
                                                   parameter_entities, block));
     else if (!handlers)
-        result = worse(result, block_items(compound, block));
+        result = worse(result, block_items(compound).into(block));
     else {
         /* [except.pre]/2: "A goto, break, return, or continue statement can be used to transfer control
            out of a try block or handler" only: the compound-statement a region of its own, as a
@@ -459,7 +459,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         jump_region_parents.append(function_state.jump_region);
         ScopedValue<uint32_t> region(function_state.jump_region,
                                      jump_region_parents.size());
-        result = worse(result, block_items(compound, block));
+        result = worse(result, block_items(compound).into(block));
     }
     /* [except.handle]/11: "The scope and lifetime of the parameters of a function or constructor extend
        into the handlers of a function-try-block" */
@@ -469,7 +469,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         ScopedValue<bool> in_handler(function_state.constructor_handler,
                                      entity_table[f].special ==
                                          Entity::SpecialMember::Constructor);
-        result = worse(result, function_handlers(handlers, handled));
+        result = worse(result, function_handlers(handlers).into(handled));
         /* C++11's [dcl.constexpr]/3 and /4 (until C++20): the function-body of a constexpr function or
            constructor shall not be a function-try-block; clang's extension */
         if (entity_table[f].constexpr_ &&

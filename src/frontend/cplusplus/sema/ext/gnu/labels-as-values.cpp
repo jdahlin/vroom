@@ -56,13 +56,14 @@ AnalysisResult SemanticAnalysis::gnu_label_address(SyntaxRef n,
 /* [ext:gnu_labels_as_values] goto * expression ;: the operand is
    implicitly converted to const void*, as clang does (an integer is an
    error) */
-AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n,
-                                                   SemanticIndex &built)
+Built SemanticAnalysis::gnu_computed_goto(SyntaxRef n)
 {
+    SemanticIndex built;
     if (!function_state.active || n.size() != 4)
-        return not_supported_because(
-            n, "ext.gnu",
-            "a computed goto outside a function body or of unrecognized form");
+        return {not_supported_because(n, "ext.gnu",
+                                      "a computed goto outside a function body "
+                                      "or of unrecognized form"),
+                built};
     ExpressionMeaning m;
     VTRY(r, expression(first_element(n.elements(2)), m));
     VTRY_SET(r, operand_value(n, m));
@@ -86,7 +87,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n,
         built = make<node::GotoStatement>(
             first_element(n.elements()).token(),
             {.identifier = direct.name, .written_computed = uint8_t{1}});
-        return r;
+        return {r, built};
     }
     QualifiedType pointee = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_const);
@@ -101,7 +102,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n,
     function_state.indirect_gotos.append(g);
     built = make<node::IndirectGotoStatement>(
         first_element(n.elements()).token(), {.address = m.node});
-    return r;
+    return {r, built};
 }
 
 /* [ext:gnu_labels_as_values] at the end of a function: each &&label names a

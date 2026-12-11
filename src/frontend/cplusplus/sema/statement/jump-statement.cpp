@@ -27,39 +27,43 @@ namespace cplusplus
  *         coroutine-return-statement
  *         goto identifier ;
  */
-AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
-                                                SemanticIndex &built)
+Built SemanticAnalysis::jump_statement(JumpStatement n)
 {
+    SemanticIndex built;
     if (!n.size() || !first_element(n.elements()).is_token())
-        return not_supported_because(n, "stmt.jump",
-                                     "a jump statement with no keyword");
+        return {not_supported_because(n, "stmt.jump",
+                                      "a jump statement with no keyword"),
+                built};
     TokenIndex at = first_element(n.elements()).token();
     switch (syntax_parser.keyword_of(tokens[at])) {
     case StandardKeyword::Break:
         /* [stmt.break]/1: "The break statement shall occur only in an
            iteration-statement or a switch statement" */
         if (!function_state.breakable)
-            return ill_formed(n,
-                              "the break statement shall occur only in an "
-                              "iteration-statement or a switch statement",
-                              "stmt.break");
+            return {ill_formed(n,
+                               "the break statement shall occur only in an "
+                               "iteration-statement or a switch statement",
+                               "stmt.break"),
+                    built};
         built = make<node::BreakStatement>(at);
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, built};
     case StandardKeyword::Continue:
         /* [stmt.cont]/1: "The continue statement shall occur only in an
            iteration-statement" */
         if (!function_state.loops)
-            return ill_formed(n,
-                              "the continue statement shall occur only in an "
-                              "iteration-statement",
-                              "stmt.cont");
+            return {ill_formed(n,
+                               "the continue statement shall occur only in an "
+                               "iteration-statement",
+                               "stmt.cont"),
+                    built};
         built = make<node::ContinueStatement>(at);
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, built};
     case StandardKeyword::Goto: {
         if (n.size() != 3 || !first_element(n.elements(1)).is_identifier())
             /* GNU's computed goto */
-            return not_supported_because(n, "stmt.goto",
-                                         "a goto that is not to an identifier");
+            return {not_supported_because(
+                        n, "stmt.goto", "a goto that is not to an identifier"),
+                    built};
         GotoRecord g;
         g.name = tokens.identifier(first_element(n.elements(1)).token());
         g.point.scope = current_scope;
@@ -68,17 +72,18 @@ AnalysisResult SemanticAnalysis::jump_statement(JumpStatement n,
         g.node = n;
         function_state.gotos.append(g);
         built = make<node::GotoStatement>(at, {.identifier = g.name});
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, built};
     }
     case StandardKeyword::Return: {
         SemanticIndex operand = {};
         AnalysisResult r = return_statement(n, operand);
         built = make<node::ReturnStatement>(at, {.operand = operand});
-        return r;
+        return {r, built};
     }
     default:
-        return not_supported_because(n, "stmt.jump",
-                                     "a jump keyword with no rules");
+        return {not_supported_because(n, "stmt.jump",
+                                      "a jump keyword with no rules"),
+                built};
     }
 }
 

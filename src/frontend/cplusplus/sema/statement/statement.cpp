@@ -39,16 +39,17 @@ namespace cplusplus
  * (hold_names), so that nothing after it rests on what it would have
  * declared.
  */
-AnalysisResult SemanticAnalysis::statement(SyntaxElement s,
-                                           SemanticIndex &built)
+Built SemanticAnalysis::statement(SyntaxElement s)
 {
+    SemanticIndex built;
     /* [temp.res]/6: whether a statement's construct names a template
        argument is its own, not its enclosing statement's */
     ScopedValue<bool> named(argument_named, false);
     built = {};
     if (s.is_token())
-        return not_supported_because(current_declaration, "stmt.pre",
-                                     "a statement that is a single token");
+        return {not_supported_because(current_declaration, "stmt.pre",
+                                      "a statement that is a single token"),
+                built};
     /* [stmt.dcl]/1: a block-declaration that declares no object: no code */
     auto declares_nothing = [&](SyntaxRef d) {
         /* (an alias of a variable length array type: its declaration
@@ -63,61 +64,74 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s,
     auto view = s.statement();
     if (!view)
         /* a node the grammar does not place in a statement */
-        return not_supported_because(
-            s, syntax_kind_subclause(SyntaxRef(s.index()).kind()),
-            "a node that is no statement");
-    return view.visit(Overloaded{
-        [&](GnuExtensionDeclaration x) {
-            /* [ext:gnu_extension_keyword]: __extension__ changes no meaning */
-            return statement(first_element(x.elements(1)), built);
-        },
-        [&](CompoundStatement c) { return compound_statement(c, {}, built); },
-        [&](ExpressionStatement e) { return expression_statement(e, built); },
-        [&](SelectionStatement c) { return selection_statement(c, built); },
-        [&](IterationStatement c) { return iteration_statement(c, built); },
-        [&](TryBlock c) { return try_block(c, built); },
-        /* (jump-statement's sum also has these two kinds: the sum's case
+        return {not_supported_because(
+                    s, syntax_kind_subclause(SyntaxRef(s.index()).kind()),
+                    "a node that is no statement"),
+                built};
+    return {
+        view.visit(Overloaded{
+            [&](GnuExtensionDeclaration x) {
+                /* [ext:gnu_extension_keyword]: __extension__ changes no meaning */
+                return statement(first_element(x.elements(1))).into(built);
+            },
+            [&](CompoundStatement c) {
+                return compound_statement(c, {}).into(built);
+            },
+            [&](ExpressionStatement e) {
+                return expression_statement(e).into(built);
+            },
+            [&](SelectionStatement c) {
+                return selection_statement(c).into(built);
+            },
+            [&](IterationStatement c) {
+                return iteration_statement(c).into(built);
+            },
+            [&](TryBlock c) { return try_block(c).into(built); },
+            /* (jump-statement's sum also has these two kinds: the sum's case
            would take them, and report their own subclauses elsewhere) */
-        [&](CoroutineReturnStatement c) {
-            return not_supported_because(c, syntax_kind_subclause(c.kind()),
-                                         "a coroutine return statement");
-        },
-        [&](GnuComputedGoto c) { return gnu_computed_goto(c, built); },
-        [&](GnuAsmStatement c) { return gnu_asm_statement(c, built); },
-        [&](JumpStatement c) { return jump_statement(c, built); },
-        [&](LabeledStatement c) { return labeled_statement(c, built); },
-        [&](SimpleDeclaration d) {
-            /* [stmt.dcl]/1: "A declaration statement introduces one or more
+            [&](CoroutineReturnStatement c) {
+                return not_supported_because(c, syntax_kind_subclause(c.kind()),
+                                             "a coroutine return statement");
+            },
+            [&](GnuComputedGoto c) { return gnu_computed_goto(c).into(built); },
+            [&](GnuAsmStatement c) { return gnu_asm_statement(c).into(built); },
+            [&](JumpStatement c) { return jump_statement(c).into(built); },
+            [&](LabeledStatement c) {
+                return labeled_statement(c).into(built);
+            },
+            [&](SimpleDeclaration d) {
+                /* [stmt.dcl]/1: "A declaration statement introduces one or more
                new names into a block" */
-            size_t first = block_variables.size();
-            AnalysisResult r = simple_declaration(d);
-            /* (a variable whose initializer named a template argument,
+                size_t first = block_variables.size();
+                AnalysisResult r = simple_declaration(d);
+                /* (a variable whose initializer named a template argument,
                auto x = t: its uses are dependent) */
-            if (argument_named)
-                for (size_t i = first; i < block_variables.size(); i++)
-                    entity_table[block_variables[i]].argument_bound =
-                        argument_bound_type(
-                            entity_table[block_variables[i]].type);
-            built = declaration_statements(first, d.first_token());
-            if (r != AnalysisResult::WellFormed)
-                hold_names(d);
-            return r;
-        },
-        [&](StaticAssertDeclaration d) { return declares_nothing(d); },
-        [&](AliasDeclaration d) { return declares_nothing(d); },
-        [&](UsingDirective d) { return declares_nothing(d); },
-        [&](NamespaceAliasDefinition d) { return declares_nothing(d); },
-        [&](UsingDeclaration d) { return declares_nothing(d); },
-        [&](UsingEnumDeclaration d) { return declares_nothing(d); },
-        /* [dcl.enum]/3: an opaque-enum-declaration is a block-declaration */
-        [&](OpaqueEnumDeclaration d) { return declares_nothing(d); },
-        [&](Statement other) {
-            if (other.is(SyntaxKind::Statement))
-                return attributed_statement(other, built);
-            return not_supported_because(other,
-                                         syntax_kind_subclause(other.kind()),
-                                         "a statement of this kind");
-        }});
+                if (argument_named)
+                    for (size_t i = first; i < block_variables.size(); i++)
+                        entity_table[block_variables[i]].argument_bound =
+                            argument_bound_type(
+                                entity_table[block_variables[i]].type);
+                built = declaration_statements(first, d.first_token());
+                if (r != AnalysisResult::WellFormed)
+                    hold_names(d);
+                return r;
+            },
+            [&](StaticAssertDeclaration d) { return declares_nothing(d); },
+            [&](AliasDeclaration d) { return declares_nothing(d); },
+            [&](UsingDirective d) { return declares_nothing(d); },
+            [&](NamespaceAliasDefinition d) { return declares_nothing(d); },
+            [&](UsingDeclaration d) { return declares_nothing(d); },
+            [&](UsingEnumDeclaration d) { return declares_nothing(d); },
+            /* [dcl.enum]/3: an opaque-enum-declaration is a block-declaration */
+            [&](OpaqueEnumDeclaration d) { return declares_nothing(d); },
+            [&](Statement other) {
+                if (other.is(SyntaxKind::Statement))
+                    return attributed_statement(other).into(built);
+                return not_supported_because(
+                    other, syntax_kind_subclause(other.kind()),
+                    "a statement of this kind");
+            }}),
+        built};
 }
 
 /* a statement that is a fallthrough statement: an attributed null
@@ -250,13 +264,15 @@ AnalysisResult SemanticAnalysis::assume_argument(Statement n, SyntaxElement c,
  * choose how its calls are inlined, an optimization vcc does not take.
  * Other attributes of a statement have no rules here.
  */
-AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
-                                                      SemanticIndex &built)
+Built SemanticAnalysis::attributed_statement(Statement n)
 {
+    SemanticIndex built;
     /* the attribute-specifiers, then the statement */
     if (n.size() < 2)
-        return not_supported_because(
-            n, "stmt.pre", "an attributed statement with too few parts");
+        return {
+            not_supported_because(n, "stmt.pre",
+                                  "an attributed statement with too few parts"),
+            built};
     SyntaxElement inner = last_element(n.elements());
     bool musttail = false;
     SemanticIndex assumed = {};
@@ -269,9 +285,10 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
         if (!c.is(SyntaxKind::AttributeSpecifier,
                   SyntaxKind::AttributeSpecifierSeq,
                   SyntaxKind::GnuAttributeSpecifier))
-            return not_supported_because(
-                n, "dcl.attr",
-                "an unexpected part before an attributed statement");
+            return {not_supported_because(
+                        n, "dcl.attr",
+                        "an unexpected part before an attributed statement"),
+                    built};
         /* [dcl.attr.grammar]/6: the attributes that change nothing vcc
            generates, and those clang does not know (it ignores them), may
            stand before any statement [impl.clang] */
@@ -280,8 +297,9 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
             attributes_without_effect(c))
             continue;
         if (declaration)
-            return not_supported_because(
-                n, "dcl.attr", "attributes of a declaration statement");
+            return {not_supported_because(
+                        n, "dcl.attr", "attributes of a declaration statement"),
+                    built};
         for (TokenIndex t = c.first_token(); t < c.end_token(); t++) {
             if (tokens[t].kind == TokenKind::OperatorOrPunctuator)
                 continue;
@@ -318,9 +336,10 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
             if (a == StatementAttribute::CodeAlign) {
                 if (!inner.is(SyntaxKind::IterationStatement) ||
                     !code_align_argument(t + 1))
-                    return not_supported_because(n, "dcl.attr",
-                                                 "a code_align attribute not "
-                                                 "on a loop with an argument");
+                    return {not_supported_because(n, "dcl.attr",
+                                                  "a code_align attribute not "
+                                                  "on a loop with an argument"),
+                            built};
                 /* (past the argument's three tokens) */
                 t += 3;
             } else if (a == StatementAttribute::Musttail) {
@@ -328,10 +347,11 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
                     !first_element(inner.elements()).is_token() ||
                     first_element(inner.elements()).keyword() !=
                         StandardKeyword::Return)
-                    return ill_formed(n,
-                                      "'musttail' attribute only applies to "
-                                      "return statements",
-                                      "stmt.return");
+                    return {ill_formed(n,
+                                       "'musttail' attribute only applies to "
+                                       "return statements",
+                                       "stmt.return"),
+                            built};
                 musttail = true;
             } else if (a == StatementAttribute::Assume && !wrapper) {
                 /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): "The
@@ -340,41 +360,46 @@ AnalysisResult SemanticAnalysis::attributed_statement(Statement n,
                    generation: only the argument is analysed, as an
                    odr-used operand */
                 if (assumed)
-                    return not_supported_because(
-                        n, "dcl.attr.assume",
-                        "more than one assume on a statement");
+                    return {not_supported_because(
+                                n, "dcl.attr.assume",
+                                "more than one assume on a statement"),
+                            built};
                 AnalysisResult r = assume_argument(n, c, t, assumed);
                 if (r != AnalysisResult::WellFormed)
-                    return r;
+                    return {r, built};
             } else if (a == StatementAttribute::Fallthrough) {
                 if (!inner.is(SyntaxKind::ExpressionStatement) ||
                     inner.size() != 1 || function_state.switches.empty())
-                    return not_supported_because(
-                        n, "dcl.attr.fallthrough",
-                        "a fallthrough attribute not on an empty statement in "
-                        "a switch");
+                    return {not_supported_because(n, "dcl.attr.fallthrough",
+                                                  "a fallthrough attribute not "
+                                                  "on an empty statement in "
+                                                  "a switch"),
+                            built};
             } else if (a != StatementAttribute::Likely &&
                        a != StatementAttribute::Unlikely &&
                        a != StatementAttribute::Inlining && !wrapper) {
-                return not_supported_because(
-                    n, "dcl.attr", "an attribute that changes the program");
+                return {
+                    not_supported_because(
+                        n, "dcl.attr", "an attribute that changes the program"),
+                    built};
             }
         }
     }
-    AnalysisResult r = statement(inner, built);
+    AnalysisResult r = statement(inner).into(built);
     if (assumed) {
         /* [ext:clang_later_edition_features] (C++23's dcl.attr.assume/1): "The attribute-token assume may be applied
            to a null statement" */
         if (!built || semantics[built].kind != node::NullStatement)
-            return not_supported_because(n, "dcl.attr.assume",
-                                         "an assume attribute on a statement "
-                                         "that is not a null statement");
+            return {not_supported_because(n, "dcl.attr.assume",
+                                          "an assume attribute on a statement "
+                                          "that is not a null statement"),
+                    built};
         built = make<node::AssumeStatement>(n.first_token(),
                                             {.condition = assumed});
     }
     if (musttail && r == AnalysisResult::WellFormed)
-        return musttail_return(n, built);
-    return r;
+        return {musttail_return(n, built).into(built), built};
+    return {r, built};
 }
 
 /* clang's hasSimilarType as it matters here: qualifiers aside at every
@@ -393,12 +418,13 @@ bool SemanticAnalysis::musttail_similar(QualifiedType a, QualifiedType b) const
    of a function call" whose function type is the caller's, with nothing to
    destroy after it.  What needs the lowered code (temporaries) is refused
    there */
-AnalysisResult SemanticAnalysis::musttail_return(Statement n,
-                                                 SemanticIndex &built)
+Built SemanticAnalysis::musttail_return(Statement n, SemanticIndex returned)
 {
+    SemanticIndex built = returned;
     if (!semantics.get<node::ReturnStatement>(built))
-        return not_supported_because(n, "stmt.return",
-                                     "a musttail return of this shape");
+        return {not_supported_because(n, "stmt.return",
+                                      "a musttail return of this shape"),
+                built};
     built =
         semantics.with(built, [&](SemanticNode &changed) { changed.op = 1; });
     SemanticIndex value =
@@ -408,12 +434,14 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
         value = semantics[value].children()[0];
     QualifiedType caller = entity_table[function_state.function].type;
     if (depends_on_template_parameter(caller))
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, built};
     if (!value || semantics[value].kind != node::Call)
-        return ill_formed(n,
-                          "'musttail' attribute requires that the return value "
-                          "is the result of a function call",
-                          "stmt.return");
+        return {
+            ill_formed(n,
+                       "'musttail' attribute requires that the return value "
+                       "is the result of a function call",
+                       "stmt.return"),
+            built};
     const SemanticNode &call = semantics[value];
     QualifiedType callee = semantics[call.as<node::Call>().callee()].type;
     if (type_table[callee.unqualified()].kind == Type::Kind::Pointer)
@@ -422,56 +450,67 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
     const struct Type &y = type_table[callee.unqualified()];
     if (x.kind != Type::Kind::Function || y.kind != Type::Kind::Function ||
         depends_on_template_parameter(callee))
-        return not_supported_because(n, "stmt.return",
-                                     "a musttail call of this callee");
+        return {not_supported_because(n, "stmt.return",
+                                      "a musttail call of this callee"),
+                built};
     if (x.variadic || y.variadic)
-        return ill_formed(n,
-                          "'musttail' attribute may not be used with variadic "
-                          "functions",
-                          "stmt.return");
+        return {ill_formed(n,
+                           "'musttail' attribute may not be used with variadic "
+                           "functions",
+                           "stmt.return"),
+                built};
     bool member = entity_table[function_state.function].nonstatic_member;
     bool member_call = call.as<node::Call>().object() ||
                        semantics[call.as<node::Call>().callee()].kind ==
                            node::MemberPointerAccess;
     if (member && !member_call)
-        return ill_formed(n,
-                          "non-static member function cannot perform a tail "
-                          "call to non-member or static member function",
-                          "stmt.return");
+        return {ill_formed(n,
+                           "non-static member function cannot perform a tail "
+                           "call to non-member or static member function",
+                           "stmt.return"),
+                built};
     if (!member && member_call)
-        return ill_formed(n,
-                          "non-member or static member function cannot perform "
-                          "a tail call to non-static member function",
-                          "stmt.return");
+        return {
+            ill_formed(n,
+                       "non-member or static member function cannot perform "
+                       "a tail call to non-static member function",
+                       "stmt.return"),
+            built};
     SemanticIndex named = call.as<node::Call>().callee();
     while (auto conversion_node = semantics.get<node::Conversion>(named))
         named = conversion_node.operand();
     if (member && semantics[named].kind == node::Entity &&
         entity_table[semantics[named].entity_a()].enclosing !=
             entity_table[function_state.function].enclosing)
-        return ill_formed(n,
-                          "member function cannot perform a tail call to a "
-                          "member of a different class",
-                          "stmt.return");
+        return {ill_formed(n,
+                           "member function cannot perform a tail call to a "
+                           "member of a different class",
+                           "stmt.return"),
+                built};
     /* clang refuses a [[noreturn]] callee, not a GNU noreturn one; the
        entity keeps one flag for both */
     if (semantics[named].kind == node::Entity &&
         entity_table[semantics[named].entity_a()].gnu_flags.has(
             GnuFlag::Noreturn))
-        return not_supported_because(n, "dcl.attr",
-                                     "a musttail call of a noreturn function");
+        return {not_supported_because(n, "dcl.attr",
+                                      "a musttail call of a noreturn function"),
+                built};
     if (!musttail_similar(x.operand, y.operand))
-        return ill_formed(n,
-                          "cannot perform a tail call because the signature is "
-                          "incompatible with the calling function: target "
-                          "function has different return type",
-                          "stmt.return");
+        return {
+            ill_formed(n,
+                       "cannot perform a tail call because the signature is "
+                       "incompatible with the calling function: target "
+                       "function has different return type",
+                       "stmt.return"),
+            built};
     if (x.parameter_count != y.parameter_count)
-        return ill_formed(n,
-                          "cannot perform a tail call because the signature is "
-                          "incompatible with the calling function: target "
-                          "function has different number of parameters",
-                          "stmt.return");
+        return {
+            ill_formed(n,
+                       "cannot perform a tail call because the signature is "
+                       "incompatible with the calling function: target "
+                       "function has different number of parameters",
+                       "stmt.return"),
+            built};
     CheckedSpan<const QualifiedType> mine =
         type_table.parameters(caller.unqualified());
     CheckedSpan<const QualifiedType> theirs =
@@ -482,41 +521,46 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
     };
     for (uint32_t i = 0; i < x.parameter_count; i++) {
         if (!musttail_similar(mine[i], theirs[i]))
-            return ill_formed(n,
-                              "cannot perform a tail call because the "
-                              "signature is incompatible with the calling "
-                              "function: target function has a parameter type "
-                              "mismatch",
-                              "stmt.return");
+            return {ill_formed(n,
+                               "cannot perform a tail call because the "
+                               "signature is incompatible with the calling "
+                               "function: target function has a parameter type "
+                               "mismatch",
+                               "stmt.return"),
+                    built};
         if (destroyed_class(mine[i]))
-            return ill_formed(n,
-                              "tail call requires that the return value, all "
-                              "parameters, and any temporaries created by the "
-                              "expression are trivially destructible",
-                              "stmt.return");
+            return {ill_formed(n,
+                               "tail call requires that the return value, all "
+                               "parameters, and any temporaries created by the "
+                               "expression are trivially destructible",
+                               "stmt.return"),
+                    built};
     }
     if (destroyed_class(x.operand))
-        return ill_formed(n,
-                          "tail call requires that the return value, all "
-                          "parameters, and any temporaries created by the "
-                          "expression are trivially destructible",
-                          "stmt.return");
+        return {ill_formed(n,
+                           "tail call requires that the return value, all "
+                           "parameters, and any temporaries created by the "
+                           "expression are trivially destructible",
+                           "stmt.return"),
+                built};
     JumpPoint here;
     here.scope = current_scope;
     here.at = n.first_token();
     for (const JumpPoint &v : function_state.destroyed)
         if (in_scope(v, here))
-            return ill_formed(n,
-                              "cannot perform a tail call from this return "
-                              "statement: jump exits scope of variable with "
-                              "non-trivial destructor",
-                              "stmt.return");
+            return {ill_formed(n,
+                               "cannot perform a tail call from this return "
+                               "statement: jump exits scope of variable with "
+                               "non-trivial destructor",
+                               "stmt.return"),
+                    built};
     if (try_entities)
-        return ill_formed(n,
-                          "cannot perform a tail call from this return "
-                          "statement: jump exits try block",
-                          "stmt.return");
-    return AnalysisResult::WellFormed;
+        return {ill_formed(n,
+                           "cannot perform a tail call from this return "
+                           "statement: jump exits try block",
+                           "stmt.return"),
+                built};
+    return {AnalysisResult::WellFormed, built};
 }
 
 /*
@@ -530,14 +574,13 @@ AnalysisResult SemanticAnalysis::musttail_return(Statement n,
  * statement's condition, whose names the substatement's outermost block
  * shall not redeclare ([basic.scope.block]/3).
  */
-AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
-                                              EntityIndex conflicts,
-                                              SemanticIndex &built)
+Built SemanticAnalysis::substatement(SyntaxElement s, EntityIndex conflicts)
 {
+    SemanticIndex built;
     if (s.is(SyntaxKind::CompoundStatement))
-        return compound_statement(s, conflicts, built);
+        return {compound_statement(s, conflicts).into(built), built};
     if (!s.is(SyntaxKind::SimpleDeclaration))
-        return statement(s, built);
+        return {statement(s).into(built), built};
     SemanticIndex declaration = {};
     AnalysisResult r = AnalysisResult::WellFormed;
     {
@@ -546,11 +589,11 @@ AnalysisResult SemanticAnalysis::substatement(SyntaxElement s,
         open_scope(conflicts, false);
         /* a claim just after it would be outside the implied block */
         declarations_claimable = false;
-        r = statement(s, declaration);
+        r = statement(s).into(declaration);
     }
     /* the compound-statement it is as if it were rewritten to */
     built = make<node::Block>(first_token(s), {.statements = {declaration}});
-    return r;
+    return {r, built};
 }
 
 /*
