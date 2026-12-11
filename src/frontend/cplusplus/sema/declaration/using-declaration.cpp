@@ -1087,8 +1087,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* [namespace.udecl]/9: "A using-declaration is a declaration and can
            therefore be used repeatedly where (and only where) multiple
            declarations are allowed." */
-        /* (in a block too: clang, as CWG issue 36 was resolved) */
-        if (is_namespace(scope) || entity_table.bound_by_using(scope, name)) {
+        /* (in a block too: clang, as CWG issue 36 was resolved; also over
+           a block's own declaration of the same function or variable) */
+        if (is_namespace(scope) || entity_table.bound_by_using(scope, name) ||
+            entity_table[scope].kind != Entity::Kind::ClassType) {
             used(t, e);
             return AnalysisResult::WellFormed;
         }

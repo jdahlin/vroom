@@ -1524,11 +1524,18 @@ SemanticAnalysis::using_function_conflict(TokenIndex id, EntityIndex prior,
         class_instantiating || instantiation_depth ||
         entity_table[prior].kind != Entity::Kind::Function)
         return AnalysisResult::WellFormed;
+    /* ([basic.link]/6: a block's function declaration declares a function
+       of the innermost enclosing namespace, the same function as that
+       namespace's) */
+    EntityIndex home = scope;
+    if (!is_namespace(scope) &&
+        entity_table[scope].kind != Entity::Kind::ClassType)
+        home = enclosing_namespace(scope);
     OwnedArray<EntityIndex> introduced;
     overload_set(prior, introduced);
     for (EntityIndex f : introduced)
         if (entity_table[f].kind == Entity::Kind::Function &&
-            entity_table[f].enclosing != scope &&
+            entity_table[f].enclosing != home &&
             same_parameters(type_table, entity_table[f].type.unqualified(),
                             type.unqualified()))
             return ill_formed_at_token(
