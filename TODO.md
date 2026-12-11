@@ -1101,6 +1101,14 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+## C++ front end: a typedef aligned below its type (2026-12-11)
+
+- `using U [[gnu::aligned(4)]] = unsigned long;` is refused ([ext.gnu], "a
+  typedef alignment below the type's own"); clang accepts it.  A typedef's
+  alignment is kept only as a raise, so members, arrays and variables of the
+  type need to take a lower one.  Validate: layouts against clang
+  (`bench/cxx-sema.py`) and a run test under `src/test/cxx/run/`.
+
 ## vir::emit's checks (2026-12-11, CodeRabbit on #1274, code of #1267)
 
 `include/vir/build.h`: `emit` with `char` or `bool` flags does not compile
