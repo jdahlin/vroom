@@ -56,8 +56,8 @@ Baseline (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after 
 | H4b | Language: `common/int128.h` (`Int128`/`UInt128`: `__int128` on clang/gcc, a class on MSVC), `common/checked-arithmetic.h` over `host/overflow.h`, `port/strings.h` (`string_compare_nocase`) | done |
 | H2c | `port::File` (move-only descriptor with factories, replaces `common::AutoFd`); next: `Directory`, `Path`, `MemoryMap` | in progress |
 | H4c | Language: `__typeof__`, `__builtin_*` left (`va_*`, `offsetof`, `bit_cast`, `return_address`, `setjmp`), GNU designators, statement expressions in the front end | |
-| H5 | Build: CMake with `cl`/clang-cl, link, run the unit tests | Done for `vpp`: `src/msvc.cmake` (CMake + Ninja, `cl`), 653 files, links; `bench/msvc-cmake.sh` builds in the VM. Other tools (vlink, vas, virtest, vccd) not yet |
-| H6 | The suites that run on Windows: `bench/*-test.py`, `vcc-ctests.py` | `bench/msvc-same.py`: the MSVC-built `vpp.exe` compiles `src/test/vcc` for x86_64-linux-gnu; 523/537 objects byte-identical to the Linux build, 14 differ in instruction choice (std::sort tie order between standard libraries, 128-bit and `_BitInt` tests), not yet looked at one by one |
+| H5 | Build: CMake with `cl`/clang-cl, link, run the unit tests | Done for `vpp`, `virtest`, `vlink`, `vasm` (`src/msvc.cmake`, CMake + Ninja, `cl`); `bench/msvc-cmake.sh` builds in the VM. vccd, vbuild, vas, vcc shim, viralloc not yet |
+| H6 | The suites that run on Windows: `bench/*-test.py`, `vcc-ctests.py` | `bench/msvc-same.py` (MSVC tool vs the Linux build, same bytes): vpp 534/537 objects identical, vlink 535/537, vasm 113/113; `bench/vir-test.py` on `virtest.exe` 469/469. Open: `once.c` (the VM share has no symlinks), `overflow128_effects.c` (a different order of two moves), and a flake: under 64 parallel runs `dead_after_inline_return.c` is inlined differently in about a quarter of them (not at -O0, not with VCC_THREADS=1, not an optimizer artifact: it also happens at /Od) |
 
 ## Keeping Windows working: the rules
 
