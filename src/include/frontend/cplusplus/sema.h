@@ -10011,6 +10011,10 @@ class SemanticAnalysis
            defined when a member it may define is needed ([temp.inst]/2-4) */
         uint32_t member_definition = 0;
         uint32_t instantiation = 0;
+        /* the member definition follows the class's explicit instantiation
+           definition, which did not instantiate it ([temp.explicit]/12):
+           it waits for use */
+        bool after_explicit_instantiation = false;
         bool implicit = false;
         /* an inline function of namespace scope, defined (its whole
            function-definition analysed again) once used */

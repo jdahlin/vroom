@@ -1710,11 +1710,14 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
         /* [temp.explicit]/10: an explicit instantiation declaration
            instantiates nothing: its members wait for use, or for the
            explicit instantiation definition, as an implicit
-           specialization's (their classes may be incomplete here) */
+           specialization's (their classes may be incomplete here).  An
+           explicit instantiation definition before this definition
+           instantiated the members defined then ([temp.explicit]/12:
+           "only for those members that have been defined at the point of
+           instantiation"): this one waits for use too (CWG 546) */
         EntityDetails::InstantiationKind explicit_kind =
             entity_table[y.specialization].details().explicitly_instantiated;
         if (special ||
-            explicit_kind == EntityDetails::InstantiationKind::Definition ||
             explicit_kind == EntityDetails::InstantiationKind::Specialization)
             one = define_template_member(member, k - 1, false);
         else

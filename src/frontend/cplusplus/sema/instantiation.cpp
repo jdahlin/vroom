@@ -1579,6 +1579,9 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
     b.c = instantiations.at_index(index).specialization;
     b.member_definition = m + 1;
     b.instantiation = index;
+    b.after_explicit_instantiation =
+        entity_table[b.c].details().explicitly_instantiated ==
+        EntityDetails::InstantiationKind::Definition;
     postponed_bodies.append(b);
     return AnalysisResult::WellFormed;
 }
@@ -1876,8 +1879,12 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
        a pure virtual destructor every derived destructor calls,
        [class.dtor]/12; an explicit instantiation of the class defines its
        members, /10) */
+    /* (one defined after the explicit instantiation definition is not
+       instantiated by it, [temp.explicit]/12) */
+    bool explicit_definition = !b.after_explicit_instantiation;
     if (entity_table[scope].details().explicitly_instantiated ==
-        EntityDetails::InstantiationKind::Definition)
+            EntityDetails::InstantiationKind::Definition &&
+        explicit_definition)
         return true;
     /* [temp.explicit]/11: an explicit instantiation declaration names a
        class whose vtable another unit emits: its virtual functions are not
@@ -1889,13 +1896,15 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
         if (EntityIndex d = entity_table[scope].details().destructor)
             if (entity_table[d].member_definition_needed ||
                 (entity_table[d].virtual_ && !vtable_elsewhere) ||
-                explicitly_instantiated(d) ==
-                    EntityDetails::InstantiationKind::Definition)
+                (explicit_definition &&
+                 explicitly_instantiated(d) ==
+                     EntityDetails::InstantiationKind::Definition))
                 return true;
         for (EntityIndex constructor : constructors_of(scope))
             if (entity_table[constructor].member_definition_needed ||
-                explicitly_instantiated(constructor) ==
-                    EntityDetails::InstantiationKind::Definition)
+                (explicit_definition &&
+                 explicitly_instantiated(constructor) ==
+                     EntityDetails::InstantiationKind::Definition))
                 return true;
         return false;
     }
@@ -1920,8 +1929,9 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
         if (entity_table[overload].member_definition_needed ||
             (entity_table[overload].virtual_ && !entity_table[overload].pure &&
              !vtable_elsewhere) ||
-            explicitly_instantiated(overload) ==
-                EntityDetails::InstantiationKind::Definition)
+            (explicit_definition &&
+             explicitly_instantiated(overload) ==
+                 EntityDetails::InstantiationKind::Definition))
             return true;
     }
     return false;
@@ -2194,8 +2204,9 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
                         !forced &&
-                        explicitly_instantiated(b.function) !=
-                            EntityDetails::InstantiationKind::Definition)
+                        (b.after_explicit_instantiation ||
+                         explicitly_instantiated(b.function) !=
+                             EntityDetails::InstantiationKind::Definition))
                         continue;
                 } else if (!forced && !member_definition_wanted(b)) {
                     continue;
