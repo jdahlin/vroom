@@ -5304,6 +5304,32 @@ bool Emitter::asm_statement(const SemanticNode &n)
         if (x64 && label_count && made.output &&
             made.kind == AsmKind::VectorRegister)
             return refuse("a vector output of asm goto");
+        /* [ext:gnu_asm_labels] an operand that is a local register
+           variable is in its register (GCC manual 6.48.5.2) */
+        if (made.kind == AsmKind::Register) {
+            SemanticIndex v =
+                o.as<SemanticNode::Kind::GnuAsmOperand>().expression();
+            if (node(v).kind == SemanticNode::Kind::Conversion &&
+                node(v).conversion() == ConversionKind::LvalueToRvalue)
+                v = node(v).as<SemanticNode::Kind::Conversion>().operand();
+            if (node(v).kind == SemanticNode::Kind::Entity &&
+                a.entity_table[node(v).entity_a()].automatic &&
+                a.entity_table[node(v).entity_a()].details().asm_label) {
+                OwnedBuffer spelled;
+                a.token_spelling(
+                    a.entity_table[node(v).entity_a()].details().asm_label,
+                    spelled.get());
+                int number = gnu_register_variable_number(
+                    x64, spelled.data() + 1, spelled.size() - 2);
+                if (number < 0)
+                    return refuse("a register variable not in a general "
+                                  "register");
+                if (fixed >= 0 && fixed != number)
+                    return refuse("a register variable under a constraint "
+                                  "of another register");
+                fixed = number;
+            }
+        }
         if (fixed >= 0 && made.kind == AsmKind::Register) {
             made.reg = static_cast<uint32_t>(fixed);
             uint32_t bit = 1U << made.reg;

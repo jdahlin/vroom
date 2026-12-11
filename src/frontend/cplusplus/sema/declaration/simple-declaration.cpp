@@ -2123,10 +2123,33 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         return ill_formed(declaration, "auto applies only to variables",
                           "dcl.stc");
     /* [dcl.stc]: register only on a variable of block scope.
-       [ext:gnu_asm_labels] GNU's register variables, which name a machine
-       register, have no rules */
+       [ext:gnu_asm_labels] GNU's local register variables name a machine
+       register, which an asm operand of the variable is in (GCC manual
+       6.48.5.2); a global one has no rules */
+    bool register_variable = false;
     if (r == AnalysisResult::WellFormed && s.register_) {
-        if (m.asm_label)
+        if (m.asm_label && at_block_scope() && declared_entity &&
+            entity_table[declared_entity].kind == Entity::Kind::Variable &&
+            entity_table[declared_entity].automatic) {
+            OwnedBuffer spelled;
+            tokens.spelling(m.asm_label, spelled.get());
+            int number = gnu_register_unknown;
+            if (spelled.size() >= 2 && spelled.data()[0] == '"')
+                number = gnu_register_variable_number(
+                    x86_64_target(), spelled.data() + 1, spelled.size() - 2);
+            if (number == gnu_register_foreign)
+                return ill_formed_at_token(
+                    m.asm_label, "unknown register name in asm", "ext.gnu");
+            if (number == gnu_register_unknown)
+                return not_supported_because(
+                    declaration, "ext.gnu",
+                    "a register variable in a register this front end does "
+                    "not know");
+            entity_table.set(entity_table[declared_entity],
+                             &EntityDetails::asm_label, m.asm_label);
+            register_variable = true;
+        }
+        if (m.asm_label && !register_variable)
             return not_supported_because(declaration, "ext.gnu",
                                          "a register variable in a register");
         if (!at_block_scope() ||
@@ -2139,7 +2162,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     /* [ext:gnu_asm_labels] the symbol of a function or variable with
        static storage duration; a later declaration may leave it out, a
        different one is clang's error */
-    if (r == AnalysisResult::WellFormed && m.asm_label) {
+    if (r == AnalysisResult::WellFormed && m.asm_label && !register_variable) {
         Entity &x = entity_table[declared_entity];
         if (s.typedef_ || x.automatic || m.qualifier || m.qualified_namespace ||
             (x.kind != Entity::Kind::Function &&
