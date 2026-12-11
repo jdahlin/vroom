@@ -9,6 +9,7 @@
  * `unsupported` with the subclause that defines it; nothing is concluded
  * about its declaration, and no diagnostic is issued.
  */
+#include <algorithm>
 #include <array>
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -100,30 +101,66 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
         name_unsupported_detail(t, "is declared by a declaration with no "
                                    "rules yet");
         last_unsupported_held_by(found.unknown_entity);
-    } else if (found.unknown)
-        name_unsupported_detail(t, "has no declaration the analysis knows: a "
-                                   "scope it was searched in has names "
-                                   "analysis did not follow");
-    else
-        name_unsupported_detail(t, "has no declaration the analysis knows: no "
-                                   "scope has it");
+    } else {
+        if (found.unknown)
+            name_unsupported_detail(t, "has no declaration the analysis knows: "
+                                       "a scope it was searched in has names "
+                                       "analysis did not follow");
+        else
+            name_unsupported_detail(t, "has no declaration the analysis knows: "
+                                       "no scope has it");
+        /* only declarations in error may declare it: a follow-on */
+        if (tokens[t].kind == TokenKind::Identifier &&
+            unparsed_declarers_in_error(tokens.identifier(t)))
+            unsupported[unsupported.size() - 1].follows_error = true;
+    }
 }
+
+namespace
+{
+/* whether the tokens [first, end) may declare the name
+   (SemanticAnalysis::unparsed_may_declare) */
+bool range_may_declare(TokenStream &tokens, const Parser &parser,
+                       TokenIndex first, TokenIndex end, uint32_t name)
+{
+    for (TokenIndex t = first; t < end; t++) {
+        if (tokens[t].kind == TokenKind::Identifier &&
+            tokens.identifier(t) == name)
+            return true;
+        if (tokens[t].kind == TokenKind::Keyword &&
+            (parser.keyword_of(tokens[t]) == StandardKeyword::Using ||
+             parser.keyword_of(tokens[t]) == StandardKeyword::Namespace))
+            return true;
+    }
+    return false;
+}
+} // namespace
 
 bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
 {
-    for (const UnparsedRange &u : unparsed_declarations)
-        for (TokenIndex t = u.first; t < u.end; t++) {
-            if (tokens[t].kind == TokenKind::Identifier &&
-                tokens.identifier(t) == name)
-                return true;
-            if (tokens[t].kind == TokenKind::Keyword &&
-                (syntax_parser.keyword_of(tokens[t]) ==
-                     StandardKeyword::Using ||
-                 syntax_parser.keyword_of(tokens[t]) ==
-                     StandardKeyword::Namespace))
-                return true;
-        }
-    return false;
+    return std::any_of(unparsed_declarations.begin(),
+                       unparsed_declarations.end(),
+                       [&](const UnparsedRange &u) {
+                           return range_may_declare(tokens, syntax_parser,
+                                                    u.first, u.end, name);
+                       });
+}
+
+bool SemanticAnalysis::unparsed_declarers_in_error(uint32_t name) const
+{
+    bool spelled = false;
+    for (const UnparsedRange &u : unparsed_declarations) {
+        if (!range_may_declare(tokens, syntax_parser, u.first, u.end, name))
+            continue;
+        if (!u.erroneous)
+            return false;
+        /* (one that may bring in any name, by using or namespace, does
+           not say this one is its) */
+        for (TokenIndex t = u.first; t < u.end && !spelled; t++)
+            spelled = tokens[t].kind == TokenKind::Identifier &&
+                      tokens.identifier(t) == name;
+    }
+    return spelled;
 }
 
 /* the last refusal's name was held by a declaration that was not
@@ -534,8 +571,9 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         /* what it declares is not known (a name it declares is no name
            "no scope has") */
         declaration_not_parsed_seen = true;
-        unparsed_declarations.append(
-            {.first = n.first_token(), .end = n.end_token()});
+        unparsed_declarations.append({.first = n.first_token(),
+                                      .end = n.end_token(),
+                                      .erroneous = only_erroneous(n)});
     } else
         d.result = declaration_by_kind(n);
     analysing = outer_analysing;

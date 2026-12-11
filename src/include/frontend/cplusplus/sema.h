@@ -11017,12 +11017,17 @@ class SemanticAnalysis
     /* ... their tokens [first, end): what one of them may declare */
     struct UnparsedRange {
         TokenIndex first, end;
+        /* its syntax error was reported and nothing in it is unparsed */
+        bool erroneous = false;
     };
     OwnedArray<UnparsedRange> unparsed_declarations;
     /* whether a declaration not parsed may declare the name: it spells the
        identifier, or it may bring in names it does not spell (a using-directive
        or using-declaration, a namespace) */
     bool unparsed_may_declare(uint32_t name) const;
+    /* every declaration not parsed that may declare the name is in error
+       (UnparsedRange::erroneous), and one of them spells it */
+    bool unparsed_declarers_in_error(uint32_t name) const;
     /* a function definition or template-declaration was refused: an
        out-of-line definition among them may be any function's, so none is
        known to be undefined ([expr.const]/5.3) */
@@ -11081,6 +11086,13 @@ class SemanticAnalysis
     };
     bool function_set_at(TokenIndex at, FunctionSet &out) const;
     bool named_function_set(SyntaxElement e, FunctionSet &out) const;
+    /* [basic.lookup.argdep]/2: a template-id argument naming function
+       templates: the types whose associated entities it adds (each
+       template's function type, its type template arguments); at, the
+       template-name's token; false if it names none */
+    bool template_id_argument_types(SyntaxElement e,
+                                    OwnedArray<QualifiedType> &types,
+                                    TokenIndex &at);
     /* ... that f names in the namespace or class c (entity 0: the global
        namespace) */
     bool global_function_set(SyntaxElement id, FunctionSet &out) const;

@@ -2015,6 +2015,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                     e.overload_name = named_set.at;
                     for (EntityIndex f2 : named_set.functions)
                         types.append(entity_table[f2].type);
+                } else if (TokenIndex at{};
+                           template_id_argument_types(a, types, at)) {
+                    /* (a template-id naming function templates: the same,
+                       its specialization chosen for the parameter) */
+                    e.overload_name = at;
                 } else if (!a.is(SyntaxKind::BracedInitList)) {
                     VTRY_SET(r, passed_expression(a, e));
                     types.append(e.type);

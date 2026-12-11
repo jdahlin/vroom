@@ -201,6 +201,55 @@ bool SemanticAnalysis::named_function_set(SyntaxElement e,
     return false;
 }
 
+/* [basic.lookup.argdep]/2: "If an argument is the name or address of an
+   overload set, its associated entities and namespaces are the union of
+   those associated with each of the members of the set ... if the name
+   is a template-id, its associated entities also include ... those
+   associated with its type template arguments" (a type whose entities
+   analysis cannot follow adds nothing) */
+bool SemanticAnalysis::template_id_argument_types(
+    SyntaxElement e, OwnedArray<QualifiedType> &types, TokenIndex &at)
+{
+    auto name = without_parentheses(e);
+    if (name.is(SyntaxKind::UnaryExpression) && name.size() == 2 &&
+        first_element(name.elements()).is(PreprocessingOpOrPunc::Ampersand))
+        name = without_parentheses(last_element(name.elements()));
+    SyntaxElement id = name;
+    if (name.is(SyntaxKind::QualifiedId) && name.size() == 2 &&
+        first_element(name.elements()).is(SyntaxKind::NestedNameSpecifier))
+        id = last_element(name.elements());
+    if (!id.is(SyntaxKind::SimpleTemplateId) ||
+        !id.simple_template_id().template_name())
+        return false;
+    TemplateRef found{};
+    bool qualified = false;
+    OwnedArray<TemplateArgument> specified;
+    size_t uses_before = name_uses.size();
+    AnalysisResult parts =
+        template_callee_parts(name, at, found, specified, qualified);
+    name_uses.resize(uses_before);
+    overloaded_written.clear();
+    overloaded_written_expansion.clear();
+    overloaded_written_at = {};
+    if (parts != AnalysisResult::WellFormed || !found)
+        return false;
+    OwnedArray<TemplateRef> group;
+    function_template_overloads(function_templates[found].name, group);
+    if (group.empty())
+        group.append(found);
+    auto add = [&](QualifiedType t) {
+        OwnedArray<EntityIndex> classes, namespaces;
+        if (associated_with(t, classes, namespaces, false))
+            types.append(t);
+    };
+    for (TemplateRef g : group)
+        add(entity_table[function_templates[g].entity].type);
+    for (const TemplateArgument &a : specified)
+        if (a.kind == TemplateArgument::KindT::Type)
+            add(a.type);
+    return true;
+}
+
 bool SemanticAnalysis::is_scope_operator_before(TokenIndex at) const
 {
     return at.index() >= 2 &&
