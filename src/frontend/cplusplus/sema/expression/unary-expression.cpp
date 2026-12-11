@@ -717,12 +717,17 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
            qualified-id. ... if the type of the expression is T, the result
            has type "pointer to T" and is a prvalue" */
         if (m.category != ValueCategory::Lvalue &&
-            type_table[m.type.unqualified()].kind == Type::Kind::ClassType)
+            type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
             /* [impl.clang] the address of a class temporary: an error
-               clang makes a warning (-Waddress-of-temporary) */
+               clang makes a warning (-Waddress-of-temporary); as a
+               warning, the pointer to the temporary is not analysed */
+            DiagnosticId id = DiagnosticId::SemaAddressOfTemporary;
+            if (diagnostics.severity_now(id) == DiagnosticSeverity::Error)
+                return extension_used(id, at, "");
             return not_supported_because(
                 n, "expr.unary.op",
                 "taking the address of a prvalue that is not of class type");
+        }
         /* (/3.1, a pointer to member, is member_pointer_constant's) */
         if (m.category != ValueCategory::Lvalue)
             return ill_formed(n,

@@ -21,6 +21,10 @@ DIAGNOSTIC(SemaExtraQualification, "sema_extra_qualification", Warning, Warning,
            "extra qualification on member '%0'")
 DIAGNOSTIC(SemaDynamicExceptionSpecification, "sema_dynamic_exception_specification", ExtensionWarning, Error, "dynamic-exception-spec",
            "ISO C++17 does not allow dynamic exception specifications ([except.spec])")
+/* [impl.clang] the address of a class prvalue: an error clang makes a
+   warning, -Waddress-of-temporary, an error by default */
+DIAGNOSTIC(SemaAddressOfTemporary, "sema_address_of_temporary", ExtensionWarning, Error, "address-of-temporary",
+           "taking the address of a temporary object of class type ([expr.unary.op]/3)")
 DIAGNOSTIC(SemaConstexprFunctionTryBlock, "sema_constexpr_function_try_block", ExtensionWarning, Warning, "c++20-extensions",
            "before C++20 the function-body of a constexpr function shall not be a function-try-block ([dcl.constexpr]/3)")
 DIAGNOSTIC(SemaRemovedRegister, "sema_removed_register", ExtensionWarning, Error, "register",
