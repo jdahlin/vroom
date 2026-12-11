@@ -997,7 +997,15 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                            tokens.files.behavior.edition <
                                StandardEdition::Cplusplus20)) ||
                          k == Type::Kind::RvalueReference ||
-                         k == Type::Kind::Complex || k == Type::Kind::Atomic))
+                         k == Type::Kind::Complex || k == Type::Kind::Atomic ||
+                         /* ([ext:gnu_vector_size],
+                            [ext:clang_ext_vector_type] a vector is one
+                            only from C++20, where clang takes it as
+                            structural) */
+                         ((k == Type::Kind::Vector ||
+                           k == Type::Kind::ExtVector) &&
+                          tokens.files.behavior.edition <
+                              StandardEdition::Cplusplus20)))
                         return ill_formed(node,
                                           "a non-type template-parameter "
                                           "shall have a structural type",
