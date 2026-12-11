@@ -43,8 +43,11 @@ inline constexpr int ACCESS_READ = 4;
 inline constexpr int ACCESS_WRITE = 2;
 inline constexpr int ACCESS_EXEC = 0; // Windows has no execute bit: existence
 
-using Dir = int;
-inline constexpr Dir CURRENT_DIR = -100;
+/* an index into the directory table (a plain handle: copy it freely) */
+struct Dir {
+    int handle;
+};
+inline constexpr Dir CURRENT_DIR{-100};
 
 struct FileStat {
     int64_t st_size;
@@ -67,7 +70,7 @@ inline bool mode_is_directory(uint32_t m)
 
 /* the directory table: dir_open registers a path, dir_path gives it back
    (nullptr for CURRENT_DIR or an unknown Dir) */
-int dir_open(const char *path);
+Dir dir_open(const char *path);
 void dir_close(Dir dir);
 const char *dir_path(Dir dir);
 
@@ -194,6 +197,34 @@ inline int path_stat_at(Dir dir, const char *path, FileStat *out)
 inline int path_access(const char *path, int mode)
 {
     return _access(path, mode);
+}
+inline int path_access_at(Dir dir, const char *path, int mode)
+{
+    char full[MAX_PATH * 4];
+    if (!detail::join_in_dir(dir, path, full, sizeof full)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    return _access(full, mode);
+}
+inline int path_rename_at(Dir dir, const char *from, const char *to)
+{
+    char a[MAX_PATH * 4], b[MAX_PATH * 4];
+    if (!detail::join_in_dir(dir, from, a, sizeof a) ||
+        !detail::join_in_dir(dir, to, b, sizeof b)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    return MoveFileExA(a, b, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+}
+inline int path_make_directory_at(Dir dir, const char *path, int = 0777)
+{
+    char full[MAX_PATH * 4];
+    if (!detail::join_in_dir(dir, path, full, sizeof full)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    return _mkdir(full);
 }
 inline int path_remove_at(Dir dir, const char *path)
 {

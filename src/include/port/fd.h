@@ -204,5 +204,62 @@ class File
     int fd_ = -1;
 };
 
+/*
+ * Directory: a directory that closes itself, the base of the `_at` calls
+ * (relative paths are taken from it).  Move-only; dir() is the plain handle
+ * the functions take, valid while the Directory lives.
+ */
+class Directory
+{
+  public:
+    Directory() = default;
+    explicit Directory(const char *path) : dir_(dir_open(path))
+    {
+    }
+    Directory(const Directory &) = delete;
+    Directory &operator=(const Directory &) = delete;
+    Directory(Directory &&other) noexcept : dir_(other.dir_)
+    {
+        other.dir_ = Dir{-1};
+    }
+    Directory &operator=(Directory &&other) noexcept
+    {
+        if (this != &other) {
+            close();
+            dir_ = other.dir_;
+            other.dir_ = Dir{-1};
+        }
+        return *this;
+    }
+    ~Directory()
+    {
+        close();
+    }
+
+    /* the process's current directory: not owned, nothing to close */
+    static Dir current()
+    {
+        return CURRENT_DIR;
+    }
+
+    explicit operator bool() const
+    {
+        return dir_.handle >= 0;
+    }
+    Dir dir() const
+    {
+        return dir_;
+    }
+    void close()
+    {
+        if (dir_.handle >= 0)
+            dir_close(dir_);
+        dir_ = Dir{-1};
+    }
+
+  private:
+    Dir dir_{-1};
+};
+
 } // namespace port
 #endif

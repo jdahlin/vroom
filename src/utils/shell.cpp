@@ -562,7 +562,7 @@ static void rm_error_report(int fd, const char *a, const char *b, int e)
     utils::shell_error_report(fd, a, b, m);
 }
 
-static bool path_is_directory(int dir, const char *p)
+static bool path_is_directory(port::Dir dir, const char *p)
 {
     port::FileStat st;
 
@@ -571,12 +571,12 @@ static bool path_is_directory(int dir, const char *p)
 }
 
 /* mkdir -p: the whole path, then each missing parent from the top (mode 0777 & ~umask) */
-static bool directories_create(int dir, const char *path)
+static bool directories_create(port::Dir dir, const char *path)
 {
     std::array<char, 4096> buf;
     size_t n = strlen(path), i;
 
-    if (mkdirat(dir, path, 0777) == 0 ||
+    if (port::path_make_directory_at(dir, path, 0777) == 0 ||
         (errno == EEXIST && utils::path_is_directory(dir, path)))
         return true;
     if (errno != ENOENT || n >= sizeof(buf))
@@ -588,7 +588,7 @@ static bool directories_create(int dir, const char *path)
         if (buf[i - 1] == '/')
             continue; /* a//b */
         buf[i] = 0;
-        if (mkdirat(dir, buf.data(), 0777) < 0 &&
+        if (port::path_make_directory_at(dir, buf.data(), 0777) < 0 &&
             !(errno == EEXIST && utils::path_is_directory(dir, buf.data())))
             return false;
         buf[i] = path[i];
@@ -599,7 +599,8 @@ static bool directories_create(int dir, const char *path)
 static int script_run(const char *cwd, utils::Script *sc, bool errexit,
                       const int fds[3], const struct utils::Callbacks *ops)
 {
-    int dir = -1, st = 0, i;
+    port::Directory dir;
+    int st = 0, i;
 
     for (i = 0; i < sc->count; i++) {
         utils::Command *c = &sc->commands[i];
@@ -607,7 +608,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
         if ((c->kind == utils::ShellCommandRm ||
              c->kind == utils::ShellCommandMkdir ||
              (c->redir && c->kind != utils::ShellCommandFixdep)) &&
-            dir < 0 && (dir = port::file_open_read(cwd)) < 0) {
+            !dir && !(dir = port::Directory(cwd))) {
             utils::shell_error_report(fds[2], "sh: cannot open ", cwd, "");
             return 2;
         }
@@ -621,7 +622,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
             break;
         case utils::ShellCommandText:
             if (c->redir) {
-                int fd = port::file_create_at(dir, c->redir, 0666);
+                int fd = port::file_create_at(dir.dir(), c->redir, 0666);
 
                 if (fd < 0) {
                     utils::shell_error_report(
@@ -650,7 +651,8 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
         case utils::ShellCommandRm:
             st = 0;
             for (char **p = c->argv; *p; p++)
-                if (unlinkat(dir, *p, 0) < 0 && errno != ENOENT) {
+                if (port::path_remove_at(dir.dir(), *p) < 0 &&
+                    errno != ENOENT) {
                     utils::rm_error_report(fds[2], "rm: cannot remove '", *p,
                                            errno);
                     st = 1;
@@ -659,7 +661,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
         case utils::ShellCommandMkdir:
             st = 0;
             for (char **p = c->argv; *p; p++)
-                if (!utils::directories_create(dir, *p)) {
+                if (!utils::directories_create(dir.dir(), *p)) {
                     utils::rm_error_report(
                         fds[2], "mkdir: cannot create directory '", *p,
                         errno == EEXIST ? ENOTDIR : errno);
@@ -690,8 +692,6 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
         if (st && errexit)
             break;
     }
-    if (dir >= 0)
-        port::file_close(dir);
     return st;
 }
 

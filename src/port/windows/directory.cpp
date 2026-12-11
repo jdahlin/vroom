@@ -17,7 +17,7 @@ char *table[MaxDirs];
 namespace port
 {
 
-int dir_open(const char *path)
+Dir dir_open(const char *path)
 {
     int found = -1;
 
@@ -33,24 +33,24 @@ int dir_open(const char *path)
     port::mutex_unlock(&table_mutex);
     if (found < 0)
         errno = ENOMEM;
-    return found;
+    return {found};
 }
 
 void dir_close(Dir dir)
 {
     port::mutex_lock(&table_mutex);
-    if (dir >= 0 && dir < MaxDirs) {
-        free(table[dir]);
-        table[dir] = nullptr;
+    if (dir.handle >= 0 && dir.handle < MaxDirs) {
+        free(table[dir.handle]);
+        table[dir.handle] = nullptr;
     }
     port::mutex_unlock(&table_mutex);
 }
 
 const char *dir_path(Dir dir)
 {
-    if (dir < 0 || dir >= MaxDirs)
+    if (dir.handle < 0 || dir.handle >= MaxDirs)
         return nullptr;
-    return table[dir]; // a Dir is closed by the thread that opened it
+    return table[dir.handle]; // a Dir is closed by the thread that opened it
 }
 
 } // namespace port

@@ -13,6 +13,7 @@
 #ifndef VCC_COMMON_RESPONSE_FILES_H
 #define VCC_COMMON_RESPONSE_FILES_H
 
+#include "port/fd.h"
 #include <stdbool.h>
 
 namespace common
@@ -22,7 +23,7 @@ struct ResponseMemory {
     common::ResponseMemory *next;
 };
 
-bool response_files_expand(int *pargc, char ***pargv, int dirfd,
+bool response_files_expand(int *pargc, char ***pargv, port::Dir dirfd,
                            common::ResponseMemory **keep);
 void response_files_free(common::ResponseMemory *keep);
 

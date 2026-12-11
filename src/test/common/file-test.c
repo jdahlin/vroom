@@ -16,11 +16,12 @@ int main(void)
 	port::FileStat st;
 	size_t n;
 	char *data;
-	int dfd, fd;
+	int fd;
 
 	CHECK(mkdtemp(dir) != NULL);
-	dfd = open(dir, O_RDONLY);
-	CHECK(dfd >= 0);
+	port::Directory directory(dir);
+	CHECK(directory);
+	port::Dir dfd = directory.dir();
 
 	CHECK(port::vpath_join(dir, "a.txt", path, sizeof path) && !strncmp(path, dir, strlen(dir)) && !strcmp(path + strlen(dir), "/a.txt"));
 	CHECK(port::vpath_join("/x/", "y", path, sizeof path) && !strcmp(path, "/x/y"));
@@ -113,7 +114,6 @@ int main(void)
 		free(src);
 	}
 
-	close(dfd);
 	{
 		char cmd[300];
 

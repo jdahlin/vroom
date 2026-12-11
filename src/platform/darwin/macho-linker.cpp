@@ -1004,7 +1004,7 @@ static int macho_link_finish(MachoContext *ctx, const char **inputs, int status)
     return status;
 }
 
-int macho_link(int argc, char **argv, int dirfd, FILE *err)
+int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     auto *ctx = static_cast<MachoContext *>(calloc(1, sizeof(MachoContext)));
     if (!ctx) {
@@ -2002,11 +2002,11 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         }
         port::file_close(fd);
         free(img);
-        if (done != filesize || renameat(dirfd, tmp.data(), dirfd, out)) {
+        if (done != filesize || port::path_rename_at(dirfd, tmp.data(), out)) {
             if (done == filesize)
                 macho_error_report(ctx, "cannot rename to %s: %s", out,
                                    strerror(errno));
-            unlinkat(dirfd, tmp.data(), 0);
+            port::path_remove_at(dirfd, tmp.data());
             return macho_link_finish(ctx, inputs, 1);
         }
     }

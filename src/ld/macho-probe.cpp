@@ -7,7 +7,7 @@ namespace ld
 {
 
 /* the first input file (an argument that is not an option or its value) is Mach-O */
-VPRIV bool first_input_is_macho(int argc, char **argv, int dirfd)
+VPRIV bool first_input_is_macho(int argc, char **argv, port::Dir dirfd)
 {
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];

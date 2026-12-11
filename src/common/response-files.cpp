@@ -33,7 +33,7 @@ static void *response_alloc(common::ResponseMemory **keep, size_t n)
     return m + 1;
 }
 
-bool response_files_expand(int *pargc, char ***pargv, int dirfd,
+bool response_files_expand(int *pargc, char ***pargv, port::Dir dirfd,
                            common::ResponseMemory **keep)
 {
     bool any = false;

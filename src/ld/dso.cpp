@@ -354,7 +354,8 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
         const char *file = word;
 
         if (word[0] != '/' && strncmp(word, "-l", 2) &&
-            faccessat(ctx->options.directory_fd, word, port::ACCESS_READ, 0)) {
+            port::path_access_at(ctx->options.directory_fd, word,
+                                 port::ACCESS_READ)) {
             /* a relative name: the script's directory, then the library path (as lld) */
             const char *sl = strrchr(path, '/');
             char *c = static_cast<char *>(
@@ -374,9 +375,10 @@ static void expand_script(ld::Context *ctx, ld::InputVector *outv,
             }
             sprintf(c, "%.*s/%s", selected, selected_2, word);
             file = c;
-            for (uint32_t k = 0; faccessat(ctx->options.directory_fd, file,
-                                           port::ACCESS_READ, 0) &&
-                                 k < ctx->options.library_directories.n;
+            for (uint32_t k = 0;
+                 port::path_access_at(ctx->options.directory_fd, file,
+                                      port::ACCESS_READ) &&
+                 k < ctx->options.library_directories.n;
                  k++) {
                 c = static_cast<char *>(ld::region_alloc(
                     strlen(ctx->options.library_directories.v[k]) +

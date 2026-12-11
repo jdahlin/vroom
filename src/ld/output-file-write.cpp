@@ -66,9 +66,9 @@ VPRIV int output_file_write(ld::Context *ctx)
         failed = port::file_close(ctx->output.image_fd) != 0 || failed;
         ctx->output.image = nullptr;
         /* (rename replaces the old file as a new inode: a reader's mapping stays) */
-        if (failed ||
-            renameat(ctx->options.directory_fd, ctx->output.image_temporary,
-                     ctx->options.directory_fd, ctx->options.output_path)) {
+        if (failed || port::path_rename_at(ctx->options.directory_fd,
+                                           ctx->output.image_temporary,
+                                           ctx->options.output_path)) {
             ld::error_report(ctx, "cannot write output file %s: %s",
                              ctx->options.output_path, strerror(errno));
             port::path_remove_at(ctx->options.directory_fd,

@@ -10,7 +10,7 @@ namespace ld
 /* one ELF link at a time in the process */
 static port::Mutex link_lock = PORT_MUTEX_INIT;
 
-int ld_main(int argc, char **argv, int dirfd, FILE *err)
+int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     common::ResponseMemory *rsp = nullptr;
     common::response_files_expand(&argc, &argv, dirfd, &rsp);

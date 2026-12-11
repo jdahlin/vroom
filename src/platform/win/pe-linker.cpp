@@ -62,7 +62,7 @@ static ld::PeConfig cfg;
 static FILE *pe_err_stream;
 static const char *pe_prog = "vlink";
 static int pe_error_count, pe_warning_count;
-static int pe_dirfd = port::CURRENT_DIR;
+static port::Dir pe_dirfd = port::CURRENT_DIR;
 
 static ld::PeFile **pe_objects; /* lld's objFileInstances */
 static uint32_t pe_object_count, pe_object_capacity;
@@ -284,7 +284,7 @@ static void pe_state_reset()
     memset(&cfg, 0, sizeof cfg);
 }
 
-static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
+static int pe_link_locked(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     pe_err_stream = err ? err : stderr;
     pe_dirfd = dirfd;
@@ -312,7 +312,7 @@ static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
     return 0;
 }
 
-int pe_link(int argc, char **argv, int dirfd, FILE *err)
+int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     static port::Mutex lock = PORT_MUTEX_INIT;
     port::task_mutex_lock(&lock);
@@ -323,7 +323,7 @@ int pe_link(int argc, char **argv, int dirfd, FILE *err)
 }
 
 /* the first input is a COFF x86-64 object (or an archive of them), or -m i386pep is given */
-bool pe_link_wanted(int argc, char **argv, int dirfd)
+bool pe_link_wanted(int argc, char **argv, port::Dir dirfd)
 {
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];

@@ -7,7 +7,7 @@ namespace ld
 
 /* a new context for one link: every field starts at zero but these; NULL
    when out of memory */
-VPRIV ld::Context *context_create(FILE *error_stream, int directory_fd)
+VPRIV ld::Context *context_create(FILE *error_stream, port::Dir directory_fd)
 {
     auto *ctx = static_cast<ld::Context *>(calloc(1, sizeof(ld::Context)));
 

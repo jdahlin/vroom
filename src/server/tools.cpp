@@ -37,8 +37,8 @@ static char **argv_with_extra(const struct vccd::Request *r, const char *extra)
 VPRIV int linker_run_in_process(const struct vccd::Request *r, int argc,
                                 char **argv)
 {
-    int dfd = port::file_open_read(r->cwd), efd = port::file_dup(r->fds[2]),
-        status = 1;
+    port::Directory dir(r->cwd);
+    int efd = port::file_dup(r->fds[2]), status = 1;
     FILE *err;
     if (efd >= 0) {
         err = fdopen(efd, "w");
@@ -46,18 +46,16 @@ VPRIV int linker_run_in_process(const struct vccd::Request *r, int argc,
         err = nullptr;
     }
 
-    if (dfd < 0 || !err) {
+    if (!dir || !err) {
         vccd::request_message_write(r, "%s: error: %s\n",
                                     "cannot set up the link");
         if (efd >= 0 && !err)
             port::file_close(efd);
     } else {
-        status = ld::ld_main(argc, argv, dfd, err);
+        status = ld::ld_main(argc, argv, dir.dir(), err);
     }
     if (err)
         fclose(err);
-    if (dfd >= 0)
-        port::file_close(dfd);
     return status;
 }
 
@@ -104,13 +102,14 @@ VPRIV int linker_run(const struct vccd::Request *r)
 VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
 {
     static port::Mutex lock = PORT_MUTEX_INIT;
-    int dfd = port::file_open_read(r->cwd), efd = port::file_dup(r->fds[2]),
+    port::Directory dir(r->cwd);
+    int efd = port::file_dup(r->fds[2]),
         ofd = nm ? port::file_dup(r->fds[1]) : -1;
     FILE *err = efd >= 0 ? fdopen(efd, "w") : nullptr,
          *out = ofd >= 0 ? fdopen(ofd, "w") : nullptr;
     int status = 1;
 
-    if (dfd < 0 || !err || (nm && !out)) {
+    if (!dir || !err || (nm && !out)) {
         vccd::request_message_write(r, "%s: error: %s\n",
                                     "cannot set up nm/objcopy");
         if (efd >= 0 && !err)
@@ -120,9 +119,9 @@ VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
     } else {
         port::task_mutex_lock(&lock);
         if (nm) {
-            status = ld::nm_main(r->argc, r->argv, dfd, out, err);
+            status = ld::nm_main(r->argc, r->argv, dir.dir(), out, err);
         } else {
-            status = ld::objcopy_main(r->argc, r->argv, dfd, err);
+            status = ld::objcopy_main(r->argc, r->argv, dir.dir(), err);
         }
         port::mutex_unlock(&lock);
     }
@@ -133,8 +132,6 @@ VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
     }
     if (err)
         fclose(err);
-    if (dfd >= 0)
-        port::file_close(dfd);
     return status;
 }
 

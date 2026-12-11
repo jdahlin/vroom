@@ -1720,12 +1720,10 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         } else {
             __file = ".";
         }
-        int dfd = port::file_open_read(__file);
+        port::Directory dir(__file);
 
-        if (dfd >= 0) {
-            common::response_files_expand(&argc, &argv, dfd, &rsp);
-            port::file_close(dfd);
-        }
+        if (dir)
+            common::response_files_expand(&argc, &argv, dir.dir(), &rsp);
     }
     if (!(files = static_cast<char **>(
               calloc(static_cast<size_t>(argc), sizeof(*files)))))

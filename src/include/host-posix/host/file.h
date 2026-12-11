@@ -35,9 +35,12 @@ inline constexpr int ACCESS_READ = R_OK;
 inline constexpr int ACCESS_WRITE = W_OK;
 inline constexpr int ACCESS_EXEC = X_OK;
 
-/* a directory that relative paths are taken from: a descriptor here */
-using Dir = int;
-inline constexpr Dir CURRENT_DIR = AT_FDCWD;
+/* a directory that relative paths are taken from: a descriptor here.  A
+   plain handle (copy it freely); Directory, in port/fd.h, owns one. */
+struct Dir {
+    int handle;
+};
+inline constexpr Dir CURRENT_DIR{AT_FDCWD};
 
 /* what vcc reads of stat(2): the same names on every host */
 struct FileStat {
@@ -79,15 +82,16 @@ inline int file_open(const char *path, int flags, int mode = 0666)
 }
 inline int file_open_at(Dir dir, const char *path, int flags, int mode = 0666)
 {
-    return openat(dir, path, flags, mode);
+    return openat(dir.handle, path, flags, mode);
 }
-inline int dir_open(const char *path)
+/* a directory to take paths from; handle -1 and errno set when it fails */
+inline Dir dir_open(const char *path)
 {
-    return open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    return {open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
 }
 inline void dir_close(Dir dir)
 {
-    close(dir);
+    close(dir.handle);
 }
 inline intptr_t file_read_bytes(int fd, void *p, size_t n)
 {
@@ -158,7 +162,7 @@ inline uint32_t user_id()
 inline int path_stat_at(Dir dir, const char *path, FileStat *out)
 {
     struct stat s{};
-    if (fstatat(dir, path, &s, 0))
+    if (fstatat(dir.handle, path, &s, 0))
         return -1;
     *out = detail::file_stat_of(s);
     return 0;
@@ -167,9 +171,21 @@ inline int path_access(const char *path, int mode)
 {
     return access(path, mode);
 }
+inline int path_access_at(Dir dir, const char *path, int mode)
+{
+    return faccessat(dir.handle, path, mode, 0);
+}
+inline int path_rename_at(Dir dir, const char *from, const char *to)
+{
+    return renameat(dir.handle, from, dir.handle, to);
+}
+inline int path_make_directory_at(Dir dir, const char *path, int mode = 0777)
+{
+    return mkdirat(dir.handle, path, static_cast<mode_t>(mode));
+}
 inline int path_remove_at(Dir dir, const char *path)
 {
-    return unlinkat(dir, path, 0);
+    return unlinkat(dir.handle, path, 0);
 }
 inline int path_remove(const char *path)
 {

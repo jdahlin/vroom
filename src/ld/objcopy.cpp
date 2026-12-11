@@ -208,7 +208,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
     return true;
 }
 
-static int objcopy_elf_open(ObjcopyElf *e, int dirfd, const char *path)
+static int objcopy_elf_open(ObjcopyElf *e, port::Dir dirfd, const char *path)
 {
     memset(e, 0, sizeof *e);
     port::File fd = port::file_open_read_at(dirfd, path);
@@ -632,8 +632,8 @@ static bool objcopy_segment_is_before(const ObjcopySegment *a,
     return a->index < b->index;
 }
 
-static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
-                              uint64_t n, int mode)
+static int objcopy_file_write(port::Dir dirfd, const char *path,
+                              const uint8_t *b, uint64_t n, int mode)
 {
     if (!strcmp(path, "/dev/null"))
         return 0;
@@ -660,7 +660,7 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
         off += static_cast<uint64_t>(w);
     }
     /* rename over the target: the input may be the output */
-    if (renameat(dirfd, tmp.data(), dirfd, path)) {
+    if (port::path_rename_at(dirfd, tmp.data(), path)) {
         objcopy_error_report("rename '%s': %s", path, strerror(errno));
         return 1;
     }
@@ -668,7 +668,7 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
 }
 
 /* the output file, unless an error was reported: 1 then */
-static int objcopy_output_write(int dirfd, const uint8_t *b, uint64_t n,
+static int objcopy_output_write(port::Dir dirfd, const uint8_t *b, uint64_t n,
                                 int mode)
 {
     if (objcopy_diagnostics.error_count.load())
@@ -677,7 +677,7 @@ static int objcopy_output_write(int dirfd, const uint8_t *b, uint64_t n,
 }
 
 /* -I binary: the file as .data with _binary_<name>_start/_end/_size, laid out as llvm-objcopy */
-static int objcopy_binary_input(int dirfd)
+static int objcopy_binary_input(port::Dir dirfd)
 {
     port::File fd = port::file_open_read_at(dirfd, objcopy_options.input_path);
     port::FileStat st;
@@ -784,7 +784,7 @@ static void objcopy_owned_free(ObjcopyOwned *o)
     free(o->symbols);
 }
 
-static int objcopy_run(int dirfd)
+static int objcopy_run(port::Dir dirfd)
 {
     ObjcopyElf e;
     common::ScopeExit e_close{[&] { objcopy_elf_close(&e); }};
@@ -1548,7 +1548,7 @@ static void objcopy_name_list_append(const char ***v, uint32_t *n,
     (*v)[(*n)++] = s;
 }
 
-int objcopy_main(int argc, char **argv, int dirfd, FILE *err)
+int objcopy_main(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     objcopy_diagnostics.reset(err, "vobjcopy", 0);
     memset(&objcopy_options, 0, sizeof objcopy_options);
@@ -1969,7 +1969,8 @@ static void nm_input_append(NmInput **v, int *n, NmInput x)
     (*v)[(*n)++] = x;
 }
 
-static void nm_inputs_collect(int dirfd, const char *path, NmInput **v, int *n)
+static void nm_inputs_collect(port::Dir dirfd, const char *path, NmInput **v,
+                              int *n)
 {
     port::File fd = port::file_open_read_at(dirfd, path);
     port::FileStat st;
@@ -2088,7 +2089,7 @@ static void nm_symbols_print(FILE *out, NmSymbol *v, uint32_t m,
     free(buf);
 }
 
-int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
+int nm_main(int argc, char **argv, port::Dir dirfd, FILE *out, FILE *err)
 {
     objcopy_diagnostics.reset(err, "vnm", 0);
     bool nosort = false, numeric = false, size = false, undef = false,
