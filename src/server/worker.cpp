@@ -96,9 +96,8 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
                         if (r.fds[i] >= 0)
                             port::file_close(r.fds[i]), r.fds[i] = -1;
                     vccd::generation_restart();
-                    conn = port::file_open(
-                        "/dev/null",
-                        port::OPEN_RDWR); /* (exec failed: the close below) */
+                    conn = port::file_open_readwrite(
+                        "/dev/null"); /* (exec failed: the close below) */
                 }
             } else {
                 driver::client_connection = conn;

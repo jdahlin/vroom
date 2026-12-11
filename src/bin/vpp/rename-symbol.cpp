@@ -100,7 +100,7 @@ char *copy_of(const char *s, size_t n)
 /* a whole file, NUL-terminated (length without it) */
 char *file_read(const char *path, size_t *length)
 {
-    int fd = port::file_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read(path);
     port::FileStat st;
     if (fd < 0 || port::file_stat(fd, &st))
         refuse("cannot read %s: %s", path, strerror(errno));
@@ -902,7 +902,7 @@ bool file_holds(const char *path, const char *name, size_t n)
         if (!strcmp(holds_seen.paths[i], path))
             return holds_seen.holds[i];
     bool holds = true; /* (a file that cannot be read: run the job) */
-    int fd = port::file_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read(path);
     port::FileStat st;
     if (fd >= 0 && !port::file_stat(fd, &st)) {
         auto length = static_cast<size_t>(st.st_size);
@@ -938,7 +938,7 @@ bool dependencies_hold(const Job &j, const char *name, size_t n)
     else
         snprintf(path.data(), sizeof path, "%s/%s", j.c->directory,
                  j.dependencies);
-    int fd = port::file_open(path.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read(path.data());
     if (fd < 0)
         return true;
     port::file_close(fd);

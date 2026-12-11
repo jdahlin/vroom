@@ -1937,7 +1937,7 @@ static bool source_read(const char *path, const char **src, size_t *size,
         path = overlay;
 #endif
     do
-        fd = port::file_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+        fd = port::file_open_read(path);
     while (fd < 0 && errno == EINTR);
     if (fd < 0)
         return false;

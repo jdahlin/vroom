@@ -44,8 +44,7 @@ static void pe_input_reset()
 /* the whole file, mapped read-only; NULL (with an error) when it cannot be read */
 static const uint8_t *pe_file_map(const char *path, size_t *size)
 {
-    int fd = port::file_open_at(pe_dirfd, path,
-                                port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read_at(pe_dirfd, path);
     if (fd < 0) {
         pe_error("could not open '%s': %s", path, strerror(errno));
         return nullptr;

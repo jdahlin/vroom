@@ -971,9 +971,9 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
         std::array<char, 2048> full;
         snprintf(full.data(), sizeof full, "%s/%s", a->incbin_directory,
                  path.data());
-        fd = port::file_open(full.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
+        fd = port::file_open_read(full.data());
     } else
-        fd = port::file_open(path.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
+        fd = port::file_open_read(path.data());
     if (fd < 0)
         return as::error_report(a, "Could not find incbin file '%s'",
                                 path.data());

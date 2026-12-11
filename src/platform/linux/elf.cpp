@@ -559,10 +559,7 @@ int elf_write_file(obj::ElfObj *o, const char *path)
         return -1;
     auto *b = static_cast<uint8_t *>(obj::rpush(&o->arena, n, 16));
     obj::elf_emit(o, b);
-    int fd = port::file_open(path,
-                             port::OPEN_WRITE | port::OPEN_CREATE |
-                                 port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                             0644);
+    int fd = port::file_create(path, 0644);
     if (fd < 0) {
         obj::elf_error(o, "%s: %s", path, strerror(errno));
         return -1;

@@ -52,8 +52,7 @@ bool response_files_expand(int *pargc, char ***pargv, int dirfd,
         char *text = nullptr;
         size_t len = 0;
         if (i > 0 && a[0] == '@' && nexp < 64) {
-            int fd = port::file_open_at(dirfd, a + 1,
-                                        port::OPEN_READ | port::OPEN_CLOEXEC);
+            int fd = port::file_open_read_at(dirfd, a + 1);
             port::FileStat st;
             if (fd >= 0 && !port::file_stat(fd, &st) && st.st_size >= 0) {
                 len = static_cast<size_t>(st.st_size);

@@ -85,7 +85,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     }
     snprintf(path.data(), sizeof(path), "%s%s%s", selected, selected_2,
              job->main_file);
-    common::AutoFd fd = port::file_open(path.data(), port::OPEN_READ);
+    common::AutoFd fd = port::file_open_read(path.data());
     port::FileStat st;
 
     if (fd < 0 || port::file_stat(fd, &st)) {
@@ -612,10 +612,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         snprintf(outpath.data(), sizeof(outpath), "%s", path.data());
         outrename = driver::output_temporary_name(outtmp.data(), sizeof(outtmp),
                                                   path.data());
-        fd = port::file_open(outtmp.data(),
-                             port::OPEN_WRITE | port::OPEN_CREATE |
-                                 port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                             0666);
+        fd = port::file_create(outtmp.data(), 0666);
         if (fd >= 0 && outrename)
             driver::output_mode_set(fd);
         if (fd < 0) {

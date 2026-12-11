@@ -1660,9 +1660,7 @@ static int regular_archive_operate(utils::Request *q,
             std::array<char, 8192> path;
 
             snprintf(path.data(), sizeof path, "%s/%s", q->cwd, name);
-            common::AutoFd fd = port::file_open(
-                path.data(),
-                port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC, 0644);
+            common::AutoFd fd = port::file_create(path.data(), 0644);
 
             if (fd < 0 || !utils::fd_write_all(fd, member.data, member.size)) {
                 utils::error_report(q, "ar: error: %s: %s\n", name,
@@ -1722,8 +1720,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         } else {
             __file = ".";
         }
-        int dfd = port::file_open(__file, port::OPEN_READ | O_DIRECTORY |
-                                              port::OPEN_CLOEXEC);
+        int dfd = port::file_open_read(__file);
 
         if (dfd >= 0) {
             common::response_files_expand(&argc, &argv, dfd, &rsp);

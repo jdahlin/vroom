@@ -694,7 +694,7 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
         snprintf(full.data(), full.size(), "%s", path);
     else
         snprintf(full.data(), full.size(), "%s/%s", cwd, path);
-    int fd = port::file_open(full.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read(full.data());
 
     if (fd < 0 || port::file_stat(fd, &st) || st.st_size < 16 ||
         st.st_size > (1 << 24)) {

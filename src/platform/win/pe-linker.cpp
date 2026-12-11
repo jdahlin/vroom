@@ -343,8 +343,7 @@ bool pe_link_wanted(int argc, char **argv, int dirfd)
                 i++;
             continue;
         }
-        int fd =
-            port::file_open_at(dirfd, a, port::OPEN_READ | port::OPEN_CLOEXEC);
+        int fd = port::file_open_read_at(dirfd, a);
         if (fd < 0)
             return false;
         uint8_t m[4] = {0};

@@ -94,9 +94,7 @@ void collapse_memory()
 void log_to(const std::string &object)
 {
     std::string path = object + ".vbuild-log";
-    int fd = port::file_open(
-        path.c_str(), port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC,
-        0666);
+    int fd = port::file_create(path.c_str(), 0666);
     if (fd < 0)
         return;
     port::file_dup_to(fd, 1);

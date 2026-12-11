@@ -5,8 +5,8 @@
  * host's own (<host/file.h>: POSIX or Windows, chosen by the include path, no
  * #ifdef); this is the list every host provides, in namespace port:
  *
- *   file_open(path, flags, mode)        OPEN_READ, OPEN_WRITE, OPEN_RDWR | OPEN_CREATE,
- *   file_open_at(dir, path, flags, ..)  OPEN_TRUNC, OPEN_EXCL, OPEN_APPEND,
+ *   file_open(path, flags, mode)        the host's own open (the OPEN_* flags; callers
+ *   file_open_at(dir, path, flags, ..)  use the intent-named functions below),
  *                                     OPEN_NONBLOCK, OPEN_CLOEXEC; -1 with errno set
  *   file_read_bytes, file_pread_bytes, file_write_bytes       like read(2), pread(2), write(2)
  *   file_close, file_seek, file_truncate, file_dup, file_dup_to, file_is_terminal
@@ -28,4 +28,69 @@
  * Windows file), never a conditional at the call site.
  */
 #include <host/file.h>
+
+namespace port
+{
+
+/*
+ * Opening by intent: a descriptor, or -1 with errno set.  Never inherited by
+ * child processes.  `mode` is the permission bits of a created file.
+ *
+ *   file_open_read          an existing file, to read
+ *   file_open_write         an existing file, to write (/dev/null, say)
+ *   file_open_readwrite     an existing file, both
+ *   file_create             write; create it, or empty what is there
+ *   file_create_exclusive   write; create it, fail if it exists (temporaries)
+ *   file_create_readwrite   both; create it, keep what is there (lock files)
+ *   file_append             write at the end; create it
+ *   ..._at                  the path relative to a Dir
+ */
+inline int file_open_read(const char *path)
+{
+    return file_open(path, OPEN_READ | OPEN_CLOEXEC);
+}
+inline int file_open_read_at(Dir dir, const char *path)
+{
+    return file_open_at(dir, path, OPEN_READ | OPEN_CLOEXEC);
+}
+inline int file_open_write(const char *path)
+{
+    return file_open(path, OPEN_WRITE | OPEN_CLOEXEC);
+}
+inline int file_open_readwrite(const char *path)
+{
+    return file_open(path, OPEN_RDWR | OPEN_CLOEXEC);
+}
+inline int file_create(const char *path, int mode = 0666)
+{
+    return file_open(path, OPEN_WRITE | OPEN_CREATE | OPEN_TRUNC | OPEN_CLOEXEC,
+                     mode);
+}
+inline int file_create_at(Dir dir, const char *path, int mode = 0666)
+{
+    return file_open_at(
+        dir, path, OPEN_WRITE | OPEN_CREATE | OPEN_TRUNC | OPEN_CLOEXEC, mode);
+}
+inline int file_create_exclusive(const char *path, int mode = 0666)
+{
+    return file_open(path, OPEN_WRITE | OPEN_CREATE | OPEN_EXCL | OPEN_CLOEXEC,
+                     mode);
+}
+inline int file_create_readwrite(const char *path, int mode = 0666)
+{
+    return file_open(path, OPEN_RDWR | OPEN_CREATE | OPEN_CLOEXEC, mode);
+}
+inline int file_create_readwrite_exclusive_at(Dir dir, const char *path,
+                                              int mode = 0666)
+{
+    return file_open_at(
+        dir, path, OPEN_RDWR | OPEN_CREATE | OPEN_EXCL | OPEN_CLOEXEC, mode);
+}
+inline int file_append(const char *path, int mode = 0666)
+{
+    return file_open(
+        path, OPEN_WRITE | OPEN_CREATE | OPEN_APPEND | OPEN_CLOEXEC, mode);
+}
+
+} // namespace port
 #endif

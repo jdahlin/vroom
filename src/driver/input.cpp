@@ -87,7 +87,7 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env)
         if (!port::path_stat(job->main_file, &dst) &&
             !port::mode_is_regular(dst.st_mode) &&
             !port::mode_is_directory(dst.st_mode)) {
-            int dfd = port::file_open(job->main_file, port::OPEN_READ);
+            int dfd = port::file_open_read(job->main_file);
 
             if (dfd < 0 ||
                 driver::input_stdin_read(dfd, job->errfd, &job->stdin_src,

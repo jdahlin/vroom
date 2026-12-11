@@ -226,9 +226,7 @@ static void write_file(pp::Context *p, const char *f, const common::Buffer *b)
     if (f[0] != '/' && p->options->cwd)
         snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, f),
             f = path.data();
-    if ((out = port::file_open(
-             f, port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC,
-             0644)) >= 0) {
+    if ((out = port::file_create(f, 0644)) >= 0) {
         (void)!port::file_write_bytes(out, b->p, b->n);
         port::file_close(out);
     } else {

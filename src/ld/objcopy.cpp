@@ -211,7 +211,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
 static int objcopy_elf_open(ObjcopyElf *e, int dirfd, const char *path)
 {
     memset(e, 0, sizeof *e);
-    common::AutoFd fd = port::file_open_at(dirfd, path, port::OPEN_READ);
+    common::AutoFd fd = port::file_open_read_at(dirfd, path);
     if (fd < 0) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return -1;
@@ -639,9 +639,7 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
         return 0;
     std::array<char, 4096> tmp;
     snprintf(tmp.data(), sizeof tmp, "%s.vobjcopy-tmp", path);
-    common::AutoFd fd = port::file_open_at(
-        dirfd, tmp.data(),
-        port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC, mode);
+    common::AutoFd fd = port::file_create_at(dirfd, tmp.data(), mode);
     if (fd < 0) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return 1;
@@ -682,7 +680,7 @@ static int objcopy_output_write(int dirfd, const uint8_t *b, uint64_t n,
 static int objcopy_binary_input(int dirfd)
 {
     common::AutoFd fd =
-        port::file_open_at(dirfd, objcopy_options.input_path, port::OPEN_READ);
+        port::file_open_read_at(dirfd, objcopy_options.input_path);
     port::FileStat st;
 
     if (fd < 0 || port::file_stat(fd, &st) < 0) {
@@ -886,7 +884,7 @@ static int objcopy_run(int dirfd)
         const char *eq = strchr(objcopy_options.add_sections[a], '=');
         ObjcopySection *s = &sec[ns];
         port::FileStat st;
-        common::AutoFd fd = port::file_open_at(dirfd, eq + 1, port::OPEN_READ);
+        common::AutoFd fd = port::file_open_read_at(dirfd, eq + 1);
 
         if (fd < 0 || port::file_stat(fd, &st) < 0) {
             objcopy_error_report("'%s': %s", eq + 1, strerror(errno));
@@ -921,8 +919,8 @@ static int objcopy_run(int dirfd)
     /* --add-gnu-debuglink (after --add-section): .gnu_debuglink = basename, NUL, padding to 4, CRC-32 of the file */
     if (objcopy_options.debuglink) {
         ObjcopySection *s = &sec[ns];
-        common::AutoFd fd = port::file_open_at(dirfd, objcopy_options.debuglink,
-                                               port::OPEN_READ);
+        common::AutoFd fd =
+            port::file_open_read_at(dirfd, objcopy_options.debuglink);
         port::FileStat st;
         const char *base;
         if (strrchr(objcopy_options.debuglink, '/')) {
@@ -1976,7 +1974,7 @@ static void nm_input_append(NmInput **v, int *n, NmInput x)
 
 static void nm_inputs_collect(int dirfd, const char *path, NmInput **v, int *n)
 {
-    common::AutoFd fd = port::file_open_at(dirfd, path, port::OPEN_READ);
+    common::AutoFd fd = port::file_open_read_at(dirfd, path);
     port::FileStat st;
     std::array<char, 8> magic;
 
@@ -2165,8 +2163,7 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
         size_t cn = input.size;
         port::MappedFile cm;
         if (!cp) {
-            common::AutoFd cfd =
-                port::file_open_at(dirfd, input.path, port::OPEN_READ);
+            common::AutoFd cfd = port::file_open_read_at(dirfd, input.path);
             port::FileStat cst;
             if (cfd >= 0 && port::file_map_fd(cfd, &cm, &cst))
                 cp = cm.p, cn = cm.n;

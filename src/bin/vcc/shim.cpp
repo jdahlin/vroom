@@ -123,9 +123,7 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
         return -1;
     snprintf(lk, sizeof(lk), "%s/lock", dir);
     snprintf(lg, sizeof(lg), "%s/vccd.log", dir);
-    if ((lfd = port::file_open(
-             lk, port::OPEN_RDWR | port::OPEN_CREATE | port::OPEN_CLOEXEC,
-             0600)) < 0 ||
+    if ((lfd = port::file_create_readwrite(lk, 0600)) < 0 ||
         flock(lfd, LOCK_EX))
         return -1;
     for (int t = 0; t < 500; t++) {
@@ -139,12 +137,8 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
         if (t == 0) {
             av[0] = v, av[1] = "--sock", av[2] = VUNCONST(char *, sa->sun_path),
             av[3] = nullptr;
-            nul = port::file_open("/dev/null",
-                                  port::OPEN_RDWR | port::OPEN_CLOEXEC);
-            log = port::file_open(lg,
-                                  port::OPEN_WRITE | port::OPEN_CREATE |
-                                      port::OPEN_APPEND | port::OPEN_CLOEXEC,
-                                  0600);
+            nul = port::file_open_readwrite("/dev/null");
+            log = port::file_append(lg, 0600);
             posix_spawn_file_actions_init(&fa);
             posix_spawn_file_actions_adddup2(&fa, nul, 0);
             posix_spawn_file_actions_adddup2(&fa, nul, 1);

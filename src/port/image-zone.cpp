@@ -452,7 +452,7 @@ const char *image_map_file(const char *path, size_t *size)
     std::array<char, 4096> full;
     if (!port::path_real(path, full.data()))
         return nullptr;
-    int fd = port::file_open(full.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read(full.data());
     port::FileStat st;
     if (fd < 0)
         return nullptr;
@@ -521,8 +521,7 @@ static uint64_t image_code_id()
     static uint64_t id;
     if (id)
         return id;
-    int fd =
-        port::file_open("/proc/self/exe", port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read("/proc/self/exe");
     port::FileStat st;
     if (fd < 0 || port::file_stat(fd, &st)) {
         if (fd >= 0)
@@ -630,10 +629,7 @@ int image_write(const char *path, uint64_t id)
     std::array<char, 4200> temporary;
     snprintf(temporary.data(), temporary.size(), "%s.tmp%d", path,
              port::process_id());
-    int fd = port::file_open(temporary.data(),
-                             port::OPEN_WRITE | port::OPEN_CREATE |
-                                 port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                             0644);
+    int fd = port::file_create(temporary.data(), 0644);
     if (fd < 0)
         return errno;
     FileHeader fh = {.magic = MAGIC, .id = id, .extents = n, .reserved = 0};
@@ -713,7 +709,7 @@ static void unmap_files(ZoneHeader *h, const void *upto)
 int image_load(const char *path, uint64_t id)
 {
     snapshot_executable();
-    int fd = port::file_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read(path);
     if (fd < 0)
         return errno;
     port::FileStat st;
@@ -771,8 +767,7 @@ int image_load(const char *path, uint64_t id)
         /* the source files the image reads, from the files themselves */
         for (auto *f = static_cast<MappedFile *>(h->roots[IMAGE_ROOT_FILES]); f;
              f = f->next) {
-            int file =
-                port::file_open(f->path, port::OPEN_READ | port::OPEN_CLOEXEC);
+            int file = port::file_open_read(f->path);
             port::FileStat fs;
             bool same = file >= 0 && !port::file_stat(file, &fs) &&
                         static_cast<uint64_t>(fs.st_size) == f->size &&

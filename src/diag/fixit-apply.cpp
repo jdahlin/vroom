@@ -254,9 +254,7 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
             fp = path.data();
     fix_apply(&o, f->src, 0, f->size, v, n);
     snprintf(tmp.data(), sizeof(tmp), "%s.vcc-fix.%d", fp, port::process_id());
-    if ((out = port::file_open(
-             tmp.data(), port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_EXCL,
-             0644)) < 0) {
+    if ((out = port::file_create_exclusive(tmp.data(), 0644)) < 0) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", tmp.data(),
                 strerror(errno));
         free(o.p);

@@ -24,9 +24,8 @@ VPRIV uint8_t *output_image_map(ld::Context *ctx, uint64_t size)
         snprintf(temporary, n, "%s.vlink-tmp-%ld-%u", ctx->options.output_path,
                  static_cast<long>(port::process_id()),
                  std::atomic_fetch_add(&serial, 1) + 1);
-        int fd = port::file_open_at(
-            ctx->options.directory_fd, temporary,
-            port::OPEN_RDWR | port::OPEN_CREATE | port::OPEN_EXCL, 0777);
+        int fd = port::file_create_readwrite_exclusive_at(
+            ctx->options.directory_fd, temporary, 0777);
         if (fd >= 0) {
             void *p = nullptr;
             if (!port::file_truncate(fd, static_cast<int64_t>(size)))
@@ -86,9 +85,8 @@ VPRIV int output_file_write(ld::Context *ctx)
     } else {
         selected = 0777;
     }
-    int fd = port::file_open_at(
-        ctx->options.directory_fd, ctx->options.output_path,
-        port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC, selected);
+    int fd = port::file_create_at(ctx->options.directory_fd,
+                                  ctx->options.output_path, selected);
     if (fd < 0) {
         ld::error_report(ctx, "cannot open output file %s: %s",
                          ctx->options.output_path, strerror(errno));

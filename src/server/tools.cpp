@@ -37,9 +37,8 @@ static char **argv_with_extra(const struct vccd::Request *r, const char *extra)
 VPRIV int linker_run_in_process(const struct vccd::Request *r, int argc,
                                 char **argv)
 {
-    int dfd = port::file_open(r->cwd, port::OPEN_READ | O_DIRECTORY |
-                                          port::OPEN_CLOEXEC),
-        efd = port::file_dup(r->fds[2]), status = 1;
+    int dfd = port::file_open_read(r->cwd), efd = port::file_dup(r->fds[2]),
+        status = 1;
     FILE *err;
     if (efd >= 0) {
         err = fdopen(efd, "w");
@@ -105,9 +104,7 @@ VPRIV int linker_run(const struct vccd::Request *r)
 VPRIV int objcopy_run(const struct vccd::Request *r, bool nm)
 {
     static port::Mutex lock = PORT_MUTEX_INIT;
-    int dfd = port::file_open(r->cwd, port::OPEN_READ | O_DIRECTORY |
-                                          port::OPEN_CLOEXEC),
-        efd = port::file_dup(r->fds[2]),
+    int dfd = port::file_open_read(r->cwd), efd = port::file_dup(r->fds[2]),
         ofd = nm ? port::file_dup(r->fds[1]) : -1;
     FILE *err = efd >= 0 ? fdopen(efd, "w") : nullptr,
          *out = ofd >= 0 ? fdopen(ofd, "w") : nullptr;

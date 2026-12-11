@@ -139,9 +139,7 @@ bool compiles(const PrefixGroup &g, const std::string &header,
     std::vector<std::string> argv = g.common;
     std::string object = stem + ".check.o";
     argv.insert(argv.end(), {"-c", main, "-o", object});
-    int fd = port::file_open(
-        log.c_str(), port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC,
-        0666);
+    int fd = port::file_create(log.c_str(), 0666);
     pid_t pid = spawn(argv, fd, fd);
     port::file_close(fd);
     int status = 1;
@@ -359,10 +357,7 @@ std::vector<std::string> system_headers(const PrefixGroup &g,
                     << list[i] << "\n#endif\n";
                 std::vector<std::string> argv = g.common, found;
                 argv.insert(argv.end(), {"-M", "-MF", deps, probe});
-                int fd = port::file_open((stem + ".log").c_str(),
-                                         port::OPEN_WRITE | port::OPEN_CREATE |
-                                             port::OPEN_TRUNC,
-                                         0666);
+                int fd = port::file_create((stem + ".log").c_str(), 0666);
                 pid_t pid = spawn(argv, fd, fd);
                 port::file_close(fd);
                 int status = 1;

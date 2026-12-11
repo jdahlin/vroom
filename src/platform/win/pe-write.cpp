@@ -655,10 +655,7 @@ static uint8_t *pe_chunk_buffer(uint8_t *img, ld::PeChunk *c)
 static void pe_map_write()
 {
     FILE *m = nullptr;
-    int fd = port::file_open_at(pe_dirfd, cfg.map_file,
-                                port::OPEN_WRITE | port::OPEN_CREATE |
-                                    port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                                0644);
+    int fd = port::file_create_at(pe_dirfd, cfg.map_file, 0644);
     if (fd >= 0)
         m = fdopen(fd, "w");
     if (!m) {
@@ -796,10 +793,7 @@ static bool pe_write_run()
         free(img);
         return false;
     }
-    int fd = port::file_open_at(pe_dirfd, cfg.output,
-                                port::OPEN_WRITE | port::OPEN_CREATE |
-                                    port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                                0755);
+    int fd = port::file_create_at(pe_dirfd, cfg.output, 0755);
     bool ok = fd >= 0;
     size_t done = 0;
     while (ok && done < pe_file_size) {

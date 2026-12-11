@@ -37,8 +37,7 @@ static uintptr_t stack_main_low()
     rlimit rl;
     if (getrlimit(RLIMIT_STACK, &rl) || rl.rlim_cur == RLIM_INFINITY)
         return 0;
-    int fd = port::file_open("/proc/self/maps",
-                             port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read("/proc/self/maps");
     if (fd < 0)
         return 0;
     /* lines may straddle reads: keep the last partial line */

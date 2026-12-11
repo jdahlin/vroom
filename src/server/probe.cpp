@@ -258,10 +258,7 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
             snprintf(path.data(), sizeof(path), "%s", out);
         else
             snprintf(path.data(), sizeof(path), "%s/%s", r->cwd, out);
-        fd = port::file_open(path.data(),
-                             port::OPEN_WRITE | port::OPEN_CREATE |
-                                 port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                             0644);
+        fd = port::file_create(path.data(), 0644);
         if (fd < 0) {
             vccd::request_message_write(
                 r, "%s: error: cannot open output '%s'\n", out);

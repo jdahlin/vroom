@@ -113,7 +113,7 @@ static void vpp_pass_run(int nthr)
 
 static int vpp_batch_run(const char *file, int nthr, const char *statsf)
 {
-    int fd = port::file_open(file, port::OPEN_READ);
+    int fd = port::file_open_read(file);
     port::FileStat st;
     char *s, *e;
     double t0, wall, sum = 0;
@@ -167,7 +167,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     if (nthr < 1)
         nthr = 1;
     port::task_budget_set(nthr);
-    vpp_null_fd = port::file_open("/dev/null", port::OPEN_WRITE);
+    vpp_null_fd = port::file_open_write("/dev/null");
     for (int w = 0; w < vpp_warmup; w++)
         vpp_pass_run(nthr);
     t0 = vpp_clock_seconds();
@@ -459,7 +459,7 @@ int main(int argc, char **argv)
     int command =
         common::cmdlib_match(vpp_options, argc - 1, argv + 1, nullptr);
     if (argc == 4 && command == OptCmpFiles) {
-        int fd = port::file_open(argv[2], port::OPEN_READ);
+        int fd = port::file_open_read(argv[2]);
         port::FileStat st;
 
         if (fd < 0 || port::file_stat(fd, &st))

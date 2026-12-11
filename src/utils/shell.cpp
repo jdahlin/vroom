@@ -607,9 +607,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
         if ((c->kind == utils::ShellCommandRm ||
              c->kind == utils::ShellCommandMkdir ||
              (c->redir && c->kind != utils::ShellCommandFixdep)) &&
-            dir < 0 &&
-            (dir = port::file_open(cwd, port::OPEN_READ | O_DIRECTORY |
-                                            port::OPEN_CLOEXEC)) < 0) {
+            dir < 0 && (dir = port::file_open_read(cwd)) < 0) {
             utils::shell_error_report(fds[2], "sh: cannot open ", cwd, "");
             return 2;
         }
@@ -623,11 +621,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
             break;
         case utils::ShellCommandText:
             if (c->redir) {
-                int fd = port::file_open_at(
-                    dir, c->redir,
-                    port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC |
-                        port::OPEN_CLOEXEC,
-                    0666);
+                int fd = port::file_create_at(dir, c->redir, 0666);
 
                 if (fd < 0) {
                     utils::shell_error_report(

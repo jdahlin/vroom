@@ -18,7 +18,7 @@
 
 static const char *vasm_file_map(const char *path, size_t *n)
 {
-    int fd = port::file_open(path, port::OPEN_READ);
+    int fd = port::file_open_read(path);
     if (fd < 0) {
         perror(path);
         exit(1);

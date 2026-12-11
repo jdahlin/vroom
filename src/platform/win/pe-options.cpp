@@ -257,8 +257,7 @@ static void pe_export_parse(const char *spec, bool from_directive)
 /* a module-definition file named as an input (lld's -def:): LIBRARY and EXPORTS */
 static void pe_def_file_read(const char *path)
 {
-    int fd = port::file_open_at(pe_dirfd, path,
-                                port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read_at(pe_dirfd, path);
     port::FileStat st;
     if (fd < 0 || port::file_stat(fd, &st) < 0) {
         pe_error("could not open '%s': %s", path, strerror(errno));

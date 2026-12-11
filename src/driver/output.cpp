@@ -100,10 +100,7 @@ VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
         return 1;
     }
 
-    fd = port::file_open(t.data(),
-                         port::OPEN_WRITE | port::OPEN_CREATE |
-                             port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                         0666);
+    fd = port::file_create(t.data(), 0666);
     if (fd >= 0 && tmp)
         driver::output_mode_set(fd);
     if (fd < 0 || driver::output_write_all(fd, s, n) || port::file_close(fd) ||

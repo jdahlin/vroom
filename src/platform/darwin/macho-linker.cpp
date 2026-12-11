@@ -340,7 +340,7 @@ static uint32_t macho_sdk_version; /* SDKSettings "Version", xxxx.yy.zz */
 
 static char *macho_file_read(MachoContext *ctx, const char *path, size_t *n)
 {
-    int fd = port::file_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_read(path);
     if (fd < 0)
         return nullptr;
     port::FileStat st;
@@ -1072,8 +1072,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     for (const auto *input : common::vspan(inputs, ninputs)) {
         MachoObject *o = &ctx->objects[ctx->object_count++];
         o->path = input;
-        int fd = port::file_open_at(dirfd, input,
-                                    port::OPEN_READ | port::OPEN_CLOEXEC);
+        int fd = port::file_open_read_at(dirfd, input);
         port::FileStat st;
         if (fd < 0 || port::file_stat(fd, &st)) {
             macho_error_report(ctx, "cannot open %s: %s", input,
@@ -1983,10 +1982,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         std::array<char, 4096> tmp;
         snprintf(tmp.data(), sizeof tmp, "%s.vld-tmp.%d", out,
                  port::process_id());
-        int fd = port::file_open_at(dirfd, tmp.data(),
-                                    port::OPEN_WRITE | port::OPEN_CREATE |
-                                        port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                                    0777);
+        int fd = port::file_create_at(dirfd, tmp.data(), 0777);
         if (fd < 0) {
             macho_error_report(ctx, "cannot create %s: %s", tmp.data(),
                                strerror(errno));

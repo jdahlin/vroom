@@ -17,8 +17,7 @@ VPRIV bool first_input_is_macho(int argc, char **argv, int dirfd)
                 i++;
             continue;
         }
-        int fd =
-            port::file_open_at(dirfd, a, port::OPEN_READ | port::OPEN_CLOEXEC);
+        int fd = port::file_open_read_at(dirfd, a);
         if (fd < 0)
             return false;
         uint32_t m = 0;
