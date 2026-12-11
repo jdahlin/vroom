@@ -1927,7 +1927,19 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     SyntaxElement head = {};
     auto parts = NoptrDeclaratorParts(n);
     auto id = parts.declarator_id();
-    if (first_element(d.elements()).is(Punct::LeftParenthesis)) {
+    /* [dcl.meaning]/6: a parenthesized qualified declarator-id, int
+       (S::f)(int) const, is S::f's: its suffixes are the member's, looked
+       up in its class ([basic.lookup.qual]/3); (~S)() is ~S() */
+    auto qualified = id;
+    bool parenthesized_qualified = false;
+    if (first_element(d.elements()).is(Punct::LeftParenthesis))
+        if (auto inner = parts.parenthesized();
+            inner && (inner.qualified_id() || inner.destructor_type_id())) {
+            qualified = inner;
+            parenthesized_qualified = true;
+        }
+    if (first_element(d.elements()).is(Punct::LeftParenthesis) &&
+        !parenthesized_qualified) {
         auto inner = parts.parenthesized();
         if (!inner)
             return not_supported_because(
@@ -1995,7 +2007,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         has_head = true;
         head = id;
         i = 1;
-    } else if (auto q = id.qualified_id()) {
+    } else if (auto q = qualified.qualified_id()) {
         /* [dcl.meaning]/1: "When the declarator-id is qualified, the
            declaration shall refer to a previously declared member of the
            class or namespace to which the qualifier refers": a
@@ -2042,6 +2054,8 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             head = name;
         }
         i = 1;
+        if (parenthesized_qualified)
+            i = 3;
         /* the suffixes are the member's: a cv-qualifier-seq may follow one
            of a class */
         in_member_declarator = m.qualifier != 0;
@@ -2071,16 +2085,18 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             current_scope = scope_before;
         } else
             current_scope = m.namespace_qualifier;
-    } else if (auto u = id.destructor_type_id()) {
+    } else if (auto u = qualified.destructor_type_id()) {
         /* [class.dtor]/1: ~ class-name, in its class */
         if (!in_member_declarator || u.size() != 2 || !u.identifier())
             return not_supported_because(
-                id, "dcl.meaning",
+                qualified, "dcl.meaning",
                 "a destructor name outside its member declaration");
         m.destructor = true;
         has_head = true;
         head = u.identifier();
         i = 1;
+        if (parenthesized_qualified)
+            i = 3;
     }
     struct Suffix {
         bool function;

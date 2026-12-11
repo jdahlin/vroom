@@ -8670,6 +8670,16 @@ class SemanticAnalysis
        the injected-class-name of the nominated class is a type
        ([class.dtor]/1), not a constructor name ([class.qual]/2) */
     bool in_destructor_name = false;
+    /* [class.qual]/2: an elaborated-type-specifier's lookup ignores
+       function names: struct C::C<T> names the class, not C's
+       constructor (Elaborated); [impl.clang] so does typename
+       C::template C<T>, with clang's extension warning (Typename) */
+    enum class InjectedTemplateId : uint8_t {
+        Constructor,
+        Elaborated,
+        Typename
+    };
+    InjectedTemplateId injected_template_id = InjectedTemplateId::Constructor;
     uint32_t dependent_errors = 0, independent_errors = 0;
     /* the references to deleted functions diagnosed, and the last one's */
     uint32_t deleted_references = 0;

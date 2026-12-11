@@ -1853,7 +1853,12 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 n, "dcl.type.elab",
                 "an elaborated-type-specifier of an unhandled form");
         TypeIndex t = 0;
-        VTRY(r, template_type(parts.template_id, scope, qualified, t));
+        AnalysisResult r = with_value(
+            injected_template_id, InjectedTemplateId::Elaborated, [&] {
+                return template_type(parts.template_id, scope, qualified, t);
+            });
+        if (r != AnalysisResult::WellFormed)
+            return r;
         if (type_table[t].kind == Type::Kind::Dependent)
             return not_supported_because(
                 n, "dcl.type.elab",
@@ -4748,12 +4753,21 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
         return ill_formed(declaration,
                           "a typedef declarator cannot be qualified",
                           "dcl.meaning");
+    EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
+    /* [dcl.meaning]/1: a name the class does not declare at all (nor a
+       declaration not parsed may) is no previously declared member */
+    if (!e && entity_table[qualifier].defined &&
+        !unparsed_may_declare_in(tokens.identifier(id), qualifier))
+        return ill_formed_at_token(id,
+                                   "when the declarator-id is qualified, the "
+                                   "declaration shall refer to a previously "
+                                   "declared member of the class",
+                                   "dcl.meaning");
     if (!definition || s.extern_)
         return not_supported_because(
             declaration, "class.mfct",
             "an out-of-class member function that is no definition or is "
             "extern");
-    EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
     if (e && entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(declaration, "over",
                                      "an out-of-class definition of a name "
@@ -4812,6 +4826,11 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
     }
     if (o)
         e = o;
+    /* (a member a declaration not parsed may declare is not judged) */
+    if (!e && unparsed_may_declare_in(tokens.identifier(id), qualifier))
+        return not_supported_because(declaration, "dcl.meaning",
+                                     "an out-of-class definition of a name a "
+                                     "declaration not parsed may declare");
     if (!e || entity_table[e].kind != Entity::Kind::Function ||
         !(entity_table[e].type == type) ||
         !entity_table[e].has_qualifiers(function_cv, function_ref))

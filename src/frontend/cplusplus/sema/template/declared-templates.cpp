@@ -1743,12 +1743,23 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
     EntityIndex named = x.entity;
     if (!named)
         named = x.unknown_entity;
-    if (qualified && !in_destructor_name && named && scope &&
-        !is_namespace(scope) &&
-        entity_table[scope].kind == Entity::Kind::ClassType &&
-        entity_table[scope].name == name &&
-        entity_table[named].kind == Entity::Kind::ClassType &&
-        entity_table[named].name == name)
+    bool injected = qualified && !in_destructor_name && named && scope &&
+                    !is_namespace(scope) &&
+                    entity_table[scope].kind == Entity::Kind::ClassType &&
+                    entity_table[scope].name == name &&
+                    entity_table[named].kind == Entity::Kind::ClassType &&
+                    entity_table[named].name == name;
+    if (injected && injected_template_id == InjectedTemplateId::Typename) {
+        size_t length = 0;
+        const char *spelled = identifier_text(name, &length);
+        std::array<char, 128> text{};
+        for (size_t i = 0; i < length && i + 1 < text.size(); i++)
+            text[i] = spelled[i];
+        VTRY(ext,
+             extension_used(DiagnosticId::SemaInjectedClassNameAfterTypename,
+                            template_name.token(), text.data()));
+    }
+    if (injected && injected_template_id == InjectedTemplateId::Constructor)
         /* [class.qual]/2: the injected-class-name of the nominated class C
            after C:: "is instead considered to name the constructor of class
            C", which is not a template-name: [impl.clang] clang's "qualified

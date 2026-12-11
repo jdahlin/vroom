@@ -45,10 +45,21 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
     /* (the declarator-id and its parameters-and-qualifiers alone: no
        attributes, trailing-return-type or other wrapper) */
     DeclaratorParts parts(d);
-    if (!d.is_node() || parts.noptr != d.index() || d.size() != 2 ||
-        !parts.parameters())
-        return false;
-    SyntaxElement head = parts.unqualified();
+    SyntaxElement head;
+    /* [dcl.meaning]/6: (X)(int), (~X)(), its declarator-id parenthesized */
+    if (d.is(SyntaxKind::NoptrDeclarator) && d.size() == 4 &&
+        d[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
+        d[2].is(PreprocessingOpOrPunc::RightParenthesis) &&
+        d[3].is(SyntaxKind::ParametersAndQualifiers) &&
+        (d[1].is_identifier() ||
+         d[1].is(SyntaxKind::UnqualifiedId, SyntaxKind::SimpleTemplateId))) {
+        head = d[1];
+    } else {
+        if (!d.is_node() || parts.noptr != d.index() || d.size() != 2 ||
+            !parts.parameters())
+            return false;
+        head = parts.unqualified();
+    }
     if (head.is(SyntaxKind::UnqualifiedId)) {
         if (head.size() != 2 ||
             !first_element(head.elements()).is(PreprocessingOpOrPunc::Tilde))

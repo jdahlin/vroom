@@ -19,6 +19,11 @@ DIAGNOSTIC(SemaDuplicateSpecifier, "sema_duplicate_specifier", ExtensionWarning,
    namespace: clang's -Wextra-qualification, on by default */
 DIAGNOSTIC(SemaExtraQualification, "sema_extra_qualification", Warning, Warning, "extra-qualification",
            "extra qualification on member '%0'")
+/* [impl.clang] typename C::template C<T>: the injected-class-name after
+   C:: names C's constructor ([class.qual]/2), which clang takes as the
+   class after typename, -Winjected-class-name */
+DIAGNOSTIC(SemaInjectedClassNameAfterTypename, "sema_injected_class_name_after_typename", ExtensionWarning, Warning, "injected-class-name",
+           "ISO C++ specifies that qualified reference to '%0' is a constructor name rather than a template name in this context, despite preceding 'template' keyword ([class.qual]/2)")
 DIAGNOSTIC(SemaDynamicExceptionSpecification, "sema_dynamic_exception_specification", ExtensionWarning, Error, "dynamic-exception-spec",
            "ISO C++17 does not allow dynamic exception specifications ([except.spec])")
 /* [impl.clang] the address of a class prvalue: an error clang makes a
