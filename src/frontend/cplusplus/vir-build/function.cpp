@@ -14511,10 +14511,10 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         GnuFlag::Noinline, GnuFlag::Noreturn, GnuFlag::Nothrow,
         GnuFlag::LibraryFunction, GnuFlag::Overloadable, GnuFlag::EnableIf,
         GnuFlag::DefaultVisibility, GnuFlag::HiddenVisibility, GnuFlag::Used,
-        GnuFlag::Weak, GnuFlag::Section, GnuFlag::Aligned, GnuFlag::AbiTag,
-        GnuFlag::ExcludeFromExplicitInstantiation, GnuFlag::Nonnull,
-        GnuFlag::NonnullAll, GnuFlag::DiagnoseIf, GnuFlag::Nodebug,
-        GnuFlag::NoInstrument, GnuFlag::NoStackProtector,
+        GnuFlag::Weak, GnuFlag::WeakImport, GnuFlag::Section, GnuFlag::Aligned,
+        GnuFlag::AbiTag, GnuFlag::ExcludeFromExplicitInstantiation,
+        GnuFlag::Nonnull, GnuFlag::NonnullAll, GnuFlag::DiagnoseIf,
+        GnuFlag::Nodebug, GnuFlag::NoInstrument, GnuFlag::NoStackProtector,
         /* (the callee keeps more registers than the
                             caller counts on) */
         GnuFlag::PreserveMost, GnuFlag::PreserveAll,

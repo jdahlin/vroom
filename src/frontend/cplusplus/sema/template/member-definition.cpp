@@ -547,10 +547,17 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
        in the template-parameter-lists of the definition of a member of a
        class template that appears outside of the member's class." */
     for (SyntaxRef x : parameters)
-        if (template_parameter_has_default(x))
-            return not_supported_because(x, "temp.param",
-                                         "a default template argument on a "
-                                         "member's out-of-class definition");
+        if (template_parameter_has_default(x)) {
+            if (tokens.files.behavior.microsoft_extensions)
+                return not_supported_because(x, "temp.param",
+                                             "a default template argument on "
+                                             "a member's out-of-class "
+                                             "definition");
+            return ill_formed(x,
+                              "a default template argument on the "
+                              "definition of a member of a class template",
+                              "temp.param");
+        }
     /* ... nor in the member template's own template-head */
     if (inner) {
         OwnedArray<SyntaxRef> own;
