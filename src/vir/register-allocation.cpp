@@ -109,7 +109,7 @@ static thread_local struct Actx {
 } alloc_thread_arrays_instance;
 
 #define R(p, n, sz)                                                            \
-    p = (__typeof__(p))port::vreserve((size_t)(n) * (sz), "vir: alloc")
+    p = (decltype(p))port::vreserve((size_t)(n) * (sz), "vir: alloc")
 static void alloc_thread_arrays_init()
 {
     size_t nv = VIR_MAX_INS;

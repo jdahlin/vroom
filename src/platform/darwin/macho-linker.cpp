@@ -211,7 +211,7 @@ static void *macho_alloc(MachoContext *ctx, size_t n)
     do {                                                                       \
         if ((n) >= (cap)) {                                                    \
             (cap) = (cap) ? 2 * (cap) : 16;                                    \
-            (v) = (__typeof__(v))realloc((v), (cap) * sizeof(*(v)));           \
+            (v) = (decltype(v))realloc((v), (cap) * sizeof(*(v)));             \
             if (!(v)) {                                                        \
                 fputs("vld: out of memory\n", ctx->diagnostics.error_stream);  \
                 exit(1);                                                       \

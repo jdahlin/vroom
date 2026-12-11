@@ -167,7 +167,7 @@ pp::Context *pp_open(const pp::Opts *o)
         &p->permanent_region, 256 * sizeof(*p->once_files)));
     p->once_file_capacity = 256;
     p->pushed_macros =
-        static_cast<__typeof__(p->pushed_macros)>(common::arena_alloc(
+        static_cast<decltype(p->pushed_macros)>(common::arena_alloc(
             &p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
     p->line_marks = static_cast<pp::LineMark *>(
         port::job_region_acquire(&pp::translation_unit_regions[6],

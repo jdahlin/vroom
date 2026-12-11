@@ -5,6 +5,7 @@
  *       vasm --target=arm64-apple-macos [-o out.o] in.s  (Apple's syntax, a Mach-O object)
  *       vasm --bench N in.s...  (assemble each file N times, report MB/s)
  */
+#include "port/clock.h"
 #include <array>
 #include "port/fd.h"
 #include "as/as.h"
@@ -31,13 +32,6 @@ static const char *vasm_file_map(const char *path, size_t *n)
         p = "";
     port::file_close(fd);
     return static_cast<const char *>(p);
-}
-
-static double vasm_clock_seconds()
-{
-    timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec + t.tv_nsec * 1e-9;
 }
 
 enum VasmOption {
@@ -122,7 +116,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
     port::Perf vbest = {.ins = ~0ull, .cyc = ~0ull};
     uint64_t h = 1469598103934665603ull;
     for (int r = 0; r < repetitions; r++) {
-        double t0 = vasm_clock_seconds();
+        double t0 = port::clock_seconds();
         port::Perf v0 = port::performance_now();
         for (int i = 0; i < file_count; i++) {
             const char *msg;
@@ -152,7 +146,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
                 vbest.cyc = v0.cyc;
             }
         }
-        double t = vasm_clock_seconds() - t0;
+        double t = port::clock_seconds() - t0;
         if (t < best)
             best = t;
     }

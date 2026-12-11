@@ -1214,8 +1214,8 @@ VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
     do {                                                                       \
         if ((n) == (cap)) {                                                    \
             (cap) = (cap) ? (cap) * 2 : 16;                                    \
-            (arr) = (__typeof__(arr))realloc((arr),                            \
-                                             (size_t)(cap) * sizeof(*(arr)));  \
+            (arr) =                                                            \
+                (decltype(arr))realloc((arr), (size_t)(cap) * sizeof(*(arr))); \
             if (!(arr))                                                        \
                 common::out_of_memory();                                       \
         }                                                                      \

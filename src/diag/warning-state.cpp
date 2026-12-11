@@ -19,7 +19,7 @@ static void diag_pragma_state_push(pp::Context *p, uint32_t st, uint32_t loc)
 {
     if (!p->diagnostic_transitions)
         p->diagnostic_transitions =
-            static_cast<__typeof__(p->diagnostic_transitions)>(
+            static_cast<decltype(p->diagnostic_transitions)>(
                 common::arena_alloc(&p->permanent_region,
                                     4096 * sizeof(*p->diagnostic_transitions)));
     if (p->diagnostic_transition_count < 4096)

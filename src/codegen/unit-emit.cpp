@@ -14,6 +14,7 @@
  * function only.  Called per TU on the job's thread, which may itself be one of the shared pool's.
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
+#include "port/clock.h"
 #include "port/memory.h"
 #include "common/attributes.h"
 #include "port/fd.h"
@@ -32,14 +33,6 @@
 VPRIV void *codegen_memory_reserve(size_t n)
 {
     return port::vreserve(n, "vcc: mmap");
-}
-
-VPRIV double codegen_clock_seconds()
-{
-    timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
 const uint8_t codegen_temporary_registers[CODEGEN_TEMPORARY_COUNT] = {
@@ -679,7 +672,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         nthr = 1;
     }
     CodegenContext *ctx;
-    double t0 = codegen_clock_seconds(), t1, t2;
+    double t0 = port::clock_seconds(), t1, t2;
     common::Tbuf hdr;
     int errors;
     port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool),
@@ -698,7 +691,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         static_cast<std::atomic<uint8_t> *>(port::job_region_acquire(
             &er[1], codegen_symbol_count(c) + 64, "emit.extref"));
     E.refptr = CODEGEN_IS_WIN64(c)
-                   ? static_cast<__typeof__(E.refptr)>(
+                   ? static_cast<decltype(E.refptr)>(
                          calloc(codegen_symbol_count(c) + 64, 1))
                    : nullptr; /* (Windows only: the .refptr. stubs) */
     E.symbol_flags = static_cast<uint8_t *>(port::job_region_acquire(
@@ -826,7 +819,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             }
         }
     }
-    t1 = codegen_clock_seconds();
+    t1 = port::clock_seconds();
     if (nthr > 64)
         nthr = 64;
     ctx = static_cast<CodegenContext *>(
@@ -845,7 +838,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
 	 * being leaked by a thread per round. */
     port::task_parallel_for(static_cast<size_t>(nthr), nthr,
                             codegen_drain_slot_run, ctx, 0);
-    t2 = codegen_clock_seconds();
+    t2 = port::clock_seconds();
     if (E.inline_sizes)
         port::job_region_release(
             &er[18],
@@ -1238,7 +1231,7 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
     if (psabi_errors)
         return psabi_errors;
 
-    double t0 = codegen_clock_seconds();
+    double t0 = port::clock_seconds();
     port::Perf v0 = port::performance_now();
     const char *r = getenv("VCC_EMIT_REPEAT");
     int n = r ? atoi(r) : 1, err = 0;
@@ -1274,7 +1267,7 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
     port::job_region_release(mfr, codegen_symbol_count(c) + 64);
     port::job_region_pool_give(&mfpool, mfr);
     driver::emit_nanoseconds +=
-        static_cast<unsigned long long>((codegen_clock_seconds() - t0) * 1e9);
+        static_cast<unsigned long long>((port::clock_seconds() - t0) * 1e9);
     driver::phase_add(driver::DriverPhaseEmit, v0);
     return err;
 }

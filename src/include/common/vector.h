@@ -73,7 +73,7 @@ static inline void *vector_reserve(void *p, uint32_t *cap, size_t need,
 
 /* does `cap` (any unsigned type: the macro passes its own width as `max`) hold the capacity */
 #define VVECTOR_CAPACITY_(cap, newcap)                                         \
-    ((size_t)(__typeof__(cap))(newcap) == (newcap))
+    ((size_t)(decltype(cap))(newcap) == (newcap))
 
 #define VVECTOR_NEED(v, n, cap, k)                                             \
     do {                                                                       \
@@ -89,8 +89,8 @@ static inline void *vector_reserve(void *p, uint32_t *cap, size_t need,
             vv_p_ = realloc((v), vv_cap_ * sizeof(*(v)));                      \
             if (!vv_p_)                                                        \
                 common::out_of_memory();                                       \
-            (v) = (__typeof__(v))vv_p_;                                        \
-            (cap) = (__typeof__(cap))vv_cap_;                                  \
+            (v) = (decltype(v))vv_p_;                                          \
+            (cap) = (decltype(cap))vv_cap_;                                    \
         }                                                                      \
     } while (0)
 
@@ -114,8 +114,8 @@ static inline void *vector_reserve(void *p, uint32_t *cap, size_t need,
             vv_p_ = alloc(vv_cap_ * sizeof(*(v)));                             \
             if ((n))                                                           \
                 memcpy(vv_p_, (v), (size_t)(n) * sizeof(*(v)));                \
-            (v) = (__typeof__(v))vv_p_;                                        \
-            (cap) = (__typeof__(cap))vv_cap_;                                  \
+            (v) = (decltype(v))vv_p_;                                          \
+            (cap) = (decltype(cap))vv_cap_;                                    \
         }                                                                      \
     } while (0)
 
@@ -166,7 +166,7 @@ template <class T> struct Vector {
             void *vvec_v_ = alloc(vvec_cap_ * sizeof(*(a).v));                 \
             if ((a).n)                                                         \
                 memcpy(vvec_v_, (a).v, (a).n * sizeof(*(a).v));                \
-            (a).v = (__typeof__((a).v))vvec_v_;                                \
+            (a).v = (decltype((a).v))vvec_v_;                                  \
             (a).cap = vvec_cap_;                                               \
         }                                                                      \
         (a).v[(a).n++] = (x);                                                  \

@@ -13,6 +13,7 @@
  * group never inlined into itself), and the result does not depend on thread order.  The facts must stay conservative: a variable wrongly called
  * unwritten becomes a constant in the generated code.
  */
+#include "port/clock.h"
 #include "port/sync.h"
 #include "common/literal.h"
 #include "codegen-internal.h"
@@ -707,7 +708,7 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
                                      codegen_inline_search_walks(c, s)};
         double t;
         if (E->stats) {
-            t = codegen_clock_seconds();
+            t = port::clock_seconds();
         } else {
             t = 0;
         }
@@ -746,7 +747,7 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
         }
         if (E->stats)
             E->walk_nanoseconds +=
-                static_cast<uint64_t>((codegen_clock_seconds() - t) * 1e9),
+                static_cast<uint64_t>((port::clock_seconds() - t) * 1e9),
                 E->walk_total++;
         std::atomic_store_explicit(&E->walked[s], 2, std::memory_order_release);
         return;

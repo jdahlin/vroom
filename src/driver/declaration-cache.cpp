@@ -22,6 +22,7 @@
  *
  * VCC_NODC=1 turns it off; VCC_DC_MAX_MB caps the memory (default 256).
  */
+#include <type_traits>
 #include <array>
 #include "port/memory.h"
 #include "port/sync.h"
@@ -282,8 +283,9 @@ static void snapshot_pointers_translate(driver::SnapshotCoder *k, char **img,
         img[driver::DriverSnapshotArrayAsmStatements]);
 
 #define P(x)                                                                   \
-    ((x) = (__typeof__(x))(enc ? driver::snapshot_pointer_encode(k, (x))       \
-                               : driver::snapshot_pointer_decode(k, (x))))
+    ((x) = (std::remove_reference_t<                                           \
+            decltype(x)>)(enc ? driver::snapshot_pointer_encode(k, (x))        \
+                              : driver::snapshot_pointer_decode(k, (x))))
     for (uint32_t i = 0; i < c->ntag; i++)
         P(tg[i].f);
     for (uint32_t i = 0; i < c->nstr; i++)
@@ -301,8 +303,9 @@ static void snapshot_state_translate(driver::SnapshotCoder *k, cc::Context *s,
                                      bool enc)
 {
 #define P(x)                                                                   \
-    ((x) = (__typeof__(x))(enc ? driver::snapshot_pointer_encode(k, (x))       \
-                               : driver::snapshot_pointer_decode(k, (x))))
+    ((x) = (std::remove_reference_t<                                           \
+            decltype(x)>)(enc ? driver::snapshot_pointer_encode(k, (x))        \
+                              : driver::snapshot_pointer_decode(k, (x))))
     P(s->ptag);
     P(s->tyhash);
     P(s->fnhash); /* (dops: the TU keeps its own, see driver_snapshot_restore) */

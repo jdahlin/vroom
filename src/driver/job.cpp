@@ -17,6 +17,7 @@
  *
  *   VPP_TIME=1   report the preprocessing time on the error fd
  */
+#include "port/clock.h"
 #include <array>
 #include "port/fd.h"
 #include "common/attributes.h"
@@ -35,14 +36,6 @@ static const char *debug_directory(const driver::Environment *env, char *buf,
         return env->cwd;
     }
     return port::path_current_directory(buf, size);
-}
-
-static double clock_seconds()
-{
-    timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
 
 /* a variable of the job's environment: the client's under vccd */
@@ -668,7 +661,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
             job->depfile_first_input, nullptr, -1, job->errfd);
     if (getenv("VPP_TIME"))
         dprintf(job->errfd, "vcc: %.1f ms\n",
-                (driver::clock_seconds() - job->start_time) * 1e3);
+                (port::clock_seconds() - job->start_time) * 1e3);
     return;
 }
 
@@ -697,7 +690,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
         dprintf(job->errfd,
                 "vpp: %.1f ms, %zu bytes out; include candidates %lu, %lu "
                 "ruled out by the directory cache (%lu dirs probed)\n",
-                (driver::clock_seconds() - job->start_time) * 1e3, o.length,
+                (port::clock_seconds() - job->start_time) * 1e3, o.length,
                 std::atomic_load(&pp::include_lookup_count),
                 std::atomic_load(&pp::include_guard_skip_count),
                 std::atomic_load(&pp::directory_probe_count));
@@ -951,7 +944,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
     driver::predef_build(job);
     driver::job_pp_options_finish(job, env, argc, argv);
 
-    job->start_time = driver::clock_seconds();
+    job->start_time = port::clock_seconds();
     { /* pp_open lexes the main file: a full identifier table there ends the job too
 		   (the pp it was opening is lost: a leak, as rare as the table filling) */
         static thread_local jmp_buf jo;

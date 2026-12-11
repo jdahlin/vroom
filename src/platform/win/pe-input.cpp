@@ -681,7 +681,7 @@ static bool pe_obj_parse(ld::PeFile *f)
         ld::PeSymbol *sym;
         uint32_t tag;
         uint32_t characteristics;
-    } *weak = static_cast<__typeof__(weak)>(
+    } *weak = static_cast<decltype(weak)>(
         pe_alloc((static_cast<size_t>(f->nsyms) + 1) * sizeof *weak));
     uint32_t nweak = 0;
     const char *fn = pe_file_name(f);
@@ -689,7 +689,7 @@ static bool pe_obj_parse(ld::PeFile *f)
         const char *s;
         size_t n;
         uint32_t sec;
-    } *prevailing_names = static_cast<__typeof__(prevailing_names)>(pe_alloc(
+    } *prevailing_names = static_cast<decltype(prevailing_names)>(pe_alloc(
         (static_cast<size_t>(f->nsections) + 1) * sizeof *prevailing_names));
     uint32_t nprevailing = 0;
 
@@ -1239,7 +1239,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         } else {
             __nmemb = 1;
         }
-        a->symbols = static_cast<__typeof__(a->symbols)>(
+        a->symbols = static_cast<decltype(a->symbols)>(
             calloc(__nmemb, sizeof *a->symbols));
         if (!a->symbols)
             pe_oom();
@@ -1276,7 +1276,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         } else {
             __nmemb_2 = 1;
         }
-        a->symbols = static_cast<__typeof__(a->symbols)>(
+        a->symbols = static_cast<decltype(a->symbols)>(
             calloc(__nmemb_2, sizeof *a->symbols));
         if (!a->symbols)
             pe_oom();

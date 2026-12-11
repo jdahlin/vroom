@@ -30,8 +30,8 @@
     do {                                                                       \
         if ((a).n == (a).cap) {                                                \
             (a).cap = (a).cap ? (a).cap * 2 : 64;                              \
-            (a).v = (__typeof__((a).v))realloc((a).v, (size_t)(a).cap *        \
-                                                          sizeof(*(a).v));     \
+            (a).v = (decltype((a).v))realloc((a).v, (size_t)(a).cap *          \
+                                                        sizeof(*(a).v));       \
             if (!(a).v)                                                        \
                 common::out_of_memory();                                       \
         }                                                                      \

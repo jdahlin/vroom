@@ -113,7 +113,7 @@ static void vl_target_block_end(void *ctx, uint32_t b)
         uint32_t n = L->edge_branch_count;
         struct {
             uint32_t l, e, to;
-        } *tr = VALLOCA(__typeof__(*tr), n);
+        } *tr = VALLOCA(std::remove_pointer_t<decltype(tr)>, n);
 
         memcpy(tr, L->edge_branches, n * sizeof *tr);
         L->edge_branch_count = 0;

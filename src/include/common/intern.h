@@ -120,7 +120,7 @@ static inline VALWAYS_INLINE uint32_t intern_fast(common::InternCache *c,
     common::intern_words16(s, len, &w0, &w1);
     h = vcrc32c_two((uint32_t)len, w0, w1) * 0x9E3779B1u;
     {
-        __typeof__(&c->e[0]) e = &c->e[h & ((1u << VINTERN_CACHE_BITS) - 1)];
+        decltype(&c->e[0]) e = &c->e[h & ((1u << VINTERN_CACHE_BITS) - 1)];
 
         VI_STAT(0);
         /* identifiers hold no NUL: the zero-padded words determine len */

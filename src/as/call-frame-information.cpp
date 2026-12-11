@@ -398,7 +398,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
     struct {
         size_t off;
         as::Value v;
-    } *ptrs = static_cast<__typeof__(ptrs)>(as::region_alloc(
+    } *ptrs = static_cast<decltype(ptrs)>(as::region_alloc(
         &a->definitions,
         sizeof *ptrs *
             (2 * static_cast<size_t>(a->frame_description_count) + 8)));
@@ -431,7 +431,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
         &a->definitions, sizeof(uint32_t) * a->frame_description_count));
     auto *rank = static_cast<uint64_t *>(as::region_alloc(
         &a->definitions, sizeof(uint64_t) * a->frame_description_count));
-    __typeof__(a->frame_descriptions[0].personality.add) personalities[8];
+    decltype(a->frame_descriptions[0].personality.add) personalities[8];
     uint32_t npersonalities = 0;
     for (uint32_t i = 0; i < a->frame_description_count; i++) {
         as::FrameDescription *f = &a->frame_descriptions[i];
@@ -731,7 +731,7 @@ VPRIV void cfi_frame_emit(as::Context *a)
             size_t off;
             uint32_t type;
             as::Value v;
-        } *fix = static_cast<__typeof__(fix)>(
+        } *fix = static_cast<decltype(fix)>(
               as::region_alloc(&a->definitions, sizeof *fix * (nfix + 1))),
           t;
 

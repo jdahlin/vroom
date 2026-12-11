@@ -10,6 +10,7 @@
 //
 // The ready edges start in order of their critical path: the longest chain
 // of expected durations (the log's, else 1) from the edge to a target.
+#include "port/clock.h"
 #include "port/fd.h"
 #include "vbuild.h"
 
@@ -69,9 +70,7 @@ uint64_t hash_command(const std::string &s)
 
 static int64_t now_ms()
 {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return int64_t(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+    return static_cast<int64_t>(port::clock_seconds() * 1000);
 }
 
 static int64_t stat_mtime(const std::string &path)

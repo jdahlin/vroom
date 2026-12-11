@@ -266,7 +266,7 @@ VPRIV int directive_symver(as::Context *a, const char *p, const char *e)
         void *t = as::region_alloc(&a->definitions, sizeof *a->symvers * nc);
         if (a->symver_count)
             memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
-        a->symvers = static_cast<__typeof__(a->symvers)>(t);
+        a->symvers = static_cast<decltype(a->symvers)>(t);
         a->symver_capacity = nc;
     }
     a->symvers[a->symver_count].orig = yo;

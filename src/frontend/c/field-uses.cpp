@@ -181,7 +181,7 @@ CC_PRIVATE void field_uses_def(cc::Context *c, uint32_t ti)
 {
     Fu *u = c->field_uses;
 
-    u->defs = static_cast<__typeof__(u->defs)>(
+    u->defs = static_cast<decltype(u->defs)>(
         fu_grow(u->defs, u->ndefs, &u->capdefs, sizeof *u->defs));
     u->defs[u->ndefs].tag = ti;
     u->defs[u->ndefs++].loc = cc::tok(c)->loc;

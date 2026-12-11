@@ -29,6 +29,7 @@
  *                  (tab separated, last column the main file); vbench.py
  *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
+#include "port/clock.h"
 #include "port/fd.h"
 #include "driver/options-help.h"
 #include "rename-symbol.h"
@@ -66,14 +67,6 @@ static VppJob *vpp_jobs;
 static int vpp_job_count, vpp_compare_mode, vpp_warmup;
 static const char *vpp_batch_directory;
 
-static double vpp_clock_seconds()
-{
-    timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec + ts.tv_nsec * 1e-9;
-}
-
 static int vpp_null_fd =
     -1; /* /dev/null: the jobs' output and (without VPP_BATCH_ERR) diagnostics */
 
@@ -91,11 +84,11 @@ static void vpp_job_run(void *arg, size_t k)
     (void)arg;
     memcpy(ph0, driver::phase_counters,
            sizeof(ph0)); /* (per thread: the job's own work is the delta) */
-    t0 = vpp_clock_seconds();
+    t0 = port::clock_seconds();
     v0 = port::performance_now();
     j->status = driver::job_run(j->argc, j->argv, &e);
     j->total_counters = port::performance_subtract(port::performance_now(), v0);
-    j->milliseconds = (vpp_clock_seconds() - t0) * 1e3;
+    j->milliseconds = (port::clock_seconds() - t0) * 1e3;
     for (int i = 0; i < driver::DriverPhaseCount; i++)
         j->phase_counters[i] =
             port::performance_subtract(driver::phase_counters[i], ph0[i]);
@@ -170,9 +163,9 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     vpp_null_fd = port::file_open_write("/dev/null");
     for (int w = 0; w < vpp_warmup; w++)
         vpp_pass_run(nthr);
-    t0 = vpp_clock_seconds();
+    t0 = port::clock_seconds();
     vpp_pass_run(nthr);
-    wall = vpp_clock_seconds() - t0;
+    wall = port::clock_seconds() - t0;
     for (int i = 0; i < vpp_job_count; i++) {
         sum += vpp_jobs[i].milliseconds;
         tot.ins += vpp_jobs[i].total_counters.ins;

@@ -1108,7 +1108,6 @@ VPRIV void em_switch_values_reset(CodegenContext *e);
 VPRIV void em_switch_values_emit(CodegenContext *e);
 /* tu.c */
 VPRIV void *codegen_memory_reserve(size_t n);
-VPRIV double codegen_clock_seconds();
 /* unit-emit.cpp: a definition emitted whether or not anything refers to it */
 VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s);
 /* psabi-warnings.cpp: -Wpsabi; the number that -Werror made errors */

@@ -5,11 +5,11 @@
 
 int main(void)
 {
-	double a = vclock_seconds(), b;
+	double a = port::clock_seconds(), b;
 
 	usleep(20000);
-	b = vclock_seconds();
+	b = port::clock_seconds();
 	CHECK(b >= a + 0.015 && b < a + 5);
-	CHECK(vclock_seconds() >= b);
+	CHECK(port::clock_seconds() >= b);
 	return check_failures;
 }

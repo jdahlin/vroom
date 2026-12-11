@@ -49,8 +49,8 @@
     do {                                                                       \
         if ((x).n + (k) > (x).cap) {                                           \
             (x).cap = ((x).n + (k)) * 2 + 32;                                  \
-            (x).v = (__typeof__((x).v))realloc((x).v, (size_t)(x).cap *        \
-                                                          sizeof(*(x).v));     \
+            (x).v = (decltype((x).v))realloc((x).v, (size_t)(x).cap *          \
+                                                        sizeof(*(x).v));       \
         }                                                                      \
     } while (0)
 /* VGROW for a size_t count: the test in size_t, so a count near 4 GiB
@@ -59,8 +59,8 @@
     do {                                                                       \
         if ((x).n + (size_t)(k) > (x).cap) {                                   \
             (x).cap = (uint32_t)(((x).n + (size_t)(k)) * 2 + 32);              \
-            (x).v = (__typeof__((x).v))realloc((x).v, (size_t)(x).cap *        \
-                                                          sizeof(*(x).v));     \
+            (x).v = (decltype((x).v))realloc((x).v, (size_t)(x).cap *          \
+                                                        sizeof(*(x).v));       \
         }                                                                      \
     } while (0)
 #define VPUSH(x, val)                                                          \

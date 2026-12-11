@@ -381,7 +381,7 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
                                sizeof *a->register_aliases *
                                    a->register_alias_count);
                     a->register_aliases =
-                        static_cast<__typeof__(a->register_aliases)>(nb),
+                        static_cast<decltype(a->register_aliases)>(nb),
                     a->register_alias_capacity = nc;
                 }
                 a->register_aliases[a->register_alias_count].sym = y;
@@ -864,7 +864,7 @@ static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
                     as::region_alloc(&a->definitions, sizeof *a->symvers * nc);
                 if (a->symver_count)
                     memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
-                a->symvers = static_cast<__typeof__(a->symvers)>(t);
+                a->symvers = static_cast<decltype(a->symvers)>(t);
                 a->symver_capacity = nc;
             }
             a->symvers[a->symver_count].orig = ya;
