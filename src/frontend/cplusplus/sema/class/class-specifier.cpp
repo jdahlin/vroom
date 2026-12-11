@@ -1831,7 +1831,7 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                        !entity_table[target].parameter_scope);
     /* ([basic.scope.pdecl]/7.2: in a member's declaration, the smallest
        namespace or block scope around the class, a class template's too
-       (its definition declares it, as clang); not of an instantiation,
+       (its definition declares it [impl.clang]); not of an instantiation,
        whose template declared it) */
     if (!declarable && !sole && !instantiation_depth) {
         EntityIndex around = target;

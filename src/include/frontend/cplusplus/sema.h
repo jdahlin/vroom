@@ -10172,6 +10172,7 @@ class SemanticAnalysis
                     return e;
         return 0;
     }
+    bool type_argument_expected(TokenIndex t) const;
     /* whether the name held by entity held denotes a variable template */
     bool names_variable_template(EntityIndex held) const
     {

@@ -505,7 +505,7 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
  * that contains the declaration", where lookup finds no type of the name
  * ([basic.lookup.elab]/2).  The members of a class template are analysed
  * per specialization, but the class is declared by the template's
- * definition, as clang does: the members' parameter-declaration-clauses
+ * definition [impl.clang]: the members' parameter-declaration-clauses
  * and decl-specifier-seqs are read for it here.
  */
 void SemanticAnalysis::template_member_elaborated_classes(
