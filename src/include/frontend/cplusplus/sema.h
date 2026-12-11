@@ -5380,8 +5380,10 @@ class SemanticAnalysis
     /* construct() is called for a base class subobject, which may be of an
        abstract class ([class.abstract]/2) */
     bool constructing_base = false;
-    /* temporaries being made for a reference binding (bounded) */
+    /* temporaries being made for a reference binding (bounded), and the
+       class made and the source's type of each in progress */
     uint32_t converting_binds = 0;
+    OwnedArray<TypeIndex> converting_made, converting_from;
     bool virt_override = false, virt_final = false, virt_pure = false;
     /* the virtual functions declared, with their class, in order: a
        class's are its new slots at its closing } (dynamic_class_record) */

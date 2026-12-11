@@ -618,10 +618,26 @@ AnalysisResult SemanticAnalysis::converted_temporary_binding(
                           "const-qualified or is volatile-qualified binds "
                           "only to a reference-compatible lvalue",
                           "dcl.init.ref");
+    /* [over.best.ics]/4, [over.match.ctor]: the temporary of a binding
+       in progress, from the same type, needed again to make itself (B(const
+       A &) taking a const B through A(B), whose parameter is copied by
+       B(const A &) again): [impl.clang] a second user-defined conversion
+       is not considered, and no constructor is viable */
+    for (size_t i = 0; i < converting_made.size(); i++)
+        if (converting_made[i] == made_type.unqualified() &&
+            converting_from[i] == m.type.unqualified())
+            return ill_formed(at,
+                              "the conversion that binds the reference needs "
+                              "itself again: no constructor is viable for it",
+                              "over.best.ics");
     converting_binds++;
+    converting_made.append(made_type.unqualified());
+    converting_from.append(m.type.unqualified());
     InitializedValue value;
     AnalysisResult a =
         initialize_with(at, m, made_type, InitForm::Copy).into(value);
+    converting_made.resize(converting_made.size() - 1);
+    converting_from.resize(converting_from.size() - 1);
     converting_binds--;
     if (a != AnalysisResult::WellFormed)
         return a;
