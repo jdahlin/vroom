@@ -34,3 +34,21 @@ jobs:
           name: macos-logs
           path: build/ci-logs/
           if-no-files-found: ignore
+      # TEMPORARY (debug self-host's auto-deduction refusal against this
+      # runner's exact libc++, which differs from the local dev SDK; remove
+      # once a real repro is in src/test/cxx): the headers self-host's
+      # compile failed in
+      - run: |
+          mkdir -p /tmp/libcxx-debug
+          cp /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/copy_move_common.h /tmp/libcxx-debug/ || true
+          cp /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__utility/pair.h /tmp/libcxx-debug/ || true
+          cp /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/utility /tmp/libcxx-debug/ || true
+          "$LLVM/bin/clang++" --version > /tmp/libcxx-debug/clang-version.txt
+          xcodebuild -version >> /tmp/libcxx-debug/clang-version.txt || true
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libcxx-debug
+          path: /tmp/libcxx-debug/
+          if-no-files-found: ignore
