@@ -2180,6 +2180,9 @@ enum class IncrementKind : uint8_t {
     PostDecrement,
 };
 
+class SemanticNode;
+template <auto K> class SemanticView;
+
 class SemanticNode
 {
   public:
@@ -2209,6 +2212,14 @@ class SemanticNode
     /* a list's first index and its count */
     uint32_t first = 0, count = 0;
     uint64_t value = 0;
+
+    /* the fields kind K has, by name (semantic-views.inc); the ASan build
+       checks that this node is one */
+    template <Kind K> SemanticView<K> as() const;
+
+    /* a to d, 0 where the field holds no child node of this kind (the
+       kinds with a view) */
+    std::array<uint32_t, 4> children() const;
 
     /* op by kind: a Conversion's conversion, an Increment's direction, an
        operator's token; the ASan build checks the kind where it is one */
@@ -2270,9 +2281,34 @@ class SemanticNode
     static void check_payload(bool holds)
     {
         if (!holds) [[unlikely]]
-            VBUG("semantic_node: no entity in this payload of this kind");
+            VBUG("semantic_node: not a field of this kind");
     }
 };
+
+#include "semantic-views.inc"
+
+template <SemanticNode::Kind K> inline SemanticView<K> SemanticNode::as() const
+{
+    check_payload(kind == K);
+    return SemanticView<K>(*this);
+}
+
+inline std::array<uint32_t, 4> SemanticNode::children() const
+{
+    static_assert(semantic_child_mask.size() ==
+                  static_cast<size_t>(Kind::Count));
+    uint8_t mask = semantic_child_mask[static_cast<size_t>(kind)];
+    std::array<uint32_t, 4> out{};
+    if (mask & 1)
+        out[0] = a;
+    if (mask & 2)
+        out[1] = b;
+    if (mask & 4)
+        out[2] = c;
+    if (mask & 8)
+        out[3] = d;
+    return out;
+}
 
 const char *semantic_kind_name(SemanticNode::Kind kind);
 

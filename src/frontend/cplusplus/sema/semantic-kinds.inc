@@ -189,7 +189,10 @@ SEMANTIC_KIND(VariableSize, "variable_size")
 /* ---- statements ---- */
 /* the statements in list[first .. first + count) */
 SEMANTIC_KIND(Block, "block")
-/* a: the expression */
+/* a: the expression; c: 1 when a discarded prvalue is materialized
+   ([expr.context]/2); d: the one object kind of a constructor's or
+   destructor's it is part of ([class.base.init]/7: a virtual base's,
+   complete_object_only), else 0 */
 SEMANTIC_KIND(ExpressionStatement, "expression_statement")
 /* a: the variable declared, b: its initializer (0: none) */
 SEMANTIC_KIND(DeclarationStatement, "declaration_statement")
@@ -219,7 +222,9 @@ SEMANTIC_KIND(ArrayLoop, "array_loop")
    generation switches on instead ([impl.clang]), d: the
    init-statement */
 SEMANTIC_KIND(SwitchStatement, "switch_statement")
-/* value: the case's converted value; a: the statement */
+/* value: the case's converted value; a: the statement; b: the constant
+   node of a GNU case range's upper bound (0:
+   none) */
 SEMANTIC_KIND(CaseLabel, "case_label")
 SEMANTIC_KIND(StatementExpression, "statement_expression")
 /* a: the statement */

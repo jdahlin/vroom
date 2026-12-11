@@ -269,53 +269,74 @@ void CLowering::define_static_locals(uint32_t n)
     using Kind = SemanticNode::Kind;
     const SemanticNode &x = node(n);
     switch (x.kind) {
-    case Kind::DeclarationStatement:
-        if (analysis.entity_table[x.entity_a()].kind ==
-                Entity::Kind::Variable &&
-            !analysis.entity_table[x.entity_a()].automatic) {
+    case Kind::DeclarationStatement: {
+        EntityIndex variable = x.as<Kind::DeclarationStatement>().variable();
+        if (analysis.entity_table[variable].kind == Entity::Kind::Variable &&
+            !analysis.entity_table[variable].automatic) {
             OwnedArray<uint32_t> discarded;
             declaration_items(x, discarded);
         }
         return;
+    }
     case Kind::ExpressionStatement:
     case Kind::ReturnStatement:
-        define_static_locals_in(x.a);
+        define_static_locals_in(x.children()[0]);
         return;
     case Kind::Block:
     case Kind::Declarations:
     case Kind::TryStatement: {
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
-        for (uint32_t i = 0; i < x.count; i++)
+        uint32_t first = 0, count = 0;
+        if (x.kind == Kind::Block) {
+            auto block = x.as<Kind::Block>();
+            first = block.statements_first();
+            count = block.statements_count();
+        } else if (x.kind == Kind::Declarations) {
+            auto list = x.as<Kind::Declarations>();
+            first = list.declarations_first();
+            count = list.declarations_count();
+        } else {
+            auto tried = x.as<Kind::TryStatement>();
+            first = tried.handlers_first();
+            count = tried.handlers_count();
+        }
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(first);
+        for (uint32_t i = 0; i < count; i++)
             define_static_locals(items[i]);
         if (x.kind == Kind::TryStatement)
-            define_static_locals(x.a);
+            define_static_locals(x.as<Kind::TryStatement>().block());
         return;
     }
     case Kind::Handler:
-        define_static_locals(x.c);
+        define_static_locals(x.as<Kind::Handler>().block());
         return;
-    case Kind::IfStatement:
-        define_static_locals(x.d);
-        define_static_locals(x.b);
-        define_static_locals(x.c);
+    case Kind::IfStatement: {
+        auto chosen = x.as<Kind::IfStatement>();
+        define_static_locals(chosen.init());
+        define_static_locals(chosen.substatement());
+        define_static_locals(chosen.otherwise());
         return;
+    }
     case Kind::WhileStatement:
-        define_static_locals(x.b);
+        define_static_locals(x.as<Kind::WhileStatement>().substatement());
         return;
     case Kind::DoStatement:
     case Kind::CaseLabel:
     case Kind::DefaultLabel:
     case Kind::IdentifierLabel:
-        define_static_locals(x.a);
+        define_static_locals(x.children()[0]);
         return;
-    case Kind::ForStatement:
-        define_static_locals(x.a);
-        define_static_locals(x.d);
+    case Kind::ForStatement: {
+        auto loop = x.as<Kind::ForStatement>();
+        define_static_locals(loop.init());
+        define_static_locals(loop.substatement());
         return;
-    case Kind::SwitchStatement:
-        define_static_locals(x.d);
-        define_static_locals(x.b);
+    }
+    case Kind::SwitchStatement: {
+        auto selection = x.as<Kind::SwitchStatement>();
+        define_static_locals(selection.init());
+        define_static_locals(selection.substatement());
         return;
+    }
     default:
         return;
     }
