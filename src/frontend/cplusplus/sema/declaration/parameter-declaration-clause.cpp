@@ -770,7 +770,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            fails, cwg1330's FIXME) */
         bool lazy =
             listed != AnalysisResult::WellFormed && may_qualify &&
-            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            /* (before C++11 one not known: a member class declared later,
+               cwg1330's B<int>, which clang accepts) */
+            (listed == AnalysisResult::Unsupported ||
+             tokens.files.behavior.has(LanguageFeature::RvalueReferences)) &&
             defining_class && entity_table[defining_class].instantiation;
         if (lazy) {
             undo_substitution(listed_mark);
