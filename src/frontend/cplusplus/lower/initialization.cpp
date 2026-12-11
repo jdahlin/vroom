@@ -63,7 +63,7 @@ uint32_t CLowering::initializer(SemanticIndex n)
 uint32_t CLowering::handed_on_argument(const SemanticNode &item,
                                        QualifiedType parameter, TokenIndex at)
 {
-    uint32_t s = symbol(item.entity_a(), at);
+    uint32_t s = symbol(item.as<node::Entity>().entity(), at);
     if (!s)
         return 0;
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
@@ -78,7 +78,8 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
         analysis.semantics.nodes(n.as<node::Construct>().arguments_first());
     /* [abi:calls]: a class parameter passed by address is a temporary the
        caller constructs and destroys at the end of the full-expression */
-    QualifiedType function_type = analysis.entity_table[n.entity_b()].type;
+    QualifiedType function_type =
+        analysis.entity_table[n.as<node::Construct>().constructor()].type;
     const struct Type &ft = record(function_type);
     CheckedSpan<const QualifiedType> parameters =
         analysis.type_table.parameters(function_type.unqualified());
@@ -102,10 +103,12 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
        template is declared beside it (/6), copies the object's bytes where
        it is called: no function of its own */
     if (n.as<node::Construct>().arguments_count() == 1 &&
-        analysis.entity_table[n.entity_b()].implicit &&
+        analysis.entity_table[n.as<node::Construct>().constructor()].implicit &&
         ft.parameter_count == 1 && !vtt) {
         const struct Type &p0 = record(parameters[0]);
-        EntityIndex klass = analysis.entity_table[n.entity_b()].enclosing;
+        EntityIndex klass =
+            analysis.entity_table[n.as<node::Construct>().constructor()]
+                .enclosing;
         /* [class.copy.ctor]/11: a copy constructor's triviality is its own:
            X(const X&) = default beside a user-provided X(X&&) is trivial */
         bool bytes_copied = analysis.trivial_copy_constructor(klass);
@@ -128,7 +131,8 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
     }
     uint32_t before = hand_over_arguments(guarded, arguments, nullptr);
     uint32_t call = special_call(
-        n.entity_b(), address_of(object, pointer_to(type_of(object))),
+        n.as<node::Construct>().constructor(),
+        address_of(object, pointer_to(type_of(object))),
         {arguments.data(), n.as<node::Construct>().arguments_count()}, at, vtt);
     if (call && before)
         call = comma(type_of(call), before, call);
@@ -196,7 +200,8 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
             return construct_at(x, object, 0, x.at);
         /* [dcl.init]/7.2: each element, first to last */
         uint32_t loop = each_element(s, t, type(element, x.at), count, false,
-                                     x.entity_b(), x.at, &x, element);
+                                     x.as<node::Construct>().constructor(),
+                                     x.at, &x, element);
         if (!loop)
             return 0;
         return statement_expression(void_type, block(&loop, 1));
@@ -412,7 +417,7 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
             while (k.union_ && x.as<node::InitializerList>().union_member() &&
                    first < k.member_count &&
                    analysis.class_members[k.first_member + first] !=
-                       x.entity_a())
+                       x.as<node::InitializerList>().union_member())
                 first++;
             uint32_t saved_agg_obj = aggregate_object;
             cc::AstQualifiedType saved_agg_type = aggregate_type;
@@ -1272,7 +1277,8 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
         if (x.union_ && n.as<node::InitializerList>().union_member()) {
             /* a union's member a designator named but the first (n.a): C's
                field a, the list holding its value alone after zeros */
-            uint32_t union_field = c_fields[n.entity_a()];
+            uint32_t union_field =
+                c_fields[n.as<node::InitializerList>().union_member()];
             for (uint32_t i = 0; i < union_field; i++)
                 values.append(0);
             uint32_t e = expression(items[0]);

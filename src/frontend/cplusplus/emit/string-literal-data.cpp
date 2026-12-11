@@ -50,8 +50,9 @@ void predefined_name_data(const SemanticAnalysis &analysis,
                           const SemanticNode &n, StringLiteralData &out)
 {
     OwnedBuffer text;
-    analysis.predefined_name_text(
-        n.entity_b(), static_cast<PredefinedNameForm>(n.op), text, n.at);
+    analysis.predefined_name_text(n.as<node::PredefinedName>().function(),
+                                  static_cast<PredefinedNameForm>(n.op), text,
+                                  n.at);
     out.size = 1;
     out.kind = lex::LexTokenString;
     out.count = static_cast<uint32_t>(text.size() + 1);

@@ -240,7 +240,8 @@ bool SemanticAnalysis::equivalent_object_values(SemanticIndex a,
                                         y.as<node::Address>().operand());
     case node::Entity:
     case node::MemberPointer:
-        return x.entity_a() == y.entity_a();
+        return x.as<node::InitializerList>().union_member() ==
+               y.as<node::InitializerList>().union_member();
     default:
         return x.value == y.value;
     }
@@ -289,7 +290,11 @@ bool SemanticAnalysis::names_internal_object(SemanticIndex node) const
         return names_internal_object(x.as<node::Address>().operand());
     if (x.kind != node::Entity && x.kind != node::MemberPointer)
         return false;
-    EntityIndex named = x.entity_a();
+    EntityIndex named = {};
+    if (auto name = semantics.get<node::Entity>(node))
+        named = name.entity();
+    else
+        named = x.as<node::MemberPointer>().member();
     return entity_table[named].linkage_of_name == Entity::Linkage::Internal ||
            unit_local(named);
 }

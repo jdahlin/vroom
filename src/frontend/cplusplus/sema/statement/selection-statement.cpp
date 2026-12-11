@@ -207,10 +207,8 @@ Built SemanticAnalysis::selection_statement(SelectionStatement n)
             value.evaluation = Constness::Constant;
             const SemanticIndex folded =
                 make<node::Constant>(value, semantics[m.node].at);
-            m.node = semantics.with(m.node, [&](SemanticNode &changed) {
-                changed.edit<node::ConditionDeclaration>().set_condition(
-                    folded);
-            });
+            m.node = semantics.edit<node::ConditionDeclaration>(
+                m.node, [&](auto edited) { edited.set_condition(folded); });
         }
         /* "During the instantiation of an enclosing templated entity, if
            the condition is not value-dependent after its instantiation, the
@@ -339,10 +337,10 @@ Built SemanticAnalysis::selection_statement(SelectionStatement n)
             value.evaluation = Constness::Constant;
             const SemanticIndex folded =
                 make<node::Constant>(value, semantics[m.node].at);
-            built = semantics.with(built, [&](SemanticNode &changed) {
-                changed.edit<node::SwitchStatement>().set_constant_condition(
-                    folded);
-            });
+            built =
+                semantics.edit<node::SwitchStatement>(built, [&](auto edited) {
+                    edited.set_constant_condition(folded);
+                });
         }
     }
     return {result, built};

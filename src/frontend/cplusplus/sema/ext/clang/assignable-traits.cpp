@@ -71,7 +71,7 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
                (T = U through a converting constructor): the constructor is
                an operation the assignment calls, trivial only where it is
                an implicit copy or move of a trivially copyable class */
-            EntityIndex constructor = s.entity_b();
+            EntityIndex constructor = s.as<node::Construct>().constructor();
             if (!constructor)
                 return Triviality::Unknown;
             const Entity &ce = a.entity_table[constructor];

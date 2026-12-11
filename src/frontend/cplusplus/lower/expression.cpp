@@ -12,7 +12,8 @@ bool CLowering::calls_immediate_function(const SemanticNode &n) const
     while (callee && node(callee).kind == node::Conversion)
         callee = node(callee).as<node::Conversion>().operand();
     return callee && node(callee).kind == node::Entity &&
-           analysis.entity_table[node(callee).entity_a()].immediate;
+           analysis.entity_table[node(callee).as<node::Entity>().entity()]
+               .immediate;
 }
 uint32_t CLowering::expression(SemanticIndex index)
 {
@@ -84,7 +85,7 @@ uint32_t CLowering::expression(SemanticIndex index)
         return statement_expression(void_type, block(items));
     }
     case node::Entity: {
-        EntityIndex e = n.entity_a();
+        EntityIndex e = n.as<node::Entity>().entity();
         const Entity &x = analysis.entity_table[e];
         /* [basic.def.odr]/4: a reference usable in constant expressions
            is not odr-used: its name is the object its initializer binds,
@@ -439,7 +440,7 @@ uint32_t CLowering::expression(SemanticIndex index)
         uint32_t vtt = subobject_vtt(destroy_node.object(), n.at);
         if (failure.what)
             return 0;
-        return special_call(n.entity_b(),
+        return special_call(n.as<node::Destroy>().destructor(),
                             address_of(object, pointer_to(type_of(object))), {},
                             n.at, vtt);
     }
@@ -468,7 +469,7 @@ uint32_t CLowering::aggregate_this(const SemanticNode &n)
     if (!aggregate_object || !in_function)
         return fail("a default member initializer with no aggregate object",
                     n.at);
-    EntityIndex this_e = n.entity_b();
+    EntityIndex this_e = n.as<node::DefaultMemberInitializer>().this_object();
     cc::AstQualifiedType this_t = pointer_to(aggregate_type);
     uint32_t this_sym = cc::ast_builder_symbol(
         c, cc::AstSymbolVariable, "", 0, this_t, cc::AstStorageAuto, 0, 1);

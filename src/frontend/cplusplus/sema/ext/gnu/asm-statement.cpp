@@ -250,8 +250,7 @@ Built SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n)
                 "an asm statement with more than 65535 outputs or clobbers"),
             built};
     built = make<node::GnuAsmStatement>(tmpl, {.operands = operands});
-    built = semantics.with(built, [&](SemanticNode &made) {
-        auto edited = made.edit<node::GnuAsmStatement>();
+    built = semantics.edit<node::GnuAsmStatement>(built, [&](auto edited) {
         edited.set_flags(static_cast<uint32_t>(
             flags | static_cast<uint64_t>(labels.size()) << 8));
         edited.set_outputs(outputs);

@@ -99,9 +99,8 @@ Built SemanticAnalysis::try_block(TryBlock n)
         parts.append(part);
     result =
         worse(result, handlers(n, {parts.data(), parts.size()}).into(handled));
-    handled = semantics.with(handled, [&](SemanticNode &changed) {
-        changed.edit<node::TryStatement>().set_block(body);
-    });
+    handled = semantics.edit<node::TryStatement>(
+        handled, [&](auto edited) { edited.set_block(body); });
     built = handled;
     return {result, built};
 }

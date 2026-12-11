@@ -82,10 +82,9 @@ AnalysisResult SemanticAnalysis::throw_expression(ThrowExpression n,
         if (value.node) {
             const SemanticNode &v = semantics[value.node];
             if (v.kind == node::Construct)
-                value.node =
-                    semantics.with(value.node, [&](SemanticNode &changed) {
-                        changed.edit<node::Construct>().set_object(place.node);
-                    });
+                value.node = semantics.edit<node::Construct>(
+                    value.node,
+                    [&](auto edited) { edited.set_object(place.node); });
             else if (k.kind == Type::Kind::ClassType &&
                      v.kind != node::InitializerList && v.kind != node::Call &&
                      !(v.kind == node::Conversion &&

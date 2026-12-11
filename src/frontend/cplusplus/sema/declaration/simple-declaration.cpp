@@ -2467,8 +2467,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 semantics[value.node].kind == node::Zero ||
                 semantics[value.node].kind == node::InitializerList ||
                 (semantics[value.node].kind == node::Construct &&
-                 entity_table[semantics[value.node].entity_b()].special ==
-                     Entity::SpecialMember::Constructor &&
+                 entity_table[semantics[value.node]
+                                  .as<node::Construct>()
+                                  .constructor()]
+                         .special == Entity::SpecialMember::Constructor &&
                  entity_table[type_table[element.unqualified()].entity]
                      .defaulted_default_constructor);
             /* (a constructor of the class's own: asked, but only a
@@ -2741,7 +2743,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 semantics.get<node::BindReference>(bound))
             bound = bind_reference_node.operand();
         if (bound && semantics[bound].kind == node::Entity) {
-            EntityIndex referent = semantics[bound].entity_a();
+            EntityIndex referent = semantics[bound].as<node::Entity>().entity();
             const Entity &r2 = entity_table[referent];
             if (r2.kind == Entity::Kind::Variable && !r2.automatic &&
                 !r2.c11_thread_local &&

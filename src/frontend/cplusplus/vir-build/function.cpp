@@ -507,7 +507,7 @@ class Emitter
         {
             if (n.kind == node::DefaultArgument && !outer_at) {
                 e.call_site_at = n.at;
-                e.call_site_function = n.entity_b();
+                e.call_site_function = n.as<node::DefaultArgument>().function();
             }
         }
         CallSite(const CallSite &) = delete;
@@ -1415,7 +1415,7 @@ SemanticIndex Emitter::folded_wide(SemanticIndex object) const
     const SemanticNode &n = node(object);
     if (n.kind != node::Entity)
         return {};
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x = a.entity_table[n.as<node::Entity>().entity()];
     if (x.kind != Entity::Kind::Variable || x.automatic || !x.constexpr_ ||
         x.linkage_of_name == Entity::Linkage::External ||
         x.type.cv().has(cv_volatile) || !wide(unqualified(x.type)) ||
@@ -1433,7 +1433,7 @@ bool Emitter::constexpr_member_read(SemanticIndex index) const
         base = node(base).as<node::Member>().object();
     if (base == index || node(base).kind != node::Entity)
         return false;
-    const Entity &x = a.entity_table[node(base).entity_a()];
+    const Entity &x = a.entity_table[node(base).as<node::Entity>().entity()];
     return x.kind == Entity::Kind::Variable && !x.automatic && x.constexpr_ &&
            !x.type.cv().has(cv_volatile);
 }
@@ -1457,7 +1457,7 @@ bool Emitter::folded_comparison(SemanticIndex index, uint64_t &folded) const
             return true;
         if (o.kind != node::Entity)
             return false;
-        const Entity &x = a.entity_table[o.entity_a()];
+        const Entity &x = a.entity_table[o.as<node::Entity>().entity()];
         return x.kind == Entity::Kind::Enumerator ||
                (x.usable == Constness::Constant &&
                 !x.type.cv().has(cv_volatile));
@@ -3227,7 +3227,7 @@ bool Emitter::declares(SemanticIndex block, EntityIndex e) const
 {
     const SemanticNode &n = node(block);
     if (n.kind == node::DeclarationStatement)
-        return n.entity_a() == e;
+        return n.as<node::DeclarationStatement>().variable() == e;
     if (n.kind != node::Block && n.kind != node::Declarations)
         return false;
     uint32_t first = 0, count = 0;
@@ -3594,7 +3594,8 @@ bool Emitter::at_this(SemanticIndex n) const
     for (;;) {
         const SemanticNode &x = node(n);
         if (x.kind == node::Entity)
-            return structor_this && x.entity_a() == structor_this;
+            return structor_this &&
+                   x.as<node::Entity>().entity() == structor_this;
         if (x.kind == node::Address)
             n = x.as<node::Address>().operand();
         else if (x.kind == node::Indirection)
@@ -3613,15 +3614,16 @@ Value Emitter::subobject_vtt(SemanticIndex index)
         return {};
     const SemanticNode &x = node(index);
     EntityIndex base;
-    if (x.kind == node::Member && a.entity_table[x.entity_b()].base_subobject &&
+    if (x.kind == node::Member &&
+        a.entity_table[x.as<node::Member>().member()].base_subobject &&
         at_this(x.as<node::Member>().object()))
-        base = x.entity_b();
+        base = x.as<node::Member>().member();
     else if (x.kind == node::Indirection) {
         const SemanticNode &p = node(x.as<node::Indirection>().operand());
         if (p.kind == node::Conversion &&
             p.conversion() == ConversionKind::DerivedToBase &&
             at_this(p.as<node::Conversion>().operand()))
-            base = p.entity_b();
+            base = p.as<node::Conversion>().base_subobject();
         else if (r.variant == 2 && at_this(index))
             /* [class.base.init]/6: a delegation */
             return vtt_parameter;
@@ -4618,7 +4620,8 @@ bool Emitter::delete_object(const SemanticNode &n)
            in the slot after the complete object one, destroys and
            deallocates the most derived object */
         const Entity &d =
-            a.entity_table[node(deleted.destruction()).entity_b()];
+            a.entity_table
+                [node(deleted.destruction()).as<node::Destroy>().destructor()];
         auto slot = static_cast<int64_t>(d.details().vtable_slot) + 1;
         call_symbol(virtual_callee(p, slot), d.type,
                     record(d.type).non_throwing, p, {});
@@ -4628,7 +4631,8 @@ bool Emitter::delete_object(const SemanticNode &n)
            the global deallocation function on the most derived object,
            whose offset to top is read first */
         const Entity &d =
-            a.entity_table[node(deleted.destruction()).entity_b()];
+            a.entity_table
+                [node(deleted.destruction()).as<node::Destroy>().destructor()];
         {
             Value table =
                 b->load({.address = p, .scalar = Scalar::Ptr, .align = 8});
@@ -5017,7 +5021,7 @@ bool Emitter::asm_constant(SemanticIndex index, int64_t &out) const
     }
     if (n.kind != node::Entity)
         return false;
-    const Entity &v = a.entity_table[n.entity_a()];
+    const Entity &v = a.entity_table[n.as<node::Entity>().entity()];
     /* (a reference's entity keeps no value of the object it is bound to) */
     QualifiedType referee;
     if (v.kind != Entity::Kind::Variable || v.usable != Constness::Constant ||
@@ -6468,7 +6472,9 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     /* (the guard is this unit's own: local-exec unless the output needs
        more, as the object) */
     ThreadAccess access;
-    if (!r.unit->thread_access(n.entity_a(), &access) || access.wrapper)
+    if (!r.unit->thread_access(n.as<node::DeclarationStatement>().variable(),
+                               &access) ||
+        access.wrapper)
         return refuse("a thread-local static without a symbol");
     Place guard = {.address = b->thread_address(g.guard, access.model),
                    .scalar = Scalar::U8,
@@ -6477,8 +6483,9 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
     b->branch_if(truth(b->load(guard), Scalar::U8), done, unmade);
     b->place(unmade);
     Value object = b->thread_address(object_symbol, access.model);
-    if (!static_object(n.entity_a(), declared.initializer(), g, object, {},
-                       constant, destructor, s))
+    if (!static_object(n.as<node::DeclarationStatement>().variable(),
+                       declared.initializer(), g, object, {}, constant,
+                       destructor, s))
         return false;
     b->store(guard, b->integer(vir::Type::I32, 1));
     b->branch(done);
@@ -6494,7 +6501,8 @@ bool Emitter::thread_static(const SemanticNode &n, const StaticGuard &g,
 bool Emitter::guarded_static(const SemanticNode &n)
 {
     auto declared = n.as<node::DeclarationStatement>();
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x =
+        a.entity_table[n.as<node::DeclarationStatement>().variable()];
     QualifiedType element, referee;
     EntityIndex destructor = a.element_destructor(x.type, element);
     bool constant = !declared.initializer() ||
@@ -6507,9 +6515,10 @@ bool Emitter::guarded_static(const SemanticNode &n)
         return refuse("a static of this type with dynamic initialization");
     StaticGuard g;
     bool per_thread = x.c11_thread_local || x.cxx_thread_local;
-    if (!guard_of(n.entity_a(), &g))
+    if (!guard_of(n.as<node::DeclarationStatement>().variable(), &g))
         return refuse("a static local without a guard");
-    SymbolIndex object_symbol = r.unit->symbol_of(n.entity_a());
+    SymbolIndex object_symbol =
+        r.unit->symbol_of(n.as<node::DeclarationStatement>().variable());
     if (!object_symbol)
         return refuse("a static local without a symbol");
     /* (a local static's reference members extend nothing) */
@@ -6539,8 +6548,9 @@ bool Emitter::guarded_static(const SemanticNode &n)
     Value aborted;
     if (r.exceptions && g.abort)
         aborted = guard;
-    if (!static_object(n.entity_a(), declared.initializer(), g, object, aborted,
-                       constant, destructor, s))
+    if (!static_object(n.as<node::DeclarationStatement>().variable(),
+                       declared.initializer(), g, object, aborted, constant,
+                       destructor, s))
         return false;
     Signature release;
     release.parameter(Scalar::Ptr);
@@ -6581,17 +6591,20 @@ bool Emitter::declaration(const SemanticNode &n)
 {
     if (!declared_variable(n))
         return false;
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x =
+        a.entity_table[n.as<node::DeclarationStatement>().variable()];
     if (x.kind != Entity::Kind::Variable || !x.automatic ||
         !x.details().gnu_cleanup)
         return true;
-    return attribute_cleanup(n.entity_a(), x.details().gnu_cleanup);
+    return attribute_cleanup(n.as<node::DeclarationStatement>().variable(),
+                             x.details().gnu_cleanup);
 }
 
 bool Emitter::declared_variable(const SemanticNode &n)
 {
     auto declared = n.as<node::DeclarationStatement>();
-    const Entity &x = a.entity_table[n.entity_a()];
+    const Entity &x =
+        a.entity_table[n.as<node::DeclarationStatement>().variable()];
     /* [ext:clang_vla] a typedef or alias of a variably modified type
        evaluates its bounds here */
     if (x.kind == Entity::Kind::TypedefName)
@@ -6615,18 +6628,23 @@ bool Emitter::declared_variable(const SemanticNode &n)
             return refuse("a variable with a cleanup attribute");
         if (declared.initializer())
             return refuse("an initialized variable length array");
-        return variable_array(n.entity_a(), x.type);
+        return variable_array(n.as<node::DeclarationStatement>().variable(),
+                              x.type);
     }
     if (a.has_variable_bound(x.type) && !evaluate_bounds(x.type))
         return false;
     /* [basic.scope.pdecl]/1: the variable is in scope in its own
        initializer */
     Local l;
-    if (!add_local(n.entity_a(), x.type, l))
+    if (!add_local(n.as<node::DeclarationStatement>().variable(), x.type, l))
         return false;
     bool inline_named =
-        !inlined.empty() && inlined.back().named == n.entity_a();
-    bool named = inline_named || (named_return && n.entity_a() == named_return);
+        !inlined.empty() &&
+        inlined.back().named == n.as<node::DeclarationStatement>().variable();
+    bool named =
+        inline_named ||
+        (named_return &&
+         n.as<node::DeclarationStatement>().variable() == named_return);
     QualifiedType returned;
     /* destroyed if an exception leaves, not on return */
     EntityIndex unwound;
@@ -6898,7 +6916,7 @@ Value Emitter::truth(Value v, Scalar s)
 bool Emitter::vtable_pointer_stores(const SemanticNode &n)
 {
     auto stored = n.as<node::VtablePointerStore>();
-    EntityIndex k = n.entity_b();
+    EntityIndex k = n.as<node::VtablePointerStore>().of_class();
     const DynamicClass *d = a.dynamic_of(k);
     bool virtual_bases = a.entity_table[k].details().virtual_base_count != 0;
     if (!d || (virtual_bases && !r.variant))
@@ -7015,7 +7033,7 @@ bool Emitter::discard(SemanticIndex index)
         if (!address_of(n.as<node::Destroy>().object(), x))
             return false;
         Value vtt = subobject_vtt(n.as<node::Destroy>().object());
-        return !why && destroy(x.at, n.entity_b(), vtt);
+        return !why && destroy(x.at, n.as<node::Destroy>().destructor(), vtt);
     }
     if ((vector(n.type) || wide(n.type)) && n.kind != node::Assignment &&
         n.kind != node::Comma) {
@@ -7114,11 +7132,13 @@ bool Emitter::place(SemanticIndex index, Place &p)
         return refuse("an object that is not a scalar");
     Address x;
     bool is_volatile = n.type.cv().has(cv_volatile);
-    if (n.kind == node::Member && a.entity_table[n.entity_b()].bit_field) {
+    if (n.kind == node::Member &&
+        a.entity_table[n.as<node::Member>().member()].bit_field) {
         bits_wanted = true;
         if (!member(n, x))
             return false;
-        if (!bit_field_place(n.entity_b(), x, s, is_volatile, p))
+        if (!bit_field_place(n.as<node::Member>().member(), x, s, is_volatile,
+                             p))
             return refuse("a bit-field of an odd shape");
         return true;
     }
@@ -7274,7 +7294,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
     const SemanticNode &n = node(index);
     switch (n.kind) {
     case node::Entity: {
-        EntityIndex e = n.entity_a();
+        EntityIndex e = n.as<node::Entity>().entity();
         for (size_t i = locals.size(); i-- > 0;) {
             const Local &l = locals[i];
             if (l.entity != e)
@@ -7537,7 +7557,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
 bool Emitter::member(const SemanticNode &n, Address &x)
 {
     auto member_node = n.as<node::Member>();
-    const Entity &m = a.entity_table[n.entity_b()];
+    const Entity &m = a.entity_table[n.as<node::Member>().member()];
     if (m.bit_field && !bits_wanted)
         return refuse("a bit-field");
     bits_wanted = false;
@@ -8380,7 +8400,8 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
             break;
         /* [basic.def.odr]/4: a constant's value, as the C lowering's read */
         const Entity &v =
-            a.entity_table[node(conversion_node.operand()).entity_a()];
+            a.entity_table
+                [node(conversion_node.operand()).as<node::Entity>().entity()];
         if (v.kind != Entity::Kind::Variable)
             break;
         if (v.usable == Constness::Constant) {
@@ -8391,7 +8412,7 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t,
         }
         if (v.wide_value) {
             unsigned __int128 held = a.wide_variable_value(
-                node(conversion_node.operand()).entity_a());
+                node(conversion_node.operand()).as<node::Entity>().entity());
             store_words(x, word(static_cast<uint64_t>(held)),
                         word(static_cast<uint64_t>(held >> 64)));
             return true;
@@ -8988,7 +9009,7 @@ bool Emitter::bind_aggregate_this(const SemanticNode &n)
     if (!aggregate_object)
         return refuse("a default member initializer with no aggregate object");
     Local self;
-    self.entity = n.entity_b();
+    self.entity = n.as<node::DefaultMemberInitializer>().this_object();
     self.place = {.address = b->slot(8, 8), .scalar = Scalar::Ptr, .align = 8};
     b->store(self.place, aggregate_object);
     locals.append(self);
@@ -9065,7 +9086,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
            (n.a), at the start; the bytes beyond it zero, as C's */
         EntityIndex chosen;
         if (n.as<node::InitializerList>().union_member())
-            chosen = n.entity_a();
+            chosen = n.as<node::InitializerList>().union_member();
         else
             for (EntityIndex m : a.members_of(c))
                 if (!chosen && a.initializer_member(m))
@@ -9164,7 +9185,7 @@ bool Emitter::constant_table_pointer(const Address &x, EntityIndex k,
 bool Emitter::construct(const SemanticNode &n, Value object, Value vtt)
 {
     auto construct_node = n.as<node::Construct>();
-    EntityIndex ctor = n.entity_b();
+    EntityIndex ctor = n.as<node::Construct>().constructor();
     const Entity &f = a.entity_table[ctor];
     /* [expr.const]/13: its object is a value, no call is made */
     if (f.immediate)
@@ -10432,7 +10453,7 @@ Value Emitter::value(SemanticIndex index)
     case node::MemberPointer: {
         if (!data_member_pointer(n.type))
             return refused("a pointer to member function");
-        const Entity &m = a.entity_table[n.entity_a()];
+        const Entity &m = a.entity_table[n.as<node::MemberPointer>().member()];
         return b->integer(vir::Type::I64,
                           static_cast<int64_t>(m.details().offset));
     }
@@ -10606,7 +10627,7 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
     case node::Zero:
         return words(b->integer(vir::Type::Ptr, 0), 0);
     case node::MemberPointer: {
-        const Entity &f = a.entity_table[n.entity_a()];
+        const Entity &f = a.entity_table[n.as<node::MemberPointer>().member()];
         if (f.virtual_) {
             auto slot = static_cast<int64_t>(f.details().vtable_slot) *
                             static_cast<int64_t>(a.pointer_size()) +
@@ -10615,7 +10636,8 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
                                     Scalar::I64, Scalar::Ptr),
                          adj_shift());
         }
-        SymbolIndex symbol = r.unit->symbol_of(n.entity_a());
+        SymbolIndex symbol =
+            r.unit->symbol_of(n.as<node::MemberPointer>().member());
         if (!symbol)
             return refuse("a member function without a symbol");
         return words(b->symbol_address(symbol.index), 0);
@@ -10692,7 +10714,8 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             const SemanticNode &object =
                 node(n.as<node::Conversion>().operand());
             if (object.kind == node::Entity) {
-                const Entity &v = a.entity_table[object.entity_a()];
+                const Entity &v =
+                    a.entity_table[object.as<node::Entity>().entity()];
                 if (v.kind == Entity::Kind::Variable && !v.automatic &&
                     v.usable == Constness::Constant)
                     return refuse("a read of a constant pointer variable");
@@ -10872,7 +10895,7 @@ Value Emitter::conversion(const SemanticNode &n)
         }
         const SemanticNode &object = node(read);
         if (this_value && object.kind == node::Entity &&
-            object.entity_a() == this_entity)
+            object.as<node::Entity>().entity() == this_entity)
             return this_value;
         if (object.kind == node::Subscript &&
             bool_vector(node(object.as<node::Subscript>().base()).type))
@@ -10884,7 +10907,8 @@ Value Emitter::conversion(const SemanticNode &n)
                 return refused("a read of this atomic");
             /* (a constexpr one is folded by the C lowering: not here) */
             if (object.kind == node::Entity &&
-                a.entity_table[object.entity_a()].usable == Constness::Constant)
+                a.entity_table[object.as<node::Entity>().entity()].usable ==
+                    Constness::Constant)
                 return refused("a read of a constant atomic");
             Address x;
             if (!address_of(read, x))
@@ -10911,12 +10935,14 @@ Value Emitter::conversion(const SemanticNode &n)
         QualifiedType referee;
         bool through_reference =
             object.kind == node::Entity &&
-            referee_of(a.entity_table[object.entity_a()].type, referee);
+            referee_of(a.entity_table[object.as<node::Entity>().entity()].type,
+                       referee);
         if (n.evaluation == Constness::Constant && to != Scalar::Ptr &&
             !data_member_pointer(n.type) && !through_reference)
             return constant(to, conversion_node.offset());
         if (object.kind == node::Entity) {
-            const Entity &x = a.entity_table[object.entity_a()];
+            const Entity &x =
+                a.entity_table[object.as<node::Entity>().entity()];
             if (x.kind == Entity::Kind::Variable && !through_reference &&
                 !x.type.cv().has(cv_volatile)) {
                 /* [expr.const]: a constexpr pointer's or pointer to
@@ -10975,7 +11001,8 @@ Value Emitter::conversion(const SemanticNode &n)
     case ConversionKind::BaseToDerived: {
         /* [conv.ptr]/3, [expr.static.cast]/11: a non-virtual base's
            offset added or subtracted; a null pointer stays one */
-        const Entity &base = a.entity_table[n.entity_b()];
+        const Entity &base =
+            a.entity_table[n.as<node::Conversion>().base_subobject()];
         if (base.virtual_base &&
             n.conversion() == ConversionKind::DerivedToBase)
             return virtual_base_pointer(n);
@@ -11187,7 +11214,8 @@ Value Emitter::dynamic_cast_reference(const SemanticNode &n)
 Value Emitter::virtual_base_pointer(const SemanticNode &n)
 {
     auto conversion_node = n.as<node::Conversion>();
-    const Entity &base = a.entity_table[n.entity_b()];
+    const Entity &base =
+        a.entity_table[n.as<node::Conversion>().base_subobject()];
     EntityIndex v = record(base.type).entity;
     Value object = value(conversion_node.operand());
     if (!object)
@@ -11472,7 +11500,8 @@ Value Emitter::virtual_call(const SemanticNode &n, const Address *into)
     auto call_node = n.as<node::Call>();
     if (node(call_node.callee()).kind != node::Entity || !call_node.object())
         return refused("a virtual call of what is not a named function");
-    const Entity &f = a.entity_table[node(call_node.callee()).entity_a()];
+    const Entity &f =
+        a.entity_table[node(call_node.callee()).as<node::Entity>().entity()];
     auto slot = static_cast<int64_t>(f.details().vtable_slot);
     Value object, callee;
     /* [expr.ass]/1: an assignment's right operand before its object */
@@ -13202,9 +13231,11 @@ bool Emitter::object_remaining(SemanticIndex index, uint64_t &remaining) const
             object = n.as<node::Address>().operand();
         const SemanticNode &x = node(object);
         if (x.kind != node::Entity || x.op ||
-            a.entity_table[x.entity_a()].kind != Entity::Kind::Variable)
+            a.entity_table[x.as<node::Entity>().entity()].kind !=
+                Entity::Kind::Variable)
             return false;
-        QualifiedType declared = a.entity_table[x.entity_a()].type;
+        QualifiedType declared =
+            a.entity_table[x.as<node::Entity>().entity()].type;
         if (referee_of(declared, to))
             return false;
         /* (a pointer variable's own bytes are not what it points to) */
@@ -14169,7 +14200,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
     if (call_node.object() && !call_node.virtual_call() &&
         call_node.arguments_count() == 1 &&
         node(call_node.callee()).kind == node::Entity &&
-        a.entity_table[node(call_node.callee()).entity_a()]
+        a.entity_table[node(call_node.callee()).as<node::Entity>().entity()]
             .trivial_assignment) {
         SemanticIndex item = a.semantics.nodes(call_node.arguments_first())[0];
         Value from;
@@ -14204,7 +14235,8 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
             ConversionKind::FunctionToPointer)
         named = node(named).as<node::Conversion>().operand();
     if (node(named).kind != node::Entity ||
-        a.entity_table[node(named).entity_a()].kind != Entity::Kind::Function) {
+        a.entity_table[node(named).as<node::Entity>().entity()].kind !=
+            Entity::Kind::Function) {
         if (call_node.object())
             return refused("a member call through a pointer");
         /* [expr.call]/1: a prvalue of function pointer type, evaluated
@@ -14233,7 +14265,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         return call_symbol(callee, function_type,
                            record(function_type).non_throwing, {}, items, into);
     }
-    EntityIndex e = node(named).entity_a();
+    EntityIndex e = node(named).as<node::Entity>().entity();
     const Entity &f = a.entity_table[e];
     if (f.kind != Entity::Kind::Function || f.immediate) {
         /* [expr.const]/13: an immediate invocation is its value */
@@ -14834,8 +14866,8 @@ bool Emitter::assignment(const SemanticNode &n, Place &p)
     Type::Kind k = record(target).kind;
     const SemanticNode &left = node(assignment_node.left());
     /* a bit-field member's initialization is a store of its bits */
-    bool bits =
-        left.kind == node::Member && a.entity_table[left.entity_b()].bit_field;
+    bool bits = left.kind == node::Member &&
+                a.entity_table[left.as<node::Member>().member()].bit_field;
     auto assigned = preprocessing_op_or_punc_primary(n.operator_token());
     if (is_vector_kind(k) && target.cv().has(cv_volatile))
         return refuse("a volatile vector");

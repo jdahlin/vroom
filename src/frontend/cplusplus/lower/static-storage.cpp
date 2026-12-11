@@ -457,7 +457,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
                                        EntityIndex destructor,
                                        OwnedArray<uint32_t> &out)
 {
-    EntityIndex e = n.entity_a();
+    EntityIndex e = n.as<node::DeclarationStatement>().variable();
     EntityIndex function = enclosing_function(e);
     if (!function) {
         fail("a guarded local static outside a function", n.at);

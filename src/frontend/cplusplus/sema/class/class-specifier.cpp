@@ -4918,7 +4918,7 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                 semantics.get<node::BindReference>(bound))
             bound = bind_reference_node.operand();
         if (bound && semantics[bound].kind == node::Entity) {
-            EntityIndex referent = semantics[bound].entity_a();
+            EntityIndex referent = semantics[bound].as<node::Entity>().entity();
             const Entity &r2 = entity_table[referent];
             if (((r2.kind == Entity::Kind::Variable && !r2.automatic &&
                   !r2.c11_thread_local) ||

@@ -1466,7 +1466,7 @@ bool CLowering::raw_object_bytes(SemanticIndex index, QualifiedType object,
                 return true;
             EntityIndex active;
             if (n.as<node::InitializerList>().union_member())
-                active = n.entity_a();
+                active = n.as<node::InitializerList>().union_member();
             if (!active) {
                 for (uint32_t i = 0; i < x.member_count && !active; i++)
                     if (analysis.initializer_member(
@@ -1571,7 +1571,8 @@ bool CLowering::raw_object_bytes(SemanticIndex index, QualifiedType object,
         const SemanticNode &target = node(place);
         if (target.kind != node::Entity || !constants.static_lvalue(place))
             return false;
-        const Entity &e = analysis.entity_table[target.entity_a()];
+        const Entity &e =
+            analysis.entity_table[target.as<node::Entity>().entity()];
         /* (a reference's symbol is not the address of its object) */
         if (analysis.type_table[e.type.unqualified()].kind ==
                 Type::Kind::LvalueReference ||
@@ -1582,7 +1583,7 @@ bool CLowering::raw_object_bytes(SemanticIndex index, QualifiedType object,
             (e.kind != Entity::Kind::Variable &&
              e.kind != Entity::Kind::Function))
             return false;
-        uint32_t sym = symbol(target.entity_a(), n.at);
+        uint32_t sym = symbol(target.as<node::Entity>().entity(), n.at);
         if (!sym)
             return false;
         cc::ast_builder_symbol_flags_add(
@@ -1927,8 +1928,8 @@ bool CLowering::translation_unit()
             flag = 0;
         for (SemanticIndex i(1); analysis.semantics.contains(i); i++) {
             const SemanticNode &x = analysis.semantics[i];
-            if (x.kind == node::Entity && x.entity_a())
-                named[x.entity_a()] = 1;
+            if (x.kind == node::Entity && x.as<node::Entity>().entity())
+                named[x.as<node::Entity>().entity()] = 1;
         }
         for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
             const Entity &t = analysis.entity_table[k];

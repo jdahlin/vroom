@@ -2334,7 +2334,9 @@ AnalysisResult SemanticAnalysis::class_list_initialization(
                 result.node = mark_value_initialization(result.node);
             if (r == AnalysisResult::WellFormed && !direct &&
                 semantics[result.node].kind == node::Construct &&
-                entity_table[semantics[result.node].entity_b()].explicit_)
+                entity_table
+                    [semantics[result.node].as<node::Construct>().constructor()]
+                        .explicit_)
                 /* [over.match.list]/1 */
                 return ill_formed(list,
                                   "In copy-list-initialization, if an explicit "
@@ -2638,7 +2640,8 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");
     }
-    EntityIndex chosen = semantics[result.node].entity_b();
+    EntityIndex chosen =
+        semantics[result.node].as<node::Construct>().constructor();
     if (!chosen)
         return not_supported_because(list, "over.match.list",
                                      "no constructor chosen for the list");
@@ -3079,7 +3082,7 @@ bool SemanticAnalysis::makes_no_effect(SemanticIndex n) const
         const SemanticNode &callee = semantics[call_node.callee()];
         return !call_node.object() && call_node.arguments_count() == 1 &&
                callee.kind == node::Entity &&
-               cxx_library_builtin(callee.entity_a()) &&
+               cxx_library_builtin(callee.as<node::Entity>().entity()) &&
                makes_no_effect(semantics.nodes(call_node.arguments_first())[0]);
     }
     default:
@@ -3209,8 +3212,9 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     bool uses_this = false;
     for (SemanticIndex n = nodes_before; semantics.contains(n) && !uses_this;
          n++)
-        uses_this = semantics[n].kind == node::Entity &&
-                    semantics[n].entity_a() == this_object_entity;
+        uses_this =
+            semantics[n].kind == node::Entity &&
+            semantics[n].as<node::Entity>().entity() == this_object_entity;
     if (!uses_this)
         return AnalysisResult::WellFormed;
     if (this_unsupported)

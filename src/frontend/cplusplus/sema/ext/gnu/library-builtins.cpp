@@ -1112,7 +1112,8 @@ SemanticAnalysis::clear_padding_result(SyntaxRef n, EntityIndex called,
             node::Entity) {
         QualifiedType declared =
             entity_table[semantics[argument.as<node::Address>().operand()]
-                             .entity_a()]
+                             .as<node::Entity>()
+                             .entity()]
                 .type;
         complete = declared.unqualified() == pointee.unqualified();
     }

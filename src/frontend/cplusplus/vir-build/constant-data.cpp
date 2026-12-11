@@ -20,12 +20,16 @@ bool ConstantData::folded_read(const SemanticNode &x) const
     /* (not x.evaluation: a glvalue naming an automatic variable is no
        constant expression, its read is [expr.const]/5.8) */
     return x.kind == node::Entity &&
-           !analysis.entity_table[x.entity_a()].type.cv().has(cv_volatile) &&
-           analysis.entity_table[x.entity_a()].kind == Entity::Kind::Variable &&
-           analysis.entity_table[x.entity_a()].usable == Constness::Constant &&
+           !analysis.entity_table[x.as<node::Entity>().entity()].type.cv().has(
+               cv_volatile) &&
+           analysis.entity_table[x.as<node::Entity>().entity()].kind ==
+               Entity::Kind::Variable &&
+           analysis.entity_table[x.as<node::Entity>().entity()].usable ==
+               Constness::Constant &&
            /* (a reference's entity keeps no value of the object it is bound
               to, which may change: read through it) */
-           !reference_type(analysis.entity_table[x.entity_a()].type) &&
+           !reference_type(
+               analysis.entity_table[x.as<node::Entity>().entity()].type) &&
            /* (a class object or a vector has no scalar value to fold: its
               definition is read) */
            record(x.type).kind != Type::Kind::ClassType &&
@@ -68,10 +72,10 @@ bool ConstantData::static_lvalue(SemanticIndex n) const
     case node::StringLiteral:
         return true;
     case node::Entity: {
-        const Entity &e = analysis.entity_table[x.entity_a()];
+        const Entity &e = analysis.entity_table[x.as<node::Entity>().entity()];
         if (reference_type(e.type))
-            return static_cast<bool>(
-                       constant_reference_referent(x.entity_a())) ||
+            return static_cast<bool>(constant_reference_referent(
+                       x.as<node::Entity>().entity())) ||
                    (e.kind == Entity::Kind::Variable && !e.automatic &&
                     !e.c11_thread_local && !e.nonstatic_member &&
                     e.definition && constant_extended_temporary(e.definition));
@@ -136,7 +140,8 @@ bool ConstantData::address_constant(SemanticIndex n) const
             return static_lvalue(of);
         case ConversionKind::LvalueToRvalue:
             if (node(of).kind == node::Entity) {
-                const Entity &e = analysis.entity_table[node(of).entity_a()];
+                const Entity &e =
+                    analysis.entity_table[node(of).as<node::Entity>().entity()];
                 if (e.kind == Entity::Kind::Variable && e.constexpr_ &&
                     e.definition && address_constant(e.definition))
                     return true;
@@ -148,7 +153,9 @@ bool ConstantData::address_constant(SemanticIndex n) const
             return address_constant(of);
         case ConversionKind::DerivedToBase:
             /* a virtual base's offset is read from the virtual table */
-            return !analysis.entity_table[x.entity_b()].virtual_base &&
+            return !analysis
+                        .entity_table[x.as<node::Conversion>().base_subobject()]
+                        .virtual_base &&
                    address_constant(of);
         default:
             return false;
@@ -361,7 +368,7 @@ bool ConstantData::member_pointer_value(SemanticIndex n, EntityIndex &member,
     for (;;) {
         const SemanticNode &x = node(n);
         if (x.kind == node::MemberPointer) {
-            member = x.entity_a();
+            member = x.as<node::MemberPointer>().member();
             return true;
         }
         if (x.kind != node::Conversion)

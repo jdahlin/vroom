@@ -804,7 +804,7 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
                 semantics[x.as<node::Conversion>().operand()];
             if (read.kind != node::Entity || !read.as<node::Entity>().entity())
                 return true;
-            const Entity &v = entity_table[read.entity_a()];
+            const Entity &v = entity_table[read.as<node::Entity>().entity()];
             return v.kind != Entity::Kind::Variable || v.automatic ||
                    !v.definition || !v.type.cv().has(cv_const) ||
                    v.type.cv().has(cv_volatile) || !is_integral(v.type);
@@ -839,7 +839,8 @@ bool SemanticAnalysis::depends_on_run_time_state(SemanticIndex n) const
             callee = conversion_node.operand();
         if (auto entity_node = semantics.get<node::Entity>(callee);
             entity_node && entity_node.entity()) {
-            const Entity &f = entity_table[semantics[callee].entity_a()];
+            const Entity &f =
+                entity_table[semantics[callee].as<node::Entity>().entity()];
             if (f.kind == Entity::Kind::Function && !f.constexpr_ &&
                 !(f.gnu_flags &
                   (GnuFlag::CompilerBuiltin | GnuFlag::LibraryFunction)))

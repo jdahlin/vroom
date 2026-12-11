@@ -786,9 +786,8 @@ Built SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e)
         /* [class.base.init]/9.1: the member's constructor, called on the
            member itself (the object of the construct node: 0 until now,
            as for a declared variable) */
-        value.node = semantics.with(value.node, [&](SemanticNode &changed) {
-            changed.edit<node::Construct>().set_object(object.node);
-        });
+        value.node = semantics.edit<node::Construct>(
+            value.node, [&](auto edited) { edited.set_object(object.node); });
         statement =
             make<node::ExpressionStatement>(at, {.expression = value.node});
         return {AnalysisResult::WellFormed, statement};
@@ -1811,7 +1810,8 @@ SemanticIndex SemanticAnalysis::mark_value_initialization(SemanticIndex node)
     if (made.kind != node::Construct ||
         made.as<node::Construct>().arguments_count())
         return node;
-    const Entity &chosen = entity_table[made.entity_b()];
+    const Entity &chosen =
+        entity_table[made.as<node::Construct>().constructor()];
     /* [dcl.init]/8: zero-initialized first unless the default constructor
        is user-provided: X() = default's, and the implicitly-declared one
        of a class without it */
@@ -2424,9 +2424,8 @@ Built SemanticAnalysis::ctor_initializer(
         self.node = make<node::Indirection>(self, id, {.operand = ptr.node});
         if (auto construct_node = semantics.get<node::Construct>(value.node);
             construct_node && !construct_node.object()) {
-            value.node = semantics.with(value.node, [&](SemanticNode &changed) {
-                changed.edit<node::Construct>().set_object(self.node);
-            });
+            value.node = semantics.edit<node::Construct>(
+                value.node, [&](auto edited) { edited.set_object(self.node); });
             built =
                 make<node::ExpressionStatement>(id, {.expression = value.node});
             return {AnalysisResult::WellFormed, built};
@@ -2789,10 +2788,9 @@ Built SemanticAnalysis::ctor_initializer(
                     if (auto construct_node =
                             semantics.get<node::Construct>(listed.node);
                         construct_node && !construct_node.object()) {
-                        listed.node = semantics.with(
-                            listed.node, [&](SemanticNode &changed) {
-                                changed.edit<node::Construct>().set_object(
-                                    object.node);
+                        listed.node = semantics.edit<node::Construct>(
+                            listed.node, [&](auto edited) {
+                                edited.set_object(object.node);
                             });
                         set_slot(slot, id,
                                  make<node::ExpressionStatement>(
@@ -3365,10 +3363,9 @@ SemanticIndex SemanticAnalysis::subobject_store(const ExpressionMeaning &object,
    ([class.base.init]/13.1, [class.dtor]/13) */
 SemanticIndex SemanticAnalysis::complete_object(SemanticIndex statement)
 {
-    return semantics.with(statement, [](SemanticNode &changed) {
-        changed.edit<node::ExpressionStatement>().set_variant(
-            complete_object_only);
-    });
+    return semantics.edit<node::ExpressionStatement>(
+        statement,
+        [](auto edited) { edited.set_variant(complete_object_only); });
 }
 
 SemanticIndex

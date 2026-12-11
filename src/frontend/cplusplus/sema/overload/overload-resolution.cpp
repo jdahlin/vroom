@@ -725,8 +725,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                                     a.target = list_target;
                                     if (semantics[value.node].kind ==
                                         node::Construct)
-                                        a.function =
-                                            semantics[value.node].entity_b();
+                                        a.function = semantics[value.node]
+                                                         .as<node::Construct>()
+                                                         .constructor();
                                 }
                                 a.from_list = true;
                                 a.to_initializer_list =

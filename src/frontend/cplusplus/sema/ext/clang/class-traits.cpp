@@ -1436,7 +1436,7 @@ bool SemanticAnalysis::selected_equality(EntityIndex c, EntityIndex &f)
     for (int depth = 0; k && depth < 8; depth++) {
         const SemanticNode s = semantics[k];
         if (s.kind == node::Entity) {
-            f = s.entity_a();
+            f = s.as<node::Entity>().entity();
             return true;
         }
         if (s.kind == node::Call || s.kind == node::Conversion ||
@@ -2170,12 +2170,12 @@ EntityIndex SemanticAnalysis::returned_variable(SemanticIndex operand) const
     const SemanticNode &named = semantics[argument];
     if (named.kind != node::Entity)
         return {};
-    const Entity &x = entity_table[named.entity_a()];
+    const Entity &x = entity_table[named.as<node::Entity>().entity()];
     if (x.kind != Entity::Kind::Variable || !x.automatic ||
         x.type.unqualified() != n.type.unqualified() || x.type.cv() ||
         entity_table[x.enclosing].parameter_scope)
         return {};
-    return named.entity_a();
+    return named.as<node::Entity>().entity();
 }
 
 /* [class.copy.elision]/1.1 as clang applies it: every return statement

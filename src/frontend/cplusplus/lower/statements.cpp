@@ -105,12 +105,13 @@ void CLowering::block_items(uint32_t first, uint32_t count,
    initialization ([impl.clang] as clang's -O0) */
 bool CLowering::unreached_static(const SemanticNode &n)
 {
-    const Entity &x = analysis.entity_table[n.entity_a()];
+    const Entity &x =
+        analysis.entity_table[n.as<node::DeclarationStatement>().variable()];
     if (x.automatic || !n.as<node::DeclarationStatement>().initializer() ||
         constants.constant_initializer(
             n.as<node::DeclarationStatement>().initializer()))
         return false;
-    uint32_t s = symbol(n.entity_a(), n.at);
+    uint32_t s = symbol(n.as<node::DeclarationStatement>().variable(), n.at);
     if (s) {
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
         cc::ast_builder_symbol_keep(c, s);
@@ -142,7 +143,8 @@ void CLowering::initialized_declaration(const SemanticNode &n,
 {
     /* [ext:clang_vla] a typedef of a variably modified type: its bounds
        are evaluated here, as C's typedef has them */
-    const Entity &declared = analysis.entity_table[n.entity_a()];
+    const Entity &declared =
+        analysis.entity_table[n.as<node::DeclarationStatement>().variable()];
     if (declared.kind == Entity::Kind::TypedefName) {
         Located here(c, tokens.location(n.at));
         uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolVariable, "", 0,
@@ -170,7 +172,7 @@ void CLowering::initialized_declaration(const SemanticNode &n,
         return;
     }
     EntityIndex outer_declaring = declaring;
-    declaring = n.entity_a();
+    declaring = n.as<node::DeclarationStatement>().variable();
     initialized_variable(n, out);
     declaring = outer_declaring;
 }
@@ -208,7 +210,7 @@ void CLowering::initialized_variable(const SemanticNode &n,
                                      OwnedArray<uint32_t> &out)
 {
     auto declaration_statement_node = n.as<node::DeclarationStatement>();
-    EntityIndex e = n.entity_a();
+    EntityIndex e = n.as<node::DeclarationStatement>().variable();
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
@@ -417,7 +419,7 @@ bool CLowering::nonnull_address(SemanticIndex n) const
     const SemanticNode &o = node(object);
     if (o.kind != node::Entity)
         return false;
-    const Entity &e = analysis.entity_table[o.entity_a()];
+    const Entity &e = analysis.entity_table[o.as<node::Entity>().entity()];
     if (is_reference(e.type) ||
         e.gnu_flags.any(GnuFlag::Weak | GnuFlag::WeakImport))
         return false;
@@ -463,7 +465,8 @@ bool CLowering::needs_run_time(SemanticIndex n) const
             is_reference(
                 analysis
                     .entity_table[node(x.as<node::BindReference>().operand())
-                                      .entity_a()]
+                                      .as<node::Entity>()
+                                      .entity()]
                     .type) &&
             !constants.static_lvalue(x.as<node::BindReference>().operand()))
             return true;
@@ -483,7 +486,8 @@ bool CLowering::needs_run_time(SemanticIndex n) const
         while (node(object).kind == node::Member)
             object = node(object).as<node::Member>().object();
         if (node(object).kind == node::Entity &&
-            analysis.entity_table[node(object).entity_a()].c11_thread_local)
+            analysis.entity_table[node(object).as<node::Entity>().entity()]
+                .c11_thread_local)
             return true;
     }
     if (x.kind == node::Entity || x.kind == node::Member ||
@@ -503,7 +507,7 @@ bool CLowering::needs_run_time(SemanticIndex n) const
    static one's symbol holds its initializer */
 uint32_t CLowering::declaration(const SemanticNode &n)
 {
-    EntityIndex e = n.entity_a();
+    EntityIndex e = n.as<node::DeclarationStatement>().variable();
     const Entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, n.at);
     if (!s)

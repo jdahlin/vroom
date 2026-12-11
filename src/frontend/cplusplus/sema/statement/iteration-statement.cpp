@@ -284,7 +284,7 @@ AnalysisResult SemanticAnalysis::range_call(SyntaxRef n, TokenIndex at,
     if (set.size() > 1) {
         VTRY_SET(r, resolve_call(n, arguments, early, set, object, f));
         if (member)
-            chosen = semantics[f.node].entity_b();
+            chosen = semantics[f.node].as<node::BoundMemberFunction>().member();
     }
     return call_with(n, f, f.type, object, chosen, arguments, early, m);
 }

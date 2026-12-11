@@ -1134,7 +1134,9 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 fp.kind == Type::Kind::Function &&
                 tp.kind == Type::Kind::Function && m.node && address_node &&
                 semantics[address_node.operand()].kind == node::Entity &&
-                entity_table[semantics[address_node.operand()].entity_a()]
+                entity_table[semantics[address_node.operand()]
+                                 .as<node::Entity>()
+                                 .entity()]
                         .kind == Entity::Kind::Function)
                 return ill_formed(at, rule, "dcl.init");
             if (fp.kind == Type::Kind::Function ||

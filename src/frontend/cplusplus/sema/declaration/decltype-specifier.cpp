@@ -54,15 +54,17 @@ bool SemanticAnalysis::decltype_of(const ExpressionMeaning &m, bool named,
         }
         const SemanticNode &n = semantics[m.node];
         if (n.kind == node::Entity && n.as<node::Entity>().entity()) {
-            type = entity_table[n.entity_a()].type;
+            type = entity_table[n.as<node::Entity>().entity()].type;
             /* a class template-parameter's name: its declared type, not
                its object's const one ([temp.param]/8) */
-            if (entity_table[n.entity_a()].details().template_parameter_object)
+            if (entity_table[n.as<node::Entity>().entity()]
+                    .details()
+                    .template_parameter_object)
                 type = QualifiedType::make(type.unqualified(), cv_none);
             return true;
         }
         if (n.kind == node::Member && n.as<node::Member>().member()) {
-            type = entity_table[n.entity_b()].type;
+            type = entity_table[n.as<node::Member>().member()].type;
             return true;
         }
         /* a function template-id (g<int>, one of a specialization): the
@@ -544,7 +546,8 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
                 WrittenBinding b;
                 SyntaxRef named = called.callee();
                 b.cast = named.index().index();
-                b.specialization = semantics[callee].entity_a();
+                b.specialization =
+                    semantics[callee].as<node::Entity>().entity();
                 b.type = m.type;
                 found.append(b);
             }

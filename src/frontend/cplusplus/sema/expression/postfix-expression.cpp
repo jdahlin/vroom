@@ -2299,7 +2299,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             semantics.get<node::BoundMemberFunction>(f.node);
         f.node && bound_member_function_node) {
         object = bound_member_function_node.object();
-        member = semantics[f.node].entity_b();
+        member = semantics[f.node].as<node::BoundMemberFunction>().member();
     } else if (f.node && semantics[f.node].kind == node::MemberPointerAccess &&
                type_table[f.type.unqualified()].kind == Type::Kind::Function) {
         /* [expr.mptr.oper]/6: "If the result of .* or ->* is a function,
@@ -2380,11 +2380,12 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             !member && f.node && bound_member_function_node) {
             /* (resolve_call's implied (*this)) */
             object = bound_member_function_node.object();
-            member = semantics[f.node].entity_b();
+            member = semantics[f.node].as<node::BoundMemberFunction>().member();
         }
         if (member) {
             if (semantics[f.node].kind == node::BoundMemberFunction) {
-                member = semantics[f.node].entity_b();
+                member =
+                    semantics[f.node].as<node::BoundMemberFunction>().member();
                 /* the object of a set from several bases is the derived
                    class's (member_access): the base subobject of the
                    function chosen, [class.derived]/1 */

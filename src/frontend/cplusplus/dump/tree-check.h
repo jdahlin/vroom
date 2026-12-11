@@ -205,7 +205,10 @@ struct TreeChecker {
             if ((node.conversion() == ConversionKind::DerivedToBase ||
                  node.conversion() == ConversionKind::BaseToDerived) &&
                 (!node.as<node::Conversion>().base_subobject() ||
-                 !analysis.entity_table[node.entity_b()].base_subobject))
+                 !analysis
+                      .entity_table[node.as<node::Conversion>()
+                                        .base_subobject()]
+                      .base_subobject))
                 problem(n, "no base subobject");
             /* the conversions of a glvalue, and the discarding of any
                value ([expr.static.cast]/6); [ext:clang_bit_cast] an array
@@ -340,7 +343,8 @@ struct TreeChecker {
         }
         case node::MemberPointer:
             if (!node.as<node::MemberPointer>().member() ||
-                !analysis.entity_table[node.entity_a()].nonstatic_member)
+                !analysis.entity_table[node.as<node::MemberPointer>().member()]
+                     .nonstatic_member)
                 problem(n, "no non-static member");
             break;
         case node::MemberPointerAccess:
@@ -394,8 +398,8 @@ struct TreeChecker {
             child(n, node.as<node::Construct>().object(), TreeSort::Expression,
                   true, "object");
             if (!node.as<node::Construct>().constructor() ||
-                analysis.entity_table[node.entity_b()].special !=
-                    Entity::SpecialMember::Constructor)
+                analysis.entity_table[node.as<node::Construct>().constructor()]
+                        .special != Entity::SpecialMember::Constructor)
                 problem(n, "no constructor");
             list(n, node.as<node::Construct>().arguments_first(),
                  node.as<node::Construct>().arguments_count(),
@@ -430,15 +434,19 @@ struct TreeChecker {
             prvalue(n, node.as<node::VtablePointerStore>().object(),
                     "object address");
             if (!node.as<node::VtablePointerStore>().of_class() ||
-                !analysis.entity_table[node.entity_b()].details().dynamic)
+                !analysis
+                     .entity_table[node.as<node::VtablePointerStore>()
+                                       .of_class()]
+                     .details()
+                     .dynamic)
                 problem(n, "no dynamic class");
             break;
         case node::Destroy:
             child(n, node.as<node::Destroy>().object(), TreeSort::Expression,
                   false, "object");
             if (!node.as<node::Destroy>().destructor() ||
-                analysis.entity_table[node.entity_b()].special !=
-                    Entity::SpecialMember::Destructor)
+                analysis.entity_table[node.as<node::Destroy>().destructor()]
+                        .special != Entity::SpecialMember::Destructor)
                 problem(n, "no destructor");
             break;
         case node::NewObject:

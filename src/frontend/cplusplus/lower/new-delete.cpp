@@ -406,7 +406,9 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
            in the slot after the complete object one destroys and
            deallocates the most derived object ([abi:vtable-components]) */
         uint32_t callee =
-            virtual_function(node(delete_object_node.destruction()).entity_b(),
+            virtual_function(node(delete_object_node.destruction())
+                                 .as<node::Destroy>()
+                                 .destructor(),
                              variable(), n.at, 1);
         if (!callee)
             return 0;
@@ -463,7 +465,9 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
     Allocation bound(*this, freed, t, count_symbol);
     if (n.as<node::DeleteObject>().virtual_destructor() == 2) {
         uint32_t callee =
-            virtual_function(node(delete_object_node.destruction()).entity_b(),
+            virtual_function(node(delete_object_node.destruction())
+                                 .as<node::Destroy>()
+                                 .destructor(),
                              variable(), n.at);
         if (!callee)
             return 0;

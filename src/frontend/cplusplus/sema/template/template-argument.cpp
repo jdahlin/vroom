@@ -2178,7 +2178,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
     }
     EntityIndex e = 0;
     if (value_node && semantics[value_node].kind == node::MemberPointer)
-        e = semantics[value_node].entity_a();
+        e = semantics[value_node].as<node::MemberPointer>().member();
     if (!e ||
         (entity_table[e].kind != Entity::Kind::Variable &&
          entity_table[e].kind != Entity::Kind::Function) ||

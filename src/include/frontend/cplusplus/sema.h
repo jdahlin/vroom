@@ -2643,6 +2643,13 @@ class SemanticTree
         records[n] = resolved;
     }
 
+    /* n, of kind K, changed by change's set_ calls (as with) */
+    template <SemanticNode::Kind K, typename Change>
+    SemanticIndex edit(SemanticIndex n, Change change)
+    {
+        return with(n,
+                    [&](SemanticNode &changed) { change(changed.edit<K>()); });
+    }
     /* n read as kind K (if (auto call = semantics.get<node::Call>(n))) */
     template <SemanticNode::Kind K> SemanticMatch<K> get(SemanticIndex n) const
     {

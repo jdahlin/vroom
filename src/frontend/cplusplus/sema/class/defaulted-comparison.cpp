@@ -334,7 +334,8 @@ bool SemanticAnalysis::calls_non_constexpr(SemanticIndex node) const
             callee = conversion_node.operand();
         if (semantics[callee].kind != node::Entity)
             return false;
-        const Entity &f = entity_table[semantics[callee].entity_a()];
+        const Entity &f =
+            entity_table[semantics[callee].as<node::Entity>().entity()];
         return f.kind == Entity::Kind::Function && !f.constexpr_ &&
                !f.instantiation;
     }

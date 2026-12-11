@@ -46,7 +46,8 @@ bool CLowering::at_this(SemanticIndex n) const
     for (;;) {
         const SemanticNode &x = node(n);
         if (x.kind == node::Entity)
-            return structor_this && x.entity_a() == structor_this;
+            return structor_this &&
+                   x.as<node::Entity>().entity() == structor_this;
         if (x.kind == node::Address || x.kind == node::Indirection ||
             (x.kind == node::Conversion &&
              x.conversion() == ConversionKind::LvalueToRvalue))
@@ -60,16 +61,16 @@ EntityIndex CLowering::base_subobject_of(SemanticIndex n) const
 {
     const SemanticNode &x = node(n);
     if (x.kind == node::Member &&
-        analysis.entity_table[x.entity_b()].base_subobject &&
+        analysis.entity_table[x.as<node::Member>().member()].base_subobject &&
         at_this(x.as<node::Member>().object()))
-        return x.entity_b();
+        return x.as<node::Member>().member();
     if (x.kind != node::Indirection)
         return 0;
     const SemanticNode &p = node(x.as<node::Indirection>().operand());
     if (p.kind == node::Conversion &&
         p.conversion() == ConversionKind::DerivedToBase &&
         at_this(p.as<node::Conversion>().operand()))
-        return p.entity_b();
+        return p.as<node::Conversion>().base_subobject();
     return 0;
 }
 
@@ -180,7 +181,7 @@ cc::AstQualifiedType CLowering::structor_type(EntityIndex e, TokenIndex at)
  */
 uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
 {
-    EntityIndex k = n.entity_b();
+    EntityIndex k = n.as<node::VtablePointerStore>().of_class();
     const DynamicClass *d = analysis.dynamic_of(k);
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType vpp = pointer_to(vp);
@@ -273,11 +274,15 @@ uint32_t CLowering::null_checked_offset(const SemanticNode &n, int64_t offset,
             break;
         auto k = x.conversion();
         auto by = static_cast<int64_t>(
-            analysis.entity_table[x.entity_b()].details().offset);
+            analysis.entity_table[x.as<node::Conversion>().base_subobject()]
+                .details()
+                .offset);
         if (k == ConversionKind::BaseToDerived)
             by = -by;
         else if (k != ConversionKind::DerivedToBase ||
-                 analysis.entity_table[x.entity_b()].virtual_base)
+                 analysis
+                     .entity_table[x.as<node::Conversion>().base_subobject()]
+                     .virtual_base)
             break;
         offset += by;
         operand = x.as<node::Conversion>().operand();

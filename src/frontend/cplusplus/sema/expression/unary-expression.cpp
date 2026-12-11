@@ -288,7 +288,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
            alignment of the member, which packed and aligned change */
         EntityIndex field = 0;
         if (alignment && e.node && semantics[e.node].kind == node::Member)
-            field = semantics[e.node].entity_b();
+            field = semantics[e.node].as<node::Member>().member();
         if (field && entity_table[field].kind == Entity::Kind::Variable &&
             entity_table[field].nonstatic_member) {
             const Entity &f = entity_table[field];
@@ -302,7 +302,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         /* [ext:gnu_attributes] __alignof__ of a variable named: its own
            alignment, which alignas and aligned give it ([dcl.align]) */
         if (alignment && e.node && semantics[e.node].kind == node::Entity) {
-            EntityIndex v = semantics[e.node].entity_a();
+            EntityIndex v = semantics[e.node].as<node::Entity>().entity();
             if (v && entity_table[v].kind == Entity::Kind::Variable &&
                 !entity_table[v].nonstatic_member &&
                 entity_table[v].details().alignment)
@@ -1171,7 +1171,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             bool nothrow =
                 callee.kind == node::Entity &&
                 callee.as<node::Entity>().entity() &&
-                entity_table[callee.entity_a()].gnu_flags.has(GnuFlag::Nothrow);
+                entity_table[callee.as<node::Entity>().entity()].gnu_flags.has(
+                    GnuFlag::Nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
             bool quiet = f.non_throwing;
@@ -1180,16 +1181,19 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                type does not say it */
             if (callee.kind == node::Entity &&
                 callee.as<node::Entity>().entity() &&
-                entity_table[callee.entity_a()].exceptions.allows ==
+                entity_table[callee.as<node::Entity>().entity()]
+                        .exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call whose specification is not known");
             if (callee.kind == node::Entity &&
                 callee.as<node::Entity>().entity() &&
-                entity_table[callee.entity_a()].implicit &&
-                entity_table[callee.entity_a()].nonstatic_member &&
-                entity_table[entity_table[callee.entity_a()].enclosing]
+                entity_table[callee.as<node::Entity>().entity()].implicit &&
+                entity_table[callee.as<node::Entity>().entity()]
+                    .nonstatic_member &&
+                entity_table[entity_table[callee.as<node::Entity>().entity()]
+                                 .enclosing]
                     .defaulted_member_throws)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
@@ -1205,14 +1209,16 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of an indirect call before C++N");
                 ExceptionSpecification::Allowance allows =
-                    entity_table[callee.entity_a()].exceptions.allows;
+                    entity_table[callee.as<node::Entity>().entity()]
+                        .exceptions.allows;
                 if (allows == ExceptionSpecification::Allowance::Unknown)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of a call whose specification is not known");
                 /* a constructor or assignment operator with none written
                    may be defaulted, its specification its subobjects' */
-                const Entity &called = entity_table[callee.entity_a()];
+                const Entity &called =
+                    entity_table[callee.as<node::Entity>().entity()];
                 if (allows == ExceptionSpecification::Allowance::Implicit &&
                     (called.implicit || called.nonstatic_member) &&
                     !called.exceptions.written)
@@ -1230,7 +1236,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
             bool scalar_comparison =
                 callee.kind == node::Entity &&
                 callee.as<node::Entity>().entity() &&
-                entity_table[callee.entity_a()].compares_scalars;
+                entity_table[callee.as<node::Entity>().entity()]
+                    .compares_scalars;
             if (!quiet && !scalar_comparison) {
                 throwing = true;
                 break;

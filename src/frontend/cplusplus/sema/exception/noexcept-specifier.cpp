@@ -752,8 +752,10 @@ AnalysisResult SemanticAnalysis::pointer_exceptions_superset(
             node = s.children()[0];
             continue;
         case node::Entity:
+            f = s.as<node::Entity>().entity();
+            continue;
         case node::MemberPointer:
-            f = s.entity_a();
+            f = s.as<node::MemberPointer>().member();
             continue;
         default:
             node = {};
