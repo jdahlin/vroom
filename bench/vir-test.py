@@ -14,6 +14,10 @@ when
 (virtest itself parses its printed text again and prints it a second time:
 print-parse-print must be identical, SPEC 11.1.)
 
+Every src/test/vir/compile-fail/*.cpp is a use of vir::emit (include/vir/build.h) that must not
+compile (doc/PLAN-vir-typed-build.md TB1): it compiles as it is, and with -DWRONG it fails with
+an error whose text contains its `// EXPECT:` line.
+
   bench/vir-test.py [-j N] [-v] [--bin-dir DIR] [PATTERN]   -v: the diff of each failure
   bench/vir-test.py --bless PATTERN         rewrite the expected part of the matching tests
   bench/vir-test.py --mutate N [--seed S]   N random mutants of the test units: virtest must exit 0 or 1
@@ -23,7 +27,7 @@ print-parse-print must be identical, SPEC 11.1.)
 import difflib, os, random, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD
+from hostenv import BUILD, LLVM_BIN
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = f'{R}/src/test/vir'
@@ -43,7 +47,7 @@ def tests(pat):
     out = []
     for root, _, files in os.walk(D):
         for f in files:
-            if f.endswith('.vir'):
+            if f.endswith('.vir') or (f.endswith('.cpp') and root.endswith('/compile-fail')):
                 rel = os.path.relpath(os.path.join(root, f), D)
                 if not pat or pat in rel:
                     out.append(rel)
@@ -71,10 +75,29 @@ def selftest():
     return None if p.returncode == 0 and p.stdout == 'selftest: ok\n' else f'status {p.returncode}\n{p.stdout}{p.stderr[-1500:]}'
 
 
+def compile_fail(rel):
+    text = open(f'{D}/{rel}').read()
+    m = re.search(r'^// EXPECT: (.+)$', text, re.M)
+    if not m:
+        return 'no // EXPECT: line'
+    cc = [f'{LLVM_BIN}/clang++', '-std=gnu++23', '-fsyntax-only', f'-I{R}/src/include', f'{D}/{rel}']
+    right = subprocess.run(cc, capture_output=True, text=True, timeout=120)
+    if right.returncode != 0:
+        return f'does not compile without -DWRONG:\n{right.stderr[-1500:]}'
+    wrong = subprocess.run(cc + ['-DWRONG'], capture_output=True, text=True, timeout=120)
+    if wrong.returncode == 0:
+        return 'compiles with -DWRONG'
+    if m.group(1) not in wrong.stderr:
+        return f'the error does not mention {m.group(1)!r}:\n{wrong.stderr[-1500:]}'
+    return None
+
+
 def check(rel):
     """None if the test passes, else why."""
     if rel.startswith('selftest'):
         return selftest()
+    if rel.endswith('.cpp'):
+        return compile_fail(rel)
     exp = expected(rel)
     if exp is None:
         return 'no expected output: run bench/vir-test.py --bless ' + rel
@@ -124,7 +147,7 @@ def mutate(rng, text):
 def mutate_all(n, seed, jobs):
     rng = random.Random(seed)
     srcs = []
-    for rel in tests(''):
+    for rel in [t for t in tests('') if t.endswith('.vir')]:
         t = open(f'{D}/{rel}', encoding='utf-8', errors='surrogateescape', newline='').read()
         m = re.search(r'^; ---[ \r]*\n', t, re.M)
         srcs.append(t[:m.start()] if m else t)
@@ -178,7 +201,7 @@ def main():
     if bless:
         if not pat:
             sys.exit('--bless needs a PATTERN (a part of the test path)')
-        for rel in ts:
+        for rel in [t for t in ts if t.endswith('.vir')]:
             run(rel, '--bless')
             print('blessed', rel)
         return

@@ -69,7 +69,7 @@ inline constexpr std::array opcode_rows{
                    Imm, Imm, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Proj, "proj", vir::VirFormStd,
                    vir::VirTypeMaskAny | vir::VirTypeMaskVec |
-                       vir::VirTypeMaskWide,
+                       vir::VirTypeMaskI16x8 | vir::VirTypeMaskWide,
                    Multi, Imm, None, 0, vir::VirEffectP),
     VIR_OPCODE_ROW(vir::Op::Add, "add", vir::VirFormStd,
                    vir::VirTypeMaskI | vir::VirTypeMaskVi |
@@ -253,7 +253,8 @@ inline constexpr std::array opcode_rows{
                    vir::VirTypeMaskPtr, Symref, Imm, None, 0, vir::VirEffectR),
     VIR_OPCODE_ROW(vir::Op::Asm, "asm", vir::VirFormAsm,
                    vir::VirTypeMaskV | vir::VirTypeMaskAny |
-                       vir::VirTypeMaskVec | vir::VirTypeMaskMulti,
+                       vir::VirTypeMaskVec | vir::VirTypeMaskI16x8 |
+                       vir::VirTypeMaskMulti,
                    Tpl, Ext, None, 0, vir::VirEffectC),
     VIR_OPCODE_ROW(vir::Op::Barrier, "barrier", vir::VirFormNone,
                    vir::VirTypeMaskV, None, None, None,

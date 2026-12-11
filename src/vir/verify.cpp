@@ -79,8 +79,7 @@ static bool verify_type_is_value(vir::Type ty)
            vir::type_is_vector(ty);
 }
 
-/* does a value of type ty satisfy operand kind k of an instruction whose result is rty? */
-static bool verify_operand_type_is_ok(uint32_t k, vir::Type ty, vir::Type rty)
+bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty)
 {
     switch (k) {
     case vir::VirOperandKindT:
@@ -552,7 +551,7 @@ static void verify_insn_check(vir::VerifyState *v, uint32_t b, uint32_t i,
             return;
         }
         opty[k] = f->insns[val].type;
-        if (!vir::verify_operand_type_is_ok(kd, opty[k], in->type)) {
+        if (!vir::operand_type_fits(kd, opty[k], in->type)) {
             vir::verify_fail(v, "T2", b, i, "%s: operand %c has type %s",
                              oi->name, static_cast<int>('a' + k),
                              vir::verify_type_name(opty[k]));

@@ -56,7 +56,7 @@ enum class Type : uint8_t {
     I32x4,
     F64x2,
     I64x2, /* 128-bit vectors (RESEARCH-vectors.md 5.1; i8x16 is not in yet) */
-    I16x8, /* load, store, vsplat (of an i32), add, sub, and, or, xor only */
+    I16x8, /* load, store, vsplat (of an i32), add, sub, and, or, xor, asm results only */
     I64x4, /* 256 bits, x86-64 with AVX2: load, store, block parameters and the x86 operation */
     I64x8, /* 512 bits, x86-64 with AVX-512BW: as I64X4 */
 };
@@ -844,6 +844,8 @@ static inline bool op_is_call(vir::Op op)
 /* the type the operand position fixes, or Type::Void when the text needs a `:type` suffix (11.5) */
 vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k);
 uint32_t type_size(vir::Type ty); /* bytes of a scalar type, 0 otherwise */
+/* whether a value of type ty fits operand kind k of an instruction whose result is rty (T2) */
+bool operand_type_fits(uint32_t k, vir::Type ty, vir::Type rty);
 
 /* ---- the thread's memory (22.2, 22.3) ---- */
 struct Context;

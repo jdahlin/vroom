@@ -73,9 +73,11 @@ relative to it); `TODO.md` stays at the top.
   the builder's pre-IR onto VIR, one pass a PR, then new passes on VIR only.
 - `PLAN-vir-inline.md` (steps I0-I5, a proposal): inlining on VIR instead of
   in the walker; what today's limit and clang's threshold measure.
-- `PLAN-vir-typed-build.md` (steps TB0-TB5, a proposal): VIR built through
-  typed handles and a checked emit over a `constexpr` opcode table, so that
-  operand kinds, flags and static types are checked at compile time.
+- `PLAN-vir-typed-build.md` (steps TB0-TB5; TB0-TB1 done): VIR built through
+  typed handles and a checked emit (`include/vir/build.h`, `vir::emit<Op>`)
+  over the `constexpr` opcode table (`include/vir/opcode-table.h`), so that
+  operand counts and kinds are checked at compile time; `FunctionBuilder`
+  uses it; `src/test/vir/compile-fail/` are the uses that must not compile.
 - The Itanium mangler (`frontend/cplusplus/abi/itanium/mangling/`, internal header
   `mangling-internal.h`): files by ABI section, a builder apart from the
   encoder, each encoding letter in one table; the tables and the byte
