@@ -41,7 +41,7 @@ static Triviality assignment_triviality(const SemanticAnalysis &a,
         /* an operand with no node of its own (declval<T>()) calls nothing */
         if (!k)
             continue;
-        const SemanticNode s = a.semantics[k];
+        const SemanticNode &s = a.semantics[k];
         switch (s.kind) {
         case SemanticNode::Kind::Constant:
         case SemanticNode::Kind::Entity:

@@ -170,7 +170,7 @@ uint32_t CLowering::member_pointer_conversion(const SemanticNode &n)
     auto conversion_node = n.as<SemanticNode::Kind::Conversion>();
     if (n.conversion() == ConversionKind::NullMemberPointer)
         return null_member_pointer(n.type, n.at);
-    auto offset = static_cast<int64_t>(n.value);
+    auto offset = static_cast<int64_t>(n.value());
     if (n.conversion() == ConversionKind::MemberPointerToBase)
         offset = -offset;
     EntityIndex member = 0;

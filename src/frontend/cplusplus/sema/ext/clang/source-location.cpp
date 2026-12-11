@@ -176,14 +176,14 @@ uint32_t SemanticAnalysis::wrap_call_site(uint32_t node, TokenIndex at,
 {
     if (call_site_nodes == nodes_before)
         return node;
-    SemanticNode wrapper = semantics[node];
+    SemanticDraft wrapper = semantics[node];
     wrapper.kind = SemanticNode::Kind::DefaultArgument;
     wrapper.evaluation = Constness::Unknown;
     wrapper.at = at;
     /* (and no list: a call's arguments, in c and d, are the wrapped node's) */
     wrapper.set_slots({.a = node});
 
-    wrapper.value = 0;
+    wrapper.set_value(0);
     wrapper.op = 0;
     return semantics.add(wrapper);
 }
@@ -201,7 +201,7 @@ uint32_t SemanticAnalysis::bind_call_site(uint32_t node, TokenIndex call)
     source_location_uses++;
     if (!call_site_depth && function_state.function)
         keep_pretty_function(function_state.function);
-    SemanticNode bound = semantics[node];
+    SemanticDraft bound = semantics[node];
     bound.at = call;
     if (!call_site_depth && source_location_at)
         bound.at = source_location_at;

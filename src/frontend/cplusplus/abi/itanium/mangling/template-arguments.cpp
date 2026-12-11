@@ -423,7 +423,7 @@ bool ItaniumMangler::zero_object_value(uint32_t node) const
 {
     const SemanticNode &x = analysis.semantics[node];
     if (x.kind == SemanticNode::Kind::Constant)
-        return !x.value;
+        return !x.value();
     if (x.kind != SemanticNode::Kind::InitializerList)
         return false;
     if (x.as<SemanticNode::Kind::InitializerList>().union_member()) {
@@ -492,7 +492,7 @@ void ItaniumMangler::parameter_object_elements(
    or an address */
 bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
 {
-    const SemanticNode x = analysis.semantics[node];
+    const SemanticNode &x = analysis.semantics[node];
     if (x.kind == SemanticNode::Kind::InitializerList) {
         enc.write(Terminal::TlBracedCast);
         if (!type(QualifiedType::make(t.unqualified(), cv_none)))
@@ -557,7 +557,7 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
     QualifiedType unqualified = QualifiedType::make(t.unqualified(), cv_none);
     const struct Type r = record(unqualified);
     if (r.kind == Type::Kind::Pointer || r.kind == Type::Kind::PointerToMember)
-        return expr_primary_value(unqualified, false, x.value);
+        return expr_primary_value(unqualified, false, x.value());
     if (r.kind == Type::Kind::Fundamental &&
         fundamental_type_is_floating(r.fundamental)) {
         /* [abi:mangling.literal]: a floating literal is its bytes in hex,
@@ -569,15 +569,15 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
         if (!type(unqualified))
             return false;
         if (r.fundamental == FundamentalType::Float)
-            enc.hexadecimal(float_storage_bits(x.value), 8);
+            enc.hexadecimal(float_storage_bits(x.value()), 8);
         else
-            enc.hexadecimal(x.value, 16);
+            enc.hexadecimal(x.value(), 16);
         enc.write(Terminal::EEnd);
         return true;
     }
     bool negative = analysis.signed_literal(unqualified) &&
-                    static_cast<int64_t>(x.value) < 0;
-    uint64_t magnitude = x.value;
+                    static_cast<int64_t>(x.value()) < 0;
+    uint64_t magnitude = x.value();
     if (negative)
         magnitude = 0 - magnitude;
     return expr_primary_value(unqualified, negative, magnitude);

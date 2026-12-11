@@ -1434,7 +1434,7 @@ bool SemanticAnalysis::selected_equality(EntityIndex c, EntityIndex &f)
     }
     uint32_t k = result.node;
     for (int depth = 0; k && depth < 8; depth++) {
-        const SemanticNode s = semantics[k];
+        const SemanticNode &s = semantics[k];
         if (s.kind == SemanticNode::Kind::Entity) {
             f = s.entity_a();
             return true;

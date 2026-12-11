@@ -247,7 +247,7 @@ bool SemanticAnalysis::equivalent_object_values(uint32_t a, uint32_t b) const
     case SemanticNode::Kind::MemberPointer:
         return x.entity_a() == y.entity_a();
     default:
-        return x.value == y.value;
+        return x.value() == y.value();
     }
 }
 

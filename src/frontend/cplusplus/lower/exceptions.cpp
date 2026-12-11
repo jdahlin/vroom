@@ -605,7 +605,7 @@ uint32_t CLowering::member_initializations(uint32_t initializations,
             cc::AstQualifiedType vp = pointer_to(void_type);
             uint32_t all = cc::ast_builder_integer(
                 c, cc::ast_builder_type_basic(cc::AstTypeLong),
-                static_cast<int64_t>(s.value));
+                static_cast<int64_t>(s.value()));
             out.append(c_statement(
                 c, assign(vp,
                           dereference(

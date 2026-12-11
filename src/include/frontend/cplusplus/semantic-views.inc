@@ -8,7 +8,7 @@ template <> class SemanticView<SemanticNode::Kind::Constant>
     }
     uint64_t constant() const
     {
-        return n.value;
+        return n.value();
     }
 
   private:
@@ -23,7 +23,7 @@ template <> class SemanticEdit<SemanticNode::Kind::Constant>
     }
     void set_constant(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
 
   private:
@@ -106,7 +106,7 @@ template <> class SemanticView<SemanticNode::Kind::Conversion>
     }
     uint64_t offset() const
     {
-        return n.value;
+        return n.value();
     }
 
   private:
@@ -129,7 +129,7 @@ template <> class SemanticEdit<SemanticNode::Kind::Conversion>
     }
     void set_offset(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
 
   private:
@@ -156,11 +156,11 @@ template <> class SemanticView<SemanticNode::Kind::VectorShuffle>
     }
     uint32_t lanes_first() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t lanes_count() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -187,8 +187,8 @@ template <> class SemanticEdit<SemanticNode::Kind::VectorShuffle>
     }
     void set_lanes(uint32_t first, uint32_t count) const
     {
-        n.c = first;
-        n.d = count;
+        n.set_c(first);
+        n.set_d(count);
     }
 
   private:
@@ -551,15 +551,15 @@ template <> class SemanticView<SemanticNode::Kind::Assignment>
     }
     bool initializes() const
     {
-        return ((n.c >> 0) & 0x1u) != 0;
+        return ((n.c() >> 0) & 0x1u) != 0;
     }
     bool member_store() const
     {
-        return ((n.c >> 1) & 0x1u) != 0;
+        return ((n.c() >> 1) & 0x1u) != 0;
     }
     QualifiedType computation() const
     {
-        return QualifiedType{n.d};
+        return QualifiedType{n.d()};
     }
 
   private:
@@ -582,17 +582,17 @@ template <> class SemanticEdit<SemanticNode::Kind::Assignment>
     }
     void set_initializes(bool v) const
     {
-        uint32_t kept = n.c & ~(1u);
-        n.c = kept | (static_cast<uint32_t>(v) & 0x1u) << 0;
+        uint32_t kept = n.c() & ~(1u);
+        n.set_c(kept | (static_cast<uint32_t>(v) & 0x1u) << 0);
     }
     void set_member_store(bool v) const
     {
-        uint32_t kept = n.c & ~(2u);
-        n.c = kept | (static_cast<uint32_t>(v) & 0x1u) << 1;
+        uint32_t kept = n.c() & ~(2u);
+        n.set_c(kept | (static_cast<uint32_t>(v) & 0x1u) << 1);
     }
     void set_computation(QualifiedType v) const
     {
-        n.d = v.bits;
+        n.set_d(v.bits);
     }
 
   private:
@@ -615,11 +615,11 @@ template <> class SemanticView<SemanticNode::Kind::Conditional>
     }
     uint32_t when_false() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t omitted_operand() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -642,11 +642,11 @@ template <> class SemanticEdit<SemanticNode::Kind::Conditional>
     }
     void set_when_false(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
     void set_omitted_operand(uint32_t v) const
     {
-        n.d = v;
+        n.set_d(v);
     }
 
   private:
@@ -715,11 +715,11 @@ template <> class SemanticView<SemanticNode::Kind::Call>
     }
     uint32_t arguments_first() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t arguments_count() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -752,8 +752,8 @@ template <> class SemanticEdit<SemanticNode::Kind::Call>
     }
     void set_arguments(uint32_t first, uint32_t count) const
     {
-        n.c = first;
-        n.d = count;
+        n.set_c(first);
+        n.set_d(count);
     }
 
   private:
@@ -822,7 +822,7 @@ template <> class SemanticView<SemanticNode::Kind::Member>
     }
     uint32_t accessed_through() const
     {
-        return n.c;
+        return n.c();
     }
 
   private:
@@ -845,7 +845,7 @@ template <> class SemanticEdit<SemanticNode::Kind::Member>
     }
     void set_accessed_through(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
 
   private:
@@ -868,7 +868,7 @@ template <> class SemanticView<SemanticNode::Kind::BoundMemberFunction>
     }
     uint32_t accessed_through() const
     {
-        return n.c;
+        return n.c();
     }
 
   private:
@@ -891,7 +891,7 @@ template <> class SemanticEdit<SemanticNode::Kind::BoundMemberFunction>
     }
     void set_accessed_through(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
 
   private:
@@ -1000,11 +1000,11 @@ template <> class SemanticView<SemanticNode::Kind::InitializerList>
     }
     uint32_t elements_first() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t elements_count() const
     {
-        return n.d;
+        return n.d();
     }
     bool parenthesized() const
     {
@@ -1027,8 +1027,8 @@ template <> class SemanticEdit<SemanticNode::Kind::InitializerList>
     }
     void set_elements(uint32_t first, uint32_t count) const
     {
-        n.c = first;
-        n.d = count;
+        n.set_c(first);
+        n.set_d(count);
     }
     void set_parenthesized(bool v) const
     {
@@ -1127,11 +1127,11 @@ template <> class SemanticView<SemanticNode::Kind::Construct>
     }
     uint32_t arguments_first() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t arguments_count() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -1158,8 +1158,8 @@ template <> class SemanticEdit<SemanticNode::Kind::Construct>
     }
     void set_arguments(uint32_t first, uint32_t count) const
     {
-        n.c = first;
-        n.d = count;
+        n.set_c(first);
+        n.set_d(count);
     }
 
   private:
@@ -1182,7 +1182,7 @@ template <> class SemanticView<SemanticNode::Kind::Destroy>
     }
     bool virtual_call() const
     {
-        return n.c != 0;
+        return n.c() != 0;
     }
 
   private:
@@ -1205,7 +1205,7 @@ template <> class SemanticEdit<SemanticNode::Kind::Destroy>
     }
     void set_virtual_call(bool v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
 
   private:
@@ -1228,19 +1228,19 @@ template <> class SemanticView<SemanticNode::Kind::NewObject>
     }
     uint32_t element_count() const
     {
-        return n.d;
+        return n.d();
     }
     uint32_t deallocation() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t cookie() const
     {
-        return static_cast<uint32_t>((n.value >> 0) & 0xffffffffu);
+        return static_cast<uint32_t>((n.value() >> 0) & 0xffffffffu);
     }
     bool may_return_null() const
     {
-        return ((n.value >> 63) & 0x1u) != 0;
+        return ((n.value() >> 63) & 0x1u) != 0;
     }
 
   private:
@@ -1263,21 +1263,21 @@ template <> class SemanticEdit<SemanticNode::Kind::NewObject>
     }
     void set_element_count(uint32_t v) const
     {
-        n.d = v;
+        n.set_d(v);
     }
     void set_deallocation(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
     void set_cookie(uint32_t v) const
     {
-        uint64_t kept = n.value & ~(static_cast<uint64_t>(0xffffffffu) << 0);
-        n.value = kept | (static_cast<uint64_t>(v) & 0xffffffffu) << 0;
+        uint64_t kept = n.value() & ~(static_cast<uint64_t>(0xffffffffu) << 0);
+        n.set_value(kept | (static_cast<uint64_t>(v) & 0xffffffffu) << 0);
     }
     void set_may_return_null(bool v) const
     {
-        uint64_t kept = n.value & ~(static_cast<uint64_t>(0x1u) << 63);
-        n.value = kept | (static_cast<uint64_t>(v) & 0x1u) << 63;
+        uint64_t kept = n.value() & ~(static_cast<uint64_t>(0x1u) << 63);
+        n.set_value(kept | (static_cast<uint64_t>(v) & 0x1u) << 63);
     }
 
   private:
@@ -1340,11 +1340,11 @@ template <> class SemanticView<SemanticNode::Kind::ArraySize>
     }
     uint64_t element_size() const
     {
-        return n.value;
+        return n.value();
     }
     uint32_t cookie() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -1363,11 +1363,11 @@ template <> class SemanticEdit<SemanticNode::Kind::ArraySize>
     }
     void set_element_size(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
     void set_cookie(uint32_t v) const
     {
-        n.d = v;
+        n.set_d(v);
     }
 
   private:
@@ -1412,19 +1412,19 @@ template <> class SemanticView<SemanticNode::Kind::DeleteObject>
     }
     uint32_t deallocation() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t virtual_destructor() const
     {
-        return static_cast<uint32_t>((n.value >> 0) & 0xffffffffu);
+        return static_cast<uint32_t>((n.value() >> 0) & 0xffffffffu);
     }
     uint32_t cookie() const
     {
-        return static_cast<uint32_t>((n.value >> 32) & 0xffffffffu);
+        return static_cast<uint32_t>((n.value() >> 32) & 0xffffffffu);
     }
     QualifiedType allocated() const
     {
-        return QualifiedType{n.d};
+        return QualifiedType{n.d()};
     }
 
   private:
@@ -1447,21 +1447,21 @@ template <> class SemanticEdit<SemanticNode::Kind::DeleteObject>
     }
     void set_deallocation(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
     void set_virtual_destructor(uint32_t v) const
     {
-        uint64_t kept = n.value & ~(static_cast<uint64_t>(0xffffffffu) << 0);
-        n.value = kept | (static_cast<uint64_t>(v) & 0xffffffffu) << 0;
+        uint64_t kept = n.value() & ~(static_cast<uint64_t>(0xffffffffu) << 0);
+        n.set_value(kept | (static_cast<uint64_t>(v) & 0xffffffffu) << 0);
     }
     void set_cookie(uint32_t v) const
     {
-        uint64_t kept = n.value & ~(static_cast<uint64_t>(0xffffffffu) << 32);
-        n.value = kept | (static_cast<uint64_t>(v) & 0xffffffffu) << 32;
+        uint64_t kept = n.value() & ~(static_cast<uint64_t>(0xffffffffu) << 32);
+        n.set_value(kept | (static_cast<uint64_t>(v) & 0xffffffffu) << 32);
     }
     void set_allocated(QualifiedType v) const
     {
-        n.d = v.bits;
+        n.set_d(v.bits);
     }
 
   private:
@@ -1480,7 +1480,7 @@ template <> class SemanticView<SemanticNode::Kind::ThrowException>
     }
     QualifiedType thrown() const
     {
-        return QualifiedType{n.d};
+        return QualifiedType{n.d()};
     }
 
   private:
@@ -1499,7 +1499,7 @@ template <> class SemanticEdit<SemanticNode::Kind::ThrowException>
     }
     void set_thrown(QualifiedType v) const
     {
-        n.d = v.bits;
+        n.set_d(v.bits);
     }
 
   private:
@@ -1566,7 +1566,7 @@ template <> class SemanticView<SemanticNode::Kind::LabelAddress>
     }
     uint64_t identifier() const
     {
-        return n.value;
+        return n.value();
     }
 
   private:
@@ -1581,7 +1581,7 @@ template <> class SemanticEdit<SemanticNode::Kind::LabelAddress>
     }
     void set_identifier(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
 
   private:
@@ -1604,7 +1604,7 @@ template <> class SemanticView<SemanticNode::Kind::GnuAsmOperand>
     }
     uint64_t output() const
     {
-        return n.value;
+        return n.value();
     }
 
   private:
@@ -1627,7 +1627,7 @@ template <> class SemanticEdit<SemanticNode::Kind::GnuAsmOperand>
     }
     void set_output(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
 
   private:
@@ -1794,7 +1794,7 @@ template <> class SemanticView<SemanticNode::Kind::VariableSize>
     }
     QualifiedType array() const
     {
-        return QualifiedType{n.d};
+        return QualifiedType{n.d()};
     }
 
   private:
@@ -1809,7 +1809,7 @@ template <> class SemanticEdit<SemanticNode::Kind::VariableSize>
     }
     void set_array(QualifiedType v) const
     {
-        n.d = v.bits;
+        n.set_d(v.bits);
     }
 
   private:
@@ -1824,11 +1824,11 @@ template <> class SemanticView<SemanticNode::Kind::Block>
     }
     uint32_t statements_first() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t statements_count() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -1843,8 +1843,8 @@ template <> class SemanticEdit<SemanticNode::Kind::Block>
     }
     void set_statements(uint32_t first, uint32_t count) const
     {
-        n.c = first;
-        n.d = count;
+        n.set_c(first);
+        n.set_d(count);
     }
 
   private:
@@ -1863,11 +1863,11 @@ template <> class SemanticView<SemanticNode::Kind::ExpressionStatement>
     }
     bool materializes() const
     {
-        return n.c != 0;
+        return n.c() != 0;
     }
     uint32_t variant() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -1886,11 +1886,11 @@ template <> class SemanticEdit<SemanticNode::Kind::ExpressionStatement>
     }
     void set_materializes(bool v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
     void set_variant(uint32_t v) const
     {
-        n.d = v;
+        n.set_d(v);
     }
 
   private:
@@ -1943,11 +1943,11 @@ template <> class SemanticView<SemanticNode::Kind::Declarations>
     }
     uint32_t declarations_first() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t declarations_count() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -1962,8 +1962,8 @@ template <> class SemanticEdit<SemanticNode::Kind::Declarations>
     }
     void set_declarations(uint32_t first, uint32_t count) const
     {
-        n.c = first;
-        n.d = count;
+        n.set_c(first);
+        n.set_d(count);
     }
 
   private:
@@ -1986,11 +1986,11 @@ template <> class SemanticView<SemanticNode::Kind::IfStatement>
     }
     uint32_t otherwise() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t init() const
     {
-        return n.d;
+        return n.d();
     }
     uint8_t mode() const
     {
@@ -1998,7 +1998,7 @@ template <> class SemanticView<SemanticNode::Kind::IfStatement>
     }
     uint64_t selected() const
     {
-        return n.value;
+        return n.value();
     }
 
   private:
@@ -2021,11 +2021,11 @@ template <> class SemanticEdit<SemanticNode::Kind::IfStatement>
     }
     void set_otherwise(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
     void set_init(uint32_t v) const
     {
-        n.d = v;
+        n.set_d(v);
     }
     void set_mode(uint8_t v) const
     {
@@ -2033,7 +2033,7 @@ template <> class SemanticEdit<SemanticNode::Kind::IfStatement>
     }
     void set_selected(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
 
   private:
@@ -2132,11 +2132,11 @@ template <> class SemanticView<SemanticNode::Kind::ForStatement>
     }
     uint32_t step() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t substatement() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -2159,11 +2159,11 @@ template <> class SemanticEdit<SemanticNode::Kind::ForStatement>
     }
     void set_step(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
     void set_substatement(uint32_t v) const
     {
-        n.d = v;
+        n.set_d(v);
     }
 
   private:
@@ -2186,7 +2186,7 @@ template <> class SemanticView<SemanticNode::Kind::ArrayLoop>
     }
     uint64_t elements() const
     {
-        return n.value;
+        return n.value();
     }
 
   private:
@@ -2209,7 +2209,7 @@ template <> class SemanticEdit<SemanticNode::Kind::ArrayLoop>
     }
     void set_elements(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
 
   private:
@@ -2232,11 +2232,11 @@ template <> class SemanticView<SemanticNode::Kind::SwitchStatement>
     }
     uint32_t constant_condition() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t init() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -2259,11 +2259,11 @@ template <> class SemanticEdit<SemanticNode::Kind::SwitchStatement>
     }
     void set_constant_condition(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
     void set_init(uint32_t v) const
     {
-        n.d = v;
+        n.set_d(v);
     }
 
   private:
@@ -2286,7 +2286,7 @@ template <> class SemanticView<SemanticNode::Kind::CaseLabel>
     }
     uint64_t low() const
     {
-        return n.value;
+        return n.value();
     }
 
   private:
@@ -2309,7 +2309,7 @@ template <> class SemanticEdit<SemanticNode::Kind::CaseLabel>
     }
     void set_low(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
 
   private:
@@ -2396,7 +2396,7 @@ template <> class SemanticView<SemanticNode::Kind::IdentifierLabel>
     }
     uint64_t identifier() const
     {
-        return n.value;
+        return n.value();
     }
 
   private:
@@ -2415,7 +2415,7 @@ template <> class SemanticEdit<SemanticNode::Kind::IdentifierLabel>
     }
     void set_identifier(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
 
   private:
@@ -2430,7 +2430,7 @@ template <> class SemanticView<SemanticNode::Kind::GotoStatement>
     }
     uint64_t identifier() const
     {
-        return n.value;
+        return n.value();
     }
     uint8_t written_computed() const
     {
@@ -2449,7 +2449,7 @@ template <> class SemanticEdit<SemanticNode::Kind::GotoStatement>
     }
     void set_identifier(uint64_t v) const
     {
-        n.value = v;
+        n.set_value(v);
     }
     void set_written_computed(uint8_t v) const
     {
@@ -2580,11 +2580,11 @@ template <> class SemanticView<SemanticNode::Kind::GnuAsmStatement>
     }
     uint32_t operands_first() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t operands_count() const
     {
-        return n.d;
+        return n.d();
     }
     uint32_t labels_first() const
     {
@@ -2596,15 +2596,15 @@ template <> class SemanticView<SemanticNode::Kind::GnuAsmStatement>
     }
     uint32_t flags() const
     {
-        return static_cast<uint32_t>((n.value >> 0) & 0xffffffffu);
+        return static_cast<uint32_t>((n.value() >> 0) & 0xffffffffu);
     }
     uint32_t outputs() const
     {
-        return static_cast<uint32_t>((n.value >> 32) & 0xffffu);
+        return static_cast<uint32_t>((n.value() >> 32) & 0xffffu);
     }
     uint32_t clobbers_count() const
     {
-        return static_cast<uint32_t>((n.value >> 48) & 0xffffu);
+        return static_cast<uint32_t>((n.value() >> 48) & 0xffffu);
     }
 
   private:
@@ -2619,8 +2619,8 @@ template <> class SemanticEdit<SemanticNode::Kind::GnuAsmStatement>
     }
     void set_operands(uint32_t first, uint32_t count) const
     {
-        n.c = first;
-        n.d = count;
+        n.set_c(first);
+        n.set_d(count);
     }
     void set_labels_first(uint32_t v) const
     {
@@ -2632,18 +2632,18 @@ template <> class SemanticEdit<SemanticNode::Kind::GnuAsmStatement>
     }
     void set_flags(uint32_t v) const
     {
-        uint64_t kept = n.value & ~(static_cast<uint64_t>(0xffffffffu) << 0);
-        n.value = kept | (static_cast<uint64_t>(v) & 0xffffffffu) << 0;
+        uint64_t kept = n.value() & ~(static_cast<uint64_t>(0xffffffffu) << 0);
+        n.set_value(kept | (static_cast<uint64_t>(v) & 0xffffffffu) << 0);
     }
     void set_outputs(uint32_t v) const
     {
-        uint64_t kept = n.value & ~(static_cast<uint64_t>(0xffffu) << 32);
-        n.value = kept | (static_cast<uint64_t>(v) & 0xffffu) << 32;
+        uint64_t kept = n.value() & ~(static_cast<uint64_t>(0xffffu) << 32);
+        n.set_value(kept | (static_cast<uint64_t>(v) & 0xffffu) << 32);
     }
     void set_clobbers_count(uint32_t v) const
     {
-        uint64_t kept = n.value & ~(static_cast<uint64_t>(0xffffu) << 48);
-        n.value = kept | (static_cast<uint64_t>(v) & 0xffffu) << 48;
+        uint64_t kept = n.value() & ~(static_cast<uint64_t>(0xffffu) << 48);
+        n.set_value(kept | (static_cast<uint64_t>(v) & 0xffffu) << 48);
     }
 
   private:
@@ -2662,11 +2662,11 @@ template <> class SemanticView<SemanticNode::Kind::TryStatement>
     }
     uint32_t handlers_first() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t handlers_count() const
     {
-        return n.d;
+        return n.d();
     }
 
   private:
@@ -2685,8 +2685,8 @@ template <> class SemanticEdit<SemanticNode::Kind::TryStatement>
     }
     void set_handlers(uint32_t first, uint32_t count) const
     {
-        n.c = first;
-        n.d = count;
+        n.set_c(first);
+        n.set_d(count);
     }
 
   private:
@@ -2705,11 +2705,11 @@ template <> class SemanticView<SemanticNode::Kind::Handler>
     }
     uint32_t block() const
     {
-        return n.c;
+        return n.c();
     }
     QualifiedType caught() const
     {
-        return QualifiedType{n.d};
+        return QualifiedType{n.d()};
     }
 
   private:
@@ -2728,11 +2728,11 @@ template <> class SemanticEdit<SemanticNode::Kind::Handler>
     }
     void set_block(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
     void set_caught(QualifiedType v) const
     {
-        n.d = v.bits;
+        n.set_d(v.bits);
     }
 
   private:
@@ -2845,19 +2845,19 @@ template <> class SemanticView<SemanticNode::Kind::FunctionBody>
     }
     uint32_t destructions() const
     {
-        return n.c;
+        return n.c();
     }
     uint32_t handlers() const
     {
-        return n.d;
+        return n.d();
     }
     uint32_t parameters_first() const
     {
-        return static_cast<uint32_t>(n.value);
+        return static_cast<uint32_t>(n.value());
     }
     uint32_t parameters_count() const
     {
-        return static_cast<uint32_t>(n.value >> 32);
+        return static_cast<uint32_t>(n.value() >> 32);
     }
 
   private:
@@ -2880,15 +2880,15 @@ template <> class SemanticEdit<SemanticNode::Kind::FunctionBody>
     }
     void set_destructions(uint32_t v) const
     {
-        n.c = v;
+        n.set_c(v);
     }
     void set_handlers(uint32_t v) const
     {
-        n.d = v;
+        n.set_d(v);
     }
     void set_parameters(uint32_t first, uint32_t count) const
     {
-        n.value = static_cast<uint64_t>(count) << 32 | first;
+        n.set_value(static_cast<uint64_t>(count) << 32 | first);
     }
 
   private:

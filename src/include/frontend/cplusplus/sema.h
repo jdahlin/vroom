@@ -2207,6 +2207,7 @@ enum class IncrementKind : uint8_t {
 };
 
 class SemanticNode;
+class SemanticDraft;
 template <auto K> class SemanticView;
 template <auto K> class SemanticEdit;
 
@@ -2230,7 +2231,15 @@ class SemanticNode
 
     Kind kind = Kind::None;
     uint8_t op = 0;
-    ValueCategory category = ValueCategory::Prvalue;
+    ValueCategory category : 2 = ValueCategory::Prvalue;
+
+  private:
+    /* value is nonzero: c_ and d_ hold it, and c and d are in the next
+       element if the node is wide, else 0 */
+    bool holds_value : 1 = false;
+    bool wide : 1 = false;
+
+  public:
     Constness evaluation = Constness::Unknown;
     QualifiedType type;
     /* the token the node is reported at */
@@ -2239,13 +2248,94 @@ class SemanticNode
   private:
     /* read and changed through the views of their kind, which say what
        each holds (gen-semantic-views.py): a list's first index and count
-       are in c and d, a computation type in d */
+       are in c and d, a computation type in d.  The 8-byte value few nodes
+       have shares c and d's place; the rare node with both takes two
+       elements, the second holding c and d in its a and b */
     template <auto K> friend class SemanticView;
     template <auto K> friend class SemanticEdit;
-    uint32_t a = 0, b = 0, c = 0, d = 0;
+    friend class SemanticDraft;
+    friend class SemanticTree;
+    template <typename T, typename Index> friend class StableArray;
+    uint32_t a = 0, b = 0, c_ = 0, d_ = 0;
+
+    /* a node is copied only with its second element: SemanticDraft */
+    SemanticNode(const SemanticNode &) = default;
+    SemanticNode &operator=(const SemanticNode &) = default;
+
+    uint32_t c() const
+    {
+        if (!holds_value)
+            return c_;
+        if (wide)
+            return (this + 1)->a;
+        return 0;
+    }
+    uint32_t d() const
+    {
+        if (!holds_value)
+            return d_;
+        if (wide)
+            return (this + 1)->b;
+        return 0;
+    }
+    void set_c(uint32_t v)
+    {
+        if (!holds_value)
+            c_ = v;
+        else if (wide)
+            (this + 1)->a = v;
+        else if (v)
+            widen()->a = v;
+    }
+    void set_d(uint32_t v)
+    {
+        if (!holds_value)
+            d_ = v;
+        else if (wide)
+            (this + 1)->b = v;
+        else if (v)
+            widen()->b = v;
+    }
+    /* (a draft, or the tree's newest node: there is a next element) */
+    SemanticNode *widen()
+    {
+        SemanticNode *next = this + 1;
+        next->a = 0;
+        next->b = 0;
+        wide = true;
+        return next;
+    }
 
   public:
-    uint64_t value = 0;
+    SemanticNode() = default;
+
+    uint64_t value() const
+    {
+        if (!holds_value)
+            return 0;
+        return static_cast<uint64_t>(d_) << 32 | c_;
+    }
+    void set_value(uint64_t v)
+    {
+        if (!v) {
+            if (!holds_value)
+                return;
+            uint32_t third = c(), fourth = d();
+            holds_value = false;
+            wide = false;
+            c_ = third;
+            d_ = fourth;
+            return;
+        }
+        if (!holds_value && (c_ || d_)) {
+            SemanticNode *next = widen();
+            next->a = c_;
+            next->b = d_;
+        }
+        holds_value = true;
+        c_ = static_cast<uint32_t>(v);
+        d_ = static_cast<uint32_t>(v >> 32);
+    }
 
     /* the fields kind K has, by name (semantic-views.inc); the ASan build
        checks that this node is one */
@@ -2262,22 +2352,24 @@ class SemanticNode
     {
         a = slots.a;
         b = slots.b;
-        c = slots.c;
-        d = slots.d;
+        set_c(slots.c);
+        set_d(slots.d);
     }
     /* (a node of no computation type keeps its d) */
     void set_computation(QualifiedType t)
     {
         if (t.bits)
-            d = t.bits;
+            set_d(t.bits);
     }
     /* a list's place in a node of this kind */
     void set_list_range(uint32_t first, uint32_t count);
+    /* whether setting a nonempty list would take the second element */
+    bool list_widens() const;
     /* (a bound member that turns out to be an entity keeps a alone) */
     void clear_b_and_c()
     {
         b = 0;
-        c = 0;
+        set_c(0);
     }
 
     /* a to d, 0 where the field holds no child node of this kind (the
@@ -2353,7 +2445,26 @@ class SemanticNode
 };
 
 #pragma pack(pop)
-static_assert(sizeof(SemanticNode) == 36);
+static_assert(sizeof(SemanticNode) == 28);
+
+/* a node outside the tree, with the second element it may need: what is
+   built, copied and changed */
+class SemanticDraft : public SemanticNode
+{
+  public:
+    SemanticDraft() = default;
+    SemanticDraft(const SemanticNode &n) : SemanticNode(n)
+    {
+        if (n.wide)
+            second = *(&n + 1);
+    }
+    SemanticDraft(const SemanticDraft &) = default;
+    SemanticDraft &operator=(const SemanticDraft &) = default;
+
+  private:
+    SemanticNode second;
+};
+static_assert(sizeof(SemanticDraft) == 56);
 
 #include "semantic-views.inc"
 
@@ -2373,9 +2484,9 @@ inline uint32_t SemanticNode::list_first() const
 {
     switch (semantic_list_place[static_cast<size_t>(kind)]) {
     case 1:
-        return c;
+        return c();
     case 2:
-        return static_cast<uint32_t>(value);
+        return static_cast<uint32_t>(value());
     default:
         return 0;
     }
@@ -2385,9 +2496,9 @@ inline uint32_t SemanticNode::list_count() const
 {
     switch (semantic_list_place[static_cast<size_t>(kind)]) {
     case 1:
-        return d;
+        return d();
     case 2:
-        return static_cast<uint32_t>(value >> 32);
+        return static_cast<uint32_t>(value() >> 32);
     default:
         return 0;
     }
@@ -2398,11 +2509,20 @@ inline void SemanticNode::set_list_range(uint32_t first, uint32_t count)
     uint8_t place = semantic_list_place[static_cast<size_t>(kind)];
     check_payload(place != 0);
     if (place == 1) {
-        c = first;
-        d = count;
+        set_c(first);
+        set_d(count);
     } else {
-        value = static_cast<uint64_t>(count) << 32 | first;
+        set_value(static_cast<uint64_t>(count) << 32 | first);
     }
+}
+
+inline bool SemanticNode::list_widens() const
+{
+    if (wide)
+        return false;
+    if (semantic_list_place[static_cast<size_t>(kind)] == 1)
+        return holds_value;
+    return !holds_value && (c_ || d_);
 }
 
 inline std::array<uint32_t, 4> SemanticNode::children() const
@@ -2416,9 +2536,9 @@ inline std::array<uint32_t, 4> SemanticNode::children() const
     if (mask & 2)
         out[1] = b;
     if (mask & 4)
-        out[2] = c;
+        out[2] = c();
     if (mask & 8)
-        out[3] = d;
+        out[3] = d();
     return out;
 }
 
@@ -2444,23 +2564,32 @@ class SemanticTree
     SemanticTree(const SemanticTree &) = delete;
     SemanticTree &operator=(const SemanticTree &) = delete;
 
-    uint32_t add(const SemanticNode &n);
+    uint32_t add(const SemanticDraft &n);
     /* a list of node or entity indexes: its first index */
     uint32_t list(CheckedSpan<const uint32_t> items);
     /* the list of node n, the newest: the last step of making it */
     void set_list(uint32_t n, CheckedSpan<const uint32_t> items)
     {
-        if (n + 1 != nodes.size())
+        SemanticNode &node = nodes[n];
+        uint32_t elements = 1;
+        if (node.wide)
+            elements = 2;
+        if (n + elements != nodes.size())
             VBUG("semantic_tree: a list set on a node made before");
-        uint32_t first = nodes[n].list_first();
+        uint32_t first = node.list_first();
         if (!items.empty())
             first = list(items);
-        nodes[n].set_list_range(first, items.size());
+        if (node.list_widens())
+            nodes.append(SemanticNode());
+        node.set_list_range(first, items.size());
     }
     /* the one change of a node others already refer to: a use in a lambda's
        body, once the whole body says what it denotes (pending_uses) */
-    void resolve_use(uint32_t n, const SemanticNode &resolved)
+    void resolve_use(uint32_t n, const SemanticDraft &resolved)
     {
+        /* (a name's node has no c, d or value to need a second element) */
+        if (resolved.wide)
+            VBUG("semantic_tree: a use resolved to a wide node");
         nodes[n] = resolved;
     }
 
@@ -2475,12 +2604,15 @@ class SemanticTree
     template <typename Edit>
     __attribute__((noinline)) uint32_t with(uint32_t n, Edit edit)
     {
-        SemanticNode changed = nodes[n];
-        edit(changed);
+        SemanticDraft changed = nodes[n];
+        edit(static_cast<SemanticNode &>(changed));
         /* (by words: a memcmp of this size is a library call) */
         static_assert(sizeof changed % sizeof(uint32_t) == 0);
         uint32_t differing = 0;
-        for (size_t i = 0; i < sizeof changed; i += sizeof(uint32_t)) {
+        size_t bytes = sizeof(SemanticNode);
+        if (changed.wide && nodes[n].wide)
+            bytes = sizeof changed;
+        for (size_t i = 0; i < bytes; i += sizeof(uint32_t)) {
             uint32_t before =
                 vbytes_load_u32(static_cast<const char *>(
                                     static_cast<const void *>(&nodes[n])) +

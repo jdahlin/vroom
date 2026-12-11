@@ -33,10 +33,13 @@ const char *semantic_kind_name(SemanticNode::Kind kind)
     return names[kind];
 }
 
-uint32_t SemanticTree::add(const SemanticNode &n)
+uint32_t SemanticTree::add(const SemanticDraft &n)
 {
     auto index = nodes.size();
-    nodes.append(n);
+    const SemanticNode &head = n;
+    nodes.append(head);
+    if (n.wide)
+        nodes.append(*(&head + 1));
     return index;
 }
 
@@ -278,7 +281,7 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                     entity_table[record.entity].details().destructor);
         }
     }
-    SemanticNode n;
+    SemanticDraft n;
     n.kind = kind;
     n.op = op;
     n.category = m.category;
@@ -288,10 +291,10 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
     n.set_slots({.a = a, .b = b, .c = operands->c, .d = operands->d});
     n.set_computation(operands->computation);
 
-    n.value = m.value;
+    n.set_value(m.value);
 
     if (operands->value)
-        n.value = operands->value;
+        n.set_value(operands->value);
     return semantics.add(n);
 }
 
@@ -315,14 +318,14 @@ uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,
 {
     if (kind == SemanticNode::Kind::DeclarationStatement)
         require_destructor_definition(entity_table[entity_index_in(a)].type);
-    SemanticNode n;
+    SemanticDraft n;
     n.kind = kind;
     n.at = at;
     n.set_slots({.a = a, .b = b, .c = c, .d = d});
     n.set_computation(operands->computation);
 
     n.op = operands->op;
-    n.value = operands->value;
+    n.set_value(operands->value);
 
     return semantics.add(n);
 }

@@ -112,55 +112,67 @@ def bits(slot):
     m = re.fullmatch(r'([#?]?)(op|value|[abcd])@(\d+)\.(\d+)', slot)
     if not m:
         return None
-    member = 'n.' + m[2]
+    member = 'n.' + {'op': 'op', 'value': 'value()', 'c': 'c()',
+                     'd': 'd()'}.get(m[2], m[2])
     return m[1], member, int(m[3]), int(m[4])
+
+
+def read_slot(slot):
+    """a and b are members; c, d and value share a place"""
+    return {'c': 'c()', 'd': 'd()', 'value': 'value()'}.get(slot, slot)
+
+
+def write_slot(slot, value):
+    if slot in ('c', 'd', 'value'):
+        return 'n.set_%s(%s);' % (slot, value)
+    return 'n.%s = %s;' % (slot, value)
 
 
 def accessors(field):
     name, slot = field.split(':')
     if slot == 'list':
-        return [('uint32_t', name + '_first', 'n.c'),
-                ('uint32_t', name + '_count', 'n.d')]
+        return [('uint32_t', name + '_first', 'n.c()'),
+                ('uint32_t', name + '_count', 'n.d()')]
     if slot == 'vlist':
         return [('uint32_t', name + '_first',
-                 'static_cast<uint32_t>(n.value)'),
+                 'static_cast<uint32_t>(n.value())'),
                 ('uint32_t', name + '_count',
-                 'static_cast<uint32_t>(n.value >> 32)')]
+                 'static_cast<uint32_t>(n.value() >> 32)')]
     if bits(slot):
         prefix, member, shift, width = bits(slot)
         read = '((%s >> %d) & 0x%xu)' % (member, shift, (1 << width) - 1)
         if prefix == '?':
             return [('bool', name, read + ' != 0')]
         # (a slot's bits are a uint32_t already)
-        if member in ('n.value', 'n.op'):
+        if member in ('n.value()', 'n.op'):
             read = 'static_cast<uint32_t>' + read
         return [('uint32_t', name, read)]
     if slot == 'op':
         return [('uint8_t', name, 'n.op')]
     if slot == 'value':
-        return [('uint64_t', name, 'n.value')]
+        return [('uint64_t', name, 'n.value()')]
     if slot == 'type':
-        return [('QualifiedType', name, 'QualifiedType{n.d}')]
+        return [('QualifiedType', name, 'QualifiedType{n.d()}')]
     if slot[0] == '&':
         return [('EntityIndex', name, 'n.entity_%s()' % slot[1])]
     if slot[0] == '?':
-        return [('bool', name, 'n.%s != 0' % slot[1:])]
-    return [('uint32_t', name, 'n.%s' % slot[-1])]
+        return [('bool', name, 'n.%s != 0' % read_slot(slot[1:]))]
+    return [('uint32_t', name, 'n.' + read_slot(slot[-1]))]
 
 
 def setters(field):
     name, slot = field.split(':')
     if slot == 'list':
         return [('set_%s' % name, 'uint32_t first, uint32_t count',
-                 ['n.c = first;', 'n.d = count;'])]
+                 ['n.set_c(first);', 'n.set_d(count);'])]
     if slot == 'vlist':
         return [('set_%s' % name, 'uint32_t first, uint32_t count',
-                 ['n.value = static_cast<uint64_t>(count) << 32 | first;'])]
+                 ['n.set_value(static_cast<uint64_t>(count) << 32 | first);'])]
     if bits(slot):
         prefix, member, shift, width = bits(slot)
         mask = (1 << width) - 1
         type_ = 'bool' if prefix == '?' else 'uint32_t'
-        stored = {'n.value': 'uint64_t', 'n.op': 'uint8_t'}.get(member,
+        stored = {'n.value()': 'uint64_t', 'n.op': 'uint8_t'}.get(member,
                                                                'uint32_t')
         # (no cast of a uint32_t to itself)
         value = 'v'
@@ -175,19 +187,20 @@ def setters(field):
                 merged = 'static_cast<%s>(%s)' % (stored, merged)
         return [('set_%s' % name, '%s v' % type_, [
             '%s kept = %s & ~(%s);' % (stored, member, clear),
-            '%s = %s;' % (member, merged)])]
+            write_slot(member[2:].rstrip('()'), merged)])]
     if slot == 'op':
         return [('set_%s' % name, 'uint8_t v', ['n.op = v;'])]
     if slot == 'value':
-        return [('set_%s' % name, 'uint64_t v', ['n.value = v;'])]
+        return [('set_%s' % name, 'uint64_t v', ['n.set_value(v);'])]
     if slot == 'type':
-        return [('set_%s' % name, 'QualifiedType v', ['n.d = v.bits;'])]
+        return [('set_%s' % name, 'QualifiedType v', ['n.set_d(v.bits);'])]
     if slot[0] == '&':
         return [('set_%s' % name, 'EntityIndex v',
                  ['n.set_entity_%s(v);' % slot[1]])]
     if slot[0] == '?':
-        return [('set_%s' % name, 'bool v', ['n.%s = v;' % slot[1:]])]
-    return [('set_%s' % name, 'uint32_t v', ['n.%s = v;' % slot[-1]])]
+        return [('set_%s' % name, 'bool v', [write_slot(slot[1:], 'v')])]
+    return [('set_%s' % name, 'uint32_t v',
+             [write_slot(slot[-1], 'v')])]
 
 
 def child_mask(fields):

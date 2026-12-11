@@ -2838,7 +2838,8 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
     /* the first operand's first lanes in order: its bytes */
     if (!builtin && lanes <= of_first) {
         uint64_t k = 0;
-        while (k < lanes && node(indices[static_cast<uint32_t>(k)]).value == k)
+        while (k < lanes &&
+               node(indices[static_cast<uint32_t>(k)]).value() == k)
             k++;
         if (k == lanes) {
             b->copy(x.at, x.align, first.at, first.align, lanes * step);
@@ -2862,7 +2863,7 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
         int size = static_cast<int>(step);
         for (int i = 0; i < 16; i++) {
             auto index = static_cast<int64_t>(
-                node(indices[static_cast<uint32_t>(i / size)]).value);
+                node(indices[static_cast<uint32_t>(i / size)]).value());
             bytes[static_cast<size_t>(i)] = -1;
             if (index >= 0)
                 bytes[static_cast<size_t>(i)] =
@@ -2881,7 +2882,7 @@ bool Emitter::vector_builtin(const Address &x, QualifiedType t,
             v = elementwise(builtin, load_lane(first, s, i),
                             load_lane(second, s, i), s);
         } else {
-            auto index = static_cast<int64_t>(node(indices[i]).value);
+            auto index = static_cast<int64_t>(node(indices[i]).value());
             /* (-1: any value) */
             if (index < 0)
                 v = constant(s, 0);
@@ -3109,7 +3110,7 @@ bool Emitter::switch_dispatch(Value v, Scalar s, Label fallback, uint32_t first,
         uint64_t lo = label.low() & mask, hi = lo;
         if (label.range_end()) {
             /* (a GNU range lo ... hi) */
-            uint64_t top = node(label.range_end()).value;
+            uint64_t top = node(label.range_end()).value();
             hi = top & mask;
             bool empty = hi < lo;
             if (::codegen::gen::scalar_is_signed(s))
@@ -3185,7 +3186,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
         auto lo = static_cast<int64_t>(label.low());
         /* an empty GNU range lo ... hi matches nothing */
         if (label.range_end()) {
-            auto top = node(label.range_end()).value;
+            auto top = node(label.range_end()).value();
             bool empty_range = static_cast<uint64_t>(top) < label.low();
             if (::codegen::gen::scalar_is_signed(s))
                 empty_range = static_cast<int64_t>(top) < lo;
@@ -3198,9 +3199,8 @@ bool Emitter::switch_statement(const SemanticNode &n)
             /* (a GNU case range lo ... hi: (v - lo) <= (hi - lo),
                unsigned) */
             /* (unsigned: the width may not fit the signed type) */
-            auto width = static_cast<int64_t>(
-                static_cast<uint64_t>(node(label.range_end()).value) -
-                label.low());
+            auto width = static_cast<int64_t>(node(label.range_end()).value() -
+                                              label.low());
             Value offset = b->binary(::codegen::gen::Binary::Sub, v,
                                      b->integer(t, lo), false, false);
             hit = b->compare(::codegen::gen::Compare::Le, offset,
@@ -4285,7 +4285,7 @@ bool Emitter::x86_lanes(const SemanticNode &n, const Name &whole,
         const SemanticNode &last = node(items[operands.count - 1]);
         if (last.evaluation != Constness::Constant)
             return fail();
-        immediate = last.value;
+        immediate = last.value();
     }
     QualifiedType t = n.type;
     if (vectors)
@@ -4374,8 +4374,8 @@ bool Emitter::x86_lanes(const SemanticNode &n, const Name &whole,
             int constant_count = -1;
             if (c.evaluation == Constness::Constant) {
                 constant_count = 255;
-                if (c.value < 255)
-                    constant_count = static_cast<int>(c.value);
+                if (c.value() < 255)
+                    constant_count = static_cast<int>(c.value());
             }
             uint32_t code = 0;
             if (::codegen::x64_operator_named(mnemonic, constant_count,
@@ -5043,7 +5043,7 @@ bool Emitter::asm_constant(uint32_t index, int64_t &out) const
         ::codegen::gen::scalar_is_float(s))
         return false;
     if (n.category == ValueCategory::Prvalue) {
-        out = static_cast<int64_t>(n.value);
+        out = static_cast<int64_t>(n.value());
         return n.evaluation == Constness::Constant;
     }
     if (n.kind != SemanticNode::Kind::Entity)
@@ -5602,7 +5602,7 @@ bool Emitter::statement(uint32_t index)
         return true;
     /* (a copy: lowering a child can fold a constant expression, which adds
        semantic nodes and moves the table) */
-    const SemanticNode n = node(index);
+    const SemanticNode &n = node(index);
     /* -g: a statement's code is at its line ([impl.clang]: a block has
        none of its own) */
     if (r.has_locations && !nodebug_inline &&
@@ -8261,9 +8261,9 @@ bool Emitter::wide_constant(const Address &out, Wide w, const SemanticNode &n)
         if (!known)
             return refuse("a constant whose value analysis does not know");
         Value high = word(0);
-        if (w == Wide::Signed128 && static_cast<int64_t>(n.value) < 0)
+        if (w == Wide::Signed128 && static_cast<int64_t>(n.value()) < 0)
             high = word(~uint64_t{0});
-        store_words(out, word(n.value), high);
+        store_words(out, word(n.value()), high);
         return true;
     }
     if (w == Wide::Half || w == Wide::Bfloat) {
@@ -8271,9 +8271,9 @@ bool Emitter::wide_constant(const Address &out, Wide w, const SemanticNode &n)
             return refuse("a constant whose value analysis does not know");
         uint32_t half = 0;
         if (w == Wide::Half)
-            half = half_storage_bits(n.value);
+            half = half_storage_bits(n.value());
         else
-            half = float_storage_bits(n.value) >> 16;
+            half = float_storage_bits(n.value()) >> 16;
         b->store({.address = out.at, .scalar = Scalar::U16, .align = out.align},
                  b->integer(vir::Type::I32, half));
         return true;
@@ -8283,7 +8283,7 @@ bool Emitter::wide_constant(const Address &out, Wide w, const SemanticNode &n)
         precision = VSOFTFLOAT_X87_80;
     common::F128U q = 0;
     if (known) {
-        double d = floating_value(n.value);
+        double d = floating_value(n.value());
         if (d != d)
             return refuse("a NaN constant");
         q = common::softfloat_of_double(d);
@@ -8437,8 +8437,8 @@ bool Emitter::wide_initialize(const Address &x, QualifiedType t, uint32_t init,
         if (v.kind != Entity::Kind::Variable)
             break;
         if (v.usable == Constness::Constant) {
-            SemanticNode held = n;
-            held.value = v.value;
+            SemanticDraft held = n;
+            held.set_value(v.value);
             held.evaluation = Constness::Constant;
             return wide_constant(x, w, held);
         }
@@ -11033,7 +11033,7 @@ Value Emitter::conversion(const SemanticNode &n)
                     if (d.category == ValueCategory::Prvalue &&
                         d.evaluation == Constness::Constant &&
                         scalar_of(d.type, held) && held == to)
-                        return constant(to, d.value);
+                        return constant(to, d.value());
                     return refused("a read of a constant object of static "
                                    "storage duration");
                 }
@@ -13146,12 +13146,12 @@ Value Emitter::coroutine_builtin(const SemanticNode &n, Name name)
     if (name == "coro_promise" && call_node.arguments_count() == 3 &&
         node(items[1]).evaluation == Constness::Constant &&
         node(items[2]).evaluation == Constness::Constant) {
-        uint64_t align = node(items[1]).value;
+        uint64_t align = node(items[1]).value();
         uint64_t offset = 16;
         if (align > offset)
             offset = align;
         auto move = static_cast<int64_t>(offset);
-        if (node(items[2]).value)
+        if (node(items[2]).value())
             move = -move;
         return b->offset(handle, move);
     }
@@ -13324,7 +13324,7 @@ bool Emitter::object_remaining(uint32_t index, uint64_t &remaining) const
             record(n.type).kind != Type::Kind::Pointer)
             return false;
         uint64_t step = a.size_of_type(record(n.type).operand);
-        uint64_t offset = node(binary_node.right()).value * step;
+        uint64_t offset = node(binary_node.right()).value() * step;
         if (!object_remaining(binary_node.left(), remaining) ||
             offset > remaining)
             return false;
@@ -13524,15 +13524,15 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
          is("__builtin_inff") || is("__builtin_nanf") ||
          is("__builtin_nansf")) &&
         n.evaluation == Constness::Constant && scalar_of(n.type, s))
-        return constant(s, n.value);
+        return constant(s, n.value());
     /* (a size the analysis knows and no particular object: lock-free to 8
        bytes, a power of two) */
     if ((is("__atomic_always_lock_free") || is("__atomic_is_lock_free")) &&
         call_node.arguments_count() == 2 &&
         node(items[0]).evaluation == Constness::Constant &&
         node(items[1]).evaluation == Constness::Constant &&
-        !node(items[1]).value && node(items[0]).value <= 8 &&
-        std::has_single_bit(node(items[0]).value) && scalar_of(n.type, s))
+        !node(items[1]).value() && node(items[0]).value() <= 8 &&
+        std::has_single_bit(node(items[0]).value()) && scalar_of(n.type, s))
         return constant(s, 1);
     /* [ext:gnu_library_builtins]: an evaluation that is not manifestly
        constant is false */
@@ -13698,7 +13698,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     if ((frame || is("__builtin_return_address")) &&
         call_node.arguments_count() == 1 &&
         node(items[0]).evaluation == Constness::Constant) {
-        auto level = static_cast<uint32_t>(node(items[0]).value);
+        auto level = static_cast<uint32_t>(node(items[0]).value());
         if (frame)
             return b->frame_address(level);
         return b->return_address(level);
@@ -13708,8 +13708,8 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     if (is("__builtin_eh_return_data_regno") &&
         call_node.arguments_count() == 1 &&
         node(items[0]).evaluation == Constness::Constant &&
-        node(items[0]).value < 2 && scalar_of(n.type, s))
-        return constant(s, node(items[0]).value);
+        node(items[0]).value() < 2 && scalar_of(n.type, s))
+        return constant(s, node(items[0]).value());
     /* [ext:gnu_library_builtins] normal and subnormal values by ordered
        comparisons with the least normal one */
     bool normal = is("__builtin_isnormal");
@@ -14358,7 +14358,7 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         Scalar s = Scalar::I64;
         if (f.immediate && n.evaluation == Constness::Constant &&
             scalar_of(n.type, s) && s != Scalar::Ptr)
-            return constant(s, n.value);
+            return constant(s, n.value());
         /* (of a void function: nothing, and no refusal) */
         if (f.immediate && record(n.type).kind == Type::Kind::Fundamental &&
             record(n.type).fundamental == FundamentalType::Void)
@@ -14489,15 +14489,15 @@ Value Emitter::call(const SemanticNode &n, const Address *into)
         /* (-fno-builtin-memcpy: the plain name is an ordinary call) */
         if (((whole == "memcpy" && r.builtin_memcpy) ||
              whole == "__builtin_memcpy") &&
-            size.evaluation == Constness::Constant && size.value &&
-            size.value <= 64) {
+            size.evaluation == Constness::Constant && size.value() &&
+            size.value() <= 64) {
             Value to = value(items[0]);
             if (!to)
                 return {};
             Value from = value(items[1]);
             if (!from)
                 return {};
-            b->copy(to, 1, from, 1, size.value);
+            b->copy(to, 1, from, 1, size.value());
             return to;
         }
     }

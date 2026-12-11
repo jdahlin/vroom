@@ -364,7 +364,7 @@ uint32_t CLowering::expression(uint32_t index)
         std::array<int32_t, 64> indices;
         for (uint32_t i = 0; i < vector_shuffle_node.lanes_count() && i < 64;
              i++)
-            indices[i] = static_cast<int32_t>(node(items[i]).value);
+            indices[i] = static_cast<int32_t>(node(items[i]).value());
         return cc::ast_builder_shuffle_vector(
             c, ast_unqualified_type(type(n.type, n.at)), a, b, indices.data(),
             vector_shuffle_node.lanes_count());
@@ -433,7 +433,7 @@ uint32_t CLowering::expression(uint32_t index)
     }
     case SemanticNode::Kind::LabelAddress:
         return cc::ast_builder_label_address(
-            c, label(static_cast<uint32_t>(n.value)));
+            c, label(static_cast<uint32_t>(n.value())));
     case SemanticNode::Kind::VtablePointerStore:
         return vtable_pointer_stores(n);
     case SemanticNode::Kind::Destroy: {

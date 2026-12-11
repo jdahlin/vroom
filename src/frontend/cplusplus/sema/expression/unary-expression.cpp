@@ -1062,7 +1062,7 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
            traits) cannot throw */
         if (!k)
             continue;
-        const SemanticNode s = semantics[k];
+        const SemanticNode &s = semantics[k];
         if (full_expression && k != allocated_object &&
             temporary_destructor_throws(k)) {
             throwing = true;

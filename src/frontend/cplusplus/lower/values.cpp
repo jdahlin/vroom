@@ -158,8 +158,8 @@ uint32_t CLowering::read(uint32_t n)
             return expression(e.definition);
     }
     if (constants.folded_read(x)) {
-        SemanticNode value = x;
-        value.value = analysis.entity_table[x.entity_a()].value;
+        SemanticDraft value = x;
+        value.set_value(analysis.entity_table[x.entity_a()].value);
         value.evaluation = Constness::Constant;
         return constant(value);
     }
@@ -216,7 +216,7 @@ uint32_t CLowering::constant(const SemanticNode &n)
 {
     const struct Type &r = record(n.type);
     /* [expr.type.conv]/2: T() of a pointer to member is its null value */
-    if (r.kind == Type::Kind::PointerToMember && !n.value)
+    if (r.kind == Type::Kind::PointerToMember && !n.value())
         return null_member_pointer(n.type, n.at);
     cc::AstQualifiedType t = type(n.type, n.at);
     if (r.kind == Type::Kind::Pointer ||
@@ -233,10 +233,10 @@ uint32_t CLowering::constant(const SemanticNode &n)
     /* ([ext:gnu_float128] a binary128 constant the evaluator made,
        bit_cast's, holds a double's value) */
     if (f == FundamentalType::Float128 && n.evaluation == Constness::Constant)
-        return cc::ast_builder_floating(c, t, floating_value(n.value));
+        return cc::ast_builder_floating(c, t, floating_value(n.value()));
     if (f == FundamentalType::LongDouble) {
         if (n.evaluation == Constness::Constant)
-            return cc::ast_builder_floating(c, t, floating_value(n.value));
+            return cc::ast_builder_floating(c, t, floating_value(n.value()));
         OwnedBuffer sp;
         analysis.token_spelling(n.at, sp.get());
         if (sp.size()) {
@@ -256,14 +256,16 @@ uint32_t CLowering::constant(const SemanticNode &n)
     case FundamentalType::Double: {
         /* A float constant normally reaches C as a double. Use an exact
            bit cast when narrowing that double would quiet a signaling NaN. */
-        if (f == FundamentalType::Float && floating_is_signaling_nan(n.value)) {
+        if (f == FundamentalType::Float &&
+            floating_is_signaling_nan(n.value())) {
             uint32_t bits = cc::ast_builder_integer(
                 c, cc::ast_builder_type_basic(cc::AstTypeUnsignedInt),
-                float_storage_bits(n.value));
+                float_storage_bits(n.value()));
             return cast(bits, t, cc::AstCastBitCast);
         }
         double d = 0;
-        memcpy(&d, &n.value, sizeof d);
+        uint64_t bits = n.value();
+        memcpy(&d, &bits, sizeof d);
         return cc::ast_builder_floating(c, t, d);
     }
     case FundamentalType::LongDouble:
@@ -273,16 +275,16 @@ uint32_t CLowering::constant(const SemanticNode &n)
         /* the 16 bits themselves: no conversion from a double */
         uint32_t half = 0;
         if (f == FundamentalType::Float16)
-            half = half_storage_bits(n.value);
+            half = half_storage_bits(n.value());
         else
-            half = float_storage_bits(n.value) >> 16;
+            half = float_storage_bits(n.value()) >> 16;
         uint32_t bits = cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AstTypeUnsignedShort), half);
         return cast(bits, t, cc::AstCastBitCast);
     }
     default:
         return cc::ast_builder_integer(c, ast_unqualified_type(t),
-                                       static_cast<int64_t>(n.value));
+                                       static_cast<int64_t>(n.value()));
     }
 }
 
@@ -479,8 +481,8 @@ uint32_t CLowering::conversion(const SemanticNode &n)
                constexpr atomic's read) */
             const SemanticNode &object = node(conversion_node.operand());
             if (constants.folded_read(object)) {
-                SemanticNode value = object;
-                value.value = analysis.entity_table[object.entity_a()].value;
+                SemanticDraft value = object;
+                value.set_value(analysis.entity_table[object.entity_a()].value);
                 value.type = n.type;
                 value.evaluation = Constness::Constant;
                 return constant(value);

@@ -40,18 +40,19 @@ uint32_t CLowering::empty_label(uint32_t item)
     const SemanticNode &n = node(item);
     uint32_t empty = c_statement(c, 0);
     if (n.kind == SemanticNode::Kind::CaseLabel) {
-        auto lo = static_cast<int64_t>(n.value);
+        auto lo = static_cast<int64_t>(n.value());
         int64_t hi = lo;
         if (n.as<SemanticNode::Kind::CaseLabel>().range_end())
             hi = static_cast<int64_t>(
-                node(n.as<SemanticNode::Kind::CaseLabel>().range_end()).value);
+                node(n.as<SemanticNode::Kind::CaseLabel>().range_end())
+                    .value());
         return cc::ast_builder_case_range(c, lo, hi, empty);
     }
     if (n.kind == SemanticNode::Kind::DefaultLabel)
         return cc::ast_builder_node(c, cc::AstNodeDefault, void_type, 0, 0,
                                     empty, 0, 0);
     return cc::ast_builder_label_define(
-        c, label(static_cast<uint32_t>(n.value)), empty);
+        c, label(static_cast<uint32_t>(n.value())), empty);
 }
 
 /* a block's statements; a declaration of several variables is one
@@ -1113,7 +1114,7 @@ uint32_t CLowering::statement(uint32_t index)
         auto lo = static_cast<int64_t>(label.low());
         int64_t hi = lo;
         if (label.range_end())
-            hi = static_cast<int64_t>(node(label.range_end()).value);
+            hi = static_cast<int64_t>(node(label.range_end()).value());
         return cc::ast_builder_case_range(c, lo, hi,
                                           statement(label.substatement()));
     }

@@ -76,7 +76,7 @@ AnalysisResult SemanticAnalysis::gnu_computed_goto(SyntaxRef n, uint32_t &built)
         m.node && semantics[m.node].kind == SemanticNode::Kind::LabelAddress) {
         GotoRecord direct;
         direct.name =
-            static_cast<decltype(direct.name)>(semantics[m.node].value);
+            static_cast<decltype(direct.name)>(semantics[m.node].value());
         direct.point.scope = current_scope;
         direct.point.at = first_element(n.elements()).token();
         direct.point.region = function_state.jump_region;

@@ -2455,7 +2455,7 @@ AnalysisResult SemanticAnalysis::explicit_object_call(
         self.type = semantics[operand].type;
         self.category = semantics[operand].category;
         self.evaluation = semantics[operand].evaluation;
-        self.value = semantics[operand].value;
+        self.value = semantics[operand].value();
     } else {
         /* the implied (*this): the pointer's object */
         self.type = type_table[semantics[object].type.unqualified()].operand;
@@ -4181,7 +4181,7 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
             changed.evaluation = m.evaluation;
         });
         m.node = semantics.with(
-            m.node, [&](SemanticNode &changed) { changed.value = m.value; });
+            m.node, [&](SemanticNode &changed) { changed.set_value(m.value); });
         return AnalysisResult::WellFormed;
     }
     if (m.category != ValueCategory::Prvalue ||
@@ -4194,7 +4194,7 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
         changed.evaluation = m.evaluation;
     });
     m.node = semantics.with(
-        m.node, [&](SemanticNode &changed) { changed.value = m.value; });
+        m.node, [&](SemanticNode &changed) { changed.set_value(m.value); });
     return AnalysisResult::WellFormed;
 }
 

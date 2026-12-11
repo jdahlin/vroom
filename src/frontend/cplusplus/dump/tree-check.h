@@ -442,7 +442,7 @@ struct TreeChecker {
         case SemanticNode::Kind::GnuAsmOperand:
             child(n, node.as<SemanticNode::Kind::GnuAsmOperand>().expression(),
                   TreeSort::Expression, false, "expression");
-            if (node.value &&
+            if (node.value() &&
                 node.as<SemanticNode::Kind::GnuAsmOperand>().expression() &&
                 node.as<SemanticNode::Kind::GnuAsmOperand>().expression() <
                     analysis.semantics.size() &&
@@ -807,7 +807,7 @@ void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
     }
     if (node.kind == SemanticNode::Kind::Constant ||
         node.kind == SemanticNode::Kind::CaseLabel)
-        print(out, " =", static_cast<unsigned long long>(node.value));
+        print(out, " =", static_cast<unsigned long long>(node.value()));
     bool a_is_entity = node.kind == SemanticNode::Kind::Entity ||
                        node.kind == SemanticNode::Kind::MemberPointer ||
                        node.kind == SemanticNode::Kind::DeclarationStatement;

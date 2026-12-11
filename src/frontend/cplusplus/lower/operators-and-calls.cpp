@@ -904,7 +904,7 @@ uint32_t CLowering::special_builtin(BuiltinLowering lowering,
         /* a - 1 and ~(a - 1) */
         uint32_t stored = 0;
         uint32_t held = 0;
-        uint64_t av = node(alignment).value;
+        uint64_t av = node(alignment).value();
         bool constant = node(alignment).kind == SemanticNode::Kind::Constant;
         uint32_t x = arguments[0];
         if (pointer)
@@ -1321,7 +1321,7 @@ uint32_t CLowering::call(const SemanticNode &n)
                no constant to C: its value */
             a = cc::ast_builder_integer(
                 c, type(node(items[i]).type, n.at),
-                static_cast<int64_t>(node(items[i]).value));
+                static_cast<int64_t>(node(items[i]).value()));
         else
             a = expression(items[i]);
         if (!a)

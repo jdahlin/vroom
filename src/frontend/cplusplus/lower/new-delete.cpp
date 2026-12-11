@@ -357,7 +357,7 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
 uint32_t CLowering::array_size(const SemanticNode &n)
 {
     auto array_size_node = n.as<SemanticNode::Kind::ArraySize>();
-    if (n.value == 1 && !array_size_node.cookie())
+    if (n.value() == 1 && !array_size_node.cookie())
         return expression(array_size_node.elements());
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
     OwnedArray<uint32_t> items;
@@ -369,12 +369,13 @@ uint32_t CLowering::array_size(const SemanticNode &n)
         return cc::ast_builder_integer(c, t, static_cast<int64_t>(value));
     };
     /* with an array cookie of d bytes: k > (SIZE_MAX - d) / size */
-    uint32_t too_large = make(
-        cc::AstNodeBinary, cc::ast_builder_type_basic(cc::AstTypeInt),
-        variable(), constant((UINT64_MAX - array_size_node.cookie()) / n.value),
-        0, lex::LexTokenGreater, 0);
-    uint32_t product = make(cc::AstNodeBinary, t, variable(), constant(n.value),
-                            0, lex::LexTokenStar, 0);
+    uint32_t too_large =
+        make(cc::AstNodeBinary, cc::ast_builder_type_basic(cc::AstTypeInt),
+             variable(),
+             constant((UINT64_MAX - array_size_node.cookie()) / n.value()), 0,
+             lex::LexTokenGreater, 0);
+    uint32_t product = make(cc::AstNodeBinary, t, variable(),
+                            constant(n.value()), 0, lex::LexTokenStar, 0);
     if (array_size_node.cookie())
         product =
             make(cc::AstNodeBinary, t, product,

@@ -834,7 +834,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         else
             requested.node =
                 semantics.with(requested.node, [&](SemanticNode &changed) {
-                    changed.value -= cookie;
+                    changed.set_value(changed.value() - cookie);
                 });
         arguments[0].node = requested.node;
         arguments[0].value -= cookie;

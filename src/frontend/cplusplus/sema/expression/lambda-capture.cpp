@@ -841,7 +841,7 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
         }
         if (u.read) {
             /* lowering folds the read (c_lowering::folded_read) */
-            SemanticNode read = semantics[u.node];
+            SemanticDraft read = semantics[u.node];
             read.evaluation = Constness::Constant;
             semantics.resolve_use(u.node, read);
             continue;
@@ -891,7 +891,7 @@ AnalysisResult SemanticAnalysis::resolve_not_odr_usable_uses(EntityIndex f)
         }
         if (u.read) {
             /* lowering folds the read (c_lowering::folded_read) */
-            SemanticNode read = semantics[u.node];
+            SemanticDraft read = semantics[u.node];
             read.evaluation = Constness::Constant;
             semantics.resolve_use(u.node, read);
             continue;

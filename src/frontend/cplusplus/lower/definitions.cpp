@@ -904,7 +904,7 @@ bool CLowering::stencil(const SemanticNode &n, EntityIndex e,
         if (x.evaluation == Constness::Constant &&
             l->record(x.type).kind == Type::Kind::Fundamental)
             arguments.append(cc::ast_builder_integer(
-                l->c, t, static_cast<int64_t>(x.value)));
+                l->c, t, static_cast<int64_t>(x.value())));
         else
             arguments.append(c_variable(l->c, c_local(l->c, t), t));
     }
@@ -1627,15 +1627,15 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
     if (r.kind == Type::Kind::Pointer ||
         (r.kind == Type::Kind::Fundamental &&
          r.fundamental == FundamentalType::StdNullptrT))
-        return !n.value && size == 8;
+        return !n.value() && size == 8;
     bool scalar = r.kind == Type::Kind::Enumeration;
-    uint64_t value = n.value;
+    uint64_t value = n.value();
     if (r.kind == Type::Kind::Fundamental) {
         scalar = fundamental_type_is_integral(r.fundamental);
         /* a float's bits as the target stores it, a double's as held */
         if (r.fundamental == FundamentalType::Float) {
             scalar = true;
-            value = float_storage_bits(n.value);
+            value = float_storage_bits(n.value());
         } else if (r.fundamental == FundamentalType::Double) {
             scalar = true;
         }
@@ -1664,7 +1664,7 @@ bool CLowering::raw_bit_field(uint32_t index, const Entity &m, uint64_t base,
         (at + width + 7) / 8 > bytes.size())
         return false;
     for (uint64_t i = 0; i < width; i++)
-        if ((n.value >> i) & 1)
+        if ((n.value() >> i) & 1)
             bytes[(at + i) / 8] |= static_cast<uint8_t>(1u << ((at + i) % 8));
     return true;
 }
