@@ -753,6 +753,17 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 namespace_encloses(current_scope, q.entity)) {
                 scope = q.entity;
             } else {
+                /* [class.pre]/3: in a namespace that does not enclose the
+                   nominated one, whatever its lookup found (a class a
+                   using-declaration binds there too: clang's "cannot
+                   define or redeclare 'H' here") */
+                if (definite && found.entity && is_namespace(current_scope) &&
+                    !namespace_encloses(current_scope, q.entity))
+                    return ill_formed_at_token(head_name,
+                                               "a qualified class definition "
+                                               "shall appear in a namespace "
+                                               "enclosing its declaration",
+                                               "class.pre");
                 if (!found.entity ||
                     entity_table[found.entity].kind !=
                         Entity::Kind::ClassType ||
