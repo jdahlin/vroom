@@ -7,6 +7,7 @@
  * -fdiagnostics-show-id prints it, `[id]`.  Output goes to env->outfd, an unknown id's error to
  * env->errfd.
  */
+#include <array>
 #include "driver-internal.h"
 
 namespace driver
@@ -48,9 +49,7 @@ explain_run(int argc, char **argv, const driver::Environment *env)
         return -1;
     if (id && id[0] == '[') /* as -fdiagnostics-show-id prints it: [id] */
         id++;
-    for (size_t i = 0; id && i < sizeof(driver::explain_pages) /
-                                     sizeof(driver::explain_pages[0]);
-         i++) {
+    for (size_t i = 0; id && i < std::size(driver::explain_pages); i++) {
         size_t l = strlen(driver::explain_pages[i].id);
 
         if (!strncmp(id, driver::explain_pages[i].id, l) &&

@@ -232,7 +232,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
         [pp::PpBuiltinBuildingModule] = "__building_module",
     };
 
-    size_t lo = 0, hi = sizeof(has_tab) / sizeof(has_tab[0]);
+    size_t lo = 0, hi = std::size(has_tab);
 
     if ((b == pp::PpBuiltinHasAttribute || b == pp::PpBuiltinHasCAttribute ||
          b == pp::PpBuiltinHasCppAttribute) &&
@@ -254,7 +254,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
                                     [20] = 4, [23] = 5, [26] = 6};
         int s = p->options->cxx == 98 ? 0 : col[p->options->cxx % 27],
             t = p->options->target == pp::PpLinuxAarch64;
-        size_t cl = 0, ch = sizeof(has_tab_cxx) / sizeof(has_tab_cxx[0]);
+        size_t cl = 0, ch = std::size(has_tab_cxx);
 
         while (cl < ch) {
             size_t mid = (cl + ch) / 2;
@@ -278,8 +278,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
                 ->target)) { /* its own table (gen-x86data.sh, gen-win64data.sh) */
         bool win = p->options->target == pp::PpWin64;
         size_t xl = 0,
-               xh = win ? sizeof(has_tab_win64) / sizeof(has_tab_win64[0])
-                        : sizeof(has_tab_x86) / sizeof(has_tab_x86[0]);
+               xh = win ? std::size(has_tab_win64) : std::size(has_tab_x86);
 
         while (xl < xh) {
             size_t mid = (xl + xh) / 2;

@@ -895,7 +895,7 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
         analysis.semantics.items(node(n.a).first);
     if (passed.size() <= 1)
         return true;
-    if (passed.size() > sizeof names / sizeof names[0]) {
+    if (passed.size() > std::size(names)) {
         fail("a placement new-expression of over 15 placement arguments", n.at);
         return false;
     }

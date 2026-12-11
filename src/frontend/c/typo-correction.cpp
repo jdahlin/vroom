@@ -1,4 +1,5 @@
 /* vcc front end: "did you mean" for undeclared identifiers and keywords (clang's typo correction) */
+#include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -113,11 +114,9 @@ static uint32_t typo_symbol_find(cc::Context *c, uint32_t id, bool types,
         }
         size_t nv;
         if (l) {
-            nv = sizeof(cc::typo_keywords_statement) /
-                 sizeof(cc::typo_keywords_statement[0]);
+            nv = std::size(cc::typo_keywords_statement);
         } else {
-            nv = sizeof(cc::typo_keywords_type) /
-                 sizeof(cc::typo_keywords_type[0]);
+            nv = std::size(cc::typo_keywords_type);
         }
 
         if (l && !(kws & cc::CcTypoKeywordsStatement))

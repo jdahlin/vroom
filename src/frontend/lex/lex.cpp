@@ -1046,7 +1046,7 @@ static __attribute__((noinline)) size_t literal_prefixed_end(
         else
             l = 0;
     }
-    for (unsigned i = 0; l && i < sizeof(pf) / sizeof(pf[0]); i++) {
+    for (unsigned i = 0; l && i < std::size(pf); i++) {
         if (strlen(pf[i].s) != l || memcmp(pf[i].s, pre, l))
             continue;
         if (qc == '"' && pre[l - 1] == 'R') {

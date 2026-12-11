@@ -278,7 +278,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                  "__SVBfloat16_t", "__SVMfloat8_t", "__SVBool_t",
                  "__SVCount_t"});
 
-            for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+            for (size_t i = 0; i < std::size(names); i++) {
                 uint32_t name = common::intern_cstr(names[i]);
                 /* Sizeless to the language (sizeof is an error); the size is the
 				   emitter's frame slot: the architectural maximum, a 2048-bit Z

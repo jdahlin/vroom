@@ -12,7 +12,7 @@ int a64_svepat(const char *s, size_t n)
 	if (n < 3 || n > 5) return -1;
 	char c0 = static_cast<char>(s[0] | 32);
 	if (c0 != 'v' && c0 != 'p' && c0 != 'm' && c0 != 'a') return -1;
-	for (size_t i = 0; i < sizeof t / sizeof t[0]; i++)
+	for (size_t i = 0; i < std::size(t); i++)
 		if (strlen(t[i].n) == n && !strncasecmp(s, t[i].n, n)) return t[i].v;
 	return -1;
 }
@@ -121,7 +121,7 @@ static int sveop(const SveOp *t, size_t nt, const char *mn, size_t n, uint32_t *
 	for (size_t i = 0; i < nt; i++) if (strlen(t[i].n) == n && !memcmp(t[i].n, mn, n)) { *b = t[i].b; return 1; }
 	return 0;
 }
-#define SVEOP(t) sveop(t, sizeof t / sizeof t[0], mn, n, &b)
+#define SVEOP(t) sveop(t, std::size(t), mn, n, &b)
 
 /* contiguous load dtype (msz, esz, signed) -> 4-bit dtype, -1 */
 static int ld_dtype(int msz, int esz, int sgn)
@@ -640,7 +640,7 @@ i1 = -1;
 				static const struct { uint8_t d, s; uint32_t b; } fc[] = {
 					{ 1, 2, 0x6588a000 }, { 2, 1, 0x6589a000 }, { 1, 3, 0x65c8a000 },
 					{ 3, 1, 0x65c9a000 }, { 2, 3, 0x65caa000 }, { 3, 2, 0x65cba000 } };
-				for (size_t i = 0; i < sizeof fc / sizeof fc[0]; i++)
+				for (size_t i = 0; i < std::size(fc); i++)
 					if (fc[i].d == es && fc[i].s == sz_(&o[2])) OUT(fc[i].b | R(&o[1]) << 10 | R(&o[2]) << 5 | zd);
 				BADOPS;
 			}
@@ -731,7 +731,7 @@ i = 0;
 			{ "fcvtzu", 1, 1, 0x655ba000 }, { "fcvtzu", 2, 1, 0x655da000 }, { "fcvtzu", 3, 1, 0x655fa000 },
 			{ "fcvtzu", 2, 2, 0x659da000 }, { "fcvtzu", 3, 2, 0x65dda000 }, { "fcvtzu", 2, 3, 0x65d9a000 }, { "fcvtzu", 3, 3, 0x65dfa000 },
 		};
-		for (size_t i = 0; i < sizeof cv / sizeof cv[0]; i++)
+		for (size_t i = 0; i < std::size(cv); i++)
 			if (strlen(cv[i].n) == n && !memcmp(cv[i].n, mn, n) && cv[i].d == es && cv[i].s == sz_(&o[2]))
 				OUT(cv[i].b | R(&o[1]) << 10 | R(&o[2]) << 5 | zd);
 		static const SveOp un[] = {

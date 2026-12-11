@@ -952,9 +952,7 @@ CC_PRIVATE void format_check(cc::Context *c, uint32_t fs, const uint32_t *args,
 
             memcpy(lc, x.s + f.lb, ll);
             lc[ll] = conv, lc[ll + 1] = 0;
-            for (size_t k = 0; k < sizeof(cc_format_table_linux) /
-                                       sizeof(cc_format_table_linux[0]);
-                 k++)
+            for (size_t k = 0; k < std::size(cc_format_table_linux); k++)
                 if (!strcmp(tab[k].spec, lc)) {
                     row = &tab[k];
                     break;

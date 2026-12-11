@@ -343,10 +343,9 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
                                size_t n)
 {
     int bit = 1 << c->o->target;
-    size_t lo = 0, hi = scope < 0 ? sizeof(cc_attribute_gnu_names) /
-                                        sizeof(cc_attribute_gnu_names[0])
-                                  : sizeof(cc_attribute_c_names) /
-                                        sizeof(cc_attribute_c_names[0]);
+    size_t lo = 0, hi = std::size(cc_attribute_c_names);
+    if (scope < 0)
+        hi = std::size(cc_attribute_gnu_names);
     std::array<char, 160> k;
 
     cc::attribute_name_normalize(&s, &n);
@@ -358,14 +357,12 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         if (l < 0 || static_cast<size_t>(l) >= sizeof(k))
             return false;
         if (CC_WIN64(c))
-            return cc::attribute_x86_is_known(
-                c_attrs_win64, sizeof(c_attrs_win64) / sizeof(*c_attrs_win64),
-                k.data(), static_cast<size_t>(l));
+            return cc::attribute_x86_is_known(c_attrs_win64,
+                                              std::size(c_attrs_win64),
+                                              k.data(), static_cast<size_t>(l));
         if (CC_X86_64(c))
             return cc::attribute_x86_is_known(
-                cc_attribute_c_x86_names,
-                sizeof(cc_attribute_c_x86_names) /
-                    sizeof(*cc_attribute_c_x86_names),
+                cc_attribute_c_x86_names, std::size(cc_attribute_c_x86_names),
                 k.data(), static_cast<size_t>(l));
         while (lo < hi) {
             size_t mid = (lo + hi) / 2;
@@ -381,15 +378,12 @@ static bool attribute_is_known(cc::Context *c, int scope, const char *s,
         return false;
     }
     if (CC_WIN64(c))
-        return cc::attribute_x86_is_known(
-            gnu_attrs_win64, sizeof(gnu_attrs_win64) / sizeof(*gnu_attrs_win64),
-            s, n);
+        return cc::attribute_x86_is_known(gnu_attrs_win64,
+                                          std::size(gnu_attrs_win64), s, n);
     if (CC_X86_64(c))
-        return cc::attribute_x86_is_known(
-            cc_attribute_gnu_x86_names,
-            sizeof(cc_attribute_gnu_x86_names) /
-                sizeof(*cc_attribute_gnu_x86_names),
-            s, n);
+        return cc::attribute_x86_is_known(cc_attribute_gnu_x86_names,
+                                          std::size(cc_attribute_gnu_x86_names),
+                                          s, n);
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
         int r = strncmp(cc_attribute_gnu_names[mid].name, s, n);

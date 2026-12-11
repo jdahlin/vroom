@@ -271,7 +271,7 @@ static int unary_trait_named(const char *s, size_t n)
         s = "__is_final", n = 10;
     if (spelled(s, n, "__is_literal_type"))
         s = "__is_literal", n = 12;
-    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)
+    for (size_t i = 0; i < std::size(names); i++)
         if (spelled(s, n, names[i]))
             return static_cast<int>(i);
     return -1;

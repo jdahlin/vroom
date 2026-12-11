@@ -426,7 +426,7 @@ static void return_path_step_add(cc::Context *c, cc::ReturnPath *P, uint32_t b,
 {
     cc::ReturnPathStep *s;
 
-    if (P->n == static_cast<int>(sizeof P->st / sizeof P->st[0])) {
+    if (P->n == static_cast<int>(std::size(P->st))) {
         P->fail = true;
         return;
     }

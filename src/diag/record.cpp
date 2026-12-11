@@ -30,7 +30,7 @@ static const struct DiagFormatIdEntry {
 /* the id of a format (NULL: not in the table) */
 static const char *diag_format_id_lookup(const char *fmt)
 {
-    size_t lo = 0, hi = sizeof(diag_format_ids) / sizeof(diag_format_ids[0]);
+    size_t lo = 0, hi = std::size(diag_format_ids);
 
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;

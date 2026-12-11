@@ -1832,8 +1832,7 @@ CC_PRIVATE bool builtin_stub_known(cc::Context *c, uint32_t id)
     name += skip;
     length -= skip;
 
-    size_t low = 0, high = sizeof cc_builtin_stub_offsets /
-                           sizeof cc_builtin_stub_offsets[0];
+    size_t low = 0, high = std::size(cc_builtin_stub_offsets);
     while (low < high) {
         size_t middle = low + (high - low) / 2;
         uint32_t offset = cc_builtin_stub_offsets[middle];

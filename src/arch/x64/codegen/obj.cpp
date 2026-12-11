@@ -138,7 +138,7 @@ static void x64_encode_immediate(as::XOp *operand, int64_t v)
 static uint32_t x64_encode_label(CodegenCommitContext *R, uint32_t fid,
                                  uint32_t label)
 {
-    size_t index = label % (sizeof R->x64_labels / sizeof R->x64_labels[0]);
+    size_t index = label % (std::size(R->x64_labels));
     if (R->x64_labels[index].symbol && R->x64_labels[index].function == fid &&
         R->x64_labels[index].label == label)
         return R->x64_labels[index].symbol;
