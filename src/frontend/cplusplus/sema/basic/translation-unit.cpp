@@ -1729,7 +1729,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             } else {
                 overloading = true;
             }
-        } else if (!is_namespace(visible.found_in) ||
+        } else if ((!is_namespace(visible.found_in) &&
+                    entity_table[visible.found_in].kind !=
+                        Entity::Kind::ClassType) ||
                    visible.found_in == space) {
             /* a local name that hides the namespace's, a using-declaration
                in a block, or a name of the namespace that is no function
@@ -1739,7 +1741,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 declaration, "basic.link",
                 "a block extern of a name hidden or of another kind");
         }
-        /* else: an entity of an outer namespace, which is ignored */
+        /* else: an entity of an outer namespace or a class's member,
+           which is ignored ([basic.link]/6: "ignoring entities declared
+           outside the innermost enclosing namespace scope") */
     }
     if (!target && !overloading) {
         /* the name is not visible: one a block declared before, or (a
