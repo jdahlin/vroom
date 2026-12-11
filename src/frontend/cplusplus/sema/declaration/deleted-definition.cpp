@@ -66,7 +66,8 @@ AnalysisResult SemanticAnalysis::unavailable_use(TokenIndex at, EntityIndex e)
             current_declaration, "ext.gnu",
             "a use of an unavailable function in a default argument");
     /* ... and in the initializer of an unavailable variable */
-    if (initializing_variable &&
+    /* (not in a lambda body in it: that has a function state of its own) */
+    if (initializing_variable && !function_state.active &&
         entity_table[initializing_variable].gnu_flags.has(GnuFlag::Unavailable))
         return AnalysisResult::WellFormed;
     if (function_state.active && function_state.function)
