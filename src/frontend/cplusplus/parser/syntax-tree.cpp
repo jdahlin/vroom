@@ -114,6 +114,20 @@ NodeIndex SyntaxTree::make(SyntaxKind kind,
     return static_cast<NodeIndex>(static_cast<uint32_t>(nodes.size() - 1));
 }
 
+void SyntaxTree::replace_unparsed(NodeIndex at, SyntaxChild with)
+{
+    for (size_t i = at.index() + 1; i < nodes.size(); i++)
+        for (uint32_t k = 0; k < nodes[i].child_count; k++) {
+            SyntaxChild &c = child_lists[nodes[i].first_child + k];
+            if (c.bits != SyntaxChild::node(at).bits)
+                continue;
+            c = with;
+            /* (the placeholder, or its Unparsed child, is left out) */
+            kind_counts[SyntaxKind::Unparsed]--;
+            return;
+        }
+}
+
 bool SyntaxTree::is_split(TokenIndex t) const
 {
     for (TokenIndex s : split_tokens)
