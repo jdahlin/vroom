@@ -23,9 +23,11 @@ namespace
 /* returns_nonnull, alloc_size, alloc_align, nonnull: promises about a
    function's parameters and result that vcc does not use; pure, const:
    that a call has no side effects, which vcc does not use */
+/* (transparent_union: C's, which clang ignores in C++, "'transparent_union'
+   attribute ignored") */
 constexpr auto gnu_without_effect = std::to_array<const char *>(
     {"nodebug", "unused", "deprecated", "returns_nonnull", "alloc_size",
-     "alloc_align", "nonnull", "pure", "const"});
+     "alloc_align", "nonnull", "pure", "const", "transparent_union"});
 
 /*
  * The attributes that change nothing vcc generates or lays out: they ask

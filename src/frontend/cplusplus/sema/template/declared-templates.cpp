@@ -309,6 +309,19 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        for an unbounded set of related types." (a declaration with no
        declarator: a class's) */
     SyntaxRef only = sole_decl_specifier(s);
+    /* [ext:gnu_attributes] (... or with GNU attributes after its body
+       that change nothing vcc generates: union Tu { T b; }
+       __attribute__((transparent_union)), which clang ignores in C++) */
+    if (!only && s.size() == 2) {
+        SyntaxElement seq = first_element(s.elements());
+        if (seq.is(SyntaxKind::DeclSpecifierSeq) && seq.size() == 2 &&
+            first_element(seq.elements()).is(SyntaxKind::ClassSpecifier) &&
+            first_element(seq.elements(1))
+                .is(SyntaxKind::GnuAttributeSpecifier) &&
+            class_head_attributes_without_effect(
+                first_element(seq.elements(1))))
+            only = first_element(seq.elements());
+    }
     if (only && only.is(SyntaxKind::ClassSpecifier)) {
         if (out_of_class_class_member(only)) {
             /* [temp.expl.spec]/5: a member class template of an explicit
