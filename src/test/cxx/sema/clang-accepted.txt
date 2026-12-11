@@ -4894,6 +4894,7 @@ SemaTemplate/virtual-member-functions.cpp:90 -std=c++98
 SemaTemplate/virtual-member-functions.cpp:90 -std=gnu++17
 SemaTemplate/virtual-member-functions.cpp:90 -std=gnu++17 -DMSABI
 src/test/cxx/sema/gram/basic.lookup-use-of-invalid-declaration.cpp:5 -std=c++98
+src/test/cxx/sema/gram/class.dtor-cxx98-instantiated-virtual-implicit.cpp:8 -std=c++98
 src/test/cxx/sema/gram/dcl.attr.class-head-fallthrough.cpp:5 -std=c++20
 src/test/cxx/sema/gram/dcl.fct.default.source-location-object.cpp:3 -std=c++20
 src/test/cxx/sema/gram/except.spec.redeclaration-compatible.cpp:12 -std=c++14

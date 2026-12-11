@@ -652,8 +652,16 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         /* C++03 has no deleted functions: [impl.clang] a virtual implicit
            destructor is defined with the class (its virtual table), whose
            definition is ill-formed, the class complete all the same */
-        if (own && entity_table[own].virtual_ && !instantiation_depth &&
+        if (own && entity_table[own].virtual_ &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+            /* (an instantiated class's: reported where its destructor is
+               first used, require_destructor_definition; nothing is
+               deleted) */
+            if (instantiation_depth) {
+                cxx03_ill_formed_destructors.append(c);
+                implicit_destructor_errors.append(c);
+                break;
+            }
             (void)recovered_error_at(n.first_token(),
                                      "the implicit destructor's definition "
                                      "is ill-formed: a subobject's destructor "

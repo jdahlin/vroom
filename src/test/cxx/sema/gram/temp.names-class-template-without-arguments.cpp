@@ -4,3 +4,8 @@
 template <typename T> class A; // expected-note {{template is declared here}}
 A<A> *a2; // expected-error {{use of class template 'A' requires template arguments}}
 A<int> *a3;
+namespace ns {
+template <typename T> class B {}; // expected-note {{template is declared here}}
+}
+A<ns::B> a8; // expected-error {{use of class template 'ns::B' requires template arguments}}
+A<ns::B<int> > *a9;

@@ -891,7 +891,18 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
        argument nor the second standard conversion sequence tells apart */
     /* (and no second base, where lookup of the conversion functions
        through using-declarations is not known to be right) */
-    if (ambiguous && is_arithmetic(to) && single_inheritance(m.type) &&
+    /* ([over.ics.rank]/3-/4 compared both standard conversion sequences
+       of each pair of candidates, compare_conversions; not to a void
+       pointer, where [impl.clang] a const X0* source is a proper
+       subsequence ([over.ics.rank]/3.2.1) of an X0* one) */
+    const struct Type &target = type_table[to.unqualified()];
+    bool to_void_pointer =
+        target.kind == Type::Kind::Pointer &&
+        type_table[target.operand.unqualified()].kind ==
+            Type::Kind::Fundamental &&
+        type_table[target.operand.unqualified()].fundamental ==
+            FundamentalType::Void;
+    if (ambiguous && !to_void_pointer && single_inheritance(m.type) &&
         !templated_class(type_table[m.type.unqualified()].entity))
         return ill_formed(at, "an ambiguous conversion function",
                           "over.match.conv");

@@ -856,6 +856,21 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
             class_template_of(of) == class_template_of(one) &&
             class_template_of(found_of) == class_template_of(found))
             continue;
+        /* [impl.clang] declarations of types in different bases that
+           denote the same type (a class, its injected-class-name, a
+           typedef-name of it: CWG306) are not ambiguous */
+        auto denoted = [&](EntityIndex e) {
+            Entity::Kind k = entity_table[e].kind;
+            if (k != Entity::Kind::ClassType &&
+                k != Entity::Kind::Enumeration &&
+                k != Entity::Kind::TypedefName)
+                return TypeIndex{};
+            return entity_table[e].type.unqualified();
+        };
+        if (one && found && one != found && denoted(one) &&
+            denoted(one) == denoted(found) && !entity_table[one].type.cv() &&
+            !entity_table[found].type.cv())
+            continue;
         if (one && found && one != found) {
             /* [class.member.lookup]/6.1: a declaration in a virtual base
                is hidden by one of a class derived from that base */

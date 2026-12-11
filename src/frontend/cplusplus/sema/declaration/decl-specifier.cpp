@@ -1136,6 +1136,19 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
                                    "class after a nested-name-specifier "
                                    "names its constructor, not a type",
                                    "class.qual");
+    /* [temp.names]/1: a qualified class template's name is no type
+       without its template arguments (ns::B, clang's "use of class
+       template 'ns::B' requires template arguments") */
+    /* (not before ( or {: a functional cast's placeholder, [dcl.type.class.deduct]/2) */
+    if (!e && !allow_placeholder && found.unknown_entity &&
+        class_template_of(found.unknown_entity) &&
+        !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftParenthesis) &&
+        !is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftBrace) &&
+        type_argument_expected(t))
+        return ill_formed_at_token(t,
+                                   "a class template's name is no type "
+                                   "without its template arguments",
+                                   "temp.names");
     if (!e && allow_placeholder) {
         EntityIndex cand = found.unknown_entity;
         if (!cand) {

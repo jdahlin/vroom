@@ -5833,13 +5833,17 @@ bool SemanticAnalysis::cxx03_assignment_used(EntityIndex c)
                operand defines nothing ([basic.def.odr]) */
             if (unevaluated)
                 return true;
-            if (!d.reported)
+            /* (the use that defines it is rejected too [impl.clang],
+               its declaration kept) */
+            if (!d.reported) {
                 static_cast<void>(ill_formed(
                     d.specifier,
                     "the implicit copy assignment operator's definition is "
                     "ill-formed: a subobject's copy assignment operator is "
                     "inaccessible, deleted or ambiguous",
                     "class.copy.assign"));
+                record_recovered_error();
+            }
             d.reported = true;
             use_ill_formed(d.specifier);
             return true;
