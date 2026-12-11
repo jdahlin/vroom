@@ -21,6 +21,7 @@
  */
 #include <array>
 #include "../vir-internal.h"
+#include "vir/alias.h"
 #include "vir/edit.h"
 #include "vir/pass.h"
 
@@ -33,6 +34,10 @@ namespace
 constexpr uint32_t UNROLL_TRIPS = 16;
 /* with the vectorizer, which runs later: a longer loop of scalars is its */
 constexpr uint32_t UNROLL_SCALAR_TRIPS_VECTORIZING = 8;
+/* a local array of at most this many bytes, indexed by the counter, is unrolled whatever the
+   vectorizer would do: its elements then have constant addresses, and promote-again makes them
+   values */
+constexpr uint64_t UNROLL_SMALL_SLOT = 64;
 constexpr uint32_t UNROLL_SIZE = 640; /* instructions after unrolling */
 constexpr uint32_t UNROLL_BLOCKS = 32;
 constexpr uint32_t UNROLL_PARAMETERS = 24;
@@ -474,6 +479,31 @@ bool edge_block_from_branch(const vir::Function *f, uint32_t b)
     return t && f->insns[t].op != vir::Op::Br;
 }
 
+/* whether the loop loads or stores a small slot at an offset that is not constant */
+bool indexes_small_slot(const vir::Function *f, const Loop *L)
+{
+    for (uint32_t n = 0; n < L->block_count; n++) {
+        const vir::Block *k = &f->blocks[L->block[n]];
+
+        for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
+            const vir::Insn *in = &f->insns[v];
+
+            if ((in->op != vir::Op::Load && in->op != vir::Op::Store) ||
+                in->a < f->constant_count ||
+                f->insns[in->a].op != vir::Op::Ptradd)
+                continue;
+            uint32_t slot = 0;
+            int64_t offset = 0;
+
+            if (vir::alias::slot_address(f, f->insns[in->a].a, &slot,
+                                         &offset) &&
+                f->slot[slot].size <= UNROLL_SMALL_SLOT)
+                return true;
+        }
+    }
+    return false;
+}
+
 bool unroll_find(vir::Function *f, Loop *L, uint32_t h)
 {
     const vir::Block *k = &f->blocks[h];
@@ -515,7 +545,8 @@ bool unroll_find(vir::Function *f, Loop *L, uint32_t h)
         /* (the reads after early exits, the dearest test, last) */
         return unroll_trips(f, L, side == 0) && unroll_count(f, L) &&
                (!L->vectorizing || L->has_vector ||
-                L->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING) &&
+                L->trips <= UNROLL_SCALAR_TRIPS_VECTORIZING ||
+                indexes_small_slot(f, L)) &&
                L->size * (L->trips + 1) <= UNROLL_SIZE &&
                (!L->side_exit_count || exit_uses(f, L));
     }
