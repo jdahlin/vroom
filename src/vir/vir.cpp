@@ -310,6 +310,32 @@ uint32_t block_add(vir::Function *f, uint16_t fl)
     return f->block_count++;
 }
 
+/* T1-T3 of one instruction against the opcode table, cheap enough for every insn_add */
+static bool insn_fits_table(const vir::Function *f, uint32_t idx)
+{
+    const vir::Insn &in = f->insns[idx];
+    const vir::OpcodeInfo &oi = vir::opcode_info(in.op);
+    const std::array<uint32_t, 3> w = {in.a, in.b, in.c};
+
+    if (!oi.name || !vir::type_is_valid(in.type) ||
+        !(oi.type_mask & vir::type_bit(in.type)) || (in.flags & ~oi.flags_mask))
+        return false;
+    for (size_t k = 0; k < 3; k++) {
+        uint32_t kd = oi.operand_kinds[k];
+        if (kd == vir::VirOperandKindNone) {
+            if (w[k])
+                return false;
+            continue;
+        }
+        if (!vir::operand_kind_is_value(kd))
+            continue;
+        if (w[k] == 0 || w[k] >= f->insn_count ||
+            !vir::operand_type_fits(kd, f->insns[w[k]].type, in.type))
+            return false;
+    }
+    return true;
+}
+
 uint32_t insn_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t fl,
                   uint32_t a, uint32_t b, uint32_t c)
 {
@@ -332,6 +358,17 @@ uint32_t insn_add(vir::Function *f, vir::Op op, vir::Type ty, uint32_t fl,
     v = vir::insn_push(f, op, ty, fl, a, b, c);
     if (!v && op == vir::Op::Bparam && k->parameter_count > k->insn_count)
         k->parameter_count--;
+    /* the table's rules of one instruction (T1-T3 of SPEC-vir.md 12), as it is made: a builder's
+       mistake stops here, with the builder on the stack (doc/PLAN-vir-typed-build.md TB5);
+       vir::insn_check names the rule */
+    if (v && op < vir::Op::TargetFirst && !vir::insn_fits_table(f, v)) {
+        std::array<char, 400> text{};
+        common::Buffer why{};
+        common::buffer_fixed(&why, text.data(), text.size());
+        common::buffer_string_append(&why, "an instruction VIR rejects: ");
+        vir::insn_check(f, v, &why);
+        common::vbug(__FILE__, __LINE__, text.data());
+    }
     return v;
 }
 
@@ -413,12 +450,6 @@ void debug_values_sort(vir::Function *f)
 }
 
 /* ---------------- operand and block-reference iteration ---------------- */
-
-static inline bool operand_kind_is_value(uint32_t k)
-{
-    return (k >= vir::VirOperandKindT && k <= vir::VirOperandKindBitc) ||
-           k == vir::VirOperandKindConstv;
-}
 
 /* per opcode: the fields that hold values (low three bits) and blocks (the next three) */
 std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>

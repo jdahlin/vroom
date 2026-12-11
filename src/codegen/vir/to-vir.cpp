@@ -60,7 +60,7 @@ VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b)
     std::array<uint32_t, 3> w = {in.a, in.b, in.c};
 
     for (int k = 0; k < 3; k++)
-        if (virbuild_operand_kind_is_value(oi->operand_kinds[k]) &&
+        if (vir::operand_kind_is_value(oi->operand_kinds[k]) &&
             !(in.op == vir::Op::Brif && k > 0))
             w[static_cast<size_t>(k)] =
                 virbuild_to_vir_value(e, w[static_cast<size_t>(k)]);
