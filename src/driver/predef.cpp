@@ -87,13 +87,13 @@ predef_c23_append(driver::Buffer *pre, int darwin, int llp64)
 
 VPRIV const char *const *predef_darwin_system_directories(size_t *n)
 {
-    *n = sizeof(sysdirs_darwin) / sizeof(sysdirs_darwin[0]);
+    *n = std::size(sysdirs_darwin);
     return sysdirs_darwin;
 }
 
 VPRIV const char *const *predef_darwin_framework_directories(size_t *n)
 {
-    *n = sizeof(fwdirs_darwin) / sizeof(fwdirs_darwin[0]);
+    *n = std::size(fwdirs_darwin);
     return fwdirs_darwin;
 }
 
@@ -110,17 +110,17 @@ VPRIV void predef_build(driver::Job *job)
         job->pp_options.dd_order = predef_order_linux;
     }
     if (job->target_win64) {
-        job->pp_options.ndd_order = static_cast<int>(
-            sizeof(predef_order_win64) / sizeof(*predef_order_win64));
+        job->pp_options.ndd_order =
+            static_cast<int>(std::size(predef_order_win64));
     } else if (job->target_x64) {
-        job->pp_options.ndd_order = static_cast<int>(
-            sizeof(predef_order_x86_64) / sizeof(*predef_order_x86_64));
+        job->pp_options.ndd_order =
+            static_cast<int>(std::size(predef_order_x86_64));
     } else if (job->darwin) {
-        job->pp_options.ndd_order = static_cast<int>(
-            sizeof(predef_order_darwin) / sizeof(*predef_order_darwin));
+        job->pp_options.ndd_order =
+            static_cast<int>(std::size(predef_order_darwin));
     } else {
-        job->pp_options.ndd_order = static_cast<int>(
-            sizeof(predef_order_linux) / sizeof(*predef_order_linux));
+        job->pp_options.ndd_order =
+            static_cast<int>(std::size(predef_order_linux));
     }
 
     if (job->undefine_predefined)

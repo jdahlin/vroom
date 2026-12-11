@@ -1892,7 +1892,6 @@ inline constexpr uint64_t inline_frame_max = 16384;
 VPRIV bool inline_frame_too_large(CodegenUnit *E, cc::Context *c, uint32_t s);
 } // namespace codegen
 /* VIR could inline a call to s (size aside) */ /* per function: 1 when its one reference in the TU is a direct call */
-VPRIV int codegen_u32_compare(const void *a, const void *b);
 /* tu.c */
 VPRIV void codegen_work_enqueue(CodegenUnit *E, uint32_t item);
 

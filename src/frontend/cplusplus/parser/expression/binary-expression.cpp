@@ -127,8 +127,7 @@ constexpr auto binary_productions = std::to_array<BinaryProduction>({
                    PreprocessingOpOrPunc::ArrowStar},
      .operator_count = 2},
 });
-constexpr unsigned binary_production_count =
-    sizeof binary_productions / sizeof binary_productions[0];
+constexpr unsigned binary_production_count = std::size(binary_productions);
 
 /* the level whose operator the token is; binary_production_count if it is none */
 unsigned level_of_operator(const Token &t);

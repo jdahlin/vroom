@@ -1,4 +1,5 @@
 /* Vcc's own text style and its flush. */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "../frontend/pp/pp-internal.h"
@@ -95,17 +96,6 @@ static void diag_snippet_line_add(uint32_t *ln, int *n, uint32_t ls)
             return;
     if (*n < pp::DiagSnippetLinesMax)
         ln[(*n)++] = ls;
-}
-
-static int diag_snippet_line_compare(const void *a, const void *b)
-{
-    uint32_t x = *static_cast<const uint32_t *>(a),
-             y = *static_cast<const uint32_t *>(b);
-
-    if (x < y) {
-        return -1;
-    }
-    return static_cast<int>(x > y);
 }
 
 /* a range's mark: in the file of e, else none */
@@ -452,8 +442,8 @@ static void diag_vcc_snippet_render(pp::Context *p, common::Buffer *b,
                 diag_snippet_line_add(ln.data(), &n, x);
         diag_snippet_line_add(ln.data(), &n, m[static_cast<size_t>(i)].le);
     }
-    qsort(ln.data(), static_cast<size_t>(n), sizeof(ln[0]),
-          diag_snippet_line_compare);
+    std::sort(ln.data(), ln.data() + n,
+              [](uint32_t x, uint32_t y) { return x < y; });
     for (int i = 0; i < n; i++) {
         uint32_t l =
             pp::location_line(p, e->location_base + ln[static_cast<size_t>(i)]);

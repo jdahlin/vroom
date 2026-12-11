@@ -190,8 +190,7 @@ static bool library_signature_function_type(cc::Context *c, const char *p,
 static const struct cc::LibraryBuiltinEntry *library_builtin_find(const char *n,
                                                                   size_t nl)
 {
-    size_t lo = 0,
-           hi = sizeof(cc::library_builtins) / sizeof(cc::library_builtins[0]);
+    size_t lo = 0, hi = std::size(cc::library_builtins);
 
     if (nl < 11 || memcmp(n, "__builtin_", 10))
         return nullptr;
@@ -213,7 +212,7 @@ static const struct cc::LibraryBuiltinEntry *library_builtin_find(const char *n,
 
 /* The generated table gives disable flags stable indices within this binary.
  * Unknown names have no builtin semantics to disable. */
-_Static_assert(sizeof(cc::library_builtins) / sizeof(cc::library_builtins[0]) <=
+_Static_assert(std::size(cc::library_builtins) <=
                    cc::CcDisabledBuiltinWords * 64,
                "increase the disabled-builtin bitset for libbuiltins.inc");
 

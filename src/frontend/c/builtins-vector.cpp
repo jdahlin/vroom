@@ -1,4 +1,5 @@
 /* vcc front end: shuffle, convertvector, lane builtins and elementwise abs; see builtin-table.c for where a builtin's other facts live */
+#include <bit>
 #include <array>
 #include "cc-internal.h"
 #include "common/span.h"
@@ -96,10 +97,13 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
             k++;
         }
         cc::token_expect_here(c, lex::LexTokenRightParen, "')'");
-        if (k == 0 ||
-            (cc::type_is_bool_vector(c, at)
-                 ? k > 4096
-                 : ((k & (k - 1)) || k * cc::type_size(c, et) > 64))) {
+        bool bad = k == 0;
+        if (cc::type_is_bool_vector(c, at))
+            bad = bad || k > 4096;
+        else
+            bad =
+                bad || !std::has_single_bit(k) || k * cc::type_size(c, et) > 64;
+        if (bad) {
             cc::report_error(c, loc,
                              "__builtin_shufflevector: the number of indices "
                              "must be a power of two");

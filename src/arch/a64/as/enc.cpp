@@ -76,7 +76,7 @@ static pthread_once_t srh_once = PTHREAD_ONCE_INIT;
 
 static void srh_build()
 {
-    for (size_t i = 0; i < sizeof sysregs / sizeof sysregs[0]; i++) {
+    for (size_t i = 0; i < std::size(sysregs); i++) {
         uint32_t j =
             lc_hash(sysregs[i].name, strlen(sysregs[i].name)) & (SRH - 1);
         while (srh[j])
@@ -831,7 +831,7 @@ static pthread_once_t mnh_once = PTHREAD_ONCE_INIT;
 
 static void mnh_build()
 {
-    for (size_t i = 0; i < sizeof mns / sizeof mns[0]; i++) {
+    for (size_t i = 0; i < std::size(mns); i++) {
         uint32_t j = mn_hash(mns[i].name, strlen(mns[i].name)) & (MNH - 1);
         while (mnh[j])
             j = (j + 1) & (MNH - 1);
@@ -1434,7 +1434,7 @@ static int k_movw(Ctx *c, const Mn *m)
             [A64ModPrelG0] = {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0},
             [A64ModPrelG0Nc] = {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0Nc},
         };
-        if (o[1].mod >= sizeof g / sizeof g[0] || !g[o[1].mod].r || c->n == 3)
+        if (o[1].mod >= std::size(g) || !g[o[1].mod].r || c->n == 3)
             FAIL("invalid relocation specifier");
         hw = g[o[1].mod].hw;
         base |= hw << 21;
@@ -4779,7 +4779,7 @@ static const auto vtab = std::to_array<const Vf>({
 
 static const Vf *vlookup(const char *mn, size_t n)
 {
-    size_t lo = 0, hi = sizeof vtab / sizeof vtab[0];
+    size_t lo = 0, hi = std::size(vtab);
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
         int r = strncmp(vtab[mid].name, mn, n);

@@ -148,14 +148,6 @@ static void pe_auto_export()
     }
 }
 
-static int pe_export_cmp(const void *a, const void *b)
-{
-    const auto *x = static_cast<const ld::PeExport *>(a),
-               *y = static_cast<const ld::PeExport *>(b);
-    int c = strcmp(x->name, y->name);
-    return c;
-}
-
 /* lld fixupExports + assignExportOrdinals */
 static void pe_exports_fixup()
 {
@@ -182,8 +174,11 @@ static void pe_exports_fixup()
             cfg.exports[n++] = *e;
     }
     cfg.nexports = n;
-    /* (a stable sort: names are unique now) */
-    qsort(cfg.exports, cfg.nexports, sizeof *cfg.exports, pe_export_cmp);
+    /* (names are unique now: any sort gives one order) */
+    std::sort(cfg.exports, cfg.exports + cfg.nexports,
+              [](const ld::PeExport &x, const ld::PeExport &y) {
+                  return strcmp(x.name, y.name) < 0;
+              });
     uint32_t max = 0;
     for (uint32_t i = 0; i < cfg.nexports; i++)
         cfg.exports[i].given_ordinal = cfg.exports[i].ordinal;
@@ -365,10 +360,13 @@ struct PeArSym {
     const char *name;
     uint32_t member;
 };
-static int pe_ar_sym_cmp(const void *a, const void *b)
+/* whether x sorts before y: by name, then member (the order they were
+   added in, as a stable sort by name keeps it) */
+static bool pe_ar_sym_before(const PeArSym &x, const PeArSym &y)
 {
-    return strcmp((static_cast<const PeArSym *>(a))->name,
-                  (static_cast<const PeArSym *>(b))->name);
+    if (int c = strcmp(x.name, y.name))
+        return c < 0;
+    return x.member < y.member;
 }
 
 /* the import library for the DLL being linked: descriptor objects + one short record per export */
@@ -602,7 +600,7 @@ static bool pe_implib_write(const char *path)
         pe_bytes_put(&out, as[i].name, strlen(as[i].name) + 1);
     if (first_size & 1)
         pe_bytes_put(&out, "\n", 1);
-    qsort(as, nsym, sizeof *as, pe_ar_sym_cmp);
+    std::sort(as, as + nsym, pe_ar_sym_before);
     pe_ar_header(&out, "/", second_size);
     pe_bytes_u32(&out, nm);
     for (uint32_t i = 0; i < nm; i++)

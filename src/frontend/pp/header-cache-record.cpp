@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: recording what a region reads and writes while it runs */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "pp-internal.h"
@@ -253,17 +254,6 @@ static void header_cache_child_writes_mark(pp::Context *p,
     pp::header_cache_touch_write_child(p, x->id);
 }
 
-static int uint32_compare(const void *a, const void *b)
-{
-    uint32_t x = *static_cast<const uint32_t *>(a),
-             y = *static_cast<const uint32_t *>(b);
-
-    if (x < y) {
-        return -1;
-    }
-    return static_cast<int>(x > y);
-}
-
 /* e becomes a child entry of the innermost level (replayed or recorded in it) */
 VPRIV void header_cache_child_attach(pp::Context *p,
                                      const pp::HeaderCacheEntry *e)
@@ -279,8 +269,8 @@ VPRIV void header_cache_child_attach(pp::Context *p,
     pp::header_cache_child_exclusions_collect(p, e, xs.data(), 0);
     n = r->child_exclusion_count - x0;
     if (n > 1) {
-        qsort(r->child_exclusions + x0, n, sizeof(uint32_t),
-              pp::uint32_compare);
+        std::sort(r->child_exclusions + x0, r->child_exclusions + x0 + n,
+                  [](uint32_t x, uint32_t y) { return x < y; });
         for (uint32_t i = 0; i < n; i++)
             if (!w ||
                 r->child_exclusions[x0 + i] != r->child_exclusions[x0 + w - 1])

@@ -3,6 +3,7 @@
  * start-up, so that they take ids 1..KW_COUNT in order in every tool that
  * links the interner.
  */
+#include <array>
 #include <stddef.h>
 
 #include "common/intern.h"
@@ -21,8 +22,7 @@ static const char *const vkeyword_names[] = {
 
 __attribute__((constructor)) static void vkeyword_register()
 {
-    common::intern_preset(vkeyword_names,
-                          sizeof(vkeyword_names) / sizeof(vkeyword_names[0]));
+    common::intern_preset(vkeyword_names, std::size(vkeyword_names));
 }
 
 } // namespace cc

@@ -121,7 +121,7 @@ CC_PRIVATE const char *punctuator_spelling(int k)
         "<<=", ">", ">>", ">=", ">>=", "^",  "^=", "|",   "||", "|=",
         "?",   ":", "::", ";",  "=",   "==", ",",  "#",   "##",
     });
-    _Static_assert(sizeof(s) / sizeof(s[0]) ==
+    _Static_assert(std::size(s) ==
                        lex::LexTokenKindCount - lex::LexTokenLeftSquare,
                    "punctuators");
     if (k >= lex::LexTokenLeftSquare && k < lex::LexTokenKindCount) {
@@ -361,7 +361,7 @@ CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
     for (i = 0; i < c->next_n; i++)
         if (c->next_k[i] == flag)
             return c->next_v[i];
-    if (i < sizeof(c->next_k) / sizeof(c->next_k[0])) {
+    if (i < std::size(c->next_k)) {
         uint32_t k = 0;
 
         while (cc::extension_flags[k] && strcmp(cc::extension_flags[k], flag))

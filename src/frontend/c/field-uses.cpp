@@ -2,6 +2,7 @@
    place it resolves a name to a struct or union field (declaration, `.`, `->`, designator,
    offsetof); at the end of the TU the uses of the selected fields are printed, one line
    each, with the bytes a rename has to edit (doc/quality/DESIGN-field-uses.md). */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -91,17 +92,6 @@ static __attribute__((format(printf, 2, 3))) void fu_printf(Fu *u,
     }
 }
 
-static int fu_cmp_u32(const void *a, const void *b)
-{
-    uint32_t x = *static_cast<const uint32_t *>(a),
-             y = *static_cast<const uint32_t *>(b);
-
-    if (x < y) {
-        return -1;
-    }
-    return static_cast<int>(x > y);
-}
-
 CC_PRIVATE void field_uses_begin(cc::Context *c, const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -173,13 +163,16 @@ CC_PRIVATE void field_uses_begin(cc::Context *c, const char *path)
     for (const auto &sel : u->sel_range())
         if (!sel.star)
             u->fids[u->nfids++] = sel.fid;
-    qsort(u->fids, u->nfids, sizeof(uint32_t), fu_cmp_u32);
+    std::sort(u->fids, u->fids + u->nfids,
+              [](uint32_t left, uint32_t right) { return left < right; });
 }
 
 static bool fu_wanted(const Fu *u, uint32_t id)
 {
-    return u->any_star ||
-           bsearch(&id, u->fids, u->nfids, sizeof(uint32_t), fu_cmp_u32);
+    return u->any_star || std::binary_search(u->fids, u->fids + u->nfids, id,
+                                             [](uint32_t left, uint32_t right) {
+                                                 return left < right;
+                                             });
 }
 
 /* a record's body starts: tok(c) is its '{' */
@@ -426,8 +419,10 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
             if (!strcmp(entry.owner, owner.data()) &&
                 (entry.star || entry.fid == name))
                 sel = true;
-        if (sel ||
-            bsearch(&name, u->fids, u->nfids, sizeof(uint32_t), fu_cmp_u32)) {
+        if (sel || std::binary_search(u->fids, u->fids + u->nfids, name,
+                                      [](uint32_t left, uint32_t right) {
+                                          return left < right;
+                                      })) {
             std::array<char, 256> fld;
 
             snprintf(fld.data(), sizeof fld, "%.*s", CC_IDENTIFIER(name));

@@ -955,7 +955,7 @@ VPRIV void input_section_write(void *arg, size_t j);
 /* eh-frame-header.c */
 VPRIV void eh_frame_header_write(ld::Context *ctx);
 /* stub-object.c */
-VPRIV int string_cmp(const void *a, const void *b);
+VPRIV bool string_before(const char *a, const char *b);
 VPRIV ld::Object *stub_object_create(ld::Context *ctx, const char **names,
                                      uint32_t n);
 /* option-parse.c */

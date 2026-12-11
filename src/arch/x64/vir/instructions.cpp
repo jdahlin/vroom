@@ -944,7 +944,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                                     .register_number = static_cast<uint8_t>(a),
                                     .offset = k};
                 x64_record_emit_memory(e, X64OpLea, sz, d, &at, false);
-            } else if (i->op == vir::Op::Mul && k > 1 && !(k & (k - 1))) {
+            } else if (i->op == vir::Op::Mul && k > 1 &&
+                       std::has_single_bit(static_cast<uint64_t>(k))) {
                 x64_record_emit_three_registers(e, X64OpShli, sz, d, a,
                                                 X64RegisterNone)
                     ->immediate = std::countr_zero(
