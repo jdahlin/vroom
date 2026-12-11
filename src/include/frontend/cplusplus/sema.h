@@ -11227,6 +11227,8 @@ class SemanticAnalysis
     /* ... their tokens [first, end): what one of them may declare */
     struct UnparsedRange {
         TokenIndex first, end;
+        /* the scope it appears in */
+        EntityIndex scope;
         /* its syntax error was reported and nothing in it is unparsed */
         bool erroneous = false;
     };
@@ -11235,6 +11237,12 @@ class SemanticAnalysis
        identifier, or it may bring in names it does not spell (a using-directive
        or using-declaration, a namespace) */
     bool unparsed_may_declare(uint32_t name) const;
+    /* ... one a lookup from here can see: of a namespace enclosing the
+       current scope, of one of spaces (a call's associated namespaces), of
+       one a using-directive nominates, or of no namespace */
+    bool
+    unparsed_may_declare_visible(uint32_t name,
+                                 const OwnedArray<EntityIndex> &spaces) const;
     /* every declaration not parsed that may declare the name is in error
        (UnparsedRange::erroneous), and one of them spells it */
     bool unparsed_declarers_in_error(uint32_t name) const;

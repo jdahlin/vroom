@@ -176,6 +176,28 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
                        });
 }
 
+bool SemanticAnalysis::unparsed_may_declare_visible(
+    uint32_t name, const OwnedArray<EntityIndex> &spaces) const
+{
+    EntityIndex here = enclosing_namespace(current_scope);
+    auto visible = [&](EntityIndex scope) {
+        if (!is_namespace(scope) || namespace_encloses(scope, here))
+            return true;
+        if (std::find(spaces.begin(), spaces.end(), scope) != spaces.end())
+            return true;
+        return std::any_of(using_directives.begin(), using_directives.end(),
+                           [&](const UsingDirectiveRecord &u) {
+                               return u.nominated == scope;
+                           });
+    };
+    return std::any_of(
+        unparsed_declarations.begin(), unparsed_declarations.end(),
+        [&](const UnparsedRange &u) {
+            return visible(u.scope) && range_may_declare(tokens, syntax_parser,
+                                                         u.first, u.end, name);
+        });
+}
+
 bool SemanticAnalysis::unparsed_declarers_in_error(uint32_t name) const
 {
     bool spelled = false;
@@ -613,6 +635,7 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         declaration_not_parsed_seen = true;
         unparsed_declarations.append({.first = n.first_token(),
                                       .end = n.end_token(),
+                                      .scope = current_scope,
                                       .erroneous = only_erroneous(n)});
     } else
         d.result = declaration_by_kind(n);

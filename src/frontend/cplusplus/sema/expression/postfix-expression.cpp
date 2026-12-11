@@ -2170,8 +2170,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                      spelled[1] == '_') ||
                     clang_has_builtin(tokens.files.behavior, spelled,
                                       spelled_length);
-                if (associated && classes.empty() && spaces.empty() &&
-                    !implementation && !declaration_not_parsed_seen)
+                /* (ADL found none of the associated classes' and
+                   namespaces' declarations; a declaration not parsed may
+                   be the name's only where this lookup sees it) */
+                if (associated && !implementation &&
+                    !unparsed_may_declare_visible(name, spaces))
                     return ill_formed_at_token(
                         t, "use of an undeclared identifier",
                         "basic.lookup.unqual");
