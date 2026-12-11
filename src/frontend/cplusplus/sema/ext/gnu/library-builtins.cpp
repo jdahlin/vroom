@@ -1463,7 +1463,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
        operand's type has room for, is not a constant expression */
     if ((fundamental_type_is_signed(tokens.files.behavior, g) &&
          static_cast<common::Int128>(a) <= 0) ||
-        !std::has_single_bit(a) ||
+        !(a && !(a & (a - 1))) || /* NOLINT(modernize-use-std-bit): UInt128 */
         a > (static_cast<common::UInt128>(1) << (width - 1)))
         return Constness::NotConstant;
     if (pointer && x[0].kind == ConstantValue::Kind::Pointer && x[0].literal) {

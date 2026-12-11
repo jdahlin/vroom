@@ -19,6 +19,7 @@
  * program (bench/vccbuild.py vccrt puts it there).  The linker itself is the caller's: vpp spawns the vlink
  * beside it, vccd calls ld_main in its own process.
  */
+#include "port/resources.h"
 #include <array>
 #include "port/fd.h"
 #include "common/attributes.h"
@@ -132,11 +133,9 @@ static bool mingw_runtime_find(const driver::Environment *env, char *path,
         return true;
     }
     std::array<char, PATH_MAX> self;
-    ptrdiff_t n = readlink("/proc/self/exe", self.data(), sizeof self - 1);
 
-    if (n <= 0)
+    if (!port::executable_path(self.data(), self.size()))
         return false;
-    self[static_cast<size_t>(n)] = 0;
     char *slash = strrchr(self.data(), '/');
 
     if (!slash)

@@ -7,6 +7,7 @@
  * instruction the way LLVM's AArch64AsmParser chooses them, so the
  * encodings are the ones clang produces.
  */
+#include "common/indexed-table.h"
 #include <array>
 #include <bit>
 #include "arch/a64/a64.h"
@@ -1375,65 +1376,53 @@ static int k_movw(Ctx *c, const Mn *m)
     }
     uint32_t base = m->base | static_cast<uint32_t>(sf) << 31;
     if (o[1].mod) {
-        static const struct {
+        struct MovwReloc {
             uint8_t hw;
             uint8_t sgn;
             uint32_t r;
-        } g[] = {
-            [A64ModAbsG0] = {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0},
-            [A64ModAbsG0Nc] = {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0Nc},
-            [A64ModAbsG1] = {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1},
-            [A64ModAbsG1Nc] = {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1Nc},
-            [A64ModAbsG2] = {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2},
-            [A64ModAbsG2Nc] = {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2Nc},
-            [A64ModAbsG3] = {.hw = 3, .sgn = 0, .r = RAarch64MovwUabsG3},
-            [A64ModAbsG0S] = {.hw = 0, .sgn = 1, .r = RAarch64MovwSabsG0},
-            [A64ModAbsG1S] = {.hw = 1, .sgn = 1, .r = RAarch64MovwSabsG1},
-            [A64ModAbsG2S] = {.hw = 2, .sgn = 1, .r = RAarch64MovwSabsG2},
-            [A64ModGottprelG1] = {.hw = 1,
-                                  .sgn = 0,
-                                  .r = RAarch64TlsieMovwGottprelG1},
-            [A64ModGottprelG0Nc] = {.hw = 0,
-                                    .sgn = 0,
-                                    .r = RAarch64TlsieMovwGottprelG0Nc},
-            [A64ModTprelG2] = {.hw = 2,
-                               .sgn = 0,
-                               .r = RAarch64TlsleMovwTprelG2},
-            [A64ModTprelG1] = {.hw = 1,
-                               .sgn = 0,
-                               .r = RAarch64TlsleMovwTprelG1},
-            [A64ModTprelG1Nc] = {.hw = 1,
-                                 .sgn = 0,
-                                 .r = RAarch64TlsleMovwTprelG1Nc},
-            [A64ModTprelG0] = {.hw = 0,
-                               .sgn = 0,
-                               .r = RAarch64TlsleMovwTprelG0},
-            [A64ModTprelG0Nc] = {.hw = 0,
-                                 .sgn = 0,
-                                 .r = RAarch64TlsleMovwTprelG0Nc},
-            [A64ModDtprelG2] = {.hw = 2,
-                                .sgn = 0,
-                                .r = RAarch64TlsldMovwDtprelG2},
-            [A64ModDtprelG1] = {.hw = 1,
-                                .sgn = 0,
-                                .r = RAarch64TlsldMovwDtprelG1},
-            [A64ModDtprelG1Nc] = {.hw = 1,
-                                  .sgn = 0,
-                                  .r = RAarch64TlsldMovwDtprelG1Nc},
-            [A64ModDtprelG0] = {.hw = 0,
-                                .sgn = 0,
-                                .r = RAarch64TlsldMovwDtprelG0},
-            [A64ModDtprelG0Nc] = {.hw = 0,
-                                  .sgn = 0,
-                                  .r = RAarch64TlsldMovwDtprelG0Nc},
-            [A64ModPrelG3] = {.hw = 3, .sgn = 0, .r = RAarch64MovwPrelG3},
-            [A64ModPrelG2] = {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2},
-            [A64ModPrelG2Nc] = {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2Nc},
-            [A64ModPrelG1] = {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1},
-            [A64ModPrelG1Nc] = {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1Nc},
-            [A64ModPrelG0] = {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0},
-            [A64ModPrelG0Nc] = {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0Nc},
         };
+        static const auto g = common::indexed_table<MovwReloc, A64ModCount>(
+            {{A64ModAbsG0, {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0}},
+             {A64ModAbsG0Nc, {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0Nc}},
+             {A64ModAbsG1, {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1}},
+             {A64ModAbsG1Nc, {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1Nc}},
+             {A64ModAbsG2, {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2}},
+             {A64ModAbsG2Nc, {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2Nc}},
+             {A64ModAbsG3, {.hw = 3, .sgn = 0, .r = RAarch64MovwUabsG3}},
+             {A64ModAbsG0S, {.hw = 0, .sgn = 1, .r = RAarch64MovwSabsG0}},
+             {A64ModAbsG1S, {.hw = 1, .sgn = 1, .r = RAarch64MovwSabsG1}},
+             {A64ModAbsG2S, {.hw = 2, .sgn = 1, .r = RAarch64MovwSabsG2}},
+             {A64ModGottprelG1,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsieMovwGottprelG1}},
+             {A64ModGottprelG0Nc,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsieMovwGottprelG0Nc}},
+             {A64ModTprelG2,
+              {.hw = 2, .sgn = 0, .r = RAarch64TlsleMovwTprelG2}},
+             {A64ModTprelG1,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsleMovwTprelG1}},
+             {A64ModTprelG1Nc,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsleMovwTprelG1Nc}},
+             {A64ModTprelG0,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsleMovwTprelG0}},
+             {A64ModTprelG0Nc,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsleMovwTprelG0Nc}},
+             {A64ModDtprelG2,
+              {.hw = 2, .sgn = 0, .r = RAarch64TlsldMovwDtprelG2}},
+             {A64ModDtprelG1,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsldMovwDtprelG1}},
+             {A64ModDtprelG1Nc,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsldMovwDtprelG1Nc}},
+             {A64ModDtprelG0,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsldMovwDtprelG0}},
+             {A64ModDtprelG0Nc,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsldMovwDtprelG0Nc}},
+             {A64ModPrelG3, {.hw = 3, .sgn = 0, .r = RAarch64MovwPrelG3}},
+             {A64ModPrelG2, {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2}},
+             {A64ModPrelG2Nc, {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2Nc}},
+             {A64ModPrelG1, {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1}},
+             {A64ModPrelG1Nc, {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1Nc}},
+             {A64ModPrelG0, {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0}},
+             {A64ModPrelG0Nc, {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0Nc}}});
         if (o[1].mod >= std::size(g) || !g[o[1].mod].r || c->n == 3)
             FAIL("invalid relocation specifier");
         hw = g[o[1].mod].hw;

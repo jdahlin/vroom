@@ -49,5 +49,21 @@ inline void memory_advise_huge(void *p, size_t n)
     (void)n;
 }
 
+/* vec[k] & 1: page k of the n bytes at p is committed (the closest Windows has to resident) */
+inline void memory_residency(void *p, size_t n, unsigned char *vec)
+{
+    const size_t page = page_size();
+
+    for (size_t k = 0; k < n / page; k++) {
+        MEMORY_BASIC_INFORMATION info;
+
+        vec[k] = 0;
+        if (VirtualQuery(static_cast<char *>(p) + k * page, &info,
+                         sizeof info) &&
+            info.State == MEM_COMMIT)
+            vec[k] = 1;
+    }
+}
+
 } // namespace port
 #endif

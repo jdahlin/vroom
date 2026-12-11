@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
+#include "port/memory.h"
 
 #include "port/job-regions.h"
 
@@ -48,20 +48,14 @@ int job_region_debug_init()
 
 void job_region_debug_release(port::JobRegion *r, size_t used)
 {
-    size_t pg = static_cast<size_t>(getpagesize()),
-           lim = r->cap < (static_cast<size_t>(8) << 30)
-                     ? r->cap
-                     : (static_cast<size_t>(8) << 30);
+    size_t pg = port::page_size(), lim = r->cap < (static_cast<size_t>(8) << 30)
+                                             ? r->cap
+                                             : (static_cast<size_t>(8) << 30);
     size_t np = lim / pg, res = 0, bad = 0;
-    char *vec = static_cast<char *>(malloc(np));
+    auto *vec = static_cast<unsigned char *>(malloc(np));
     int i;
 
-    /* the residency vector is char * on Darwin, unsigned char * on Linux */
-#ifdef __APPLE__
-    mincore(r->p, lim, vec);
-#else
-    mincore(r->p, lim, static_cast<unsigned char *>(static_cast<void *>(vec)));
-#endif
+    port::memory_residency(r->p, lim, vec);
     for (size_t k = 0; k < np; k++) {
         char *pp = r->p + k * pg;
 

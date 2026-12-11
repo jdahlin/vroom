@@ -10,6 +10,7 @@
  * index into a table of directory paths (port/windows/directory.cpp), and a
  * path relative to it is joined onto that path.
  */
+#include "port/file-chunk.h"
 #include "common/attributes.h"
 #include <direct.h>
 #include <stdarg.h>
@@ -339,6 +340,15 @@ inline void *file_map_write(int fd, size_t size)
 inline bool file_unmap_write(void *p, size_t)
 {
     return UnmapViewOfFile(p) != 0;
+}
+
+/* all the chunks, in order; false on a write error */
+inline bool file_write_chunks(int fd, const FileChunk *chunks, int n)
+{
+    for (int i = 0; i < n; i++)
+        if (file_write_bytes(fd, chunks[i].data, chunks[i].length) < 0)
+            return false;
+    return true;
 }
 
 } // namespace port

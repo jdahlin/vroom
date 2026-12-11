@@ -42,7 +42,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
 #include <time.h>
 #include <spawn.h>
 #include <sys/wait.h>
@@ -379,12 +378,7 @@ namespace
    where that cannot be raised the stack guard keeps to what there is */
 void stack_limit_raise()
 {
-    constexpr rlim_t wanted = 16u << 20;
-    rlimit limit = {};
-    if (getrlimit(RLIMIT_STACK, &limit) || limit.rlim_cur >= wanted)
-        return;
-    limit.rlim_cur = std::min(wanted, limit.rlim_max);
-    setrlimit(RLIMIT_STACK, &limit);
+    port::stack_limit_raise(16u << 20);
 }
 
 } // namespace

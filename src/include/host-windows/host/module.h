@@ -3,6 +3,8 @@
 /* port::module_of_address for Windows: the module that contains the address. */
 #include <windows.h>
 
+#include <stddef.h>
+
 namespace port
 {
 
@@ -20,6 +22,11 @@ inline bool module_of_address(const void *pc, ModuleOfAddress *out)
     out->path = path;
     out->base = module;
     return true;
+}
+
+inline bool command_first_line(const char *, char *, size_t)
+{
+    return false;
 }
 
 } // namespace port

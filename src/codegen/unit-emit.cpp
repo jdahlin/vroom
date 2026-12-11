@@ -15,7 +15,6 @@
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
 #include "port/jump.h"
-#include <sys/uio.h>
 #include "port/clock.h"
 #include "port/memory.h"
 #include "common/attributes.h"
@@ -922,8 +921,9 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     }
     {
         common::Tbuf tail;
-        auto *iov = static_cast<iovec *>(
-            malloc((static_cast<size_t>(E.chunk_count) + 2) * sizeof(iovec)));
+        auto *iov = static_cast<port::FileChunk *>(
+            malloc((static_cast<size_t>(E.chunk_count) + 2) *
+                   sizeof(port::FileChunk)));
         int k = 0;
 
         common::vtext_region_init(&tail, &er[13], static_cast<size_t>(1) << 26,
@@ -1060,11 +1060,11 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             common::vtext_string_append(
                 &tail, "\t.section\t\".note.GNU-stack\",\"\",@progbits\n");
         }
-        iov[k++] = VCC_LITERAL(struct iovec, hdr.p, hdr.n);
+        iov[k++] = VCC_LITERAL(port::FileChunk, hdr.p, hdr.n);
         for (uint32_t i = 0; i < E.chunk_count; i++)
-            iov[k++] = VCC_LITERAL(struct iovec, (void *)E.chunks[i].text,
+            iov[k++] = VCC_LITERAL(port::FileChunk, (void *)E.chunks[i].text,
                                    E.chunks[i].length);
-        iov[k++] = VCC_LITERAL(struct iovec, tail.p, tail.n);
+        iov[k++] = VCC_LITERAL(port::FileChunk, tail.p, tail.n);
         *again = E.newly_marked_count != 0 && !last;
         if (*again && next && !E.errors)
             codegen_keep_make(next, c, &E);
@@ -1078,9 +1078,9 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     common::vtext_init(&all, static_cast<size_t>(1) << 32);
                 all.n = 0;
                 for (const auto &entry : common::vspan(iov, k))
-                    common::vtext_append(
-                        &all, static_cast<const char *>(entry.iov_base),
-                        entry.iov_len);
+                    common::vtext_append(&all,
+                                         static_cast<const char *>(entry.data),
+                                         entry.length);
                 if (codegen_object_target_set(c, o->obj),
                     as::dwarf_version_set(o->as, o->dbg_version),
                     as::debug_directory_set(o->as, nullptr),
@@ -1104,55 +1104,19 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 }
                 all.n = mo.n = 0;
                 for (const auto &entry : common::vspan(iov, k))
-                    common::vtext_append(
-                        &all, static_cast<const char *>(entry.iov_base),
-                        entry.iov_len);
+                    common::vtext_append(&all,
+                                         static_cast<const char *>(entry.data),
+                                         entry.length);
                 a64_darwin_text_translate(&mo, all.p, all.n);
-                iov[0] = VCC_LITERAL(struct iovec, mo.p, mo.n);
+                iov[0] = VCC_LITERAL(port::FileChunk, mo.p, mo.n);
                 k = 1;
             }
             for (int i = 0; i < k; i++)
-                port::vaddress_touch(iov[i].iov_base, iov[i].iov_len);
-            for (int i = 0; i < k;) {
-                int m;
-                if (k - i > 1024) {
-                    m = 1024;
-                } else {
-                    m = k - i;
-                }
-                ptrdiff_t w = writev(o->outfd, iov + i, m);
-
-                if (w < 0) {
-                    perror("vcc: write");
-                    E.errors++;
-                    break;
-                }
-                /* partial writes: finish the rest one by one */
-                {
-                    size_t want = 0;
-
-                    for (int j = i; j < i + m; j++)
-                        want += iov[j].iov_len;
-                    if (static_cast<size_t>(w) < want) {
-                        auto done = static_cast<size_t>(w);
-
-                        for (int j = i; j < i + m; j++) {
-                            size_t l = iov[j].iov_len;
-
-                            if (done >= l) {
-                                done -= l;
-                                continue;
-                            }
-                            if (port::file_write_bytes(
-                                    o->outfd,
-                                    static_cast<char *>(iov[j].iov_base) + done,
-                                    l - done) < 0)
-                                break;
-                            done = 0;
-                        }
-                    }
-                }
-                i += m;
+                port::vaddress_touch(const_cast<void *>(iov[i].data),
+                                     iov[i].length);
+            if (!port::file_write_chunks(o->outfd, iov, k)) {
+                perror("vcc: write");
+                E.errors++;
             }
         }
         free(iov);

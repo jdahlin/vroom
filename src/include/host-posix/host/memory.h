@@ -65,5 +65,15 @@ inline void memory_advise_huge(void *p, size_t n)
 #endif
 }
 
+/* vec[k] & 1: page k of the n bytes at p is resident (vec: n / page_size() bytes) */
+inline void memory_residency(void *p, size_t n, unsigned char *vec)
+{
+#ifdef __APPLE__
+    mincore(p, n, reinterpret_cast<char *>(vec));
+#else
+    mincore(p, n, vec);
+#endif
+}
+
 } // namespace port
 #endif

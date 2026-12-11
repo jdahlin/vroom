@@ -10,6 +10,7 @@
  *   memory_unmap(p, n)    give them back (p and n as mapped)
  *   memory_reset(p, n)    the range zeroed and uncharged again, in place
  *   memory_advise_huge    hint: dense use, huge pages (a no-op where none)
+ *   memory_residency(p, n, vec)  vec[k] & 1: page k of the range is in memory (debug reports)
  *
  * File mappings are port/fd.h's file_map_read and port/file.h.
  */

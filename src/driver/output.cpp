@@ -10,6 +10,8 @@
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
  * with one write.  Failures are reported on the job's error fd and returned as 1.
  */
+#include "port/clock.h"
+#include "port/connection.h"
 #include "port/memory.h"
 #include "port/fd.h"
 #include "port/sync.h"
@@ -55,19 +57,15 @@ thread_local int client_connection = -1;
  * request is all it sends, so anything readable now is the EOF */
 VPRIV bool client_is_gone()
 {
-    pollfd pf = {
-        .fd = driver::client_connection, .events = POLLIN, .revents = 0};
-    char c;
-
-    return driver::client_connection >= 0 && poll(&pf, 1, 0) == 1 &&
-           recv(driver::client_connection, &c, 1, MSG_PEEK | MSG_DONTWAIT) == 0;
+    return port::connection_peer_closed(driver::client_connection);
 }
 
 /* a new output's mode: the client's umask under vccd */
 VPRIV void output_mode_set(int fd)
 {
     if (driver::client_umask >= 0)
-        fchmod(fd, 0666 & ~static_cast<mode_t>(driver::client_umask));
+        port::file_set_mode(
+            fd, 0666 & ~static_cast<uint32_t>(driver::client_umask));
 }
 
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
@@ -133,11 +131,7 @@ thread_local port::Perf phase_counters[driver::DriverPhaseCount];
 
 VPRIV unsigned long long clock_nanoseconds()
 {
-    timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return static_cast<unsigned long long>(ts.tv_sec) * 1000000000ull +
-           static_cast<unsigned long long>(ts.tv_nsec);
+    return static_cast<unsigned long long>(port::clock_seconds() * 1e9);
 }
 
 /*

@@ -7,8 +7,6 @@
 #define DRIVER_INTERNAL_H
 #include <errno.h>
 #include <setjmp.h>
-#include <poll.h>
-#include <sys/socket.h>
 #include <array>
 #include <atomic>
 #include <stdio.h>

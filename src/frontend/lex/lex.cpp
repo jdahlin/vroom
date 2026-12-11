@@ -18,7 +18,6 @@
 #include "common/fail.h"
 #include "port/reserve.h"
 #include "port/sync.h"
-#include <sched.h>
 #include <atomic>
 #include <stdbool.h>
 #include <stdio.h>
@@ -1138,10 +1137,65 @@ static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
 /* a token with a splice before its first character starts at the splice */
 #define FLAGS() ((uint8_t)(fl | (gap != st ? lex::LexTokenFlagSpliced : 0)))
 
+/* the byte handlers: one id per label (a switch, since MSVC has no computed goto) */
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): an X-macro list of labels
+#define LEX_HANDLERS(X)                                                        \
+    X(nul)                                                                     \
+    X(high)                                                                    \
+    X(ident)                                                                   \
+    X(other)                                                                   \
+    X(lsquare)                                                                 \
+    X(rsquare)                                                                 \
+    X(lparen)                                                                  \
+    X(rparen)                                                                  \
+    X(lbrace)                                                                  \
+    X(rbrace)                                                                  \
+    X(tilde)                                                                   \
+    X(question)                                                                \
+    X(semi)                                                                    \
+    X(comma)                                                                   \
+    X(period)                                                                  \
+    X(amp)                                                                     \
+    X(pipe)                                                                    \
+    X(plus)                                                                    \
+    X(minus)                                                                   \
+    X(star)                                                                    \
+    X(caret)                                                                   \
+    X(equal)                                                                   \
+    X(exclaim)                                                                 \
+    X(hash)                                                                    \
+    X(colon)                                                                   \
+    X(less)                                                                    \
+    X(greater)                                                                 \
+    X(percent)                                                                 \
+    X(slash)                                                                   \
+    X(dquote)                                                                  \
+    X(squote)                                                                  \
+    X(bslash)                                                                  \
+    X(prefix)                                                                  \
+    X(digit)                                                                   \
+    X(space)
+
+// NOLINTNEXTLINE(cppcoreguidelines-use-enum-class): the ids index disp[]
+enum LexHandler : uint8_t {
+    LexHandlerNone,
+#define X(n) LexHandler_##n,
+    LEX_HANDLERS(X)
+#undef X
+};
+
+#define LEX_CASE(n)                                                            \
+    case LexHandler_##n:                                                       \
+        goto l_##n;
+
 #define DISPATCH()                                                             \
     do {                                                                       \
         STAT((uint8_t)s[p]);                                                   \
-        goto *disp[(uint8_t)s[st = p]];                                        \
+        switch (disp[(uint8_t)s[st = p]]) {                                    \
+            LEX_HANDLERS(LEX_CASE)                                             \
+        default:                                                               \
+            goto l_other;                                                      \
+        }                                                                      \
     } while (0)
 
 #ifdef VLEX_STATS
@@ -1223,7 +1277,7 @@ static void lex_statistics_dump()
 static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
                               void *lex_scratch, bool digraphs)
 {
-    static const void *disp[256];
+    static uint8_t disp[256];
     size_t nb = n / 64 + 3, nblk = n / 64 + 1, p = 0, st = 0, q, a, b, bad;
     uint64_t *m[LEX_MASK_COUNT];
     uint32_t *il = reinterpret_cast<uint32_t *>(
@@ -1239,46 +1293,46 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 	 */
     size_t gap = 0;
 
-    if (!std::atomic_ref<const void *>(disp[0]).load(std::memory_order_acquire))
+    if (!std::atomic_ref<uint8_t>(disp[0]).load(std::memory_order_acquire))
         [[unlikely]] {
         static port::Mutex lock = PORT_MUTEX_INIT;
 
         port::mutex_lock(&lock);
         static const struct {
             const char *chars;
-            const void *label;
+            LexHandler label;
         } map[] = {
-            {.chars = "[", .label = &&l_lsquare},
-            {.chars = "]", .label = &&l_rsquare},
-            {.chars = "(", .label = &&l_lparen},
-            {.chars = ")", .label = &&l_rparen},
-            {.chars = "{", .label = &&l_lbrace},
-            {.chars = "}", .label = &&l_rbrace},
-            {.chars = "~", .label = &&l_tilde},
-            {.chars = "?", .label = &&l_question},
-            {.chars = ";", .label = &&l_semi},
-            {.chars = ",", .label = &&l_comma},
-            {.chars = ".", .label = &&l_period},
-            {.chars = "&", .label = &&l_amp},
-            {.chars = "|", .label = &&l_pipe},
-            {.chars = "+", .label = &&l_plus},
-            {.chars = "-", .label = &&l_minus},
-            {.chars = "*", .label = &&l_star},
-            {.chars = "^", .label = &&l_caret},
-            {.chars = "=", .label = &&l_equal},
-            {.chars = "!", .label = &&l_exclaim},
-            {.chars = "#", .label = &&l_hash},
-            {.chars = ":", .label = &&l_colon},
-            {.chars = "<", .label = &&l_less},
-            {.chars = ">", .label = &&l_greater},
-            {.chars = "%", .label = &&l_percent},
-            {.chars = "/", .label = &&l_slash},
-            {.chars = "\"", .label = &&l_dquote},
-            {.chars = "'", .label = &&l_squote},
-            {.chars = "\\", .label = &&l_bslash},
-            {.chars = "LuUR", .label = &&l_prefix},
-            {.chars = "0123456789", .label = &&l_digit},
-            {.chars = " \t\v\f\n\r", .label = &&l_space},
+            {.chars = "[", .label = LexHandler_lsquare},
+            {.chars = "]", .label = LexHandler_rsquare},
+            {.chars = "(", .label = LexHandler_lparen},
+            {.chars = ")", .label = LexHandler_rparen},
+            {.chars = "{", .label = LexHandler_lbrace},
+            {.chars = "}", .label = LexHandler_rbrace},
+            {.chars = "~", .label = LexHandler_tilde},
+            {.chars = "?", .label = LexHandler_question},
+            {.chars = ";", .label = LexHandler_semi},
+            {.chars = ",", .label = LexHandler_comma},
+            {.chars = ".", .label = LexHandler_period},
+            {.chars = "&", .label = LexHandler_amp},
+            {.chars = "|", .label = LexHandler_pipe},
+            {.chars = "+", .label = LexHandler_plus},
+            {.chars = "-", .label = LexHandler_minus},
+            {.chars = "*", .label = LexHandler_star},
+            {.chars = "^", .label = LexHandler_caret},
+            {.chars = "=", .label = LexHandler_equal},
+            {.chars = "!", .label = LexHandler_exclaim},
+            {.chars = "#", .label = LexHandler_hash},
+            {.chars = ":", .label = LexHandler_colon},
+            {.chars = "<", .label = LexHandler_less},
+            {.chars = ">", .label = LexHandler_greater},
+            {.chars = "%", .label = LexHandler_percent},
+            {.chars = "/", .label = LexHandler_slash},
+            {.chars = "\"", .label = LexHandler_dquote},
+            {.chars = "'", .label = LexHandler_squote},
+            {.chars = "\\", .label = LexHandler_bslash},
+            {.chars = "LuUR", .label = LexHandler_prefix},
+            {.chars = "0123456789", .label = LexHandler_digit},
+            {.chars = " \t\v\f\n\r", .label = LexHandler_space},
         };
 
         /*
@@ -1287,24 +1341,24 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 		 * thread is already lexing with the table.
 		 */
         if (!std::atomic_load_explicit(
-                reinterpret_cast<std::atomic<const void *> *>(&disp[0]),
+                reinterpret_cast<std::atomic<uint8_t> *>(&disp[0]),
                 std::memory_order_relaxed)) {
             port::once(&lex::tables_once, lex::tables_init);
             lex::structure_tables_init();
             for (int c = 1; c < 256; c++) {
                 if (c >= 0x80) {
-                    disp[c] = &&l_high;
+                    disp[c] = LexHandler_high;
                 } else if (lex::identifier_byte_table[c]) {
-                    disp[c] = &&l_ident;
+                    disp[c] = LexHandler_ident;
                 } else {
-                    disp[c] = &&l_other;
+                    disp[c] = LexHandler_other;
                 }
             }
             for (auto i : map)
                 for (const char *c = i.chars; *c; c++)
                     disp[static_cast<uint8_t>(*c)] = i.label;
-            std::atomic_ref<const void *>(disp[0]).store(
-                &&l_nul, std::memory_order_release);
+            std::atomic_ref<uint8_t>(disp[0]).store(LexHandler_nul,
+                                                    std::memory_order_release);
         }
         port::mutex_unlock(&lock);
     }

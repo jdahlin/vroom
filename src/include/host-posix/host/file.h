@@ -6,6 +6,10 @@
  * (include/host-windows/host/file.h is the other).  Thin inline wrappers: the
  * descriptor is the kernel's, a Dir is a descriptor of a directory.
  */
+#include "port/file-chunk.h"
+#include <sys/uio.h>
+#include <algorithm>
+#include <array>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -277,6 +281,43 @@ inline void *file_map_write(int fd, size_t size)
 inline bool file_unmap_write(void *p, size_t size)
 {
     return munmap(p, size) == 0;
+}
+
+/* all the chunks, in order, as few system calls as the host allows; false on a write error */
+inline bool file_write_chunks(int fd, const FileChunk *chunks, int n)
+{
+    static_assert(sizeof(FileChunk) == sizeof(iovec));
+    for (int i = 0; i < n;) {
+        int m = std::min(n - i, 1024);
+        std::array<iovec, 1024> vec{};
+
+        for (size_t j = 0; j < static_cast<size_t>(m); j++)
+            vec[j] = {.iov_base = const_cast<void *>(
+                          chunks[static_cast<size_t>(i) + j].data),
+                      .iov_len = chunks[static_cast<size_t>(i) + j].length};
+        auto w = writev(fd, vec.data(), m);
+
+        if (w < 0)
+            return false;
+        /* partial writes: finish the rest one by one */
+        auto done = static_cast<size_t>(w);
+
+        for (int j = 0; j < m; j++) {
+            size_t l = chunks[i + j].length;
+
+            if (done >= l) {
+                done -= l;
+                continue;
+            }
+            if (file_write_bytes(
+                    fd, static_cast<const char *>(chunks[i + j].data) + done,
+                    l - done) < 0)
+                return false;
+            done = 0;
+        }
+        i += m;
+    }
+    return true;
 }
 
 } // namespace port

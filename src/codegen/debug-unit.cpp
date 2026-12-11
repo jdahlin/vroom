@@ -6,6 +6,7 @@
  * (debug-rows.cpp).  An entry's attributes are collected, then its abbreviation is found or made
  * from their shape; types are queued where referred to and written once, referred to by label.
  */
+#include "common/indexed-table.h"
 #include <algorithm>
 #include <array>
 #include "common/literal.h"
@@ -568,33 +569,34 @@ static void debug_die_type(DebugWriter *w, DebugDie *d, cc::AstQualifiedType t,
 
 static void debug_base_write(DebugWriter *w, cc::AstQualifiedType t)
 {
-    static const struct {
+    struct BaseType {
         const char *name;
         uint8_t encoding;
-    } base[] = {
-        [cc::AstTypeVoid] = {.name = "void", .encoding = 0},
-        [cc::AstTypeBool] = {.name = "_Bool", .encoding = 2},
-        [cc::AstTypeChar] = {.name = "char", .encoding = 6},
-        [cc::AstTypeSignedChar] = {.name = "signed char", .encoding = 6},
-        [cc::AstTypeUnsignedChar] = {.name = "unsigned char", .encoding = 8},
-        [cc::AstTypeShort] = {.name = "short", .encoding = 5},
-        [cc::AstTypeUnsignedShort] = {.name = "unsigned short", .encoding = 7},
-        [cc::AstTypeInt] = {.name = "int", .encoding = 5},
-        [cc::AstTypeUnsignedInt] = {.name = "unsigned int", .encoding = 7},
-        [cc::AstTypeLong] = {.name = "long", .encoding = 5},
-        [cc::AstTypeUnsignedLong] = {.name = "unsigned long", .encoding = 7},
-        [cc::AstTypeLongLong] = {.name = "long long", .encoding = 5},
-        [cc::AstTypeUnsignedLongLong] = {.name = "unsigned long long",
-                                         .encoding = 7},
-        [cc::AstTypeInt128] = {.name = "__int128", .encoding = 5},
-        [cc::AstTypeUint128] = {.name = "unsigned __int128", .encoding = 7},
-        [cc::AstTypeBfloat16] = {.name = "__bf16", .encoding = 4},
-        [cc::AstTypeFloat16] = {.name = "_Float16", .encoding = 4},
-        [cc::AstTypeFloat] = {.name = "float", .encoding = 4},
-        [cc::AstTypeDouble] = {.name = "double", .encoding = 4},
-        [cc::AstTypeLongDouble] = {.name = "long double", .encoding = 4},
-        [cc::AstTypeFloat128] = {.name = "__float128", .encoding = 4},
     };
+    static const auto base = common::indexed_table<BaseType,
+                                                   cc::AstTypeFloat128 + 1>(
+        {{cc::AstTypeVoid, {.name = "void", .encoding = 0}},
+         {cc::AstTypeBool, {.name = "_Bool", .encoding = 2}},
+         {cc::AstTypeChar, {.name = "char", .encoding = 6}},
+         {cc::AstTypeSignedChar, {.name = "signed char", .encoding = 6}},
+         {cc::AstTypeUnsignedChar, {.name = "unsigned char", .encoding = 8}},
+         {cc::AstTypeShort, {.name = "short", .encoding = 5}},
+         {cc::AstTypeUnsignedShort, {.name = "unsigned short", .encoding = 7}},
+         {cc::AstTypeInt, {.name = "int", .encoding = 5}},
+         {cc::AstTypeUnsignedInt, {.name = "unsigned int", .encoding = 7}},
+         {cc::AstTypeLong, {.name = "long", .encoding = 5}},
+         {cc::AstTypeUnsignedLong, {.name = "unsigned long", .encoding = 7}},
+         {cc::AstTypeLongLong, {.name = "long long", .encoding = 5}},
+         {cc::AstTypeUnsignedLongLong,
+          {.name = "unsigned long long", .encoding = 7}},
+         {cc::AstTypeInt128, {.name = "__int128", .encoding = 5}},
+         {cc::AstTypeUint128, {.name = "unsigned __int128", .encoding = 7}},
+         {cc::AstTypeBfloat16, {.name = "__bf16", .encoding = 4}},
+         {cc::AstTypeFloat16, {.name = "_Float16", .encoding = 4}},
+         {cc::AstTypeFloat, {.name = "float", .encoding = 4}},
+         {cc::AstTypeDouble, {.name = "double", .encoding = 4}},
+         {cc::AstTypeLongDouble, {.name = "long double", .encoding = 4}},
+         {cc::AstTypeFloat128, {.name = "__float128", .encoding = 4}}});
     const cc::Ctype *y = T(w->c, t);
     DebugDie d = debug_die_new(DebugTagBaseType, false);
     int encoding = base[y->kind].encoding;

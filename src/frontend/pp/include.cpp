@@ -579,9 +579,16 @@ static void include_show(pp::Context *p, const char *path)
     } else {
         selected = 1;
     }
-    dprintf(__fd, "%.*s %s\n", static_cast<int>(selected),
-            "................................................................",
-            path);
+    std::array<char, 4096> line{};
+    int len = snprintf(
+        line.data(), line.size(), "%.*s %s\n", static_cast<int>(selected),
+        "................................................................",
+        path);
+
+    if (len > 0)
+        port::file_write_bytes(
+            __fd, line.data(),
+            std::min(static_cast<size_t>(len), line.size() - 1));
 }
 
 /* is a header found in search directory sdir a system header (-1: the includer's

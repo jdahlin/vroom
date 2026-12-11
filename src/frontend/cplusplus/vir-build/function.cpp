@@ -13846,7 +13846,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             vir::Type t = ::codegen::gen::scalar_type(from);
             double least = std::numeric_limits<double>::min();
             if (from == Scalar::F32)
-                least = __FLT_MIN__;
+                least = std::numeric_limits<float>::min();
             Value low = b->floating(t, least),
                   negative = b->floating(t, -least);
             Value test;

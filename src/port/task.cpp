@@ -14,26 +14,21 @@
  * (a nested loop is on the path of the item that started it), then the
  * oldest queued job.
  */
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE /* sched_getaffinity, CPU_COUNT */
-#endif
 #include <array>
 #include "common/literal.h"
 #include "port/sync.h"
-#include <sched.h>
 #include <atomic>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
 #include <time.h>
-#ifdef __APPLE__
-#include <sys/sysctl.h>
-#endif
 
 #include "port/task.h"
+#include "port/clock.h"
+#include <host/cpus.h>
+#include <host/stack.h>
 #include "common/fail.h"
 
 constexpr auto VTASK_MAX_THREADS = 512;
@@ -91,82 +86,9 @@ static thread_local bool
 
 /* ---------------- the machine ---------------- */
 
-#ifdef __linux__
-/* the cgroup's CPU quota rounded up, 0 if none: v2 cpu.max, then v1 */
-static int cgroup_quota()
-{
-    FILE *f;
-    long long q = -1, p = 0;
-
-    if ((f = fopen("/sys/fs/cgroup/cpu.max", "r"))) {
-        std::array<char, 32> word;
-
-        if (fscanf(f, "%31s %lld", word.data(), &p) == 2 &&
-            strcmp(word.data(), "max"))
-            q = atoll(word.data());
-        fclose(f);
-    } else {
-        static constexpr const char *const dirs[] = {
-            "/sys/fs/cgroup/cpu", "/sys/fs/cgroup/cpu,cpuacct"};
-
-        for (size_t d = 0; d < sizeof dirs / sizeof *dirs && q < 0; d++) {
-            std::array<char, 96> path;
-
-            snprintf(path.data(), sizeof path, "%s/cpu.cfs_quota_us", dirs[d]);
-            if (!(f = fopen(path.data(), "r")))
-                continue;
-            if (fscanf(f, "%lld", &q) != 1)
-                q = -1;
-            fclose(f);
-            snprintf(path.data(), sizeof path, "%s/cpu.cfs_period_us", dirs[d]);
-            if ((f = fopen(path.data(), "r"))) {
-                if (fscanf(f, "%lld", &p) != 1)
-                    p = 0;
-                fclose(f);
-            }
-        }
-    }
-    if (q <= 0 || p <= 0)
-        return 0;
-    return static_cast<int>((q + p - 1) / p);
-}
-#endif
-
 static port::TaskCpus cpus_probe()
 {
-    port::TaskCpus c = {.performance = 0, .efficiency = 0, .granted = 0};
-#ifdef __APPLE__
-    int v;
-    size_t len = sizeof v;
-
-    if (!sysctlbyname("hw.perflevel0.physicalcpu", &v, &len, NULL, 0) && v > 0)
-        c.performance = v;
-    len = sizeof v;
-    if (!sysctlbyname("hw.perflevel1.physicalcpu", &v, &len, NULL, 0) && v > 0)
-        c.efficiency = v;
-    len = sizeof v;
-    if (!sysctlbyname("hw.activecpu", &v, &len, NULL, 0) && v > 0)
-        c.granted = v;
-#elif defined(__linux__)
-    {
-        cpu_set_t set;
-        int quota = cgroup_quota();
-
-        if (!sched_getaffinity(0, sizeof set, &set))
-            c.granted = CPU_COUNT(&set);
-        if (quota > 0 && (c.granted <= 0 || quota < c.granted))
-            c.granted = quota;
-    }
-#endif
-    if (c.granted <= 0)
-        c.granted = static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
-    if (c.granted <= 0)
-        c.granted = 4;
-    if (c.efficiency >= c.granted)
-        c.efficiency = 0;
-    if (c.performance <= 0 || c.performance > c.granted)
-        c.performance = c.granted - c.efficiency;
-    return c;
+    return host::cpus_probe();
 }
 
 static port::TaskCpus cpus;
@@ -234,24 +156,9 @@ void task_stack_size_set(size_t bytes)
     port::mutex_unlock(&mu);
 }
 
-/* the main thread's stack: its rlimit (8 MB by default), at least 1 MB */
 static size_t main_stack_size()
 {
-    rlimit rl;
-    size_t s = static_cast<size_t>(8) << 20;
-
-    if (!getrlimit(RLIMIT_STACK, &rl) && rl.rlim_cur != RLIM_INFINITY &&
-        rl.rlim_cur > 0) {
-        if (rl.rlim_cur > (static_cast<rlim_t>(1) << 30)) {
-            s = static_cast<size_t>(1) << 30;
-        } else {
-            s = static_cast<size_t>(rl.rlim_cur);
-        }
-    }
-    if (s < (static_cast<size_t>(1) << 20)) {
-        return static_cast<size_t>(1) << 20;
-    }
-    return s;
+    return host::main_stack_size();
 }
 
 /* ---------------- threads ---------------- */
@@ -394,11 +301,7 @@ static void *thread_main(void *arg)
 
 static uint64_t clock_ns()
 {
-    timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return static_cast<uint64_t>(ts.tv_sec) * 1000000000u +
-           static_cast<uint64_t>(ts.tv_nsec);
+    return static_cast<uint64_t>(port::clock_seconds() * 1e9);
 }
 
 /* VTASK_SMALL_ITEMS: waking a thread costs about as much as 50 us of work */

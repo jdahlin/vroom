@@ -16,4 +16,7 @@ struct ModuleOfAddress {
 
 } // namespace port
 #include <host/module.h>
+
+/* port::command_first_line(cmd, out, cap): the first line a shell command
+ * prints; false if it cannot run or prints nothing (Windows: always false) */
 #endif

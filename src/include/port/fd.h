@@ -27,6 +27,7 @@
  * host cannot do is a no-op of the same signature (OPEN_NONBLOCK is 0 on a
  * Windows file), never a conditional at the call site.
  */
+#include "port/file-chunk.h"
 #include <host/file.h>
 
 namespace port

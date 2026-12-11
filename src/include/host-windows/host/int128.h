@@ -366,6 +366,26 @@ constexpr bool operator>(T a, Wide<S> b)
 {
     return b < a;
 }
+template <bool S, class T, class = std::enable_if_t<std::is_integral_v<T>>>
+constexpr bool operator<=(T a, Wide<S> b)
+{
+    return !(b < a);
+}
+template <bool S, class T, class = std::enable_if_t<std::is_integral_v<T>>>
+constexpr bool operator>=(T a, Wide<S> b)
+{
+    return !(a < b);
+}
+template <bool S, class T, class = std::enable_if_t<std::is_integral_v<T>>>
+constexpr bool operator==(T a, Wide<S> b)
+{
+    return b == a;
+}
+template <bool S, class T, class = std::enable_if_t<std::is_integral_v<T>>>
+constexpr bool operator!=(T a, Wide<S> b)
+{
+    return !(b == a);
+}
 
 inline int popcount128(UInt128 v)
 {
