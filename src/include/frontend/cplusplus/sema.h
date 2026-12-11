@@ -6938,6 +6938,7 @@ class SemanticAnalysis
                                                QualifiedType type,
                                                bool constexpr_variable,
                                                bool &constructed);
+    bool zero_data(uint32_t node) const;
     uint32_t repeated_value(QualifiedType t, uint32_t element, TokenIndex at);
     /* the case or default label of switch body a jump with the kept value
        goes to, or 0 ([stmt.switch]/5) */
