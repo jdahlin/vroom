@@ -1042,7 +1042,10 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     in_member_declarator = true;
     /* [class.ctor]/1, until C++20: X<T>(int), the class's name with its
        template arguments */
-    ScopedValue<bool> template_id(declarator_template_id, true);
+    ScopedValue<bool> template_id(
+        declarator_template_id,
+        tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
+            (entity_table[c].template_record || entity_table[c].instantiation));
     function_parameters.clear();
     ScopedValue<bool> deferral(enable_if_deferral_allowed, true);
     ScopedValue<uint32_t> deferred(enable_ifs_deferred, 0);

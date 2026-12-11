@@ -3461,7 +3461,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                      "a member alignment above 2^28");
     m.gnu_flags |= s.gnu_flags;
     if (m.gnu_flags.has(GnuFlag::MsProperty) && m.has_id && !m.qualifier &&
-        !s.typedef_ && !s.static_ && !s.extern_)
+        !s.typedef_ && !s.static_ && !s.extern_ && !s.inline_)
         return held_property(declaration, c, m.id);
     m.enable_if = enable_if_joined(s.enable_if, m.enable_if);
     if (!m.section)

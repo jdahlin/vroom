@@ -1476,8 +1476,10 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 VTRY(missing, missing_member(t, scope.entity));
             }
             /* [basic.lookup.unqual]: nothing declares the first name */
+            /* (not in a class being defined, whose later members its
+               exception specifications see) */
             if (!qualified && !r.unknown && !instantiation_depth &&
-                !unparsed_may_declare(name))
+                !defining_class && !unparsed_may_declare(name))
                 return ill_formed_at_token(t, "use of an undeclared identifier",
                                            "basic.lookup.unqual");
             AnalysisResult refused = not_supported(n, "basic.lookup.qual");
