@@ -156,15 +156,38 @@ bool SemanticAnalysis::declared_defaulted(EntityIndex f) const
    copy assignment or destructor, no virtual function, no default member
    initializer, in the class and its subobjects; a special member declared
    deleted or defaulted is trivial (trivial_special_members counts them) */
-bool SemanticAnalysis::clang_trivial_special_members(EntityIndex c)
+bool SemanticAnalysis::clang_trivial_special_members(EntityIndex c,
+                                                     bool as_subobject)
 {
     const Entity &x = entity_table[c];
+    bool const_copy = false;
+    for (EntityIndex k : constructors_of(x))
+        if (copy_or_move_constructor(c, k) &&
+            !first_parameter_rvalue_reference(k) &&
+            type_table[type_table
+                           .parameters(entity_table[k].type.unqualified())[0]
+                           .unqualified()]
+                .operand.cv()
+                .has(cv_const))
+            const_copy = true;
     for (EntityIndex k : constructors_of(x)) {
         if (entity_table[k].implicit ||
             entity_table[k].constraint_unsatisfied || declared_deleted(k) ||
             declared_defaulted(k))
             continue;
         const struct Type &f = type_table[entity_table[k].type.unqualified()];
+        if (as_subobject && const_copy && f.parameter_count &&
+            copy_or_move_constructor(c, k) &&
+            type_table[type_table
+                           .parameters(entity_table[k].type.unqualified())[0]
+                           .unqualified()]
+                    .kind == Type::Kind::LvalueReference &&
+            !type_table[type_table
+                            .parameters(entity_table[k].type.unqualified())[0]
+                            .unqualified()]
+                 .operand.cv()
+                 .has(cv_const))
+            continue;
         if (!f.parameter_count || copy_or_move_constructor(c, k))
             return false;
     }
@@ -190,7 +213,7 @@ bool SemanticAnalysis::clang_trivial_special_members(EntityIndex c)
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
     for (EntityIndex k : classes)
-        if (!clang_trivial_special_members(k))
+        if (!clang_trivial_special_members(k, true))
             return false;
     return true;
 }
@@ -201,7 +224,8 @@ bool SemanticAnalysis::clang_trivial_special_members(EntityIndex c)
    constructor or assignment operator and a trivial destructor, where a
    deleted special member is trivial (cwg1734 is not applied: a class whose
    copy and move are all deleted is trivially copyable) */
-bool SemanticAnalysis::class_trivially_copyable(EntityIndex c, bool &known)
+bool SemanticAnalysis::class_trivially_copyable(EntityIndex c, bool &known,
+                                                bool as_subobject)
 {
     known = true;
     const Entity &x = entity_table[c];
@@ -211,11 +235,36 @@ bool SemanticAnalysis::class_trivially_copyable(EntityIndex c, bool &known)
     if (x.details().destructor && !declared_deleted(x.details().destructor) &&
         !declared_defaulted(x.details().destructor))
         return false;
+    /* [class.copy.ctor]/11: a subobject's copy is made from a const object
+       by the containing class's implicit copy constructor, which selects
+       the base's const T& constructor ([over.match.best]) and not its
+       T& one (cwg683): that one does not make the containing class
+       non-trivial when the base also has a const one */
+    bool const_copy = false;
     for (EntityIndex k : constructors_of(x))
-        if (copy_or_move_constructor(c, k) && !entity_table[k].implicit &&
-            !declared_deleted(k) && !declared_defaulted(k) &&
-            !entity_table[k].constraint_unsatisfied)
-            return false;
+        if (copy_or_move_constructor(c, k) &&
+            !first_parameter_rvalue_reference(k) &&
+            type_table[type_table
+                           .parameters(entity_table[k].type.unqualified())[0]
+                           .unqualified()]
+                .operand.cv()
+                .has(cv_const))
+            const_copy = true;
+    for (EntityIndex k : constructors_of(x)) {
+        if (!copy_or_move_constructor(c, k) || entity_table[k].implicit ||
+            declared_deleted(k) || declared_defaulted(k) ||
+            entity_table[k].constraint_unsatisfied)
+            continue;
+        const struct Type &p =
+            type_table[type_table
+                           .parameters(entity_table[k].type.unqualified())[0]
+                           .unqualified()];
+        if (as_subobject && const_copy &&
+            p.kind == Type::Kind::LvalueReference &&
+            !p.operand.cv().has(cv_const))
+            continue;
+        return false;
+    }
     LookupResult found = lookup_qualified(
         c, operator_name(PreprocessingOpOrPunc::Equal), LookupFilter::Any);
     /* [class.copy.assign]/1: "A user-declared copy assignment operator
@@ -251,7 +300,7 @@ bool SemanticAnalysis::class_trivially_copyable(EntityIndex c, bool &known)
             known = false;
             return false;
         }
-        if (!class_trivially_copyable(k, known) || !known)
+        if (!class_trivially_copyable(k, known, true) || !known)
             return false;
     }
     return true;

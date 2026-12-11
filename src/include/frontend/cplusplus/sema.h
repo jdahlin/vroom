@@ -6027,8 +6027,10 @@ class SemanticAnalysis
   private:
     bool virtual_destructor(EntityIndex c) const;
     bool triviality_unknown(EntityIndex c) const;
-    bool clang_trivial_special_members(EntityIndex c);
-    bool class_trivially_copyable(EntityIndex c, bool &known);
+    bool clang_trivial_special_members(EntityIndex c,
+                                       bool as_subobject = false);
+    bool class_trivially_copyable(EntityIndex c, bool &known,
+                                  bool as_subobject = false);
     bool offsetof_member(EntityIndex c, uint32_t name, uint64_t at,
                          OwnedArray<EntityIndex> &found, uint64_t &offset);
     AnalysisResult gnu_offsetof(SyntaxRef n, ExpressionMeaning &m);
