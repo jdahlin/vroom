@@ -1648,7 +1648,26 @@ bool SemanticAnalysis::declared_by(EntityIndex e, SyntaxRef node) const
 AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
                                                       DeclaratorMeaning &m)
 {
-    VTRY_VALUE(scope, nested_name_specifier(nested));
+    /* [dcl.meaning]/1: a qualified member declaration that is no friend
+       is ill-formed whatever its qualifier names (another class or its
+       own), so one the analysis cannot resolve (a dependent B<T>::f) is
+       judged all the same */
+    bool class_member = defining_class && !friend_declarator &&
+                        !function_state.active &&
+                        !substituting_function_declarator && !instantiating &&
+                        !tokens.files.behavior.microsoft_extensions;
+    size_t unsupported_before = unsupported.size();
+    auto scope_analysed = nested_name_specifier(nested);
+    if (scope_analysed.result() == AnalysisResult::Unsupported &&
+        class_member) {
+        unsupported.resize(unsupported_before);
+        return ill_formed(nested,
+                          "a qualified declarator at block or class scope",
+                          "dcl.meaning");
+    }
+    if (scope_analysed.result() != AnalysisResult::WellFormed)
+        return scope_analysed.result();
+    auto scope = scope_analysed.value();
     /* ([temp.fct]/1: a function template's parameters make a scope of
        their own at namespace scope, which a namespace-qualified
        declarator-id there is in: template<class T> void N::f(T) {})
