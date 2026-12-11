@@ -1103,7 +1103,8 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
                overrider ([class.virtual]/16; [impl.clang], as clang and
                GCC define it) */
             if (semantics[result.node].kind == SemanticNode::Kind::Call)
-                semantics[result.node].c = 0;
+                result.node = semantics.with(
+                    result.node, [&](SemanticNode &changed) { changed.c = 0; });
             statements.append(statement_node(
                 SemanticNode::Kind::ExpressionStatement, at, result.node));
             continue;

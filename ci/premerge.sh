@@ -188,6 +188,7 @@ generic)
 		python3 bench/cxx-spec-conformance.py -j "$J" --bin-dir "$BUILD" --check
 	# the syntax views generated from the grammar (syntax-views.inc)
 	step cxx-syntax-views python3 src/tools/gen-syntax-views.py --check
+	step cxx-semantic-views python3 src/tools/gen-semantic-views.py --check
 	step cxx-syntax-conformance python3 bench/cxx-syntax-conformance.py -j "$J" --bin-dir "$BUILD"
 	# no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md)
 	step std-headers python3 bench/std-headers.py

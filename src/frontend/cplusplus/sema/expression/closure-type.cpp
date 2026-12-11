@@ -202,7 +202,8 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
             /* [impl.clang] a class passed by address ([abi:calls]) is
                handed on as the call operator's parameter object itself,
                no copy or move: its caller destroys it */
-            semantics[a.node].op = 1;
+            a.node = semantics.with(
+                a.node, [&](SemanticNode &changed) { changed.op = 1; });
             arguments.append(a.node);
             continue;
         }

@@ -131,7 +131,11 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
                 position += group_end(0);
         }
         add(tree.make(SyntaxKind::Unparsed, {}, first, position));
-        return finish_node(SyntaxKind::FunctionBody, mark, first);
+        NodeIndex n = finish_node(SyntaxKind::FunctionBody, mark, first);
+        if (deferring)
+            defer(DeferredKind::FunctionBody, n, first,
+                  declarator.has_parameters, declarator.parameters);
+        return n;
     }
     if (at(PreprocessingOpOrPunc::LeftBrace) ||
         at(PreprocessingOpOrPunc::Colon) || function_try) {

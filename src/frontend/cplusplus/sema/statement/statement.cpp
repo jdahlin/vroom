@@ -393,12 +393,13 @@ bool SemanticAnalysis::musttail_similar(QualifiedType a, QualifiedType b) const
    of a function call" whose function type is the caller's, with nothing to
    destroy after it.  What needs the lowered code (temporaries) is refused
    there */
-AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t built)
+AnalysisResult SemanticAnalysis::musttail_return(Statement n, uint32_t &built)
 {
     if (!built || semantics[built].kind != SemanticNode::Kind::ReturnStatement)
         return not_supported_because(n, "stmt.return",
                                      "a musttail return of this shape");
-    semantics[built].op = 1;
+    built =
+        semantics.with(built, [&](SemanticNode &changed) { changed.op = 1; });
     uint32_t value = semantics[built].a;
     while (value &&
            (semantics[value].kind == SemanticNode::Kind::Conversion ||

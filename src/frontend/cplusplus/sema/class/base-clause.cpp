@@ -1039,8 +1039,7 @@ AnalysisResult SemanticAnalysis::nonvirtual_base_subobject(TokenIndex at,
                                            at, m.node);
             address.type = QualifiedType::make(
                 type_table.pointer_to(result.type), cv_none);
-            converted(address, ConversionKind::DerivedToBase);
-            semantics[address.node].set_entity_b(step);
+            converted(address, ConversionKind::DerivedToBase, step);
             result.node = expression_node(SemanticNode::Kind::Indirection,
                                           result, at, address.node);
         }
@@ -1074,9 +1073,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
         if (EntityIndex step = direct_base_by_microsoft_extension(from, to)) {
             /* the direct base subobject itself, one step */
             m.type = type;
-            converted(m, ConversionKind::DerivedToBase);
-            if (m.node)
-                semantics[m.node].set_entity_b(step);
+            converted(m, ConversionKind::DerivedToBase, step);
             return AnalysisResult::WellFormed;
         }
     if (ambiguous)
@@ -1102,9 +1099,8 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
                                        "conv.ptr");
         if (v == to) {
             m.type = type;
-            converted(m, ConversionKind::DerivedToBase);
-            if (m.node)
-                semantics[m.node].set_entity_b(virtual_base_of(from, v));
+            converted(m, ConversionKind::DerivedToBase,
+                      virtual_base_of(from, v));
             return AnalysisResult::WellFormed;
         }
         /* a base inside the virtual base: to the virtual base first, then
@@ -1114,9 +1110,7 @@ AnalysisResult SemanticAnalysis::pointer_to_base(TokenIndex at,
                 entity_table[v].type.unqualified(),
                 type_table[type.unqualified()].operand.cv())),
             cv_none);
-        converted(m, ConversionKind::DerivedToBase);
-        if (m.node)
-            semantics[m.node].set_entity_b(virtual_base_of(from, v));
+        converted(m, ConversionKind::DerivedToBase, virtual_base_of(from, v));
         return pointer_to_base(at, v, to, type, m);
     }
     /* [conv.ptr]/3: "The result of the conversion is a pointer to the base
@@ -1244,9 +1238,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
         m.type = type;
         if (to_derived && m.evaluation == Constness::Constant)
             m.evaluation = Constness::Unknown;
-        converted(m, kind);
-        if (m.node)
-            semantics[m.node].set_entity_b(steps[0]);
+        converted(m, kind, steps[0]);
         return AnalysisResult::WellFormed;
     }
     for (size_t k = 0; k < shifts.size(); k++) {
@@ -1266,9 +1258,7 @@ AnalysisResult SemanticAnalysis::pointer_along_path(
         }
         if (to_derived && m.evaluation == Constness::Constant)
             m.evaluation = Constness::Unknown;
-        converted(m, kind);
-        if (m.node)
-            semantics[m.node].set_entity_b(steps[shifts[k]]);
+        converted(m, kind, steps[shifts[k]]);
     }
     return AnalysisResult::WellFormed;
 }
@@ -1461,8 +1451,7 @@ AnalysisResult SemanticAnalysis::to_virtual_base(TokenIndex at, EntityIndex c,
         expression_node(SemanticNode::Kind::Address, address, at, m.node);
     address.type =
         QualifiedType::make(type_table.pointer_to(result.type), cv_none);
-    converted(address, ConversionKind::DerivedToBase);
-    semantics[address.node].set_entity_b(virtual_base_of(c, v));
+    converted(address, ConversionKind::DerivedToBase, virtual_base_of(c, v));
     result.node = expression_node(SemanticNode::Kind::Indirection, result, at,
                                   address.node);
     m = result;

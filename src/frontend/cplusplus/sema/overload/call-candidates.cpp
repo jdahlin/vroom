@@ -150,7 +150,7 @@ AnalysisResult SemanticAnalysis::resolve_call(
        function chosen (what clang's referencedDecl is), none until then */
     /* f's node, fetched at each use: analysing the arguments and
        choosing the function add nodes, which may move semantics' */
-    auto callee = [&]() -> SemanticNode & { return semantics[f.node]; };
+    auto callee = [&]() -> const SemanticNode & { return semantics[f.node]; };
     TokenIndex callee_at = callee().at;
     size_t use_count = name_uses.size();
     size_t use = latest_use(callee_at);
@@ -322,31 +322,35 @@ AnalysisResult SemanticAnalysis::resolve_call(
         name_uses[use].entity = c;
     /* the expression the name is, as analysed: its type and entity are
        the function's chosen */
-    SemanticNode &selected = callee();
-    bool bound = selected.kind == SemanticNode::Kind::BoundMemberFunction;
-    if (size_t i = latest_expression(f.node); i < expressions.size()) {
+    const bool bound = callee().kind == SemanticNode::Kind::BoundMemberFunction;
+    const uint32_t named = f.node;
+    f.node = semantics.with(named, [&](SemanticNode &selected) {
+        selected.type = x.type;
+        if (implicit_this && !static_with_object) {
+            selected.kind = SemanticNode::Kind::BoundMemberFunction;
+            selected.a = implicit_this;
+            selected.set_entity_b(c);
+            selected.c = 0;
+        } else if (static_with_object) {
+            selected.kind = SemanticNode::Kind::Entity;
+            selected.set_entity_a(c);
+            selected.b = 0;
+            selected.c = 0;
+        } else if (bound) {
+            selected.set_entity_b(c);
+        } else {
+            selected.set_entity_a(c);
+        }
+    });
+    if (static_with_object ||
+        (!bound && !(implicit_this && !static_with_object)))
+        f.entity = c;
+    if (size_t i = latest_expression(named); i < expressions.size()) {
         ExpressionMeaning &meaning = expressions[i].meaning;
+        meaning.node = f.node;
         meaning.type = x.type;
         if (!bound && !(implicit_this && !static_with_object))
             meaning.entity = c;
-    }
-    selected.type = x.type;
-    if (implicit_this && !static_with_object) {
-        selected.kind = SemanticNode::Kind::BoundMemberFunction;
-        selected.a = implicit_this;
-        selected.set_entity_b(c);
-        selected.c = 0;
-    } else if (static_with_object) {
-        selected.kind = SemanticNode::Kind::Entity;
-        selected.set_entity_a(c);
-        selected.b = 0;
-        selected.c = 0;
-        f.entity = c;
-    } else if (bound) {
-        selected.set_entity_b(c);
-    } else {
-        selected.set_entity_a(c);
-        f.entity = c;
     }
     f.type = x.type;
     return AnalysisResult::WellFormed;

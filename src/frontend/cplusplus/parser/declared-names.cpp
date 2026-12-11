@@ -458,6 +458,7 @@ void DeclaredNames::define_class(ScopeIndex in, uint32_t name,
 void DeclaredNames::set_complete(ScopeIndex region, ScopeIndex complete)
 {
     scopes[region].complete = complete;
+    epoch++;
 }
 
 void DeclaredNames::declare_namespace_alias(uint32_t name, ScopeIndex nominated)
@@ -474,8 +475,20 @@ void DeclaredNames::use_namespace(ScopeIndex nominated)
     journal.append(current_scope.index() | 0x80000000u);
 }
 
+bool DeclaredNames::declared_since(ScopeIndex region, size_t count,
+                                   uint32_t name) const
+{
+    const Scope &s = scopes[region];
+    for (size_t i = count; i < s.declarations.size(); i++)
+        if (s.declarations[i].name == name)
+            return true;
+    return false;
+}
+
 void DeclaredNames::rollback(Mark m)
 {
+    if (journal.size() > m.journal)
+        epoch++;
     while (journal.size() > m.journal) {
         uint32_t entry = journal.back();
         journal.resize(journal.size() - 1);
@@ -503,41 +516,63 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
        [basic.lookup.unqual], the scopes are searched for a declaration in
        the order listed in each of the respective categories; name lookup
        ends as soon as a declaration is found for the name." */
-    NameKind found = NameKind::NotDeclared;
-    const Declaration *d = nullptr;
-    bool concrete = false;
-    bool parameters_searched = false;
-    for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
-        /* [temp.local]/8: in the definition of a member of a class
-           template outside the class, the template's parameters are found
-           after the class's members and before the namespace's */
-        if (!parameters_searched && scopes[s].kind == ScopeKind::Namespace) {
-            parameters_searched = true;
-            for (size_t i = template_parameters_in_effect.size();
-                 !d && i-- > 0;)
-                d = find(template_parameters_in_effect[i], name, 0, concrete);
-            if (d)
+    while (answers.size() < answer_count)
+        answers.append({});
+    const uint32_t flags = complete_contexts << 2 |
+                           static_cast<uint32_t>(ignoring_non_types) << 1 |
+                           static_cast<uint32_t>(ignoring_non_scopes);
+    Answer &answer =
+        answers[(name * 31 + current_scope.index()) % answer_count];
+    if (answer.name != name || answer.from != current_scope.index() ||
+        answer.journal != journal.size() || answer.epoch != epoch ||
+        answer.flags != flags) {
+        const Declaration *d = nullptr;
+        bool concrete = false;
+        bool parameters_searched = false;
+        for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
+            /* [temp.local]/8: in the definition of a member of a class
+               template outside the class, the template's parameters are found
+               after the class's members and before the namespace's */
+            if (!parameters_searched &&
+                scopes[s].kind == ScopeKind::Namespace) {
+                parameters_searched = true;
+                for (size_t i = template_parameters_in_effect.size();
+                     !d && i-- > 0;)
+                    d = find(template_parameters_in_effect[i], name, 0,
+                             concrete);
+                if (d)
+                    break;
+            }
+            /* [class.mem]/6: in a complete-class context the class is
+               complete: the region with every member is searched first, so
+               that a member template declared after a function of the same
+               name keeps the overload set a template-name ([temp.names]/2) */
+            if (complete_contexts && scopes[s].complete)
+                d = find(scopes[s].complete, name, 0, concrete);
+            if (!d)
+                d = find(s, name, 0, concrete);
+            if (d || s == global_namespace)
                 break;
         }
-        /* [class.mem]/6: in a complete-class context the class is
-           complete: the region with every member is searched first, so
-           that a member template declared after a function of the same
-           name keeps the overload set a template-name ([temp.names]/2) */
-        if (complete_contexts && scopes[s].complete)
-            d = find(scopes[s].complete, name, 0, concrete);
-        if (!d)
-            d = find(s, name, 0, concrete);
-        if (d || s == global_namespace)
-            break;
+        answer = {.name = name,
+                  .from = current_scope.index(),
+                  .journal = journal.size(),
+                  .epoch = epoch,
+                  .flags = flags};
+        if (d) {
+            answer.found = d->kind;
+            answer.scope = d->scope;
+            answer.declared = true;
+            answer.dependent = d->dependent && !concrete;
+        }
     }
-    if (d) {
-        found = d->kind;
-        bool is_dep = d->dependent && !concrete;
+    const NameKind found = answer.found;
+    if (answer.declared) {
         if (scope)
-            scope.value() = d->scope;
+            scope.value() = answer.scope;
         if (dependent)
-            dependent.value() = is_dep;
-        if (is_dep)
+            dependent.value() = answer.dependent;
+        if (answer.dependent)
             dependent_found++;
     }
     if (record_lookups)
