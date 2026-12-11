@@ -233,6 +233,15 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
                           "an anonymous union in a class scope shall have no "
                           "storage class",
                           "class.union.anon");
+    /* [impl.clang] a member struct of no members with a storage class or
+       cv-qualifier declares nothing (-Wmissing-declarations): dropped */
+    if (!in_namespace && !in_block && !s.typedef_ && !s.inline_ &&
+        !s.constexpr_ &&
+        (s.static_ || s.extern_ || s.mutable_ || s.type.cv()) &&
+        record.kind == Type::Kind::ClassType &&
+        !entity_table[record.entity].union_ &&
+        !entity_table[record.entity].member_count)
+        return AnalysisResult::WellFormed;
     if (s.typedef_ || (s.static_ && !in_namespace) || s.extern_ || s.mutable_ ||
         s.inline_ || s.constexpr_ || s.type.cv().without(cv_const) ||
         s.aligned || s.gnu_flags.without(GnuFlag::DefaultVisibility) ||
