@@ -40,9 +40,7 @@ jobs:
       # compile failed in
       - run: |
           mkdir -p /tmp/libcxx-debug
-          cp /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__algorithm/copy_move_common.h /tmp/libcxx-debug/ || true
-          cp /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/__utility/pair.h /tmp/libcxx-debug/ || true
-          cp /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1/utility /tmp/libcxx-debug/ || true
+          cp -R /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/usr/include/c++/v1 /tmp/libcxx-debug/v1 || true
           "$LLVM/bin/clang++" --version > /tmp/libcxx-debug/clang-version.txt
           xcodebuild -version >> /tmp/libcxx-debug/clang-version.txt || true
         if: always()
