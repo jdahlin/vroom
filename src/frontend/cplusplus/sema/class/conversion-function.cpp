@@ -505,6 +505,36 @@ bool SemanticAnalysis::visible_conversion_functions(
  * conversion sequence from the return type of F2".  A base's function takes
  * the object by a derived-to-base conversion (object_sequence, [over.ics.rank]/4.4).
  */
+/*
+ * [temp.deduct.conv]/6: "In general, the deduction process attempts to
+ * find template argument values that will make the deduced A identical to
+ * A.  However, certain attributes of A may be retained in the deduced A
+ * ... If the original A is a pointer ... type, A can be any type that can
+ * be converted to the deduced A via a qualification conversion": the A
+ * whose pointer levels, where P's are pointers too, carry P's
+ * cv-qualifiers where A's include them (operator T***() to const int *const *const *
+ * deduces T = const int); whether the qualification conversion is valid,
+ * the conversion of the specialization's result checks.
+ */
+QualifiedType SemanticAnalysis::qualification_deduced_argument(QualifiedType p,
+                                                               QualifiedType a)
+{
+    const struct Type &pt = type_table[p.unqualified()];
+    const struct Type &at = type_table[a.unqualified()];
+    if (pt.kind != Type::Kind::Pointer || at.kind != Type::Kind::Pointer)
+        return a;
+    QualifiedType pointee =
+        qualification_deduced_argument(pt.operand, at.operand);
+    /* (the innermost level's are deduced: T in T*** is const int) */
+    Qualifiers cv = at.operand.cv();
+    if (type_table[pt.operand.unqualified()].kind == Type::Kind::Pointer &&
+        (pt.operand.cv().raw() & ~cv.raw()) == 0)
+        cv = pt.operand.cv();
+    return QualifiedType::make(
+        type_table.pointer_to(QualifiedType::make(pointee.unqualified(), cv)),
+        a.cv());
+}
+
 bool SemanticAnalysis::deduce_conversion_templates(
     const OwnedArray<EntityIndex> &conv_templates, QualifiedType to,
     OwnedArray<EntityIndex> &candidates, bool implicit_only)
@@ -551,8 +581,19 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 values.append(TemplateArgument());
                 set.append(false);
             }
-            if (!deduce_type(ret, dest, values, set, true))
-                continue;
+            if (!deduce_type(ret, dest, values, set, true)) {
+                /* /6: or, for a pointer, a less cv-qualified A */
+                QualifiedType deduced =
+                    qualification_deduced_argument(ret, dest);
+                if (deduced == dest)
+                    continue;
+                for (uint32_t i = 0; i < ft.parameter_count; i++) {
+                    values[i] = TemplateArgument();
+                    set[i] = false;
+                }
+                if (!deduce_type(ret, deduced, values, set, true))
+                    continue;
+            }
             /* [temp.deduct]/5: a parameter not deduced takes its
                default template-argument ([temp.deduct.conv] deduces the
                rest as a call does); with none, deduction fails */

@@ -1199,11 +1199,19 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             bool several = false, cannot_tell = false;
             EntityIndex found =
                 conversion_function_for(m, to, false, several, cannot_tell);
-            /* ([temp.deduct.conv]/6's deductions of a pointer are not all
-               made here) */
+            /* ([temp.deduct.conv]/6's deductions of a pointer are made
+               for object pointers, qualification_deduced_argument; /5's
+               function pointer conversion is not) */
+            QualifiedType innermost = to;
+            while (type_table[innermost.unqualified()].kind ==
+                   Type::Kind::Pointer)
+                innermost = type_table[innermost.unqualified()].operand;
+            bool object_pointer = type_table[innermost.unqualified()].kind !=
+                                  Type::Kind::Function;
             if (!found && !several && !cannot_tell &&
                 (!has_conversion_function_templates(fc.entity) ||
-                 conversion_templates_yield_classes(fc.entity)))
+                 conversion_templates_yield_classes(fc.entity) ||
+                 object_pointer))
                 return ill_formed(at, rule, "dcl.init");
         }
         return not_supported_because(

@@ -11129,6 +11129,9 @@ class SemanticAnalysis
     /* (implicit_only: [over.match.copy]/1.2, [over.match.ref]/1.1 a
        copy-initialization's, whose explicit templates are no candidates
        and are not deduced) */
+    /* [temp.deduct.conv]/6: A with the pointer levels' cv-qualifiers P's */
+    QualifiedType qualification_deduced_argument(QualifiedType p,
+                                                 QualifiedType a);
     bool deduce_conversion_templates(
         const OwnedArray<EntityIndex> &conv_templates, QualifiedType to,
         OwnedArray<EntityIndex> &candidates, bool implicit_only = false);
