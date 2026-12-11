@@ -7802,6 +7802,7 @@ class SemanticAnalysis
                              ExpressionMeaning &m);
     /* [class.base.init]/13: c's direct bases, then its non-static data
        members, in the order they are constructed */
+    void assignment_order(EntityIndex c, OwnedArray<EntityIndex> &order) const;
     void construction_order(EntityIndex c,
                             OwnedArray<EntityIndex> &order) const;
     /* the subobject object's initialization from value: its bytes, stored
