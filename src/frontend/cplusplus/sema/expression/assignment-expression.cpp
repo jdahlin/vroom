@@ -488,7 +488,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     bool copied = (right.category == ValueCategory::Lvalue ||
                    right.type.cv().has(cv_const)) &&
                   copied_bitwise(c);
-    /* (the class's error reported, nothing is generated: the use goes
+    /* ([impl.clang] the class's error reported, nothing is generated: the use goes
        on as clang's does) */
     if (!unevaluated && !reported_at_class && !assigned_bitwise(c) && !copied &&
         !(right.category != ValueCategory::Lvalue && moved_bitwise(c)))
