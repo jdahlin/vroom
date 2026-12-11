@@ -431,7 +431,7 @@ bool long_double_decode(uint8_t fraction_bits, common::UInt128 bits, double &d)
     if (fraction_bits != 63 && fraction_bits != 112)
         return false;
     unsigned shift = fraction_bits + (fraction_bits == 63);
-    bool negative = (bits >> (shift + 15)) & 1;
+    bool negative = static_cast<bool>((bits >> (shift + 15)) & 1);
     int e = static_cast<int>(bits >> shift & 0x7fff);
     common::UInt128 f =
         bits & ((static_cast<common::UInt128>(1) << fraction_bits) - 1);

@@ -663,7 +663,7 @@ SemanticAnalysis::evaluate_object_size_builtin(ConstantEvaluation &state,
         type.kind != ConstantValue::Kind::Integer || !pointer.count ||
         !is_pointer(from))
         return Constness::Unknown;
-    bool closest = type.integer & 1;
+    bool closest = static_cast<bool>(type.integer & 1);
     uint64_t offset = 0, step = 0, end = 0;
     if (EntityIndex e = pointed_variable(state, pointer, offset, step)) {
         end = size_of_type(entity_table[e].type);
