@@ -16,9 +16,7 @@ void CLowering::destroy(size_t mark, OwnedArray<uint32_t> &out, TokenIndex at)
     for (size_t i = live.size(); i-- > mark;) {
         const ScopeRecord &r = live[i];
         if (r.kind == ScopeRecord::Kind::Subobjects) {
-            /* (a subobjects record's symbol: the destructions' node) */
-            uint32_t destructions2 =
-                subobject_destructions(SemanticIndex(r.symbol));
+            uint32_t destructions2 = subobject_destructions(r.subobjects);
             if (destructions2)
                 out.append(destructions2);
             continue;

@@ -125,7 +125,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     if (body.as<node::FunctionBody>().destructions()) {
         ScopeRecord r;
         r.kind = ScopeRecord::Kind::Subobjects;
-        r.symbol = body.as<node::FunctionBody>().destructions().index();
+        r.subobjects = body.as<node::FunctionBody>().destructions();
         live.append(r);
     }
     OwnedArray<uint32_t> initializations, ending;

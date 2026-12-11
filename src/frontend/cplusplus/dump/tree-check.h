@@ -215,12 +215,11 @@ struct TreeChecker {
                 node.as<node::Conversion>().operand() &&
                 analysis.semantics.contains(
                     node.as<node::Conversion>().operand()) &&
-                analysis.type_table[analysis
-                                        .semantics[node.as<SemanticNode::Kind::
-                                                               Conversion>()
-                                                       .operand()]
-                                        .type.unqualified()]
-                        .kind == Type::Kind::Array;
+                analysis.type_table
+                        [analysis
+                             .semantics[node.as<node::Conversion>().operand()]
+                             .type.unqualified()]
+                            .kind == Type::Kind::Array;
             if (!array_bit_cast &&
                 node.conversion() != ConversionKind::LvalueToRvalue &&
                 node.conversion() != ConversionKind::ArrayToPointer &&
@@ -263,11 +262,10 @@ struct TreeChecker {
                     node.as<node::Subscript>().base()) ||
                 !is_vector_kind(
                     analysis
-                        .type_table[analysis
-                                        .semantics[node.as<SemanticNode::Kind::
-                                                               Subscript>()
-                                                       .base()]
-                                        .type.unqualified()]
+                        .type_table
+                            [analysis
+                                 .semantics[node.as<node::Subscript>().base()]
+                                 .type.unqualified()]
                         .kind))
                 prvalue(n, node.as<node::Subscript>().base(), "left operand");
             prvalue(n, node.as<node::Subscript>().index(), "right operand");
