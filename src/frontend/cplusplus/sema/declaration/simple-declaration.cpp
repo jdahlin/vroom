@@ -1943,8 +1943,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
               entity_table[declared_entity].instantiation)) {
             r = default_arguments(declaration, declared_entity, kind);
             if (r != AnalysisResult::WellFormed &&
-                kind == Entity::Kind::Function && declared_entity)
+                kind == Entity::Kind::Function && declared_entity) {
                 entity_table[declared_entity].unknown_defaults = true;
+                if (r == AnalysisResult::IllFormed)
+                    entity_table[declared_entity].defaults_in_error = true;
+            }
         }
         if (r == AnalysisResult::WellFormed && m.operator_function &&
             kind == Entity::Kind::Function) {

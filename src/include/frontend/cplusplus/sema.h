@@ -1366,6 +1366,10 @@ struct Entity {
        were ill-formed for the class's arguments ([temp.inst]/3): a use of
        them is an error, not a construct without rules */
     bool defaults_ill_formed : 1 = false;
+    /* ... a function whose declaration's default arguments had an error
+       (pr20055_f(int y = UNDEFINED)): a call that needs them is a
+       follow-on of that error, which clang does not report */
+    bool defaults_in_error : 1 = false;
     /* a class: one of its member declarations was ill-formed, so it lacks
        that member (clang marks it invalid and judges no initialization
        of it) */

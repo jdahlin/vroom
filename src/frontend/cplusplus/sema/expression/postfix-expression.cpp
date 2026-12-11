@@ -3937,9 +3937,14 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                               "a call needs a default argument whose "
                               "instantiation is ill-formed",
                               "temp.inst");
-        return not_supported_because(
+        AnalysisResult refused = not_supported_because(
             n, "dcl.fct.default",
             "a call needing default arguments that were not analysed");
+        /* [impl.clang] a default argument in error: the call is a
+           follow-on of that error */
+        if (entity_table[called].defaults_in_error)
+            unsupported[unsupported.size() - 1].follows_error = true;
+        return refused;
     }
     if (arguments.size() + defaults < count ||
         (arguments.size() > count && !function.variadic))
