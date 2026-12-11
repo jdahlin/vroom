@@ -310,8 +310,17 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        declarator: a class's) */
     SyntaxRef only = sole_decl_specifier(s);
     if (only && only.is(SyntaxKind::ClassSpecifier)) {
-        if (out_of_class_class_member(only))
+        if (out_of_class_class_member(only)) {
+            /* [temp.expl.spec]/5: a member class template of an explicit
+               specialization, defined as a normal class's
+               (template<class U> struct A<char>::C {};) */
+            DeclarationTail heading(only.class_specifier().class_head(), 0);
+            SyntaxRef nested =
+                first_element(SyntaxRef(heading.second).elements());
+            if (explicit_specialization_nominated(t, nested))
+                return class_template_definition(t, only);
             return member_definition_of_template(t, s);
+        }
         return class_template_definition(t, only);
     }
     if (out_of_class_member_enum(only, none_value))
